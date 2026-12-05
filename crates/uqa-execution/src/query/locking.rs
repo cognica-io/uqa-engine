@@ -7,7 +7,7 @@
 //! Row-lock target resolution and the physical `LockRows` operator.
 
 use super::recheck_source::{LockRowsRecheckInput, LockRowsRecheckSource};
-use crate::query::{binding::bind_source_plan_schema, CteScope};
+use crate::query::{binding::bind_source_plan_schema, CTEScope};
 use crate::row_locks::{
     recheck::recheck_storage_names_match, retry_cache::RowLockRetryCache, LockAcquire,
 };
@@ -33,15 +33,15 @@ pub use relations::{lock_explained_relations, lock_query_relations};
 
 fn validate_cte_row_locks<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
-    body: &uqa_sql::plan::CtePlanBody,
+    body: &uqa_sql::plan::CTEPlanBody,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     match body {
-        uqa_sql::plan::CtePlanBody::Query(query) => {
+        uqa_sql::plan::CTEPlanBody::Query(query) => {
             validate_query_plan_row_locks(context, query, params, ctes)
         }
-        uqa_sql::plan::CtePlanBody::Command(command) => {
+        uqa_sql::plan::CTEPlanBody::Command(command) => {
             for cte in command.ctes() {
                 validate_cte_row_locks(context, &cte.body, params, ctes)?;
             }
@@ -70,7 +70,7 @@ fn validate_query_plan_row_locks<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
     query: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     for cte in &query.ctes {
         validate_cte_row_locks(context, &cte.body, params, ctes)?;
@@ -109,7 +109,7 @@ fn validate_source_row_locks<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     match source {
         SourcePlan::Join { left, right, .. } => {
@@ -307,7 +307,7 @@ pub fn attach_lock_rows<'a, S: Clone + Send + Sync + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     statement: &QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     max_rows: Option<u64>,
     recheck_source: Option<LockRowsRecheckInput<'_, S>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

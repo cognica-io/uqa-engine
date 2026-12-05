@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::query::cte::rows::CteRows;
+use crate::query::cte::rows::CTERows;
 use std::{borrow::Borrow, cmp::Ordering, sync::Arc};
 use uqa_core::memory::{BudgetedMapIter, OwnedMap, Produced, ProductionControl};
 use uqa_sql::SQLError;
@@ -46,11 +46,11 @@ impl Ord for Name {
 
 /// Ordered lexical row bindings. Admitted keys retain their text through every shared name owner, while each exact map node releases its own allowance when removed.
 #[derive(Clone, Default)]
-pub struct CteRowsMap {
-    rows: OwnedMap<Name, CteRows>,
+pub struct CTERowsMap {
+    rows: OwnedMap<Name, CTERows>,
 }
 
-impl CteRowsMap {
+impl CTERowsMap {
     pub fn new() -> Self {
         Self::default()
     }
@@ -60,35 +60,35 @@ impl CteRowsMap {
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
-    pub fn get(&self, name: &str) -> Option<&CteRows> {
+    pub fn get(&self, name: &str) -> Option<&CTERows> {
         self.rows.get(name)
     }
     pub(in crate::query::scope) fn get_name(
         &self,
         name: uqa_core::RelationName<'_>,
-    ) -> Option<&CteRows> {
+    ) -> Option<&CTERows> {
         self.rows
             .get_by(|key| name.cmp(&uqa_core::RelationName::decoded(key.value())))
     }
-    pub fn get_mut(&mut self, name: &str) -> Option<&mut CteRows> {
+    pub fn get_mut(&mut self, name: &str) -> Option<&mut CTERows> {
         self.rows.get_mut(name)
     }
     pub fn contains_key(&self, name: &str) -> bool {
         self.rows.contains_key(name)
     }
-    pub fn remove(&mut self, name: &str) -> Option<CteRows> {
+    pub fn remove(&mut self, name: &str) -> Option<CTERows> {
         self.rows.remove(name)
     }
     pub fn clear(&mut self) {
         self.rows.clear();
     }
-    pub fn iter(&self) -> CteRowsIter<'_> {
-        CteRowsIter(self.rows.iter())
+    pub fn iter(&self) -> CTERowsIter<'_> {
+        CTERowsIter(self.rows.iter())
     }
     pub fn keys(&self) -> impl ExactSizeIterator<Item = &String> {
         self.iter().map(|(name, _)| name)
     }
-    pub fn values(&self) -> impl ExactSizeIterator<Item = &CteRows> {
+    pub fn values(&self) -> impl ExactSizeIterator<Item = &CTERows> {
         self.iter().map(|(_, rows)| rows)
     }
 
@@ -124,7 +124,7 @@ impl CteRowsMap {
         self.rows.append(rows.rows);
     }
 
-    pub fn insert(&mut self, name: String, rows: CteRows) -> Option<CteRows> {
+    pub fn insert(&mut self, name: String, rows: CTERows) -> Option<CTERows> {
         if let Some(previous) = self.rows.get_mut(name.as_str()) {
             return Some(std::mem::replace(previous, rows));
         }
@@ -134,9 +134,9 @@ impl CteRowsMap {
     pub(in crate::query::scope) fn insert_with_control(
         &mut self,
         name: &str,
-        rows: CteRows,
+        rows: CTERows,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<CteRows>, SQLError> {
+    ) -> Result<Option<CTERows>, SQLError> {
         control.check()?;
         if let Some(previous) = self.rows.get_mut(name) {
             return Ok(Some(std::mem::replace(previous, rows)));
@@ -150,30 +150,30 @@ impl CteRowsMap {
     }
 }
 
-impl Extend<(String, CteRows)> for CteRowsMap {
-    fn extend<I: IntoIterator<Item = (String, CteRows)>>(&mut self, entries: I) {
+impl Extend<(String, CTERows)> for CTERowsMap {
+    fn extend<I: IntoIterator<Item = (String, CTERows)>>(&mut self, entries: I) {
         for (name, rows) in entries {
             self.insert(name, rows);
         }
     }
 }
-impl FromIterator<(String, CteRows)> for CteRowsMap {
-    fn from_iter<I: IntoIterator<Item = (String, CteRows)>>(entries: I) -> Self {
+impl FromIterator<(String, CTERows)> for CTERowsMap {
+    fn from_iter<I: IntoIterator<Item = (String, CTERows)>>(entries: I) -> Self {
         let mut map = Self::new();
         map.extend(entries);
         map
     }
 }
-impl std::ops::Index<&str> for CteRowsMap {
-    type Output = CteRows;
+impl std::ops::Index<&str> for CTERowsMap {
+    type Output = CTERows;
     fn index(&self, name: &str) -> &Self::Output {
         self.get(name).expect("missing lexical row binding")
     }
 }
 
-pub struct CteRowsIter<'a>(BudgetedMapIter<'a, Name, CteRows>);
-impl<'a> Iterator for CteRowsIter<'a> {
-    type Item = (&'a String, &'a CteRows);
+pub struct CTERowsIter<'a>(BudgetedMapIter<'a, Name, CTERows>);
+impl<'a> Iterator for CTERowsIter<'a> {
+    type Item = (&'a String, &'a CTERows);
     fn next(&mut self) -> Option<Self::Item> {
         self.0.next().map(|(name, rows)| (name.value(), rows))
     }
@@ -181,11 +181,11 @@ impl<'a> Iterator for CteRowsIter<'a> {
         self.0.size_hint()
     }
 }
-impl ExactSizeIterator for CteRowsIter<'_> {}
-impl std::iter::FusedIterator for CteRowsIter<'_> {}
-impl<'a> IntoIterator for &'a CteRowsMap {
-    type Item = (&'a String, &'a CteRows);
-    type IntoIter = CteRowsIter<'a>;
+impl ExactSizeIterator for CTERowsIter<'_> {}
+impl std::iter::FusedIterator for CTERowsIter<'_> {}
+impl<'a> IntoIterator for &'a CTERowsMap {
+    type Item = (&'a String, &'a CTERows);
+    type IntoIter = CTERowsIter<'a>;
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }

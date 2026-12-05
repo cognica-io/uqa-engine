@@ -9,7 +9,7 @@
 use crate::catalog::{CatalogReadView, CatalogTableSnapshot};
 use crate::query::{
     index_candidates::capture_predicate, set_projection::SetFunctionRuntime,
-    sources::SourceContext, CteScope, SelectedIds,
+    sources::SourceContext, CTEScope, SelectedIds,
 };
 use crate::scalar::plan::PhysicalOuterRow;
 use std::sync::Arc;
@@ -29,7 +29,7 @@ type Probe<'a> = Box<dyn FnOnce() -> Result<Option<SelectedIds>, SQLError> + Sen
 
 pub(in crate::query) struct Runtime<'a, 's, S: Clone> {
     terms: &'s [ScalarExpr],
-    ctes: &'s CteScope<S>,
+    ctes: &'s CTEScope<S>,
     routines: &'a dyn RoutineResolution,
     scope: Arc<dyn SetFunctionRuntime + 'a>,
     pub(super) diagnostics: &'a crate::query::diagnostics::QueryDiagnostics,
@@ -42,7 +42,7 @@ pub(in crate::query) struct Runtime<'a, 's, S: Clone> {
 impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
     pub(in crate::query) fn new(
         context: &SourceContext<'a, S>,
-        ctes: &'s CteScope<S>,
+        ctes: &'s CTEScope<S>,
         params: &'a [SQLParam],
         terms: &'s [ScalarExpr],
     ) -> Result<Option<Self>, SQLError>

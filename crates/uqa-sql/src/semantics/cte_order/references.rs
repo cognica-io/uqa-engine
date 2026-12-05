@@ -7,7 +7,7 @@
 //! Borrow nested lexical namespaces while reporting references to enclosing definitions.
 
 use crate::{
-    plan::{CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan},
+    plan::{CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan},
     SQLError,
 };
 use std::cell::RefCell;
@@ -26,7 +26,7 @@ pub(in crate::semantics) enum Selection {
 }
 
 struct Scope<'p, 'c, 'e> {
-    definitions: &'p [CtePlan],
+    definitions: &'p [CTEPlan],
     names: ProductionVec<'c, (RelationName<'p>, usize)>,
     visited: RefCell<ProductionVec<'c, bool>>,
     pending: RefCell<ProductionVec<'c, usize>>,
@@ -38,7 +38,7 @@ struct Scope<'p, 'c, 'e> {
 
 impl<'p, 'c, 'e> Scope<'p, 'c, 'e> {
     fn new(
-        definitions: &'p [CtePlan],
+        definitions: &'p [CTEPlan],
         external: &'e External<'e>,
         control: ProductionControl<'c>,
         selection: Selection,
@@ -137,14 +137,14 @@ pub(in crate::semantics) fn resolve(
 }
 
 pub(in crate::semantics) fn body(
-    body: &CtePlanBody,
+    body: &CTEPlanBody,
     external: &External<'_>,
     control: ProductionControl<'_>,
     selection: Selection,
 ) -> Result<(), SQLError> {
     match body {
-        CtePlanBody::Query(plan) => query(plan, external, control, selection),
-        CtePlanBody::Command(plan) => command(plan, external, control, selection),
+        CTEPlanBody::Query(plan) => query(plan, external, control, selection),
+        CTEPlanBody::Command(plan) => command(plan, external, control, selection),
     }
 }
 

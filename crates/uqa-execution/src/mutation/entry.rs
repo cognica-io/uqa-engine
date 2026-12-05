@@ -7,7 +7,7 @@
 //! Resolve DML targets and enter one mutation command with its inherited CTE scope.
 use super::{dispatch, insert::table::InsertPlanning};
 use crate::mutation::output::MutationOutput;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::{
     plan::{CommandPlan, DeletePlan, InsertPlan, MergePlan, UpdatePlan},
     SQLError, SQLParam,
@@ -19,7 +19,7 @@ pub fn run_insert<S: Clone + Send + Sync + 'static>(
     context: &MutationEntryContext<'_, S>,
     mut statement: InsertPlan,
     params: &[SQLParam],
-    ctes: Option<&CteScope<S>>,
+    ctes: Option<&CTEScope<S>>,
     destination: Option<super::returning::ReturningDestination<'_>>,
 ) -> Result<MutationOutput, SQLError> {
     statement.table = context
@@ -44,7 +44,7 @@ pub fn run_update<S: Clone + Send + Sync + 'static>(
     context: &MutationEntryContext<'_, S>,
     mut statement: UpdatePlan,
     params: &[SQLParam],
-    ctes: Option<&CteScope<S>>,
+    ctes: Option<&CTEScope<S>>,
     destination: Option<super::returning::ReturningDestination<'_>>,
 ) -> Result<MutationOutput, SQLError> {
     statement.table = context
@@ -64,7 +64,7 @@ pub fn run_delete<S: Clone + Send + Sync + 'static>(
     context: &MutationEntryContext<'_, S>,
     mut statement: DeletePlan,
     params: &[SQLParam],
-    ctes: Option<&CteScope<S>>,
+    ctes: Option<&CTEScope<S>>,
     destination: Option<super::returning::ReturningDestination<'_>>,
 ) -> Result<MutationOutput, SQLError> {
     statement.table = context
@@ -91,7 +91,7 @@ pub fn run_merge<S: Clone + Send + Sync + 'static>(
     context: &MutationEntryContext<'_, S>,
     mut statement: MergePlan,
     params: &[SQLParam],
-    ctes: Option<&CteScope<S>>,
+    ctes: Option<&CTEScope<S>>,
     destination: Option<super::returning::ReturningDestination<'_>>,
 ) -> Result<MutationOutput, SQLError> {
     statement.target = context.targets.resolve_target(&statement.target, false)?;
@@ -109,7 +109,7 @@ pub fn execute_cte_command<S: Clone + Send + Sync + 'static>(
     context: &MutationEntryContext<'_, S>,
     command: &CommandPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<MutationOutput, SQLError> {
     if let Some(error) = crate::catalog::projection::virtual_relation_mutation_error(
         &ctes.catalog_read_view()?,

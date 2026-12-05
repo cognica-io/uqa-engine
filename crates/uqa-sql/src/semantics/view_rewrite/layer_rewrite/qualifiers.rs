@@ -7,7 +7,7 @@
 //! Only canonical generated-name suffixes can collide; all other names and complete query payloads remain borrowed.
 
 use crate::{
-    plan::{CtePlanBody, QueryPlan, RelationalPlan, SourcePlan},
+    plan::{CTEPlanBody, QueryPlan, RelationalPlan, SourcePlan},
     SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionMap};
@@ -66,11 +66,11 @@ impl Names<'_> {
         Ok(())
     }
 
-    fn cte(&mut self, body: &CtePlanBody) -> Result<(), SQLError> {
+    fn cte(&mut self, body: &CTEPlanBody) -> Result<(), SQLError> {
         self.control.check()?;
         match body {
-            CtePlanBody::Query(query) => self.query(query)?,
-            CtePlanBody::Command(command) => {
+            CTEPlanBody::Query(query) => self.query(query)?,
+            CTEPlanBody::Command(command) => {
                 if let Some(qualifier) = command.target_qualifier() {
                     self.insert(qualifier)?;
                 }

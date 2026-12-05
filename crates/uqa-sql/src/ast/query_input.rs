@@ -8,10 +8,10 @@
 
 use super::{
     stored_input::{invalid, Input, InputError, Values},
-    AssignmentStep, AssignmentTarget, AssignmentTargets, ColumnType, CteBody, CteCycleClause,
-    CteMaterialization, CteSearchClause, DeleteStmt, Expr, FrameBound, FrameExclusion, FrameMode,
-    FromClause, FunctionBinding, InsertStmt, InternalRelationId, JoinKind, JoinUsing, LockStrength,
-    LockWait, LockingClause, MergeStmt, MergeTargetColumnBinding, MergeWhen,
+    AssignmentStep, AssignmentTarget, AssignmentTargets, CTEBody, CTECycleClause,
+    CTEMaterialization, CTESearchClause, ColumnType, DeleteStmt, Expr, FrameBound, FrameExclusion,
+    FrameMode, FromClause, FunctionBinding, InsertStmt, InternalRelationId, JoinKind, JoinUsing,
+    LockStrength, LockWait, LockingClause, MergeStmt, MergeTargetColumnBinding, MergeWhen,
     MultipleAssignmentTargets, NullsOrder, OnConflict, OnConflictAction, OperatorJoinRelations,
     OrderBy, OverridingKind, Projection, Quantifier, ReturningAliases, SelectStmt, SetOp,
     SetOpKind, TableFunction, UpdateStmt, WindowCallModifiers, WindowDefinition, WindowFrame,
@@ -291,7 +291,7 @@ units!(
         Ties
     },
     WindowReferenceKind { Direct, Copy },
-    CteMaterialization {
+    CTEMaterialization {
         Default,
         Materialized,
         NotMaterialized

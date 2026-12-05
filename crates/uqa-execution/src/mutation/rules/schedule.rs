@@ -12,7 +12,7 @@ use crate::{
         statement::context::MutationStatementContext,
         statement_end::{self, statement_commands},
     },
-    query::CteScope,
+    query::CTEScope,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
@@ -42,7 +42,7 @@ pub fn run_update<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: &UpdatePlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let resources = context.mutation.scopes.read_control()?;
     let control = ProductionControl::new(
@@ -63,7 +63,7 @@ pub fn run_delete<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: &DeletePlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let resources = context.mutation.scopes.read_control()?;
     let control = ProductionControl::new(
@@ -82,7 +82,7 @@ fn run<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: RuleMutation<'_>,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
     control: &ProductionControl<'_>,
 ) -> Result<MutationOutput, SQLError> {
     let (mut original, relations) = prepare(context, statement, params, inherited, control)?;
@@ -190,7 +190,7 @@ fn prepare<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: RuleMutation<'_>,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
     control: &ProductionControl<'_>,
 ) -> Result<PreparedMutation, SQLError> {
     let rewrite = context.mutation.rules.views;
@@ -286,7 +286,7 @@ fn run_original<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     original: &MutableCommandPlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
     control: &ProductionControl<'_>,
 ) -> Result<MutationOutput, SQLError> {
     let view = context

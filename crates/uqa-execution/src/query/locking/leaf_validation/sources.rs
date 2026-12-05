@@ -8,7 +8,7 @@
 
 use super::{QueryPlan, SQLError, SourcePlan};
 use crate::catalog::{CatalogReadView, RelationNameResolution};
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub(in crate::query::locking) struct LockLeaf<'a> {
@@ -24,7 +24,7 @@ pub(in crate::query::locking) enum LockLeafKind<'a> {
     Base,
     View(&'a QueryPlan),
     Subquery(&'a QueryPlan),
-    Cte,
+    CTE,
     Values,
     Function,
     Foreign,
@@ -52,7 +52,7 @@ impl LockLeafKind<'_> {
 struct LeafCollector<'a, 'c, S: Clone> {
     catalog: &'a CatalogReadView,
     resolution: &'c RelationNameResolution,
-    ctes: &'c CteScope<S>,
+    ctes: &'c CTEScope<S>,
     output: ProductionVec<'c, LockLeaf<'a>>,
     control: ProductionControl<'c>,
 }
@@ -62,7 +62,7 @@ pub(in crate::query::locking) fn collect_source_leaves<'a, S: Clone + Send + Syn
     nullable: bool,
     catalog: &'a CatalogReadView,
     resolution: &RelationNameResolution,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<LockLeaf<'a>>>, SQLError> {
     let mut collector = LeafCollector {
@@ -211,7 +211,7 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
 
     fn classify(&self, name: &str) -> Result<LockLeafKind<'a>, SQLError> {
         if self.ctes.is_visible_cte(name) {
-            return Ok(LockLeafKind::Cte);
+            return Ok(LockLeafKind::CTE);
         }
         if let Some(view) =
             self.catalog

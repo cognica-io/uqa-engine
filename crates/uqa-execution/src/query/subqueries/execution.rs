@@ -14,7 +14,7 @@ use crate::query::{
     output::QueryRows,
     sources::lateral_query::execute_lateral_subquery_output,
     statement::{consumer::QueryOutputMode, execute_query_plan_output},
-    CteScope,
+    CTEScope,
 };
 use crate::scalar::plan::PhysicalOuterRow;
 use std::sync::Arc;
@@ -38,7 +38,7 @@ impl crate::query::consumer::QueryRowConsumer for ExistsConsumer {
 
 pub(super) fn build_correlated_exists<S: Clone + Send + Sync + 'static>(
     services: &SubqueryServices<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     plan: &QueryPlan,
     params: &[SQLParam],
 ) -> Result<Option<Arc<CachedCorrelatedExists>>, SQLError> {

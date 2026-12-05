@@ -6,7 +6,7 @@
 
 //! Controlled scalar observation follows the ordinary root order. Child iterators and slice tails retain their original borrowed positions across yields.
 
-use super::{CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, ScalarExpr, SourcePlan};
+use super::{CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, ScalarExpr, SourcePlan};
 use crate::{
     catalog::work::Work,
     construction::Stack,
@@ -26,7 +26,7 @@ enum Node<'a, D> {
     Local(&'a RelationalPlan),
     Source(&'a SourcePlan),
     SourceExpressions(&'a SourcePlan),
-    Ctes(&'a [CtePlan]),
+    CTEs(&'a [CTEPlan]),
     Queries(&'a [QueryPlan]),
     Rewrites(&'a [DeferredOuterRewrite]),
     Replacements(D),
@@ -79,13 +79,13 @@ async fn walk<W: Work + Send>(
             Node::Plan(PlanRef::Query(query)) => {
                 nodes.push(Node::Root(&query.root))?;
                 if !query.ctes.is_empty() {
-                    nodes.push(Node::Ctes(&query.ctes))?;
+                    nodes.push(Node::CTEs(&query.ctes))?;
                 }
             }
             Node::Plan(PlanRef::Command(command)) => {
                 nodes.push(Node::Command(command))?;
                 if !command.ctes().is_empty() {
-                    nodes.push(Node::Ctes(command.ctes()))?;
+                    nodes.push(Node::CTEs(command.ctes()))?;
                 }
                 if order == MutationOrder::Definition {
                     if let CommandPlan::Insert(insert) = command {
@@ -109,7 +109,7 @@ async fn walk<W: Work + Send>(
             Node::SourceExpressions(source) => {
                 expressions(source.expression_inputs().1, control, work, visit).await?;
             }
-            Node::Ctes(ctes) => {
+            Node::CTEs(ctes) => {
                 push_cte(ctes, &mut nodes)?;
             }
             Node::Queries(queries) => {
@@ -210,18 +210,18 @@ async fn visit_command<'a, W: Work + Send, D: Send>(
     Ok(())
 }
 
-fn push_cte<'a, D>(ctes: &'a [CtePlan], nodes: &mut Nodes<'a, D>) -> Result<(), SQLError> {
+fn push_cte<'a, D>(ctes: &'a [CTEPlan], nodes: &mut Nodes<'a, D>) -> Result<(), SQLError> {
     if let Some((cte, tail)) = ctes.split_first() {
         if !tail.is_empty() {
-            nodes.push(Node::Ctes(tail))?;
+            nodes.push(Node::CTEs(tail))?;
         }
         if let Some(cycle) = &cte.cycle {
             nodes.push(Node::Scalar(&cycle.mark_default))?;
             nodes.push(Node::Scalar(&cycle.mark_value))?;
         }
         nodes.push(Node::Plan(match &cte.body {
-            CtePlanBody::Query(query) => PlanRef::Query(query),
-            CtePlanBody::Command(command) => PlanRef::Command(command),
+            CTEPlanBody::Query(query) => PlanRef::Query(query),
+            CTEPlanBody::Command(command) => PlanRef::Command(command),
         }))?;
     }
     Ok(())

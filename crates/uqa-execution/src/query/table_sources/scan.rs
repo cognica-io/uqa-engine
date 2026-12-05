@@ -11,7 +11,7 @@ use crate::query::{
         table_lock_origin_with_control, HierarchyRowSource, LocalTableRowSource,
         LocalTableScanConfig,
     },
-    CteScope,
+    CTEScope,
 };
 use uqa_core::{
     memory::{ProductionControl, ProductionMap, ProductionVec},
@@ -55,7 +55,7 @@ impl<'a> ScanColumns<'a> {
 pub fn try_streaming_local_table_scan<'a, S: Clone>(
     context: TableScanContext<'_>,
     source: &SourcePlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
     params: &[SQLParam],
@@ -74,7 +74,7 @@ pub fn try_streaming_local_table_scan<'a, S: Clone>(
 pub fn try_streaming_local_table_scan_with_control<'a, S: Clone>(
     context: TableScanContext<'_>,
     source: &SourcePlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
     params: &[SQLParam],
@@ -103,7 +103,7 @@ pub fn try_streaming_local_table_scan_with_control<'a, S: Clone>(
 pub(in crate::query) fn local_scan<'a, S: Clone>(
     context: TableScanContext<'_>,
     source: &SourcePlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     demand: ScanColumns<'_>,
     filters: Option<&QualifierFilters>,
     params: &[SQLParam],

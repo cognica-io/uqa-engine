@@ -7,7 +7,7 @@
 //! Bind and evaluate expressions against mutation row images and the active CTE scope.
 use super::rows::context::MutationExpressionContext;
 use crate::{
-    query::CteScope,
+    query::CTEScope,
     scalar::plan::{eval_physical_scalar, PhysicalEvalContext},
     OwnedPhysicalRow, RowSchema, ScalarExpr,
 };
@@ -20,7 +20,7 @@ pub(crate) use predicate::MutationPredicate;
 
 pub fn eval_mutation_expr<S: Clone + 'static>(
     services: MutationExpressionContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     expression: &ScalarExpr,
     row: Option<&OwnedPhysicalRow>,
     params: &[SQLParam],
@@ -30,7 +30,7 @@ pub fn eval_mutation_expr<S: Clone + 'static>(
 
 pub(crate) fn eval_mutation_expr_with_retrieval<S: Clone + 'static>(
     services: MutationExpressionContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     expression: &ScalarExpr,
     row: Option<&OwnedPhysicalRow>,
     params: &[SQLParam],
@@ -86,7 +86,7 @@ pub fn row_independent_mutation_qualification_count<S: Clone + 'static>(
     services: MutationExpressionContext<'_, S>,
     predicate: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<usize>, SQLError> {
     let Some(predicate) = predicate else {
         return Ok(Some(1));

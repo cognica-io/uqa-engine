@@ -9,7 +9,7 @@
 use super::{
     alias_join_operator, bind_join_on_schema, bind_source_plan_schema,
     build_join_operator_with_ctes, combine_filters, physical_exec_error, qualifier_filter,
-    require_lateral_function_execute, shape_join_using_output, unproduced_column, CteScope,
+    require_lateral_function_execute, shape_join_using_output, unproduced_column, CTEScope,
     PhysicalOperator, QualifierFilters, QueryLateralSource, RowSchema, RowSchemaExecution,
     SQLError, SQLParam, SourceContext, SourcePlan,
 };
@@ -38,7 +38,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     left: Box<dyn PhysicalOperator + 'a>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     binding: LateralBinding<'_>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let SourcePlan::Join {

@@ -18,7 +18,7 @@ use crate::mutation::{
     statement_end,
     triggers::queue::StatementEvent,
 };
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use std::collections::BTreeSet;
 use uqa_sql::{
     plan::UpdatePlan,
@@ -36,7 +36,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &UpdatePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let (statement_commands, _running_statement) =
         statement_end::statement_commands(context.query.source.ctes, inherited_ctes)?;
@@ -137,7 +137,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
             &assigned_columns,
         )?
         .is_empty();
-    let statement_snapshot = match inherited_ctes.and_then(CteScope::command_cte_snapshot) {
+    let statement_snapshot = match inherited_ctes.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Some(snapshot),
         None if has_before_statement_trigger
             || stmt.ctes.iter().any(|cte| cte.body.modifies_data()) =>

@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     ast::{
-        CteBody, FunctionBinding, FunctionValueBinding, RoutineSecurityAttributes, Statement, CTE,
+        CTEBody, FunctionBinding, FunctionValueBinding, RoutineSecurityAttributes, Statement, CTE,
     },
     explain::{ExplainOption, ExplainOptions},
 };
@@ -28,21 +28,21 @@ async fn read_cte_body<'a>(
     input: Input<'a>,
     fields: &FlatFields<'a, 5>,
     work: &mut super::Work<'a>,
-) -> Result<Native<CteBody>> {
+) -> Result<Native<CTEBody>> {
     let Some((index, child)) = fields.values(input).next() else {
-        return Err(JsonDiagnostic::message(
-            "no variant of enum CteBody found in flattened data",
+        return Err(JsonDiagnostic::missing_flattened_variant(
+            "CteBody",
             JsonPosition::unlocated(),
         )
         .into());
     };
     let mut parts = Parts::new(input.control);
     let value = match index {
-        0 => CteBody::Query(parts.take(child.read(work).await?)),
-        1 => CteBody::Insert(parts.take(child.read(work).await?)),
-        2 => CteBody::Update(parts.take(child.read(work).await?)),
-        3 => CteBody::Delete(parts.take(child.read(work).await?)),
-        4 => CteBody::Merge(parts.take(child.read(work).await?)),
+        0 => CTEBody::Query(parts.take(child.read(work).await?)),
+        1 => CTEBody::Insert(parts.take(child.read(work).await?)),
+        2 => CTEBody::Update(parts.take(child.read(work).await?)),
+        3 => CTEBody::Delete(parts.take(child.read(work).await?)),
+        4 => CTEBody::Merge(parts.take(child.read(work).await?)),
         _ => unreachable!("declared CTE body"),
     };
     finish(parts, value)

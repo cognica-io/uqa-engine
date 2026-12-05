@@ -19,7 +19,7 @@ use crate::mutation::preparation::MutationPreparationContext;
 use crate::mutation::returning::{ReturningRows, ReturningValueProjectionRow};
 use crate::mutation::statement::context::MutationStatementContext;
 use crate::query::consumer::{QueryConsumerControl, QueryRowConsumer};
-use crate::query::{runtime::QueryRuntimeView, CteScope};
+use crate::query::{runtime::QueryRuntimeView, CTEScope};
 use crate::{OwnedPhysicalRow, RowSchema};
 
 use super::super::{
@@ -35,7 +35,7 @@ pub(super) struct ViewInsertRows<'a, S: Clone + 'static> {
     target: &'a ViewDmlTarget,
     stmt: &'a InsertPlan,
     params: &'a [SQLParam],
-    scope: &'a CteScope<S>,
+    scope: &'a CTEScope<S>,
     supplied: uqa_core::memory::Produced<Vec<String>>,
     affected: Cell<u64>,
     returning: RefCell<Option<ReturningRows>>,
@@ -48,7 +48,7 @@ impl<'a, S: Clone + 'static> ViewInsertRows<'a, S> {
         target: &'a ViewDmlTarget,
         stmt: &'a InsertPlan,
         params: &'a [SQLParam],
-        scope: &'a CteScope<S>,
+        scope: &'a CTEScope<S>,
     ) -> Result<Self, SQLError> {
         let resources = context.query.source.ctes.production_resources()?;
         Ok(Self {

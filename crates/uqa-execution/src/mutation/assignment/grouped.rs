@@ -7,7 +7,7 @@
 //! A SET group consumes one positional source before its targets apply their own coercions.
 
 use super::{MutationAssignmentContext, MutationAssignmentTarget, TypedAssignmentTarget};
-use crate::{query::CteScope, scalar::plan::PhysicalOuterRow, OwnedPhysicalRow};
+use crate::{query::CTEScope, scalar::plan::PhysicalOuterRow, OwnedPhysicalRow};
 use uqa_core::Value;
 use uqa_sql::{
     ast::AssignmentTargets, expr::RowLookup, plan::AssignmentPlan, ColumnType, SQLError, SQLParam,
@@ -30,7 +30,7 @@ pub enum AssignmentInput<'a> {
 impl<'a> AssignmentSource<'a> {
     pub fn evaluate<S: Clone + 'static>(
         services: MutationAssignmentContext<'_, S>,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         assignment: &'a AssignmentPlan,
         row: Option<&OwnedPhysicalRow>,
         params: &[SQLParam],
@@ -94,7 +94,7 @@ pub fn final_column_write(assignments: &[AssignmentPlan], group: usize, position
 
 pub fn eval_mutation_assignment_input<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     target: MutationAssignmentTarget<'_>,
     input: AssignmentInput<'_>,
     row: Option<&OwnedPhysicalRow>,
@@ -126,7 +126,7 @@ pub fn eval_mutation_assignment_input<S: Clone + 'static>(
 
 pub fn eval_typed_assignment_input<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     target: TypedAssignmentTarget<'_>,
     input: AssignmentInput<'_>,
     row: Option<&OwnedPhysicalRow>,

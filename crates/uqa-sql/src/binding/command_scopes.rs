@@ -94,7 +94,7 @@ impl SchemaScope {
                 self.bind_cte_routine_schemas(routines, ctes, params, outer, work)
                     .await?
             }
-            None => super::ctes::CteScopeStack::new(0, &self.control())?,
+            None => super::ctes::CTEScopeStack::new(0, &self.control())?,
         };
         let result = self
             .bind_command_clauses_for_storage(routines, command, params, outer, work)

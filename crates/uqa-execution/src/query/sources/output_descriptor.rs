@@ -5,14 +5,14 @@
 //
 //! Whether SQL's public descriptor also describes a derived query's physical output.
 
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::{
     memory::{OwnedMap, ProductionControl},
     RelationIdentity, RelationName,
 };
 use uqa_sql::{
     catalog::{resolution::RelationLookupMode, view::StoredViewKind},
-    plan::{CtePlan, QueryPlan, RelationalPlan, SourcePlan},
+    plan::{CTEPlan, QueryPlan, RelationalPlan, SourcePlan},
     semantics::contains_retrieval,
     SQLError,
 };
@@ -23,7 +23,7 @@ mod tests;
 #[cfg(test)]
 pub(super) fn requires_physical_descriptor<S: Clone>(
     query: &QueryPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<bool, SQLError> {
     requires_physical_descriptor_with_control(query, ctes, ProductionControl::uncontrolled())
 }
@@ -31,7 +31,7 @@ pub(super) fn requires_physical_descriptor<S: Clone>(
 /// Retrieval attaches opaque score identities during physical assembly. Public SQL columns alone cannot bind a consumer of that output. Borrow lexical frames while admitting the completed-query index and selected catalog observations.
 pub(super) fn requires_physical_descriptor_with_control<S: Clone>(
     query: &QueryPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     inspect_scope(query, ctes, control, None)
@@ -39,7 +39,7 @@ pub(super) fn requires_physical_descriptor_with_control<S: Clone>(
 
 fn inspect_scope<S: Clone>(
     query: &QueryPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: ProductionControl<'_>,
     visiting: Option<&Visiting<'_>>,
 ) -> Result<bool, SQLError> {
@@ -59,7 +59,7 @@ fn inspect_scope<S: Clone>(
 }
 
 struct LocalDefinitions<'a> {
-    declarations: &'a [CtePlan],
+    declarations: &'a [CTEPlan],
     parent: Option<&'a Self>,
 }
 
@@ -99,7 +99,7 @@ impl Visiting<'_> {
 }
 
 struct DescriptorScope<'a, 'c, S: Clone> {
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     control: ProductionControl<'c>,
     completed: OwnedMap<usize, bool>,
 }

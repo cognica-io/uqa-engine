@@ -7,7 +7,7 @@
 //! Borrowed relation references retain lexical CTE visibility without copying stored plans.
 
 use crate::{
-    plan::{CommandPlan, CtePlan, CtePlanBody, PlanRef, RelationalPlan, SourcePlan},
+    plan::{CTEPlan, CTEPlanBody, CommandPlan, PlanRef, RelationalPlan, SourcePlan},
     SQLError,
 };
 use uqa_core::{
@@ -25,9 +25,9 @@ enum Task<'a> {
     Root(&'a RelationalPlan),
     Source(&'a SourcePlan),
     Command(&'a CommandPlan),
-    Ctes(&'a [CtePlan], usize, bool),
+    CTEs(&'a [CTEPlan], usize, bool),
     Add(&'a str),
-    Leave(&'a [CtePlan]),
+    Leave(&'a [CTEPlan]),
     Restore(RelationAuthority<'a>),
 }
 
@@ -393,15 +393,15 @@ async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work
                 work.enter(ctes, body, scheduler).await?;
             }
             Task::Restore(previous) => authority = previous,
-            Task::Ctes(ctes, index, recursive) => {
+            Task::CTEs(ctes, index, recursive) => {
                 if let Some(cte) = ctes.get(index) {
-                    work.pending.push(Task::Ctes(ctes, index + 1, recursive))?;
+                    work.pending.push(Task::CTEs(ctes, index + 1, recursive))?;
                     if !recursive {
                         work.pending.push(Task::Add(&cte.name))?;
                     }
                     work.pending.push(Task::Plan(match &cte.body {
-                        CtePlanBody::Query(query) => PlanRef::Query(query),
-                        CtePlanBody::Command(command) => PlanRef::Command(command),
+                        CTEPlanBody::Query(query) => PlanRef::Query(query),
+                        CTEPlanBody::Command(command) => PlanRef::Command(command),
                     }))?;
                 }
             }
@@ -488,7 +488,7 @@ impl<'a> Work<'a, '_> {
 
     async fn leave<W: crate::catalog::work::Work>(
         &mut self,
-        ctes: &'a [CtePlan],
+        ctes: &'a [CTEPlan],
         scheduler: &mut W,
     ) -> Result<(), SQLError> {
         for cte in ctes {
@@ -504,7 +504,7 @@ impl<'a> Work<'a, '_> {
 
     async fn enter<W: crate::catalog::work::Work>(
         &mut self,
-        ctes: &'a [CtePlan],
+        ctes: &'a [CTEPlan],
         body: Task<'a>,
         scheduler: &mut W,
     ) -> Result<(), SQLError> {
@@ -525,7 +525,7 @@ impl<'a> Work<'a, '_> {
         }
         self.pending.push(Task::Leave(ctes))?;
         self.pending.push(body)?;
-        self.pending.push(Task::Ctes(ctes, 0, recursive))?;
+        self.pending.push(Task::CTEs(ctes, 0, recursive))?;
         Ok(())
     }
 

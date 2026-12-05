@@ -8,7 +8,7 @@
 
 use crate::{
     mutation::rows::{self, context::MutationRowContext},
-    query::{row_security, sources::SourceContext, CteScope},
+    query::{row_security, sources::SourceContext, CTEScope},
     OwnedPhysicalRow, PhysicalRow, RowSchema,
 };
 use uqa_core::{
@@ -94,7 +94,7 @@ pub struct MutationPolicies<'a>(Option<TableChecks<'a>>);
 impl<'a> MutationPolicies<'a> {
     pub(crate) fn prepare<S: Clone + 'static>(
         source: &SourceContext<'a, S>,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         table_name: &str,
         target_subject: Option<&RoleReference>,
         command: Command,

@@ -51,7 +51,7 @@ use crate::{
         staging::{stage_prepared_document_delete, stage_prepared_document_rewrite},
         statement_end,
     },
-    query::{sources::build_join_spill_with_ctes, CteScope},
+    query::{sources::build_join_spill_with_ctes, CTEScope},
 };
 use uqa_sql::{
     plan::{MergePlan, MergeWhenPlan},
@@ -70,7 +70,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &MergePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     use uqa_sql::expr::truthy;
     let mutation = &context.mutation;

@@ -7,7 +7,7 @@
 //! Direct relational children of data-modifying commands.
 
 use super::{
-    CommandPlan, CtePlan, DeletePlan, InsertPlan, MergePlan, ProjectionPlan, QueryPlan, SourcePlan,
+    CTEPlan, CommandPlan, DeletePlan, InsertPlan, MergePlan, ProjectionPlan, QueryPlan, SourcePlan,
     UpdatePlan,
 };
 
@@ -32,7 +32,7 @@ impl CommandPlan {
     }
 
     /// WITH definitions owned by this command, in declaration order.
-    pub fn ctes(&self) -> &[CtePlan] {
+    pub fn ctes(&self) -> &[CTEPlan] {
         match self {
             Self::Insert(plan) => &plan.ctes,
             Self::Update(plan) => &plan.ctes,
@@ -42,7 +42,7 @@ impl CommandPlan {
         }
     }
 
-    pub fn ctes_mut(&mut self) -> Option<&mut Vec<CtePlan>> {
+    pub fn ctes_mut(&mut self) -> Option<&mut Vec<CTEPlan>> {
         match self {
             Self::Insert(plan) => Some(&mut plan.ctes),
             Self::Update(plan) => Some(&mut plan.ctes),

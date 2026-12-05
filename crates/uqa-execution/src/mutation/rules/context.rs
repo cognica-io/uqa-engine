@@ -30,7 +30,7 @@ pub trait RuleStatements<S: Clone + 'static> {
         &self,
         action: uqa_sql::semantics::rules::binding::RuleAction,
         params: &[uqa_sql::SQLParam],
-        inherited_ctes: Option<&crate::query::CteScope<S>>,
+        inherited_ctes: Option<&crate::query::CTEScope<S>>,
         privilege_subject: &RoleReference,
         consumer: Option<std::rc::Rc<dyn crate::query::consumer::QueryRowConsumer + '_>>,
     ) -> Result<StatementOutput, SQLError>;
@@ -149,7 +149,7 @@ impl<S: Clone + 'static> RuleContext<'_, S> {
         statement: &uqa_sql::semantics::rules::action_binding::BoundRuleStatement,
         input: Option<uqa_sql::semantics::rules::binding::OwnedRuleQueryInput>,
         params: &[uqa_sql::SQLParam],
-        scope: &crate::query::CteScope<S>,
+        scope: &crate::query::CTEScope<S>,
         subject: &RoleReference,
         consumer: Option<std::rc::Rc<dyn crate::query::consumer::QueryRowConsumer + '_>>,
     ) -> Result<StatementOutput, SQLError> {
@@ -180,7 +180,7 @@ impl<S: Clone + 'static> RuleContext<'_, S> {
         &self,
         input: uqa_sql::semantics::rules::binding::RuleMutation<'_>,
         params: &[uqa_sql::SQLParam],
-        scope: &crate::query::CteScope<S>,
+        scope: &crate::query::CTEScope<S>,
     ) -> Result<Option<crate::RowSchema>, SQLError> {
         let retained = self.statements.read_control()?;
         let control = uqa_core::memory::ProductionControl::new(

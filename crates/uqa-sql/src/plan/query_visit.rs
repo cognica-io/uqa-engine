@@ -7,7 +7,7 @@
 //! Mutable query traversal without moving the analyzed syntax nodes.
 
 use super::{
-    CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
+    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 
 impl UnifiedPlan {
@@ -48,13 +48,13 @@ impl UnifiedPlan {
 }
 
 fn visit_ctes<E>(
-    ctes: &mut [CtePlan],
+    ctes: &mut [CTEPlan],
     visit: &mut dyn FnMut(&mut QueryPlan) -> Result<bool, E>,
 ) -> Result<(), E> {
     for cte in ctes {
         match &mut cte.body {
-            CtePlanBody::Query(query) => query.visit_queries_while_mut(visit)?,
-            CtePlanBody::Command(command) => visit_command(command, visit)?,
+            CTEPlanBody::Query(query) => query.visit_queries_while_mut(visit)?,
+            CTEPlanBody::Command(command) => visit_command(command, visit)?,
         }
     }
     Ok(())

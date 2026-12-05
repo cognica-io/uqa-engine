@@ -6,9 +6,9 @@
 
 //! Independent lexical maps retain private node/name leases while immutable statement inputs stay shared.
 
-use super::{Arc, BindingMap, BindingNameSet, CteRowsMap, CteScope, ProductionControl, SQLError};
+use super::{Arc, BindingMap, BindingNameSet, CTERowsMap, CTEScope, ProductionControl, SQLError};
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     /// Construct a complete independent lexical destination before exposing it. Plan, catalog, command and immutable row-lock metadata retain their existing owners; producer references remain weak, as in the original reader scopes.
     pub fn copy_with_control(&self, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
         let mut output = self.copy_context_with_control(control)?;
@@ -36,7 +36,7 @@ impl<S: Clone> CteScope<S> {
         control.check()?;
         Ok(Self {
             producers: self.producers.clone(),
-            rows: CteRowsMap::new(),
+            rows: CTERowsMap::new(),
             deferred_ctes: BindingMap::new(),
             definition_scopes: BindingMap::new(),
             folded_ctes: BindingNameSet::new(),

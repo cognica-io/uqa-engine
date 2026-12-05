@@ -68,7 +68,7 @@ pub struct QueryPlan {
     /// Relation authorization retained when a rewritten query is nested beneath another statement's owner. SQL-visible identity and function privileges remain the invoking session's.
     #[serde(skip)]
     pub relation_privilege_subject: Option<crate::catalog::roles::RoleReference>,
-    pub ctes: Vec<CtePlan>,
+    pub ctes: Vec<CTEPlan>,
     pub root: RelationalPlan,
 }
 
@@ -81,35 +81,36 @@ pub struct AnalyzedSource {
 
 /// A named query child owned by a [`QueryPlan`].
 #[derive(Debug, Clone)]
-pub struct CtePlan {
+pub struct CTEPlan {
     pub name: String,
     pub columns: Vec<String>,
     pub recursive: bool,
-    pub materialization: crate::ast::CteMaterialization,
-    pub search: Option<CteSearchPlan>,
-    pub cycle: Option<CteCyclePlan>,
-    pub body: CtePlanBody,
+    pub materialization: crate::ast::CTEMaterialization,
+    pub search: Option<CTESearchPlan>,
+    pub cycle: Option<CTECyclePlan>,
+    pub body: CTEPlanBody,
 }
 
 /// A relational CTE or a command whose RETURNING relation feeds its consumers.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum CtePlanBody {
+#[serde(rename = "CtePlanBody")]
+pub enum CTEPlanBody {
     #[serde(rename = "query")]
     Query(Box<QueryPlan>),
     #[serde(rename = "command")]
     Command(Box<CommandPlan>),
 }
 
-impl<'a> From<&'a CtePlanBody> for PlanRef<'a> {
-    fn from(body: &'a CtePlanBody) -> Self {
+impl<'a> From<&'a CTEPlanBody> for PlanRef<'a> {
+    fn from(body: &'a CTEPlanBody) -> Self {
         match body {
-            CtePlanBody::Query(query) => Self::Query(query),
-            CtePlanBody::Command(command) => Self::Command(command),
+            CTEPlanBody::Query(query) => Self::Query(query),
+            CTEPlanBody::Command(command) => Self::Command(command),
         }
     }
 }
 
-impl CtePlanBody {
+impl CTEPlanBody {
     pub fn query(&self) -> Option<&QueryPlan> {
         match self {
             Self::Query(query) => Some(query),
@@ -146,7 +147,7 @@ impl CtePlanBody {
     }
 }
 
-impl From<UnifiedPlan> for CtePlanBody {
+impl From<UnifiedPlan> for CTEPlanBody {
     fn from(plan: UnifiedPlan) -> Self {
         match plan {
             UnifiedPlan::Query(query) => Self::Query(query),
@@ -157,7 +158,8 @@ impl From<UnifiedPlan> for CtePlanBody {
 
 /// Generated traversal-order column for a recursive CTE.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct CteSearchPlan {
+#[serde(rename = "CteSearchPlan")]
+pub struct CTESearchPlan {
     pub columns: Vec<String>,
     pub breadth_first: bool,
     pub sequence_column: String,
@@ -165,7 +167,8 @@ pub struct CteSearchPlan {
 
 /// Generated cycle mark and path columns for a recursive CTE.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct CteCyclePlan {
+#[serde(rename = "CteCyclePlan")]
+pub struct CTECyclePlan {
     pub columns: Vec<String>,
     pub mark_column: String,
     pub mark_value: ScalarExpr,
@@ -517,7 +520,7 @@ pub struct InsertPlan {
     pub columns: Vec<crate::ast::AssignmentTarget<ScalarExpr>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overriding: Option<crate::ast::OverridingKind>,
-    pub ctes: Vec<CtePlan>,
+    pub ctes: Vec<CTEPlan>,
     pub rows: Vec<Vec<ScalarExpr>>,
     pub source: Option<Box<QueryPlan>>,
     /// VALUES provenance and unresolved defaults survive attached rule inputs and automatic view rewrites.
@@ -603,7 +606,7 @@ pub struct UpdatePlan {
     pub include_descendants: bool,
     pub assignments: Vec<AssignmentPlan>,
     pub predicate: Option<ScalarExpr>,
-    pub ctes: Vec<CtePlan>,
+    pub ctes: Vec<CTEPlan>,
     pub source: Option<Box<SourcePlan>>,
     pub returning: Vec<ProjectionPlan>,
     pub returning_aliases: crate::ast::ReturningAliases,
@@ -629,7 +632,7 @@ pub struct DeletePlan {
     pub target_alias: Option<String>,
     pub include_descendants: bool,
     pub predicate: Option<ScalarExpr>,
-    pub ctes: Vec<CtePlan>,
+    pub ctes: Vec<CTEPlan>,
     pub source: Option<Box<SourcePlan>>,
     pub returning: Vec<ProjectionPlan>,
     pub returning_aliases: crate::ast::ReturningAliases,
@@ -644,7 +647,7 @@ pub struct MergePlan {
     #[serde(skip)]
     pub prepared_domain_defaults: crate::prepared::defaults::PreparedDomainDefaults,
     #[serde(default)]
-    pub ctes: Vec<CtePlan>,
+    pub ctes: Vec<CTEPlan>,
     pub target: String,
     /// Effective role used for non-target privilege checks in an internally rewritten statement.
     pub statement_privilege_subject: Option<RoleReference>,

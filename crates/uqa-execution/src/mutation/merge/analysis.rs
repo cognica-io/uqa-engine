@@ -11,7 +11,7 @@ use crate::query::{
         authorize_target_select_with_control,
         ensure_select_privileges_for_source_expressions_with_control,
     },
-    CteScope,
+    CTEScope,
 };
 use uqa_sql::{
     plan::MergePlan,
@@ -26,8 +26,8 @@ use uqa_sql::{
 pub fn merge_analysis_scope<S: Clone>(
     scopes: &dyn CommandScopeSource<S>,
     stmt: &MergePlan,
-    inherited: Option<&CteScope<S>>,
-) -> Result<CteScope<S>, SQLError> {
+    inherited: Option<&CTEScope<S>>,
+) -> Result<CTEScope<S>, SQLError> {
     let mut scope = scopes.command_scope(stmt.statement_privilege_subject.as_ref(), false)?;
     let retained = scopes.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -40,7 +40,7 @@ pub fn merge_analysis_scope<S: Clone>(
     }
     for cte in &stmt.ctes {
         scope.insert_deferred_with_control(
-            uqa_sql::plan::RetainedCtePlan::capture(cte, &control)?,
+            uqa_sql::plan::RetainedCTEPlan::capture(cte, &control)?,
             &control,
         )?;
     }
@@ -54,7 +54,7 @@ pub fn merge_analysis_scope<S: Clone>(
 pub(in crate::mutation) fn authorize_merge_privileges<S: Clone + 'static>(
     mutation: &MutationExecutionContext<'_, S>,
     stmt: &MergePlan,
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<bool, SQLError> {
     let retained = mutation.scopes.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(

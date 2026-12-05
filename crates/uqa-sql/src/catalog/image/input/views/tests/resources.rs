@@ -67,7 +67,7 @@ fn native_view_images_release_catalogs_on_io_cancel_and_unwind() {
 fn native_view_images_retain_bound_role_leases_through_independent_catalog_capture() {
     use crate::{
         catalog::roles::{identity::RoleBinding, RoleReference},
-        plan::{CommandPlan, CtePlanBody},
+        plan::{CTEPlanBody, CommandPlan},
     };
     let mut value = view(0);
     let UnifiedPlan::Query(query) = UnifiedPlan::lower(
@@ -78,7 +78,7 @@ fn native_view_images_retain_bound_role_leases_through_independent_catalog_captu
         panic!("query")
     };
     value.query = *query;
-    let CtePlanBody::Command(command) = &mut value.query.ctes[0].body else {
+    let CTEPlanBody::Command(command) = &mut value.query.ctes[0].body else {
         panic!("command")
     };
     let CommandPlan::Insert(insert) = command.as_mut() else {
@@ -94,7 +94,7 @@ fn native_view_images_retain_bound_role_leases_through_independent_catalog_captu
     let memory = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let restored = ViewDefinitions::read_image(&mut data.as_slice(), &memory, &token).unwrap();
-    let CtePlanBody::Command(command) = &restored[&name(0)].query.ctes[0].body else {
+    let CTEPlanBody::Command(command) = &restored[&name(0)].query.ctes[0].body else {
         panic!("command")
     };
     let CommandPlan::Insert(insert) = command.as_ref() else {

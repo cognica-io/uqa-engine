@@ -7,7 +7,7 @@
 //! SQL plan nodes share scalar and child retirement across native construction and catalog input.
 
 use super::{
-    CommandPlan, CtePlan, CtePlanBody, ExpressionPlan, QueryPlan, RelationalPlan, SourcePlan,
+    CTEPlan, CTEPlanBody, CommandPlan, ExpressionPlan, QueryPlan, RelationalPlan, SourcePlan,
 };
 
 mod commands;
@@ -48,7 +48,7 @@ pub(crate) enum Node {
     Empty,
     Query(QueryPlan),
     Source(SourcePlan),
-    Cte(CtePlan),
+    CTE(CTEPlan),
     Command(CommandPlan),
     Expression(ExpressionPlan),
 }
@@ -72,7 +72,7 @@ impl Retire for Node {
                 RelationalPlan::Values { rows, .. } => rows.retire_step(positions, scalar),
             },
             Node::Source(source) => source.retire_step(positions, scalar),
-            Node::Cte(cte) => cte.retire_step(positions, scalar),
+            Node::CTE(cte) => cte.retire_step(positions, scalar),
             Node::Command(command) => commands::retire_scalars(command, positions, scalar),
             Node::Expression(expression) => expression.scalar.retire_step(positions, scalar),
         }
@@ -91,16 +91,16 @@ impl Node {
             Node::Source(source) => source_child(source, position),
             Node::Command(command) => commands::child(command, position),
             Node::Expression(expression) => expression.subqueries.pop().map(Node::Query),
-            Node::Cte(cte) => {
+            Node::CTE(cte) => {
                 if *position != 0 {
                     return None;
                 }
                 *position = 1;
                 Some(match &mut cte.body {
-                    CtePlanBody::Query(query) => {
+                    CTEPlanBody::Query(query) => {
                         Node::Query(std::mem::replace(query.as_mut(), empty_query()))
                     }
-                    CtePlanBody::Command(command) => {
+                    CTEPlanBody::Command(command) => {
                         Node::Command(std::mem::replace(command.as_mut(), CommandPlan::Empty))
                     }
                 })
@@ -111,7 +111,7 @@ impl Node {
 
 fn query_child(query: &mut QueryPlan, position: &mut usize) -> Option<Node> {
     if let Some(cte) = query.ctes.pop() {
-        return Some(Node::Cte(cte));
+        return Some(Node::CTE(cte));
     }
     match &mut query.root {
         RelationalPlan::QueryBlock(block) => block_child(block),

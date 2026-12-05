@@ -40,7 +40,7 @@ fn pull(scan: &mut dyn PhysicalOperator, count: usize) -> Vec<Value> {
 fn materialized_readers_share_one_bounded_prefix_and_replay_without_effects() {
     for budget in [1, 65536] {
         let evaluations = Arc::new(AtomicUsize::new(0));
-        let source = CteRows::from_producer(producer(&evaluations, None), budget);
+        let source = CTERows::from_producer(producer(&evaluations, None), budget);
         let mut first = source.clone().into_operator();
         let mut second = source.clone().into_operator();
         first.open().unwrap();
@@ -58,7 +58,7 @@ fn materialized_readers_share_one_bounded_prefix_and_replay_without_effects() {
             vec![Value::Int(0), Value::Int(1), Value::Int(2)]
         );
         assert_eq!(evaluations.load(Ordering::SeqCst), 3);
-        let CteRows::Prefix(prefix) = &source else {
+        let CTERows::Prefix(prefix) = &source else {
             unreachable!()
         };
         assert_eq!(prefix.state.lock().rows.spilled_bytes() > 0, budget == 1);
@@ -74,7 +74,7 @@ fn materialized_readers_share_one_bounded_prefix_and_replay_without_effects() {
 fn materialized_prefix_keeps_prior_rows_and_the_reached_error_without_reexecution() {
     for budget in [1, 65536] {
         let evaluations = Arc::new(AtomicUsize::new(0));
-        let source = CteRows::from_producer(producer(&evaluations, Some(1)), budget);
+        let source = CTERows::from_producer(producer(&evaluations, Some(1)), budget);
         let mut first = source.clone().into_operator();
         let mut second = source.into_operator();
         first.open().unwrap();
@@ -99,8 +99,8 @@ fn materialized_prefix_keeps_prior_rows_and_the_reached_error_without_reexecutio
 #[test]
 fn unused_materialized_prefix_releases_its_producer_without_evaluating_input() {
     let evaluations = Arc::new(AtomicUsize::new(0));
-    let source = CteRows::from_producer(producer(&evaluations, None), 1);
-    let CteRows::Prefix(prefix) = &source else {
+    let source = CTERows::from_producer(producer(&evaluations, None), 1);
+    let CTERows::Prefix(prefix) = &source else {
         unreachable!()
     };
     let weak = Arc::downgrade(&prefix.state);
@@ -145,7 +145,7 @@ impl PhysicalOperator for ClosingProducer {
 fn the_final_reader_closes_a_partially_consumed_producer_once() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let closes = Arc::new(AtomicUsize::new(0));
-    let rows = CteRows::from_producer(
+    let rows = CTERows::from_producer(
         Box::new(ClosingProducer {
             input: producer(&evaluations, None),
             closes: Arc::clone(&closes),
@@ -169,7 +169,7 @@ fn the_final_reader_closes_a_partially_consumed_producer_once() {
 fn a_reached_producer_cleanup_failure_is_retained_without_repeating_cleanup() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let closes = Arc::new(AtomicUsize::new(0));
-    let rows = CteRows::from_producer(
+    let rows = CTERows::from_producer(
         Box::new(ClosingProducer {
             input: producer(&evaluations, None),
             closes: Arc::clone(&closes),

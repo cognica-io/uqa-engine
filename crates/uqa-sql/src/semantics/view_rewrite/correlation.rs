@@ -43,7 +43,7 @@ pub(super) struct CorrelatedDmlContext<'a> {
     pub(super) source: Option<&'a RowSchema>,
     pub(super) returning_aliases: Option<&'a ReturningAliases>,
     pub(super) include_excluded: bool,
-    pub(super) ctes: &'a [crate::plan::CtePlan],
+    pub(super) ctes: &'a [crate::plan::CTEPlan],
     pub(super) inherited_ctes: Option<ViewRewriteBindings<'a>>,
     pub(super) ids: &'a ids::SubqueryIds,
     pub(super) params: &'a [crate::SQLParam],

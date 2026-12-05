@@ -92,7 +92,7 @@ impl<'s, 'c> super::super::construct::Input<'s, 'c> for Inline<'_, '_> {
         &mut self,
         source: &'s [crate::ast::CTE],
         copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Prefix<Vec<crate::plan::CtePlan>>>> + Send {
+    ) -> impl Future<Output = Result<Prefix<Vec<crate::plan::CTEPlan>>>> + Send {
         ready(
             copying
                 .lower_ctes(source, self.aggregates)

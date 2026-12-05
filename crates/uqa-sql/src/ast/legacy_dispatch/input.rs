@@ -7,7 +7,7 @@
 //! Load-only routine restoration observes the original migration selections without rewriting native syntax.
 
 use crate::ast::{
-    AssignmentStep, AssignmentTarget, AssignmentTargets, CreateFunction, CteBody, DeleteStmt, Expr,
+    AssignmentStep, AssignmentTarget, AssignmentTargets, CTEBody, CreateFunction, DeleteStmt, Expr,
     FromClause, FunctionBody, FunctionParam, InsertStmt, MergeStmt, MergeWhen, OrderBy, Projection,
     SelectStmt, Statement, TableFunction, UpdateStmt, WindowDefinition, WindowSpec, CTE,
 };
@@ -192,8 +192,8 @@ enum Node<'a> {
     From(&'a FromClause),
     TableFunction(&'a TableFunction),
     TableFunctions(&'a [TableFunction]),
-    Ctes(&'a [CTE]),
-    Cte(&'a CTE),
+    CTEs(&'a [CTE]),
+    CTE(&'a CTE),
     Insert(&'a InsertStmt),
     Update(&'a UpdateStmt),
     Delete(&'a DeleteStmt),
@@ -373,8 +373,8 @@ impl<'a> Node<'a> {
             Self::From(value) => statements::source(value, position),
             Self::TableFunction(value) => fixed([Some(Self::Expressions(&value.args))], position),
             Self::TableFunctions(values) => item(values, position, Self::TableFunction),
-            Self::Ctes(values) => item(values, position, Self::Cte),
-            Self::Cte(cte) => fixed(
+            Self::CTEs(values) => item(values, position, Self::CTE),
+            Self::CTE(cte) => fixed(
                 [
                     cte.cycle
                         .as_ref()
@@ -383,11 +383,11 @@ impl<'a> Node<'a> {
                         .as_ref()
                         .map(|cycle| Self::Expression(&cycle.mark_default)),
                     Some(match &cte.body {
-                        CteBody::Query(value) => Self::Select(value),
-                        CteBody::Insert(value) => Self::Insert(value),
-                        CteBody::Update(value) => Self::Update(value),
-                        CteBody::Delete(value) => Self::Delete(value),
-                        CteBody::Merge(value) => Self::Merge(value),
+                        CTEBody::Query(value) => Self::Select(value),
+                        CTEBody::Insert(value) => Self::Insert(value),
+                        CTEBody::Update(value) => Self::Update(value),
+                        CTEBody::Delete(value) => Self::Delete(value),
+                        CTEBody::Merge(value) => Self::Merge(value),
                     }),
                 ],
                 position,

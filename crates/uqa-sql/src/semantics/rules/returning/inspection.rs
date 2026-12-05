@@ -9,7 +9,7 @@
 use super::{RuleReturningImages, RuleReturningRequest};
 use crate::{
     ast::ReturningAliases,
-    plan::{CtePlanBody, ProjectionPlan, QueryPlan, RelationalPlan, SourcePlan},
+    plan::{CTEPlanBody, ProjectionPlan, QueryPlan, RelationalPlan, SourcePlan},
     SQLError, ScalarExpr,
 };
 use uqa_core::memory::ProductionControl;
@@ -154,11 +154,11 @@ impl Inspection<'_> {
         })
     }
 
-    fn cte_body(&mut self, body: &CtePlanBody, inherited: &Scope<'_>) -> Result<(), SQLError> {
+    fn cte_body(&mut self, body: &CTEPlanBody, inherited: &Scope<'_>) -> Result<(), SQLError> {
         self.control.check()?;
         match body {
-            CtePlanBody::Query(query) => self.query(query, inherited),
-            CtePlanBody::Command(command) => {
+            CTEPlanBody::Query(query) => self.query(query, inherited),
+            CTEPlanBody::Command(command) => {
                 let scope = Scope {
                     parent: Some(inherited),
                     source: command.source_input(),

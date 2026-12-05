@@ -6,7 +6,7 @@
 
 //! Mixed SQL WHERE evaluation for boolean filters and row-emitting search functions.
 
-use super::{CteScope, SQLError, SQLParam, ScalarExpr, ScoredEntry, SourceContext};
+use super::{CTEScope, SQLError, SQLParam, ScalarExpr, ScoredEntry, SourceContext};
 use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::DocId;
 
@@ -24,7 +24,7 @@ fn filter_documents<S: Clone + Send + Sync + 'static>(
     input: DocumentFilterInput,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
     let DocumentFilterInput {
         schema,
@@ -93,7 +93,7 @@ fn filter_table_rows<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
     let definitions = context
         .documents
@@ -303,7 +303,7 @@ pub fn execute_mixed_where<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
     let filter = bind_table_filter(context, table, qualifier, filter, params, ctes)?;
     execute_bound_mixed_where(
@@ -323,7 +323,7 @@ pub fn execute_typed_retrieval<S: Clone + Send + Sync + 'static>(
     table: &str,
     filter: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<Vec<ScoredEntry>>, SQLError> {
     typed_retrieval_input(context, table, filter, params, ctes, false)?
         .map(|entries| match entries {
@@ -341,7 +341,7 @@ pub fn capture_typed_retrieval<S: Clone + Send + Sync + 'static>(
     table: &str,
     filter: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
     typed_retrieval_input(context, table, filter, params, ctes, true)
 }
@@ -351,7 +351,7 @@ fn typed_retrieval_input<S: Clone + Send + Sync + 'static>(
     table: &str,
     filter: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     capture: bool,
 ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
     let Some(filter) = filter else {
@@ -392,7 +392,7 @@ fn execute_bound_mixed_where<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
     let mut rows = execute_mixed_where_expr(
         context,
@@ -414,7 +414,7 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     visitor: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     let filter = bind_table_filter(context, table, qualifier, filter, params, ctes)?;
@@ -459,7 +459,7 @@ fn bind_table_filter<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<ScalarExpr, SQLError> {
     let columns = context
         .documents
@@ -502,7 +502,7 @@ fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
     match filter {
         ScalarExpr::And(parts) => {

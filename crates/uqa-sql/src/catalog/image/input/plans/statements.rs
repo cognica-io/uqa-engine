@@ -8,7 +8,7 @@
 
 use super::{invalid, Fields, Input, PlanMemory, SQLError};
 use crate::ast::{
-    AssignmentStep, AssignmentTarget, AssignmentTargets, CteCycleClause, DeleteStmt, Expr,
+    AssignmentStep, AssignmentTarget, AssignmentTargets, CTECycleClause, DeleteStmt, Expr,
     FrameBound, FromClause, InsertStmt, MergeStmt, MergeWhen, MultipleAssignmentTargets,
     OnConflict, OnConflictAction, OrderBy, Projection, SelectStmt, SetOp, Statement, TableFunction,
     UpdateStmt, WindowDefinition, WindowFrame, WindowSpec, CTE,
@@ -40,14 +40,14 @@ mod validation;
 
 syntax_nodes! {
     Statement: Statement, Query: SelectStmt, Source: FromClause, Expression: Expr,
-    Set: SetOp, Cte: CTE, Cycle: CteCycleClause,
+    Set: SetOp, CTE: CTE, Cycle: CTECycleClause,
     Insert: InsertStmt, Update: UpdateStmt, Delete: DeleteStmt, Merge: MergeStmt,
     Conflict: OnConflict, ConflictConstraint: crate::ast::ConflictTargetConstraint, ConflictAction: OnConflictAction, MergeAction: MergeWhen,
     Target: AssignmentTarget, Targets: AssignmentTargets, Step: AssignmentStep<Expr>,
     MultipleTargets: MultipleAssignmentTargets<Expr>, Assignment: (AssignmentTargets, Expr),
     Projection: Projection, Order: OrderBy, Function: TableFunction,
     Window: WindowDefinition, WindowSpec: WindowSpec, WindowFrame: WindowFrame, Bound: FrameBound,
-    Expressions: Vec<Expr>, Rows: Vec<Vec<Expr>>, Ctes: Vec<CTE>,
+    Expressions: Vec<Expr>, Rows: Vec<Vec<Expr>>, CTEs: Vec<CTE>,
     Projections: Vec<Projection>, Orders: Vec<OrderBy>, Functions: Vec<TableFunction>,
     Windows: Vec<WindowDefinition>, Assignments: Vec<(AssignmentTargets, Expr)>,
     TargetsList: Vec<AssignmentTarget>, Steps: Vec<AssignmentStep<Expr>>, MergeActions: Vec<MergeWhen>,
@@ -61,7 +61,7 @@ syntax_nodes! {
 syntax_members! {
     crate::catalog::row_security::TableRowSecurity, crate::catalog::row_security::StoredRowPolicy, Vec<crate::catalog::row_security::StoredRowPolicy>, crate::catalog::row_security::PolicyRoles,
     crate::catalog::row_security::StoredPolicyPredicate, crate::catalog::row_security::PolicyRange, Vec<crate::catalog::row_security::PolicyRange>,
-    Statement, SelectStmt, FromClause, Expr, SetOp, CteCycleClause,
+    Statement, SelectStmt, FromClause, Expr, SetOp, CTECycleClause,
     InsertStmt, UpdateStmt, DeleteStmt, MergeStmt, OnConflict, crate::ast::ConflictTargetConstraint, OnConflictAction, MergeWhen,
     AssignmentTarget, AssignmentTargets, AssignmentStep<Expr>, MultipleAssignmentTargets<Expr>,
     (AssignmentTargets, Expr), Projection, OrderBy, TableFunction,

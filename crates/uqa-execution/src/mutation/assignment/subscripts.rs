@@ -7,7 +7,7 @@
 //! Compose partial writes while every bound and RHS sees the unchanged input row.
 
 use super::{MutationAssignmentContext, MutationAssignmentTarget, TypedAssignmentTarget};
-use crate::{mutation::expressions::eval_mutation_expr, query::CteScope, OwnedPhysicalRow};
+use crate::{mutation::expressions::eval_mutation_expr, query::CTEScope, OwnedPhysicalRow};
 use uqa_core::{memory::ProductionControl, Value};
 use uqa_sql::assignment::containers::assign_array_with_control;
 use uqa_sql::{
@@ -18,7 +18,7 @@ use uqa_sql::{
 
 pub(super) fn assign_value<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     destination: MutationAssignmentTarget<'_>,
     value: impl FnOnce() -> Result<Value, SQLError>,
     source: Option<&ColumnType>,
@@ -71,7 +71,7 @@ pub(super) fn assign_value<S: Clone + 'static>(
 /// View and table assignments share the same typed partial-write semantics.
 pub(super) fn assign_typed_value<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     destination: TypedAssignmentTarget<'_>,
     value: impl FnOnce() -> Result<Value, SQLError>,
     source: Option<&ColumnType>,

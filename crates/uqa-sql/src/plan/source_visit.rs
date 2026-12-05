@@ -7,7 +7,7 @@
 //! Borrowed source traversal includes nested queries, CTEs and command inputs.
 
 use super::{
-    CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
+    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 
 impl super::PlanRef<'_> {
@@ -28,11 +28,11 @@ impl UnifiedPlan {
     }
 }
 
-fn visit_ctes(ctes: &[CtePlan], visit: &mut dyn FnMut(&SourcePlan)) {
+fn visit_ctes(ctes: &[CTEPlan], visit: &mut dyn FnMut(&SourcePlan)) {
     for cte in ctes {
         match &cte.body {
-            CtePlanBody::Query(query) => query.visit_sources(visit),
-            CtePlanBody::Command(command) => visit_command(command, visit),
+            CTEPlanBody::Query(query) => query.visit_sources(visit),
+            CTEPlanBody::Command(command) => visit_command(command, visit),
         }
     }
 }
@@ -144,8 +144,8 @@ pub(super) fn visit_command_mut(command: &mut CommandPlan, visit: &mut dyn FnMut
     if let Some(ctes) = command.ctes_mut() {
         for cte in ctes {
             match &mut cte.body {
-                CtePlanBody::Query(query) => query.visit_sources_mut(visit),
-                CtePlanBody::Command(command) => visit_command_mut(command, visit),
+                CTEPlanBody::Query(query) => query.visit_sources_mut(visit),
+                CTEPlanBody::Command(command) => visit_command_mut(command, visit),
             }
         }
     }

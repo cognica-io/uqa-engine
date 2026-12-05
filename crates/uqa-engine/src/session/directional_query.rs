@@ -16,7 +16,7 @@ use uqa_execution::{
             directional::{DirectionalQueryPlanOperator, DirectionalQueryTask},
             directional_support::query_plan_backward_scan_support,
         },
-        CteScope,
+        CTEScope,
     },
     PhysicalOperator, RowSchema,
 };
@@ -28,7 +28,7 @@ struct DirectionalSessionQuery {
     engine: Engine,
     plan: OwnedQueryPlan,
     params: Produced<Vec<SQLParam>>,
-    scope: CteScope<StatementReadSnapshot>,
+    scope: CTEScope<StatementReadSnapshot>,
     _memory: Option<MemoryReservation>,
 }
 impl DirectionalQueryTask for DirectionalSessionQuery {
@@ -53,7 +53,7 @@ impl Engine {
         &self,
         plan: &QueryPlan,
         params: &[SQLParam],
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
         schema: RowSchema,
     ) -> Result<Box<dyn PhysicalOperator>, SQLError> {
         let resources = self.cte_execution_context().production_resources()?;

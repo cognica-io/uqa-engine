@@ -7,7 +7,7 @@
 //! SEARCH and CYCLE declarations publish admitted result or hidden recursive metadata through one validation algorithm.
 
 use crate::{
-    plan::CtePlan, routines::RoutineResolution, ColumnType, RowSchema, SQLError, SQLParam,
+    plan::CTEPlan, routines::RoutineResolution, ColumnType, RowSchema, SQLError, SQLParam,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionMap};
 
@@ -18,7 +18,7 @@ struct Generated<'a> {
 
 pub fn extend_cte_generated_schema_with_control(
     routines: &dyn RoutineResolution,
-    cte: &CtePlan,
+    cte: &CTEPlan,
     schema: RowSchema,
     params: &[SQLParam],
     control: &ProductionControl<'_>,
@@ -55,7 +55,7 @@ pub fn extend_cte_generated_schema_with_control(
 
 pub fn extend_recursive_cte_binding_schema_with_control(
     routines: &dyn RoutineResolution,
-    cte: &CtePlan,
+    cte: &CTEPlan,
     schema: RowSchema,
     params: &[SQLParam],
     control: &ProductionControl<'_>,
@@ -73,7 +73,7 @@ pub fn extend_recursive_cte_binding_schema_with_control(
 
 fn generated<'a>(
     routines: &dyn RoutineResolution,
-    cte: &'a CtePlan,
+    cte: &'a CTEPlan,
     schema: &RowSchema,
     params: &[SQLParam],
     reject_conflicts: bool,

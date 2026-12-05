@@ -18,7 +18,7 @@ use crate::query::{
     local_table::{table_lock_origin, SharedLockOrigin},
     scored_input::{ScoredDocumentSource, ScoredInput, ScoredSourceAttributes},
     source_projection::qualify_source_operator_with_columns,
-    CteScope,
+    CTEScope,
 };
 use crate::row_locks::recheck::RecheckDoc;
 use crate::PhysicalOperator;
@@ -50,7 +50,7 @@ pub fn build_hierarchy_retrieval_operator<'a, S: Clone>(
     qualifier: &str,
     predicate: &ScalarExpr,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     prune: Option<&ColumnPrune>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let SourcePlan::Table {

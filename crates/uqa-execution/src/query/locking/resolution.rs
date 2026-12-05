@@ -8,7 +8,7 @@
 
 use super::{
     leaf_validation::{collect_source_leaves, reject_unusable_lock_leaf, LockLeaf},
-    locks_non_temporary_relation, merge_lock_wait, validate_lock_relation_aliases, CteScope,
+    locks_non_temporary_relation, merge_lock_wait, validate_lock_relation_aliases, CTEScope,
     LockStrength, LockWait, LockingClause, ResolvedRowLock, RowLockContext, SQLError, SQLParam,
     ScalarExpr, SourcePlan,
 };
@@ -22,7 +22,7 @@ pub fn resolve_row_locks<S: Clone + Send + Sync + 'static>(
     locking: &[LockingClause],
     predicate: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Produced<Vec<ResolvedRowLock>>, SQLError> {
     let resources = context.scopes.production_resources()?;
     let control = resources.control();

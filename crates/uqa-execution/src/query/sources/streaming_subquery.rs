@@ -7,7 +7,7 @@
 
 /// Build a single-consumer derived-table projection as a pull pipeline. Blocking operators inside the query block retain their own bounded state, but a second `SharedSpill` boundary would eagerly exhaust that pipeline before the parent can apply demand such as `LIMIT`.
 use super::{
-    AccessPathPlan, ComputePlan, CteScope, RelationalPlan, SQLError, SQLParam, SourceContext,
+    AccessPathPlan, CTEScope, ComputePlan, RelationalPlan, SQLError, SQLParam, SourceContext,
 };
 use crate::query::binding::sources::{
     ensure_select_with_sources, prepare_query_block, validate_block_set_contexts, BoundQueryBlock,
@@ -20,7 +20,7 @@ pub(crate) fn try_build_streaming_subquery_operator<'a, S: Clone + Send + Sync +
     context: &SourceContext<'a, S>,
     body: &uqa_sql::plan::QueryPlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<Option<Box<dyn crate::PhysicalOperator + 'a>>, SQLError> {
     try_build_streaming_subquery_with_sources(context, body, params, ctes, None)
 }
@@ -33,7 +33,7 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
     context: &SourceContext<'a, S>,
     body: &uqa_sql::plan::QueryPlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     bindings: Option<&SourceBindings<'_>>,
 ) -> Result<Option<Box<dyn crate::PhysicalOperator + 'a>>, SQLError> {
     let resources = context.ctes.production_resources()?;
@@ -69,7 +69,7 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
     // The block's scalar subqueries live in their own arena for the whole pull pipeline: the evaluators built below snapshot this scope, so a derived table with subqueries still streams and an outer LIMIT keeps its inner locking demand-driven.
     let arena_resources = context.ctes.production_resources()?;
     let mut ctes = ctes.enter_query_block_with_control(block, &arena_resources.control())?;
-    let ctes: &mut CteScope<S> = &mut ctes;
+    let ctes: &mut CTEScope<S> = &mut ctes;
     let BoundQueryBlock {
         mut block,
         schema: source_schema,
@@ -138,7 +138,7 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
         outer_row.as_ref().map(|row| &row.schema),
     )?;
     let mut identities = ctes.enter_lock_identity_options(ctes.lock_identities.for_block(original));
-    let ctes: &mut CteScope<S> = &mut identities;
+    let ctes: &mut CTEScope<S> = &mut identities;
     let (operator, residual) = if let Some(from) = &block.from {
         let (operator, qualifier_filters) = build_block_source(
             context,

@@ -10,7 +10,7 @@ use crate::{
     ast::{Expr, SelectStmt, Statement, CTE},
     construction::{self, Work},
     plan::{
-        mutable::memory::RewriteMemory, retirement::Pending, CteCyclePlan, CteSearchPlan,
+        mutable::memory::RewriteMemory, retirement::Pending, CTECyclePlan, CTESearchPlan,
         ExpressionPlan, OwnedScalarExpr, UnifiedPlan,
     },
     SQLError,
@@ -83,8 +83,8 @@ impl<'s> TextInput<&'s str> for Native<'_> {
 }
 
 type Output = (
-    Option<CteSearchPlan>,
-    Pending<CteCyclePlan>,
+    Option<CTESearchPlan>,
+    Pending<CTECyclePlan>,
     RewriteMemory,
     BudgetedVec<i64>,
     BudgetedVec<i64>,
@@ -348,7 +348,7 @@ fn retained_cte_metadata_retires_deep_marks_after_body_construction_failure() {
                 unreachable!()
             };
             body.windows[0].inherited = Some(0);
-            source.body = crate::ast::CteBody::Query(body);
+            source.body = crate::ast::CTEBody::Query(body);
             let native = MemoryBudget::new(32 << 20);
             let token = CancellationToken::new();
             let sibling = native.reserve(37).unwrap();

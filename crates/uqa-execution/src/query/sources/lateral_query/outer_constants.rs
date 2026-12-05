@@ -6,7 +6,7 @@
 
 //! Outer columns are constants during one invocation of a correlated block. Binding them as typed literals, as custom plans bind parameter values, lets ordinary conjunct placement put the block's filters in its sources instead of filtering every source row after the outer row is overlaid on it.
 
-use super::{CteScope, SQLError, SourceContext};
+use super::{CTEScope, SQLError, SourceContext};
 use crate::{OwnedPhysicalRow, RowSchema};
 use uqa_sql::{
     ast::ColumnType,
@@ -27,7 +27,7 @@ pub(super) fn placement<S: Clone + Send + Sync + 'static>(
     statement: &QueryBlockPlan,
     own_schema: &RowSchema,
     outer_row: &OwnedPhysicalRow,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<Placement, SQLError> {
     let resources = context.ctes.production_resources()?;
     let control = resources.control();

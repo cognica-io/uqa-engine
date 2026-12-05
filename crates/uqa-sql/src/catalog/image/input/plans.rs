@@ -59,7 +59,7 @@ pub use unified::CapturedPlan;
 use super::{invalid, Fields, Input};
 use crate::plan::retirement::RetainedTree;
 use crate::{
-    plan::{CommandPlan, CtePlan, CtePlanBody, ExpressionPlan, QueryPlan},
+    plan::{CTEPlan, CTEPlanBody, CommandPlan, ExpressionPlan, QueryPlan},
     SQLError, ScalarExpr,
 };
 use uqa_core::memory::MemoryBudget;
@@ -68,7 +68,7 @@ use uqa_core::memory::MemoryBudget;
 pub(super) enum Kind {
     Query,
     Source,
-    Cte,
+    CTE,
     Command,
     Expression,
 }
@@ -129,16 +129,16 @@ impl Node {
                 scalar: ScalarExpr::Star,
                 subqueries: Vec::new(),
             }),
-            Kind::Cte => {
+            Kind::CTE => {
                 memory.grow(size_of::<QueryPlan>())?;
-                Node::Cte(CtePlan {
+                Node::CTE(CTEPlan {
                     name: String::new(),
                     columns: Vec::new(),
                     recursive: false,
-                    materialization: crate::ast::CteMaterialization::Default,
+                    materialization: crate::ast::CTEMaterialization::Default,
                     search: None,
                     cycle: None,
-                    body: CtePlanBody::Query(Box::new(empty_query())),
+                    body: CTEPlanBody::Query(Box::new(empty_query())),
                 })
             }
         })

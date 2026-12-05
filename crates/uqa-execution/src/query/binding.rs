@@ -6,7 +6,7 @@
 
 //! Adapt active engine statement inputs to SQL-owned static binding.
 
-use super::CteScope;
+use super::CTEScope;
 use crate::{RowSchema, ScalarExpr};
 use uqa_sql::plan::{
     CommandPlan, ExpressionPlan, ProjectionPlan, QueryBlockPlan, QueryPlan, SourcePlan, UnifiedPlan,
@@ -25,7 +25,7 @@ pub(crate) fn source_depends_on_current_row<S: Clone>(
     routines: &dyn RoutineResolution,
     source: &SourcePlan,
     input: &RowSchema,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<bool, SQLError> {
     let catalog = ctes.catalog_read_view()?;
     let resolution = ctes.relation_name_resolution()?;
@@ -46,7 +46,7 @@ pub fn analyze_prepared_command_schema<S: Clone>(
     routines: &dyn RoutineResolution,
     command: &CommandPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<RowSchema>, SQLError> {
     uqa_sql::binding::analyze_prepared_command_schema(
         routines,
@@ -58,11 +58,11 @@ pub fn analyze_prepared_command_schema<S: Clone>(
 
 pub fn analyze_recursive_control_step<S: Clone>(
     routines: &dyn RoutineResolution,
-    cte: &uqa_sql::plan::CtePlan,
+    cte: &uqa_sql::plan::CTEPlan,
     step: &QueryPlan,
     base_schema: RowSchema,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     uqa_sql::binding::analyze_recursive_control_step(
         routines,
@@ -78,7 +78,7 @@ pub fn infer_prepared_parameter_types<S: Clone>(
     routines: &dyn RoutineResolution,
     plan: &UnifiedPlan,
     declared: &[Option<ColumnType>],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<Option<ColumnType>>, SQLError> {
     uqa_sql::binding::infer_prepared_parameter_types(
         routines,
@@ -94,7 +94,7 @@ pub fn bind_projection_output_schema<S: Clone>(
     schemas: uqa_sql::binding::ProjectionSchemas<'_>,
     subqueries: &[QueryPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::bind_projection_output_schema_with_control(
@@ -114,7 +114,7 @@ pub fn analyze_projection_output_schema<S: Clone>(
     schemas: uqa_sql::binding::ProjectionSchemas<'_>,
     subqueries: &[QueryPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::analyze_projection_output_schema_with_control(
@@ -133,7 +133,7 @@ pub fn validate_query_block_expression_types<S: Clone>(
     statement: &QueryBlockPlan,
     schema: &RowSchema,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     uqa_sql::binding::validate_query_block_expression_types_with_control(
@@ -151,7 +151,7 @@ pub fn validate_query_block_references<S: Clone>(
     statement: &QueryBlockPlan,
     schema: &RowSchema,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
@@ -170,7 +170,7 @@ pub fn bind_query_plan_routines_for_storage<S: Clone>(
     engine: &dyn RoutineResolution,
     plan: &mut QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::bind_query_plan_routines_for_storage(
@@ -186,7 +186,7 @@ pub fn bind_query_plan_routines_for_storage<S: Clone>(
 pub fn assign_query_plan_input_collations<S: Clone>(
     engine: &dyn RoutineResolution,
     plan: &mut QueryPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     uqa_sql::binding::assign_stored_query_input_collations(engine, plan, &binding_context(ctes)?)
 }
@@ -195,7 +195,7 @@ pub fn bind_expression_plan_routines_for_storage<S: Clone>(
     engine: &dyn RoutineResolution,
     plan: &mut ExpressionPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     schema: &RowSchema,
 ) -> Result<Option<ColumnType>, SQLError> {
     uqa_sql::binding::bind_expression_plan_routines_for_storage(
@@ -212,7 +212,7 @@ pub fn subquery_key_domain<S: Clone>(
     routines: &dyn RoutineResolution,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<uqa_sql::catalog::index::lookup::EqualityDomain>, SQLError> {
     control.check()?;
@@ -239,7 +239,7 @@ pub fn bind_query_plan_schema<S: Clone>(
     routines: &dyn RoutineResolution,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::bind_query_plan_schema(routines, plan, params, &binding_context(ctes)?, outer)
@@ -249,7 +249,7 @@ pub fn bind_expression_plan_type<S: Clone>(
     routines: &dyn RoutineResolution,
     plan: &ExpressionPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<ColumnType>, SQLError> {
     uqa_sql::binding::bind_expression_plan_type(routines, plan, params, &binding_context(ctes)?)
 }
@@ -258,7 +258,7 @@ pub fn analyze_expression_plan_type<S: Clone>(
     routines: &dyn RoutineResolution,
     plan: &ExpressionPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<ColumnType>, SQLError> {
     uqa_sql::binding::analyze_expression_plan_type(routines, plan, params, &binding_context(ctes)?)
 }
@@ -267,7 +267,7 @@ pub fn analyze_query_plan_schema<S: Clone>(
     routines: &dyn RoutineResolution,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::analyze_query_plan_schema(
@@ -285,7 +285,7 @@ pub fn values_types_in_scope<S: Clone>(
     subqueries: &[QueryPlan],
     schema: Option<&RowSchema>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<Option<ColumnType>>, SQLError> {
     values_schema_in_scope(routines, rows, subqueries, schema, params, ctes)
         .map(|schema| schema.column_types().to_vec())
@@ -297,7 +297,7 @@ pub fn values_schema_in_scope<S: Clone>(
     subqueries: &[QueryPlan],
     schema: Option<&RowSchema>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::values_schema_in_scope(
         routines,
@@ -313,7 +313,7 @@ pub fn bind_source_plan_schema<S: Clone>(
     routines: &dyn RoutineResolution,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
@@ -331,7 +331,7 @@ pub fn analyze_source_plan_schema<S: Clone>(
     routines: &dyn RoutineResolution,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<RowSchema, SQLError> {
     uqa_sql::binding::analyze_source_plan_schema(
@@ -347,7 +347,7 @@ pub fn bind_source_plan_for_execution<S: Clone>(
     routines: &dyn RoutineResolution,
     source: uqa_sql::plan::MutableSourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(uqa_sql::plan::MutableSourcePlan, RowSchema), SQLError> {
@@ -365,7 +365,7 @@ pub fn bind_query_block_for_execution<'a, S: Clone>(
     routines: &dyn RoutineResolution,
     block: &'a QueryBlockPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     options: uqa_sql::binding::ExecutionBindingOptions<'_>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(uqa_sql::binding::ExecutionQueryBlock<'a>, RowSchema), SQLError> {
@@ -383,7 +383,7 @@ pub use uqa_sql::binding::{
     extend_cte_generated_schema, overlay_outer_schema, with_query_table_pseudo_columns,
 };
 
-impl<S: Clone> uqa_sql::semantics::returning::ReturningScope for CteScope<S> {
+impl<S: Clone> uqa_sql::semantics::returning::ReturningScope for CTEScope<S> {
     fn binding_snapshot(&self) -> Result<uqa_sql::binding::snapshot::BindingSnapshot, SQLError> {
         binding_context(self).map(uqa_sql::binding::snapshot::BindingSnapshot::from)
     }
@@ -393,12 +393,12 @@ pub fn analyze_command_parameters<S: Clone>(
     routines: &dyn RoutineResolution,
     command: &CommandPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     uqa_sql::binding::statements::analyze_command_parameters(routines, command, params, ctes)
 }
 
-impl<S: Clone> uqa_sql::binding::statements::StatementBindingScope for CteScope<S> {
+impl<S: Clone> uqa_sql::binding::statements::StatementBindingScope for CTEScope<S> {
     fn binding_context_with_control(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
@@ -435,7 +435,7 @@ pub(crate) fn bind_outer_source_rewrites<S: Clone>(
     routines: &dyn uqa_sql::routines::RoutineResolution,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     scope: uqa_sql::binding::SourceScope<'_>,
 ) -> Result<Option<OuterSourceBinding>, SQLError> {
     let Some(rewrites) = &ctes.source_outer_rewrites else {

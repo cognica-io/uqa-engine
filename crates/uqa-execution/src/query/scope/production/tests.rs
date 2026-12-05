@@ -24,7 +24,7 @@ fn captured_namespace_and_shared_scope_state_keep_independent_last_owner_leases(
     let budget = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let mut scope = CteScope::<()>::with_catalog_with_control(
+    let mut scope = CTEScope::<()>::with_catalog_with_control(
         empty_catalog(),
         namespace().copy_with_control(&control).unwrap(),
         &control,
@@ -82,7 +82,7 @@ fn transition_name_replacement_and_removal_preserve_exact_owner_lifetimes() {
     let budget = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let mut scope = CteScope::<()>::with_catalog_with_control(
+    let mut scope = CTEScope::<()>::with_catalog_with_control(
         empty_catalog(),
         namespace().copy_with_control(&control).unwrap(),
         &control,
@@ -124,7 +124,7 @@ fn scope_constructor_rejects_before_namespace_copy_and_releases_partial_shared_s
         let budget = MemoryBudget::new(limit);
         let control = ProductionControl::new(&budget, &original, &invoking);
         let result = source.copy_with_control(&control).and_then(|namespace| {
-            CteScope::<()>::with_catalog_with_control(catalog.clone(), namespace, &control)
+            CTEScope::<()>::with_catalog_with_control(catalog.clone(), namespace, &control)
         });
         drop(result);
         assert_eq!(budget.used(), 0);
@@ -145,7 +145,7 @@ fn scope_constructor_rejects_before_namespace_copy_and_releases_partial_shared_s
     for token in [&original, &invoking] {
         token.cancel();
         assert_eq!(
-            CteScope::<()>::empty_with_control(&control)
+            CTEScope::<()>::empty_with_control(&control)
                 .err()
                 .unwrap()
                 .sqlstate(),

@@ -5,7 +5,7 @@
 //
 
 //! Command state boundaries independent of the owning session.
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::SQLError;
 /// Mutation lifecycle operations on the active transaction frame.
@@ -23,7 +23,7 @@ pub trait CommandScopeSource<S: Clone> {
         &self,
         privilege_subject: Option<&RoleReference>,
         relations_bound: bool,
-    ) -> Result<CteScope<S>, SQLError>;
+    ) -> Result<CTEScope<S>, SQLError>;
 }
 pub struct MutationOverlayScope<'a> {
     state: Option<&'a dyn MutationCommandState>,
@@ -53,11 +53,11 @@ impl Drop for MutationOverlayScope<'_> {
 /// Retain the command's original read generation when CTE writes or BEFORE statement triggers can change visible rows.
 pub fn capture_command_read_snapshot<S: Clone + 'static>(
     snapshots: &dyn crate::query::statement::context::SnapshotSource<S>,
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
     before_statement_trigger: bool,
-    ctes: &[uqa_sql::plan::CtePlan],
+    ctes: &[uqa_sql::plan::CTEPlan],
 ) -> Result<Option<std::sync::Arc<S>>, SQLError> {
-    match inherited.and_then(CteScope::command_cte_snapshot) {
+    match inherited.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Ok(Some(snapshot)),
         None if before_statement_trigger || ctes.iter().any(|cte| cte.body.modifies_data()) => {
             Ok(Some(std::sync::Arc::new(snapshots.capture()?)))

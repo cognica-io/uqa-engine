@@ -5,7 +5,7 @@
 //
 
 use super::{
-    invalid, CteBody, CteCycleClause, CteSearchClause, FrameBound, FrameExclusion, Input,
+    invalid, CTEBody, CTECycleClause, CTESearchClause, FrameBound, FrameExclusion, Input,
     InputError, JsonToken, LockingClause, Native, OrderBy, Parts, Projection, SelectStmt, SetOp,
     Stored, Values, WindowCallModifiers, WindowDefinition, WindowFrame, WindowReference,
     WindowSpec, CTE,
@@ -61,12 +61,12 @@ stored_struct!(WindowCallModifiers {
     ordered: required,
     within_group: required
 });
-stored_struct!(CteSearchClause {
+stored_struct!(CTESearchClause {
     columns: required,
     breadth_first: required,
     sequence_column: required
 });
-stored_struct!(CteCycleClause {
+stored_struct!(CTECycleClause {
     columns: required,
     mark_column: required,
     mark_value: required,
@@ -153,11 +153,11 @@ impl Stored for CTE {
         let token = body_input.next()?;
         let mut parts = Parts::new(input.control);
         let body = match kind {
-            0 => CteBody::Query(parts.take(body_input.stored(token, values)?)),
-            1 => CteBody::Insert(parts.take(body_input.stored(token, values)?)),
-            2 => CteBody::Update(parts.take(body_input.stored(token, values)?)),
-            3 => CteBody::Delete(parts.take(body_input.stored(token, values)?)),
-            _ => CteBody::Merge(parts.take(body_input.stored(token, values)?)),
+            0 => CTEBody::Query(parts.take(body_input.stored(token, values)?)),
+            1 => CTEBody::Insert(parts.take(body_input.stored(token, values)?)),
+            2 => CTEBody::Update(parts.take(body_input.stored(token, values)?)),
+            3 => CTEBody::Delete(parts.take(body_input.stored(token, values)?)),
+            _ => CTEBody::Merge(parts.take(body_input.stored(token, values)?)),
         };
         body_input.end()?;
         let value = Self {

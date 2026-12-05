@@ -11,9 +11,9 @@ use crate::mutation::triggers::queue::AfterTriggerQueue;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use uqa_core::memory::{MemoryReservation, Produced, ProductionControl, ProductionVec};
-use uqa_sql::{plan::RetainedCtePlan, semantics::cte_strategy::ScheduledCte, SQLError};
+use uqa_sql::{plan::RetainedCTEPlan, semantics::cte_strategy::ScheduledCTE, SQLError};
 
-type PostponedCtes = Produced<Vec<(RetainedCtePlan, bool)>>;
+type PostponedCTEs = Produced<Vec<(RetainedCTEPlan, bool)>>;
 
 /// The commands of one statement and what they leave for its end, shared by every scope of the statement. `PostgreSQL` runs a statement under one command id and one AFTER trigger query level: the AFTER events of the statement's commands, its data-modifying WITH items and the referential actions those take among them, wait in one queue until the statement has finished (`AfterTriggerEndQuery`), and a row that one of its commands wrote is `TM_SelfModified` to the others.
 #[derive(Default)]
@@ -21,7 +21,7 @@ pub struct StatementCommands {
     /// Whether the statement's WITH modifies data, which makes its commands leave their AFTER events for the statement's end.
     modifies_with: AtomicBool,
     /// The WITH items that run once the primary query has finished, in the order they run.
-    postponed: parking_lot::Mutex<Option<PostponedCtes>>,
+    postponed: parking_lot::Mutex<Option<PostponedCTEs>>,
     /// The rows the statement's commands inserted, updated or deleted, which a statement whose WITH modifies data keeps.
     written: parking_lot::Mutex<BTreeSet<PhysicalDocumentIdentity>>,
     /// The rows that statements the statement started wrote: statements of its triggers and of the functions it calls, and their referential actions, which run under later command ids.
@@ -45,13 +45,13 @@ impl StatementCommands {
     /// Prepare the complete postponed schedule before changing this statement's command state. A failure leaves an existing schedule and its owners intact.
     pub(crate) fn begin_data_modifying_with<'a>(
         &self,
-        postponed: impl IntoIterator<Item = ScheduledCte<'a>>,
+        postponed: impl IntoIterator<Item = ScheduledCTE<'a>>,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         let mut schedule = ProductionVec::new(*control);
         for entry in postponed {
             schedule.reserve(1)?;
-            let plan = RetainedCtePlan::capture(entry.plan, control)?;
+            let plan = RetainedCTEPlan::capture(entry.plan, control)?;
             schedule.push_produced(
                 control.finish((plan, entry.deferred), control.empty_reservation())?,
             )?;
@@ -71,7 +71,7 @@ impl StatementCommands {
     }
 
     /// Move the once-only schedule together with its vector and immutable plan owners. Readers may share a selected plan without extending unrelated schedule storage.
-    pub(crate) fn take_scheduled_postponed(&self) -> Option<PostponedCtes> {
+    pub(crate) fn take_scheduled_postponed(&self) -> Option<PostponedCTEs> {
         self.postponed.lock().take()
     }
 

@@ -11,7 +11,7 @@ use crate::{CanonicalRowHashSet, PhysicalRow, RowPredicate, RowSchema};
 #[test]
 fn prepared_predicate_retains_its_scope_and_borrows_hooks_for_each_row() {
     let services = Services::default();
-    let mut scope = CteScope::new();
+    let mut scope = CTEScope::new();
     scope.set_scalar_subqueries(vec![plan("SELECT 7")].into());
     let mut keys = CanonicalRowHashSet::new();
     keys.insert_values(&[Value::Int(7)]).unwrap();

@@ -9,7 +9,7 @@
 use super::context::BindingContext;
 use crate::{
     catalog::{analysis::CatalogReadView, resolution::RelationNameResolution},
-    plan::{CtePlan, RetainedQueryArena},
+    plan::{CTEPlan, RetainedQueryArena},
     RowSchema,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +19,7 @@ pub struct BindingSnapshot {
     pub catalog: CatalogReadView,
     pub resolution: RelationNameResolution,
     pub ctes: BTreeMap<String, RowSchema>,
-    pub deferred_ctes: BTreeMap<String, crate::plan::RetainedCtePlan>,
+    pub deferred_ctes: BTreeMap<String, crate::plan::RetainedCTEPlan>,
     pub non_returning_ctes: BTreeSet<String>,
     pub scalar_subqueries: RetainedQueryArena,
 }
@@ -52,7 +52,7 @@ impl BindingSnapshot {
         self.non_returning_ctes
             .clone_from(&parent.non_returning_ctes);
     }
-    pub fn insert_deferred(&mut self, plan: CtePlan) {
+    pub fn insert_deferred(&mut self, plan: CTEPlan) {
         self.ctes.remove(&plan.name);
         if plan.body.returns_rows() {
             self.non_returning_ctes.remove(&plan.name);

@@ -31,7 +31,7 @@ fn execute_insert_query_rules<S: Clone + 'static>(
     context: &RuleContext<'_, S>,
     insert: &InsertPlan,
     params: &[SQLParam],
-    scope: &crate::query::CteScope<S>,
+    scope: &crate::query::CTEScope<S>,
     prune: crate::mutation::views::commands::SourceOutputPruning,
 ) -> Result<RuleExecutionOutcome, SQLError> {
     let rules = context.capture_rules(&insert.table, RuleEvent::Insert)?;
@@ -140,7 +140,7 @@ fn execute_insert_query_rules<S: Clone + 'static>(
 fn copy_rule_input_query<S: Clone + 'static>(
     context: &RuleContext<'_, S>,
     insert: &InsertPlan,
-    scope: &crate::query::CteScope<S>,
+    scope: &crate::query::CTEScope<S>,
     required: Option<RuleInputColumns>,
     prune: crate::mutation::views::commands::SourceOutputPruning,
     control: &ProductionControl<'_>,
@@ -246,7 +246,7 @@ pub fn run_insert_query_rules<S: Clone + 'static>(
     context: crate::mutation::returning::ReturningExecutionContext<'_, S>,
     queries: &uqa_sql::semantics::rules::binding::OwnedInsertRuleQueries,
     params: &[SQLParam],
-    scope: &crate::query::CteScope<S>,
+    scope: &crate::query::CTEScope<S>,
     prune: crate::mutation::views::commands::SourceOutputPruning,
 ) -> Result<crate::mutation::output::MutationOutput, SQLError> {
     let mut output = None;

@@ -11,11 +11,11 @@ use super::{
     Copying, Result,
 };
 use crate::{
-    ast::{CteBody, CteCycleClause, Expr, SelectStmt, CTE},
+    ast::{CTEBody, CTECycleClause, Expr, SelectStmt, CTE},
     construction::Read,
     plan::{
         retirement::{construction::Prefix, Pending},
-        AggregateClassifier, CommandPlan, CteCyclePlan, CtePlan, CtePlanBody, QueryPlan,
+        AggregateClassifier, CTECyclePlan, CTEPlan, CTEPlanBody, CommandPlan, QueryPlan,
     },
 };
 use std::future::Future;
@@ -32,12 +32,12 @@ pub(super) trait Input<'s, 'c>: ScalarInput<&'s Expr> + TextInput<&'s str> {
         &mut self,
         source: &'s CTE,
         copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Prefix<CtePlan>>> + Send;
+    ) -> impl Future<Output = Result<Prefix<CTEPlan>>> + Send;
     fn cycle(
         &mut self,
-        source: &'s CteCycleClause,
+        source: &'s CTECycleClause,
         copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Pending<CteCyclePlan>>> + Send;
+    ) -> impl Future<Output = Result<Pending<CTECyclePlan>>> + Send;
     fn query(
         &mut self,
         source: &'s SelectStmt,
@@ -45,7 +45,7 @@ pub(super) trait Input<'s, 'c>: ScalarInput<&'s Expr> + TextInput<&'s str> {
     ) -> impl Future<Output = Result<Prefix<QueryPlan>>> + Send;
     fn command(
         &mut self,
-        source: &'s CteBody,
+        source: &'s CTEBody,
         copying: &mut Copying<'c>,
     ) -> impl Future<Output = Result<Prefix<CommandPlan>>> + Send;
 }
@@ -55,7 +55,7 @@ impl Copying<'_> {
         &mut self,
         source: &[CTE],
         aggregates: &dyn AggregateClassifier,
-    ) -> Result<Vec<CtePlan>> {
+    ) -> Result<Vec<CTEPlan>> {
         let mut arena = self.query_arena();
         crate::catalog::work::inline(construct_list(
             source,
@@ -72,7 +72,7 @@ impl Copying<'_> {
         &mut self,
         source: &CTE,
         aggregates: &dyn AggregateClassifier,
-    ) -> Result<CtePlan> {
+    ) -> Result<CTEPlan> {
         let mut scope = self.enter_plan_node()?;
         let mut arena = scope.query_arena();
         crate::catalog::work::inline(construct(
@@ -91,7 +91,7 @@ pub(super) async fn construct_list<'s, 'c, I: Input<'s, 'c>>(
     source: &'s [CTE],
     copying: &mut Copying<'c>,
     input: &mut I,
-) -> Result<Prefix<Vec<CtePlan>>> {
+) -> Result<Prefix<Vec<CTEPlan>>> {
     input.checkpoint().await?;
     copying.check()?;
     let mut output = copying.retain_plan(BudgetedVec::new(
@@ -119,7 +119,7 @@ pub(super) async fn construct<'s, 'c, I: Input<'s, 'c>>(
     source: &'s CTE,
     copying: &mut Copying<'c>,
     input: &mut I,
-) -> Result<Prefix<CtePlan>> {
+) -> Result<Prefix<CTEPlan>> {
     copying.check()?;
     let name = copying.take(input.text(&source.name, copying.control).await?);
     let columns = text::texts(&source.columns, copying, input).await?;
@@ -141,7 +141,7 @@ pub(super) async fn construct<'s, 'c, I: Input<'s, 'c>>(
         input
     )
     .await?);
-    Ok(copying.retain_plan(CtePlan {
+    Ok(copying.retain_plan(CTEPlan {
         name,
         columns,
         recursive: source.recursive,
@@ -153,15 +153,15 @@ pub(super) async fn construct<'s, 'c, I: Input<'s, 'c>>(
 }
 
 async fn construct_body<'s, 'c, I: Input<'s, 'c>>(
-    source: &'s CteBody,
+    source: &'s CTEBody,
     copying: &mut Copying<'c>,
     input: &mut I,
-) -> Result<Prefix<CtePlanBody>> {
+) -> Result<Prefix<CTEPlanBody>> {
     let body = match source {
-        CteBody::Query(query) => {
+        CTEBody::Query(query) => {
             copying.admit_box::<QueryPlan>()?;
             let query = Read::new(copying.control, input.query(query, copying))?.await?;
-            CtePlanBody::Query(copying.finish_box(query, Prefix::take)?)
+            CTEPlanBody::Query(copying.finish_box(query, Prefix::take)?)
         }
         command => {
             copying.admit_box::<CommandPlan>()?;
@@ -170,7 +170,7 @@ async fn construct_body<'s, 'c, I: Input<'s, 'c>>(
                 input.command(command, &mut field)
             )?
             .await?);
-            CtePlanBody::Command(copying.finish_box(command, Prefix::take)?)
+            CTEPlanBody::Command(copying.finish_box(command, Prefix::take)?)
         }
     };
     Ok(copying.retain_plan(body))

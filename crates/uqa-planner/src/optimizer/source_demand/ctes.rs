@@ -7,7 +7,7 @@
 //! Lexical demand frames retain admitted names independently of mutable CTE bodies.
 
 use super::{Demand, OptimizerConfig, QueryPlan};
-use crate::CtePlan;
+use crate::CTEPlan;
 use std::cell::{Cell, RefCell};
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionMap, ProductionVec},
@@ -15,7 +15,7 @@ use uqa_core::{
 };
 use uqa_sql::SQLError;
 
-pub(super) struct CteDemand<'c> {
+pub(super) struct CTEDemand<'c> {
     name: Produced<String>,
     pub positions: RefCell<Option<Demand<'c>>>,
     pub observed: Cell<bool>,
@@ -24,7 +24,7 @@ pub(super) struct CteDemand<'c> {
 
 pub(super) struct Scope<'s, 'c> {
     pub parent: Option<&'s Scope<'s, 'c>>,
-    entries: Produced<Vec<CteDemand<'c>>>,
+    entries: Produced<Vec<CTEDemand<'c>>>,
 }
 
 impl<'s, 'c> Scope<'s, 'c> {
@@ -61,7 +61,7 @@ impl<'s, 'c> Scope<'s, 'c> {
     }
 
     pub fn command(
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         control: ProductionControl<'c>,
         parent: Option<&'s Self>,
     ) -> Result<Self, SQLError> {
@@ -78,7 +78,7 @@ impl<'s, 'c> Scope<'s, 'c> {
         let mut entries = ProductionVec::new(control);
         entries.reserve(names.len())?;
         for (name, _) in names {
-            let entry = CteDemand {
+            let entry = CTEDemand {
                 name: control.copy_text(name)?,
                 positions: RefCell::new(folded.get(*name).map(|()| Demand::new(control))),
                 observed: Cell::new(false),
@@ -92,14 +92,14 @@ impl<'s, 'c> Scope<'s, 'c> {
         })
     }
 
-    pub fn local(&self, name: &str) -> &CteDemand<'c> {
+    pub fn local(&self, name: &str) -> &CTEDemand<'c> {
         &self.entries[self
             .entries
             .binary_search_by(|entry| entry.name.as_str().cmp(name))
             .expect("declared CTE")]
     }
 
-    pub fn find(&self, name: RelationName<'_>) -> Option<&CteDemand<'c>> {
+    pub fn find(&self, name: RelationName<'_>) -> Option<&CTEDemand<'c>> {
         let mut current = Some(self);
         while let Some(scope) = current {
             if let Ok(index) = scope
@@ -118,7 +118,7 @@ impl<'s, 'c> Scope<'s, 'c> {
 
     pub fn set_visible(
         &self,
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         before: usize,
         recursive: bool,
         control: ProductionControl<'_>,
@@ -148,7 +148,7 @@ impl<'s, 'c> Scope<'s, 'c> {
 }
 
 fn names<'p, 'c>(
-    ctes: &'p [CtePlan],
+    ctes: &'p [CTEPlan],
     control: ProductionControl<'c>,
 ) -> Result<ProductionMap<'c, &'p str, usize>, SQLError> {
     let mut names = ProductionMap::new(control);

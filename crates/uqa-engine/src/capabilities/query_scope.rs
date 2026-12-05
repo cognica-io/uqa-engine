@@ -6,13 +6,13 @@
 
 //! Capture engine-owned session and routine state for a query execution scope.
 
-pub(crate) type CteScope = uqa_execution::query::CteScope<crate::session::StatementReadSnapshot>;
+pub(crate) type CTEScope = uqa_execution::query::CTEScope<crate::session::StatementReadSnapshot>;
 use crate::Engine;
 use uqa_core::memory::ProductionControl;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{catalog::resolution::RelationLookupMode, SQLError};
 
-pub(crate) fn new_for_current_routine(engine: &Engine) -> Result<CteScope, SQLError> {
+pub(crate) fn new_for_current_routine(engine: &Engine) -> Result<CTEScope, SQLError> {
     let resources =
         uqa_execution::query::relational::QueryExpressionFactory::production_resources(engine)?;
     new_for_current_routine_with_control(engine, &resources.control())
@@ -21,7 +21,7 @@ pub(crate) fn new_for_current_routine(engine: &Engine) -> Result<CteScope, SQLEr
 pub(crate) fn new_for_statement(
     engine: &Engine,
     privilege_subject: Option<&RoleReference>,
-) -> Result<CteScope, SQLError> {
+) -> Result<CTEScope, SQLError> {
     let retained = engine.query_retention_control()?;
     let runtime = engine.query_runtime_view();
     let control = ProductionControl::new(
@@ -36,7 +36,7 @@ pub(crate) fn new_for_statement_with_control(
     engine: &Engine,
     privilege_subject: Option<&RoleReference>,
     control: &ProductionControl<'_>,
-) -> Result<CteScope, SQLError> {
+) -> Result<CTEScope, SQLError> {
     control.check()?;
     let revision = engine.runtime.regtype_output_cache.revision();
     let catalog = engine.catalog_read_view_with_control(control)?;
@@ -45,7 +45,7 @@ pub(crate) fn new_for_statement_with_control(
             &engine.session_execution_view(),
             control,
         )?;
-    let scope = CteScope::with_catalog_with_control(catalog, resolution, control)?;
+    let scope = CTEScope::with_catalog_with_control(catalog, resolution, control)?;
     finish_statement_scope(engine, scope, privilege_subject, revision, control)
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn new_for_command(
     engine: &Engine,
     privilege_subject: Option<&RoleReference>,
     relations_bound: bool,
-) -> Result<CteScope, SQLError> {
+) -> Result<CTEScope, SQLError> {
     let mut scope = new_for_statement(engine, privilege_subject)?;
     if relations_bound {
         scope.set_relation_lookup_mode(RelationLookupMode::Bound)?;
@@ -61,7 +61,7 @@ pub(crate) fn new_for_command(
     Ok(scope)
 }
 
-pub(crate) fn new_for_catalog_binding(engine: &Engine) -> Result<CteScope, SQLError> {
+pub(crate) fn new_for_catalog_binding(engine: &Engine) -> Result<CTEScope, SQLError> {
     let resources =
         uqa_execution::query::relational::QueryExpressionFactory::production_resources(engine)?;
     new_for_catalog_binding_with_control(engine, &resources.control())
@@ -82,7 +82,7 @@ impl
         &self,
         privilege_subject: Option<&RoleReference>,
         relations_bound: bool,
-    ) -> Result<CteScope, SQLError> {
+    ) -> Result<CTEScope, SQLError> {
         new_for_command(self, privilege_subject, relations_bound)
     }
 }
@@ -150,7 +150,7 @@ impl uqa_sql::binding::statements::StatementAnalysisScopes for Engine {
 pub(crate) fn new_for_current_routine_with_control(
     engine: &Engine,
     control: &ProductionControl<'_>,
-) -> Result<CteScope, SQLError> {
+) -> Result<CTEScope, SQLError> {
     control.check()?;
     let revision = engine.runtime.regtype_output_cache.revision();
     let resolution =
@@ -158,7 +158,7 @@ pub(crate) fn new_for_current_routine_with_control(
             &engine.session_execution_view(),
             control,
         )?;
-    let scope = CteScope::with_catalog_with_control(
+    let scope = CTEScope::with_catalog_with_control(
         engine.catalog_read_view_with_control(control)?,
         resolution,
         control,
@@ -168,11 +168,11 @@ pub(crate) fn new_for_current_routine_with_control(
 
 fn finish_statement_scope(
     engine: &Engine,
-    mut scope: CteScope,
+    mut scope: CTEScope,
     privilege_subject: Option<&RoleReference>,
     revision: u64,
     control: &ProductionControl<'_>,
-) -> Result<CteScope, SQLError> {
+) -> Result<CTEScope, SQLError> {
     scope.set_privilege_subject_with_control(privilege_subject, control)?;
     scope.set_row_security(engine.session.row_security_mode());
     scope.set_catalog_revision(engine.session_id, revision);
@@ -194,7 +194,7 @@ fn finish_statement_scope(
 pub(crate) fn new_for_catalog_binding_with_control(
     engine: &Engine,
     control: &ProductionControl<'_>,
-) -> Result<CteScope, SQLError> {
+) -> Result<CTEScope, SQLError> {
     control.check()?;
     let resolution =
         uqa_execution::catalog::services::CatalogSession::relation_name_resolution_with_control(
@@ -203,7 +203,7 @@ pub(crate) fn new_for_catalog_binding_with_control(
         )?;
     let (mut resolution, memory) = resolution.into_parts();
     resolution.set_lookup_mode(uqa_sql::catalog::resolution::RelationLookupMode::Bound);
-    let mut scope = CteScope::with_catalog_with_control(
+    let mut scope = CTEScope::with_catalog_with_control(
         engine.restored_catalog_read_view_with_control(control)?,
         control.finish(resolution, memory)?,
         control,

@@ -17,7 +17,7 @@ use super::{
     staging::stage_prepared_document_rewrite,
     triggers::{fire_before_row_triggers, AfterRowTriggerEvent},
 };
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::{plan::UpdatePlan, SQLError, SQLParam};
 use uqa_storage::document_store::Document;
 
@@ -38,7 +38,7 @@ pub fn prepare_update_row<S: Clone + 'static>(
     policies: &super::policies::MutationPolicies<'_>,
     stmt: &UpdatePlan,
     params: &[SQLParam],
-    snapshot_ctes: &CteScope<S>,
+    snapshot_ctes: &CTEScope<S>,
     statement: ConstraintStatement<'_>,
     storage_table: &str,
     doc_id: uqa_core::DocId,

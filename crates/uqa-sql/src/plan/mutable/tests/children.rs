@@ -67,7 +67,7 @@ fn child_query_edits_retain_parent_containers_and_release_selected_payloads() {
     let fixtures = [
         (
             "WITH child AS (SELECT ARRAY['discarded', 'kept']) SELECT 1",
-            QueryChildSlot::Cte(0),
+            QueryChildSlot::CTE(0),
         ),
         (
             "SELECT ARRAY['discarded', 'kept'] UNION ALL SELECT ARRAY['other']",

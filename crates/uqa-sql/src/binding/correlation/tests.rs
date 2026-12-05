@@ -150,7 +150,7 @@ fn table_range_aliases_replace_physical_correlation_names() {
             control: ProductionControl::uncontrolled(),
         },
         &source,
-        &Ctes::new(),
+        &CTEs::new(),
         &[],
     )
     .unwrap();

@@ -8,14 +8,14 @@
 
 use super::statement::context::MutationStatementContext;
 use crate::{
-    query::{binding::bind_source_plan_schema, privileges::routine_calls, CteScope},
+    query::{binding::bind_source_plan_schema, privileges::routine_calls, CTEScope},
     RowSchema,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
     ast::ReturningAliases,
     catalog::roles::RoleReference,
-    plan::{CtePlan, DeletePlan, InsertPlan, MergePlan, QueryPlan, SourcePlan, UpdatePlan},
+    plan::{CTEPlan, DeletePlan, InsertPlan, MergePlan, QueryPlan, SourcePlan, UpdatePlan},
     SQLError, SQLParam, ScalarExpr,
 };
 
@@ -23,7 +23,7 @@ struct Inputs<'a> {
     table: &'a str,
     qualifier: &'a str,
     aliases: &'a ReturningAliases,
-    ctes: &'a [CtePlan],
+    ctes: &'a [CTEPlan],
     subqueries: &'a [QueryPlan],
     source: Option<&'a SourcePlan>,
     input: Option<&'a QueryPlan>,
@@ -49,7 +49,7 @@ pub fn insert<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: &InsertPlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<(), SQLError> {
     initialize(
         context,
@@ -77,7 +77,7 @@ pub fn update<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: &UpdatePlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<(), SQLError> {
     initialize(
         context,
@@ -109,7 +109,7 @@ pub fn delete<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: &DeletePlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<(), SQLError> {
     initialize(
         context,
@@ -141,7 +141,7 @@ pub fn merge<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     statement: &MergePlan,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<(), SQLError> {
     initialize(
         context,
@@ -190,7 +190,7 @@ fn initialize<'a, S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     inputs: impl FnOnce(ProductionControl<'_>) -> Result<Inputs<'a>, SQLError>,
     params: &[SQLParam],
-    inherited: Option<&CteScope<S>>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<(), SQLError> {
     let Some(permissions) = routine_calls::required_checks(&context.query.source.catalog) else {
         return Ok(());
@@ -211,7 +211,7 @@ fn initialize<'a, S: Clone + Send + Sync + 'static>(
     }
     for cte in inputs.ctes {
         scope.insert_deferred_with_control(
-            uqa_sql::plan::RetainedCtePlan::capture(cte, &control)?,
+            uqa_sql::plan::RetainedCTEPlan::capture(cte, &control)?,
             &control,
         )?;
     }
@@ -286,7 +286,7 @@ fn expression_schemas<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     inputs: &Inputs<'_>,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<(RowSchema, Option<RowSchema>), SQLError> {
     let target = uqa_sql::semantics::returning::returning_target_schema(
         context.mutation.preparation.returning.catalog,
@@ -320,7 +320,7 @@ fn expression_schemas<S: Clone + Send + Sync + 'static>(
 
 fn generated_columns<S: Clone>(
     inputs: &Inputs<'_>,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<uqa_sql::semantics::privileges::columns::ColumnDependencies, SQLError> {
     crate::query::privileges::with_scope(scope, |scope| {
         let mut qualifiers = std::collections::BTreeSet::from([

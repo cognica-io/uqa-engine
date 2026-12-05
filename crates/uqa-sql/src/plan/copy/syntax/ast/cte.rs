@@ -16,7 +16,7 @@ native_struct!(crate::ast::CTE {
     body
 });
 
-native_enum!(recursive, crate::ast::CteBody {
+native_enum!(recursive, crate::ast::CTEBody {
     Query(value0),
     Insert(value0),
     Update(value0),
@@ -24,7 +24,7 @@ native_enum!(recursive, crate::ast::CteBody {
     Merge(value0)
 });
 
-native_struct!(crate::ast::CteCycleClause {
+native_struct!(crate::ast::CTECycleClause {
     columns,
     mark_column,
     mark_value,
@@ -32,13 +32,13 @@ native_struct!(crate::ast::CteCycleClause {
     path_column
 });
 
-syntax_enum!(crate::ast::CteMaterialization {
+syntax_enum!(crate::ast::CTEMaterialization {
     Default,
     Materialized,
     NotMaterialized
 });
 
-native_struct!(crate::ast::CteSearchClause {
+native_struct!(crate::ast::CTESearchClause {
     columns,
     breadth_first,
     sequence_column

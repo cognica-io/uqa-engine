@@ -7,9 +7,9 @@
 use super::*;
 use std::sync::Arc;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
-use uqa_sql::plan::{CtePlan, UnifiedPlan};
+use uqa_sql::plan::{CTEPlan, UnifiedPlan};
 
-fn plans(sql: &str) -> Vec<CtePlan> {
+fn plans(sql: &str) -> Vec<CTEPlan> {
     let UnifiedPlan::Query(query) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
     else {
         panic!("query")
@@ -17,8 +17,8 @@ fn plans(sql: &str) -> Vec<CtePlan> {
     query.ctes
 }
 
-fn scheduled(plan: &CtePlan, deferred: bool) -> ScheduledCte<'_> {
-    ScheduledCte { plan, deferred }
+fn scheduled(plan: &CTEPlan, deferred: bool) -> ScheduledCTE<'_> {
+    ScheduledCTE { plan, deferred }
 }
 
 #[test]

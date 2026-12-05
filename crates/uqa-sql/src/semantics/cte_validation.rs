@@ -8,16 +8,16 @@
 
 use super::rules::RuleCatalog;
 use crate::plan::{
-    CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
+    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 use crate::SQLError;
 
-pub struct CteValidationContext<'a> {
+pub struct CTEValidationContext<'a> {
     pub catalog: &'a dyn RuleCatalog,
 }
 
 pub fn validate_plan(
-    context: &CteValidationContext<'_>,
+    context: &CTEValidationContext<'_>,
     plan: &UnifiedPlan,
 ) -> Result<(), SQLError> {
     match plan {
@@ -26,13 +26,13 @@ pub fn validate_plan(
     }
 }
 
-fn contains_command(ctes: &[CtePlan]) -> bool {
+fn contains_command(ctes: &[CTEPlan]) -> bool {
     ctes.iter().any(|cte| cte.body.modifies_data())
 }
 
 fn validate_ctes(
-    context: &CteValidationContext<'_>,
-    ctes: &[CtePlan],
+    context: &CTEValidationContext<'_>,
+    ctes: &[CTEPlan],
     top_level: bool,
 ) -> Result<(), SQLError> {
     if !top_level && contains_command(ctes) {
@@ -54,8 +54,8 @@ fn validate_ctes(
             });
         }
         match &cte.body {
-            CtePlanBody::Query(query) => validate_query(context, query, false)?,
-            CtePlanBody::Command(command) => {
+            CTEPlanBody::Query(query) => validate_query(context, query, false)?,
+            CTEPlanBody::Command(command) => {
                 validate_command(context, command, false)?;
                 validate_command_rules(context, command)?;
             }
@@ -65,7 +65,7 @@ fn validate_ctes(
 }
 
 fn validate_query(
-    context: &CteValidationContext<'_>,
+    context: &CTEValidationContext<'_>,
     query: &QueryPlan,
     top_level: bool,
 ) -> Result<(), SQLError> {
@@ -101,7 +101,7 @@ fn validate_query(
 }
 
 fn validate_source(
-    context: &CteValidationContext<'_>,
+    context: &CTEValidationContext<'_>,
     source: &SourcePlan,
 ) -> Result<(), SQLError> {
     match source {
@@ -119,7 +119,7 @@ fn validate_source(
 }
 
 fn validate_command(
-    context: &CteValidationContext<'_>,
+    context: &CTEValidationContext<'_>,
     command: &CommandPlan,
     top_level: bool,
 ) -> Result<(), SQLError> {
@@ -155,7 +155,7 @@ fn validate_command(
 }
 
 fn validate_query_owner(
-    context: &CteValidationContext<'_>,
+    context: &CTEValidationContext<'_>,
     query: &QueryPlan,
     message: &str,
 ) -> Result<(), SQLError> {
@@ -167,7 +167,7 @@ fn validate_query_owner(
 }
 
 fn validate_command_rules(
-    context: &CteValidationContext<'_>,
+    context: &CTEValidationContext<'_>,
     command: &CommandPlan,
 ) -> Result<(), SQLError> {
     use crate::ast::RuleEvent;

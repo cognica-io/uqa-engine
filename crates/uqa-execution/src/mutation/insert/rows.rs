@@ -21,7 +21,7 @@ use crate::{
         row_images::{MutationRowImage, MutationRowImages},
         staging::stage_prepared_document_rewrite,
     },
-    query::CteScope,
+    query::CTEScope,
 };
 use std::sync::Arc;
 use uqa_core::DocId;
@@ -46,7 +46,7 @@ pub fn prepare_insert_row<S: Clone + 'static>(
     statement: ConstraintStatement<'_>,
     policies: &crate::mutation::policies::MutationPolicies<'_>,
     params: &[SQLParam],
-    snapshot_scope: &CteScope<S>,
+    snapshot_scope: &CTEScope<S>,
     conflict_update_columns: &[String],
     id_column: &str,
     identity_source: crate::mutation::identity::IdentitySource,
@@ -369,5 +369,5 @@ pub struct PreparedInsertRowContext<'a, S: Clone + 'static> {
     pub shared_document: Option<&'a Arc<Document>>,
     pub conflict_update_columns: &'a [String],
     pub params: &'a [SQLParam],
-    pub scope: &'a CteScope<S>,
+    pub scope: &'a CTEScope<S>,
 }

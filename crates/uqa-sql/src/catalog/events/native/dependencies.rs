@@ -14,10 +14,10 @@ use crate::{
         resolution::{bound_relation_identity_with_control, RelationNameResolution},
         roles::RoleReference,
     },
-    plan::{CtePlan, ExpressionPlan, PlanRef, UnifiedPlan},
+    plan::{CTEPlan, ExpressionPlan, PlanRef, UnifiedPlan},
     semantics::privileges::{
         columns::{self, ColumnDependencies},
-        context::{PrivilegeCatalog, PrivilegeCteCatalog, PrivilegeScope},
+        context::{PrivilegeCTECatalog, PrivilegeCatalog, PrivilegeScope},
     },
     SQLError, ScalarExpr,
 };
@@ -38,7 +38,7 @@ pub fn validate(
         .as_ref()
         .ok_or_else(|| invalid("missing rule dependencies"))?;
     let mut expected = References::new(dependencies, control)?;
-    let inherited = EmptyCtes(&resolution.current_user);
+    let inherited = EmptyCTEs(&resolution.current_user);
     let scope = PrivilegeScope::borrowed_with_control(
         catalog,
         resolution.copy_with_control(control)?,
@@ -108,15 +108,15 @@ pub fn validate(
     Ok(())
 }
 
-struct EmptyCtes<'a>(&'a RoleReference);
-impl PrivilegeCteCatalog for EmptyCtes<'_> {
+struct EmptyCTEs<'a>(&'a RoleReference);
+impl PrivilegeCTECatalog for EmptyCTEs<'_> {
     fn is_visible_cte(&self, _: &str) -> bool {
         false
     }
     fn materialized_columns(&self, _: &str) -> Option<Vec<String>> {
         None
     }
-    fn deferred_reference(&self, _: &str) -> Option<&CtePlan> {
+    fn deferred_reference(&self, _: &str) -> Option<&CTEPlan> {
         None
     }
     fn privilege_subject(&self) -> Result<&RoleReference, SQLError> {

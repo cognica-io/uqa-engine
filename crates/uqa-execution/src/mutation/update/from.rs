@@ -20,7 +20,7 @@ use crate::mutation::{
     statement_end,
     triggers::queue::StatementEvent,
 };
-use crate::query::{scope::StatementCommands, CteScope};
+use crate::query::{scope::StatementCommands, CTEScope};
 use uqa_sql::{
     plan::{SourcePlan, UpdatePlan},
     semantics::returning::validate_returning_alias_relations,
@@ -38,7 +38,7 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
     stmt: &UpdatePlan,
     from_clause: &SourcePlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     statement_commands: &StatementCommands,
     policies: &crate::mutation::policies::MutationPolicies<'_>,
 ) -> Result<MutationOutput, SQLError> {

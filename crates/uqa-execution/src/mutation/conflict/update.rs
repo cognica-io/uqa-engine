@@ -26,7 +26,7 @@ use crate::mutation::{
     },
 };
 use crate::query::locking::context::update_lock_strength;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::{DocId, Value};
 use uqa_sql::{
     plan::{ConflictActionPlan, ConflictPlan},
@@ -42,7 +42,7 @@ pub struct InsertConflictPreparation<'a, S: Clone + 'static> {
     pub policies: &'a crate::mutation::policies::MutationPolicies<'a>,
     pub document: &'a Document,
     pub params: &'a [SQLParam],
-    pub scope: &'a CteScope<S>,
+    pub scope: &'a CTEScope<S>,
 }
 
 fn on_conflict_cardinality_violation() -> SQLError {

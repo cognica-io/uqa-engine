@@ -9,7 +9,7 @@ use super::streaming_subquery::try_build_streaming_subquery_with_sources;
 /// Build the physical operator for a subquery source.
 use super::{
     attach_closed_qualifier_filter, execute_view_plan_output_with_parent_cache,
-    qualify_source_operator_with_columns, query_cte_names_with_control, ColumnPrune, CteScope,
+    qualify_source_operator_with_columns, query_cte_names_with_control, CTEScope, ColumnPrune,
     PhysicalOperator, QualifierFilters, QueryPlan, SQLError, SQLParam, SourceContext, SourcePlan,
 };
 use crate::query::binding::sources::SourceBindings;
@@ -18,7 +18,7 @@ pub(super) fn build_subquery_source_operator<'a, S: Clone + Send + Sync + 'stati
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
     bindings: Option<&SourceBindings<'_>>,
@@ -42,7 +42,7 @@ pub(super) fn build_subquery_source_operator<'a, S: Clone + Send + Sync + 'stati
             let filters = if specialized.is_some() { None } else { filters };
             let body = specialized.as_deref().unwrap_or(body);
             let mut recheck_scope = ctes.enter_recheck_storage_pins(&visible_qualifier);
-            let ctes: &mut CteScope<S> = &mut recheck_scope;
+            let ctes: &mut CTEScope<S> = &mut recheck_scope;
             if let Some(operator) =
                 try_build_streaming_subquery_with_sources(context, body, params, ctes, bindings)?
             {
@@ -99,7 +99,7 @@ fn deferred_subquery_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     body: &QueryPlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let schema = crate::query::binding::bind_query_plan_schema(
         context.ctes.routines,

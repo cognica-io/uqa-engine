@@ -16,7 +16,7 @@ use crate::{
     construction::{retain, Read},
     plan::{
         retirement::{construction::Prefix, Pending},
-        CtePlan, OrderPlan, QueryPlan, RelationalPlan,
+        CTEPlan, OrderPlan, QueryPlan, RelationalPlan,
     },
 };
 use std::future::Future;
@@ -36,7 +36,7 @@ pub(in crate::plan::copy::lowering) trait Input<'s, 'c>:
         &mut self,
         source: &'s [CTE],
         copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Prefix<Vec<CtePlan>>>> + Send;
+    ) -> impl Future<Output = Result<Prefix<Vec<CTEPlan>>>> + Send;
 
     fn query(
         &mut self,

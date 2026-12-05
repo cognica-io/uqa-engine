@@ -25,10 +25,10 @@ pub fn query_contains_implicit_hybrid_fusion(query: &QueryPlan) -> bool {
         || relational_contains_implicit_hybrid_fusion(&query.root)
 }
 
-fn cte_contains_implicit_hybrid_fusion(cte: &crate::CtePlan) -> bool {
+fn cte_contains_implicit_hybrid_fusion(cte: &crate::CTEPlan) -> bool {
     match &cte.body {
-        crate::CtePlanBody::Query(query) => query_contains_implicit_hybrid_fusion(query),
-        crate::CtePlanBody::Command(command) => match command.as_ref() {
+        crate::CTEPlanBody::Query(query) => query_contains_implicit_hybrid_fusion(query),
+        crate::CTEPlanBody::Command(command) => match command.as_ref() {
             crate::CommandPlan::Insert(plan) => {
                 plan.ctes.iter().any(cte_contains_implicit_hybrid_fusion)
                     || plan

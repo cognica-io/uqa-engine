@@ -60,7 +60,7 @@ impl<'a, 'catalog> Context<'a, 'catalog> {
             .is_some_and(|scope| scope.find(RelationName::decoded(name)).is_some())
     }
 
-    fn referenced_cte(&self, reference: &str) -> Option<&ctes::CteDemand<'catalog>> {
+    fn referenced_cte(&self, reference: &str) -> Option<&ctes::CTEDemand<'catalog>> {
         let reference = RelationIdentity::borrowed_reference(reference)?;
         if reference.schema.is_some() {
             return None;

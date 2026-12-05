@@ -17,7 +17,7 @@ use crate::mutation::{
     triggers::context::TriggerContext,
     views::commands::{materialize_view_rows, resolve_view_target, target_row, TriggerViewChecks},
 };
-use crate::query::{scope::StatementCommands, sources::build_join_spill_with_ctes, CteScope};
+use crate::query::{scope::StatementCommands, sources::build_join_spill_with_ctes, CTEScope};
 use crate::{OwnedPhysicalRow, RowSchema};
 use uqa_core::Value;
 use uqa_sql::{
@@ -37,7 +37,7 @@ struct PairingInput<'a, S: Clone + 'static> {
     candidates: &'a crate::SharedSpill,
     source_rows: &'a crate::SharedSpill,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
 }
 
 fn build_view_merge_pairings<S: Clone + 'static>(
@@ -124,7 +124,7 @@ struct ActionSelection<'a, S: Clone + 'static> {
     pair: &'a ViewMergePair,
     action_row: &'a OwnedPhysicalRow,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
 }
 
 fn select_view_merge_action<S: Clone + 'static>(
@@ -282,7 +282,7 @@ fn evaluate_view_assignment<S: Clone + 'static>(
     expression: &ScalarExpr,
     row: &OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Value, SQLError> {
     crate::mutation::assignment::eval_typed_assignment(
         assignment,
@@ -309,7 +309,7 @@ struct ViewMergeActionContext<'a, S: Clone + 'static> {
     source_schema: &'a RowSchema,
     source_relation: uqa_sql::ast::InternalRelationId,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
 }
 
 struct ViewMergeActionResult {
@@ -508,7 +508,7 @@ pub fn run_view_merge<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     plan: &MergePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let mutation = &context.mutation;
     let assignment = mutation.preparation.referential.assignment;
@@ -617,7 +617,7 @@ struct ViewMergeRows<S: Clone + 'static> {
     /// Each source row with the view row it matches, or with none.
     pairings: crate::SharedSpill,
     /// The statement's snapshot, which the actions read under.
-    snapshot: CteScope<S>,
+    snapshot: CTEScope<S>,
 }
 
 /// Read the MERGE's source and the view's rows under the statement's snapshot and pair them.
@@ -626,7 +626,7 @@ fn pair_view_merge_rows<S: Clone + Send + Sync + 'static>(
     target: &ViewDmlTarget,
     plan: &MergePlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<ViewMergeRows<S>, SQLError> {
     let retained = read_context.mutation.scopes.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -667,8 +667,8 @@ fn pair_view_merge_rows<S: Clone + Send + Sync + 'static>(
 
 /// The statement a view MERGE belongs to, with the BEFORE STATEMENT triggers of the view fired for the MERGE's actions.
 fn begin_view_merge_statement<S: Clone>(
-    context: crate::query::cte::CteExecutionContext<'_, S>,
-    inherited_ctes: Option<&CteScope<S>>,
+    context: crate::query::cte::CTEExecutionContext<'_, S>,
+    inherited_ctes: Option<&CTEScope<S>>,
     triggers: &TriggerContext<'_>,
     events: &super::statement_events::MergeStatementEvents,
     target: &ViewDmlTarget,
@@ -694,8 +694,8 @@ fn initialize_view_merge_scope<S: Clone>(
     context: &MutationStatementContext<'_, S>,
     plan: &MergePlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
-    inherited_ctes: Option<&CteScope<S>>,
+    ctes: &mut CTEScope<S>,
+    inherited_ctes: Option<&CTEScope<S>>,
     statement_commands: &std::sync::Arc<StatementCommands>,
     statement_snapshot: Option<std::sync::Arc<S>>,
 ) -> Result<(), SQLError> {
@@ -738,7 +738,7 @@ fn prepare_view_merge<S: Clone + 'static>(
     context: &MutationStatementContext<'_, S>,
     plan: &MergePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<PreparedViewMerge<S>, SQLError> {
     let rewrite = context.mutation.rules.views;
     let scopes = context.mutation.scopes;

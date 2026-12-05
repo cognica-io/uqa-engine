@@ -23,7 +23,7 @@ use crate::query::{
     output::{collect_exists_key_operator, QueryOutput},
     projection::{physical_exec_error, physical_projections, physical_work_mem_bytes},
     runtime::QueryRuntimeView,
-    CteScope,
+    CTEScope,
 };
 use crate::{
     physical::run_to_batches, scan::TableScan, ColumnSelection, Filter, Limit, PhysicalOperator,
@@ -41,7 +41,7 @@ pub fn execute_filter_physical_rows<S: Clone + 'static>(
     rows: Vec<crate::PhysicalRow>,
     predicate: ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Vec<crate::OwnedPhysicalRow>, SQLError> {
     let evaluator = context.evaluator(params, ctes)?;
     let scan: Box<dyn PhysicalOperator + '_> =
@@ -65,7 +65,7 @@ pub fn execute_query_block_operator_output<'a, S: Clone + 'static>(
     statement: &'a QueryBlockPlan,
     original: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     columns: Vec<String>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
@@ -99,7 +99,7 @@ pub fn execute_query_block_operator_output_owned<'a, S: Clone + 'static>(
     statement: &'a QueryBlockPlan,
     original: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     columns: Vec<String>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
@@ -159,7 +159,7 @@ pub(super) fn finish_query_block_operator_output<'a, S: Clone + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     original: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     columns: Vec<String>,
     output_mode: QueryOutputMode<'_>,
     resjunk: RelationalResjunk,
@@ -185,7 +185,7 @@ pub(crate) fn prepare_query_block_output_operator<'a, S: Clone + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     original: &QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     columns: &[String],
     resjunk: RelationalResjunk,
     runtime: QueryRuntimeView<'a>,

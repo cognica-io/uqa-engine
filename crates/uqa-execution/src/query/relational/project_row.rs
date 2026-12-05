@@ -8,7 +8,7 @@
 use super::RelationalContext;
 use crate::query::{
     projection::{physical_exec_error, physical_projections},
-    CteScope,
+    CTEScope,
 };
 use uqa_sql::{plan::ProjectionPlan, SQLError, SQLParam};
 
@@ -17,7 +17,7 @@ pub fn build_projection_physical_row_with_ctes<S: Clone + 'static>(
     input: &crate::OwnedPhysicalRow,
     projections: &[ProjectionPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<crate::OwnedPhysicalRow, SQLError> {
     use crate::physical::run_to_batches;
     use crate::scan::TableScan;

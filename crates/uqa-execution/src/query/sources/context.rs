@@ -7,11 +7,11 @@
 //! Inputs for source planning, scans, expression binding, and nested query execution.
 
 use crate::query::{
-    cte::context::CteExecutionContext,
+    cte::context::CTEExecutionContext,
     locking::context::RowLockContext,
     relational::RelationalContext,
     table_sources::{TableRetrievalContext, TableScanContext},
-    CteScope,
+    CTEScope,
 };
 use crate::{catalog::context::CatalogContext, FunctionTypeResolver};
 use uqa_sql::{
@@ -61,28 +61,28 @@ pub trait SourcePlanning<S: Clone>: Sync {
         statement: &QueryBlockPlan,
         source: &SourcePlan,
         filter: Option<&ScalarExpr>,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         schema: Option<&crate::RowSchema>,
     ) -> Result<Option<ColumnPrune>, SQLError>;
     fn column_prune(
         &self,
         statement: &QueryBlockPlan,
         source: &SourcePlan,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         schema: Option<&crate::RowSchema>,
     ) -> Result<Option<ColumnPrune>, SQLError>;
     fn qualifier_filters(
         &self,
         statement: &QueryBlockPlan,
         source: &SourcePlan,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
     ) -> Result<Option<QualifierFilters>, SQLError>;
     fn residual_filter(
         &self,
         statement: &QueryBlockPlan,
         source: &SourcePlan,
         filters: Option<&QualifierFilters>,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
     ) -> Result<Option<uqa_sql::plan::OwnedScalarExpr>, SQLError>;
     fn propagated_join_filters(
         &self,
@@ -108,7 +108,7 @@ pub trait ForeignTableScan: Sync {
 #[derive(Clone)]
 pub struct SourceContext<'a, S: Clone + 'static> {
     pub relational: RelationalContext<'a, S>,
-    pub ctes: CteExecutionContext<'a, S>,
+    pub ctes: CTEExecutionContext<'a, S>,
     pub scans: TableScanContext<'a>,
     pub retrieval: TableRetrievalContext<'a>,
     pub locking: RowLockContext<'a, S>,

@@ -7,7 +7,7 @@
 //! Deliver correlated UNION ALL rows directly to the enclosing consumer.
 
 use super::{
-    execute_lateral_subquery_output_inner, CteScope, QueryOutput, QueryOutputMode, QueryPlan,
+    execute_lateral_subquery_output_inner, CTEScope, QueryOutput, QueryOutputMode, QueryPlan,
     RelationalPlan, SQLError, SQLParam, SourceContext,
 };
 use crate::query::{
@@ -21,7 +21,7 @@ pub(super) fn try_stream_union<S: Clone + Send + Sync + 'static>(
     plan: &QueryPlan,
     outer: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output: &QueryOutputMode<'_>,
 ) -> Result<Option<QueryOutput>, SQLError> {
     let RelationalPlan::SetOp {

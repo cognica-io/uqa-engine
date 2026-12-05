@@ -16,18 +16,19 @@ pub struct CTE {
     pub columns: Vec<String>,
     pub recursive: bool,
     #[serde(default)]
-    pub materialization: CteMaterialization,
+    pub materialization: CTEMaterialization,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub search: Option<CteSearchClause>,
+    pub search: Option<CTESearchClause>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cycle: Option<CteCycleClause>,
+    pub cycle: Option<CTECycleClause>,
     #[serde(flatten)]
-    pub body: CteBody,
+    pub body: CTEBody,
 }
 
 /// A CTE owns a query or a data-modifying statement. The serialized `query` arm retains the original SELECT-only catalog representation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum CteBody {
+#[serde(rename = "CteBody")]
+pub enum CTEBody {
     #[serde(rename = "query")]
     Query(Box<SelectStmt>),
     #[serde(rename = "insert")]
@@ -40,7 +41,7 @@ pub enum CteBody {
     Merge(Box<MergeStmt>),
 }
 
-impl CteBody {
+impl CTEBody {
     pub fn query(&self) -> Option<&SelectStmt> {
         match self {
             Self::Query(query) => Some(query),
@@ -80,7 +81,7 @@ impl CteBody {
     }
 }
 
-impl TryFrom<Statement> for CteBody {
+impl TryFrom<Statement> for CTEBody {
     type Error = crate::SQLError;
 
     fn try_from(statement: Statement) -> Result<Self, Self::Error> {
@@ -99,7 +100,8 @@ impl TryFrom<Statement> for CteBody {
 
 /// The planning fence requested for one common-table expression.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CteMaterialization {
+#[serde(rename = "CteMaterialization")]
+pub enum CTEMaterialization {
     #[default]
     Default,
     Materialized,
@@ -108,7 +110,8 @@ pub enum CteMaterialization {
 
 /// `PostgreSQL` recursive-CTE traversal-order metadata.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CteSearchClause {
+#[serde(rename = "CteSearchClause")]
+pub struct CTESearchClause {
     pub columns: Vec<String>,
     pub breadth_first: bool,
     pub sequence_column: String,
@@ -116,7 +119,8 @@ pub struct CteSearchClause {
 
 /// `PostgreSQL` recursive-CTE cycle detection metadata.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CteCycleClause {
+#[serde(rename = "CteCycleClause")]
+pub struct CTECycleClause {
     pub columns: Vec<String>,
     pub mark_column: String,
     pub mark_value: Expr,

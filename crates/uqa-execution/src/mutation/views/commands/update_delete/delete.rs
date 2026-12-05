@@ -10,7 +10,7 @@ use super::{
     build_join_spill_with_ctes, build_returning_value_row, finish_view_dml,
     matching_source_context, materialize_view_rows, resolve_view_target, target_row,
     validate_dml_expression_qualifiers, validate_returning_alias_relations, view_document,
-    view_values, BTreeSet, CteScope, DeletePlan, DmlReturningShape, MutationImageBuffer,
+    view_values, BTreeSet, CTEScope, DeletePlan, DmlReturningShape, MutationImageBuffer,
     MutationStatementContext, ReturningValueProjectionRow, SQLError, SQLParam, ViewDmlSourceMatch,
 };
 use crate::mutation::output::MutationOutput;
@@ -23,7 +23,7 @@ pub fn run_view_delete_inner<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &DeletePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let target = resolve_view_target(context, &stmt.table)?;
     if stmt.source.is_none() {
@@ -56,7 +56,7 @@ pub fn run_view_delete_inner<S: Clone + Send + Sync + 'static>(
         uqa_sql::ast::TriggerEvent::Delete,
         &[],
     );
-    let statement_snapshot = match inherited_ctes.and_then(CteScope::command_cte_snapshot) {
+    let statement_snapshot = match inherited_ctes.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Some(snapshot),
         None if has_before_statement_trigger
             || stmt.ctes.iter().any(|cte| cte.body.modifies_data()) =>

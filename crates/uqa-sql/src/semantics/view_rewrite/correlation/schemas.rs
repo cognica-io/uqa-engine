@@ -12,13 +12,13 @@ use super::{
 };
 use crate::{
     binding::production::{BindingNameSet, ControlledBindingContext},
-    plan::{CtePlan, RetainedCtePlan},
+    plan::{CTEPlan, RetainedCTEPlan},
 };
 use uqa_core::memory::ProductionControl;
 
 pub(in crate::semantics::view_rewrite) fn analysis_scope<'a>(
     services: ViewRewriteContext<'_>,
-    ctes: &[CtePlan],
+    ctes: &[CTEPlan],
     subqueries: &'a [QueryPlan],
     inherited: Option<ViewRewriteBindings<'_>>,
     control: &ProductionControl<'_>,
@@ -47,7 +47,7 @@ pub(in crate::semantics::view_rewrite) fn analysis_scope<'a>(
         }
         scope.deferred_ctes.insert_with_control(
             &cte.name,
-            RetainedCtePlan::capture(cte, control)?,
+            RetainedCTEPlan::capture(cte, control)?,
             control,
         )?;
     }
@@ -57,7 +57,7 @@ pub(in crate::semantics::view_rewrite) fn analysis_scope<'a>(
 pub(in crate::semantics::view_rewrite) fn source_schema(
     services: ViewRewriteContext<'_>,
     source: Option<&SourcePlan>,
-    ctes: &[CtePlan],
+    ctes: &[CTEPlan],
     subqueries: &[QueryPlan],
     params: &[crate::SQLParam],
     inherited: Option<ViewRewriteBindings<'_>>,

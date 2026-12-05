@@ -18,7 +18,7 @@ struct Counts {
 
 struct Source {
     counts: Arc<Counts>,
-    scope: CteScope,
+    scope: CTEScope,
     label: &'static str,
     fail: bool,
     order: Arc<Mutex<Vec<&'static str>>>,
@@ -58,7 +58,7 @@ impl Drop for Source {
 }
 
 fn input(
-    scope: &CteScope,
+    scope: &CTEScope,
     label: &'static str,
     fail: bool,
     order: &Arc<Mutex<Vec<&'static str>>>,
@@ -77,13 +77,13 @@ fn input(
     (Box::new(input), counts)
 }
 
-fn add(scope: &mut CteScope, label: &'static str, fail: bool) -> Arc<Counts> {
+fn add(scope: &mut CTEScope, label: &'static str, fail: bool) -> Arc<Counts> {
     let (input, counts) = input(scope, label, fail, &Arc::default());
     scope.insert_producer(label.into(), input, 1).unwrap();
     counts
 }
 
-fn reader(scope: &CteScope, name: &str) -> Box<dyn PhysicalOperator> {
+fn reader(scope: &CTEScope, name: &str) -> Box<dyn PhysicalOperator> {
     scope.rows.get(name).unwrap().clone().into_operator()
 }
 
@@ -109,7 +109,7 @@ fn closed(counts: &Counts, reads: usize) {
 fn statement_owner_closes_unopened_and_partial_producers_with_live_readers() {
     for fail in [false, true] {
         for rows in [0, 2] {
-            let mut scope = CteScope::default();
+            let mut scope = CTEScope::default();
             let mut counts = None;
             let mut retained_reader = None;
             let result = scope.with_cte_producers(true, |scope| {
@@ -145,7 +145,7 @@ fn statement_owner_closes_unopened_and_partial_producers_with_live_readers() {
 
 #[test]
 fn child_query_finalization_does_not_end_inherited_producers() {
-    let mut parent = CteScope::default();
+    let mut parent = CTEScope::default();
     let inherited = add(&mut parent, "parent", false);
     let mut local = None;
     parent
@@ -170,7 +170,7 @@ fn child_query_finalization_does_not_end_inherited_producers() {
 
 #[test]
 fn all_producers_close_in_reverse_creation_order_and_keep_every_error() {
-    let mut scope = CteScope::default();
+    let mut scope = CTEScope::default();
     let order = Arc::default();
     let mut counts = Vec::new();
     for label in ["first", "second", "third"] {
@@ -200,7 +200,7 @@ fn all_producers_close_in_reverse_creation_order_and_keep_every_error() {
 #[test]
 fn retained_query_transfers_local_ownership_and_closes_before_or_after_open() {
     for open in [false, true] {
-        let mut scope = CteScope::default();
+        let mut scope = CTEScope::default();
         let mut counts = None;
         let mut query = scope
             .retain_cte_producers(true, |scope| {
@@ -225,7 +225,7 @@ fn retained_query_transfers_local_ownership_and_closes_before_or_after_open() {
 
 #[test]
 fn retained_close_reports_input_and_producer_failures_and_releases_both() {
-    let mut scope = CteScope::default();
+    let mut scope = CTEScope::default();
     let order = Arc::default();
     let mut counts = Vec::new();
     let mut query = scope
@@ -253,7 +253,7 @@ fn retained_close_reports_input_and_producer_failures_and_releases_both() {
 #[test]
 fn abandoned_retained_construction_reports_producer_close_failure() {
     for fail_build in [false, true] {
-        let mut scope = CteScope::default();
+        let mut scope = CTEScope::default();
         let mut counts = None;
         let result = scope.retain_cte_producers(true, |scope| {
             counts = Some(add(scope, "abandoned", true));
@@ -279,7 +279,7 @@ fn abandoned_retained_construction_reports_producer_close_failure() {
 
 #[test]
 fn abandoned_owner_releases_producers_despite_retained_lexical_scopes() {
-    let mut scope = CteScope::default();
+    let mut scope = CTEScope::default();
     let counts = add(&mut scope, "abandoned", false);
     let borrowed = scope.clone();
     drop(scope);
@@ -291,7 +291,7 @@ fn abandoned_owner_releases_producers_despite_retained_lexical_scopes() {
 #[test]
 fn retired_or_expired_owner_closes_rejected_input_without_losing_its_error() {
     for expired in [false, true] {
-        let scope = CteScope::default();
+        let scope = CTEScope::default();
         let mut borrowed = scope.clone();
         scope.finish_cte_producers(Ok(())).unwrap();
         let scope = (!expired).then_some(scope);

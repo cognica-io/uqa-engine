@@ -13,7 +13,7 @@ use uqa_sql::expr::RowLookup;
 
 use crate::capabilities::QueryRuntimeView;
 
-use super::query_scope::CteScope;
+use super::query_scope::CTEScope;
 use crate::Engine;
 use uqa_core::Value;
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
@@ -21,7 +21,7 @@ use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 pub(crate) struct ScopedEngineHook<'a> {
     engine: &'a Engine,
     runtime: QueryRuntimeView<'a>,
-    ctes: std::borrow::Cow<'a, CteScope>,
+    ctes: std::borrow::Cow<'a, CTEScope>,
     catalog: catalog::ScopedCatalog,
     cast_scope: std::sync::OnceLock<uqa_sql::expr::CatalogCastScope>,
     routine_scope: std::sync::OnceLock<routine_descriptions::NativeRoutineScope>,
@@ -29,7 +29,7 @@ pub(crate) struct ScopedEngineHook<'a> {
 }
 
 impl<'a> ScopedEngineHook<'a> {
-    pub(crate) fn new(engine: &'a Engine, ctes: &'a CteScope) -> Self {
+    pub(crate) fn new(engine: &'a Engine, ctes: &'a CTEScope) -> Self {
         Self {
             engine,
             runtime: engine.query_runtime_view(),
@@ -58,7 +58,7 @@ impl<'a> ScopedEngineHook<'a> {
 
     pub(crate) fn owned(
         engine: &'a Engine,
-        ctes: &CteScope,
+        ctes: &CTEScope,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Arc<Self>, SQLError> {
         let ctes = ctes.copy_with_control(control)?;

@@ -9,7 +9,7 @@
 use crate::scalar::plan::{eval_physical_scalar, PhysicalEvalContext};
 use crate::{
     batch::RowSchemaExecution,
-    query::{relational::QueryExpressionFactory, CteScope},
+    query::{relational::QueryExpressionFactory, CTEScope},
     PhysicalRow, RowSchema,
 };
 use std::sync::Arc;
@@ -32,7 +32,7 @@ pub type TypedCatalogValue = (Value, Option<Produced<ColumnType>>);
 /// Lower a borrowed schema or procedural expression into the physical scalar IR.
 pub fn eval_lowered_expression<S: Clone + 'static>(
     factory: &dyn QueryExpressionFactory<S>,
-    scope: CteScope<S>,
+    scope: CTEScope<S>,
     expression: &uqa_sql::ast::Expr,
     row: Option<&ResultRow>,
     params: &[SQLParam],
@@ -44,7 +44,7 @@ pub fn eval_lowered_expression<S: Clone + 'static>(
 /// Preserve the declared source type independently of the runtime value carrier.
 pub fn eval_lowered_expression_with_type<S: Clone + 'static>(
     factory: &dyn QueryExpressionFactory<S>,
-    scope: CteScope<S>,
+    scope: CTEScope<S>,
     expression: &uqa_sql::ast::Expr,
     row: Option<&ResultRow>,
     params: &[SQLParam],
@@ -66,7 +66,7 @@ pub fn eval_lowered_expression_with_type<S: Clone + 'static>(
 /// Evaluate with the analyzed column identities and types of a borrowed row.
 pub fn eval_lowered_expression_with_schema<S: Clone + 'static>(
     factory: &dyn QueryExpressionFactory<S>,
-    scope: CteScope<S>,
+    scope: CTEScope<S>,
     expression: &uqa_sql::ast::Expr,
     row: &dyn RowLookup,
     schema: &RowSchema,
@@ -79,7 +79,7 @@ pub fn eval_lowered_expression_with_schema<S: Clone + 'static>(
 /// Keep the generated expression's source type through its receiving column assignment.
 pub fn eval_lowered_expression_with_schema_and_type<S: Clone + 'static>(
     factory: &dyn QueryExpressionFactory<S>,
-    scope: CteScope<S>,
+    scope: CTEScope<S>,
     expression: &uqa_sql::ast::Expr,
     row: &dyn RowLookup,
     schema: &RowSchema,
@@ -92,7 +92,7 @@ pub fn eval_lowered_expression_with_schema_and_type<S: Clone + 'static>(
 /// Admit an analyzed catalog expression without resolving its written routine names again.
 pub fn eval_expression_plan_with_schema<S: Clone + 'static>(
     factory: &dyn QueryExpressionFactory<S>,
-    scope: CteScope<S>,
+    scope: CTEScope<S>,
     expression: &ExpressionPlan,
     row: &ResultRow,
     schema: &RowSchema,
@@ -110,7 +110,7 @@ pub fn eval_expression_plan_with_schema<S: Clone + 'static>(
 /// Evaluate a borrowed planned scalar without constructing an ordinary temporary expression tree.
 pub fn eval_scalar_plan_with_schema<S: Clone + 'static>(
     factory: &dyn QueryExpressionFactory<S>,
-    scope: CteScope<S>,
+    scope: CTEScope<S>,
     expression: &uqa_sql::ScalarExpr,
     row: &ResultRow,
     schema: &RowSchema,
@@ -142,7 +142,7 @@ impl<'a> PreparedCatalogExpression<'a> {
 
     pub(crate) fn lower<S: Clone + 'static>(
         factory: &'a dyn QueryExpressionFactory<S>,
-        scope: CteScope<S>,
+        scope: CTEScope<S>,
         expression: &uqa_sql::ast::Expr,
         schema: &RowSchema,
         params: &'a [SQLParam],
@@ -155,7 +155,7 @@ impl<'a> PreparedCatalogExpression<'a> {
 
     fn prepare<S: Clone + 'static>(
         factory: &'a dyn QueryExpressionFactory<S>,
-        mut scope: CteScope<S>,
+        mut scope: CTEScope<S>,
         expression: MutableExpressionPlan,
         schema: &RowSchema,
         params: &'a [SQLParam],
@@ -329,7 +329,7 @@ mod tests {
         }
         fn bind_scope(
             &self,
-            scope: &CteScope,
+            scope: &CTEScope,
         ) -> Result<Arc<dyn crate::query::set_projection::SetFunctionRuntime + '_>, SQLError>
         {
             assert!(scope.scalar_subqueries().is_empty());
@@ -358,7 +358,7 @@ mod tests {
             &'a self,
             _: &crate::ScalarExpr,
             _: &'a [SQLParam],
-            _: &CteScope,
+            _: &CTEScope,
         ) -> Result<Option<crate::SharedRowPredicate<'a>>, SQLError> {
             unreachable!("schema rewrite has no query predicate")
         }
@@ -373,7 +373,7 @@ mod tests {
         );
         let expression = PreparedCatalogExpression::lower(
             &factory,
-            CteScope::default(),
+            CTEScope::default(),
             &uqa_sql::ast::Expr::Column("source".into()),
             &schema,
             &[],
@@ -404,7 +404,7 @@ mod tests {
         );
         let expression = PreparedCatalogExpression::lower(
             &factory,
-            CteScope::default(),
+            CTEScope::default(),
             &table.columns[1].generated.as_ref().unwrap().expression,
             &schema,
             &[],

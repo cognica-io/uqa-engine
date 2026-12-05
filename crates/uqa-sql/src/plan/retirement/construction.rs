@@ -8,7 +8,7 @@
 
 use super::{Node, RetainedTree, Retire, RetirementFrame, ScalarRetirement};
 use crate::plan::{
-    CommandPlan, CtePlan, CtePlanBody, DeletePlan, ExpressionPlan, InsertPlan, MergePlan,
+    CTEPlan, CTEPlanBody, CommandPlan, DeletePlan, ExpressionPlan, InsertPlan, MergePlan,
     QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan, UpdatePlan,
 };
 use std::{
@@ -238,10 +238,10 @@ macro_rules! root {
 }
 root!(QueryPlan, Query);
 root!(SourcePlan, Source);
-root!(CtePlan, Cte);
+root!(CTEPlan, CTE);
 root!(CommandPlan, Command);
 root!(ExpressionPlan, Expression);
-impl Root for CtePlanBody {
+impl Root for CTEPlanBody {
     fn retire(self, workspace: &mut Workspace) {
         match self {
             Self::Query(query) => Root::retire(query, workspace),

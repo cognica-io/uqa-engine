@@ -10,7 +10,7 @@ use super::super::{expressions::payload, scalars::References};
 use super::{invalid, retirement::Pending, Fields, Input, PlanMemory, SQLError};
 use crate::{
     ast::{
-        CteMaterialization, FrameExclusion, FrameMode, FunctionBinding, JoinKind, JoinUsing,
+        CTEMaterialization, FrameExclusion, FrameMode, FunctionBinding, JoinKind, JoinUsing,
         LockStrength, LockWait, LockingClause, NullsOrder, OperatorJoinRelations, OverridingKind,
         Quantifier, ReturningAliases, SetOpKind,
     },
@@ -46,7 +46,7 @@ macro_rules! enum_field {
 enum_field!(plan_nulls, NullsOrder, 0 => First, 1 => Last);
 enum_field!(pub(in super::super) plan_quantifier, Quantifier, 0 => Any, 1 => All);
 enum_field!(plan_set_kind, SetOpKind, 0 => Union, 1 => Intersect, 2 => Except);
-enum_field!(plan_materialization, CteMaterialization, 0 => Default, 1 => Materialized, 2 => NotMaterialized);
+enum_field!(plan_materialization, CTEMaterialization, 0 => Default, 1 => Materialized, 2 => NotMaterialized);
 enum_field!(plan_join_kind, JoinKind, 0 => Inner, 1 => Left, 2 => Right, 3 => Full, 4 => Cross);
 enum_field!(plan_frame_mode, FrameMode, 0 => Rows, 1 => Range, 2 => Groups);
 enum_field!(plan_exclusion, FrameExclusion, 0 => NoOthers, 1 => CurrentRow, 2 => Group, 3 => Ties);

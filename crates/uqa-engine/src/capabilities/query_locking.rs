@@ -6,7 +6,7 @@
 
 //! Bind tuple-lock execution to catalog, transaction, and storage state.
 
-use crate::{capabilities::query_scope::CteScope, session::StatementReadSnapshot, Engine};
+use crate::{capabilities::query_scope::CTEScope, session::StatementReadSnapshot, Engine};
 use std::sync::Arc;
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::DocId;
@@ -175,7 +175,7 @@ impl RowLockScopeSource<StatementReadSnapshot> for Engine {
         uqa_execution::query::relational::QueryExpressionFactory::production_resources(self)
     }
 
-    fn current_routine_scope(&self) -> Result<CteScope, SQLError> {
+    fn current_routine_scope(&self) -> Result<CTEScope, SQLError> {
         crate::capabilities::query_scope::new_for_current_routine(self)
     }
     fn transition_relation_names_with_control(
@@ -190,7 +190,7 @@ impl RowRecheckBuilder<StatementReadSnapshot> for Engine {
         &'a self,
         statement: &QueryBlockPlan,
         params: &'a [SQLParam],
-        ctes: &mut CteScope,
+        ctes: &mut CTEScope,
         ordered: bool,
         projections: &[uqa_execution::query::PhysicalProjection],
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

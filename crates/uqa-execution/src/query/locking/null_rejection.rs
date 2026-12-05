@@ -7,7 +7,7 @@
 //! Supply immutable statement binding inputs for SQL outer-join null rejection.
 
 use super::RowLockContext;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{plan::MutableSourcePlan, SQLError, SQLParam, ScalarExpr};
 
@@ -16,7 +16,7 @@ pub(super) fn reduce_null_rejected_outer_joins<S: Clone + Send + Sync + 'static>
     source: MutableSourcePlan,
     predicate: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &ProductionControl<'_>,
 ) -> Result<MutableSourcePlan, SQLError> {
     source.reduce_null_rejected_outer_joins(

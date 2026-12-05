@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     ast::FunctionVolatility,
-    plan::{CtePlanBody, QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan},
+    plan::{CTEPlanBody, QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan},
     semantics::volatility::VolatilityCatalog,
     SQLError, ScalarExpr,
 };
@@ -111,10 +111,10 @@ fn query_inner(
         let definition_scope =
             |name: &str| visible.iter().any(|cte| cte.name == name) || outer(name);
         if match &cte.body {
-            CtePlanBody::Query(query) => {
+            CTEPlanBody::Query(query) => {
                 query_inner(catalog, query, visiting, &definition_scope, control)?
             }
-            CtePlanBody::Command(_) => true,
+            CTEPlanBody::Command(_) => true,
         } {
             return Ok(true);
         }

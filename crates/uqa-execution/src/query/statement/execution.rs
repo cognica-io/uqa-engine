@@ -23,7 +23,7 @@ use crate::query::{
         limit::attach_order_limit, row_count::resolve_limit_offset_with_ctes,
         values::execute_plan_values_output,
     },
-    CteScope,
+    CTEScope,
 };
 use std::rc::Rc;
 use uqa_sql::{
@@ -39,7 +39,7 @@ pub fn execute_query_plan_with_ctes<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<SQLResult, SQLError> {
     materialized::collect(|mode| execute_query_plan_output(context, plan, params, ctes, mode))
 }
@@ -49,7 +49,7 @@ pub fn execute_query_plan_measured<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     measurement: Option<&crate::query::measurement::QueryMeasurement>,
 ) -> Result<SQLResult, SQLError> {
     materialized::collect_measured(measurement, |mode| {
@@ -61,7 +61,7 @@ pub fn execute_query_plan_output<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<S>,
 ) -> Result<QueryOutput, SQLError> {
     let _diagnostics = context
@@ -100,7 +100,7 @@ fn execute_prepared_query_output<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<S>,
 ) -> Result<QueryOutput, SQLError> {
     let resources = context.source.ctes.production_resources()?;
@@ -135,7 +135,7 @@ fn install_query_ctes<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<(), SQLError> {
     if plan.ctes.is_empty() {
         return Ok(());
@@ -156,7 +156,7 @@ fn execute_query_root<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<S>,
 ) -> Result<QueryOutput, SQLError> {
     match &plan.root {
@@ -186,7 +186,7 @@ fn execute_values_root<S: Clone + Send + Sync + 'static>(
     rows: &[Vec<uqa_sql::ScalarExpr>],
     subqueries: &[QueryPlan],
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<S>,
 ) -> Result<QueryOutput, SQLError> {
     {
@@ -224,7 +224,7 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<S>,
 ) -> Result<QueryOutput, SQLError> {
     let RelationalPlan::SetOp {

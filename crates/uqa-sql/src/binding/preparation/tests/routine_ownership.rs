@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::binding::RoutineParameterScope;
-use crate::plan::{CommandPlan, CtePlanBody, MutableExecutablePlan, PlanRef};
+use crate::plan::{CTEPlanBody, CommandPlan, MutableExecutablePlan, PlanRef};
 use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
     CancellationToken, Value,
@@ -82,8 +82,8 @@ fn command_returning(plan: PlanRef<'_>) -> &[crate::plan::ProjectionPlan] {
     let command = match plan {
         PlanRef::Command(command) => command,
         PlanRef::Query(query) => match &query.ctes[0].body {
-            CtePlanBody::Command(command) => command,
-            CtePlanBody::Query(_) => panic!("mutation CTE"),
+            CTEPlanBody::Command(command) => command,
+            CTEPlanBody::Query(_) => panic!("mutation CTE"),
         },
     };
     match command {

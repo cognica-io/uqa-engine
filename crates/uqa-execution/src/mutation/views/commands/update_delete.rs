@@ -8,7 +8,7 @@ use super::{
     build_join_spill_with_ctes, build_returning_value_row, dml_join_rows, eval_mutation_expr,
     finish_view_dml, materialize_view_rows, resolve_view_target, target_columns, target_row,
     validate_dml_expression_qualifiers, validate_returning_alias_relations, view_document,
-    BTreeSet, CteScope, DeletePlan, DmlReturningShape, MutationStatementContext, OwnedPhysicalRow,
+    BTreeSet, CTEScope, DeletePlan, DmlReturningShape, MutationStatementContext, OwnedPhysicalRow,
     ReturningValueProjectionRow, SQLError, SQLParam, ScalarExpr, TriggerViewChecks, UpdatePlan,
     Value, ViewDmlTarget,
 };
@@ -35,7 +35,7 @@ fn evaluate_view_update_assignments<S: Clone + Send + Sync + 'static>(
     required: Option<&BTreeSet<String>>,
     pending: &mut PendingViewUpdate,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     for (assignment_index, assignment) in stmt.assignments.iter().enumerate() {
         if pending.evaluated_assignments.contains(&assignment_index)
@@ -91,7 +91,7 @@ fn matching_source_context<S: Clone + Send + Sync + 'static>(
     source_rows: Option<&crate::SharedSpill>,
     predicate: Option<&ScalarExpr>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<ViewDmlSourceMatch>, SQLError> {
     let Some(source_rows) = source_rows else {
         let qualifies = predicate.map_or(Ok(true), |predicate| {
@@ -125,7 +125,7 @@ pub fn run_view_update_inner<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &UpdatePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let target = resolve_view_target(context, &stmt.table)?;
     let assigned_columns = stmt
@@ -178,7 +178,7 @@ pub fn run_view_update_inner<S: Clone + Send + Sync + 'static>(
         uqa_sql::ast::TriggerEvent::Update,
         &assigned_columns,
     );
-    let statement_snapshot = match inherited_ctes.and_then(CteScope::command_cte_snapshot) {
+    let statement_snapshot = match inherited_ctes.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Some(snapshot),
         None if has_before_statement_trigger
             || stmt.ctes.iter().any(|cte| cte.body.modifies_data()) =>

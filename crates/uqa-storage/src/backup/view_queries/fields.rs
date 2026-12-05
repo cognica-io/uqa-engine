@@ -40,7 +40,7 @@ enum Phase {
 #[derive(Clone, Copy)]
 enum LegacyQuery {
     Unknown,
-    Ctes,
+    CTEs,
     Root,
     Complete,
 }
@@ -48,8 +48,8 @@ enum LegacyQuery {
 impl LegacyQuery {
     fn observe(self, key: &[u8]) -> Self {
         match (self, key) {
-            (Self::Complete, _) | (Self::Ctes, b"root") | (Self::Root, b"ctes") => Self::Complete,
-            (_, b"ctes") => Self::Ctes,
+            (Self::Complete, _) | (Self::CTEs, b"root") | (Self::Root, b"ctes") => Self::Complete,
+            (_, b"ctes") => Self::CTEs,
             (_, b"root") => Self::Root,
             _ => self,
         }

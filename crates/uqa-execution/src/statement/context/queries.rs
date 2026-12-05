@@ -7,7 +7,7 @@
 //! Capture a statement read scope and borrow its native query and expression inputs.
 
 use crate::{
-    query::{locking::RowLockContext, statement::context::QueryContext, CteScope},
+    query::{locking::RowLockContext, statement::context::QueryContext, CTEScope},
     scalar::plan::PhysicalEvalContext,
 };
 use uqa_sql::catalog::roles::RoleReference;
@@ -18,12 +18,12 @@ pub trait StatementQueryContexts<S: Clone + 'static> {
     fn statement_scope(
         &self,
         privilege_subject: Option<&RoleReference>,
-    ) -> Result<CteScope<S>, SQLError>;
+    ) -> Result<CTEScope<S>, SQLError>;
     fn query_context(&self) -> QueryContext<'_, S>;
     fn row_lock_context(&self) -> RowLockContext<'_, S>;
     fn with_expression_context(
         &self,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         params: &[SQLParam],
         operation: &mut StatementExpressionOperation<'_>,
     ) -> Result<SQLResult, SQLError>;

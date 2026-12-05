@@ -104,7 +104,7 @@ use helpers::{
     opaque_scope, same_identifier, select_output_names, table_alias_count_error,
 };
 
-fn cte_output_names(body: &crate::ast::CteBody) -> Vec<String> {
+fn cte_output_names(body: &crate::ast::CTEBody) -> Vec<String> {
     if let Some(query) = body.query() {
         return select_output_names(query);
     }

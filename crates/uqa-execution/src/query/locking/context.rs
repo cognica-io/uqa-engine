@@ -7,7 +7,7 @@
 //! Capabilities required by query tuple locking, separated by state ownership.
 
 use super::{
-    CteScope, LockStrength, PhysicalOperator, QueryBlockPlan, QueryPlan, RelationPersistence,
+    CTEScope, LockStrength, PhysicalOperator, QueryBlockPlan, QueryPlan, RelationPersistence,
     RowLockRetryCache, SQLError, SQLParam,
 };
 use crate::row_locks::{
@@ -82,7 +82,7 @@ pub trait RowLockReadSource: CommittedRowSource + Sync {
 
 pub trait RowLockScopeSource<S: Clone>: Sync {
     fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError>;
-    fn current_routine_scope(&self) -> Result<CteScope<S>, SQLError>;
+    fn current_routine_scope(&self) -> Result<CTEScope<S>, SQLError>;
     fn transition_relation_names_with_control(
         &self,
         control: &ProductionControl<'_>,
@@ -94,7 +94,7 @@ pub trait RowRecheckBuilder<S: Clone>: Sync {
         &'a self,
         statement: &QueryBlockPlan,
         params: &'a [SQLParam],
-        ctes: &mut CteScope<S>,
+        ctes: &mut CTEScope<S>,
         ordered: bool,
         projections: &[super::super::PhysicalProjection],
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>;

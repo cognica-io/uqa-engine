@@ -8,7 +8,7 @@
 
 use crate::{
     ast::{
-        AssignmentTarget, AssignmentTargets, CteBody, DeleteStmt, Expr, FrameBound, FromClause,
+        AssignmentTarget, AssignmentTargets, CTEBody, DeleteStmt, Expr, FrameBound, FromClause,
         InsertStmt, MergeStmt, MergeWhen, OnConflictAction, OrderBy, Projection, SelectStmt,
         Statement, UpdateStmt, WindowSpec, CTE,
     },
@@ -185,11 +185,11 @@ impl Visitor<'_, '_> {
                 self.expression(&cycle.mark_default)?;
             }
             match &cte.body {
-                CteBody::Query(query) => self.query(query)?,
-                CteBody::Insert(insert) => self.insert(insert)?,
-                CteBody::Update(update) => self.update(update)?,
-                CteBody::Delete(delete) => self.delete(delete)?,
-                CteBody::Merge(merge) => self.merge(merge)?,
+                CTEBody::Query(query) => self.query(query)?,
+                CTEBody::Insert(insert) => self.insert(insert)?,
+                CTEBody::Update(update) => self.update(update)?,
+                CTEBody::Delete(delete) => self.delete(delete)?,
+                CTEBody::Merge(merge) => self.merge(merge)?,
             }
         }
         Ok(())

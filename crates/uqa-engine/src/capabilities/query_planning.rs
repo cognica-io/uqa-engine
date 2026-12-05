@@ -6,7 +6,7 @@
 
 //! Capture statement metadata for planner-owned predicate placement.
 
-use crate::{capabilities::query_scope::CteScope, Engine};
+use crate::{capabilities::query_scope::CTEScope, Engine};
 use uqa_planner::filter_pushdown::context::{FilterPushdownContext, FilterPushdownScope};
 use uqa_sql::{
     plan::{
@@ -18,7 +18,7 @@ use uqa_sql::{
 
 fn with_context<T>(
     engine: &Engine,
-    ctes: Option<&CteScope>,
+    ctes: Option<&CTEScope>,
     action: impl FnOnce(
         FilterPushdownContext<'_>,
         FilterPushdownScope<'_>,
@@ -70,7 +70,7 @@ pub(crate) fn qualifier_filters_for_stmt(
     engine: &Engine,
     stmt: &QueryBlockPlan,
     from: &SourcePlan,
-    ctes: &CteScope,
+    ctes: &CTEScope,
 ) -> Result<Option<QualifierFilters>, SQLError> {
     with_context(engine, Some(ctes), |context, scope, control| {
         uqa_planner::filter_pushdown::qualifier_filters_for_stmt_with_control(
@@ -84,7 +84,7 @@ pub(crate) fn final_filter_after_qualifier_pushdown(
     stmt: &QueryBlockPlan,
     from: &SourcePlan,
     filters: Option<&QualifierFilters>,
-    ctes: &CteScope,
+    ctes: &CTEScope,
 ) -> Result<Option<uqa_sql::plan::OwnedScalarExpr>, SQLError> {
     with_context(engine, Some(ctes), |context, scope, control| {
         uqa_planner::filter_pushdown::final_filter_after_qualifier_pushdown_with_control(
@@ -96,8 +96,8 @@ pub(crate) fn final_filter_after_qualifier_pushdown(
 pub(crate) fn cte_output_filters(
     engine: &Engine,
     plan: &QueryPlan,
-    ctes: &CteScope,
-) -> Result<uqa_sql::plan::source_projection::CteOutputFilters, SQLError> {
+    ctes: &CTEScope,
+) -> Result<uqa_sql::plan::source_projection::CTEOutputFilters, SQLError> {
     with_context(engine, Some(ctes), |context, scope, control| {
         uqa_planner::filter_pushdown::cte_output_filters_with_control(context, plan, scope, control)
     })
@@ -126,7 +126,7 @@ pub(crate) fn column_prune_for_stmt(
     engine: &Engine,
     stmt: &QueryBlockPlan,
     from: &SourcePlan,
-    ctes: &CteScope,
+    ctes: &CTEScope,
     schema: Option<&uqa_sql::RowSchema>,
 ) -> Result<Option<ColumnPrune>, SQLError> {
     column_prune_for_stmt_with_filter(engine, stmt, from, stmt.r#where.as_ref(), ctes, schema)
@@ -156,7 +156,7 @@ pub(crate) fn column_prune_for_stmt_with_filter(
     stmt: &QueryBlockPlan,
     from: &SourcePlan,
     filter: Option<&ScalarExpr>,
-    ctes: &CteScope,
+    ctes: &CTEScope,
     schema: Option<&uqa_sql::RowSchema>,
 ) -> Result<Option<ColumnPrune>, SQLError> {
     let catalog = ctes.catalog_read_view()?;

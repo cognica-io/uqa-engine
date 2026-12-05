@@ -23,7 +23,7 @@ enum Role {
     Values,
     SourceValues,
     Cast,
-    Cte,
+    CTE,
     Cycle,
     Source,
     Join,
@@ -53,18 +53,18 @@ enum Role {
 impl Role {
     fn field(self, key: &str) -> Self {
         use Role::{
-            Between, Binary, Binding, Block, Builtin, Call, Case, CompositeRow, Cte, Cycle,
+            Between, Binary, Binding, Block, Builtin, Call, Case, CompositeRow, Cycle,
             ExpressionField, Frame, FrameBound, FunctionGroup, Ignored, InList, Join, List, Name,
             Operand, Query, Relational, Scalar, Selected, SetOperation, Source, Subquery, Values,
-            Window, WindowDefinition,
+            Window, WindowDefinition, CTE,
         };
         match (self, key) {
             (Self::ExpressionPlan, "scalar") => Scalar,
             (Self::ExpressionPlan, "subqueries") => List(&Query),
             (Query, "root") => Relational,
-            (Query, "ctes") => List(&Cte),
-            (Cte, "query") => Query,
-            (Cte, "cycle") => Cycle,
+            (Query, "ctes") => List(&CTE),
+            (CTE, "query") => Query,
+            (CTE, "cycle") => Cycle,
             (SetOperation, "left" | "right") | (Subquery, "body") => Query,
             (Relational, "QueryBlock") => Block,
             (Relational, "SetOp") => SetOperation,

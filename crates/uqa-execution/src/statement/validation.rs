@@ -17,7 +17,7 @@ pub fn validate_plan(
 ) -> Result<(), SQLError> {
     cancellation.check()?;
     uqa_sql::semantics::cte_validation::validate_plan(
-        &uqa_sql::semantics::cte_validation::CteValidationContext {
+        &uqa_sql::semantics::cte_validation::CTEValidationContext {
             catalog: context.rules,
         },
         plan,

@@ -6,12 +6,12 @@
 
 //! Adapt immutable engine catalog and CTE snapshots to SQL binding inputs.
 
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use std::sync::Arc;
 use uqa_sql::binding::context::BindingContext;
 use uqa_sql::SQLError;
 
-pub fn binding_context<S: Clone>(ctes: &CteScope<S>) -> Result<BindingContext<'_>, SQLError> {
+pub fn binding_context<S: Clone>(ctes: &CTEScope<S>) -> Result<BindingContext<'_>, SQLError> {
     Ok(BindingContext {
         catalog: Arc::new(ctes.catalog_read_view()?),
         resolution: ctes.relation_name_resolution()?,

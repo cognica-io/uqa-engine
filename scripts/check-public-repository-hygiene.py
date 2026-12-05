@@ -26,10 +26,14 @@ RUST_TYPE = re.compile(r"^(?P<indent>[ \t]*)(?:(?P<access>pub(?:\([^()\n]*\))?)\
 CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
 TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
 DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
+RUSTDOC_NAME = re.compile(r"`([A-Z][a-zA-Z0-9]+)`")
 NAME = re.compile(r"\b[A-Z][a-zA-Z0-9_]*\b")
 RUST_NAME_LITERAL = re.compile(r'(?:r(?P<fence>#{0,255}))?"(?P<name>[A-Z][a-zA-Z0-9_]*)"(?(fence)(?P=fence))')
 SERDE_ATTRIBUTE = re.compile(r"#\s*\[\s*serde\s*\(([^]]*)\)\s*\]")
 SERDE_NAME_OPTION = re.compile(r"\b(?:(?:rename|alias)\s*=|rename\s*\(\s*(?:(?:serialize|deserialize)\s*=\s*,\s*)?(?:serialize|deserialize)\s*=)\s*\Z")
+SERDE_STRUCT_CALL = re.compile(r"\.\s*(?:serialize|deserialize)_struct\s*\(")
+STRING_CONSTANT = re.compile(r"\bconst\s+([A-Z][A-Z0-9_]*)\s*:\s*&\s*(?:'static\s+)?str\s*=")
+CONSTANT_ARGUMENT = re.compile(r"([A-Z][A-Z0-9_]*)\s*,")
 PRIVATE_HOST = re.compile(r"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9][A-Za-z0-9_-]*\.)+(?:internal|local)(?![A-Za-z0-9_.(-])|https?://(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)")
 RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<character>'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\n])')|(?:\b[bc])?"''')
 BLOCK_TOKEN = re.compile(r"/\*|\*/")
@@ -85,7 +89,7 @@ def rust_code(source, spans):
 
 
 def serialized_names(source, code, spans):
-    """Read exact external names declared by Serde on project-owned Rust items."""
+    """Read external names from Serde attributes and handwritten struct codecs."""
     if "serde" not in code:
         return set()
     names = set()
@@ -97,7 +101,26 @@ def serialized_names(source, code, spans):
             literal = RUST_NAME_LITERAL.fullmatch(source, start, end)
             if literal and SERDE_NAME_OPTION.search(code, attr.start(1), start):
                 names.add(literal["name"])
+    constants = {}
+    for declaration in STRING_CONSTANT.finditer(code):
+        literal = RUST_NAME_LITERAL.match(source, skip_space(source, declaration.end()))
+        if literal:
+            constants[declaration[1]] = literal["name"]
+    for call in SERDE_STRUCT_CALL.finditer(code):
+        argument = skip_space(source, call.end())
+        literal = RUST_NAME_LITERAL.match(source, argument)
+        if literal and source.startswith(",", skip_space(source, literal.end())):
+            names.add(literal["name"])
+        elif reference := CONSTANT_ARGUMENT.match(code, argument):
+            if reference[1] in constants:
+                names.add(constants[reference[1]])
     return names
+
+
+def skip_space(source, position):
+    while position < len(source) and source[position].isspace():
+        position += 1
+    return position
 
 
 def rust_names(code: str):
@@ -105,14 +128,25 @@ def rust_names(code: str):
     for item in RUST_TYPE.finditer(code):
         name = item["name"]
         public = item["access"] == "pub"
-        yield name, public
+        yield name, public, item.start("name")
         if item["kind"] == "enum":
             indent = item["indent"]
             end = re.compile(r"^" + indent + r"\}", re.MULTILINE).search(code, item.end())
             if end is not None:
                 variants = re.compile(r"^" + indent + r"    ([A-Z][a-zA-Z0-9_]*)\s*[(,{=]", re.MULTILINE)
                 for variant in variants.finditer(code, item.end(), end.start()):
-                    yield name + "::" + variant[1], public
+                    yield name + "::" + variant[1], public, variant.start(1)
+
+
+def documented_types(lines, index):
+    """Read inline type references in the Rustdoc attached to a declaration."""
+    while index > 0:
+        index -= 1
+        line = lines[index].lstrip()
+        if line.startswith("///"):
+            yield from RUSTDOC_NAME.findall(line)
+        elif not line.startswith("#["):
+            break
 
 
 def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
@@ -120,6 +154,10 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     spellings = collections.defaultdict(set)
     terms, public_words, documented, mentions = set(), set(), set(), set()
     public_types = collections.defaultdict(set)
+    external_names = collections.defaultdict(set)
+    owned_types = set()
+    references = collections.defaultdict(set)
+    standalone_types = set()
     wire_names = set()
     for name in files:
         path = root / name
@@ -132,12 +170,15 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
             mentions.update(NAME.findall(source))
             continue
         owned = name not in imported and PROJECT_HEADER in source[:200]
-        scopes = collections.defaultdict(set)
+        scopes = collections.defaultdict(lambda: collections.defaultdict(list))
         spans = rust_text_ranges(source)
         code = rust_code(source, spans)
         if owned:
             wire_names.update(serialized_names(source, code, spans))
-        for spelling, public in rust_names(code):
+        line_breaks = [match.start() for match in re.finditer("\n", code)]
+        lines = source.split("\n") if owned else ()
+        used_terms = set(DOCUMENTED_TERM.findall(code)) if owned else set()
+        for spelling, public, position in rust_names(code):
             spellings[spelling.lower()].add(spelling)
             owner, _, leaf = spelling.rpartition("::")
             if public:
@@ -147,12 +188,20 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
                     else:
                         public_types[word.upper()].add((name, leaf))
             if owned:
-                scopes[owner].add(leaf)
+                index = bisect.bisect_left(line_breaks, position)
+                scopes[owner][leaf].append(1 + index)
+                references[name, spelling].update(documented_types(lines, index))
+                if not owner:
+                    owned_types.add(leaf)
+                if not owner and DOCUMENTED_TERM.fullmatch(leaf):
+                    standalone_types.add(leaf)
+            else:
+                external_names[spelling.lower()].add(spelling)
         for owner, leaves in scopes.items():
             local_terms = {term for leaf in leaves if owner or not leaf.isupper()
                            for term in CAPITAL_COMPONENT.findall(leaf)}
             terms.update(local_terms)
-            declarations.append((owner, leaves, local_terms))
+            declarations.append((name, owner, leaves, local_terms, used_terms))
 
     # Compare complete symbols when independent APIs use the same letters differently.
     # An owning module's declared spelling also supplies the components of new names.
@@ -160,23 +209,35 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
         if (len({name for name, _ in declarations_by_file}) > 1
                 or any(leaf in mentions for _, leaf in declarations_by_file)):
             public_words.add(word)
-    unambiguous = (terms & documented) - public_words
+    # A standalone type can also spell an ordinary word in another domain.
+    # Its declaration, uses and attached Rustdoc identify which compounds refer to it.
+    unambiguous = (terms & documented) - public_words - standalone_types
     checked = {}
-    for owner, leaves, local_terms in declarations:
-        canonical = unambiguous | (local_terms & documented)
+    inconsistent_declarations = collections.defaultdict(set)
+    for file, owner, leaves, local_terms, used_terms in declarations:
+        canonical = unambiguous | ((local_terms | (used_terms & standalone_types)) & documented)
         prefix = owner + "::" if owner else ""
         for leaf in leaves:
             expected = TITLE_COMPONENT.sub(
                 lambda m: m[0].upper() if m[0].upper() in canonical else m[0], leaf
             )
+            referenced = False
+            for term in sorted(references[file, prefix + leaf] & owned_types, key=lambda t: (-len(t), t)):
+                if term.lower() in expected.lower():
+                    pattern = r"(?=[A-Z])(?i:" + re.escape(term) + r")(?=[A-Z0-9_]|$)"
+                    expected, matches = re.subn(pattern, term, expected)
+                    referenced |= bool(matches)
             key = (prefix + leaf).lower()
             if expected != leaf:
-                checked.setdefault(key, set()).add(prefix + expected)
-            elif re.search(r"[A-Z]{2}", leaf) and (owner or not leaf.isupper()):
+                alternatives = checked.setdefault(key, set())
+                alternatives.add(prefix + expected)
+                alternatives.update(external_names[key])
+                inconsistent_declarations[file].update(leaves[leaf])
+            elif (referenced or re.search(r"[A-Z]{2}", leaf)) and (owner or not leaf.isupper()):
                 checked.setdefault(key, set()).update(spellings[key])
     alternatives = "|".join(re.escape(term.title()) for term in sorted(unambiguous))
     components = re.compile(r"(?:" + alternatives + r")(?=[A-Z0-9_]|$)") if alternatives else None
-    return checked, components, wire_names
+    return checked, components, wire_names, inconsistent_declarations
 
 
 def violating_lines(name: str, source: str, names=None, components=None, wire_names=()) -> list[int]:
@@ -232,7 +293,7 @@ def check_repository(root: pathlib.Path) -> list[str]:
 
     files = sorted(paths())
     imported = paths(":(attr:linguist-vendored)", ":(attr:linguist-generated)")
-    names, components, wire_names = canonical_names(root, files, imported)
+    names, components, wire_names, declarations = canonical_names(root, files, imported)
     violations = []
     for name in files:
         path = root / name
@@ -256,10 +317,11 @@ def check_repository(root: pathlib.Path) -> list[str]:
         lines = source.split("\n")
         authored = name not in imported and not path.is_symlink()
         identifiers = name.endswith((".rs", ".md")) or PROJECT_HEADER in source[:200]
+        findings = violating_lines(source_name, source, names if authored else None,
+                                   components if authored and identifiers else None,
+                                   wire_names if authored else ())
         violations.extend(f"{name}:{line}:{lines[line - 1]}"
-                          for line in violating_lines(source_name, source, names if authored else None,
-                                                      components if authored and identifiers else None,
-                                                      wire_names if authored else ()))
+                          for line in sorted(set(findings).union(declarations.get(name, ()))))
     return violations
 
 

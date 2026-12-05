@@ -289,8 +289,8 @@ pub fn is_semantic_field_argument(
         FunctionKind::FuseLogOdds
         | FunctionKind::PositiveEvidencePool
         | FunctionKind::BayesianEvidenceFusion
-        | FunctionKind::GraphPagerank
-        | FunctionKind::GraphHits
+        | FunctionKind::GraphPageRank
+        | FunctionKind::GraphHITS
         | FunctionKind::GraphBetweenness
         | FunctionKind::GraphTraverse
         | FunctionKind::GraphNeighbors

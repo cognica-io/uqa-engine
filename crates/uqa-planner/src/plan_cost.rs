@@ -25,7 +25,7 @@ use uqa_sql::ast::{BinaryOp, JoinKind, SetOpKind};
 use uqa_sql::ScalarExpr;
 
 use crate::{
-    CardinalityEstimator, CommandPlan, ComputePlan, CostEstimator, CtePlan, CtePlanBody,
+    CTEPlan, CTEPlanBody, CardinalityEstimator, CommandPlan, ComputePlan, CostEstimator,
     JoinExecutionStrategy, OperatorKind, QueryBlockPlan, QueryPlan, RelationStats, RelationalPlan,
     SourcePlan, SourceStatistics, UnifiedPlan,
 };
@@ -181,8 +181,8 @@ impl PlanCostEstimator<'_, '_> {
         let scope = definition.namespace();
         let cost = Capture::at_parent(capture, definition.parent(), || {
             match &definition.plan().body {
-                CtePlanBody::Query(query) => self.query(query, scope, capture),
-                CtePlanBody::Command(command) => self.command(command, scope, capture),
+                CTEPlanBody::Query(query) => self.query(query, scope, capture),
+                CTEPlanBody::Command(command) => self.command(command, scope, capture),
             }
         })?;
         definition.set_state(ProducerState::Estimated(cost));

@@ -8,7 +8,7 @@
 
 use crate::{
     capabilities::{
-        query_scope::{self, CteScope},
+        query_scope::{self, CTEScope},
         ScopedEngineHook,
     },
     session::StatementReadSnapshot,
@@ -24,7 +24,7 @@ impl StatementQueryContexts<StatementReadSnapshot> for Engine {
     fn statement_scope(
         &self,
         privilege_subject: Option<&RoleReference>,
-    ) -> Result<CteScope, SQLError> {
+    ) -> Result<CTEScope, SQLError> {
         query_scope::new_for_statement(self, privilege_subject)
     }
     fn query_context(
@@ -39,7 +39,7 @@ impl StatementQueryContexts<StatementReadSnapshot> for Engine {
     }
     fn with_expression_context(
         &self,
-        scope: &CteScope,
+        scope: &CTEScope,
         params: &[SQLParam],
         operation: &mut StatementExpressionOperation<'_>,
     ) -> Result<SQLResult, SQLError> {

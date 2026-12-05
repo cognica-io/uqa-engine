@@ -9,7 +9,7 @@
 use crate::catalog::services::{CatalogSession, CatalogSnapshotSource};
 use crate::query::{
     runtime::QueryMemorySettings, sources::SourceContext, statement::context::QueryContext,
-    CteScope,
+    CTEScope,
 };
 use crate::scalar::plan::PhysicalSubqueryRunner;
 use uqa_sql::{expr::EngineHook, semantics::volatility::VolatilityCatalog, SQLError};
@@ -25,7 +25,7 @@ pub type SubqueryProbe<'a> =
 
 /// Lend scoped callbacks to a physical predicate without allocating a callback object per row.
 pub trait ScopedSubqueryHooks<S: Clone>: Sync {
-    fn with_hooks(&self, scope: &CteScope<S>, probe: SubqueryProbe<'_>) -> Result<bool, SQLError>;
+    fn with_hooks(&self, scope: &CTEScope<S>, probe: SubqueryProbe<'_>) -> Result<bool, SQLError>;
 }
 
 #[derive(Clone)]
@@ -51,7 +51,7 @@ impl<S: Clone + 'static> SubqueryServices<'_, S> {
 pub struct SubqueryContext<'a, S: Clone + 'static> {
     pub services: SubqueryServices<'a, S>,
     pub memory: &'a dyn QueryMemorySettings,
-    pub ctes: &'a CteScope<S>,
+    pub ctes: &'a CTEScope<S>,
     pub function_hook: &'a dyn EngineHook,
     pub subquery_runner: &'a dyn PhysicalSubqueryRunner,
 }

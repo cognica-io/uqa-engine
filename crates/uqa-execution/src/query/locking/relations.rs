@@ -143,7 +143,7 @@ fn lock_query_plan_relations<S: Clone + Send + Sync + 'static>(
 
 fn lock_cte_plan_relations<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
-    body: &uqa_sql::plan::CtePlanBody,
+    body: &uqa_sql::plan::CTEPlanBody,
     inherited: &dyn VisibleNames,
     locked: &mut BindingNameSet,
     visiting: &mut BindingNameSet,
@@ -151,10 +151,10 @@ fn lock_cte_plan_relations<S: Clone + Send + Sync + 'static>(
 ) -> Result<(), SQLError> {
     control.check()?;
     match body {
-        uqa_sql::plan::CtePlanBody::Query(query) => {
+        uqa_sql::plan::CTEPlanBody::Query(query) => {
             lock_query_plan_relations(context, query, inherited, locked, visiting, control)
         }
-        uqa_sql::plan::CtePlanBody::Command(command) => {
+        uqa_sql::plan::CTEPlanBody::Command(command) => {
             lock_command_plan_relations(context, command, inherited, locked, visiting, control)
         }
     }

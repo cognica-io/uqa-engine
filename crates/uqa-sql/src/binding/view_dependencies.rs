@@ -675,7 +675,7 @@ pub fn rewrite_query_plan_routine_identity(
 }
 
 pub fn bind_cte_plan_relations<E>(
-    body: &mut crate::plan::CtePlanBody,
+    body: &mut crate::plan::CTEPlanBody,
     inherited: &std::collections::BTreeSet<String>,
     resolve: &mut impl FnMut(&str) -> Result<String, E>,
 ) -> Result<(), E> {
@@ -683,12 +683,12 @@ pub fn bind_cte_plan_relations<E>(
 }
 
 fn bind_cte_relation_targets<E>(
-    body: &mut crate::plan::CtePlanBody,
+    body: &mut crate::plan::CTEPlanBody,
     inherited: &std::collections::BTreeSet<String>,
     resolve: &mut impl FnMut(&str, bool) -> Result<String, E>,
 ) -> Result<(), E> {
-    let crate::plan::CtePlanBody::Command(command) = body else {
-        let crate::plan::CtePlanBody::Query(query) = body else {
+    let crate::plan::CTEPlanBody::Command(command) = body else {
+        let crate::plan::CTEPlanBody::Query(query) = body else {
             unreachable!()
         };
         return bind_query_plan_relation_targets(query, inherited, resolve);
@@ -728,15 +728,15 @@ fn bind_cte_relation_targets<E>(
 }
 
 fn cte_plan_references_relation(
-    body: &crate::plan::CtePlanBody,
+    body: &crate::plan::CTEPlanBody,
     target: &RelationIdentity,
     inherited: &std::collections::BTreeSet<String>,
 ) -> bool {
     match body {
-        crate::plan::CtePlanBody::Query(query) => {
+        crate::plan::CTEPlanBody::Query(query) => {
             query_plan_references_relation(query, target, inherited)
         }
-        crate::plan::CtePlanBody::Command(command) => {
+        crate::plan::CTEPlanBody::Command(command) => {
             let mut visible = inherited.clone();
             visible.extend(command.ctes().iter().map(|cte| cte.name.clone()));
             command
@@ -757,13 +757,13 @@ fn cte_plan_references_relation(
 }
 
 fn cte_relational_inputs_any(
-    body: &crate::plan::CtePlanBody,
+    body: &crate::plan::CTEPlanBody,
     query: &dyn Fn(&QueryPlan) -> bool,
     source: &dyn Fn(&crate::plan::SourcePlan) -> bool,
 ) -> bool {
     match body {
-        crate::plan::CtePlanBody::Query(plan) => query(plan),
-        crate::plan::CtePlanBody::Command(command) => {
+        crate::plan::CTEPlanBody::Query(plan) => query(plan),
+        crate::plan::CTEPlanBody::Command(command) => {
             command
                 .ctes()
                 .iter()
@@ -775,15 +775,15 @@ fn cte_relational_inputs_any(
 }
 
 fn rewrite_cte_source_routine_identity(
-    body: &mut crate::plan::CtePlanBody,
+    body: &mut crate::plan::CTEPlanBody,
     target: &FunctionBinding,
     new_name: &str,
 ) -> bool {
     match body {
-        crate::plan::CtePlanBody::Query(query) => {
+        crate::plan::CTEPlanBody::Query(query) => {
             rewrite_query_source_routine_identity(query, target, new_name)
         }
-        crate::plan::CtePlanBody::Command(command) => {
+        crate::plan::CTEPlanBody::Command(command) => {
             let mut changed = false;
             if let Some(ctes) = command.ctes_mut() {
                 for cte in ctes {

@@ -9,7 +9,7 @@
 use super::{BindingContext, SchemaScope};
 use crate::{
     catalog::{analysis::CatalogReadView, resolution::RelationNameResolution},
-    plan::{QueryPlan, RetainedCtePlan, RetainedQueryArena},
+    plan::{QueryPlan, RetainedCTEPlan, RetainedQueryArena},
     RowSchema, SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl};
@@ -44,7 +44,7 @@ pub struct ControlledBindingSnapshot {
     pub catalog: CatalogReadView,
     pub resolution: BindingResolution,
     pub ctes: BindingMap<RowSchema>,
-    pub deferred_ctes: BindingMap<RetainedCtePlan>,
+    pub deferred_ctes: BindingMap<RetainedCTEPlan>,
     pub non_returning_ctes: BindingNameSet,
     pub scalar_subqueries: RetainedQueryArena,
 }
@@ -53,7 +53,7 @@ pub struct ControlledBindingContext<'a> {
     pub catalog: CatalogReadView,
     pub resolution: BindingResolution,
     pub ctes: BindingMap<RowSchema>,
-    pub deferred_ctes: BindingMap<RetainedCtePlan>,
+    pub deferred_ctes: BindingMap<RetainedCTEPlan>,
     pub non_returning_ctes: BindingNameSet,
     pub scalar_subqueries: &'a [QueryPlan],
 }
@@ -64,7 +64,7 @@ impl ControlledBindingSnapshot {
         catalog: CatalogReadView,
         resolution: Produced<RelationNameResolution>,
         ctes: impl IntoIterator<Item = (&'a str, RowSchema)>,
-        deferred_ctes: impl IntoIterator<Item = (&'a str, &'a RetainedCtePlan)>,
+        deferred_ctes: impl IntoIterator<Item = (&'a str, &'a RetainedCTEPlan)>,
         non_returning_ctes: impl IntoIterator<Item = &'a str>,
         scalar_subqueries: RetainedQueryArena,
         control: &ProductionControl<'_>,

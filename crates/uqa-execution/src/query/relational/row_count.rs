@@ -7,7 +7,7 @@
 //! Evaluate row-count clauses in their query scope.
 
 use super::RelationalContext;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::scalar::plan::{eval_physical_scalar, PhysicalEvalContext};
 use uqa_core::Value;
 use uqa_sql::{semantics::row_count::coerce_limit_offset, SQLError, SQLParam, ScalarExpr};
@@ -17,7 +17,7 @@ pub fn resolve_limit_offset_with_ctes<S: Clone + 'static>(
     context: RelationalContext<'_, S>,
     params: &[SQLParam],
     label: &str,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<u64>, SQLError> {
     let Some(expr) = expr else {
         return Ok(None);
@@ -31,7 +31,7 @@ pub fn resolve_fetch_limit_with_ties<S: Clone + 'static>(
     expr: Option<&ScalarExpr>,
     context: RelationalContext<'_, S>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<u64, SQLError> {
     let Some(expr) = expr else {
         return Err(SQLError::Internal(
@@ -54,7 +54,7 @@ fn evaluate_limit_offset_with_ctes<S: Clone + 'static>(
     expr: &ScalarExpr,
     context: RelationalContext<'_, S>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Value, SQLError> {
     let hook = context.expression_scope(ctes)?;
     // A count can name the columns of the enclosing queries, which the outer row of a correlated block carries, but none of its own query.

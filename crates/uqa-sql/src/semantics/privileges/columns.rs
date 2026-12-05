@@ -9,7 +9,7 @@
 use super::{
     analyze_query_block,
     ownership::{self, Required},
-    BTreeSet, CteScope, QueryBlockPlan, SQLError, SourceLineage,
+    BTreeSet, CTEScope, QueryBlockPlan, SQLError, SourceLineage,
 };
 
 use uqa_core::memory::{OwnedMap, OwnedSet, Produced};
@@ -21,7 +21,7 @@ pub type ColumnDependencies = OwnedMap<Produced<String>, OwnedSet<Produced<Strin
 
 pub fn required(
     block: &QueryBlockPlan,
-    scope: &CteScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = super::context::AnalysisPurpose::References;
@@ -40,7 +40,7 @@ pub fn required(
 
 fn by_relation(
     required: Required,
-    scope: &CteScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
     let control = scope.control();
     let mut result = ColumnDependencies::new();
@@ -55,7 +55,7 @@ fn by_relation(
 pub fn merge(
     into: &mut ColumnDependencies,
     other: ColumnDependencies,
-    scope: &CteScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
 ) -> Result<(), SQLError> {
     for (name, columns) in other {
         merge_entry(into, name, columns, &scope.control())?;
@@ -89,7 +89,7 @@ fn merge_entry(
 pub fn for_source_expressions(
     source: &crate::plan::SourcePlan,
     expressions: &[&crate::ScalarExpr],
-    scope: &CteScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = super::context::AnalysisPurpose::References;
@@ -102,7 +102,7 @@ pub fn for_target_expressions(
     table: &str,
     qualifiers: &BTreeSet<String>,
     expressions: &[&crate::ScalarExpr],
-    scope: &CteScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[crate::plan::QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = super::context::AnalysisPurpose::References;

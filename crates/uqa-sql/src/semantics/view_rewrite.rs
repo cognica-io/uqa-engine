@@ -21,7 +21,7 @@ use crate::{
     RelationIdentity,
 };
 
-use crate::binding::snapshot::BindingSnapshot as CteScope;
+use crate::binding::snapshot::BindingSnapshot as CTEScope;
 pub mod context;
 use context::{stored_view_schema, ViewRewriteContext};
 

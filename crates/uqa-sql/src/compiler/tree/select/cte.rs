@@ -10,7 +10,7 @@ use super::{
     compile_expr, compile_select, extract_strings, Expr, FromClause, NodeEnum, Result, SQLError,
     SelectStmt, Value, CTE,
 };
-use crate::ast::{CteCycleClause, CteMaterialization, CteSearchClause};
+use crate::ast::{CTECycleClause, CTEMaterialization, CTESearchClause};
 
 #[expect(clippy::too_many_lines, reason = "preserves PostgreSQL lowering order")]
 pub(in crate::compiler) fn compile_with_clause(
@@ -31,9 +31,9 @@ pub(in crate::compiler) fn compile_with_clause(
         }
         let materialization = match cte.ctematerialized() {
             pg_query::protobuf::CteMaterialize::CtematerializeUndefined
-            | pg_query::protobuf::CteMaterialize::Default => CteMaterialization::Default,
-            pg_query::protobuf::CteMaterialize::Always => CteMaterialization::Materialized,
-            pg_query::protobuf::CteMaterialize::Never => CteMaterialization::NotMaterialized,
+            | pg_query::protobuf::CteMaterialize::Default => CTEMaterialization::Default,
+            pg_query::protobuf::CteMaterialize::Always => CTEMaterialization::Materialized,
+            pg_query::protobuf::CteMaterialize::Never => CTEMaterialization::NotMaterialized,
         };
         let select_node = cte
             .ctequery
@@ -45,9 +45,9 @@ pub(in crate::compiler) fn compile_with_clause(
             .ok_or_else(|| SQLError::Internal("CTE query node empty".into()))?;
         let body = match select_inner {
             NodeEnum::SelectStmt(select) => {
-                crate::ast::CteBody::Query(Box::new(compile_select(select)?))
+                crate::ast::CTEBody::Query(Box::new(compile_select(select)?))
             }
-            _ => crate::ast::CteBody::try_from(crate::compiler::dispatch::compile_stmt(
+            _ => crate::ast::CTEBody::try_from(crate::compiler::dispatch::compile_stmt(
                 select_node,
             )?)?,
         };
@@ -55,8 +55,8 @@ pub(in crate::compiler) fn compile_with_clause(
         let search = cte
             .search_clause
             .as_ref()
-            .map(|clause| -> Result<CteSearchClause> {
-                Ok(CteSearchClause {
+            .map(|clause| -> Result<CTESearchClause> {
+                Ok(CTESearchClause {
                     columns: extract_strings(&clause.search_col_list)?,
                     breadth_first: clause.search_breadth_first,
                     sequence_column: clause.search_seq_column.clone(),
@@ -66,7 +66,7 @@ pub(in crate::compiler) fn compile_with_clause(
         let cycle = cte
             .cycle_clause
             .as_deref()
-            .map(|clause| -> Result<CteCycleClause> {
+            .map(|clause| -> Result<CTECycleClause> {
                 let mark_value = clause
                     .cycle_mark_value
                     .as_deref()
@@ -79,7 +79,7 @@ pub(in crate::compiler) fn compile_with_clause(
                     .map(compile_expr)
                     .transpose()?
                     .unwrap_or(Expr::Literal(Value::Bool(false)));
-                Ok(CteCycleClause {
+                Ok(CTECycleClause {
                     columns: extract_strings(&clause.cycle_col_list)?,
                     mark_column: clause.cycle_mark_column.clone(),
                     mark_value,

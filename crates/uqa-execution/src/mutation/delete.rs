@@ -15,7 +15,7 @@ use crate::mutation::{
     statement_end,
     triggers::queue::StatementEvent,
 };
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use std::collections::BTreeSet;
 use uqa_sql::{
     plan::DeletePlan,
@@ -36,7 +36,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &DeletePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let resources = context.query.source.ctes.production_resources()?;
     let control = resources.control();
@@ -95,7 +95,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
             &[],
         )?
         .is_empty();
-    let statement_snapshot = match inherited_ctes.and_then(CteScope::command_cte_snapshot) {
+    let statement_snapshot = match inherited_ctes.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Some(snapshot),
         None if has_before_statement_trigger
             || stmt.ctes.iter().any(|cte| cte.body.modifies_data()) =>

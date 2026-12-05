@@ -25,7 +25,7 @@ pub fn hide_recursive_generated_schema(schema: &RowSchema, visible: usize) -> Ro
 
 pub fn extend_cte_generated_schema(
     routines: &dyn RoutineResolution,
-    cte: &crate::plan::CtePlan,
+    cte: &crate::plan::CTEPlan,
     schema: RowSchema,
     params: &[SQLParam],
 ) -> Result<RowSchema, SQLError> {
@@ -40,7 +40,7 @@ pub fn extend_cte_generated_schema(
 
 pub fn extend_recursive_cte_binding_schema(
     routines: &dyn RoutineResolution,
-    cte: &crate::plan::CtePlan,
+    cte: &crate::plan::CTEPlan,
     schema: RowSchema,
     params: &[SQLParam],
 ) -> Result<RowSchema, SQLError> {
@@ -55,7 +55,7 @@ pub fn extend_recursive_cte_binding_schema(
 
 pub fn analyze_recursive_control_step(
     routines: &dyn RoutineResolution,
-    cte: &crate::plan::CtePlan,
+    cte: &crate::plan::CTEPlan,
     step: &QueryPlan,
     base_schema: RowSchema,
     params: &[SQLParam],

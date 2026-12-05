@@ -6,13 +6,13 @@
 
 //! Immutable query inputs needed by tuple-lock rechecks.
 
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::plan::QueryBlockPlan;
 
 /// Everything needed to rebuild the plan below this `LockRows` boundary for a tuple-local recheck. The statement is the query block as it existed before order-set rewrites; the rebuild replays the same construction the original pipeline used, so the recheck output matches the boundary schema.
 pub struct LockRowsRecheckSource<S: Clone> {
     pub statement: uqa_core::memory::Produced<QueryBlockPlan>,
-    pub ctes: CteScope<S>,
+    pub ctes: CTEScope<S>,
     pub ordered: bool,
     pub projections: Vec<crate::query::PhysicalProjection>,
     _projection_memory: Option<uqa_core::memory::MemoryReservation>,
@@ -22,7 +22,7 @@ pub struct LockRowsRecheckSource<S: Clone> {
 /// Borrow construction inputs until the owning lock boundary establishes that tuple rechecks are needed. Rewritten ordering still supplies the original query block.
 pub struct LockRowsRecheckInput<'a, S: Clone> {
     statement: &'a QueryBlockPlan,
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     ordered: bool,
     projections: Vec<crate::query::PhysicalProjection>,
     projection_memory: Option<uqa_core::memory::MemoryReservation>,
@@ -32,7 +32,7 @@ pub struct LockRowsRecheckInput<'a, S: Clone> {
 impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
     pub fn new(
         statement: &'a QueryBlockPlan,
-        ctes: &'a CteScope<S>,
+        ctes: &'a CTEScope<S>,
         ordered: bool,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Self {
@@ -41,7 +41,7 @@ impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
 
     pub fn with_projections(
         statement: &'a QueryBlockPlan,
-        ctes: &'a CteScope<S>,
+        ctes: &'a CTEScope<S>,
         ordered: bool,
         projections: Vec<crate::query::PhysicalProjection>,
         control: &uqa_core::memory::ProductionControl<'_>,
@@ -51,7 +51,7 @@ impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
 
     pub(crate) fn with_owned_projections(
         statement: &'a QueryBlockPlan,
-        ctes: &'a CteScope<S>,
+        ctes: &'a CTEScope<S>,
         ordered: bool,
         projections: uqa_core::memory::Produced<Vec<crate::query::PhysicalProjection>>,
         control: &uqa_core::memory::ProductionControl<'_>,
@@ -61,7 +61,7 @@ impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
 
     fn from_projection_parts(
         statement: &'a QueryBlockPlan,
-        ctes: &'a CteScope<S>,
+        ctes: &'a CTEScope<S>,
         ordered: bool,
         (projections, projection_memory): (
             Vec<crate::query::PhysicalProjection>,
@@ -113,7 +113,7 @@ mod tests {
         let uqa_sql::plan::RelationalPlan::QueryBlock(statement) = &query.root else {
             panic!("block")
         };
-        let scope = CteScope::<()>::new();
+        let scope = CTEScope::<()>::new();
         let allocation = allocation_counter::measure(|| {
             let input = LockRowsRecheckInput::new(
                 statement,

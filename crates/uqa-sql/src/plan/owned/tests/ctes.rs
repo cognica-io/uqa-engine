@@ -6,7 +6,7 @@
 
 use super::*;
 
-fn cte() -> crate::plan::CtePlan {
+fn cte() -> crate::plan::CTEPlan {
     let UnifiedPlan::Query(mut query) = UnifiedPlan::lower(crate::compile("WITH RECURSIVE path(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM path WHERE n<3) SEARCH DEPTH FIRST BY n SET ordered CYCLE n SET cycle USING visited SELECT * FROM path").unwrap().remove(0)) else { panic!("query") };
     query.ctes.remove(0)
 }
@@ -32,7 +32,7 @@ fn selected_cte_query_transfer_preserves_root_identity_metadata_and_exact_leases
     ) else {
         panic!("query")
     };
-    source.body = crate::plan::CtePlanBody::Query(large);
+    source.body = crate::plan::CTEPlanBody::Query(large);
     let budget = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);

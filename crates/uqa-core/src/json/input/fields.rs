@@ -26,6 +26,7 @@ impl std::fmt::Display for NameKind {
 #[derive(Debug)]
 pub(super) enum FieldFailure {
     Missing(&'static str),
+    MissingFlattenedVariant(&'static str),
     Duplicate(&'static str),
     Unknown {
         kind: NameKind,
@@ -67,6 +68,13 @@ impl JsonDiagnostic {
         Self {
             position,
             cause: Cause::Field(FieldFailure::Missing(name)),
+        }
+    }
+
+    pub fn missing_flattened_variant(name: &'static str, position: JsonPosition) -> Self {
+        Self {
+            position,
+            cause: Cause::Field(FieldFailure::MissingFlattenedVariant(name)),
         }
     }
 
@@ -138,6 +146,9 @@ impl std::fmt::Display for FieldFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Missing(name) => write!(f, "missing field `{name}`"),
+            Self::MissingFlattenedVariant(name) => {
+                write!(f, "no variant of enum {name} found in flattened data")
+            }
             Self::Duplicate(name) => write!(f, "duplicate field `{name}`"),
             Self::Length { actual, expected } => {
                 write!(f, "invalid length {actual}, expected {expected}")

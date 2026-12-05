@@ -7,11 +7,11 @@
 //! Ordinary name-returning adapters for the shared borrowed CTE analysis.
 
 use super::cte_order::{
-    analysis::CteAnalysis,
+    analysis::CTEAnalysis,
     order_cte_plans_with_control,
     references::{self, External, Selection},
 };
-use crate::plan::{CommandPlan, CtePlan, CtePlanBody, QueryPlan, SourcePlan};
+use crate::plan::{CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, SourcePlan};
 use crate::SQLError;
 use std::{cell::RefCell, collections::BTreeSet};
 use uqa_core::{
@@ -43,13 +43,13 @@ pub fn reachable_command_cte_names(command: &CommandPlan) -> BTreeSet<String> {
 
 /// Resolve the shared dependency closure. Unreferenced SELECT items do not run, even when they contain volatile functions.
 pub fn reachable_statement_cte_names(
-    ctes: &[CtePlan],
+    ctes: &[CTEPlan],
     mut reachable: BTreeSet<String>,
 ) -> BTreeSet<String> {
     if ctes.is_empty() {
         return BTreeSet::new();
     }
-    let mut analysis = CteAnalysis::new(ctes, ProductionControl::uncontrolled())
+    let mut analysis = CTEAnalysis::new(ctes, ProductionControl::uncontrolled())
         .expect("ordinary CTE dependencies");
     analysis
         .set_primary_names(reachable.iter().map(String::as_str))
@@ -65,7 +65,7 @@ pub fn reachable_statement_cte_names(
 }
 
 /// The WITH items visible to and named by one definition, respecting nested WITH scopes.
-pub fn cte_definition_references(ctes: &[CtePlan], index: usize) -> BTreeSet<String> {
+pub fn cte_definition_references(ctes: &[CTEPlan], index: usize) -> BTreeSet<String> {
     let cte = &ctes[index];
     let ceiling = if cte.recursive { ctes.len() } else { index };
     collect_names(
@@ -103,7 +103,7 @@ pub fn primary_query_cte_references_with_control<'p>(
 
 /// The WITH items named by a command's own query arenas and source input.
 pub fn primary_command_cte_references<'a>(
-    ctes: &[CtePlan],
+    ctes: &[CTEPlan],
     queries: impl IntoIterator<Item = &'a QueryPlan>,
     source: Option<&SourcePlan>,
 ) -> BTreeSet<String> {
@@ -120,7 +120,7 @@ pub fn primary_command_cte_references<'a>(
 }
 
 pub fn primary_command_cte_references_with_control<'p, 'q>(
-    ctes: &'p [CtePlan],
+    ctes: &'p [CTEPlan],
     queries: impl IntoIterator<Item = &'q QueryPlan>,
     source: Option<&SourcePlan>,
     control: ProductionControl<'_>,
@@ -135,11 +135,11 @@ pub fn primary_command_cte_references_with_control<'p, 'q>(
 }
 
 pub fn reachable_statement_ctes_with_control<'p, 'n>(
-    ctes: &'p [CtePlan],
+    ctes: &'p [CTEPlan],
     primary: impl IntoIterator<Item = &'n str>,
     control: ProductionControl<'_>,
-) -> Result<Produced<Vec<&'p CtePlan>>, SQLError> {
-    let mut analysis = CteAnalysis::new(ctes, control)?;
+) -> Result<Produced<Vec<&'p CTEPlan>>, SQLError> {
+    let mut analysis = CTEAnalysis::new(ctes, control)?;
     analysis.set_primary_names(primary)?;
     let selected = analysis.reachable()?;
     let mut plans = ProductionVec::new(control);
@@ -153,13 +153,13 @@ pub fn reachable_statement_ctes_with_control<'p, 'n>(
 }
 
 /// Only recursive definitions can reference their own binding.
-pub fn cte_references_own_name(cte: &CtePlan) -> bool {
+pub fn cte_references_own_name(cte: &CTEPlan) -> bool {
     cte_references_own_name_with_control(cte, ProductionControl::uncontrolled())
         .expect("ordinary CTE self reference")
 }
 
 pub fn cte_references_own_name_with_control(
-    cte: &CtePlan,
+    cte: &CTEPlan,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
@@ -185,7 +185,7 @@ pub fn cte_references_own_name_with_control(
 }
 
 /// Already-visible bindings read by a definition, respecting nested WITH scopes.
-pub fn cte_external_references(body: &CtePlanBody, visible: &BTreeSet<String>) -> BTreeSet<String> {
+pub fn cte_external_references(body: &CTEPlanBody, visible: &BTreeSet<String>) -> BTreeSet<String> {
     cte_external_references_with_control(
         body,
         visible.iter().map(String::as_str),
@@ -199,7 +199,7 @@ pub fn cte_external_references(body: &CtePlanBody, visible: &BTreeSet<String>) -
 
 /// Select borrowed enclosing names under the invoking allowance, preserving reachable nested WITH semantics and identifier decoding.
 pub fn cte_external_references_with_control<'p>(
-    body: &CtePlanBody,
+    body: &CTEPlanBody,
     visible: impl Iterator<Item = &'p str>,
     control: ProductionControl<'_>,
 ) -> Result<Produced<Vec<&'p str>>, SQLError> {
@@ -273,11 +273,11 @@ fn collect_names_with_control<'p>(
     Ok(result.finish()?)
 }
 
-pub fn ordered_plan_ctes(plan: &QueryPlan) -> Result<Vec<&CtePlan>, SQLError> {
+pub fn ordered_plan_ctes(plan: &QueryPlan) -> Result<Vec<&CTEPlan>, SQLError> {
     ordered_cte_plans(&plan.ctes)
 }
 
-pub fn ordered_cte_plans(ctes: &[CtePlan]) -> Result<Vec<&CtePlan>, SQLError> {
+pub fn ordered_cte_plans(ctes: &[CTEPlan]) -> Result<Vec<&CTEPlan>, SQLError> {
     Ok(
         order_cte_plans_with_control(ctes, ProductionControl::uncontrolled())?
             .into_uncontrolled()
@@ -285,7 +285,7 @@ pub fn ordered_cte_plans(ctes: &[CtePlan]) -> Result<Vec<&CtePlan>, SQLError> {
     )
 }
 
-pub fn order_cte_plans(plans: Vec<&CtePlan>) -> Result<Vec<&CtePlan>, SQLError> {
+pub fn order_cte_plans(plans: Vec<&CTEPlan>) -> Result<Vec<&CTEPlan>, SQLError> {
     if !plans.iter().any(|plan| plan.recursive) {
         return Ok(plans);
     }
@@ -298,7 +298,7 @@ pub fn order_cte_plans(plans: Vec<&CtePlan>) -> Result<Vec<&CtePlan>, SQLError> 
 
 /// Definitions with exactly one syntactic reference to their own binding, including references in unread nested definitions.
 pub fn single_reference_plan_cte_names(plan: &QueryPlan) -> BTreeSet<String> {
-    let analysis = CteAnalysis::query(plan, ProductionControl::uncontrolled())
+    let analysis = CTEAnalysis::query(plan, ProductionControl::uncontrolled())
         .expect("ordinary CTE reference counts");
     plan.ctes
         .iter()

@@ -6,7 +6,7 @@
 
 //! Bind scalar-subquery result types from a physical plan arena.
 
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::RowSchema;
 use uqa_sql::{routines::RoutineResolution, ColumnType, SQLError, SQLParam, SubqueryId};
 
@@ -15,7 +15,7 @@ pub fn resolve_scalar_subquery_type<S: Clone>(
     subquery: SubqueryId,
     outer_schema: &RowSchema,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<ColumnType>, SQLError> {
     let plan = ctes.scalar_subqueries().get(subquery).ok_or_else(|| {
         SQLError::Internal(format!(

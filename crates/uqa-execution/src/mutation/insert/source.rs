@@ -15,7 +15,7 @@ use crate::mutation::{
     constraints::{partition_insert_target, ConstraintStatement},
     identity::{prepare_auto_increment_identity, prepare_insert_identity, InsertIdentityContext},
 };
-use crate::query::{projection::physical_work_mem_bytes, runtime::QueryRuntimeView, CteScope};
+use crate::query::{projection::physical_work_mem_bytes, runtime::QueryRuntimeView, CTEScope};
 use std::cell::RefCell;
 use uqa_core::memory::{Produced, ProductionVec};
 use uqa_sql::{plan::InsertPlan, SQLError, SQLParam};
@@ -71,7 +71,7 @@ pub struct InsertSelectIdentity {
 pub struct InsertSelectConsumerState<S: Clone + 'static> {
     pub stmt: Produced<InsertPlan>,
     pub params: Produced<Vec<SQLParam>>,
-    pub snapshot_scope: CteScope<S>,
+    pub snapshot_scope: CTEScope<S>,
     pub auto_id_column: Option<Produced<String>>,
     pub id_column: Produced<String>,
     pub identity_source: crate::mutation::identity::IdentitySource,
@@ -111,7 +111,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         services: InsertSourceContext<'_, S>,
         stmt: &InsertPlan,
         params: &[SQLParam],
-        snapshot_scope: CteScope<S>,
+        snapshot_scope: CTEScope<S>,
         identity: &InsertSelectIdentity,
         conflict_update_columns: &[String],
         control: &uqa_core::memory::ProductionControl<'_>,

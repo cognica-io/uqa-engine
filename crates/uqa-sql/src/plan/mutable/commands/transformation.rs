@@ -309,7 +309,7 @@ async fn executable<I: Input>(
 }
 
 async fn cte_children<I: Input>(
-    values: &mut [crate::plan::CtePlan],
+    values: &mut [crate::plan::CTEPlan],
     memory: Option<&mut RewriteMemory>,
     control: &ProductionControl<'_>,
     input: &mut I,

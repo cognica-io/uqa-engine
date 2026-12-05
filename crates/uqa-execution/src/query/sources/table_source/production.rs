@@ -6,7 +6,7 @@
 
 //! Catalog query preparation borrows source definitions and keeps mutable constructor owners through layout and output selection.
 
-use super::{CteScope, SQLError, SQLParam, SourceContext};
+use super::{CTEScope, SQLError, SQLParam, SourceContext};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{plan::MutableQueryPlan, RowSchema};
 
@@ -27,7 +27,7 @@ pub(in crate::query::sources) fn restore_layouts<S: Clone>(
     context: &SourceContext<'_, S>,
     query: MutableQueryPlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     outer: Option<&RowSchema>,
     control: &ProductionControl<'_>,
 ) -> Result<MutableQueryPlan, SQLError> {
@@ -43,7 +43,7 @@ pub(in crate::query::sources) fn restore_layouts<S: Clone>(
 
 pub(in crate::query::sources) struct QueryBinding<'a, S: Clone> {
     pub params: &'a [SQLParam],
-    pub scope: &'a CteScope<S>,
+    pub scope: &'a CTEScope<S>,
     pub outer: Option<&'a RowSchema>,
 }
 

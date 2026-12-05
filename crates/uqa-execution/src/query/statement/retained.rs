@@ -12,7 +12,7 @@ use crate::query::{
     binding::bind_query_plan_schema,
     cte::{install_statement_ctes, strategy::schedule_plan_ctes},
     sources::try_build_streaming_subquery_operator,
-    CteScope,
+    CTEScope,
 };
 use crate::{ColumnSelection, PhysicalOperator};
 use uqa_sql::{
@@ -25,7 +25,7 @@ pub fn try_build_retained_query_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'a, S>,
     plan: &QueryPlan,
     params: &'a [SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<Option<Box<dyn PhysicalOperator + 'a>>, SQLError> {
     if !supports_retained_root(plan) {
         return Ok(None);
@@ -47,7 +47,7 @@ pub fn build_recursive_term<'a, S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'a, S>,
     plan: &'a QueryPlan,
     params: &'a [SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     if let Some(input) = try_build_retained_query_operator(context, plan, params, scope)? {
         return Ok(input);
@@ -77,7 +77,7 @@ fn build_retained_root<'a, S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'a, S>,
     plan: &QueryPlan,
     params: &'a [SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
 ) -> Result<Option<Box<dyn PhysicalOperator + 'a>>, SQLError> {
     let resources = context.source.ctes.production_resources()?;
     let mut scope = scope.enter_visible_ctes_with_control(
@@ -137,7 +137,7 @@ fn build_set_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &QueryContext<'a, S>,
     plan: &QueryPlan,
     params: &'a [SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<Option<Box<dyn PhysicalOperator + 'a>>, SQLError> {
     let RelationalPlan::SetOp {
         kind,
@@ -229,7 +229,7 @@ fn project_retained_output<'a, S: Clone + Send + Sync + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     query: &QueryPlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let (operator, schema) = OperatorBuild::run(operator, |_| {
         bind_query_plan_schema(

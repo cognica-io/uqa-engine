@@ -6,7 +6,7 @@
 
 //! Borrow lexical definitions while their invocation owns admitted producer states.
 
-use super::{CtePlan, PlanCost};
+use super::{CTEPlan, PlanCost};
 use std::cell::Cell;
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
@@ -22,7 +22,7 @@ pub(super) enum ProducerState {
 }
 
 pub(super) struct Definitions<'p, 's> {
-    ctes: &'p [CtePlan],
+    ctes: &'p [CTEPlan],
     names: Produced<Vec<(RelationName<'p>, usize)>>,
     producers: Produced<Vec<Cell<ProducerState>>>,
     outer: Option<Namespace<'p, 's>>,
@@ -43,7 +43,7 @@ pub(super) struct Definition<'p, 's> {
 
 impl<'p, 's> Definitions<'p, 's> {
     pub(super) fn new(
-        ctes: &'p [CtePlan],
+        ctes: &'p [CTEPlan],
         outer: Option<Namespace<'p, 's>>,
         parent: Option<usize>,
         control: ProductionControl<'_>,
@@ -120,7 +120,7 @@ impl<'p, 's> Namespace<'p, 's> {
 }
 
 impl<'p, 's> Definition<'p, 's> {
-    pub(super) fn plan(self) -> &'p CtePlan {
+    pub(super) fn plan(self) -> &'p CTEPlan {
         &self.definitions.ctes[self.index]
     }
 

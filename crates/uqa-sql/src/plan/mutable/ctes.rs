@@ -11,7 +11,7 @@ use super::{
     memory::RewriteMemory,
     MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan,
 };
-use crate::{plan::CtePlanBody, SQLError};
+use crate::{plan::CTEPlanBody, SQLError};
 use uqa_core::memory::ProductionControl;
 
 impl MutableQueryPlan {
@@ -97,13 +97,13 @@ fn cte_memory(memory: &mut RewriteMemory, index: usize) -> &mut RewriteMemory {
         .expect("CTE body box")
 }
 
-fn body_slot<'a>(body: &'a mut CtePlanBody, memory: Option<&'a mut RewriteMemory>) -> BodySlot<'a> {
+fn body_slot<'a>(body: &'a mut CTEPlanBody, memory: Option<&'a mut RewriteMemory>) -> BodySlot<'a> {
     match body {
-        CtePlanBody::Query(query) => BodySlot::Query(Slot::new(
+        CTEPlanBody::Query(query) => BodySlot::Query(Slot::new(
             query.as_mut(),
             memory.map(|memory| memory.field_mut("query")),
         )),
-        CtePlanBody::Command(command) => BodySlot::Command(Slot::new(
+        CTEPlanBody::Command(command) => BodySlot::Command(Slot::new(
             command.as_mut(),
             memory.map(|memory| memory.field_mut("command")),
         )),

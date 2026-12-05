@@ -6,7 +6,7 @@
 
 use crate::{
     catalog::{view::StoredView, CatalogReadView},
-    query::CteScope,
+    query::CTEScope,
 };
 use uqa_core::{
     memory::{ProductionControl, ProductionMap, ProductionSmallVec},
@@ -28,7 +28,7 @@ use uqa_sql::{
 /// Check whether the original statement can run with row filtering disabled, including relations that later disappear through constant folding, projection pruning or CTE elimination.
 pub fn require_unfiltered_input<S: Clone>(
     plan: PlanRef<'_>,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     parent: Option<&ControlledBindingContext<'_>>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {

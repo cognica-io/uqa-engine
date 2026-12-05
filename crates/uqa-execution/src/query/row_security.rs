@@ -6,7 +6,7 @@
 
 //! Prepare each policy in its declaring table's row scope and retain its scalar and subquery plans across rows.
 
-use super::{catalog_expression::PreparedCatalogExpression, sources::SourceContext, CteScope};
+use super::{catalog_expression::PreparedCatalogExpression, sources::SourceContext, CTEScope};
 use crate::{
     catalog::{CatalogReadView, CatalogTableSnapshot, RelationNameResolution},
     ExecResult, PhysicalRow, RowPredicate, RowSchema,
@@ -32,7 +32,7 @@ pub(crate) fn protected_table<'a, S: Clone>(
     resolution: &RelationNameResolution,
     name: &str,
     subject: &RoleReference,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<(&'a RelationIdentity, &'a CatalogTableSnapshot)>, SQLError> {
     let Some((relation, table)) =
@@ -87,7 +87,7 @@ impl<'a> ReadPolicies<'a> {
         context: &SourceContext<'a, S>,
         table: &CatalogTableSnapshot,
         catalog: &CatalogReadView,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         schema: &RowSchema,
         locks_rows: bool,
     ) -> Result<Self, SQLError> {
@@ -113,7 +113,7 @@ impl<'a> ReadPolicies<'a> {
 
     pub(crate) fn from_clauses<S: Clone + 'static>(
         source: &SourceContext<'a, S>,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         schema: &RowSchema,
         clauses: &[&[PolicyQualifier<'_>]],
         control: &ProductionControl<'_>,
@@ -139,7 +139,7 @@ impl<'a> ReadPolicies<'a> {
 
 pub(crate) fn lower<'a, S: Clone + 'static>(
     source: &SourceContext<'a, S>,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     schema: &RowSchema,
     qualifiers: &[PolicyQualifier<'_>],
     control: &ProductionControl<'_>,

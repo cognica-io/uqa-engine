@@ -6,7 +6,7 @@
 
 use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
-use uqa_sql::plan::{QueryPlan, RetainedCtePlan, UnifiedPlan};
+use uqa_sql::plan::{QueryPlan, RetainedCTEPlan, UnifiedPlan};
 
 fn query(sql: &str) -> QueryPlan {
     let UnifiedPlan::Query(query) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
@@ -16,7 +16,7 @@ fn query(sql: &str) -> QueryPlan {
     *query
 }
 
-fn declaration(sql: &str) -> RetainedCtePlan {
+fn declaration(sql: &str) -> RetainedCTEPlan {
     query(sql).ctes.remove(0).into()
 }
 
@@ -30,7 +30,7 @@ fn rows() -> crate::SharedSpill {
 fn lexical_copy_rejects_before_allocating_names_and_keeps_shared_inputs_alive() {
     let mut definition = query("WITH q AS (SELECT 1) SELECT 1").ctes.remove(0);
     definition.name = "x".repeat(4 << 20);
-    let mut source = CteScope::<()>::new();
+    let mut source = CTEScope::<()>::new();
     source.insert_deferred(definition.into());
     let budget = MemoryBudget::new(4096);
     let original = CancellationToken::new();
@@ -48,7 +48,7 @@ fn lexical_copy_rejects_before_allocating_names_and_keeps_shared_inputs_alive() 
 
     let budget = MemoryBudget::new(1 << 20);
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let mut source = CteScope::<()>::empty_with_control(&control).unwrap();
+    let mut source = CTEScope::<()>::empty_with_control(&control).unwrap();
     source
         .insert_deferred_with_control(declaration("WITH q AS (SELECT 1) SELECT 1"), &control)
         .unwrap();
@@ -91,7 +91,7 @@ fn declaration_replacement_is_atomic_at_each_partial_allocation_boundary() {
         let budget = MemoryBudget::new(1 << 20);
         let token = CancellationToken::new();
         let control = ProductionControl::new(&budget, &token, &token);
-        let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+        let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
         for definition in &initial.ctes {
             scope
                 .insert_deferred_with_control(definition.clone().into(), &control)
@@ -140,7 +140,7 @@ fn lexical_guards_restore_only_selected_names_without_allocation_even_when_cance
     let budget = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+    let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
     scope
         .insert_deferred_with_control(declaration("WITH q AS (SELECT 7 AS n) SELECT 1"), &control)
         .unwrap();
@@ -189,7 +189,7 @@ fn lexical_guards_restore_only_selected_names_without_allocation_even_when_cance
 
 #[test]
 fn definition_scope_copies_only_selected_names_and_preserves_quoted_identity() {
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     for cte in
         query("WITH source AS (SELECT 7 AS n), selected AS (SELECT n FROM source) SELECT 1").ctes
     {
@@ -239,7 +239,7 @@ fn recursive_working_binding_publishes_and_restores_rows_and_width_atomically() 
     let budget = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+    let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
     scope
         .insert_deferred_with_control(declaration("WITH q AS (SELECT 7 AS n) SELECT 1"), &control)
         .unwrap();

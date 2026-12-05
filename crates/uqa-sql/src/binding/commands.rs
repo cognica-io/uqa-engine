@@ -7,7 +7,7 @@
 //! Static RETURNING schemas for command CTEs.
 
 use super::{RowSchema, SQLError, SQLParam, ScalarExpr, SchemaScope, SourcePlan};
-use crate::plan::{CommandPlan, CtePlanBody};
+use crate::plan::{CTEPlanBody, CommandPlan};
 use crate::routines::RoutineResolution;
 
 pub fn analyze_prepared_command_schema(
@@ -126,13 +126,13 @@ impl SchemaScope {
     pub(super) fn bind_cte_body(
         &mut self,
         routines: &dyn RoutineResolution,
-        body: &CtePlanBody,
+        body: &CTEPlanBody,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
     ) -> Result<RowSchema, SQLError> {
         match body {
-            CtePlanBody::Query(query) => self.bind_query(routines, query, params, outer),
-            CtePlanBody::Command(command) => self.bind_command_returning(routines, command, params),
+            CTEPlanBody::Query(query) => self.bind_query(routines, query, params, outer),
+            CTEPlanBody::Command(command) => self.bind_command_returning(routines, command, params),
         }
     }
 

@@ -10,21 +10,21 @@ use super::super::{
     production::{BindingMap, BindingNameSet},
     RowSchema, SchemaScope,
 };
-use crate::{plan::CtePlan, SQLError};
+use crate::{plan::CTEPlan, SQLError};
 use uqa_core::memory::{MemoryReservation, Produced, ProductionControl, ProductionVec};
 
-pub(in crate::binding) struct CteScopeEntry {
+pub(in crate::binding) struct CTEScopeEntry {
     name: Produced<String>,
     schemas: BindingMap<RowSchema>,
     non_returning: BindingNameSet,
 }
 
-pub(in crate::binding) struct CteScopeStack {
-    entries: Vec<CteScopeEntry>,
+pub(in crate::binding) struct CTEScopeStack {
+    entries: Vec<CTEScopeEntry>,
     _memory: Option<MemoryReservation>,
 }
 
-impl CteScopeStack {
+impl CTEScopeStack {
     pub(in crate::binding) fn new(
         capacity: usize,
         control: &ProductionControl<'_>,
@@ -38,7 +38,7 @@ impl CteScopeStack {
         })
     }
 
-    pub(in crate::binding) fn push(&mut self, entry: CteScopeEntry) {
+    pub(in crate::binding) fn push(&mut self, entry: CTEScopeEntry) {
         assert!(
             self.entries.len() < self.entries.capacity(),
             "CTE scope capacity was admitted before publication"
@@ -50,9 +50,9 @@ impl CteScopeStack {
 impl SchemaScope {
     pub(in crate::binding) fn install_cte_schema(
         &mut self,
-        cte: &CtePlan,
+        cte: &CTEPlan,
         schema: Option<RowSchema>,
-    ) -> Result<CteScopeEntry, SQLError> {
+    ) -> Result<CTEScopeEntry, SQLError> {
         let control = self.control();
         control.check()?;
         let name = control.copy_text(&cte.name)?;
@@ -65,7 +65,7 @@ impl SchemaScope {
             non_returning.insert_with_control(&cte.name, &control)?;
         }
         control.check()?;
-        let previous = CteScopeEntry {
+        let previous = CTEScopeEntry {
             name,
             schemas: self.ctes.extract(&cte.name),
             non_returning: self.non_returning_ctes.extract(&cte.name),
@@ -86,7 +86,7 @@ impl SchemaScope {
         Ok(())
     }
 
-    pub(super) fn restore_owned_cte_schemas(&mut self, mut previous: CteScopeStack) {
+    pub(super) fn restore_owned_cte_schemas(&mut self, mut previous: CTEScopeStack) {
         while let Some(entry) = previous.entries.pop() {
             self.ctes.remove(&entry.name);
             self.non_returning_ctes.remove(&entry.name);

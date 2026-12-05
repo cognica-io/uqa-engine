@@ -47,14 +47,14 @@ impl<'s> Source<'s> {
             _ => return None,
         })
     }
-    pub(in crate::plan::copy::lowering) fn cte(source: &'s crate::ast::CteBody) -> Self {
-        use crate::ast::CteBody;
+    pub(in crate::plan::copy::lowering) fn cte(source: &'s crate::ast::CTEBody) -> Self {
+        use crate::ast::CTEBody;
         match source {
-            CteBody::Insert(value) => Self::Insert(value),
-            CteBody::Update(value) => Self::Update(value),
-            CteBody::Delete(value) => Self::Delete(value),
-            CteBody::Merge(value) => Self::Merge(value),
-            CteBody::Query(_) => unreachable!("query selected by CTE constructor"),
+            CTEBody::Insert(value) => Self::Insert(value),
+            CTEBody::Update(value) => Self::Update(value),
+            CTEBody::Delete(value) => Self::Delete(value),
+            CTEBody::Merge(value) => Self::Merge(value),
+            CTEBody::Query(_) => unreachable!("query selected by CTE constructor"),
         }
     }
 }

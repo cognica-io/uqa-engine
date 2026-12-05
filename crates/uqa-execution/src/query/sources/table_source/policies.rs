@@ -7,7 +7,7 @@
 //! Place the table's security barrier below user predicates and column aliases. Policies always see the base descriptor, including columns omitted from the query.
 
 use super::super::{
-    attach_qualifier_filter, ColumnPrune, CteScope, PhysicalOperator, QualifierFilters,
+    attach_qualifier_filter, CTEScope, ColumnPrune, PhysicalOperator, QualifierFilters,
     SourceContext, SourcePlan,
 };
 use crate::{
@@ -35,7 +35,7 @@ impl<'s> ProtectedTable<'s> {
         catalog: &'s CatalogReadView,
         resolution: &RelationNameResolution,
         name: &str,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Self>, SQLError> {
         Ok(row_security::protected_table(
@@ -58,7 +58,7 @@ impl<'s> ProtectedTable<'s> {
         context: &SourceContext<'a, S>,
         source: &SourcePlan,
         params: &'a [SQLParam],
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         prune: Option<&ColumnPrune>,
         filters: Option<&QualifierFilters>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

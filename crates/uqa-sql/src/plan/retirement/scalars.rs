@@ -13,7 +13,7 @@ use crate::{
     },
     ir::ownership::Retirement,
     plan::{
-        AssignmentPlan, ConflictActionPlan, ConflictPlan, CteCyclePlan, MergeWhenPlan, OrderPlan,
+        AssignmentPlan, CTECyclePlan, ConflictActionPlan, ConflictPlan, MergeWhenPlan, OrderPlan,
         ProjectionPlan, QueryBlockPlan, SourcePlan, TableFunctionPlan, ViewCheckPlan,
     },
     ScalarExpr, ScalarFrameBound, ScalarOrder, ScalarWindowFrame, ScalarWindowSpec,
@@ -216,7 +216,7 @@ scalar_fields!(ConflictPlan {
     conflict_columns
 });
 scalar_fields!(ViewCheckPlan { predicate, view });
-scalar_fields!(CteCyclePlan {
+scalar_fields!(CTECyclePlan {
     mark_value,
     mark_default,
     columns,

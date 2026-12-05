@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{subqueries::ScalarSubqueryCacheEntry, CteScope};
+use super::{subqueries::ScalarSubqueryCacheEntry, CTEScope};
 use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
     CancellationToken, Value,
@@ -35,7 +35,7 @@ fn scalar_arena_entry_preserves_parent_state_on_admission_failure_and_both_cance
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     scope.set_scalar_subqueries(
         RetainedQueryArena::capture(&[query("SELECT 7")], &control).unwrap(),
     );
@@ -108,7 +108,7 @@ fn admitted_scalar_scopes_keep_child_ownership_after_guard_completion_and_unwind
     let budget = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     scope.set_scalar_subqueries(
         RetainedQueryArena::capture(&[query("SELECT 7")], &control).unwrap(),
     );

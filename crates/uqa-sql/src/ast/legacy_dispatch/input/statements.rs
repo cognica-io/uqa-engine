@@ -164,7 +164,7 @@ pub(super) fn select(value: &SelectStmt, position: usize) -> Child<'_> {
             Some(Node::Orders(&value.order_by)),
             value.limit.as_ref().map(Node::Expression),
             value.offset.as_ref().map(Node::Expression),
-            Some(Node::Ctes(&value.with)),
+            Some(Node::CTEs(&value.with)),
             value
                 .set_op
                 .as_ref()
@@ -227,7 +227,7 @@ pub(super) fn insert(value: &InsertStmt, position: usize) -> Child<'_> {
     };
     fixed(
         [
-            Some(Node::Ctes(&value.with)),
+            Some(Node::CTEs(&value.with)),
             Some(Node::Targets(&value.columns)),
             Some(Node::Rows(&value.rows)),
             value.select_source.as_deref().map(Node::Select),
@@ -248,7 +248,7 @@ pub(super) fn update(value: &UpdateStmt, position: usize) -> Child<'_> {
         [
             Some(Node::Assignments(&value.assignments)),
             value.r#where.as_ref().map(Node::Expression),
-            Some(Node::Ctes(&value.with)),
+            Some(Node::CTEs(&value.with)),
             value.from.as_ref().map(Node::From),
             Some(Node::Projections(&value.returning)),
         ],
@@ -260,7 +260,7 @@ pub(super) fn delete(value: &DeleteStmt, position: usize) -> Child<'_> {
     fixed(
         [
             value.r#where.as_ref().map(Node::Expression),
-            Some(Node::Ctes(&value.with)),
+            Some(Node::CTEs(&value.with)),
             value.using.as_ref().map(Node::From),
             Some(Node::Projections(&value.returning)),
         ],
@@ -271,7 +271,7 @@ pub(super) fn delete(value: &DeleteStmt, position: usize) -> Child<'_> {
 pub(super) fn merge(value: &MergeStmt, position: usize) -> Child<'_> {
     fixed(
         [
-            Some(Node::Ctes(&value.with)),
+            Some(Node::CTEs(&value.with)),
             Some(Node::From(&value.source)),
             Some(Node::Expression(&value.join_condition)),
             Some(Node::Whens(&value.when_clauses)),

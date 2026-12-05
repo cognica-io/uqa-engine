@@ -162,7 +162,7 @@ impl QueryExpressionFactory<()> for Services {
     fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
         Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
     }
-    fn bind_scope(&self, scope: &CteScope) -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError> {
+    fn bind_scope(&self, scope: &CTEScope) -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError> {
         assert!(scope.scalar_subqueries().is_empty());
         Ok(Arc::new(Self))
     }
@@ -181,7 +181,7 @@ impl QueryExpressionFactory<()> for Services {
         &'a self,
         _: &ScalarExpr,
         _: &'a [SQLParam],
-        _: &CteScope,
+        _: &CTEScope,
     ) -> Result<Option<SharedRowPredicate<'a>>, SQLError> {
         panic!("unexpected predicate")
     }
@@ -192,7 +192,7 @@ impl RowLockOperatorFactory<()> for Services {
         _: Box<dyn PhysicalOperator + 'a>,
         _: &QueryBlockPlan,
         _: &'a [SQLParam],
-        _: &CteScope,
+        _: &CTEScope,
         _: Option<u64>,
         _: Option<LockRowsRecheckInput<'_, ()>>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

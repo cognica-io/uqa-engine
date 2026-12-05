@@ -5,7 +5,7 @@
 //
 
 use super::{
-    metadata, CommandPlan, Copying, CteBody, CteCycleClause, CteCyclePlan, CtePlan,
+    metadata, CTEBody, CTECycleClause, CTECyclePlan, CTEPlan, CommandPlan, Copying,
     InlineScalarInput, Input, Pending, Prefix, QueryPlan, Result, SelectStmt, CTE,
 };
 use std::future::{ready, Future};
@@ -15,7 +15,7 @@ impl<'s, 'c> Input<'s, 'c> for InlineScalarInput<'_, '_> {
         &mut self,
         source: &'s CTE,
         copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Prefix<CtePlan>>> + Send {
+    ) -> impl Future<Output = Result<Prefix<CTEPlan>>> + Send {
         ready(
             copying
                 .lower_cte(source, self.aggregates)
@@ -25,9 +25,9 @@ impl<'s, 'c> Input<'s, 'c> for InlineScalarInput<'_, '_> {
 
     fn cycle(
         &mut self,
-        source: &'s CteCycleClause,
+        source: &'s CTECycleClause,
         copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Pending<CteCyclePlan>>> + Send {
+    ) -> impl Future<Output = Result<Pending<CTECyclePlan>>> + Send {
         let mut mark = copying.query_arena();
         let mut default = copying.query_arena();
         ready(crate::catalog::work::inline(metadata::construct_cycle(
@@ -58,7 +58,7 @@ impl<'s, 'c> Input<'s, 'c> for InlineScalarInput<'_, '_> {
 
     fn command(
         &mut self,
-        source: &'s CteBody,
+        source: &'s CTEBody,
         copying: &mut Copying<'c>,
     ) -> impl Future<Output = Result<Prefix<CommandPlan>>> + Send {
         ready(

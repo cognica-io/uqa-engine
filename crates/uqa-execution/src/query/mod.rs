@@ -7,7 +7,7 @@
 //! Query execution state and physical plan construction.
 
 pub mod scope;
-pub use scope::CteScope;
+pub use scope::CTEScope;
 
 pub mod binding;
 mod deferred;

@@ -11,7 +11,7 @@ fn primary_query_capture_excludes_installed_declarations_before_copying() {
     let UnifiedPlan::Query(mut input) = one("WITH q AS (SELECT 1) SELECT 2 AS n") else {
         panic!("query");
     };
-    input.ctes[0].body = crate::plan::CtePlanBody::Query(Box::new(payload_query(4 << 20)));
+    input.ctes[0].body = crate::plan::CTEPlanBody::Query(Box::new(payload_query(4 << 20)));
     let budget = MemoryBudget::new(64 << 10);
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();

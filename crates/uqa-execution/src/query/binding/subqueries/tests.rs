@@ -18,7 +18,7 @@ fn query(sql: &str) -> QueryPlan {
 
 #[test]
 fn missing_scalar_slot_is_reported_before_missing_binding_metadata() {
-    let scope: CteScope = CteScope::new();
+    let scope: CTEScope = CTEScope::new();
     let error = resolve_scalar_subquery_type(&NoRoutines, 3, &RowSchema::default(), &[], &scope)
         .unwrap_err();
     assert!(

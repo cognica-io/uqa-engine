@@ -10,7 +10,7 @@ use crate::{session::StatementReadSnapshot, Engine};
 use uqa_execution::query::sources::context::{ForeignSourceRows, ForeignTableScan};
 use uqa_execution::query::{
     sources::context::{SourceContext, SourcePlanning},
-    CteScope,
+    CTEScope,
 };
 use uqa_sql::{
     plan::{
@@ -72,7 +72,7 @@ impl SourcePlanning<StatementReadSnapshot> for Engine {
         statement: &QueryBlockPlan,
         source: &SourcePlan,
         filter: Option<&ScalarExpr>,
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
         schema: Option<&uqa_sql::RowSchema>,
     ) -> Result<Option<ColumnPrune>, SQLError> {
         super::query_planning::column_prune_for_stmt_with_filter(
@@ -83,7 +83,7 @@ impl SourcePlanning<StatementReadSnapshot> for Engine {
         &self,
         statement: &QueryBlockPlan,
         source: &SourcePlan,
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
         schema: Option<&uqa_sql::RowSchema>,
     ) -> Result<Option<ColumnPrune>, SQLError> {
         super::query_planning::column_prune_for_stmt(self, statement, source, scope, schema)
@@ -92,7 +92,7 @@ impl SourcePlanning<StatementReadSnapshot> for Engine {
         &self,
         statement: &QueryBlockPlan,
         source: &SourcePlan,
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
     ) -> Result<Option<QualifierFilters>, SQLError> {
         super::query_planning::qualifier_filters_for_stmt(self, statement, source, scope)
     }
@@ -101,7 +101,7 @@ impl SourcePlanning<StatementReadSnapshot> for Engine {
         statement: &QueryBlockPlan,
         source: &SourcePlan,
         filters: Option<&QualifierFilters>,
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
     ) -> Result<Option<uqa_sql::plan::OwnedScalarExpr>, SQLError> {
         super::query_planning::final_filter_after_qualifier_pushdown(
             self, statement, source, filters, scope,

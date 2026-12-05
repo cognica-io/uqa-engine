@@ -6,7 +6,7 @@
 
 use super::*;
 use uqa_execution::query::sources::build_join_operator_with_ctes;
-use uqa_sql::plan::{RelationalPlan, RetainedCtePlan, SourcePlan};
+use uqa_sql::plan::{RelationalPlan, RetainedCTEPlan, SourcePlan};
 
 fn query(sql: &str) -> Box<uqa_sql::plan::QueryPlan> {
     let UnifiedPlan::Query(query) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
@@ -33,7 +33,7 @@ fn native_folded_sources_borrow_replaced_definitions_before_selected_execution(
     let runtime = engine.query_runtime_view();
     let control = ProductionControl::new(memory, resources.cancellation(), runtime.cancellation);
     let mut scope = crate::capabilities::query_scope::new_for_statement(&engine, None).unwrap();
-    scope.insert_deferred(RetainedCtePlan::capture(&input.ctes.remove(0), &control).unwrap());
+    scope.insert_deferred(RetainedCTEPlan::capture(&input.ctes.remove(0), &control).unwrap());
     let RelationalPlan::QueryBlock(block) = &mut input.root else {
         panic!("block")
     };
