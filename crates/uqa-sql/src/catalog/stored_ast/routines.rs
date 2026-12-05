@@ -6,7 +6,7 @@
 
 //! Routine-reference operations over stored catalog ASTs.
 
-use super::{BTreeSet, Expr, RelationIdentity, SQLError, Statement, StoredAstVisitor};
+use super::{BTreeSet, Expr, RelationIdentity, SQLError, Statement, StoredASTVisitor};
 
 pub fn bind_stored_statement_routines(
     statement: &mut Statement,
@@ -30,7 +30,7 @@ pub fn bind_stored_statement_routines(
         )?;
         Ok(())
     };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -69,7 +69,7 @@ pub fn rewrite_statement_routine_identity(
         }
         Ok(())
     };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -102,7 +102,7 @@ pub fn rewrite_expression_routine_identity(
         }
         Ok(())
     };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -137,7 +137,7 @@ pub fn bind_stored_expression_routines(
         )?;
         Ok(())
     };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
