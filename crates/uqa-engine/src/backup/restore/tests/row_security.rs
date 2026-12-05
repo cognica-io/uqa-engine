@@ -88,13 +88,17 @@ fn create_entries(db: &Engine) {
         INSERT INTO entries VALUES (1), (2), (3), (4), (5);
         CREATE TABLE permitted_ids(id integer PRIMARY KEY);
         INSERT INTO permitted_ids VALUES (2), (3), (4), (5);
+        CREATE TABLE policy_bounds(id bigint PRIMARY KEY, ceiling integer);
+        INSERT INTO policy_bounds VALUES (2, 5), (3, 5), (4, 5), (5, 5);
         CREATE ROLE entry_reader;
         GRANT SELECT, INSERT, UPDATE, DELETE ON entries TO entry_reader;
-        GRANT SELECT ON permitted_ids TO entry_reader;
+        GRANT SELECT ON permitted_ids, policy_bounds TO entry_reader;
         ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
         CREATE POLICY permitted ON entries FOR SELECT TO entry_reader USING
             ((SELECT count(k.id) FROM permitted_ids k WHERE k.id = entries.id) > 0);
-        CREATE POLICY cap ON entries AS RESTRICTIVE FOR SELECT USING (id < 5);
+        CREATE POLICY cap ON entries AS RESTRICTIVE FOR SELECT USING
+            (EXISTS (SELECT 1 FROM (permitted_ids p LEFT JOIN policy_bounds b ON p.id=b.id) j(key, bound_id, ceiling)
+             WHERE j.key=entries.id AND j.key < j.ceiling));
         CREATE POLICY edits ON entries FOR UPDATE USING (id > 0) WITH CHECK (id <= 4)",
         &[],
     )
@@ -113,7 +117,9 @@ fn alter_policies(db: &Engine) {
         ALTER POLICY permitted ON entries USING
             ((SELECT count(*) FILTER (WHERE k.id = entries.id) FROM permitted_ids k) > 0);
         ALTER POLICY permitted ON entries RENAME TO even_ids;
-        CREATE POLICY upper_bound ON entries AS RESTRICTIVE FOR SELECT USING (id <= 5);
+        CREATE POLICY upper_bound ON entries AS RESTRICTIVE FOR SELECT USING
+            (EXISTS (SELECT 1 FROM (permitted_ids p FULL JOIN policy_bounds b USING (id)) j(key, ceiling)
+             WHERE j.key=entries.id AND j.key <= j.ceiling));
         ALTER TABLE entries FORCE ROW LEVEL SECURITY",
         &[],
     )
@@ -123,6 +129,8 @@ fn alter_policies(db: &Engine) {
 fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
     let policies = db.sql("SELECT oid::bigint AS id, polname::text AS name,
             polcmd::text AS command, polpermissive AS permissive, polroles::text AS roles,
+            polqual::text AS qual_node, polwithcheck::text AS check_node,
+            pg_get_expr(polqual, polrelid, true) AS pretty_qual,
             pg_get_expr(polqual, polrelid) AS qual, pg_get_expr(polwithcheck, polrelid) AS check_expr
         FROM pg_catalog.pg_policy WHERE polrelid='entries'::regclass ORDER BY polname", &[]).unwrap().rows;
     let flags = db
