@@ -357,7 +357,7 @@ impl Deparser<'_> {
         };
         let left_sql = self.source(left, scope, subqueries)?;
         let right_sql = if matches!(right.as_ref(), SourcePlan::Join { comma: false, .. }) {
-            self.join(right, scope, subqueries, true)?
+            self.join(right, scope, subqueries, !*comma)?
         } else {
             self.source(right, scope, subqueries)?
         };
