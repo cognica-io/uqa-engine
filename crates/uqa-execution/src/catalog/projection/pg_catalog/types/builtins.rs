@@ -59,6 +59,12 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::Regnamespace, "N", false, "b"),
     (ColumnType::Regrole, "N", false, "b"),
     (ColumnType::AnyArray, "P", false, "p"),
+    (
+        ColumnType::Pseudo(uqa_sql::ast::ExpressionPseudoType::CString),
+        "P",
+        false,
+        "p",
+    ),
     (ColumnType::Uuid, "U", false, "b"),
     (ColumnType::JsonB, "U", false, "b"),
     (ColumnType::Range(RangeSubtype::Integer), "R", false, "r"),
@@ -112,10 +118,8 @@ pub(in crate::catalog::projection) fn builtin_type_oid_in_use(oid: i64) -> bool 
     OIDS.get_or_init(|| {
         let mut oids = CATALOG_TYPES
             .iter()
-            .flat_map(|(ty, _, _, kind)| {
-                let array = matches!(*kind, "b" | "r" | "m").then(|| pg_type_array_oid(ty));
-                std::iter::once(pg_type_oid(ty)).chain(array.filter(|oid| *oid != 0))
-            })
+            .flat_map(|(ty, _, _, _)| [pg_type_oid(ty), pg_type_array_oid(ty)])
+            .filter(|oid| *oid != 0)
             .collect::<BTreeSet<_>>();
         oids.extend(routine_and_operator_types().map(|ty| ty.oid));
         oids.extend(special::metadata().map(|ty| ty.oid));

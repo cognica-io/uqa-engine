@@ -131,7 +131,7 @@ impl ColumnType {
             matches!(
                 *parsed,
                 Self::Void | Self::PgNodeTree | Self::AnyArray | Self::Pseudo(_)
-            )
+            ) && crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0
         }) {
             return Err(SQLError::Routine {
                 sqlstate: "42704".into(),
@@ -167,10 +167,12 @@ impl ColumnType {
             .unwrap_or(local);
         let pseudo = if local == "anyarray" {
             Some(Self::AnyArray)
-        } else if usage == TypeUse::Expression {
-            super::ExpressionPseudoType::from_name(local).map(Self::Pseudo)
         } else {
-            None
+            super::ExpressionPseudoType::from_name(local)
+                .filter(|pseudo| {
+                    usage == TypeUse::Expression || *pseudo == super::ExpressionPseudoType::CString
+                })
+                .map(Self::Pseudo)
         };
         if let Some(ty) = pseudo {
             if modifier.is_some() {

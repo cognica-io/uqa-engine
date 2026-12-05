@@ -310,6 +310,8 @@ mod temporal;
 mod text;
 mod text_search;
 mod type_io;
+pub(crate) use operator_support::CID_EQUAL;
+pub(crate) use type_io::{CID_INPUT, CID_OUTPUT, CID_RECEIVE, CID_SEND};
 mod windows;
 
 const fn strict_scalar(

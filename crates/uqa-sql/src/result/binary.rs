@@ -140,6 +140,7 @@ impl Encoder<'_, '_> {
             }
             (
                 ColumnType::Text
+                | ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString)
                 | ColumnType::RefCursor
                 | ColumnType::Name
                 | ColumnType::Varchar(_)

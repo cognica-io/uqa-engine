@@ -188,6 +188,18 @@ pub fn cast_value_from_with_control(
         return Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?);
     }
     let value = match &**base {
+        name if name == crate::ast::ExpressionPseudoType::CString.name() => {
+            let source = canonical_cast_source_with_control(source_ty, v, control)?;
+            let source =
+                crate::ColumnType::from_expression_type_name_with_control(&source, control)?;
+            crate::type_resolution::pseudo_cast::select(
+                &crate::ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString),
+                Some(&source),
+                matches!(v, Value::Str(_)),
+                control,
+            )?;
+            return Ok(control.copy_value(v)?);
+        }
         "void" | "pg_catalog.void" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             if matches!(

@@ -151,9 +151,7 @@ fn build_pg_type_rows(
         .chain(
             catalog_types
                 .iter()
-                .filter(|&(ty, _, _, kind)| {
-                    matches!(*kind, "b" | "r" | "m") && pg_type_array_oid(ty) != 0
-                })
+                .filter(|(ty, _, _, _)| pg_type_array_oid(ty) != 0)
                 .cloned()
                 .map(|(ty, _, _, _)| (ColumnType::Array(Box::new(ty)), "A", false, "b")),
         )

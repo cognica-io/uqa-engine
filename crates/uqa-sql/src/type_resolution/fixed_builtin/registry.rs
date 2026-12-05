@@ -49,6 +49,7 @@ enum Implementation {
 
 mod index;
 mod privileges;
+mod type_support;
 pub(super) use index::Overloads;
 
 pub(super) struct Signature {

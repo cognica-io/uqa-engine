@@ -8,6 +8,17 @@
 
 use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
+use crate::catalog::operators::OperandType;
+
+pub(crate) const CID_EQUAL: BuiltinRoutineCatalogEntry = routine(
+    69,
+    "cideq",
+    &[OperandType::Cid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+
 mod sql_bodies;
 pub(super) use sql_bodies::sql_body;
 
@@ -25,7 +36,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(66, "int4lt", &[23, 23], 16, "i", true),
     routine(67, "texteq", &[25, 25], 16, "i", true),
     routine(68, "xideq", &[28, 28], 16, "i", true),
-    routine(69, "cideq", &[29, 29], 16, "i", true),
+    CID_EQUAL,
     routine(70, "charne", &[18, 18], 16, "i", true),
     routine(72, "charle", &[18, 18], 16, "i", true),
     routine(73, "chargt", &[18, 18], 16, "i", true),

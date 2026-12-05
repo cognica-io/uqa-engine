@@ -183,7 +183,7 @@ use crate::ast::ExpressionPseudoType as P;
 
 const ROUTINE_PSEUDO_TYPES: &[(&str, i64)] = &[
     ("record", 2249),
-    ("cstring", 2275),
+    (P::CString.name(), P::CString as i64),
     (P::Any.name(), P::Any as i64),
     ("anyarray", 2277),
     ("void", 2278),
@@ -358,7 +358,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
-        ColumnType::Pseudo(P::Unknown) => -2,
+        ColumnType::Pseudo(P::Unknown | P::CString) => -2,
         ColumnType::Pseudo(
             P::AnyRange
             | P::AnyMultiRange
@@ -438,7 +438,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
 
 pub fn pg_type_align(ty: &ColumnType) -> &'static str {
     match ty {
-        ColumnType::Pseudo(P::Unknown) => "c",
+        ColumnType::Pseudo(P::Unknown | P::CString) => "c",
         ColumnType::Pseudo(_) if pg_type_len(ty) == -1 => "d",
 
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
@@ -563,6 +563,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::ACLItem => 1034,
         ColumnType::Int2Vector => 1006,
         ColumnType::OidVector => 1013,
+        ColumnType::Pseudo(P::CString) => 1263,
         ColumnType::AnyArray | ColumnType::Pseudo(_) => 0,
         ColumnType::Record => 2287,
         ColumnType::Date => 1182,
@@ -643,6 +644,7 @@ pub(crate) fn record_field_type(
 fn pseudo_routine_oids(pseudo: P) -> PgTypeRoutineOids {
     match pseudo {
         P::Unknown => PgTypeRoutineOids::new(109, 110, 2416, 2417),
+        P::CString => PgTypeRoutineOids::new(2292, 2293, 2500, 2501),
         P::Any => PgTypeRoutineOids::new(2294, 2295, 0, 0),
         P::AnyElement => PgTypeRoutineOids::new(2312, 2313, 0, 0),
         P::AnyNonArray => PgTypeRoutineOids::new(2777, 2778, 0, 0),
@@ -809,7 +811,10 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
-        ColumnType::CommandId => PgTypeRoutineOids::new(52, 53, 2442, 2443),
+        ColumnType::CommandId => {
+            use super::builtin_routines::{CID_INPUT, CID_OUTPUT, CID_RECEIVE, CID_SEND};
+            PgTypeRoutineOids::new(CID_INPUT.oid, CID_OUTPUT.oid, CID_RECEIVE.oid, CID_SEND.oid)
+        }
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),

@@ -8,6 +8,42 @@
 
 use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
+use crate::ast::ExpressionPseudoType;
+use crate::catalog::operators::OperandType;
+
+pub(crate) const CID_INPUT: BuiltinRoutineCatalogEntry = routine(
+    52,
+    "cidin",
+    &[ExpressionPseudoType::CString as i64],
+    OperandType::Cid as i64,
+    "i",
+    false,
+);
+pub(crate) const CID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
+    53,
+    "cidout",
+    &[OperandType::Cid as i64],
+    ExpressionPseudoType::CString as i64,
+    "i",
+    false,
+);
+pub(crate) const CID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
+    2442,
+    "cidrecv",
+    &[2281],
+    OperandType::Cid as i64,
+    "i",
+    false,
+);
+pub(crate) const CID_SEND: BuiltinRoutineCatalogEntry = routine(
+    2443,
+    "cidsend",
+    &[OperandType::Cid as i64],
+    OperandType::Bytea as i64,
+    "i",
+    false,
+);
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(31, "byteaout", &[17], 2275, "i", false),
     routine(34, "namein", &[2275], 19, "i", false),
@@ -24,8 +60,8 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(47, "textout", &[25], 2275, "i", false),
     routine(48, "tidin", &[2275], 27, "i", false),
     routine(49, "tidout", &[27], 2275, "i", false),
-    routine(52, "cidin", &[2275], 29, "i", false),
-    routine(53, "cidout", &[29], 2275, "i", false),
+    CID_INPUT,
+    CID_OUTPUT,
     routine(54, "oidvectorin", &[2275], 30, "i", false),
     routine(55, "oidvectorout", &[30], 2275, "i", false),
     routine(117, "point_in", &[2275], 600, "i", false),
@@ -139,8 +175,8 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2437, "boolsend", &[16], 17, "i", false),
     routine(2438, "tidrecv", &[2281], 27, "i", false),
     routine(2439, "tidsend", &[27], 17, "i", false),
-    routine(2442, "cidrecv", &[2281], 29, "i", false),
-    routine(2443, "cidsend", &[29], 17, "i", false),
+    CID_RECEIVE,
+    CID_SEND,
     routine(2444, "regprocrecv", &[2281], 24, "i", false),
     routine(2445, "regprocsend", &[24], 17, "i", false),
     routine(2452, "regclassrecv", &[2281], 2205, "i", false),

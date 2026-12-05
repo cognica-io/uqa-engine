@@ -41,9 +41,17 @@ syntax_struct!(crate::ast::FunctionBinding {
     input_collation
 });
 
+syntax_enum!(crate::ast::TypeSupportOperation {
+    Input,
+    Output,
+    Send,
+    Equal
+});
+
 syntax_enum!(crate::ast::FunctionDispatch {
     NumericOperator(value0),
     CatalogBinary,
+    TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
     Pattern { operator, oid },
     PatternEscape { similar },

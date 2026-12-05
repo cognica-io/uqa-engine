@@ -25,8 +25,13 @@ fn declared_command_identifiers_survive_full_and_incremental_restore(#[case] pro
         provider,
         |engine| {
             engine.sql(
-                "CREATE TABLE commands(id integer PRIMARY KEY, c cid DEFAULT '010'::cid, a cid[]);
-                 INSERT INTO commands VALUES (1,DEFAULT,ARRAY['-1'::cid]),(2,'2',NULL),(3,'3',NULL)",
+                "CREATE TABLE commands(id integer PRIMARY KEY, c cid DEFAULT pg_catalog.cidin('010'), a cid[]);
+                 INSERT INTO commands VALUES (1,DEFAULT,ARRAY['-1'::cid]),(2,'2',NULL),(3,'3',NULL);
+                 CREATE VIEW command_projection AS
+                   SELECT id,c,a,pg_catalog.cidout(c)::text AS printed,
+                          encode(pg_catalog.cidsend(c),'hex') AS encoded,
+                          pg_catalog.cideq(c,pg_catalog.cidin(pg_catalog.cidout(c))) AS equal
+                   FROM commands",
                 &[],
             ).unwrap();
         },
@@ -42,7 +47,7 @@ fn declared_command_identifiers_survive_full_and_incremental_restore(#[case] pro
         },
         |engine| {
             let result = engine
-                .sql("SELECT id,c,a FROM commands ORDER BY id", &[])
+                .sql("SELECT * FROM command_projection ORDER BY id", &[])
                 .unwrap();
             assert_eq!(result.column_types[1], Some(uqa_sql::ColumnType::CommandId));
             assert_eq!(

@@ -57,6 +57,13 @@ impl<'a> Fields<'a> {
                 self.scalar([operation.image_tag(), subtype.image_tag()]);
                 self.flag(multirange);
             }
+            D::TypeSupport {
+                operation,
+                type_oid,
+            } => {
+                self.scalar([operation.image_tag()]);
+                self.scalar(type_oid.to_le_bytes());
+            }
             D::Enum {
                 operation,
                 type_oid,

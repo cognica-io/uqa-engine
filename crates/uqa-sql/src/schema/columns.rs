@@ -128,13 +128,13 @@ pub fn validate_postgres_relation_column_type(name: &str, ty: &ColumnType) -> Re
         ColumnType::Void | ColumnType::AnyArray | ColumnType::Record | ColumnType::Pseudo(_) => {
             Some(ty.sql_name())
         }
+        ColumnType::Array(element) if matches!(element.as_ref(), ColumnType::Pseudo(_)) => {
+            return validate_postgres_relation_column_type(name, element);
+        }
         ColumnType::Array(element)
             if matches!(
                 element.as_ref(),
-                ColumnType::Void
-                    | ColumnType::AnyArray
-                    | ColumnType::Record
-                    | ColumnType::Pseudo(_)
+                ColumnType::Void | ColumnType::AnyArray | ColumnType::Record
             ) =>
         {
             Some(ty.sql_name())

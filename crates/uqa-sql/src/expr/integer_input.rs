@@ -90,7 +90,7 @@ pub(crate) fn parse_int8(text: &str) -> Result<i64, IntegerInputError> {
     }
 }
 
-/// Read an unsigned identifier as PostgreSQL's `uint32in_subr` does. Conversion overflow precedes trailing syntax, which precedes narrowing to the declared width.
+/// Read an unsigned identifier as `PostgreSQL`'s `uint32in_subr` does. Conversion overflow precedes trailing syntax, which precedes narrowing to the declared width.
 pub(crate) fn parse_uint32(text: &str) -> Result<u32, IntegerInputError> {
     let input = text.trim_start_matches(is_c_space);
     let (negative, unsigned) = match input.as_bytes().first() {

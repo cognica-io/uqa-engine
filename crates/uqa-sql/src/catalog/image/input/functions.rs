@@ -32,6 +32,10 @@ impl Fields<'_> {
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             super::super::function_dispatch::CATALOG_BINARY_TAG => D::CatalogBinary,
+            super::super::function_dispatch::TYPE_SUPPORT_TAG => D::TypeSupport {
+                operation: self.operation().await?,
+                type_oid: u32::from_le_bytes(self.binary.array().await?),
+            },
             1 => D::Pattern {
                 operator: self.operation().await?,
                 oid: self

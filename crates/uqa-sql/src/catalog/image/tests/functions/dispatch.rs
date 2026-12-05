@@ -86,6 +86,22 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         D::ObjectPrivilege(ObjectPrivilegeFunction::Parameter),
         &[46, 1],
     );
+    use crate::ast::TypeSupportOperation as S;
+    for (tag, operation) in [S::Input, S::Output, S::Send, S::Equal]
+        .into_iter()
+        .enumerate()
+    {
+        let type_oid = crate::catalog::operators::OperandType::Cid as u32;
+        let mut payload = vec![48, tag as u8];
+        payload.extend_from_slice(&type_oid.to_le_bytes());
+        assert_dispatch(
+            D::TypeSupport {
+                operation,
+                type_oid,
+            },
+            &payload,
+        );
+    }
     for flag in [false, true] {
         assert_dispatch(D::PatternEscape { similar: flag }, &[2, u8::from(flag)]);
         assert_dispatch(D::ValueNullTest { negated: flag }, &[22, u8::from(flag)]);

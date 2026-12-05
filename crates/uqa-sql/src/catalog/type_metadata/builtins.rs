@@ -57,6 +57,10 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::Record, "record"),
     (ColumnType::Void, "void"),
     (ColumnType::AnyArray, "anyarray"),
+    (
+        ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString),
+        crate::ast::ExpressionPseudoType::CString.name(),
+    ),
     (ColumnType::Uuid, "uuid"),
     (ColumnType::JsonB, "jsonb"),
     (ColumnType::Regnamespace, "regnamespace"),
