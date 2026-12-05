@@ -1375,6 +1375,100 @@
       ],
       "notices": [],
       "id": "drop_roles"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('work_mem', chr(11) || 'Set' || chr(11)) AS parameter, has_type_privilege('int4', chr(11) || 'USAGE' || chr(11)) AS typ, has_function_privilege('version()', chr(11) || 'EXECUTE' || chr(11)) AS routine, has_database_privilege(current_database(), chr(11) || 'TEMP' || chr(11)) AS db, has_schema_privilege('pg_catalog', chr(11) || 'USAGE' || chr(11)) AS ns, has_table_privilege('pg_catalog.pg_class', chr(11) || 'SELECT' || chr(11)) AS tbl, has_column_privilege('pg_catalog.pg_class', 'oid', chr(11) || 'SELECT' || chr(11)) AS col",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parameter",
+            "typ",
+            "routine",
+            "db",
+            "ns",
+            "tbl",
+            "col"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vertical_tab_inquiries"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('work_mem','SET'||chr(11)||'WITH GRANT OPTION')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \"SET\u000bWITH GRANT OPTION\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "preserve_internal_whitespace"
+    },
+    {
+      "sql": "SELECT has_type_privilege('int4',chr(160)||'USAGE')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \" USAGE\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_non_c_whitespace"
+    },
+    {
+      "sql": "SELECT has_column_privilege('pg_catalog.pg_class','oid','DELETE,unknown')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \"DELETE\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordered_column_privileges"
+    },
+    {
+      "sql": "SELECT has_schema_privilege('pg_catalog','USAGE  WITH GRANT OPTION')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \"USAGE  WITH GRANT OPTION\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "doubled_grant_option_space"
     }
   ]
 }

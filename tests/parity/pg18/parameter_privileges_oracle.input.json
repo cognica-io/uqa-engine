@@ -247,6 +247,26 @@
     {
       "id": "drop_roles",
       "sql": "DROP ROLE uqa_parameter_owner, uqa_parameter_reader"
+    },
+    {
+      "id": "vertical_tab_inquiries",
+      "sql": "SELECT has_parameter_privilege('work_mem', chr(11) || 'Set' || chr(11)) AS parameter, has_type_privilege('int4', chr(11) || 'USAGE' || chr(11)) AS typ, has_function_privilege('version()', chr(11) || 'EXECUTE' || chr(11)) AS routine, has_database_privilege(current_database(), chr(11) || 'TEMP' || chr(11)) AS db, has_schema_privilege('pg_catalog', chr(11) || 'USAGE' || chr(11)) AS ns, has_table_privilege('pg_catalog.pg_class', chr(11) || 'SELECT' || chr(11)) AS tbl, has_column_privilege('pg_catalog.pg_class', 'oid', chr(11) || 'SELECT' || chr(11)) AS col"
+    },
+    {
+      "id": "preserve_internal_whitespace",
+      "sql": "SELECT has_parameter_privilege('work_mem','SET'||chr(11)||'WITH GRANT OPTION')"
+    },
+    {
+      "id": "reject_non_c_whitespace",
+      "sql": "SELECT has_type_privilege('int4',chr(160)||'USAGE')"
+    },
+    {
+      "id": "ordered_column_privileges",
+      "sql": "SELECT has_column_privilege('pg_catalog.pg_class','oid','DELETE,unknown')"
+    },
+    {
+      "id": "doubled_grant_option_space",
+      "sql": "SELECT has_schema_privilege('pg_catalog','USAGE  WITH GRANT OPTION')"
     }
   ]
 }

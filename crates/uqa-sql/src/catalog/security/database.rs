@@ -76,25 +76,16 @@ pub fn requested_acl_privileges(
 }
 
 pub fn parse_privilege_checks(value: &str) -> Result<Vec<DatabasePrivilegeCheck>, SQLError> {
+    use super::rights::{parse_privilege_check, Privilege};
     value
         .split(',')
         .map(|item| {
-            let item = item.trim();
-            let upper = item.to_ascii_uppercase();
-            let (name, grant_option) = upper
-                .strip_suffix(" WITH GRANT OPTION")
-                .map_or((upper.as_str(), false), |name| (name.trim_end(), true));
-            let privilege = match name {
-                "CONNECT" => DatabaseAclPrivilege::Connect,
-                "CREATE" => DatabaseAclPrivilege::Create,
-                "TEMP" | "TEMPORARY" => DatabaseAclPrivilege::Temporary,
-                _ => {
-                    return Err(SQLError::Routine {
-                        sqlstate: "22023".into(),
-                        message: format!("unrecognized privilege type: \"{item}\""),
-                    })
-                }
-            };
+            let (privilege, grant_option) = parse_privilege_check(item, |right| match right {
+                Privilege::Connect => Some(DatabaseAclPrivilege::Connect),
+                Privilege::Create => Some(DatabaseAclPrivilege::Create),
+                Privilege::Temporary => Some(DatabaseAclPrivilege::Temporary),
+                _ => None,
+            })?;
             Ok(DatabasePrivilegeCheck {
                 privilege,
                 grant_option,

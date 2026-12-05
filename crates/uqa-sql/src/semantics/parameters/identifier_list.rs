@@ -6,7 +6,7 @@
 
 //! Identifier lists in parameter values, such as `search_path`, split as `PostgreSQL`'s `SplitIdentifierString` does.
 
-use super::units::is_c_space;
+use crate::lexical::is_c_space;
 
 /// Split `text` into identifiers separated by `separator`: a double-quoted name keeps its case and collapses doubled quotes, an unquoted name runs to the separator or white space and is downcased, and every name is truncated to the length of an identifier. An empty or blank text is an empty list; `None` for invalid list syntax.
 pub fn split_identifier_list(text: &str, separator: u8) -> Option<Vec<String>> {

@@ -29,11 +29,11 @@ macro_rules! privileges {
                 match self { $(Self::$right => $name,)+ }
             }
 
-            pub(super) fn for_grant_name(name: &str) -> Option<Self> {
-                match name {
-                    $($name $(| $alias)? => Some(Self::$right),)+
-                    _ => None,
-                }
+            fn from_name(name: &str) -> Option<Self> {
+                $(if name.eq_ignore_ascii_case($name) $(|| name.eq_ignore_ascii_case($alias))? {
+                    return Some(Self::$right);
+                })+
+                None
             }
         }
     };
@@ -61,6 +61,40 @@ privileges! {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ObjectRights(pub u16);
+
+/// Read one item of a privilege inquiry using the object's supported rights.
+pub(crate) fn parse_privilege_check<P>(
+    item: &str,
+    select: impl FnOnce(Privilege) -> Option<P>,
+) -> Result<(P, bool), SQLError> {
+    const SUFFIX: &str = " WITH GRANT OPTION";
+    let item = item.trim_matches(crate::lexical::is_c_space);
+    let split = item.len().saturating_sub(SUFFIX.len());
+    let grant_option = item
+        .get(split..)
+        .is_some_and(|end| end.eq_ignore_ascii_case(SUFFIX));
+    let name = if grant_option { &item[..split] } else { item };
+    Privilege::from_name(name)
+        .and_then(select)
+        .map(|right| (right, grant_option))
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "22023".into(),
+            message: format!("unrecognized privilege type: \"{item}\""),
+        })
+}
+
+impl Privilege {
+    /// Parse the grant-option checks for an object with one privilege.
+    pub(crate) fn inquiry_options(self, value: &str) -> Result<Vec<bool>, SQLError> {
+        value
+            .split(',')
+            .map(|item| {
+                parse_privilege_check(item, |right| (right == self).then_some(()))
+                    .map(|((), option)| option)
+            })
+            .collect()
+    }
+}
 
 impl ObjectRights {
     pub const fn of(rights: &[Privilege]) -> Self {
@@ -115,7 +149,7 @@ impl ObjectRights {
                 return Err(super::table::unrecognized_privilege(name));
             }
             let name = super::table::table_privilege_name(&spec.privilege);
-            let right = Privilege::for_grant_name(name)
+            let right = Privilege::from_name(name)
                 .ok_or_else(|| super::table::unrecognized_privilege(&name.to_ascii_lowercase()))?;
             if !self.contains(right) {
                 return Err(super::default_acl::invalid_grant(format!(
@@ -133,24 +167,12 @@ impl ObjectRights {
         list: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(Self, Self), SQLError> {
-        const SUFFIX: &str = " WITH GRANT OPTION";
         let mut rights = Self::default();
         let mut options = Self::default();
         for item in list.split(',') {
             control.check()?;
-            let item = item.trim_matches(|ch: char| ch.is_ascii_whitespace());
-            let split = item.len().saturating_sub(SUFFIX.len());
-            let grant_option = item
-                .get(split..)
-                .is_some_and(|end| end.eq_ignore_ascii_case(SUFFIX));
-            let name = if grant_option { &item[..split] } else { item };
-            let right = self
-                .iter()
-                .find(|right| right.name().eq_ignore_ascii_case(name))
-                .ok_or_else(|| SQLError::Routine {
-                    sqlstate: "22023".into(),
-                    message: format!("unrecognized privilege type: \"{item}\""),
-                })?;
+            let (right, grant_option) =
+                parse_privilege_check(item, |right| self.contains(right).then_some(right))?;
             let field = if grant_option {
                 &mut options
             } else {

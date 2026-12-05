@@ -132,22 +132,7 @@ impl RoutinePrivilegeInquiry<'_> {
 }
 
 fn parse_privileges(value: &str) -> Result<Vec<bool>, SQLError> {
-    value
-        .split(',')
-        .map(|item| {
-            let item = item.trim_matches(|ch: char| ch.is_ascii_whitespace());
-            if item.eq_ignore_ascii_case("EXECUTE") {
-                Ok(false)
-            } else if item.eq_ignore_ascii_case("EXECUTE WITH GRANT OPTION") {
-                Ok(true)
-            } else {
-                Err(SQLError::Routine {
-                    sqlstate: "22023".into(),
-                    message: format!("unrecognized privilege type: \"{item}\""),
-                })
-            }
-        })
-        .collect()
+    crate::catalog::security::rights::Privilege::Execute.inquiry_options(value)
 }
 
 #[cfg(test)]
