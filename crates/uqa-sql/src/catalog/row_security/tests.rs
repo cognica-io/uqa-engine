@@ -58,7 +58,7 @@ fn policy_roles_bind_in_order_and_keep_the_selected_incarnation() {
     replacement.object_id[0] += 1;
     let contains = |target| {
         bound
-            .includes(|role| Ok::<_, std::convert::Infallible>(*role == target))
+            .try_includes(|role| Ok::<_, std::convert::Infallible>(*role == target))
             .unwrap()
     };
     assert!(contains(roles["reader"].identity()));
@@ -89,7 +89,26 @@ fn qualifier_names<'a>(qualifiers: &[PolicyQualifier<'a>]) -> Vec<&'a str> {
 fn ordering_policies(recipient: RoleIdentity) -> TableRowSecurity {
     use uqa_core::Value;
 
-    let condition = |value| Some(Box::new(Expr::Literal(Value::Bool(value))));
+    let condition = |value| {
+        let value = Value::Bool(value);
+        Some(Box::new(StoredPolicyPredicate {
+            catalog_node: crate::catalog::node_tree::constant(
+                &value,
+                &crate::ColumnType::Boolean,
+                None,
+                None,
+            )
+            .unwrap()
+            .to_string(),
+            expression: Expr::Literal(value),
+            owner: PolicyRange {
+                name: "public.entries".into(),
+                relation_oid: 1,
+                columns: vec![],
+            },
+            sources: vec![],
+        }))
+    };
     let policy = |name: &str, permissive, command, roles, using, with_check| StoredRowPolicy {
         oid: 0,
         name: name.into(),
@@ -164,7 +183,7 @@ fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
     assert_eq!(qualifier_names(&check.restrictive), ["b", "d"]);
     for qualifier in check.permissive.iter().chain(check.restrictive.iter()) {
         assert!(matches!(
-            qualifier.expression,
+            qualifier.expression.expression,
             Expr::Literal(Value::Bool(true))
         ));
     }

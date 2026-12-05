@@ -338,7 +338,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
             let (auto_id_col, id_column, identity_source) =
                 insert_identity_columns(mutation.identities, &stmt.table, "INSERT")?;
             let policies = crate::mutation::policies::MutationPolicies::prepare(
-                read_assignment.expressions.expressions,
+                &read_context.query.source,
                 scope,
                 &stmt.table,
                 stmt.target_privilege_subject.as_ref(),

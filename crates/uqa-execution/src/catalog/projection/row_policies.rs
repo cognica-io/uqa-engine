@@ -13,10 +13,10 @@ use super::{
 };
 use uqa_core::Value;
 use uqa_sql::{
-    ast::{Expr, RowCommand},
+    ast::RowCommand,
     catalog::{
         roles::{identity::RoleSubject, RoleDefinitions},
-        row_security::PolicyRoles,
+        row_security::{PolicyRoles, StoredPolicyPredicate},
     },
     ResultRow, SQLError,
 };
@@ -45,26 +45,25 @@ impl Projection {
                 if !request.matches_name(policy_name, &policy.name) {
                     continue;
                 }
-                let predicate = |column, expression: Option<&Expr>| -> Result<Value, SQLError> {
+                let predicate = |column,
+                                 expression: Option<&StoredPolicyPredicate>|
+                 -> Result<Value, SQLError> {
                     let Some(expression) = expression.filter(|_| request.includes(column)) else {
                         return Ok(Value::Null);
                     };
-                    let node = expression_nodes::table_predicate(
-                        context, catalog, relation, table, expression,
-                    )?;
-                    Ok(str_value(match self {
-                        Self::Catalog => node.to_string(),
-                        Self::View => expression_nodes::render_with_relation(
+                    Ok(match self {
+                        Self::Catalog => str_value(&expression.catalog_node),
+                        Self::View => str_value(expression_nodes::render_with_relation(
                             &CatalogContext {
                                 catalog,
                                 ..*context
                             },
                             &table.columns,
                             Some(&relation.name),
-                            &node.into(),
+                            &expression.node()?,
                             false,
-                        )?,
-                    }))
+                        )?),
+                    })
                 };
                 let roles = self.roles(&policy.roles, &snapshot.definitions.roles)?;
                 rows.push(match self {

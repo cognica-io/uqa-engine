@@ -136,6 +136,10 @@ pub(crate) struct PreparedCatalogExpression<'a> {
 }
 
 impl<'a> PreparedCatalogExpression<'a> {
+    pub(crate) fn production_control(&self) -> uqa_core::memory::ProductionControl<'_> {
+        self.resources.control()
+    }
+
     pub(crate) fn lower<S: Clone + 'static>(
         factory: &'a dyn QueryExpressionFactory<S>,
         scope: CteScope<S>,

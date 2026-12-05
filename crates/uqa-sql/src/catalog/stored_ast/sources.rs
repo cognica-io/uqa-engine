@@ -8,6 +8,22 @@
 
 use super::{FromClause, SQLError, SourceCallback, Statement};
 
+/// Visit physical sources in the PostgreSQL query namespace of a stored expression. A reference to a visible CTE belongs to its local query.
+pub(crate) fn visit_expression_sources(
+    expression: &mut crate::ast::Expr,
+    control: &uqa_core::memory::ProductionControl<'_>,
+    visit: SourceCallback<'_>,
+) -> Result<(), SQLError> {
+    let mut actions = super::input::SyncActions {
+        source: Some(visit),
+        ..Default::default()
+    };
+    crate::catalog::work::inline(
+        super::Reader::new(&mut actions, control, &mut ())
+            .bind_expr(expression, &std::collections::BTreeSet::new()),
+    )
+}
+
 pub fn visit_stored_statement_sources(
     statement: &mut Statement,
     visit: SourceCallback<'_>,

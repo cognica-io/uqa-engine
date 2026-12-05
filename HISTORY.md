@@ -40,6 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Stored row-policy predicates retain their PostgreSQL catalog node, relation OIDs and physical attribute numbers in table definition images.
+
 - Rust privilege types and variants use the documented uppercase spelling of ACL throughout compound identifiers. Catalog serialization retains its existing names.
 
 - In the Rust SQL API, use `RoleAttribute::CreateDatabase` for `CREATEDB`, `RoleAttribute::BypassRLS` for `BYPASSRLS` and `VirtualRelation::PgDatabaseRoleSetting` for `pg_db_role_setting`.

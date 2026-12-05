@@ -192,7 +192,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 &crate::query::binding::binding_context(&analysis_scope)?,
             )?;
             let policies = super::super::policies::MutationPolicies::prepare(
-                read_context.query.source.relational.expressions,
+                &read_context.query.source,
                 &ctes,
                 target_table,
                 stmt.target_privilege_subject.as_ref(),

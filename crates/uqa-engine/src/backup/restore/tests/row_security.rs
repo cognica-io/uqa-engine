@@ -120,6 +120,10 @@ fn alter_policies(db: &Engine) {
         CREATE POLICY upper_bound ON entries AS RESTRICTIVE FOR SELECT USING
             (EXISTS (SELECT 1 FROM (permitted_ids p FULL JOIN policy_bounds b USING (id)) j(key, ceiling)
              WHERE j.key=entries.id AND j.key <= j.ceiling));
+        ALTER TABLE permitted_ids RENAME TO permitted_keys;
+        ALTER TABLE permitted_keys RENAME COLUMN id TO entry_key;
+        CREATE TABLE permitted_ids(id integer);
+        GRANT SELECT ON permitted_ids TO entry_reader;
         ALTER TABLE entries FORCE ROW LEVEL SECURITY",
         &[],
     )

@@ -83,21 +83,64 @@ fn table_definition_input_resumes_original_columns_checks_and_hierarchy() {
 
 #[test]
 fn policy_images_restore_command_scope_roles_and_nested_predicates_across_windows() {
-    use crate::ast::{RowPolicyAction, Statement};
-    use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
+    use crate::ast::RowCommand;
+    use crate::catalog::row_security::{
+        PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+    };
     use uqa_core::catalog_role::RoleIdentity;
 
-    let policies = [
-        ("CREATE POLICY visible ON saved USING (EXISTS (SELECT 1 FROM allowed WHERE allowed.id = saved.id))", PolicyRoles::Public),
-        ("CREATE POLICY editable ON saved AS RESTRICTIVE FOR UPDATE USING (id > 3) WITH CHECK (id < 10)", PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP])),
-    ].into_iter().enumerate().map(|(i, (sql, roles))| {
-        let Statement::RowPolicy(policy) = crate::compile(sql).unwrap().remove(0) else { panic!("policy"); };
-        let RowPolicyAction::Create { command, permissive, clauses } = policy.action else { panic!("CREATE"); };
-        StoredRowPolicy {
-            oid: u32::try_from(18000 + i).unwrap(), name: policy.name, command, permissive,
-            roles, using: clauses.using, with_check: clauses.with_check,
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../node_tree/tests/query_scope/range_sources.json"
+    ))
+    .unwrap();
+    let range = |name: &str| {
+        let relation = &fixture["relations"][name];
+        PolicyRange {
+            name: name.into(),
+            relation_oid: serde_json::from_value(relation["oid"].clone()).unwrap(),
+            columns: relation["attributes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|attribute| {
+                    (!attribute["dropped"].as_bool().unwrap())
+                        .then(|| attribute["name"].as_str().unwrap().to_owned())
+                })
+                .collect(),
         }
-    }).collect();
+    };
+    let predicate = |index: usize| {
+        let case = &fixture["cases"][index];
+        Some(Box::new(StoredPolicyPredicate {
+            expression: crate::plpgsql::compile_expression_text(
+                case["expression"].as_str().unwrap(),
+            )
+            .unwrap(),
+            catalog_node: case["node"].as_str().unwrap().into(),
+            owner: range("entries"),
+            sources: vec![range("permitted_ids")],
+        }))
+    };
+    let policies = vec![
+        StoredRowPolicy {
+            oid: 18_000,
+            name: "visible".into(),
+            command: None,
+            permissive: true,
+            roles: PolicyRoles::Public,
+            using: predicate(0),
+            with_check: None,
+        },
+        StoredRowPolicy {
+            oid: 18_001,
+            name: "editable".into(),
+            command: Some(RowCommand::Update),
+            permissive: false,
+            roles: PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP]),
+            using: predicate(1),
+            with_check: predicate(2),
+        },
+    ];
     let security = TableRowSecurity {
         enabled: true,
         forced: true,

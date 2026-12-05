@@ -6,10 +6,7 @@
 
 //! Prepare each policy in its declaring table's row scope and retain its scalar and subquery plans across rows.
 
-use super::{
-    catalog_expression::PreparedCatalogExpression, relational::QueryExpressionFactory,
-    sources::SourceContext, CteScope,
-};
+use super::{catalog_expression::PreparedCatalogExpression, sources::SourceContext, CteScope};
 use crate::{
     catalog::{CatalogReadView, CatalogTableSnapshot, RelationNameResolution},
     ExecResult, PhysicalRow, RowPredicate, RowSchema,
@@ -23,7 +20,8 @@ use uqa_sql::{
     catalog::{
         roles::{memberships::role_inherits_with_control, RoleReference},
         row_security::{
-            PolicyPredicate, PolicyQualifier, PolicyQualifiers, RowSecurityMode, RowSecurityStatus,
+            PolicyPredicate, PolicyQualifier, PolicyQualifiers, PolicyRowBinding, RowSecurityMode,
+            RowSecurityStatus,
         },
     },
     SQLError,
@@ -81,7 +79,7 @@ pub(crate) fn qualifiers<'p>(
 }
 
 pub(crate) struct ReadPolicies<'a> {
-    clauses: Produced<Vec<Vec<PreparedCatalogExpression<'a>>>>,
+    clauses: Produced<Vec<Vec<PreparedPolicyExpression<'a>>>>,
 }
 
 impl<'a> ReadPolicies<'a> {
@@ -110,11 +108,11 @@ impl<'a> ReadPolicies<'a> {
         let update = locks_rows.then(|| select(RowCommand::Update)).transpose()?;
         let read = select(RowCommand::Select)?;
         let clauses = PolicyQualifiers::using_clauses(update.iter().chain([&read]), &control)?;
-        Self::from_clauses(factory, scope, schema, &clauses, &control)
+        Self::from_clauses(context, scope, schema, &clauses, &control)
     }
 
     pub(crate) fn from_clauses<S: Clone + 'static>(
-        factory: &'a dyn QueryExpressionFactory<S>,
+        source: &SourceContext<'a, S>,
         scope: &CteScope<S>,
         schema: &RowSchema,
         clauses: &[&[PolicyQualifier<'_>]],
@@ -122,7 +120,7 @@ impl<'a> ReadPolicies<'a> {
     ) -> Result<Self, SQLError> {
         let mut prepared = ProductionVec::new(*control);
         for clause in clauses {
-            prepared.push_produced(lower(factory, scope, schema, clause, control)?)?;
+            prepared.push_produced(lower(source, scope, schema, clause, control)?)?;
         }
         Ok(Self {
             clauses: prepared.finish()?,
@@ -140,33 +138,74 @@ impl<'a> ReadPolicies<'a> {
 }
 
 pub(crate) fn lower<'a, S: Clone + 'static>(
-    factory: &'a dyn QueryExpressionFactory<S>,
+    source: &SourceContext<'a, S>,
     scope: &CteScope<S>,
     schema: &RowSchema,
     qualifiers: &[PolicyQualifier<'_>],
     control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<PreparedCatalogExpression<'a>>>, SQLError> {
+) -> Result<Produced<Vec<PreparedPolicyExpression<'a>>>, SQLError> {
+    let catalog = scope.catalog_read_view()?;
+    let context = crate::catalog::context::CatalogContext {
+        catalog: &catalog,
+        ..source.catalog
+    };
     let mut prepared = ProductionVec::new(*control);
     for qualifier in qualifiers {
+        let predicate = qualifier.expression;
+        let resolve = |oid| context.stored_range_by_oid(i64::from(oid));
+        let expression = predicate.execution_expression(resolve, control)?;
+        let owner = predicate
+            .owner
+            .bind_row(&resolve(predicate.owner.relation_oid)?, control)?;
+        let bound = match &owner {
+            Some(binding) => binding.row_schema(schema, control)?,
+            None => schema.clone(),
+        };
         let expression = PreparedCatalogExpression::lower(
-            factory,
+            source.relational.expressions,
             scope.copy_with_control(control)?,
-            qualifier.expression,
-            schema,
+            &expression,
+            &bound,
             &[],
         )?;
-        prepared.push_produced(control.finish(expression, control.empty_reservation())?)?;
+        let predicate = PreparedPolicyExpression {
+            expression,
+            owner,
+            input: schema.clone(),
+            bound,
+        };
+        prepared.push_produced(control.finish(predicate, control.empty_reservation())?)?;
     }
     Ok(prepared.finish()?)
 }
 
+pub(crate) struct PreparedPolicyExpression<'a> {
+    expression: PreparedCatalogExpression<'a>,
+    owner: Option<PolicyRowBinding>,
+    input: RowSchema,
+    bound: RowSchema,
+}
+
+impl PreparedPolicyExpression<'_> {
+    fn evaluate(&self, schema: &RowSchema, row: &PhysicalRow) -> Result<uqa_core::Value, SQLError> {
+        let Some(owner) = &self.owner else {
+            return self.expression.evaluate_physical(schema, row);
+        };
+        if self.input.shares_index(schema) {
+            return self.expression.evaluate_physical(&self.bound, row);
+        }
+        let view = owner.row_schema(schema, &self.expression.production_control())?;
+        self.expression.evaluate_physical(&view, row)
+    }
+}
+
 pub(crate) fn matches_any(
-    clause: &[PreparedCatalogExpression<'_>],
+    clause: &[PreparedPolicyExpression<'_>],
     schema: &RowSchema,
     row: &PhysicalRow,
 ) -> Result<bool, SQLError> {
     for expression in clause {
-        if uqa_sql::expr::truthy(&expression.evaluate_physical(schema, row)?)? {
+        if uqa_sql::expr::truthy(&expression.evaluate(schema, row)?)? {
             return Ok(true);
         }
     }

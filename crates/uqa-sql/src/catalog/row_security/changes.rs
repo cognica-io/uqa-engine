@@ -4,7 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{PolicyDefinitionChange, PolicyRoles, StoredRowPolicy, TableRowSecurity};
+use super::{
+    PolicyDefinitionChange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+};
 use crate::{ast::RowPolicyAction, SQLError, SQLNotice};
 
 impl TableRowSecurity {
@@ -13,7 +15,7 @@ impl TableRowSecurity {
         &mut self,
         table: &str,
         name: String,
-        action: RowPolicyAction,
+        action: RowPolicyAction<StoredPolicyPredicate>,
         roles: Option<PolicyRoles>,
         allocate: impl FnOnce() -> Result<u32, SQLError>,
         notice: impl FnOnce(SQLNotice),

@@ -147,7 +147,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 &arena_resources.control(),
             )?);
             let policies = crate::mutation::policies::MutationPolicies::prepare(
-                read_context.query.source.relational.expressions,
+                &read_context.query.source,
                 ctes,
                 &stmt.table,
                 stmt.target_privilege_subject.as_ref(),

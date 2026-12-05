@@ -66,9 +66,12 @@ struct Attribute {
 
 impl ExpressionRelations for Fixture {
     fn range_relation(&self, name: &str) -> Result<StoredRangeRelation, SQLError> {
+        let identity =
+            uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
         let relation = self
             .relations
-            .get(name)
+            .get(&identity.name)
+            .filter(|_| identity.schema == "public")
             .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
         let kind = RelationKind::Table;
         assert_eq!(relation.kind, kind.catalog_code(false));
@@ -96,8 +99,8 @@ impl ExpressionRelations for Fixture {
         }
         Ok(StoredRangeRelation {
             row_type: CompositeTypeReference {
-                schema: "public".into(),
-                name: name.into(),
+                schema: identity.schema,
+                name: identity.name,
                 relation_oid: relation.oid,
                 oid: relation.r#type,
                 array_oid: relation.array,
@@ -231,8 +234,7 @@ fn stored_joins_render_merged_columns_aliases_and_nested_operands() {
     }
 }
 
-fn check(fixture: &Fixture, cases: &[Case]) {
-    let routines = Routines(super::super::routine_calls::Calls::rows(&fixture.routines));
+fn owner_columns(fixture: &Fixture) -> (Vec<ColumnDef>, ColumnType) {
     let outer = fixture.range_relation("entries").unwrap();
     let columns: Vec<_> = outer
         .descriptor
@@ -245,7 +247,12 @@ fn check(fixture: &Fixture, cases: &[Case]) {
             column
         })
         .collect();
-    let row = ColumnType::Composite(outer.row_type);
+    (columns, ColumnType::Composite(outer.row_type))
+}
+
+fn check(fixture: &Fixture, cases: &[Case]) {
+    let routines = Routines(super::super::routine_calls::Calls::rows(&fixture.routines));
+    let (columns, row) = owner_columns(fixture);
     let declared = ColumnTypeSchema::with_relation(&columns, "entries", &row).unwrap();
     let physical = RowSchema::with_column_definitions(Some("entries"), &columns)
         .with_relation_row_type("entries", row.clone())
@@ -265,17 +272,39 @@ fn check(fixture: &Fixture, cases: &[Case]) {
             else {
                 panic!("expected a scalar SELECT");
             };
-            let node = match context.expression_with_relations(
-                &query.projections[0].expr,
-                Some(&ColumnType::Boolean),
+            let predicate = match crate::catalog::row_security::StoredPolicyPredicate::bind(
+                query.projections.into_iter().next().unwrap().expr,
+                &uqa_core::RelationIdentity::new("public", "entries"),
+                &context,
                 fixture,
             ) {
-                Ok(node) => node.to_string(),
+                Ok(predicate) => predicate,
                 Err(error) => {
                     mismatches.push(format!("{}: {error}", case.expression));
                     continue;
                 }
             };
+            for range in std::iter::once(&predicate.owner).chain(&predicate.sources) {
+                let relation = fixture.range_relation(&range.name).unwrap();
+                assert_eq!(range.relation_oid, relation.descriptor.relation_oid);
+                assert_eq!(
+                    range.columns.len(),
+                    usize::try_from(relation.descriptor.physical_width()).unwrap()
+                );
+                for attribute in &relation.descriptor.attributes {
+                    assert_eq!(
+                        range.columns[usize::try_from(attribute.number - 1).unwrap()].as_ref(),
+                        Some(&attribute.name)
+                    );
+                }
+                for dropped in &relation.descriptor.dropped {
+                    assert_eq!(
+                        range.columns[usize::try_from(dropped.number - 1).unwrap()],
+                        None
+                    );
+                }
+            }
+            let node = predicate.catalog_node;
             // PostgreSQL prints Datum bytes using the host's C char signedness.
             let expected = crate::catalog::node_tree::parse(&case.node)
                 .unwrap()
@@ -302,4 +331,129 @@ fn check(fixture: &Fixture, cases: &[Case]) {
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+#[test]
+fn stored_policy_ranges_keep_their_selected_objects_and_aliased_slots_after_rename() {
+    use crate::catalog::{
+        node_tree::deparse::ExpressionNames, row_security::StoredPolicyPredicate,
+        stored_ast::visit_expression_sources,
+    };
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    use uqa_core::{CancellationToken, RelationIdentity};
+
+    let mut fixture: Fixture = serde_json::from_str(include_str!("joins.json")).unwrap();
+    let (columns, row) = owner_columns(&fixture);
+    let schema = ColumnTypeSchema::with_relation(&columns, "entries", &row).unwrap();
+    let routines = Routines(super::super::routine_calls::Calls::rows(&fixture.routines));
+    let context = ExpressionContext {
+        schema: &schema,
+        domain_value: None,
+        types: None,
+        routines: &routines,
+    };
+    let expression = crate::plpgsql::compile_expression_text(
+        "EXISTS (SELECT key FROM left_ids AS l(key) JOIN right_ids AS r(key) USING (key) WHERE key = entries.id)"
+    ).unwrap();
+    let predicate = StoredPolicyPredicate::bind(
+        expression,
+        &RelationIdentity::new("public", "entries"),
+        &context,
+        &fixture,
+    )
+    .unwrap();
+    let original_node = predicate.node().unwrap();
+
+    // Reuse the old relation name for another object after both join keys are renamed.
+    fixture.relations = fixture.renamed.take().unwrap().relations;
+    let replacement = fixture.relations.remove("standalone_values").unwrap();
+    fixture.relations.insert("left_ids".into(), replacement);
+
+    let memory = MemoryBudget::new(4 << 20);
+    let cancellation = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &cancellation, &cancellation);
+    {
+        // A new column takes the old spelling. Its physical number is different.
+        let mut owner =
+            ExpressionNames::range_relation(&fixture, i64::from(predicate.owner.relation_oid))
+                .unwrap();
+        owner.identity = RelationIdentity::new("public", "renamed_entries");
+        owner.columns = vec![(1, "value".into()), (2, "id".into())];
+        let mut live_columns = vec![
+            ColumnDef::nullable("value", ColumnType::Integer),
+            ColumnDef::nullable("id", ColumnType::Text),
+        ];
+        for (position, column) in live_columns.iter_mut().enumerate() {
+            column.attribute_number = Some(i16::try_from(position + 1).unwrap());
+        }
+        let live = RowSchema::with_column_definitions(Some(&owner.identity.name), &live_columns);
+        let old = predicate
+            .owner
+            .bind_row(&owner, &control)
+            .unwrap()
+            .unwrap()
+            .row_schema(&live, &control)
+            .unwrap();
+        assert_eq!(
+            old.qualified_position("entries", "id")
+                .and_then(|at| old.physical_slot(at)),
+            Some(0)
+        );
+        assert_eq!(old.column_type(0), Some(&ColumnType::Integer));
+    }
+    let (mut expression, lease) = predicate
+        .execution_expression(
+            |oid| ExpressionNames::range_relation(&fixture, i64::from(oid)),
+            &control,
+        )
+        .unwrap()
+        .into_parts();
+    let mut sources = Vec::new();
+    visit_expression_sources(&mut expression, &control, &mut |source| {
+        if let crate::ast::FromClause::Table {
+            name,
+            qualifier,
+            alias,
+            bound_columns,
+            column_aliases,
+            ..
+        } = source
+        {
+            sources.push((
+                name.clone(),
+                qualifier.clone(),
+                alias.clone(),
+                bound_columns.clone().unwrap(),
+                column_aliases.clone(),
+            ));
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        sources,
+        [
+            (
+                "public.lookup_ids".into(),
+                "left_ids".into(),
+                Some("l".into()),
+                vec!["tenant_key".into(), "caption".into()],
+                vec!["key".into(), "x".into()]
+            ),
+            (
+                "public.right_ids".into(),
+                "right_ids".into(),
+                Some("r".into()),
+                vec!["partner_key".into(), "y".into()],
+                vec!["key".into(), "y".into()]
+            ),
+        ]
+    );
+    assert_eq!(predicate.node().unwrap(), original_node);
+    drop((expression, lease));
+    assert_eq!(memory.used(), 0);
+    cancellation.cancel();
+    assert!(predicate
+        .execution_expression(|_| panic!("cancelled before catalog lookup"), &control)
+        .is_err());
 }

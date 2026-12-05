@@ -75,18 +75,17 @@ pub fn run<S: Clone + 'static>(
         {
             validate_authority(&tables.binding, &target)?;
         }
-        let mut action = statement.action.clone();
-        if let Some(clauses) = action.clauses_mut() {
+        let action = statement.action.clone().try_map_clauses(|clauses| {
             let columns = state.columns();
             let binding = publication.bindings.bindings.binding_scope()?;
             let scope = SchemaBindingContext {
                 catalog: publication.bindings.schema,
                 binding: &binding.context(),
             };
-            for expr in clauses.using.iter_mut().chain(&mut clauses.with_check) {
+            clauses.try_map_predicates(|mut expr| {
                 bind_predicate_relation_dependencies(
                     tables.stored_relations,
-                    expr,
+                    &mut expr,
                     RelationLookupMode::Dynamic,
                     tag,
                 )?;
@@ -94,10 +93,11 @@ pub fn run<S: Clone + 'static>(
                     &scope,
                     &target.relation,
                     &columns,
-                    expr,
+                    &mut expr,
                 )?;
-            }
-        }
+                tables.catalog.bind_policy_predicate(&target.relation, expr)
+            })
+        })?;
         lock_roles(tables, roles.as_ref())?;
         let changed = constraints.row_security.change_policy(
             &target.relation.name,

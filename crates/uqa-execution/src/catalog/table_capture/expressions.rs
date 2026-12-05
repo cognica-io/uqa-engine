@@ -63,6 +63,7 @@ pub async fn visit_table_functions_with_policies(
         work.checkpoint().await?;
         for expression in policy.using.iter().chain(&policy.with_check) {
             expression
+                .expression
                 .visit_runtime_scalar_calls(original, work, visit)
                 .await?;
         }

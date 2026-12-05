@@ -190,7 +190,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
             )?);
 
             let policies = crate::mutation::policies::MutationPolicies::prepare(
-                read_context.query.source.relational.expressions,
+                &read_context.query.source,
                 ctes,
                 &stmt.table,
                 stmt.target_privilege_subject.as_ref(),

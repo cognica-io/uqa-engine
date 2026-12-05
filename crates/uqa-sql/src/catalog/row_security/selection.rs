@@ -4,12 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{StoredRowPolicy, TableRowSecurity};
-use crate::{
-    ast::{Expr, RowCommand},
-    catalog::roles::RoleIdentity,
-    SQLError,
-};
+use super::{StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity};
+use crate::{ast::RowCommand, catalog::roles::RoleIdentity, SQLError};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 #[derive(Clone, Copy)]
@@ -19,10 +15,10 @@ pub enum PolicyPredicate {
 }
 
 impl PolicyPredicate {
-    fn expression(self, policy: &StoredRowPolicy) -> Option<&Expr> {
+    fn expression(self, policy: &StoredRowPolicy) -> Option<&StoredPolicyPredicate> {
         match self {
             Self::Using => policy.using.as_deref(),
-            Self::WithCheck => policy.check_expression(),
+            Self::WithCheck => policy.check_predicate(),
         }
     }
 }
@@ -30,7 +26,7 @@ impl PolicyPredicate {
 #[derive(Clone, Copy)]
 pub struct PolicyQualifier<'a> {
     pub name: &'a str,
-    pub expression: &'a Expr,
+    pub expression: &'a StoredPolicyPredicate,
 }
 
 /// A row must pass every restrictive predicate and at least one permissive predicate. A policy without a predicate contributes to neither list.
@@ -165,7 +161,7 @@ impl TableRowSecurity {
         for policy in &self.policies {
             control.check()?;
             if policy.command.is_some_and(|scope| scope != command)
-                || !policy.roles.includes(&mut inherits)?
+                || !policy.roles.try_includes(&mut inherits)?
             {
                 continue;
             }

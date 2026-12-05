@@ -71,6 +71,7 @@ impl Engine {
             schema_moves: self.relation_schema_context(),
             row_changes: self,
             binding: self.table_alter_binding_context(),
+            catalog: self.catalog_execution(),
             stored_relations: self,
             ownership: self.table_ownership_context(),
             hierarchy: self.hierarchy_execution_context(),

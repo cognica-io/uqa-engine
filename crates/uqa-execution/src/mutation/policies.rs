@@ -8,10 +8,7 @@
 
 use crate::{
     mutation::rows::{self, context::MutationRowContext},
-    query::{
-        catalog_expression::PreparedCatalogExpression, relational::QueryExpressionFactory,
-        row_security, CteScope,
-    },
+    query::{row_security, sources::SourceContext, CteScope},
     OwnedPhysicalRow, PhysicalRow, RowSchema,
 };
 use uqa_core::{
@@ -56,7 +53,7 @@ impl Check {
 struct Clause<'a> {
     kind: Check,
     policy: Option<Produced<String>>,
-    alternatives: Produced<Vec<PreparedCatalogExpression<'a>>>,
+    alternatives: Produced<Vec<row_security::PreparedPolicyExpression<'a>>>,
 }
 
 struct TableChecks<'a> {
@@ -96,7 +93,7 @@ pub struct MutationPolicies<'a>(Option<TableChecks<'a>>);
 
 impl<'a> MutationPolicies<'a> {
     pub(crate) fn prepare<S: Clone + 'static>(
-        factory: &'a dyn QueryExpressionFactory<S>,
+        source: &SourceContext<'a, S>,
         scope: &CteScope<S>,
         table_name: &str,
         target_subject: Option<&RoleReference>,
@@ -157,7 +154,7 @@ impl<'a> MutationPolicies<'a> {
                 let clauses =
                     PolicyQualifiers::using_clauses(using.iter().chain(select.iter()), control)?;
                 Some(row_security::ReadPolicies::from_clauses(
-                    factory, &scope, &schema, &clauses, control,
+                    source, &scope, &schema, &clauses, control,
                 )?)
             } else {
                 None
@@ -177,7 +174,7 @@ impl<'a> MutationPolicies<'a> {
                         .map(|name| control.copy_text(name))
                         .transpose()?,
                     alternatives: row_security::lower(
-                        factory,
+                        source,
                         &scope,
                         &schema,
                         check.alternatives,

@@ -6,7 +6,9 @@
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::{RowPolicyAction, RowPolicyClauses, RowPolicyStmt};
-use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
+use crate::catalog::row_security::{
+    PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+};
 use uqa_core::memory::Produced;
 
 stored_struct!(RowPolicyStmt {
@@ -25,6 +27,17 @@ stored_enum!(RowPolicyAction {
 });
 
 stored_enum!(PolicyRoles { Public, Roles(value) });
+stored_struct!(PolicyRange {
+    name: required,
+    relation_oid: required,
+    columns: required
+});
+stored_struct!(StoredPolicyPredicate {
+    expression: required,
+    catalog_node: required,
+    owner: required,
+    sources: required
+});
 stored_struct!(StoredRowPolicy {
     oid: required,
     name: required,
