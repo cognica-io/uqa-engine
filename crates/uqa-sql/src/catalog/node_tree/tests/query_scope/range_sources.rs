@@ -11,6 +11,7 @@ use super::super::expressions::{
     RoutineDeclaration, RoutineIdentity, StoredRangeRelation,
 };
 use crate::ast::{ColumnDef, CompositeTypeReference};
+use crate::catalog::dependencies::ObjectAddress;
 use crate::catalog::{resolution::RelationKind, type_metadata::builtin_scalar_type};
 use crate::expr::composites::{
     CompositeAttribute, CompositeTypeDescriptor, DroppedCompositeAttribute,
@@ -39,6 +40,7 @@ struct Renamed {
 #[derive(Deserialize)]
 struct Case {
     expression: String,
+    relation_dependencies: Vec<(String, i32)>,
     node: String,
     sql: Option<String>,
     pretty: Option<String>,
@@ -62,6 +64,28 @@ struct Attribute {
     dropped: bool,
     length: i64,
     alignment: char,
+}
+
+impl crate::catalog::node_tree::ExpressionDependencyCatalog for Fixture {
+    fn dependency_type(&self, oid: u32) -> Result<Option<ColumnType>, SQLError> {
+        let relation = self
+            .relations
+            .iter()
+            .find(|(_, relation)| relation.r#type == oid);
+        relation
+            .map(|(name, _)| {
+                self.range_relation(name)
+                    .map(|relation| ColumnType::Composite(relation.row_type))
+            })
+            .transpose()
+    }
+
+    fn oid_alias_target_exists(&self, target: ObjectAddress) -> Result<bool, SQLError> {
+        Ok(self.relations.values().any(|relation| {
+            ObjectAddress::whole(crate::catalog::dependencies::RELATION_CLASS, relation.oid)
+                == target
+        }))
+    }
 }
 
 impl ExpressionRelations for Fixture {
@@ -304,6 +328,20 @@ fn check(fixture: &Fixture, cases: &[Case]) {
                     );
                 }
             }
+            let mut actual: Vec<_> = predicate
+                .dependencies
+                .iter()
+                .copied()
+                .filter(|address| address.class_id == crate::catalog::dependencies::RELATION_CLASS)
+                .collect();
+            let mut expected: Vec<_> = case
+                .relation_dependencies
+                .iter()
+                .map(|(name, number)| ObjectAddress::column(fixture.relations[name].oid, *number))
+                .collect();
+            actual.sort_unstable();
+            expected.sort_unstable();
+            assert_eq!(actual, expected, "{}", case.expression);
             let node = predicate.catalog_node;
             // PostgreSQL prints Datum bytes using the host's C char signedness.
             let expected = crate::catalog::node_tree::parse(&case.node)

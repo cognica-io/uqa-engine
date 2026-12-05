@@ -19,7 +19,7 @@ macro_rules! empty {
     )+ };
 }
 empty! {
-    String => String::new(), bool => false, usize => 0,
+    String => String::new(), bool => false, usize => 0, i32 => 0,
     Quantifier => Quantifier::Any,
     CTEMaterialization => CTEMaterialization::Default, SetOpKind => SetOpKind::Union,
     JoinKind => JoinKind::Inner, FrameMode => FrameMode::Rows,
@@ -68,6 +68,9 @@ leaf!(String, |input, memory, read| read!(input.plan_text(memory)));
 leaf!(bool, |input, _memory, read| read!(input.flag()));
 leaf!(Quantifier, |input, _memory, read| read!(
     input.plan_quantifier()
+));
+leaf!(i32, |input, _memory, read| Ok::<_, SQLError>(
+    i32::from_le_bytes(read!(input.binary.array())?)
 ));
 leaf!(usize, |input, _memory, read| read!(input.binary.count()));
 leaf!(Vec<String>, |input, memory, read| read!(
