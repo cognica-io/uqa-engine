@@ -140,13 +140,11 @@ pub(super) fn scalar_type_inner_with_control(
             nodes::membership_type_with_control(expression, schema, params, resolver, control)
         }
         ScalarExpr::InSubquery { expr, subquery, .. } => {
-            let (operand, _) = quantified_operand(expr, schema, params, resolver, control)?;
-            if matches!(operand, ScalarExpr::Row(_)) {
+            if quantified_row_casts(expr, schema, params, resolver, control)?.is_some() {
                 // Preparation binds each field against its corresponding SELECT target.
                 return copy_type(Some(&ColumnType::Boolean), control);
             }
-            let needle =
-                scalar_type_inner_with_control(operand, schema, params, resolver, control)?;
+            let needle = scalar_type_inner_with_control(expr, schema, params, resolver, control)?;
             let candidate = resolver
                 .zip(schema.physical_schema())
                 .map(|(resolver, schema)| {
@@ -326,25 +324,38 @@ pub(super) fn field_selection_type(
 }
 
 /// Quantified sublinks compare the fields of a transformed row constructor. Ordinary binary comparisons retain their original record operands.
-pub(super) fn quantified_operand<'a>(
-    expression: &'a ScalarExpr,
+pub(super) fn quantified_row_casts(
+    expression: &ScalarExpr,
     schema: &dyn ScalarTypeSchema,
     params: &[SQLParam],
     resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
-) -> Result<(&'a ScalarExpr, usize), SQLError> {
+) -> Result<Option<usize>, SQLError> {
     let mut operand = expression;
     let mut depth = 0;
     while let ScalarExpr::Cast { expr, ty, .. } = operand {
         let target = resolved_type_name(ty, resolver, control)?;
-        let preserves = if target.as_deref() == Some(&ColumnType::Record) {
+        let preserves = if matches!(
+            target.as_deref(),
+            Some(ColumnType::Record | ColumnType::Composite(_))
+        ) {
             let source = common::common_context_expression_type_with_control(
                 expr, schema, params, resolver, control,
             )?;
-            source.as_deref().is_some_and(|source| {
-                source == &ColumnType::Record
-                    || cast_compatibility::preserves_record_identity(source, &ColumnType::Record)
-            })
+            if let (Some(ColumnType::Composite(_)), Some(ColumnType::Record), Some(resolver)) =
+                (target.as_deref(), source.as_deref(), resolver)
+            {
+                if super::composite_rows::anonymous_depth(expr, resolver, control)?.is_some() {
+                    return Ok(Some(depth));
+                }
+            }
+            source
+                .as_deref()
+                .zip(target.as_deref())
+                .is_some_and(|(source, target)| {
+                    source == target
+                        || cast_compatibility::preserves_record_identity(source, target)
+                })
         } else {
             polymorphic_cast_preserves_operand(
                 target.as_deref(),
@@ -361,11 +372,11 @@ pub(super) fn quantified_operand<'a>(
         depth += 1;
         operand = expr;
     }
-    Ok(if matches!(operand, ScalarExpr::Row(_)) {
-        (operand, depth)
-    } else {
-        (expression, 0)
-    })
+    Ok(matches!(
+        operand,
+        ScalarExpr::Row(_) | ScalarExpr::CompositeRow { .. }
+    )
+    .then_some(depth))
 }
 
 pub(super) fn polymorphic_cast_preserves_operand(

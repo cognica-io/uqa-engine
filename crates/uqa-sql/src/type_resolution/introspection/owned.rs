@@ -121,8 +121,13 @@ impl OwnedBinder<'_> {
             ScalarExpr::Cast { .. } => self.bind_cast(expression),
             ScalarExpr::InSubquery { .. } => {
                 expression.map_child(0, &self.control, |mut operand| {
-                    for _ in 0..self.quantified_operand_casts(&operand)? {
-                        operand = operand.select_child(0);
+                    if let Some(depth) = self.quantified_row_casts(&operand)? {
+                        for _ in 0..depth {
+                            operand = operand.select_child(0);
+                        }
+                        if !matches!(&*operand, ScalarExpr::Row(_)) {
+                            operand = self.quantified_fields(operand)?;
+                        }
                     }
                     self.bind(operand)
                 })

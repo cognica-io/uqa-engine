@@ -129,7 +129,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         "field selection has no analyzed source".into(),
                     ));
                 };
-                if let Some(fields) = &value.row_constructor {
+                if let Some(fields) = value.anonymous_constructor() {
                     let position = field_selection::anonymous_field_position(name, fields.len())
                         .ok_or_else(|| field_selection::undefined_record_field(name))?;
                     let field = &fields[position];

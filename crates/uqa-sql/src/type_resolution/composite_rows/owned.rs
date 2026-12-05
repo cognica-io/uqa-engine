@@ -174,7 +174,10 @@ fn retain_argument_types(
             .attributes
             .iter()
             .find(|attribute| attribute.number == *number)
-            .map_or(const { &ColumnType::Integer }, |attribute| &attribute.ty);
+            .map_or(
+                const { &crate::expr::composites::DROPPED_ROW_FIELD_TYPE },
+                |attribute| &attribute.ty,
+            );
         types.push_produced(selected.clone_with_control(control)?)?;
     }
     let binding = binding(

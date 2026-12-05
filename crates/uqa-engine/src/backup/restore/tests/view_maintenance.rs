@@ -22,8 +22,13 @@ fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider)
                 INSERT INTO pairs VALUES (1, 1, 2), (2, 1, NULL), (3, 3, 4);
                 CREATE TABLE allowed(a integer, b integer);
                 INSERT INTO allowed VALUES (1, 2), (3, NULL);
+                CREATE TYPE stored_pair AS (a integer, obsolete text, b integer);
+                ALTER TYPE stored_pair DROP ATTRIBUTE obsolete;
+                CREATE VIEW preserved_pair AS SELECT ROW(1, 2)::stored_pair NOT IN
+                    (SELECT 99, NULL::integer, 2) AS field_match;
                 CREATE VIEW compared AS SELECT id, ROW(a, b) = (SELECT 1, 2) AS result,
-                    ROW(a, b) IN (SELECT a, b FROM allowed) AS member FROM pairs",
+                    ROW(a, b) IN (SELECT a, b FROM allowed) AS member,
+                    ROW(a, b)::stored_pair IN (SELECT a, NULL::integer, b FROM allowed WHERE a <> 3) AS physical_member FROM pairs",
                 &[],
             )
             .unwrap();
@@ -35,41 +40,73 @@ fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider)
                 INSERT INTO pairs VALUES (4, 0, NULL);
                 DELETE FROM allowed WHERE a = 3;
                 INSERT INTO allowed VALUES (0, 9);
+                ALTER TYPE stored_pair ADD ATTRIBUTE weight integer;
                 CREATE OR REPLACE VIEW compared AS SELECT id, ROW(a, b) <> (SELECT 1, 2) AS result,
-                    ROW(a, b) NOT IN (SELECT a, b FROM allowed) AS member FROM pairs",
+                    ROW(a, b) NOT IN (SELECT a, b FROM allowed) AS member,
+                    ROW(a, b, 9)::stored_pair NOT IN (SELECT a, NULL::integer, b, 9 FROM allowed WHERE a <> 0) AS physical_member FROM pairs",
                 &[],
             )
             .unwrap();
         },
         |db| {
-            db.sql("SELECT id, result, member FROM compared ORDER BY id", &[])
-                .unwrap()
-                .rows
-                .into_iter()
-                .map(|mut row| {
-                    (
-                        row.remove("id").unwrap(),
-                        row.remove("result").unwrap(),
-                        row.remove("member").unwrap(),
-                    )
-                })
-                .collect::<Vec<_>>()
+            assert_eq!(
+                db.sql("SELECT field_match FROM preserved_pair", &[])
+                    .unwrap()
+                    .rows[0]["field_match"],
+                Value::Bool(true)
+            );
+            db.sql(
+                "SELECT id, result, member, physical_member FROM compared ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|mut row| {
+                (
+                    row.remove("id").unwrap(),
+                    row.remove("result").unwrap(),
+                    row.remove("member").unwrap(),
+                    row.remove("physical_member").unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
         },
     );
     assert_eq!(
         initial,
         [
-            (Value::Int(1), Value::Bool(true), Value::Bool(true)),
-            (Value::Int(2), Value::Null, Value::Null),
-            (Value::Int(3), Value::Bool(false), Value::Null)
+            (
+                Value::Int(1),
+                Value::Bool(true),
+                Value::Bool(true),
+                Value::Null
+            ),
+            (Value::Int(2), Value::Null, Value::Null, Value::Null),
+            (
+                Value::Int(3),
+                Value::Bool(false),
+                Value::Null,
+                Value::Bool(false)
+            )
         ]
     );
     assert_eq!(
         changed,
         [
-            (Value::Int(2), Value::Null, Value::Null),
-            (Value::Int(3), Value::Bool(false), Value::Bool(false)),
-            (Value::Int(4), Value::Bool(true), Value::Null)
+            (Value::Int(2), Value::Null, Value::Null, Value::Null),
+            (
+                Value::Int(3),
+                Value::Bool(false),
+                Value::Bool(false),
+                Value::Null
+            ),
+            (
+                Value::Int(4),
+                Value::Bool(true),
+                Value::Null,
+                Value::Bool(true)
+            )
         ]
     );
 }

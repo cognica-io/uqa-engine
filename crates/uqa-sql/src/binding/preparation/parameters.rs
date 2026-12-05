@@ -40,7 +40,7 @@ pub(super) struct ExpressionType {
     pub(super) record_descriptor: Option<std::sync::Arc<crate::schema::RecordDescriptor>>,
     /// A record variable without a registered descriptor has a different field diagnostic from a computed record.
     pub(super) record_variable: bool,
-    /// An anonymous ROW retains each analyzed input until a named cast selects its field coercions.
+    /// Fields of a transformed ROW constructor. Named constructors retain their coerced inputs in physical attribute order.
     pub(super) row_constructor: Option<AnalysisVec<Self>>,
     occurrence: Option<usize>,
     // SQL unknown literals and parameters accept context coercion. Native

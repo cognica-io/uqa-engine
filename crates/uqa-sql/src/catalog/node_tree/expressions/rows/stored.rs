@@ -55,40 +55,28 @@ impl Encoder<'_> {
         binding: &CompositeRowBinding,
     ) -> Result<Vec<TypedNode>, SQLError> {
         let invalid = super::super::super::invalid;
-        let layout = binding
-            .layout
-            .ok_or_else(|| invalid("stored ROW has no definition-time layout"))?;
+        let width = binding
+            .physical_width(items.len())
+            .ok_or_else(|| invalid("invalid stored ROW layout"))?;
         let types = binding
             .argument_types
             .as_ref()
             .ok_or_else(|| invalid("stored ROW has no admitted field types"))?;
-        if layout.width < 0
-            || binding.attributes.len() != items.len()
-            || types.len() != items.len()
-            || binding
-                .attributes
-                .iter()
-                .any(|number| *number <= 0 || *number > layout.width)
-            || binding.attributes.windows(2).any(|pair| pair[0] >= pair[1])
-        {
+        if types.len() != items.len() {
             return Err(invalid("invalid stored ROW layout"));
         }
-        let width =
-            usize::try_from(layout.width).map_err(|_| invalid("invalid stored ROW layout"))?;
-        let mut fields = Vec::with_capacity(width);
-        let mut arguments = binding.attributes.iter().zip(items).zip(types).peekable();
-        for position in 1..=layout.width {
-            if arguments
-                .peek()
-                .is_none_or(|((number, _), _)| **number != position)
-            {
-                fields.push(TypedNode {
-                    node: values::constant(&Value::Null, &ColumnType::Integer)?,
-                    ty: Some(ColumnType::Integer),
-                });
+        let arguments = binding
+            .attributes
+            .iter()
+            .copied()
+            .zip(items.iter().zip(types));
+        let arguments = crate::expr::composites::physical_row_fields(width, arguments);
+        let mut fields = Vec::with_capacity(arguments.len());
+        for argument in arguments {
+            let Some((expression, ty)) = argument else {
+                fields.push(Self::dropped_row_field()?);
                 continue;
-            }
-            let ((_, expression), ty) = arguments.next().expect("matched stored ROW argument");
+            };
             let value = match expression {
                 Expr::Cast {
                     expr,
@@ -100,5 +88,13 @@ impl Encoder<'_> {
             fields.push(Self::coerce(value, ty, CoercionForm::CoerceImplicitCast)?);
         }
         Ok(fields)
+    }
+
+    pub(super) fn dropped_row_field() -> Result<TypedNode, SQLError> {
+        let ty = crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
+        Ok(TypedNode {
+            node: values::constant(&Value::Null, &ty)?,
+            ty: Some(ty),
+        })
     }
 }

@@ -6,12 +6,11 @@
 
 //! Named ROW coercion uses declared attribute positions and the selected field casts.
 
-use super::{node_list, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
+use super::{node_list, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::pg_type_oid;
 use crate::expr::composites;
 use crate::FunctionTypeResolver;
 use pg_query::protobuf::CoercionForm;
-use uqa_core::Value;
 
 use super::inputs::{anonymous_row, RowInput};
 
@@ -109,17 +108,9 @@ impl Encoder<'_> {
         let mut fields = Vec::new();
         let input_width = inputs.len();
         let mut arguments = inputs.into_iter().enumerate();
-        let width = descriptor.physical_width();
-        for position in 1..=width {
-            let Some(attribute) = descriptor
-                .attributes
-                .iter()
-                .find(|attribute| attribute.number == position)
-            else {
-                fields.push(TypedNode {
-                    node: values::constant(&Value::Null, &ColumnType::Integer)?,
-                    ty: Some(ColumnType::Integer),
-                });
+        for attribute in descriptor.physical_attributes() {
+            let Some(attribute) = attribute else {
+                fields.push(Self::dropped_row_field()?);
                 continue;
             };
             let Some((index, input)) = arguments.next() else {

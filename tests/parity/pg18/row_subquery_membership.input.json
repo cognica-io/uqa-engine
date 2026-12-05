@@ -131,6 +131,122 @@
     {
       "id": "sequence_position",
       "sql": "SELECT last_value FROM membership_probe_seq"
+    },
+    {
+      "id": "named_pair",
+      "sql": "CREATE TYPE membership_pair AS (x integer,y text)"
+    },
+    {
+      "id": "named_comparison",
+      "sql": "SELECT ROW('01','a')::membership_pair IN (SELECT 1,'a'::text),ROW(1,'b')::membership_pair NOT IN (SELECT 1,'a'::text)"
+    },
+    {
+      "id": "named_width",
+      "sql": "SELECT ROW(1,'a')::membership_pair IN (SELECT ROW(1,'a')::membership_pair)"
+    },
+    {
+      "id": "named_record_identity",
+      "sql": "SELECT (ROW(1,'a')::membership_pair::record) IN (SELECT 1,'a'::text)"
+    },
+    {
+      "id": "named_type_identity",
+      "sql": "SELECT (ROW(1,'a')::membership_pair::membership_pair) IN (SELECT 1,'a'::text)"
+    },
+    {
+      "id": "named_domain",
+      "sql": "CREATE DOMAIN membership_pair_domain AS membership_pair"
+    },
+    {
+      "id": "domain_scalar",
+      "sql": "SELECT ROW(1,'a')::membership_pair_domain IN (SELECT ROW(1,'a')::membership_pair)"
+    },
+    {
+      "id": "domain_width",
+      "sql": "SELECT ROW(1,'a')::membership_pair_domain IN (SELECT 1,'a'::text)"
+    },
+    {
+      "id": "named_relation",
+      "sql": "CREATE TABLE membership_named_values (n membership_pair)"
+    },
+    {
+      "id": "named_insert",
+      "sql": "INSERT INTO membership_named_values VALUES(ROW(1,'a')::membership_pair)"
+    },
+    {
+      "id": "named_column",
+      "sql": "SELECT n IN (SELECT ROW(1,'a')::membership_pair) FROM membership_named_values"
+    },
+    {
+      "id": "named_column_width",
+      "sql": "SELECT n IN (SELECT 1,'a'::text) FROM membership_named_values"
+    },
+    {
+      "id": "dropped_pair",
+      "sql": "CREATE TYPE membership_physical AS (obsolete text,x smallint,gone boolean,y text,retired date)"
+    },
+    {
+      "id": "drop_leading",
+      "sql": "ALTER TYPE membership_physical DROP ATTRIBUTE obsolete"
+    },
+    {
+      "id": "drop_middle",
+      "sql": "ALTER TYPE membership_physical DROP ATTRIBUTE gone"
+    },
+    {
+      "id": "drop_trailing",
+      "sql": "ALTER TYPE membership_physical DROP ATTRIBUTE retired"
+    },
+    {
+      "id": "physical_width",
+      "sql": "SELECT ROW(1,'a')::membership_physical IN (SELECT 1,'a'::text)"
+    },
+    {
+      "id": "physical_nulls",
+      "sql": "SELECT ROW(1,'a')::membership_physical IN (SELECT NULL::integer,1,NULL::integer,'a'::text,NULL::integer), ROW(1,'a')::membership_physical IN (SELECT NULL::integer,2,NULL::integer,'a'::text,NULL::integer)"
+    },
+    {
+      "id": "physical_type",
+      "sql": "SELECT ROW(1,'a')::membership_physical IN (SELECT NULL::text,1,NULL::integer,'a'::text,NULL::integer)"
+    },
+    {
+      "id": "physical_coercion",
+      "sql": "SELECT ROW(40000,'a')::membership_physical IN (SELECT NULL::integer,40000,NULL::integer,'a'::text,NULL::integer)"
+    },
+    {
+      "id": "named_reached",
+      "sql": "SELECT ROW(a,a::text)::membership_pair IN (SELECT a,a::text),ROW(a,a::text)::membership_pair NOT IN (SELECT a,a::text WHERE false) FROM membership_rows ORDER BY a"
+    },
+    {
+      "id": "named_view",
+      "sql": "CREATE VIEW membership_named_view AS SELECT a,ROW(a,a::text)::membership_pair IN (SELECT a,a::text) AS matches FROM membership_rows"
+    },
+    {
+      "id": "read_named_view",
+      "sql": "SELECT * FROM membership_named_view ORDER BY a"
+    },
+    {
+      "id": "append_field",
+      "sql": "ALTER TYPE membership_pair ADD ATTRIBUTE flag boolean"
+    },
+    {
+      "id": "read_after_add",
+      "sql": "SELECT * FROM membership_named_view ORDER BY a"
+    },
+    {
+      "id": "new_layout",
+      "sql": "SELECT ROW(1,'a',true)::membership_pair IN (SELECT 1,'a'::text,true)"
+    },
+    {
+      "id": "remove_field",
+      "sql": "ALTER TYPE membership_pair DROP ATTRIBUTE flag"
+    },
+    {
+      "id": "read_after_drop",
+      "sql": "SELECT * FROM membership_named_view ORDER BY a"
+    },
+    {
+      "id": "new_dropped_layout",
+      "sql": "SELECT ROW(1,'a')::membership_pair IN (SELECT 1,'a'::text,NULL::integer)"
     }
   ]
 }

@@ -509,11 +509,25 @@ impl Binder<'_, '_> {
                 subquery,
                 negated,
             } => {
-                for _ in 0..self.quantified_operand_casts(&expr)? {
-                    let ScalarExpr::Cast { expr: inner, .. } = *expr else {
-                        unreachable!("analyzed row coercion")
-                    };
-                    expr = inner;
+                if let Some(depth) = self.quantified_row_casts(&expr)? {
+                    for _ in 0..depth {
+                        let ScalarExpr::Cast { expr: inner, .. } = *expr else {
+                            unreachable!("analyzed row coercion")
+                        };
+                        expr = inner;
+                    }
+                    if !matches!(*expr, ScalarExpr::Row(_)) {
+                        let row = expr.copy_for_rewrite(&self.control)?;
+                        let fields = self.quantified_fields(row);
+                        let fields = if self.literal_binding == LiteralBinding::Ordinary {
+                            self.semantic(fields)?
+                        } else {
+                            Some(fields?)
+                        };
+                        if let Some(row) = fields {
+                            *expr = self.retain(row.finish(&self.control)?);
+                        }
+                    }
                 }
                 self.in_place(&mut expr)?;
                 ScalarExpr::InSubquery {

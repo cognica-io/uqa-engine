@@ -335,15 +335,34 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         input: &RowSchema,
         subqueries: &[QueryPlan],
     ) -> Result<ExpressionType, SQLError> {
+        use crate::expr::composites::{physical_row_fields, DROPPED_ROW_FIELD_TYPE};
+        let owner = self.scope.control().capture();
+        let control = owner.control();
         let mut selected = Derivation::None;
-        for item in items {
-            selected = selected.combine(
-                self.expression(item, input, subqueries)?
-                    .derivation
-                    .error_only(),
-            );
-        }
         let mut result = ExpressionType::resolved_owned(Some(self.type_name(&binding.ty)?));
+        if let Some(width) = binding.physical_width(items.len()) {
+            let mut fields = super::super::ownership::AnalysisVec::new(&control);
+            let inputs = physical_row_fields(width, binding.attributes.iter().copied().zip(items));
+            fields.reserve(inputs.len(), &control)?;
+            for item in inputs {
+                let field = if let Some(item) = item {
+                    self.expression(item, input, subqueries)?
+                } else {
+                    ExpressionType::resolved(Some(DROPPED_ROW_FIELD_TYPE))
+                };
+                selected = selected.combine(field.derivation.error_only());
+                fields.push(field, &control)?;
+            }
+            result.row_constructor = Some(fields);
+        } else {
+            for item in items {
+                selected = selected.combine(
+                    self.expression(item, input, subqueries)?
+                        .derivation
+                        .error_only(),
+                );
+            }
+        }
         result.derivation = selected;
         Ok(result)
     }

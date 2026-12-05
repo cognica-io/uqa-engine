@@ -75,15 +75,33 @@ impl BinderContext<'_> {
         )
     }
 
-    pub(super) fn quantified_operand_casts(&self, expr: &ScalarExpr) -> Result<usize, SQLError> {
-        let (_, depth) = crate::type_resolution::inference::quantified_operand(
+    pub(super) fn quantified_row_casts(
+        &self,
+        expr: &ScalarExpr,
+    ) -> Result<Option<usize>, SQLError> {
+        crate::type_resolution::inference::quantified_row_casts(
             expr,
             self.schema,
             self.params,
             self.resolver,
             &self.control,
-        )?;
-        Ok(depth)
+        )
+    }
+
+    pub(super) fn quantified_fields(
+        &self,
+        mut row: crate::plan::OwnedScalarExpr,
+    ) -> Result<crate::plan::OwnedScalarExpr, SQLError> {
+        if let Some(resolver) = self.resolver {
+            row = super::super::composite_rows::bind_stored_row_owned(
+                row,
+                self.schema,
+                self.params,
+                resolver,
+                &self.control,
+            )?;
+        }
+        row.into_comparison_fields(&self.control)
     }
 
     pub(super) fn infer(

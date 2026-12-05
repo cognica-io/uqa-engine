@@ -12,6 +12,7 @@ use crate::schema::ScalarTypeSchema;
 use crate::{SQLError, SQLParam, ScalarExpr};
 
 mod owned;
+pub(super) use owned::anonymous_depth;
 pub(crate) use owned::{bind_stored_row_owned, validate_field_cast_with_control};
 
 /// Detect predecessor row constructors and unknown input literals before a descriptor can acquire additional attributes. Ordinary casts to strings and domains over non-composite types do not need conversion.

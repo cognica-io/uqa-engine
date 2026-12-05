@@ -76,6 +76,19 @@ impl ExpressionType {
         self.ty.as_deref()
     }
 
+    pub(in crate::binding::preparation) fn anonymous_constructor(&self) -> Option<&[Self]> {
+        self.row_constructor
+            .as_deref()
+            .filter(|_| self.ty.as_deref() == Some(&ColumnType::Record))
+    }
+
+    pub(in crate::binding::preparation) fn take_anonymous_constructor(
+        &mut self,
+    ) -> Option<super::AnalysisVec<Self>> {
+        self.anonymous_constructor()?;
+        self.row_constructor.take()
+    }
+
     pub(in crate::binding::preparation) fn include_independent(&mut self, value: &Self) {
         self.derivation = self.derivation.combine(value.derivation.error_only());
     }

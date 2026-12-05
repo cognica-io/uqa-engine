@@ -17,6 +17,45 @@ use crate::{
 use uqa_core::{memory::ProductionControl, Value};
 
 impl OwnedScalarExpr {
+    /// Move a bound constructor's field expressions into the physical positions compared by a quantified sublink.
+    pub(crate) fn into_comparison_fields(
+        mut self,
+        control: &ProductionControl<'_>,
+    ) -> std::result::Result<Self, crate::SQLError> {
+        use crate::expr::composites::{physical_row_fields, DROPPED_ROW_FIELD_TYPE};
+        let ScalarExpr::CompositeRow { binding, items, .. } = &mut self.expression else {
+            return Ok(self);
+        };
+        let width = binding
+            .physical_width(items.len())
+            .ok_or_else(|| crate::SQLError::Internal("invalid stored ROW layout".into()))?;
+        if usize::try_from(width) == Ok(items.len()) {
+            return Ok(Self::row(self.into_children(), control)?);
+        }
+        let attributes = std::mem::take(&mut binding.attributes);
+        let positions = attributes
+            .into_iter()
+            .enumerate()
+            .map(|(index, number)| (number, index));
+        let mut fields = crate::production::Buffer::new(control);
+        for slot in physical_row_fields(width, positions) {
+            let field = if let Some(index) = slot {
+                self.take_child(index)
+            } else {
+                Self::typed_literal(
+                    control.copy_value(&Value::Null)?,
+                    DROPPED_ROW_FIELD_TYPE.catalog_name_with_control(control)?,
+                    Some(DROPPED_ROW_FIELD_TYPE.clone_with_control(control)?),
+                    None,
+                    None,
+                    control,
+                )?
+            };
+            fields.push(field, control)?;
+        }
+        Ok(Self::row(fields.into_iter(), control)?)
+    }
+
     /// Construct an unbound typed NULL, admitting the declared type name before copying it. This storage constructor performs no type resolution or value evaluation.
     pub fn typed_null(ty: &str, control: &ProductionControl<'_>) -> Result<Self> {
         let (ty, memory) = control.copy_text(ty)?.into_parts();
