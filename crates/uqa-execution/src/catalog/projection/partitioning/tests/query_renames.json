@@ -1,0 +1,39 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "lookup_oid": "16388",
+  "entries_oid": "16385",
+  "cases": [
+    {
+      "name": "aliased",
+      "node": "{SUBLINK :subLinkType 0 :subLinkId 0 :testexpr <> :operName <> :subselect {QUERY :commandType 1 :querySource 0 :canSetTag true :utilityStmt <> :resultRelation 0 :hasAggs false :hasWindowFuncs false :hasTargetSRFs false :hasSubLinks false :hasDistinctOn false :hasRecursive false :hasModifyingCTE false :hasForUpdate false :hasRowSecurity false :hasGroupRTE false :isReturn false :cteList <> :rtable ({RANGETBLENTRY :alias {ALIAS :aliasname s :colnames (\"\" \"local_key\")} :eref {ALIAS :aliasname s :colnames (\"\" \"local_key\" \"other\")} :rtekind 0 :relid 16388 :inh true :relkind r :rellockmode 1 :perminfoindex 1 :tablesample <> :lateral false :inFromCl true :securityQuals <>}) :rteperminfos ({RTEPERMISSIONINFO :relid 16388 :inh true :requiredPerms 2 :checkAsUser 0 :selectedCols (b 9) :insertedCols (b) :updatedCols (b)}) :jointree {FROMEXPR :fromlist ({RANGETBLREF :rtindex 1}) :quals {OPEXPR :opno 96 :opfuncid 65 :opresulttype 16 :opretset false :opcollid 0 :inputcollid 0 :args ({VAR :varno 1 :varattno 2 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 2 :location -1} {VAR :varno 1 :varattno 1 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 1 :varreturningtype 0 :varnosyn 1 :varattnosyn 1 :location -1}) :location -1}} :mergeActionList <> :mergeTargetRelation 0 :mergeJoinCondition <> :targetList ({TARGETENTRY :expr {VAR :varno 1 :varattno 2 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 2 :location -1} :resno 1 :resname local_key :ressortgroupref 0 :resorigtbl 16388 :resorigcol 2 :resjunk false}) :override 0 :onConflict <> :returningOldAlias <> :returningNewAlias <> :returningList <> :groupClause <> :groupDistinct false :groupingSets <> :havingQual <> :windowClause <> :distinctClause <> :sortClause <> :limitOffset <> :limitCount <> :limitOption 0 :rowMarks <> :setOperations <> :constraintDeps <> :withCheckOptions <> :stmt_location -1 :stmt_len -1} :location -1}",
+      "initial": [
+        "(EXISTS ( SELECT s.local_key\n   FROM lookup s(local_key, other)\n  WHERE (s.local_key = entries.id)))",
+        "(EXISTS ( SELECT s.local_key\n   FROM lookup s(local_key, other)\n  WHERE s.local_key = entries.id))"
+      ],
+      "renamed": [
+        "(EXISTS ( SELECT s.local_key\n   FROM \"Lookup Records\" s(local_key, other, \"new field\")\n  WHERE (s.local_key = entries.\"Entry Key\")))",
+        "(EXISTS ( SELECT s.local_key\n   FROM \"Lookup Records\" s(local_key, other, \"new field\")\n  WHERE s.local_key = entries.\"Entry Key\"))"
+      ],
+      "shadowed": [
+        "(EXISTS ( SELECT s.local_key\n   FROM public.lookup s(local_key, other)\n  WHERE (s.local_key = entries.id)))",
+        "(EXISTS ( SELECT s.local_key\n   FROM public.lookup s(local_key, other)\n  WHERE s.local_key = entries.id))"
+      ]
+    },
+    {
+      "name": "plain",
+      "node": "{SUBLINK :subLinkType 0 :subLinkId 0 :testexpr <> :operName <> :subselect {QUERY :commandType 1 :querySource 0 :canSetTag true :utilityStmt <> :resultRelation 0 :hasAggs false :hasWindowFuncs false :hasTargetSRFs false :hasSubLinks false :hasDistinctOn false :hasRecursive false :hasModifyingCTE false :hasForUpdate false :hasRowSecurity false :hasGroupRTE false :isReturn false :cteList <> :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname lookup :colnames (\"\" \"k\" \"other\")} :rtekind 0 :relid 16388 :inh true :relkind r :rellockmode 1 :perminfoindex 1 :tablesample <> :lateral false :inFromCl true :securityQuals <>}) :rteperminfos ({RTEPERMISSIONINFO :relid 16388 :inh true :requiredPerms 2 :checkAsUser 0 :selectedCols (b 9) :insertedCols (b) :updatedCols (b)}) :jointree {FROMEXPR :fromlist ({RANGETBLREF :rtindex 1}) :quals {OPEXPR :opno 96 :opfuncid 65 :opresulttype 16 :opretset false :opcollid 0 :inputcollid 0 :args ({VAR :varno 1 :varattno 2 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 2 :location -1} {VAR :varno 1 :varattno 1 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 1 :varreturningtype 0 :varnosyn 1 :varattnosyn 1 :location -1}) :location -1}} :mergeActionList <> :mergeTargetRelation 0 :mergeJoinCondition <> :targetList ({TARGETENTRY :expr {VAR :varno 1 :varattno 2 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 2 :location -1} :resno 1 :resname k :ressortgroupref 0 :resorigtbl 16388 :resorigcol 2 :resjunk false}) :override 0 :onConflict <> :returningOldAlias <> :returningNewAlias <> :returningList <> :groupClause <> :groupDistinct false :groupingSets <> :havingQual <> :windowClause <> :distinctClause <> :sortClause <> :limitOffset <> :limitCount <> :limitOption 0 :rowMarks <> :setOperations <> :constraintDeps <> :withCheckOptions <> :stmt_location -1 :stmt_len -1} :location -1}",
+      "initial": [
+        "(EXISTS ( SELECT lookup.k\n   FROM lookup\n  WHERE (lookup.k = entries.id)))",
+        "(EXISTS ( SELECT lookup.k\n   FROM lookup\n  WHERE lookup.k = entries.id))"
+      ],
+      "renamed": [
+        "(EXISTS ( SELECT \"Lookup Records\".\"Foreign Key\" AS k\n   FROM \"Lookup Records\"\n  WHERE (\"Lookup Records\".\"Foreign Key\" = entries.\"Entry Key\")))",
+        "(EXISTS ( SELECT \"Lookup Records\".\"Foreign Key\" AS k\n   FROM \"Lookup Records\"\n  WHERE \"Lookup Records\".\"Foreign Key\" = entries.\"Entry Key\"))"
+      ],
+      "shadowed": [
+        "(EXISTS ( SELECT lookup.k\n   FROM public.lookup\n  WHERE (lookup.k = entries.id)))",
+        "(EXISTS ( SELECT lookup.k\n   FROM public.lookup\n  WHERE lookup.k = entries.id))"
+      ]
+    }
+  ]
+}

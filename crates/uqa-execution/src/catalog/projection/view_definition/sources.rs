@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 
 use uqa_sql::ast::JoinKind;
+use uqa_sql::catalog::query_layout::{identifier_list, relation_alias};
 use uqa_sql::plan::{QueryPlan, SourcePlan, TableFunctionPlan};
 
 use super::{query_columns, quote_ident, Column, Deparser, RelationIdentity, SQLError, Scope};
@@ -23,15 +24,13 @@ impl Deparser<'_> {
         let Some(schema) = schema else {
             return Ok(quote_ident(&local));
         };
-        let visible = self
-            .catalog
-            .relation_kind_resolution(&self.dynamic, &quote_ident(&local))?
-            .into_found()
-            .is_some_and(|(visible, _)| visible == name);
-        if visible && !scope.ctes.contains_key(&local) {
-            Ok(quote_ident(&local))
+        let identity = RelationIdentity::new(schema, local);
+        let visible = self.catalog.relation_is_visible(&self.dynamic, &identity)?;
+        let local = quote_ident(&identity.name);
+        if visible && !scope.ctes.contains_key(&identity.name) {
+            Ok(local)
         } else {
-            Ok(format!("{}.{}", quote_ident(&schema), quote_ident(&local)))
+            Ok(format!("{}.{local}", quote_ident(&identity.schema)))
         }
     }
 
@@ -513,26 +512,6 @@ pub fn source_count(source: &SourcePlan) -> usize {
     match source {
         SourcePlan::Join { left, right, .. } => source_count(left) + source_count(right),
         _ => 1,
-    }
-}
-
-pub fn identifier_list(names: &[String]) -> String {
-    names
-        .iter()
-        .map(|name| quote_ident(name))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn relation_alias(rendered: &mut String, alias: Option<&str>, columns: &[String]) {
-    if let Some(alias) = alias {
-        rendered.push(' ');
-        rendered.push_str(&quote_ident(alias));
-    }
-    if !columns.is_empty() {
-        rendered.push('(');
-        rendered.push_str(&identifier_list(columns));
-        rendered.push(')');
     }
 }
 

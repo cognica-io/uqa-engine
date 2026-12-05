@@ -14,8 +14,9 @@ use uqa_sql::catalog::query_layout::QueryLayout;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{OrderPlan, QueryBlockPlan, QueryPlan, RelationalPlan};
 
-use super::sources::{identifier_list, source_count};
+use super::sources::source_count;
 use super::{expression_name, query_columns, quote_ident, Deparser, SQLError, Scope};
+use uqa_sql::catalog::query_layout::identifier_list;
 
 impl Deparser<'_> {
     pub fn query(

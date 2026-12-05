@@ -32,7 +32,9 @@ impl<'a> CheckReference<'a> {
     ) -> Result<i16, SQLError> {
         match self {
             Self::WholeRow => Ok(0),
-            Self::Column("tableoid") => Ok(-6),
+            Self::Column(crate::semantics::TABLE_OID_COLUMN) => {
+                Ok(crate::schema::columns::TABLE_OID_ATTRIBUTE_NUMBER)
+            }
             Self::Column(name) => lookup(name),
         }
     }

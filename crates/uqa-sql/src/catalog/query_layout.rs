@@ -73,3 +73,23 @@ impl QueryLayout {
         rendered.push_str(body);
     }
 }
+
+pub fn identifier_list(names: &[String]) -> String {
+    names
+        .iter()
+        .map(|name| crate::expr::quote_ident(name))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn relation_alias(rendered: &mut String, alias: Option<&str>, columns: &[String]) {
+    if let Some(alias) = alias {
+        rendered.push(' ');
+        rendered.push_str(&crate::expr::quote_ident(alias));
+    }
+    if !columns.is_empty() {
+        rendered.push('(');
+        rendered.push_str(&identifier_list(columns));
+        rendered.push(')');
+    }
+}

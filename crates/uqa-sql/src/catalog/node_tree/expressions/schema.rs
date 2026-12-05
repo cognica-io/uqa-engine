@@ -80,7 +80,7 @@ impl ExpressionSchema for ColumnTypeSchema<'_> {
         let Some((position, column)) = matching.next() else {
             if let Some(ty) = self.system_column_type(name) {
                 return Ok(ColumnReference {
-                    attribute_number: -6,
+                    attribute_number: i64::from(crate::schema::columns::TABLE_OID_ATTRIBUTE_NUMBER),
                     ty,
                     collation_oid: 0,
                 });

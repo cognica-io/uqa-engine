@@ -9,22 +9,34 @@
 use super::{invalid, Field, Node};
 use crate::SQLError;
 
-/// Native `SubLinkType` values from `PostgreSQL`'s primnodes.h.
+impl Node {
+    /// The parser's generated enum reserves zero for its undefined variant. Stored trees use the native discriminant.
+    pub(super) fn native_enum<T: TryFrom<i32>>(&self, field: &str) -> Result<T, SQLError> {
+        let value = self.integer(field)?;
+        i32::try_from(value)
+            .ok()
+            .filter(|number| *number >= 0)
+            .and_then(|number| number.checked_add(1))
+            .and_then(|number| T::try_from(number).ok())
+            .ok_or_else(|| invalid(format!("invalid {field} value {value} in {}", self.kind)))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(i64)]
 pub(super) enum SubLinkType {
-    Exists = 0,
-    Scalar = 4,
+    Exists,
+    Scalar,
 }
 
 impl SubLinkType {
     pub(super) fn read(link: &Node) -> Result<(Self, &Node), SQLError> {
-        let kind = match link.integer("subLinkType")? {
-            value if value == Self::Exists as i64 => Self::Exists,
-            value if value == Self::Scalar as i64 => Self::Scalar,
+        use pg_query::protobuf::SubLinkType as NativeSubLink;
+        let kind = match link.native_enum::<NativeSubLink>("subLinkType")? {
+            NativeSubLink::ExistsSublink => Self::Exists,
+            NativeSubLink::ExprSublink => Self::Scalar,
             value => {
                 return Err(SQLError::Unsupported(format!(
-                    "catalog sublink type {value}"
+                    "catalog sublink type {value:?}"
                 )))
             }
         };
@@ -32,7 +44,8 @@ impl SubLinkType {
             return Err(invalid("expected a query in a stored sublink"));
         };
         if query.kind != "QUERY"
-            || query.integer("commandType")? != 1
+            || query.native_enum::<pg_query::protobuf::CmdType>("commandType")?
+                != pg_query::protobuf::CmdType::CmdSelect
             || query.boolean("isReturn")?
         {
             return Err(invalid("expected a SELECT query in a stored expression"));

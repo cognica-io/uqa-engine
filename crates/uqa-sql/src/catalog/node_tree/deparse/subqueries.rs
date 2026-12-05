@@ -18,27 +18,30 @@ impl Renderer<'_> {
                 "unexpected comparison in a scalar or EXISTS sublink",
             ));
         }
-        let child = Self {
-            indent: if self.query_depth == 0 {
-                self.indent
-            } else {
+        let scope = super::ranges::QueryScope::new(query, self.scope, self.names)?;
+        let child = Renderer {
+            indent: if self.scope.is_some() {
                 self.indent + 8
+            } else {
+                self.indent
             },
-            query_depth: self.query_depth + 1,
+            scope: Some(&scope),
             ..*self
         };
-        let select = child.select(query, kind)?;
+        let select = child.select(query, kind, &scope)?;
         Ok(match kind {
             SubLinkType::Scalar => format!("({select})"),
             SubLinkType::Exists => format!("(EXISTS ({select}))"),
         })
     }
 
-    fn select(&self, query: &Node, kind: SubLinkType) -> Result<String, SQLError> {
+    fn select(
+        &self,
+        query: &Node,
+        kind: SubLinkType,
+        scope: &super::ranges::QueryScope<'_>,
+    ) -> Result<String, SQLError> {
         let from = select_clauses(query, "stored SELECT")?;
-        if !list(query, "rtable")?.is_empty() || !list(from, "fromlist")?.is_empty() {
-            return Err(SQLError::Unsupported("catalog subquery range table".into()));
-        }
         let layout = QueryLayout {
             indent: true,
             wrap: 0,
@@ -48,19 +51,41 @@ impl Renderer<'_> {
         for target in target_entries(query)? {
             let target = target?;
             let value = target.field("expr")?;
-            let mut expression = self.field(value, self.pretty)?;
-            let own_name = match value {
-                Field::Node(var) if var.kind == "VAR" && var.integer("varattno")? != 0 => {
-                    self.column_name(var.integer("varattno")?)?
+            let (mut expression, own_name) = match value {
+                Field::Node(var) if var.kind == "VAR" => {
+                    let (mut sql, name) = self.variable(var)?;
+                    if var.integer("varattno")? == 0 {
+                        sql.push_str("::");
+                        sql.push_str(
+                            &self
+                                .names
+                                .type_name(var.integer("vartype")?, var.integer("vartypmod")?)?,
+                        );
+                        (sql, None)
+                    } else {
+                        (sql, Some(name))
+                    }
                 }
-                _ => "?column?".into(),
+                _ => (self.field(value, self.pretty)?, Some("?column?".into())),
             };
-            QueryLayout::target_name(&mut expression, Some(&own_name), atom(target, "resname")?);
+            QueryLayout::target_name(
+                &mut expression,
+                own_name.as_deref(),
+                atom(target, "resname")?,
+            );
             layout.projection(&mut text, &expression, outputs, self.indent);
             outputs += 1;
         }
         if kind == SubLinkType::Scalar && outputs != 1 {
             return Err(invalid("expected one scalar subquery target"));
+        }
+        for (index, source) in list(from, "fromlist")?.iter().enumerate() {
+            let source = scope.source(source)?;
+            if index == 0 {
+                layout.clause(&mut text, "   FROM ", &source, self.indent);
+            } else {
+                layout.projection(&mut text, &source, index, self.indent);
+            }
         }
         let filter = from.field("quals")?;
         if filter != &Field::Null {

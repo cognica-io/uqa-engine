@@ -6,6 +6,8 @@
 
 use super::{deparse, parse};
 
+mod ranges;
+
 fn reference() -> serde_json::Value {
     serde_json::from_str(include_str!("query_scope.json")).unwrap()
 }
@@ -13,11 +15,12 @@ fn reference() -> serde_json::Value {
 #[test]
 fn subquery_variables_require_only_their_owning_relation() {
     let reference = reference();
-    for case in reference["table_free_queries"]
-        .as_array()
+    for case in reference
+        .as_object()
         .unwrap()
-        .iter()
-        .chain(reference["queries_with_sources"].as_array().unwrap())
+        .values()
+        .filter_map(serde_json::Value::as_array)
+        .flatten()
     {
         let node = parse(case["node"].as_str().unwrap()).unwrap();
         let expression = case["expression"].as_str().unwrap();

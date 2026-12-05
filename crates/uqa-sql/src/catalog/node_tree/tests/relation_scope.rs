@@ -27,8 +27,8 @@ impl deparse::ExpressionNames for Names<'_> {
             .ok_or_else(|| SQLError::UnknownColumn(attribute.to_string()))
     }
 
-    fn relation_name(&self) -> Result<String, SQLError> {
-        Ok(self.relation.into())
+    fn enclosing_relation(&self) -> Option<&str> {
+        Some(self.relation)
     }
 
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {

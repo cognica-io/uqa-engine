@@ -14,7 +14,8 @@ pub fn return_body(value: &Field, names: &dyn ExpressionNames) -> Result<String,
         return Err(invalid("expected a SQL RETURN query"));
     };
     if query.kind != "QUERY"
-        || query.integer("commandType")? != 1
+        || query.native_enum::<pg_query::protobuf::CmdType>("commandType")?
+            != pg_query::protobuf::CmdType::CmdSelect
         || !query.boolean("isReturn")?
         || query.integer("resultRelation")? != 0
     {
