@@ -7,6 +7,7 @@
 use super::{deparse, parse};
 
 mod ranges;
+mod targets;
 
 fn reference() -> serde_json::Value {
     serde_json::from_str(include_str!("query_scope.json")).unwrap()

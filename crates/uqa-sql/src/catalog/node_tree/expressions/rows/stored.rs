@@ -6,14 +6,12 @@
 
 //! Stored constructors retain definition-time width and selected field conversions.
 
-use super::{
-    node_list, values, ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode,
-};
+use super::{node_list, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::ast::CompositeRowBinding;
 use crate::catalog::type_metadata::pg_type_oid;
 use uqa_core::Value;
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(in super::super) fn stored_row(
         &self,
         items: &[Expr],

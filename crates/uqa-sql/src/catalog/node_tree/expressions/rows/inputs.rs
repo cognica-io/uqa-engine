@@ -7,8 +7,8 @@
 //! Observe every ROW child before selecting the enclosing constructor's field coercions.
 
 use super::{
-    node_list, pg_type_oid, values, ColumnType, Expr, ExpressionContext, Field, Node, SQLError,
-    TypedNode, Value,
+    node_list, pg_type_oid, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode,
+    Value,
 };
 
 pub(super) enum RowInput<'a> {
@@ -42,7 +42,7 @@ impl RowInput<'_> {
     }
 }
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     /// NULL tests, like ROW fields, do not select a type for unknown literals.
     pub(in super::super) fn uncoerced_input(
         &self,
@@ -74,7 +74,7 @@ impl ExpressionContext<'_> {
                 clause.name,
                 clause.oid,
                 argument.ty(),
-                self.types,
+                self.context.types,
             )?;
             return Ok(RowInput::Collated {
                 argument: Box::new(argument),

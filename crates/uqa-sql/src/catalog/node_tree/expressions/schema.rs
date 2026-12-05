@@ -24,6 +24,11 @@ pub trait ExpressionSchema: ScalarTypeSchema {
         qualifier: Option<&str>,
     ) -> Result<ColumnReference<'_>, SQLError>;
 
+    /// Origin of a selected ordinary or system attribute, when its physical relation is known.
+    fn attribute_relation_oid(&self, _attribute: i64) -> Option<u32> {
+        None
+    }
+
     /// Whole-row Vars retain attribute zero and the relation's actual named type, independently of its current live attribute list.
     fn whole_row_reference(&self, qualifier: &str) -> Result<ColumnReference<'_>, SQLError> {
         self.whole_row_type(qualifier)
@@ -37,6 +42,15 @@ pub trait ExpressionSchema: ScalarTypeSchema {
 }
 
 impl ExpressionSchema for RowSchema {
+    fn attribute_relation_oid(&self, attribute: i64) -> Option<u32> {
+        let position = usize::try_from(attribute).ok()?.checked_sub(1)?;
+        let qualifier = self.identity(position)?.qualifier()?;
+        let ColumnType::Composite(row) = self.whole_row_type(qualifier)? else {
+            return None;
+        };
+        Some(row.relation_oid)
+    }
+
     fn column_reference(
         &self,
         name: &str,
@@ -64,6 +78,10 @@ impl ExpressionSchema for RowSchema {
 }
 
 impl ExpressionSchema for ColumnTypeSchema<'_> {
+    fn attribute_relation_oid(&self, _attribute: i64) -> Option<u32> {
+        self.relation_oid()
+    }
+
     fn column_reference(
         &self,
         name: &str,

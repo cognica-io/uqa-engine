@@ -164,6 +164,13 @@ impl<'a> ColumnTypeSchema<'a> {
         (self.relation.is_some() && name == "tableoid").then_some(const { &ColumnType::Oid })
     }
 
+    pub(crate) fn relation_oid(&self) -> Option<u32> {
+        let (_, ColumnType::Composite(row)) = self.relation? else {
+            unreachable!("relation scope validates its row type")
+        };
+        Some(row.relation_oid)
+    }
+
     /// Original declarations, including stable attribute numbers and selected collations, borrowed from the same catalog generation as type lookup.
     pub fn columns(&self) -> &'a [ColumnDef] {
         self.columns

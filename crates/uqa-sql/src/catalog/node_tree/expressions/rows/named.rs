@@ -6,9 +6,7 @@
 
 //! Named ROW coercion uses declared attribute positions and the selected field casts.
 
-use super::{
-    node_list, values, ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode,
-};
+use super::{node_list, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::pg_type_oid;
 use crate::expr::composites;
 use crate::FunctionTypeResolver;
@@ -16,7 +14,7 @@ use uqa_core::Value;
 
 use super::inputs::{anonymous_row, RowInput};
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(in super::super) fn row_cast(
         &self,
         expression: &Expr,
@@ -102,7 +100,9 @@ impl ExpressionContext<'_> {
         oid: u32,
     ) -> Result<Vec<TypedNode>, SQLError> {
         let descriptor = composites::descriptor(
-            self.types.and_then(FunctionTypeResolver::composite_types),
+            self.context
+                .types
+                .and_then(FunctionTypeResolver::composite_types),
             oid,
         )?;
         let mut fields = Vec::new();
@@ -125,7 +125,7 @@ impl ExpressionContext<'_> {
                 return Err(crate::type_resolution::composite_rows::row_cast_error(
                     target,
                     "Input has too few columns.".into(),
-                    self.types,
+                    self.context.types,
                 ));
             };
             crate::type_resolution::composite_rows::validate_field_cast(
@@ -133,7 +133,7 @@ impl ExpressionContext<'_> {
                 input.ty(),
                 &attribute.ty,
                 index + 1,
-                self.types,
+                self.context.types,
             )?;
             fields.push(self.coerce_row_input(input, &attribute.ty)?);
         }
@@ -141,7 +141,7 @@ impl ExpressionContext<'_> {
             target,
             input_width,
             descriptor.attributes.len(),
-            self.types,
+            self.context.types,
         )?;
         Ok(fields)
     }

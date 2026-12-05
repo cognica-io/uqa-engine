@@ -9,6 +9,11 @@
 use super::{invalid, Field, Node};
 use crate::SQLError;
 
+/// Stored trees use the PostgreSQL discriminant preceding its generated protobuf value.
+pub(super) fn native_discriminant(value: impl Into<i32>) -> Field {
+    (i64::from(value.into()) - 1).into()
+}
+
 impl Node {
     /// The parser's generated enum reserves zero for its undefined variant. Stored trees use the native discriminant.
     pub(super) fn native_enum<T: TryFrom<i32>>(&self, field: &str) -> Result<T, SQLError> {
@@ -29,6 +34,14 @@ pub(super) enum SubLinkType {
 }
 
 impl SubLinkType {
+    pub(super) fn native(self) -> pg_query::protobuf::SubLinkType {
+        use pg_query::protobuf::SubLinkType as NativeSubLink;
+        match self {
+            Self::Exists => NativeSubLink::ExistsSublink,
+            Self::Scalar => NativeSubLink::ExprSublink,
+        }
+    }
+
     pub(super) fn read(link: &Node) -> Result<(Self, &Node), SQLError> {
         use pg_query::protobuf::SubLinkType as NativeSubLink;
         let kind = match link.native_enum::<NativeSubLink>("subLinkType")? {

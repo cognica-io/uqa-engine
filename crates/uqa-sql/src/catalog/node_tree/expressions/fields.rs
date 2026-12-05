@@ -6,12 +6,12 @@
 
 //! Composite projections retain physical attributes and the complete original argument.
 
-use super::{Expr, ExpressionContext, Field, FunctionBinding, Node, SQLError, TypedNode};
+use super::{Encoder, Expr, Field, FunctionBinding, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::field_selection;
 use uqa_core::Value;
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn field_select(
         &self,
         binding: &FunctionBinding,
@@ -52,9 +52,12 @@ impl ExpressionContext<'_> {
             )
         } else {
             let input = self.encode(base, None)?;
-            let selected =
-                field_selection::value_field_selection(input.ty.as_ref(), field, self.types)?
-                    .ok_or_else(|| super::super::invalid("field descriptor is unavailable"))?;
+            let selected = field_selection::value_field_selection(
+                input.ty.as_ref(),
+                field,
+                self.context.types,
+            )?
+            .ok_or_else(|| super::super::invalid("field descriptor is unavailable"))?;
             (
                 input,
                 i64::from(selected.number),

@@ -7,15 +7,14 @@
 //! Scalar operator, array, and membership expression nodes.
 
 use super::{
-    operator_node, values, BinaryOp, ColumnType, Expr, ExpressionContext, Field, Node, SQLError,
-    TypedNode,
+    operator_node, values, BinaryOp, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode,
 };
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_oid};
 use crate::type_resolution::{
     binary_operator_catalog_entry, binary_operator_types, common_type, unary_minus_catalog_entry,
 };
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn named_binary_operator(
         &self,
         name: &str,
@@ -209,7 +208,7 @@ impl ExpressionContext<'_> {
             BinaryOp::Equal
         };
         let (variables, plain): (Vec<_>, Vec<_>) = list.iter().partition(|expression| {
-            self.domain_value.is_none()
+            self.context.domain_value.is_none()
                 && expression.any_node(&|node| {
                     matches!(node, Expr::Column(_) | Expr::QualifiedColumn { .. })
                 })

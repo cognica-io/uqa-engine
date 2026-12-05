@@ -6,9 +6,7 @@
 
 //! Preserve row construction and the selected scalar operators in catalog comparisons.
 
-use super::{
-    values, BinaryOp, ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode,
-};
+use super::{values, BinaryOp, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::pg_type_oid;
 use crate::type_resolution::binary_operator_by_oid;
 use crate::type_resolution::row_comparison;
@@ -19,7 +17,7 @@ mod inputs;
 mod named;
 mod stored;
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn row(&self, elements: &[Expr]) -> Result<TypedNode, SQLError> {
         inputs::anonymous_row(self.row_inputs(elements)?)
     }
@@ -132,7 +130,7 @@ fn require_equal_width<T, U>(left: &[T], right: &[U]) -> Result<(), SQLError> {
     row_comparison::validate_width(left.len(), right.len(), true)
 }
 
-fn node_list(values: Vec<Field>) -> Field {
+pub(super) fn node_list(values: Vec<Field>) -> Field {
     if values.is_empty() {
         Field::Null
     } else {

@@ -7,6 +7,8 @@
 //! Supply retained catalog identities to SQL's expression encoder and renderer.
 
 mod routines;
+#[cfg(test)]
+mod tests;
 
 use uqa_sql::{
     ast::{ColumnDef, Expr},

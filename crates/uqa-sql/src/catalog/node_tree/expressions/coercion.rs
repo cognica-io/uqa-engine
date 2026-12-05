@@ -6,7 +6,7 @@
 
 //! Preserve cast function identities and modifiers without running routines.
 
-use super::{values, ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode};
+use super::{values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::{cast_catalog_entry, explicit_type_compatible, CastMethod};
 use uqa_core::Value;
@@ -18,7 +18,7 @@ struct Coercion {
     assignment: bool,
 }
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn cast_expression(
         &self,
         expression: &Expr,

@@ -233,7 +233,7 @@ pub(crate) fn split_name<'a>(
     control: &ProductionControl<'_>,
 ) -> Result<(Option<&'a str>, &'a str), SQLError> {
     let names = match names {
-        [database, _, _] if database == "uqa" => &names[1..],
+        [database, _, _] if database == uqa_sql::catalog::DATABASE_NAME => &names[1..],
         _ => names,
     };
     object_name(names, control)
