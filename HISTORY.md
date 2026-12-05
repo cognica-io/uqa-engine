@@ -51,6 +51,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Fixed the choice of input for merged columns in `INNER JOIN ... USING`. When an integer matches a numeric value such as `1.00`, the merged numeric value retains its scale.
+
 - Exposed the PostgreSQL 18 built-in aggregate signatures in `pg_proc` so that every `pg_aggregate.aggfnoid` resolves to its declared overload.
 
 - Stored subqueries resolve table aliases and correlated references against their own query levels. Their catalog trees preserve physical attribute numbers, including gaps left by dropped columns, and the columns read from each table.

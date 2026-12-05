@@ -6,15 +6,8 @@
 
 //! Null-rejection aliases borrow final output names while admitting duplicate indexes and layout owners.
 
-use super::{production, JoinKind, ResolvedJoinUsing, RowSchema, SQLError};
+use super::{production, JoinColumnOwner, JoinKind, ResolvedJoinUsing, RowSchema, SQLError};
 use uqa_core::memory::{ProductionControl, ProductionMap, ProductionVec};
-
-#[derive(Clone, Copy)]
-enum Owner {
-    Left(usize),
-    Right(usize),
-    Neither,
-}
 
 pub fn join_alias_input_schemas_with_control(
     kind: JoinKind,
@@ -29,27 +22,19 @@ pub fn join_alias_input_schemas_with_control(
     if let Some(using) = using {
         production::visit_column_order(kind, left.len(), right.len(), using, control, |column| {
             let pair = match column {
-                production::OutputColumn::Merged(column) => (
-                    column.name.as_str(),
-                    match kind {
-                        JoinKind::Inner | JoinKind::Left => Owner::Left(column.left),
-                        JoinKind::Right => Owner::Right(column.right),
-                        JoinKind::Full => Owner::Neither,
-                        JoinKind::Cross => {
-                            unreachable!("qualified cross join rejected by column order")
-                        }
-                    },
-                ),
+                production::OutputColumn::Merged(column) => {
+                    (column.name.as_str(), column.owner(kind, left, right))
+                }
                 production::OutputColumn::Left(position) => (
                     left.public_name(position)
                         .unwrap_or(&left.columns()[position]),
-                    Owner::Left(position),
+                    JoinColumnOwner::Left(position),
                 ),
                 production::OutputColumn::Right(position) => (
                     right
                         .public_name(position)
                         .unwrap_or(&right.columns()[position]),
-                    Owner::Right(position),
+                    JoinColumnOwner::Right(position),
                 ),
             };
             output.push_copy(pair)?;
@@ -61,9 +46,9 @@ pub fn join_alias_input_schemas_with_control(
                 output.push_copy((
                     schema.public_name(position).unwrap_or(column),
                     if is_left {
-                        Owner::Left(position)
+                        JoinColumnOwner::Left(position)
                     } else {
-                        Owner::Right(position)
+                        JoinColumnOwner::Right(position)
                     },
                 ))?;
             }
@@ -98,9 +83,13 @@ pub fn join_alias_input_schemas_with_control(
             continue;
         }
         match owner {
-            Owner::Left(position) => left_aliases.push_copy((Some(alias), *column, *position))?,
-            Owner::Right(position) => right_aliases.push_copy((Some(alias), *column, *position))?,
-            Owner::Neither => {}
+            JoinColumnOwner::Left(position) => {
+                left_aliases.push_copy((Some(alias), *column, *position))?
+            }
+            JoinColumnOwner::Right(position) => {
+                right_aliases.push_copy((Some(alias), *column, *position))?
+            }
+            JoinColumnOwner::Both => {}
         }
     }
     Ok((

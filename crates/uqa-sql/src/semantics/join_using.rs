@@ -39,6 +39,32 @@ struct ResolvedJoinColumn {
     output_type: Option<ColumnType>,
 }
 
+#[derive(Clone, Copy)]
+enum JoinColumnOwner {
+    Left(usize),
+    Right(usize),
+    Both,
+}
+
+impl ResolvedJoinColumn {
+    /// An inner join prefers the first uncoerced input, preserving representations that compare equal.
+    fn owner(&self, kind: JoinKind, left: &RowSchema, right: &RowSchema) -> JoinColumnOwner {
+        match kind {
+            JoinKind::Inner
+                if self.output_type.is_some()
+                    && left.column_type(self.left) != self.output_type.as_ref()
+                    && right.column_type(self.right) == self.output_type.as_ref() =>
+            {
+                JoinColumnOwner::Right(self.right)
+            }
+            JoinKind::Inner | JoinKind::Left => JoinColumnOwner::Left(self.left),
+            JoinKind::Right => JoinColumnOwner::Right(self.right),
+            JoinKind::Full => JoinColumnOwner::Both,
+            JoinKind::Cross => unreachable!("qualified cross join rejected by column selection"),
+        }
+    }
+}
+
 fn missing_using_column(column: &str, side: &str) -> SQLError {
     SQLError::Routine {
         sqlstate: "42703".into(),
