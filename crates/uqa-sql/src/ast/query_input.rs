@@ -17,6 +17,7 @@ use super::{
     SetOpKind, TableFunction, UpdateStmt, WindowCallModifiers, WindowDefinition, WindowFrame,
     WindowReference, WindowReferenceKind, WindowSpec, CTE,
 };
+use crate::{ast::ComparisonOperator, ir::BoundSubqueryTest};
 use uqa_core::{json::JsonToken, memory::Produced};
 
 #[macro_use]
@@ -89,7 +90,8 @@ impl<'a> Input<'a, '_> {
                     expr: required,
                     body: required,
                     operator: required,
-                    quantifier: required
+                    quantifier: required,
+                    test: default(None)
                 }
             ),
             "WindowCall" => fields!(
@@ -267,6 +269,14 @@ macro_rules! units {
     };
 }
 units!(
+    ComparisonOperator {
+        Equal,
+        NotEqual,
+        Less,
+        LessEqual,
+        Greater,
+        GreaterEqual
+    },
     Quantifier { Any, All },
     NullsOrder { First, Last },
     FrameMode {
@@ -327,5 +337,10 @@ impl Stored for InternalRelationId {
         )
     }
 }
+
+stored_enum!(BoundSubqueryTest {
+    Comparison { strategy: required, operators: required },
+    Function { operator: required, binding: required }
+});
 
 mod declarations;

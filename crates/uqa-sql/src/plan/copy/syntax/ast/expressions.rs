@@ -23,6 +23,13 @@ impl SyntaxCopy for crate::ast::BinaryOp {
     }
 }
 
+impl SyntaxCopy for crate::ast::ComparisonOperator {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        copying.check()?;
+        Ok(*self)
+    }
+}
+
 macro_rules! expression_fields {
     ($source:expr, $input:ident, $field:ident; $($variant:ident $(($($item:ident),+))? $({$($member:ident),*})?),* $(,)?) => {
         match $source {
@@ -132,7 +139,7 @@ syntax_expression! {
     ScalarSubquery(value0),
     Exists { body, negated },
     InSubquery { expr, body, negated },
-    QuantifiedSubquery { expr, body, operator, quantifier },
+    QuantifiedSubquery { expr, body, operator, quantifier, test },
     RetainedLiteral(value0)
 }
 

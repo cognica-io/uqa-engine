@@ -174,10 +174,12 @@ impl Encoder<'_> {
                 body,
                 operator,
                 quantifier,
+                test,
             } => self.sublink(
                 SubqueryInput::Comparison {
                     op: crate::type_resolution::BinaryOperatorInput::from_parts(operator)?,
                     left: expr,
+                    test: test.as_deref(),
                     quantifier: Some(*quantifier),
                 },
                 body,
@@ -380,6 +382,7 @@ impl Encoder<'_> {
                     op: op.into(),
                     left: lhs,
                     quantifier: None,
+                    test: None,
                 },
                 query,
             );

@@ -316,7 +316,9 @@ pub fn bind_expr(expr: &Expr, r: &mut dyn VariableResolver) -> Result<Expr> {
             body,
             operator,
             quantifier,
+            test,
         } => Expr::QuantifiedSubquery {
+            test: test.clone(),
             expr: Box::new(bind_expr(expr, r)?),
             body: Box::new(bind_select(body, r)?),
             operator: operator.clone(),

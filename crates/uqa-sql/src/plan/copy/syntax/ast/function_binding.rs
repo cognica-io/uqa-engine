@@ -24,6 +24,11 @@ syntax_struct!(crate::ast::CompositeFieldBinding {
     changed_type
 });
 
+syntax_enum!(crate::ir::BoundSubqueryTest {
+    Comparison { strategy, operators },
+    Function { operator, binding }
+});
+
 syntax_struct!(crate::ast::FunctionBinding {
     object_id,
     name,

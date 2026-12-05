@@ -103,6 +103,10 @@ leaf!(FrameExclusion, |input, _memory, read| read!(
 leaf!(Option<NullsOrder>, |input, _memory, read| read!(
     input.plan_optional_nulls()
 ));
+leaf!(
+    Option<Box<crate::ir::BoundSubqueryTest>>,
+    |input, memory, read| read!(input.quantified_test(memory))
+);
 leaf!(Option<FunctionBinding>, |input, memory, read| read!(
     input.plan_binding(memory)
 ));

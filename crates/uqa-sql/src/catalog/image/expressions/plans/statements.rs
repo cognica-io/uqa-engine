@@ -75,7 +75,8 @@ impl Node for Expr {
                 body,
                 operator,
                 quantifier,
-            } => variant(position, 28, &[quantifier, operator, expr, body]),
+                test,
+            } => variant(position, 28, &[quantifier, operator, test, expr, body]),
             Self::WindowCall {
                 name,
                 args,

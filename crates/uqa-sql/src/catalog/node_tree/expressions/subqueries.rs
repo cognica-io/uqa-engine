@@ -24,6 +24,7 @@ pub(super) enum SubqueryInput<'a> {
     Exists,
     Comparison {
         op: BinaryOperatorInput<'a>,
+        test: Option<&'a crate::ir::BoundSubqueryTest>,
         left: &'a Expr,
         quantifier: Option<Quantifier>,
     },
@@ -46,6 +47,7 @@ impl Encoder<'_> {
                 op: op.into(),
                 left,
                 quantifier: Some(quantifier),
+                test: None,
             },
             query,
         )
@@ -155,10 +157,11 @@ impl Encoder<'_> {
                 op,
                 left,
                 quantifier,
+                test,
             } => (
                 quantifier.map_or(SubLinkType::RowComparison, SubLinkType::Quantified),
                 ColumnType::Boolean,
-                self.subquery_test(op, left, &targets)?.into(),
+                self.subquery_test(op, test, left, &targets)?.into(),
                 Field::List(
                     op.schema()
                         .into_iter()
@@ -194,6 +197,7 @@ impl Encoder<'_> {
     fn subquery_test(
         &self,
         op: BinaryOperatorInput<'_>,
+        test: Option<&crate::ir::BoundSubqueryTest>,
         left: &Expr,
         targets: &[(Node, ColumnType)],
     ) -> Result<Node, SQLError> {
@@ -203,37 +207,57 @@ impl Encoder<'_> {
             fields.len(),
             targets.len(),
         )?;
-        let comparisons = fields
-            .into_iter()
-            .zip(targets)
-            .map(|(field, (target, ty))| {
-                let left_type = match &field {
-                    ComparisonField::Expression(expr) => self.expression_type(expr)?,
-                    ComparisonField::Converted(value) => value.ty.clone(),
-                };
-                let selected = op.types(
-                    left_type.as_ref(),
-                    Some(ty),
-                    self.context.types,
-                    &ProductionControl::uncontrolled(),
-                )?;
-                Self::binary_with_inputs(op.name(), selected.into_parts().0, |left, right| {
+        if test.is_some_and(|selection| selection.operators().len() != fields.len()) {
+            return Err(super::super::invalid(
+                "stored subquery operator count differs from its fields",
+            ));
+        }
+        let control = ProductionControl::uncontrolled();
+        let comparisons =
+            fields
+                .into_iter()
+                .zip(targets)
+                .enumerate()
+                .map(|(index, (field, (target, ty)))| {
+                    let left_type = match &field {
+                        ComparisonField::Expression(expr) => self.expression_type(expr)?,
+                        ComparisonField::Converted(value) => value.ty.clone(),
+                    };
+                    let (entry, [left, right, result]) = if let Some(test) = test {
+                        let oid = test.operators()[index];
+                        let entry = crate::type_resolution::binary_operator_by_oid(i64::from(oid))
+                            .ok_or_else(|| {
+                                super::super::invalid("unknown stored subquery operator")
+                            })?;
+                        let types =
+                            entry.types_for_inputs([left_type.as_ref(), Some(ty)], &control)?;
+                        (entry, types.into_parts().0)
+                    } else {
+                        let types = op
+                            .types(left_type.as_ref(), Some(ty), self.context.types, &control)?
+                            .into_parts()
+                            .0;
+                        let entry = op.catalog_entry([&types[0], &types[1]], &control)?;
+                        (entry, types)
+                    };
                     let argument = match field {
-                        ComparisonField::Expression(expr) => self.encode(expr, Some(left))?,
+                        ComparisonField::Expression(expr) => self.encode(expr, Some(&left))?,
                         ComparisonField::Converted(value) => {
-                            Self::coerce(value, left, CoercionForm::CoerceImplicitCast)?
+                            Self::coerce(value, &left, CoercionForm::CoerceImplicitCast)?
                         }
                     };
-                    Ok([
-                        argument,
-                        Self::coerce(
-                            target_parameter(target, ty)?,
-                            right,
-                            CoercionForm::CoerceImplicitCast,
-                        )?,
-                    ])
-                })
-            });
+                    let parameter = Self::coerce(
+                        target_parameter(target, ty)?,
+                        &right,
+                        CoercionForm::CoerceImplicitCast,
+                    )?;
+                    Ok(super::operator_node(
+                        entry.oid,
+                        entry.function_oid,
+                        [argument, parameter],
+                        result,
+                    ))
+                });
         Ok(Self::row_comparison_operators(comparisons)?.node)
     }
 

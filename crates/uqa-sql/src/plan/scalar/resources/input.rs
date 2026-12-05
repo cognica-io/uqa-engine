@@ -7,6 +7,7 @@
 //! Payload constructors share admission and field order between inline and suspended work.
 
 mod composites;
+mod quantified;
 
 use super::Lowering;
 use crate::{ast::ColumnType, schema::retention::CatalogRetentionError, SQLError};

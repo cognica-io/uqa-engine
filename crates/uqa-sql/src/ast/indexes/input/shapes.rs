@@ -155,7 +155,13 @@ fn unit_value<'a, T: DeserializeOwned + Copy>(
 
 object!(EXISTS { "body": r(node!(Select)), "negated": r(BOOL) });
 object!(IN_SUBQUERY { "expr": r(EXPR), "body": r(node!(Select)), "negated": r(BOOL) });
-object!(QUANTIFIED_SUBQUERY { "expr": r(EXPR), "body": r(node!(Select)), "operator": r(array!(TEXT)), "quantifier": r(unit!(crate::ast::Quantifier)) });
+object!(SUBQUERY_COMPARISON { "strategy": r(unit!(crate::ast::ComparisonOperator)), "operators": r(array!(U32)) });
+object!(SUBQUERY_FUNCTION { "operator": r(U32), "binding": r(Shape::Binding) });
+const SUBQUERY_TEST: Shape = Shape::Enum(&[
+    ("Comparison", SUBQUERY_COMPARISON),
+    ("Function", SUBQUERY_FUNCTION),
+]);
+object!(QUANTIFIED_SUBQUERY { "expr": r(EXPR), "body": r(node!(Select)), "operator": r(array!(TEXT)), "quantifier": r(unit!(crate::ast::Quantifier)), "test": d(optional!(SUBQUERY_TEST)) });
 object!(WINDOW_CALL {
     "name": r(TEXT), "args": r(array!(EXPR)), "spec": r(node!(WindowSpec)),
     "filter": d(optional!(EXPR)), "modifiers": d(node!(WindowModifiers)),

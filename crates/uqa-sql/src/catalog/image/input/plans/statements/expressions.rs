@@ -68,8 +68,8 @@ macro_rules! expression_fields {
             } => {
                 $select!(index; name, args, spec, filter, modifiers; $($args),*)
             }
-            Expr::QuantifiedSubquery { expr, body, operator, quantifier } => {
-                $select!(index; quantifier, operator, expr, body; $($args),*)
+            Expr::QuantifiedSubquery { expr, body, operator, quantifier, test } => {
+                $select!(index; quantifier, operator, test, expr, body; $($args),*)
             }
             value => match super::super::super::expressions::expression_child(value, index) {
                 Some(value) => $select!(0; value; $($args),*),
@@ -202,6 +202,7 @@ macro_rules! statement_expression_header {
                         body: Field::new(memory)?,
                         operator: Vec::new(),
                         quantifier: Field::new(memory)?,
+                        test: None,
                     },
                     tag => $read!(self.statement_scalar_tag(tag, memory))?,
                 })

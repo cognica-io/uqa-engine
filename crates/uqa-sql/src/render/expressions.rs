@@ -274,6 +274,7 @@ pub(super) fn render_expr_in(
             body,
             operator,
             quantifier,
+            ..
         } => format!(
             "({} {} ({}))",
             render_expr(expr)?,

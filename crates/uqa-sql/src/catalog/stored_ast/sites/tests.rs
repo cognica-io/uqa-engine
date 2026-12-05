@@ -44,6 +44,46 @@ fn resolved_order(node: &mut ScalarExpr) {
 }
 
 #[test]
+fn stored_quantified_tests_survive_projection_and_lowering() {
+    use crate::{type_resolution::BinaryOperatorInput, ColumnType};
+    use uqa_core::memory::ProductionControl;
+
+    let control = ProductionControl::uncontrolled();
+    for (sql, ty) in [
+        (
+            "1 OPERATOR(pg_catalog.<) ALL (SELECT 2)",
+            ColumnType::Integer,
+        ),
+        ("'a' LIKE ANY (SELECT 'a%'::text)", ColumnType::Text),
+    ] {
+        let mut syntax = expression(sql);
+        let original = ExpressionPlan::lower(syntax.clone());
+        let mut bound = original.clone();
+        let ScalarExpr::QuantifiedSubquery { test, operator, .. } = &mut bound.scalar else {
+            panic!("quantified subquery")
+        };
+        let op = BinaryOperatorInput::from_parts(operator).unwrap();
+        let operands = [&ty, &ty];
+        let entry = op.catalog_entry(operands, &control).unwrap();
+        *test = Some(Box::new(
+            op.scalar_test(entry, operands, None, &control)
+                .unwrap()
+                .into_uncontrolled()
+                .unwrap(),
+        ));
+        let sites = expression_syntax_sites(&original, &bound).unwrap();
+        assert!(bind_stored_expression_sites(&mut syntax, &sites).unwrap());
+        assert!(!bind_stored_expression_sites(&mut syntax, &sites).unwrap());
+        let persisted = serde_json::to_string(&syntax).unwrap();
+        let restored = Expr::from_stored_query_json_uncontrolled(&persisted).unwrap();
+        assert_eq!(restored, syntax);
+        let copied = ExpressionPlan::lower_borrowed_for_rewrite(&restored, &control).unwrap();
+        assert_eq!(copied.scalar(), &bound.scalar);
+        assert_eq!(ExpressionPlan::lower(restored).scalar, bound.scalar);
+    }
+}
+
+#[test]
 fn row_distinct_sites_drop_constructor_casts_and_preserve_subquery_order() {
     let mut syntax = expression("ROW((SELECT lower('A')),(SELECT lower('B')))::pair IS DISTINCT FROM ROW((SELECT lower('C')),(SELECT lower('D')))::pair");
     let original = ExpressionPlan::lower(syntax.clone());

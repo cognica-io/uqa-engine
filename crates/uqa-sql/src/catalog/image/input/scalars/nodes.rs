@@ -229,7 +229,7 @@ impl Fields<'_> {
         Ok(())
     }
 
-    async fn quantified_test(
+    pub(in super::super) async fn quantified_test(
         &mut self,
         memory: &mut MemoryReservation,
     ) -> Result<Option<Box<crate::ir::BoundSubqueryTest>>, SQLError> {
@@ -335,5 +335,14 @@ impl Fields<'_> {
                 .await?,
         };
         Ok(())
+    }
+}
+
+impl super::super::Input<'_> {
+    pub(in super::super) fn quantified_test(
+        &mut self,
+        memory: &mut MemoryReservation,
+    ) -> Result<Option<Box<crate::ir::BoundSubqueryTest>>, SQLError> {
+        self.fields(async |mut input| input.quantified_test(memory).await)
     }
 }
