@@ -10,13 +10,13 @@ use uqa_core::{ArrayValue, Value};
 
 use crate::error::{Result, SQLError};
 
-use super::call_arguments::normalized_function_name;
 use super::context::EvalContext;
 use super::conversion::to_f64;
 use super::diagnostics::{unknown_function_error, value_type_name};
 use super::json::{jsonpath_candidate, jsonpath_match};
 use super::random;
 use super::scalar_dispatch::{eval_scalar_function_with_context, eval_sequence_function};
+use crate::semantics::builtin_function_dispatch_name;
 
 type EvaluatedArguments = Vec<(Option<String>, Value)>;
 
@@ -69,7 +69,7 @@ fn eval_function_call_inner(
     allow_dynamic_dispatch: bool,
     collation: u32,
 ) -> Result<Value> {
-    let lower = normalized_function_name(name);
+    let lower = builtin_function_dispatch_name(name);
     let lower = lower.as_ref();
     let _interval_style = super::interval_style::call_scope(
         lower,

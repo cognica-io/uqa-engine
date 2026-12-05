@@ -106,11 +106,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if self.scope.set_calls == before || !placing_set_calls() {
             return Ok(());
         }
-        if selected.is_none_or(|binding| binding.builtin)
-            && crate::semantics::builtin_function_dispatch_name(name) == "coalesce"
+        if let Some(message) =
+            crate::semantics::sets::placement::conditional_set_restriction(name, selected)
         {
             return Err(crate::semantics::sets::placement::conditional_set_error(
-                "set-returning functions are not allowed in COALESCE",
+                message,
             ));
         }
         let scalar = selected

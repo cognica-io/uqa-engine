@@ -11,9 +11,9 @@ use uqa_core::Value;
 use crate::ast::{FunctionBinding, FunctionDispatch};
 use crate::error::{Result, SQLError};
 
-use super::call_arguments::normalized_function_name;
 use super::context::EvalContext;
 use super::{scalar_array, scalar_postgres, scalar_range};
+use crate::semantics::builtin_function_dispatch_name;
 
 mod metadata;
 pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
@@ -23,7 +23,7 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
     reason = "builtin dispatch preserves arity, NULL, and error precedence"
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
-    let normalized = normalized_function_name(name);
+    let normalized = builtin_function_dispatch_name(name);
     if let Some(kind) = crate::ast::ConditionalExpression::from_name(&normalized) {
         return kind.accepts_arity(argument_count).then_some(false);
     }

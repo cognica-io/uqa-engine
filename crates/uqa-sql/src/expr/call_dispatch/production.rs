@@ -139,8 +139,8 @@ fn evaluate(
         }
         BuiltinEvaluation::Admitted => {
             let normalized =
-                super::super::call_arguments::normalized_function_name_with_control(name, control)?;
-            let name = normalized.as_ref();
+                crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
+            let name = normalized.as_str();
             if arguments.iter().any(|(name, _)| name.is_some()) {
                 let Some(positional) = builtin_named_args(name, &arguments, control)? else {
                     return Err(super::super::diagnostics::unknown_function_error(

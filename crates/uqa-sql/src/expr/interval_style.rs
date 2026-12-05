@@ -50,7 +50,7 @@ pub(crate) fn call_scope(
     {
         return Ok(None);
     }
-    let name = super::call_arguments::normalized_function_name_with_control(name, control)?;
+    let name = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
     if super::enums::call_applies_output_functions(&name, arguments) {
         live_scope(engine, control)
     } else {

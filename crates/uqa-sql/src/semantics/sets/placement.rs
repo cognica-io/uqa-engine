@@ -100,6 +100,16 @@ pub fn top_level_from() -> SQLError {
     feature_not_supported("set-returning functions must appear at top level of FROM".into())
 }
 
+/// Restriction carried by a conditional expression when an operand returns a set.
+pub(crate) fn conditional_set_restriction(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+) -> Option<&'static str> {
+    use crate::ast::ConditionalExpression;
+    (ConditionalExpression::for_call(name, binding) == Some(ConditionalExpression::Coalesce))
+        .then_some("set-returning functions are not allowed in COALESCE")
+}
+
 /// A construct that evaluates its inputs conditionally or once per group or window, and so cannot contain a set-returning call: `CASE` and `COALESCE`, and the arguments of an aggregate or window function call.
 pub fn conditional_set_error(message: &str) -> SQLError {
     SQLError::Diagnostic {
