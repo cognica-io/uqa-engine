@@ -103,7 +103,7 @@ impl SystemKey {
             ],
         },
         Self {
-            relation: VirtualRelation::PgDbRoleSetting,
+            relation: VirtualRelation::PgDatabaseRoleSetting,
             name: "pg_db_role_setting_databaseid_rol_index",
             bootstrap_heap_offsets: (96, 2065),
             index_oid: 2965,
@@ -322,6 +322,28 @@ impl SystemKey {
                 SystemKeyColumn::required("loid", 10_163, "pg_largeobject_loid_not_null"),
                 SystemKeyColumn::required("pageno", 10_164, "pg_largeobject_pageno_not_null"),
             ],
+        },
+        Self {
+            relation: VirtualRelation::PgParameterACL,
+            name: "pg_parameter_acl_parname_index",
+            bootstrap_heap_offsets: (120, 2449),
+            index_oid: 6246,
+            constraint_oid: 10_279,
+            primary: false,
+            columns: &[SystemKeyColumn::new("parname")],
+        },
+        Self {
+            relation: VirtualRelation::PgParameterACL,
+            name: "pg_parameter_acl_oid_index",
+            bootstrap_heap_offsets: (121, 2465),
+            index_oid: 6247,
+            constraint_oid: 10_281,
+            primary: true,
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10_280,
+                "pg_parameter_acl_oid_not_null",
+            )],
         },
     ];
 

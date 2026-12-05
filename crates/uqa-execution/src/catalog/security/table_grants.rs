@@ -13,6 +13,7 @@ mod targets;
 mod tuples;
 mod updates;
 pub use context::{TableGrantContext, TableGrantInputs};
+mod parameters;
 mod prepared;
 use super::roles::{
     dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
@@ -48,6 +49,9 @@ impl TableGrantContext<'_> {
             }
             GrantTableTarget::AllTablesInSchemas { schemas } => {
                 self.resolve_all_tables_in_schemas(schemas)?
+            }
+            GrantTableTarget::Parameters { names } => {
+                return self.grant_parameters(statement, names)
             }
             GrantTableTarget::LargeObjects { oid_literals } => {
                 return self

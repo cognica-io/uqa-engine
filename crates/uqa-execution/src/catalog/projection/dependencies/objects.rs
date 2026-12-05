@@ -109,6 +109,7 @@ pub(super) struct CatalogObjects {
         uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
     pub(super) text_search_configuration_names: BTreeMap<String, BTreeMap<String, u32>>,
     pub(super) default_acls: BTreeMap<u32, uqa_sql::catalog::security::default_acl::DefaultAclKey>,
+    pub(super) parameter_names: BTreeMap<u32, String>,
     foreign_servers: BTreeMap<u32, (String, [u8; 16])>,
     foreign_wrappers: BTreeMap<u32, (String, [u8; 16])>,
     pub(super) user_mappings: BTreeMap<
@@ -151,6 +152,13 @@ impl CatalogObjects {
             objects.default_acls.insert(row.oid, key);
             objects.unpin(ObjectAddress::whole(
                 uqa_sql::catalog::dependencies::DEFAULT_ACL_CLASS,
+                row.oid,
+            ));
+        }
+        for (name, row) in catalog.snapshot().definitions.parameter_grants.iter() {
+            objects.parameter_names.insert(row.oid, name.clone());
+            objects.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::PARAMETER_ACL_CLASS,
                 row.oid,
             ));
         }

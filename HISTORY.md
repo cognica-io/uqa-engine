@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added configuration parameter grants, grant options, `has_parameter_privilege` and the shared `pg_parameter_acl` catalog. Full and incremental backups preserve the grants and their role dependencies.
+
 - Added `USING heap` and `TABLESPACE` to table and materialized-view creation. Partitioned tables retain their declared access method across reopen, full backups and incremental backups.
 
 - Added SQL large objects with sparse reads and writes, transaction-scoped descriptors and object privileges. The `pg_largeobject` and `pg_largeobject_metadata` catalogs expose pages and ownership. Full and incremental backups retain object data and ACLs across all four storage backends.
@@ -25,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added session security label providers, `SECURITY LABEL`, and the `pg_seclabel`, `pg_shseclabel` and `pg_seclabels` catalogs. Full and incremental backups preserve durable labels and their object and column identities.
 
 - Added the PostgreSQL 18 encoding conversion catalog, including its default conversion pairs, their routines in `pg_proc`, and the `pg_encoding_to_char` and `pg_char_to_encoding` lookup functions.
+
 - Added `pg_timezone_names`, `pg_timezone_abbrevs` and the `timezone_abbreviations` session setting. Time-zone conversion and both views use the same historical transitions and abbreviation definitions.
 
 - Added `pg_catalog.pg_sequence` for reading SQL and AGE sequence definitions by their `pg_class` OIDs. The catalog exposes the integer type, start, increment, bounds, cache size and cycle flag.
@@ -37,6 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- In the Rust SQL API, use `RoleAttribute::CreateDatabase` for `CREATEDB`, `RoleAttribute::BypassRLS` for `BYPASSRLS` and `VirtualRelation::PgDatabaseRoleSetting` for `pg_db_role_setting`.
+
 - Rust identifiers now use canonical capitalization for SQL and ICU collation, date-style and error variants. For example, use `RegexCollation::ICU`, `TemporalIntervalStyle::SQLStandard` and `QueryBuilderError::SQL`. The `uqa-sql` enums `TransformDirection` and `TransformRoutines` use `FromSQL` and `ToSQL`. Previously serialized routines decode with their original tags.
 
 - Redesigned memory backup image codecs (`UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01`) around Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`), replacing `UQAMEM02` and fixed-layout headers, and decoupled memory import and restore from hardcoded catalog and table-metadata slot counts using critical/optional slot bits (`OPTIONAL_CATALOG_SLOT_BIT = 0x8000` and `OPTIONAL_TABLE_METADATA_SLOT_BIT = 0x80`). Full and incremental backups validate stored relation and column positions before publication. Memory backups also validate document positions against each table's captured allocation. Start a new full backup after upgrading the database. [Backup image format](docs/design/backup-image-format.md#self-describing-tagged-record-framing) · [Upgrading](docs/manual/reference/10-upgrading.md#unreleased)
@@ -44,6 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Corrected `aclexplode` so repeated privileges retain a grant option attached to any occurrence.
 - Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. A successful rename returns the tag of the written ALTER command, including when `IF EXISTS` skips a missing relation. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
 
 - Fixed PL/pgSQL functions declared `RETURNS void` to produce a non-null void result on an explicit or implicit return. Strict calls with a null argument still return SQL `NULL`.

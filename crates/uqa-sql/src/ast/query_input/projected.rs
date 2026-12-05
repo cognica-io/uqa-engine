@@ -176,6 +176,17 @@ impl<'a> Input<'a> {
         })
     }
 
+    pub async fn unit_name<T: serde::de::DeserializeOwned + Copy>(
+        self,
+        name: &str,
+        work: &mut impl JsonReadWork<Error = JsonReadError>,
+    ) -> Result<T> {
+        match crate::ast::stored_input::unit_name(name) {
+            Ok(value) => Ok(value),
+            Err(expected) => Err(self.unknown_variant(name, expected, work).await?),
+        }
+    }
+
     pub async fn unknown_variant(
         self,
         tag: &str,

@@ -164,6 +164,7 @@ stored_enum!(GrantTableTarget {
     LargeObjects {
         oid_literals: required,
     },
+    Parameters { names: required, },
 });
 
 stored_enum!(OnCommitAction {

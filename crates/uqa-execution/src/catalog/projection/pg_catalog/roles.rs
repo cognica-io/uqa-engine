@@ -49,7 +49,10 @@ fn authid_row(role: &RoleDefinition, mask_password: bool) -> ResultRow {
             "rolcreaterole",
             bool_value(role.has(RoleAttribute::CreateRole)),
         ),
-        ("rolcreatedb", bool_value(role.has(RoleAttribute::CreateDb))),
+        (
+            "rolcreatedb",
+            bool_value(role.has(RoleAttribute::CreateDatabase)),
+        ),
         ("rolcanlogin", bool_value(role.has(RoleAttribute::Login))),
         (
             "rolreplication",
@@ -60,7 +63,7 @@ fn authid_row(role: &RoleDefinition, mask_password: bool) -> ResultRow {
         ("rolvaliduntil", expiration_column(role)),
         (
             "rolbypassrls",
-            bool_value(role.has(RoleAttribute::BypassRls)),
+            bool_value(role.has(RoleAttribute::BypassRLS)),
         ),
     ])
 }
@@ -172,12 +175,15 @@ fn build_login_roles(
             Ok(row([
                 ("usename", str_value(role.name.clone())),
                 ("usesysid", int_value(role.oid)),
-                ("usecreatedb", bool_value(role.has(RoleAttribute::CreateDb))),
+                (
+                    "usecreatedb",
+                    bool_value(role.has(RoleAttribute::CreateDatabase)),
+                ),
                 ("usesuper", bool_value(role.has(RoleAttribute::Superuser))),
                 ("userepl", bool_value(role.has(RoleAttribute::Replication))),
                 (
                     "usebypassrls",
-                    bool_value(role.has(RoleAttribute::BypassRls)),
+                    bool_value(role.has(RoleAttribute::BypassRLS)),
                 ),
                 ("passwd", password_column(role, mask_password)),
                 ("valuntil", expiration_column(role)),

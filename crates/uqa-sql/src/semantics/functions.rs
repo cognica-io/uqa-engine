@@ -12,9 +12,10 @@ use std::{borrow::Cow, sync::LazyLock};
 use uqa_core::Value;
 
 mod production;
-pub use production::{
-    builtin_function_dispatch_name_with_control, lowercase_function_name_with_control, FunctionName,
+pub use super::names::{
+    lowercase_name_with_control as lowercase_function_name_with_control, FoldedName as FunctionName,
 };
+pub use production::builtin_function_dispatch_name_with_control;
 
 /// Executor-only carrier for `PostgreSQL` 18's `merge_action()` value. The attribute has no SQL name and therefore cannot collide with a target or source column named `_merge_action`.
 pub fn merge_action_attribute() -> crate::ast::InternalColumnRef {

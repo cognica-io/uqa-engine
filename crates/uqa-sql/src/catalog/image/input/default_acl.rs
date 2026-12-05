@@ -7,12 +7,11 @@
 use super::{continuation, invalid, Fields};
 use crate::{
     ast::DefaultAclObject,
-    catalog::security::default_acl::{DefaultAclKey, DefaultAclRow, DefaultAcls, DefaultRights},
+    catalog::security::default_acl::{DefaultAclKey, DefaultAclRow, DefaultAcls},
     SQLError,
 };
 use std::io::Read;
 use uqa_core::{
-    catalog_role::BoundAclEntry,
     memory::{Budgeted, BudgetedMap, BudgetedVec, MemoryBudget},
     CancellationToken,
 };
@@ -66,19 +65,7 @@ impl continuation::CatalogEntries for DefaultAcls {
         let mut acl = BudgetedVec::new(input.binary.memory);
         acl.reserve(count)?;
         for _ in 0..count {
-            let role = if input.flag().await? {
-                Some(input.identity().await?)
-            } else {
-                None
-            };
-            let privileges = DefaultRights(u16::from_le_bytes(input.binary.array().await?));
-            let grant_options = DefaultRights(u16::from_le_bytes(input.binary.array().await?));
-            let entry = BoundAclEntry {
-                role,
-                grantor: owner,
-                privileges,
-                grant_options,
-            };
+            let entry = input.rights_entry(Some(owner)).await?;
             key.validate_entry(&entry, acl.last())?;
             acl.push(entry)?;
         }

@@ -17,6 +17,7 @@ pub mod dependencies;
 pub mod drop_owned;
 mod grant_paths;
 pub mod projected_input;
+pub mod rights;
 mod role_bindings;
 pub mod schema;
 pub mod schema_binding;
@@ -112,6 +113,9 @@ pub mod large_objects;
 #[cfg(test)]
 mod native_authority_tests;
 pub mod object_acl;
+mod object_grants;
+pub mod parameters;
+pub mod privilege_inquiries;
 pub mod system_relations;
 pub mod table_grants;
 pub mod type_inquiry;

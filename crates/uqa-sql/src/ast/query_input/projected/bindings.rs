@@ -10,6 +10,7 @@ use crate::ast::{
     NumericOperator, OperatorResolutionError, RangeFunctionOperation, RoutineInvocationBinding,
     RoutineVariadicMode,
 };
+use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
 projected_enum!(FunctionValueBinding {
     CompositeField as "composite_field"(value),
@@ -37,6 +38,7 @@ projected_struct!(OperatorResolutionError {
 
 projected_enum!(FunctionDispatch {
     NumericOperator(value),
+    ObjectPrivilege(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
     BooleanTest(value),
@@ -82,6 +84,11 @@ projected_enum!(FunctionDispatch {
     Enum { operation: required, type_oid: required },
     MergeAction,
     Conditional(value)
+});
+
+projected_enum!(ObjectPrivilegeFunction {
+    LargeObject,
+    Parameter
 });
 
 projected_enum!(ConditionalExpression {

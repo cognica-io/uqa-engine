@@ -14,7 +14,12 @@ stored_struct!(AutoIncrement {
     declaration: defaulted,
 });
 
-units!(AutoIncrementKind { Serial => "serial", IdentityAlways => "identity_always", IdentityByDefault => "identity_by_default", Legacy => "legacy" });
+units!(AutoIncrementKind {
+    Serial,
+    IdentityAlways,
+    IdentityByDefault,
+    Legacy
+});
 
 stored_struct!(AutoIncrementOwner {
     table: required,

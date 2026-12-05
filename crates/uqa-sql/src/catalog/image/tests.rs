@@ -297,17 +297,29 @@ fn database_image_preserves_default_empty_and_ordered_acl_paths() {
 
 #[test]
 fn role_image_preserves_every_attribute_bit() {
-    let mut value = RoleDefinition::bootstrap();
-    value.attributes.insert(RoleAttribute::Replication);
-    let mut roles = RoleDefinitions::new();
-    roles.insert(value.name.clone(), value.clone()).unwrap();
-    let bytes = encode_roles(&roles);
-    assert_eq!(bytes[bytes.len() - 5], 127);
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
-    let restored = RoleDefinitions::read_image(&mut bytes.as_slice(), &memory, &token).unwrap();
-    assert_eq!(restored.get("uqa").unwrap(), &value);
-    assert_eq!(restored["uqa"].attributes.len(), 7);
-    drop(restored);
-    assert_eq!(memory.used(), 0);
+    let mut all = RoleDefinition::bootstrap();
+    all.attributes.insert(RoleAttribute::Replication);
+    for (attributes, expected) in [
+        (all.attributes.clone(), 127),
+        ([RoleAttribute::Superuser].into(), 1),
+        ([RoleAttribute::Inherit].into(), 2),
+        ([RoleAttribute::CreateRole].into(), 4),
+        ([RoleAttribute::CreateDatabase].into(), 8),
+        ([RoleAttribute::Login].into(), 16),
+        ([RoleAttribute::Replication].into(), 32),
+        ([RoleAttribute::BypassRLS].into(), 64),
+    ] {
+        let mut value = RoleDefinition::bootstrap();
+        value.attributes = attributes;
+        let mut roles = RoleDefinitions::new();
+        roles.insert(value.name.clone(), value.clone()).unwrap();
+        let bytes = encode_roles(&roles);
+        assert_eq!(bytes[bytes.len() - 5], expected);
+        let restored = RoleDefinitions::read_image(&mut bytes.as_slice(), &memory, &token).unwrap();
+        assert_eq!(restored.get("uqa").unwrap(), &value);
+        drop(restored);
+        assert_eq!(memory.used(), 0);
+    }
 }

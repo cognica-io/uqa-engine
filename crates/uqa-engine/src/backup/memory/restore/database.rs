@@ -21,7 +21,7 @@ use uqa_core::{
 use uqa_storage::{
     backup::{
         BackupError, BackupResult, BackupSourceStep, DecodedMemoryImageAddress,
-        DecodedMemoryTableUnit, MemoryImageHeader, MemoryImageImportReader,
+        DecodedMemoryTableUnit, MemoryCatalogSlot, MemoryImageHeader, MemoryImageImportReader,
     },
     diskann_index::build::DiskANNTemporaryBudget,
     read_control::StorageReadControl,
@@ -225,7 +225,7 @@ impl Candidate {
             .as_ref()
             .expect("private memory destination");
         if let DecodedMemoryImageAddress::Catalog(slot) = address {
-            if *slot == 6 && self.namespace_heap.is_none() {
+            if *slot == MemoryCatalogSlot::Schemas.number() && self.namespace_heap.is_none() {
                 let heap = uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap::new(
                     uqa_sql::catalog::SystemRelation::Projected(
                         uqa_sql::catalog::VirtualRelation::PgNamespace,

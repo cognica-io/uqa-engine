@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "grantor",
+      "sql": "CREATE ROLE acl_grantor"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE \"Grantee Name\""
+    },
+    {
+      "id": "all_rights",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=mAscTCUXtxDdwar/acl_grantor'::aclitem])"
+    },
+    {
+      "id": "grant_second_occurrence",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=ss*AA*/acl_grantor'::aclitem])"
+    },
+    {
+      "id": "grant_first_occurrence",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=s*sA*A/acl_grantor'::aclitem])"
+    },
+    {
+      "id": "multiple_entries",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['\"Grantee Name\"=A*s/acl_grantor'::aclitem,'=A/acl_grantor'::aclitem,'acl_grantor=s*A/acl_grantor'::aclitem])"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=/acl_grantor'::aclitem])"
+    },
+    {
+      "id": "unknown_letter",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=q/acl_grantor'::aclitem])"
+    },
+    {
+      "id": "stray_star",
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=*s/acl_grantor'::aclitem])"
+    }
+  ]
+}

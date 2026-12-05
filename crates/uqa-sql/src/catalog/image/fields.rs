@@ -218,7 +218,7 @@ impl<'a> Fields<'a> {
             .fold(0, |bits, attribute| bits | attribute_bit(*attribute));
         // Older role tuples end at the connection limit. Only a tuple with credential fields carries the extension bit and presence flags.
         let flags = u8::from(password.is_some()) | (u8::from(valid_until.is_some()) << 1);
-        let extension = if flags == 0 { 0 } else { 0x80 };
+        let extension = if flags == 0 { 0 } else { ROLE_CREDENTIALS_FLAG };
         self.scalar([bits | extension]);
         self.scalar(connection_limit.to_le_bytes());
         if flags != 0 {
@@ -267,16 +267,28 @@ impl<'a> Fields<'a> {
     }
 }
 
-pub(super) fn attribute_bit(value: RoleAttribute) -> u8 {
-    match value {
-        RoleAttribute::Superuser => 1,
-        RoleAttribute::Inherit => 2,
-        RoleAttribute::CreateRole => 4,
-        RoleAttribute::CreateDb => 8,
-        RoleAttribute::Login => 16,
-        RoleAttribute::Replication => 32,
-        RoleAttribute::BypassRls => 64,
-    }
+pub(super) const ROLE_CREDENTIALS_FLAG: u8 = 0x80;
+
+macro_rules! role_attribute_bits {
+    ($($attribute:ident => $bit:literal),+ $(,)?) => {
+        fn attribute_bit(attribute: RoleAttribute) -> u8 {
+            match attribute { $(RoleAttribute::$attribute => $bit,)+ }
+        }
+
+        pub(super) const ROLE_ATTRIBUTE_BITS: &[(RoleAttribute, u8)] = &[
+            $((RoleAttribute::$attribute, $bit)),+
+        ];
+    };
+}
+
+role_attribute_bits! {
+    Superuser => 1,
+    Inherit => 2,
+    CreateRole => 4,
+    CreateDatabase => 8,
+    Login => 16,
+    Replication => 32,
+    BypassRLS => 64,
 }
 
 pub(super) trait Privileges: Sized {

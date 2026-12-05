@@ -6,6 +6,8 @@
 
 //! Integer text input as `PostgreSQL`'s `int8in` reads it.
 
+use crate::lexical::is_c_space;
+
 /// Why a text is not a 64-bit integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IntegerInputError {
@@ -19,7 +21,7 @@ pub(crate) enum IntegerInputError {
 pub(crate) fn parse_int8(text: &str) -> Result<i64, IntegerInputError> {
     let bytes = text.as_bytes();
     let mut position = 0;
-    while bytes.get(position).is_some_and(|byte| is_space(*byte)) {
+    while bytes.get(position).copied().is_some_and(is_c_space) {
         position += 1;
     }
     let negative = match bytes.get(position) {
@@ -72,7 +74,7 @@ pub(crate) fn parse_int8(text: &str) -> Result<i64, IntegerInputError> {
     if position == first_digit {
         return Err(IntegerInputError::InvalidSyntax);
     }
-    while bytes.get(position).is_some_and(|byte| is_space(*byte)) {
+    while bytes.get(position).copied().is_some_and(is_c_space) {
         position += 1;
     }
     if position != bytes.len() {
@@ -86,11 +88,6 @@ pub(crate) fn parse_int8(text: &str) -> Result<i64, IntegerInputError> {
     } else {
         i64::try_from(magnitude).map_err(|_| IntegerInputError::OutOfRange)
     }
-}
-
-/// The bytes C's `isspace` accepts in the default locale.
-const fn is_space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
 #[cfg(test)]

@@ -23,6 +23,7 @@ mod functions;
 pub use functions::FunctionName;
 mod input_values;
 mod membership;
+pub mod names;
 pub use input_values::{
     try_visit_input_values, try_visit_input_values_with_control, visit_input_values,
 };

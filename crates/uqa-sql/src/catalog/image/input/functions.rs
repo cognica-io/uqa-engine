@@ -116,6 +116,9 @@ impl Fields<'_> {
             super::super::function_dispatch::CONDITIONAL_EXPRESSION_TAG => {
                 D::Conditional(self.operation().await?)
             }
+            super::super::function_dispatch::OBJECT_PRIVILEGE_TAG => {
+                D::ObjectPrivilege(self.operation().await?)
+            }
             _ => return Err(invalid("function dispatch tag")),
         })
     }

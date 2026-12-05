@@ -48,10 +48,10 @@ fn role_capture_preserves_incarnations_revisions_attributes_and_exact_names() {
             RoleAttribute::Superuser,
             RoleAttribute::Inherit,
             RoleAttribute::CreateRole,
-            RoleAttribute::CreateDb,
+            RoleAttribute::CreateDatabase,
             RoleAttribute::Login,
             RoleAttribute::Replication,
-            RoleAttribute::BypassRls,
+            RoleAttribute::BypassRLS,
         ]
     );
     assert!(memory.used() >= 2 * saved.name.len() + size_of_val(saved));

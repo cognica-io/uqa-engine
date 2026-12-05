@@ -120,7 +120,7 @@ impl VirtualRelation {
             | Self::PgShSecLabel
             | Self::PgSecLabels
             | Self::PgGroup
-            | Self::PgDbRoleSetting
+            | Self::PgDatabaseRoleSetting
             | Self::PgStatistic
             | Self::PgTimezoneNames
             | Self::PgTimezoneAbbrevs
@@ -772,6 +772,11 @@ impl VirtualRelation {
                 "oid" => Inline(ColumnType::Oid),
                 "lomowner" => Inline(ColumnType::Oid),
                 "lomacl" => Array(ColumnType::AclItem),
+            ],
+            Self::PgParameterACL => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "parname" => Inline(ColumnType::Text),
+                "paracl" => Array(ColumnType::AclItem),
             ],
             Self::PgDefaultAcl => columns![
                 "oid" => Inline(ColumnType::Oid),

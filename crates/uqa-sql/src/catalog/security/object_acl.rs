@@ -190,6 +190,12 @@ fn invalid_grant(message: &str) -> SQLError {
     }
 }
 
+pub(super) fn grant_option_recipient(
+    grantee: Option<RoleIdentity>,
+) -> Result<RoleIdentity, SQLError> {
+    grantee.ok_or_else(|| invalid_grant("grant options can only be granted to roles"))
+}
+
 pub(super) fn check_grant_option_recipient(
     owner: RoleIdentity,
     acl: Option<&[ObjectAclEntry]>,
@@ -198,18 +204,48 @@ pub(super) fn check_grant_option_recipient(
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> Result<(), SQLError> {
-    let recipient =
-        grantee.ok_or_else(|| invalid_grant("grant options can only be granted to roles"))?;
-    if let Some(grantor) = grantor.filter(|role| *role != owner) {
-        let independent = grant_option_roles_except(owner, acl, Some(recipient));
-        if !independent
-            .iter()
-            .any(|role| role_inherits(roles, memberships, &grantor, role))
-        {
-            return Err(invalid_grant(
-                "grant options cannot be granted back to your own grantor",
-            ));
-        }
+    let recipient = grant_option_recipient(grantee)?;
+    if let Some(grantor) = grantor {
+        check_independent_grant_option(owner, acl, recipient, grantor, roles, memberships)?;
+    }
+    Ok(())
+}
+
+/// Exclude the recipient's grant options and everything delegated solely through them before checking the grantor.
+pub(super) fn check_independent_grant_option(
+    owner: RoleIdentity,
+    acl: Option<&[ObjectAclEntry]>,
+    recipient: RoleIdentity,
+    grantor: RoleIdentity,
+    roles: &RoleDefinitions,
+    memberships: &RoleMemberships,
+) -> Result<(), SQLError> {
+    if grantor == owner {
+        return Ok(());
+    }
+    let inherits = |member: &RoleIdentity, role: &RoleIdentity| {
+        role_inherits(roles, memberships, member, role)
+    };
+    let mut independent = acl.map(<[_]>::to_vec);
+    while let Some(source) = independent.iter().flatten().find_map(|entry| {
+        (entry.role == Some(recipient) && entry.grant_option).then_some(entry.grantor)
+    }) {
+        revoke_with_inheritance(
+            owner,
+            &mut independent,
+            Some(recipient),
+            source,
+            false,
+            true,
+            inherits,
+        )?;
+    }
+    if !ObjectAclDefault::OwnerOnly.allowed(&owner, independent.as_deref(), true, false, |role| {
+        inherits(&grantor, role)
+    }) {
+        return Err(invalid_grant(
+            "grant options cannot be granted back to your own grantor",
+        ));
     }
     Ok(())
 }
@@ -241,19 +277,9 @@ pub fn grant_option_roles(
     owner: RoleIdentity,
     acl: Option<&[ObjectAclEntry]>,
 ) -> BTreeSet<RoleIdentity> {
-    grant_option_roles_except(owner, acl, None)
-}
-
-/// Excluding incoming grants to the recipient leaves the independently supported grant paths.
-fn grant_option_roles_except(
-    owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
-    excluded: Option<RoleIdentity>,
-) -> BTreeSet<RoleIdentity> {
     let mut reachable = BTreeSet::from([owner]);
     crate::catalog::work::inline(validation::extend_from(
         acl,
-        excluded,
         &mut reachable,
         &uqa_core::memory::ProductionControl::uncontrolled(),
         &mut (),
@@ -338,7 +364,27 @@ pub fn revoke(
     grant_option_only: bool,
     cascade: bool,
 ) -> Result<(), SQLError> {
-    let before = grant_option_roles(owner, acl.as_deref());
+    revoke_with_inheritance(
+        owner,
+        acl,
+        grantee,
+        grantor,
+        grant_option_only,
+        cascade,
+        PartialEq::eq,
+    )
+}
+
+/// Cascade only from a grantee that has just lost its last applicable grant option.
+pub(super) fn revoke_with_inheritance(
+    owner: RoleIdentity,
+    acl: &mut Option<Vec<ObjectAclEntry>>,
+    grantee: Option<RoleIdentity>,
+    grantor: RoleIdentity,
+    grant_option_only: bool,
+    cascade: bool,
+    inherits: impl Fn(&RoleIdentity, &RoleIdentity) -> bool,
+) -> Result<(), SQLError> {
     let entries = materialize(owner, acl);
     let Some(position) = entries
         .iter()
@@ -346,45 +392,49 @@ pub fn revoke(
     else {
         return Ok(());
     };
+    let original = entries[position].clone();
     if grant_option_only {
-        if !entries[position].grant_option {
-            return Ok(());
-        }
         entries[position].grant_option = false;
     } else {
         entries.remove(position);
     }
-    revoke_dependents(owner, acl, &before, cascade)
-}
-
-fn revoke_dependents(
-    owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
-    before: &BTreeSet<RoleIdentity>,
-    cascade: bool,
-) -> Result<(), SQLError> {
-    loop {
-        let current = grant_option_roles(owner, acl.as_deref());
-        let lost = before
-            .difference(&current)
-            .copied()
-            .collect::<BTreeSet<_>>();
-        let Some(entries) = acl.as_mut() else {
-            return Ok(());
-        };
-        if lost.is_empty() || !entries.iter().any(|entry| lost.contains(&entry.grantor)) {
-            return Ok(());
+    let Some(grantee) = grantee.filter(|_| original.grant_option) else {
+        return Ok(());
+    };
+    let mut pending = vec![grantee];
+    while let Some(lost) = pending.pop() {
+        if ObjectAclDefault::OwnerOnly.allowed(&owner, Some(entries), true, false, |role| {
+            inherits(&lost, role)
+        }) {
+            continue;
         }
         if !cascade {
-            return Err(SQLError::Diagnostic {
-                sqlstate: "2BP01".into(),
-                message: "dependent privileges exist".into(),
-                detail: None,
-                hint: Some("Use CASCADE to revoke them too.".into()),
-            });
+            if entries.iter().any(|entry| entry.grantor == lost) {
+                if grant_option_only {
+                    entries[position] = original;
+                } else {
+                    entries.insert(position, original);
+                }
+                return Err(SQLError::Diagnostic {
+                    sqlstate: "2BP01".into(),
+                    message: "dependent privileges exist".into(),
+                    detail: None,
+                    hint: Some("Use CASCADE to revoke them too.".into()),
+                });
+            }
+            return Ok(());
         }
-        entries.retain(|entry| !lost.contains(&entry.grantor));
+        entries.retain(|entry| {
+            if entry.grantor != lost {
+                return true;
+            }
+            if let Some(next) = entry.role.filter(|_| entry.grant_option) {
+                pending.push(next);
+            }
+            false
+        });
     }
+    Ok(())
 }
 
 /// `aclnewowner`: the new owner replaces the old one as grantee and grantor, and entries that become identical merge.

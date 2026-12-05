@@ -205,13 +205,36 @@ impl<'a> AuthorityCatalog<'a> {
         value: &super::large_objects::LargeObjectMetadata,
         work: &mut impl Work,
     ) -> Result<(), SQLError> {
-        self.grants(
+        self.grant_entries(
             value.owner,
             acl(value.acl.as_deref(), |rights| u16::from(rights.mask())),
-            std::iter::empty(),
             work,
         )
         .await
+    }
+
+    pub fn parameter_grants(
+        &self,
+        grants: &super::parameters::ParameterGrants,
+    ) -> Result<(), SQLError> {
+        inline(self.parameter_grants_with_work(grants, &mut ()))
+    }
+
+    pub async fn parameter_grants_with_work(
+        &self,
+        grants: &super::parameters::ParameterGrants,
+        work: &mut impl Work,
+    ) -> Result<(), SQLError> {
+        for row in grants.values() {
+            self.checkpoint(work).await?;
+            self.grant_entries(
+                RoleIdentity::BOOTSTRAP,
+                acl(Some(&row.acl), |rights| rights.0),
+                work,
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     pub fn large_objects(

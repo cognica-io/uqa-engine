@@ -228,6 +228,13 @@ impl Engine {
                 &snapshot.role_settings,
             )?,
         );
+        snapshot.parameter_grants = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::security::parameters::merge_private(
+                catalog,
+                &current.parameter_grants,
+                &snapshot.parameter_grants,
+            )?,
+        );
         Ok(())
     }
 

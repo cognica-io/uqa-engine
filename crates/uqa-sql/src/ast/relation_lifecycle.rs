@@ -400,6 +400,7 @@ pub enum GrantTableTarget {
     Relations { names: Vec<String> },
     AllTablesInSchemas { schemas: Vec<String> },
     LargeObjects { oid_literals: Vec<String> },
+    Parameters { names: Vec<String> },
 }
 
 /// Dependency behavior for ordinary-table privilege revocation.

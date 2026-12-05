@@ -8,10 +8,8 @@ use super::*;
 use crate::{state::SnapshotCut, Engine};
 use std::sync::Arc;
 
-fn encoded(source: &SnapshotCut, slot: u16, control: &StorageReadControl) -> Vec<u8> {
-    let mut reader = crate::backup::memory::catalogs::image(source, slot, control)
-        .unwrap()
-        .unwrap();
+fn encoded(source: &SnapshotCut, slot: MemoryCatalogSlot, control: &StorageReadControl) -> Vec<u8> {
+    let mut reader = crate::backup::memory::catalogs::image(source, slot, control).unwrap();
     let mut bytes = Vec::new();
     let mut buffer = [0; 4096];
     loop {
@@ -38,6 +36,7 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
         "CREATE VIEW constant_value AS SELECT 7 AS value",
         "CREATE FUNCTION plus_one(x integer) RETURNS integer LANGUAGE SQL AS 'SELECT x + 1'",
         "CREATE ROLE reader",
+        "GRANT SET ON PARAMETER lo_compat_privileges TO reader",
         "CREATE SERVER archive_server FOREIGN DATA WRAPPER memory_fdw",
         "CREATE USER MAPPING FOR reader SERVER archive_server",
         "SECURITY LABEL FOR archive ON ROLE reader IS 'shared label'",
@@ -57,7 +56,7 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
     let mutations = MemoryBudget::new(16 << 20);
     let mut input = CatalogInput::new();
     let mut expected = Vec::new();
-    for slot in 1..=uqa_storage::backup::MEMORY_IMAGE_CATALOG_COUNT {
+    for &slot in MemoryCatalogSlot::ALL {
         let bytes = encoded(&selected, slot, &source_control);
         let mut reader = bytes.as_slice();
         loop {
@@ -65,7 +64,7 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
             let (next, complete) = input
                 .read_step(
                     Arc::get_mut(&mut destination.durable).unwrap(),
-                    slot,
+                    slot.number(),
                     &mut reader,
                     &Destination {
                         namespace_heap: None,
@@ -87,13 +86,19 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
             }
         }
         expected.push(bytes);
-        if slot == 28 {
+        if slot == MemoryCatalogSlot::UserMappings {
             assert_eq!(destination.durable.user_mappings.read().len(), 1);
             assert!(destination.durable.security_labels.read().is_empty());
         }
     }
     input.finish().unwrap();
     assert_eq!(destination.durable.security_labels.read().len(), 1);
+    assert!(destination
+        .durable
+        .parameter_grants
+        .read()
+        .get("lo_compat_privileges")
+        .is_some());
     drop(selected);
     assert_eq!(source_control.memory().used(), 0);
     control.cancellation().cancel();
@@ -106,15 +111,8 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
         .capture_committed_memory(&capture_control)
         .unwrap();
     drop((destination, full));
-    for (offset, bytes) in expected.iter().enumerate() {
-        assert_eq!(
-            &encoded(
-                &selected,
-                u16::try_from(offset + 1).unwrap(),
-                &capture_control
-            ),
-            bytes
-        );
+    for (&slot, bytes) in MemoryCatalogSlot::ALL.iter().zip(&expected) {
+        assert_eq!(&encoded(&selected, slot, &capture_control), bytes);
     }
     assert!(control.memory().used() > 0);
     drop(selected);
@@ -157,11 +155,13 @@ fn read_catalog_prefix(
     last: u16,
 ) -> CatalogInput {
     let mut input = CatalogInput::new();
-    for slot in 1..=last {
+    for &slot in MemoryCatalogSlot::ALL.iter().take(usize::from(last)) {
         let bytes = encoded(source, slot, control);
         let mut reader = bytes.as_slice();
         loop {
-            let (next, complete) = input.read_step(state, slot, &mut reader, dest).unwrap();
+            let (next, complete) = input
+                .read_step(state, slot.number(), &mut reader, dest)
+                .unwrap();
             input = next;
             if complete {
                 break;

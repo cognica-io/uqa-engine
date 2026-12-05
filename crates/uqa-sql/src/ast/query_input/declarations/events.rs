@@ -65,7 +65,11 @@ stored_enum!(RuleEvent {
     Delete,
 });
 
-units!(TriggerDeferrability { NotDeferrable => "not_deferrable", InitiallyImmediate => "initially_immediate", InitiallyDeferred => "initially_deferred" });
+units!(TriggerDeferrability {
+    NotDeferrable,
+    InitiallyImmediate,
+    InitiallyDeferred
+});
 
 stored_enum!(TriggerEvent {
     Insert,

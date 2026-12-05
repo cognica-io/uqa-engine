@@ -27,6 +27,7 @@ pub mod roles;
 
 pub mod database_lifecycle;
 pub mod default_acl;
+pub mod parameters;
 
 pub mod builtin_routines;
 pub mod routine_inquiry;
@@ -48,3 +49,16 @@ pub mod table_ownership;
 pub mod relation_authority;
 pub mod relation_ownership;
 pub mod relation_restoration;
+
+/// Role dependencies created by the grantee and grantor of each explicit ACL entry.
+pub(crate) fn referenced_acl_roles<P>(
+    owner: uqa_core::catalog_role::RoleIdentity,
+    entries: Option<&[uqa_core::catalog_role::BoundAclEntry<P>]>,
+) -> std::collections::BTreeSet<uqa_core::catalog_role::RoleIdentity> {
+    entries
+        .into_iter()
+        .flatten()
+        .flat_map(|entry| entry.role.into_iter().chain(std::iter::once(entry.grantor)))
+        .filter(|role| *role != owner)
+        .collect()
+}
