@@ -31,6 +31,13 @@ impl SystemAttribute {
         Self::TupleLocation,
     ];
 
+    /// Attributes supplied by a physical table generation and its stored row versions.
+    pub const ROW_ATTRIBUTES: [Self; 3] = [
+        Self::TableOID,
+        Self::InsertingTransaction,
+        Self::TupleLocation,
+    ];
+
     const fn declaration(self) -> (&'static str, OperandType) {
         match self {
             Self::TupleLocation => ("ctid", OperandType::Tid),
@@ -57,6 +64,12 @@ impl SystemAttribute {
 
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|attr| attr.name() == name)
+    }
+
+    pub fn row_attribute(name: &str) -> Option<Self> {
+        Self::ROW_ATTRIBUTES
+            .into_iter()
+            .find(|attribute| attribute.name() == name)
     }
 }
 

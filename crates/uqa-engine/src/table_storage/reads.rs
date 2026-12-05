@@ -7,9 +7,11 @@
 //! Bind public table queries to their transaction and retain unscoped execution and mutation views.
 
 use uqa_execution::query::document_changes::DocumentChanges;
+use uqa_execution::query::document_projection::materialize_tuple_fields;
 
 use crate::{Engine, TableState};
 use std::sync::Arc;
+use uqa_sql::schema::columns::SystemAttribute;
 use uqa_sql::SQLError;
 use uqa_storage::{document_store::Document, InvertedIndex};
 
@@ -75,7 +77,12 @@ impl Engine {
             if let Some(read) = engine.serializable_table_state_read(table)? {
                 read.observe_row(doc_id)?;
             }
-            engine.materialized_document_from_state(name, table, doc_id)
+            engine.materialized_document_from_state(
+                name,
+                table,
+                doc_id,
+                [SystemAttribute::InsertingTransaction],
+            )
         })
     }
 
@@ -85,7 +92,12 @@ impl Engine {
         doc_id: uqa_core::DocId,
     ) -> Result<Option<Document>, SQLError> {
         let state = self.require_table(table)?;
-        self.materialized_document_from_state(table, &state, doc_id)
+        self.materialized_document_from_state(
+            table,
+            &state,
+            doc_id,
+            [SystemAttribute::InsertingTransaction],
+        )
     }
 
     pub(crate) fn get_raw_live_document(
@@ -104,7 +116,12 @@ impl Engine {
         doc_id: uqa_core::DocId,
     ) -> Result<Option<Document>, SQLError> {
         let state = self.require_query_table(table)?;
-        self.materialized_document_from_state(table, &state, doc_id)
+        self.materialized_document_from_state(
+            table,
+            &state,
+            doc_id,
+            SystemAttribute::ROW_ATTRIBUTES,
+        )
     }
 
     fn materialized_document_from_state(
@@ -112,10 +129,16 @@ impl Engine {
         name: &str,
         table: &TableState,
         doc_id: uqa_core::DocId,
+        attributes: impl IntoIterator<Item = SystemAttribute>,
     ) -> Result<Option<Document>, SQLError> {
         let mut document = self.raw_command_visible_document(name, table, doc_id)?;
         if let Some(document) = document.as_mut() {
-            Self::materialize_query_document(&table.columns.read(), document)?;
+            let columns = table.columns.read();
+            crate::generated::materialize_virtual_generated_columns(
+                &columns,
+                document.fields_mut(),
+            )?;
+            materialize_tuple_fields(document, &columns, attributes);
         }
         Ok(document.map(uqa_storage::StoredDocument::into_fields))
     }

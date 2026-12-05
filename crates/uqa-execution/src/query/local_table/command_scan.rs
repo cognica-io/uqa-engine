@@ -8,7 +8,7 @@
 
 use super::{LocalTableRowSource, SQLError};
 use crate::query::document_changes::DocumentChanges;
-use crate::query::document_projection::{projections_use_tuple_xmin, read_document_projection};
+use crate::query::document_projection::{projections_use_tuple_metadata, read_document_projection};
 use crate::storage_errors::storage_error;
 use crate::RowSchemaExecution;
 use std::collections::BTreeMap;
@@ -224,7 +224,7 @@ impl LocalTableRowSource {
         let computed = crate::query::generated::projection_contains_virtual_generated_column(
             &self.column_definitions,
             &self.columns,
-        ) || projections_use_tuple_xmin(&self.columns, &self.column_definitions);
+        ) || projections_use_tuple_metadata(&self.columns, &self.column_definitions);
         if !computed {
             if let Some(shared) = source
                 .get_shared_fields(ids, &fields)

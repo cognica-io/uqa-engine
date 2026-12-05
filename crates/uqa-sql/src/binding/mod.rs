@@ -610,6 +610,7 @@ impl SchemaScope {
             SourcePlan::Join {
                 left,
                 right,
+                comma,
                 kind,
                 on,
                 using,
@@ -661,6 +662,7 @@ impl SchemaScope {
                 let condition = scope.condition_with_control(&self.control())?;
                 self.bind_join_output_schema(JoinSchemaBinding {
                     routines,
+                    comma: *comma,
                     kind: *kind,
                     on: on.as_ref(),
                     using: using.as_ref(),

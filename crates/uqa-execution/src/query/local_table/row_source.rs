@@ -75,7 +75,7 @@ impl LocalTableRowSource {
         if crate::query::generated::projection_contains_virtual_generated_column(
             &self.column_definitions,
             &self.columns,
-        ) || crate::query::document_projection::projections_use_tuple_xmin(
+        ) || crate::query::document_projection::projections_use_tuple_metadata(
             &self.columns,
             &self.column_definitions,
         ) {

@@ -58,10 +58,23 @@ impl DocumentImageHeader {
 
     /// Read one complete header from a spill field.
     pub fn decode(bytes: &[u8]) -> StorageBackendResult<DocumentMetadata> {
+        let (metadata, trailing) = Self::split(bytes)?;
+        if !trailing.is_empty() {
+            return Err(invalid("invalid document image header width"));
+        }
+        Ok(metadata)
+    }
+
+    /// Read a header at the start of a stored record and return the remaining fields.
+    pub fn split(bytes: &[u8]) -> StorageBackendResult<(DocumentMetadata, &[u8])> {
         let (prefix, payload) = bytes
             .split_first_chunk::<PREFIX>()
             .ok_or_else(|| invalid("truncated document image header"))?;
-        HeaderFields::from_prefix(prefix)?.decode(payload)
+        let fields = HeaderFields::from_prefix(prefix)?;
+        let (header, rest) = payload
+            .split_at_checked(fields.width())
+            .ok_or_else(|| invalid("invalid document image header width"))?;
+        Ok((fields.decode(header)?, rest))
     }
 
     pub(super) async fn read(

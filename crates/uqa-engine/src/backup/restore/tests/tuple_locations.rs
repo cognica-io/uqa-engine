@@ -330,7 +330,30 @@ fn stored_tuple_versions_survive_full_and_incremental_restore(#[case] provider: 
             db.add_document("located", maximum - 1, document(6))
                 .unwrap();
         },
-        |db| ids.map(|id| metadata(db, id)),
+        |db| {
+            let headers = ids.map(|id| metadata(db, id));
+            let rows = db
+                .sql("SELECT value,ctid FROM located ORDER BY value", &[])
+                .unwrap();
+            assert_eq!(
+                rows.column_types[1],
+                Some(uqa_sql::ColumnType::TupleIdentifier)
+            );
+            assert_eq!(rows.rows.len(), headers.iter().flatten().count());
+            for (id, header) in ids.iter().zip(&headers) {
+                if let Some(location) = header.and_then(DocumentMetadata::tuple_location) {
+                    let fields = db.get_document("located", *id).unwrap().unwrap();
+                    assert!(!fields.contains_key("ctid"));
+                    let row = rows
+                        .rows
+                        .iter()
+                        .find(|row| row["value"] == fields["value"])
+                        .unwrap();
+                    assert_eq!(row["ctid"], Value::TupleIdentifier(location.identifier()));
+                }
+            }
+            headers
+        },
     );
     assert!(changed[0].is_none());
     assert_ne!(

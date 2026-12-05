@@ -48,12 +48,13 @@ use crate::{query::table_read::TableRead, row_locks::recheck::RecheckDoc, ExecRe
 use std::sync::Arc;
 use uqa_core::ScoredEntry;
 use uqa_core::{DocId, Value};
+use uqa_sql::schema::columns::SystemAttribute;
 use uqa_sql::semantics::SCORE_COLUMN;
 use uqa_sql::{
     plan::source_projection::RelationMetadataProjection,
     semantics::{
         doc_id_value, DOC_ID_COLUMN, META_DOC_ID_COLUMN, META_QUALIFIER, META_SCORE_COLUMN,
-        TABLE_OID_COLUMN, XMIN_COLUMN,
+        TABLE_OID_COLUMN,
     },
     ResultRow, SQLError,
 };
@@ -531,8 +532,10 @@ impl ScoredDocumentSource {
             .iter()
             .enumerate()
             .filter_map(|(position, name)| {
-                (name == XMIN_COLUMN
-                    || name == TABLE_OID_COLUMN
+                ((SystemAttribute::row_attribute(name).is_some()
+                    && !column_definitions
+                        .iter()
+                        .any(|definition| &definition.name == name))
                     || HiddenColumn::ALL.iter().any(|hidden| {
                         hidden_columns.contains(*hidden) && name.as_str() == hidden.name()
                     }))
@@ -551,9 +554,8 @@ impl ScoredDocumentSource {
                         .or(match column.as_str() {
                             DOC_ID_COLUMN => Some(uqa_sql::ast::ColumnType::BigInteger),
                             SCORE_COLUMN => Some(uqa_sql::ast::ColumnType::DoublePrecision),
-                            TABLE_OID_COLUMN => Some(uqa_sql::ast::ColumnType::Oid),
-                            XMIN_COLUMN => Some(uqa_sql::ast::ColumnType::Xid),
-                            _ => None,
+                            name => SystemAttribute::row_attribute(name)
+                                .map(|attr| attr.column_type().clone()),
                         });
                 (
                     column,

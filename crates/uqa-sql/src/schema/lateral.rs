@@ -258,29 +258,15 @@ impl RowSchema {
             .as_ref()?
             .unavailable_columns
             .get(column)?;
-        let (detail, hint) = match names.as_slice() {
-            [(qualifier, lateral)] => (
-                format!(
-                    "There is a column named \"{column}\" in table \"{qualifier}\", but it cannot be referenced from this part of the query."
-                ),
-                lateral.then(|| {
-                    "To reference that column, you must mark this subquery with LATERAL.".into()
-                }),
-            ),
-            [_, _, ..] => (
-                format!(
-                    "There are columns named \"{column}\", but they are in tables that cannot be referenced from this part of the query."
-                ),
-                Some("Try using a table-qualified name.".into()),
-            ),
-            [] => return None,
-        };
-        Some(SQLError::Diagnostic {
-            sqlstate: "42703".into(),
-            message: format!("column \"{column}\" does not exist"),
-            detail: Some(detail),
-            hint,
-        })
+        let (qualifier, lateral) = names.first()?;
+        Some(Self::inaccessible_column_error(
+            column,
+            qualifier,
+            names.len() > 1,
+            lateral.then(|| {
+                "To reference that column, you must mark this subquery with LATERAL.".into()
+            }),
+        ))
     }
 
     fn restrictions(&self) -> LateralRestrictions {

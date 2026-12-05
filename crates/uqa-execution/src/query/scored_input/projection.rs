@@ -31,7 +31,7 @@ fn requires_materialization(definitions: &[ColumnDef], fields: &[String]) -> boo
     #[cfg(test)]
     INSPECTIONS.with(|counts| counts.set((counts.get().0 + 1, counts.get().1)));
     crate::query::generated::projection_contains_virtual_generated_column(definitions, fields)
-        || crate::query::document_projection::projections_use_tuple_xmin(fields, definitions)
+        || crate::query::document_projection::projections_use_tuple_metadata(fields, definitions)
 }
 
 fn is_identity(slots: &[ProjectedValueSlot]) -> bool {

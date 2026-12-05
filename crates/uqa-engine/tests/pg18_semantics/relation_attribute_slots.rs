@@ -11,6 +11,18 @@ use crate::open_test_provider;
 #[case::sqlite_native(1)]
 #[case::sqlite_key_value(2)]
 #[case::redb(3)]
+fn physical_tuple_positions_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open_test_provider(provider, &directory.path().join("positions.db"));
+    crate::pg18_oracle::verify(&engine, include_str!("physical_tuple_positions.json"));
+    crate::pg18_oracle::verify(&engine, include_str!("physical_tuple_position_names.json"));
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
 fn system_attribute_index_methods_match_postgresql(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = open_test_provider(provider, &directory.path().join("indexes.db"));

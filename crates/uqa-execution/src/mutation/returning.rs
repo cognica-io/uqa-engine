@@ -326,16 +326,7 @@ pub fn returning_row_context<S: Clone + 'static>(
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
     let target = returning_target_schema(services.catalog, table)?;
     let composite_width = target.len();
-    let mut columns = target.columns().to_vec();
-    let mut types = target.column_types().to_vec();
-    if !columns.iter().any(|column| column == DOC_ID_COLUMN) {
-        columns.push(DOC_ID_COLUMN.into());
-        types.push(Some(uqa_sql::ast::ColumnType::BigInteger));
-    }
-    columns.push(TABLE_OID_COLUMN.into());
-    types.push(Some(uqa_sql::ast::ColumnType::Oid));
-    columns.push(uqa_sql::semantics::XMIN_COLUMN.into());
-    types.push(Some(uqa_sql::ast::ColumnType::Xid));
+    let (columns, types) = uqa_sql::semantics::target_with_system_columns(&target);
     let schema = RowSchema::with_qualified_types(target_qualifier, columns.clone(), types)
         .with_column_collations(
             (0..columns.len()).map(|position| target.column_collation(position)),

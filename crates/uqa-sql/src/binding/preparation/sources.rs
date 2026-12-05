@@ -236,6 +236,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         scope: SourceScope<'_>,
     ) -> Result<RowSchema, SQLError> {
         let SourcePlan::Join {
+            comma,
             kind,
             on,
             using,
@@ -250,10 +251,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let condition = scope.condition_with_control(&self.scope.control())?;
         let outer = condition.as_ref();
         if let Some(on) = on {
-            let joined = RowSchema::join_with_control(
+            let joined = crate::binding::source_schemas::join_condition_input(
                 left,
                 right,
-                std::iter::empty::<String>(),
                 &self.scope.control(),
             )?;
             let input =
@@ -264,6 +264,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         self.scope.bind_join_output_schema(JoinSchemaBinding {
             routines: self.routines,
+            comma: *comma,
             kind: *kind,
             on: None,
             using: using.as_ref(),

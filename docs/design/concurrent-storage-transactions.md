@@ -188,6 +188,10 @@ A SQL `tid` holds a block number and an item offset. Its domain is the Cartesian
 
 Equality compares both coordinates, and ordering compares the block first and the offset second. The six-byte wire representation writes each coordinate in network byte order. The native PostgreSQL Datum stores the high and low 16-bit words of the block followed by the offset. Each encoding recovers the original coordinates, so nested values, table rows and indexes preserve the same equality and ordering after a full or incremental restore.
 
+For each live document in a physical table generation, let $F$ be its stored fields and $p$ the location in its version header. A scan projects `ctid` to the SQL `tid` with coordinates $p$. Routing chooses the destination generation before allocating a replacement. Preparation, command-local reads, spill and publication all carry the same pair $(F,p)$. A successful update therefore exposes its original header to `OLD` and its one replacement header to both `NEW` and subsequent reads. A cross-partition update can only identify each image together with its own relation. An absent image contributes NULL. Rolling back the replacement selects the prior header with its original fields.
+
+Projecting just the declared columns discards the header at every boundary. This recovers the original row and multiplicity, so predicates, joins and wildcard projections over declared columns retain their original inputs. For a snapshot, the full image contains each live pair. Applying an incremental image preserves unchanged pairs, replaces each changed pair as a unit and removes each deleted pair. Both restores consequently project the same `ctid` for every surviving row.
+
 ## Conflict handling and isolation
 
 | SQL mode | Required snapshot and conflict behavior |

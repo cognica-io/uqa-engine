@@ -44,12 +44,11 @@ pub fn check_row_schema_with_control(
     if let Some(row_type) = row_type {
         schema = schema.with_relation_row_type_with_control(qualifier, row_type, control)?;
     }
+    let attribute = crate::schema::columns::SystemAttribute::TableOID;
     RowSchema::with_virtual_columns_with_control(
         &schema,
-        [
-            (None, "tableoid", Some(&ColumnType::Oid)),
-            (Some(qualifier), "tableoid", Some(&ColumnType::Oid)),
-        ],
+        [None, Some(qualifier)]
+            .map(|range| (range, attribute.name(), Some(attribute.column_type()))),
         control,
     )
 }
@@ -144,10 +143,12 @@ pub fn bind_row_policy(
     let schema = check_row_schema(&relation.name, columns, &row_type)?;
     let scope = RowSchema::with_virtual_columns_with_control(
         &schema,
-        [
-            (None, "xmin", Some(&ColumnType::Xid)),
-            (Some(relation.name.as_str()), "xmin", Some(&ColumnType::Xid)),
-        ],
+        crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES
+            .into_iter()
+            .flat_map(|attribute| {
+                [None, Some(relation.name.as_str())]
+                    .map(|qualifier| (qualifier, attribute.name(), Some(attribute.column_type())))
+            }),
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?;
     bind_table_predicate(

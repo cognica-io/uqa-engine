@@ -5,8 +5,7 @@
 //
 
 //! Declared and hidden column schemas shared by mutation analysis and row execution.
-use super::{DOC_ID_COLUMN, TABLE_OID_COLUMN, XMIN_COLUMN};
-use crate::{ast::ColumnDef, ColumnType, RowSchema, SQLError};
+use crate::{ast::ColumnDef, RowSchema, SQLError};
 
 /// Relation metadata observed by mutation row construction.
 pub trait MutationRowCatalog: Sync {
@@ -58,14 +57,7 @@ pub fn null_target_schema(
                 .map(|definition| definition.ty.clone())
         })
         .collect::<Vec<_>>();
-    if !columns.iter().any(|column| column == DOC_ID_COLUMN) {
-        columns.push(DOC_ID_COLUMN.into());
-        types.push(Some(ColumnType::BigInteger));
-    }
-    columns.push(TABLE_OID_COLUMN.into());
-    types.push(Some(ColumnType::Oid));
-    columns.push(XMIN_COLUMN.into());
-    types.push(Some(ColumnType::Xid));
+    super::append_mutation_metadata(&mut columns, &mut types);
     Ok(RowSchema::with_qualified_types(qualifier, columns, types))
 }
 

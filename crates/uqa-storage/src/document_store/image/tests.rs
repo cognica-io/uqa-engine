@@ -35,6 +35,18 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
             let decoded = decode_document_image(&bytes, &control).unwrap();
             assert_eq!(decoded.metadata(), metadata);
             assert_eq!(decoded.fields(), &fields);
+            let header = DocumentImageHeader::from(metadata);
+            let (stored, remaining) = DocumentImageHeader::split(&bytes).unwrap();
+            assert_eq!(stored, metadata);
+            assert_eq!(remaining, &bytes[header.as_ref().len()..]);
+            assert_eq!(
+                DocumentImageHeader::decode(header.as_ref()).unwrap(),
+                metadata
+            );
+            assert!(DocumentImageHeader::decode(&bytes).is_err());
+            for length in 0..header.as_ref().len() {
+                assert!(DocumentImageHeader::split(&bytes[..length]).is_err());
+            }
             if version == LOCATED_MAGIC {
                 let offset = 9 + 4 * usize::from(legacy.tuple_xmin().is_some());
                 for length in 0..6 {

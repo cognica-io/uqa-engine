@@ -10,7 +10,7 @@ use uqa_core::memory::MemoryBudget;
 use uqa_storage::{
     document_store::{Document, MemoryDocumentStore, StoredDocument},
     read_control::StorageReadControl,
-    StorageBackendError, StorageBackendResult,
+    DocumentMetadata, StorageBackendError, StorageBackendResult,
 };
 
 fn definitions(sql: &str) -> Vec<ColumnDef> {

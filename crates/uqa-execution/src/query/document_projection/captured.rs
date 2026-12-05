@@ -17,8 +17,8 @@ use crate::{
     PhysicalRow, RowSchema, SpillBuffer,
 };
 use uqa_core::{CancellationToken, DocId, Predicate, ScoredEntry, Value};
-use uqa_sql::{ast::ColumnDef, semantics::XMIN_COLUMN, SQLError};
-use uqa_storage::{DocumentMetadata, DocumentStore};
+use uqa_sql::{ast::ColumnDef, SQLError};
+use uqa_storage::DocumentStore;
 
 #[cfg(test)]
 mod tests;
@@ -134,8 +134,8 @@ impl Projection<'_> {
             self.definitions,
             &requested,
         );
-        let xmin = super::projection_uses_tuple_xmin(self.field, self.definitions);
-        if !generated && !xmin {
+        let tuple = super::tuple_field(self.field, self.definitions);
+        if !generated && tuple.is_none() {
             // Stored-value predicates are pure and infallible. Consume each value directly while retaining all output until both source phases finish.
             for id in ids {
                 let id = id?;
@@ -143,7 +143,7 @@ impl Projection<'_> {
                     diagnostics.missing = Some(diagnostics.missing.map_or(id, |old| old.min(id)));
                     continue;
                 };
-                if let Some(value) = self.stored_value(id, raw, false, diagnostics)? {
+                if let Some(value) = self.stored_value(id, raw, None, diagnostics)? {
                     if predicate.evaluate(Some(&value)) {
                         visit(id)?;
                     }
@@ -176,7 +176,7 @@ impl Projection<'_> {
                 )?;
                 document.remove(self.field).unwrap_or(Value::Null)
             } else {
-                let Some(value) = self.stored_value(id, raw, xmin, diagnostics)? else {
+                let Some(value) = self.stored_value(id, raw, tuple, diagnostics)? else {
                     continue;
                 };
                 value
@@ -253,14 +253,14 @@ impl Projection<'_> {
         &self,
         id: DocId,
         raw: Value,
-        xmin: bool,
+        tuple: Option<super::TupleField>,
         diagnostics: &mut Diagnostics,
     ) -> Result<Option<Value>, SQLError> {
         let Value::List(mut values) = raw else {
             return Err(SQLError::Internal("invalid captured field values".into()));
         };
         if values.len() != 1 {
-            if xmin {
+            if tuple.is_some() {
                 return Err(SQLError::Internal(format!(
                     "document {id} returned {} fields for a 1-field projection",
                     values.len()
@@ -271,31 +271,18 @@ impl Projection<'_> {
             }
             return Ok(None);
         }
-        if xmin {
-            self.tuple_xmin(id).map(Some)
+        if let Some(read) = tuple {
+            super::read_tuple_field(
+                self.source,
+                id,
+                self.field,
+                read,
+                self.definitions.is_empty(),
+                &mut None,
+            )
+            .map(Some)
         } else {
             Ok(Some(values.remove(0)))
-        }
-    }
-
-    fn tuple_xmin(&self, id: DocId) -> Result<Value, SQLError> {
-        let explicit = if self.definitions.is_empty() {
-            self.source.get_field(id, XMIN_COLUMN).map_err(|error| {
-                crate::storage_errors::storage_error("read dynamic xmin field", &error)
-            })?
-        } else {
-            None
-        };
-        match explicit {
-            Some(value) => Ok(value),
-            None => Ok(self
-                .source
-                .get_metadata(id)
-                .map_err(|error| {
-                    crate::storage_errors::storage_error("read projected tuple metadata", &error)
-                })?
-                .and_then(DocumentMetadata::tuple_xmin)
-                .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)))),
         }
     }
 }

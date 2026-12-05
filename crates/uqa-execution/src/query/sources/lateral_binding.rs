@@ -42,6 +42,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
     binding: LateralBinding<'_>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let SourcePlan::Join {
+        comma,
         kind,
         on,
         using,
@@ -293,7 +294,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                     })?;
                 }
                 join.attach(|input| {
-                    alias_join_operator(input, alias.as_deref(), column_aliases, &control)
+                    alias_join_operator(input, *comma, alias.as_deref(), column_aliases, &control)
                 })
             })
         })

@@ -86,14 +86,16 @@ pub(super) fn source_scope_in_namespace(
             column_aliases,
             ..
         } => {
-            let columns = match bound_columns {
-                Some(columns) => RelationColumns::known(
-                    copy_names(columns.iter().map(String::as_str), control)?,
+            let mut columns = relation_columns(context, name, ctes)?;
+            if let Some(bound) = bound_columns {
+                let mut declared = RelationColumns::known(
+                    copy_names(bound.iter().map(String::as_str), control)?,
                     control,
-                )?,
-                None => relation_columns(context, name, ctes)?,
+                )?;
+                declared.table_metadata = columns.table_metadata;
+                columns = declared;
             }
-            .apply_positional_aliases(column_aliases, control)?;
+            let columns = columns.apply_positional_aliases(column_aliases, control)?;
             QueryScope::relation(
                 Some(alias.as_deref().unwrap_or(qualifier)),
                 columns,
@@ -101,6 +103,7 @@ pub(super) fn source_scope_in_namespace(
             )
         }
         SourcePlan::Join {
+            comma,
             left,
             right,
             kind,
@@ -126,7 +129,7 @@ pub(super) fn source_scope_in_namespace(
             for relation in right.internal_relations {
                 insert_set(&mut internal_relations, relation, control)?;
             }
-            let columns =
+            let mut columns =
                 if (using.is_some() || *natural) && left.columns.complete && right.columns.complete
                 {
                     let left_schema = crate::RowSchema::new_with_control(
@@ -177,6 +180,8 @@ pub(super) fn source_scope_in_namespace(
                     ..QueryScope::relation(Some(alias), columns, control)?
                 });
             }
+            columns.table_metadata =
+                *comma && (left.columns.table_metadata || right.columns.table_metadata);
             let mut qualifiers = left.qualifiers;
             for (name, columns) in right.qualifiers {
                 insert(&mut qualifiers, name, columns, control)?;
@@ -345,13 +350,15 @@ fn relation_columns(
         .table_resolved_with_control(context.resolution, name, control)
     {
         Ok(Some(table)) => {
-            return RelationColumns::known(
+            let mut columns = RelationColumns::known(
                 copy_names(
                     table.columns.iter().map(|column| column.name.as_str()),
                     control,
                 )?,
                 control,
-            )
+            )?;
+            columns.table_metadata = true;
+            return Ok(columns);
         }
         Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
         _ => {}

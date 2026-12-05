@@ -10,7 +10,10 @@ use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
     FieldName, SQLError, TableState, Value,
 };
-use uqa_execution::query::document_projection::TableDocumentProjection;
+use uqa_execution::query::document_projection::{
+    materialize_tuple_fields, TableDocumentProjection,
+};
+use uqa_sql::schema::columns::SystemAttribute;
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
 
 enum CommandOverlayDocument {
@@ -37,29 +40,6 @@ impl Engine {
                 .get_stored(doc_id)
                 .map_err(|error| document_store_read_error("read document", &error)),
         }
-    }
-
-    pub(super) fn materialize_query_document(
-        columns: &[uqa_sql::ast::ColumnDef],
-        document: &mut StoredDocument,
-    ) -> Result<(), SQLError> {
-        crate::generated::materialize_virtual_generated_columns(columns, document.fields_mut())?;
-        if uqa_execution::query::document_projection::projection_uses_tuple_xmin(
-            uqa_sql::semantics::XMIN_COLUMN,
-            columns,
-        ) && !document
-            .fields()
-            .contains_key(uqa_sql::semantics::XMIN_COLUMN)
-        {
-            let xmin = document
-                .metadata()
-                .tuple_xmin()
-                .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)));
-            document
-                .fields_mut()
-                .insert(uqa_sql::semantics::XMIN_COLUMN.into(), xmin);
-        }
-        Ok(())
     }
 
     /// Read user fields for a rewrite. The replacement receives its own metadata from the destination table.
@@ -300,20 +280,13 @@ impl Engine {
                 document.fields_mut(),
                 projection,
             )?;
-            if uqa_execution::query::document_projection::projections_use_tuple_xmin(
-                projection, &columns,
-            ) && !document
-                .fields()
-                .contains_key(uqa_sql::semantics::XMIN_COLUMN)
-            {
-                let xmin = document
-                    .metadata()
-                    .tuple_xmin()
-                    .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)));
-                document
-                    .fields_mut()
-                    .insert(uqa_sql::semantics::XMIN_COLUMN.into(), xmin);
-            }
+            materialize_tuple_fields(
+                document,
+                &columns,
+                projection
+                    .iter()
+                    .filter_map(|name| SystemAttribute::row_attribute(name)),
+            );
         }
         Ok(documents
             .into_iter()

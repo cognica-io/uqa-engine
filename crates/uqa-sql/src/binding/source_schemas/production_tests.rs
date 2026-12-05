@@ -88,6 +88,7 @@ fn controlled_join_output_binding_rejects_wide_metadata_before_copying() {
         let allocation = allocation_counter::measure(|| {
             result = Some(scope.bind_join_output_schema(JoinSchemaBinding {
                 routines: &NoRoutines,
+                comma: false,
                 kind,
                 on: None,
                 using,
@@ -137,6 +138,7 @@ fn join_output_condition_binding_observes_both_tokens_and_retires_failed_layouts
         let baseline = memory.used();
         let binding = || JoinSchemaBinding {
             routines: &NoRoutines,
+            comma: false,
             kind: JoinKind::Inner,
             on: Some(&condition),
             using: None,
