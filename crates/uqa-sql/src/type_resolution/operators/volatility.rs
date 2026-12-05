@@ -102,6 +102,28 @@ mod tests {
     use uqa_core::{memory::MemoryBudget, CancellationToken};
 
     #[test]
+    fn operator_procedure_volatility_matches_postgresql() {
+        use crate::catalog::{builtin_routines::bootstrap_routine_by_oid, operators::OPERATORS};
+        use sha2::{Digest, Sha256};
+
+        let mut digest = Sha256::new();
+        for op in OPERATORS {
+            let procedure = bootstrap_routine_by_oid(i64::from(op.function)).unwrap();
+            let volatility =
+                if let Some(binary) = super::super::binary_operator_by_oid(i64::from(op.oid)) {
+                    binary.volatility().catalog_code()
+                } else {
+                    procedure.volatility
+                };
+            digest.update(format!("{} {} {}\n", op.oid, procedure.oid, volatility));
+        }
+        assert_eq!(
+            format!("{:x}", digest.finalize()),
+            "b84c4fff9fbab477660e6f9d1e4a9a3d7aa6d0e5c2768d4d3614890aa9837e01"
+        );
+    }
+
+    #[test]
     fn controlled_operator_volatility_releases_selection_and_cast_scratch() {
         for (left, right, expected) in [
             (

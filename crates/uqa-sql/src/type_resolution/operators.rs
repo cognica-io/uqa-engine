@@ -73,18 +73,10 @@ impl BinaryOperatorCatalogEntry {
     /// Volatility of this exact built-in overload, from `PostgreSQL` 18 `pg_proc`.
     #[must_use]
     pub fn volatility(&self) -> FunctionVolatility {
-        match self.function_oid {
-            1189
-            | 1190
-            | 2003
-            | 2004
-            | 2549
-            | 2351..=2356
-            | 2377..=2382
-            | 2520..=2525
-            | 2527..=2532 => FunctionVolatility::Stable,
-            _ => FunctionVolatility::Immutable,
-        }
+        let routine = crate::catalog::builtin_routines::bootstrap_routine_by_oid(self.function_oid)
+            .expect("bootstrap operator procedure");
+        FunctionVolatility::from_catalog_code(routine.volatility)
+            .expect("bootstrap procedure volatility")
     }
 }
 

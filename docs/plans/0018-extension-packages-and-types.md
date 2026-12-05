@@ -1586,7 +1586,7 @@ Let a physical row be $r$ with layout $L$ and retained catalog row identity $T$.
 
 ### Independent type-introspection evidence
 
-The PostgreSQL 18.4 Docker capture has raw SHA-256 `819ab81d5c10d54847eb6e395e0e4b3e2e1d5edc35d50360703a601e0bc2fab4`; compact `crates/uqa-execution/src/catalog/projection/builtin_routines/tests/type_introspection.json` has SHA-256 `d6a27ea51b9692ae044a72ebb121b1b4a064c207223d5975ee9f85bb4b557667`. All sixteen observations run through the public SQL API on memory, native SQLite, SQLite Key/Value and redb. The catalog owner test separately compares the fourteen declaration fields. The original five-observation capture remains traceable by raw SHA-256 `f782a4bcbfb904a95a46196636124e73f1a32d92a9693c3bc49ecd1622c081fb`. Automatic platform evidence is a separate gate; no shared-runner timing claim is made.
+The PostgreSQL 18.4 Docker capture has raw SHA-256 `819ab81d5c10d54847eb6e395e0e4b3e2e1d5edc35d50360703a601e0bc2fab4`; compact `crates/uqa-sql/src/catalog/builtin_routines/tests/type_introspection.json` has SHA-256 `d6a27ea51b9692ae044a72ebb121b1b4a064c207223d5975ee9f85bb4b557667`. All sixteen observations run through the public SQL API on memory, native SQLite, SQLite Key/Value and redb. The catalog owner test separately compares the fourteen declaration fields. The original five-observation capture remains traceable by raw SHA-256 `f782a4bcbfb904a95a46196636124e73f1a32d92a9693c3bc49ecd1622c081fb`. Automatic platform evidence is a separate gate; no shared-runner timing claim is made.
 
 ## Standalone composite catalog constants
 

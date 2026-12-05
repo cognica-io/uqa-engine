@@ -30,6 +30,7 @@ pub use metadata_relations::{
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
     pg_value_storage_width, pg_value_storage_width_with_control,
 };
+pub mod builtin_routines;
 pub mod lock_status;
 pub mod named_definitions;
 pub mod namespace_names;
