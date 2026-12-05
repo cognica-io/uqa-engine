@@ -122,7 +122,7 @@ impl uqa_execution::scalar::plan::QueryExpressionContext for ScopedEngineHook<'_
     }
 
     fn subquery_plans(&self) -> &[uqa_sql::plan::QueryPlan] {
-        &self.ctes.scalar_subqueries
+        self.ctes.scalar_subqueries()
     }
 
     fn enclosing_row(&self) -> Option<&uqa_execution::OwnedPhysicalRow> {

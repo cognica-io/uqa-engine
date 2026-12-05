@@ -131,8 +131,10 @@ fn run<S: Clone + Send + Sync + 'static>(
         for relation in relations.iter() {
             control.check()?;
             let input = mutation(relation);
-            scope.scalar_subqueries =
-                uqa_sql::plan::RetainedQueryArena::capture(input.subqueries(), control)?;
+            scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+                input.subqueries(),
+                control,
+            )?);
             let source_schema = context
                 .mutation
                 .rules

@@ -72,7 +72,7 @@ fn build_values_source<'a, S: Clone + 'static>(
             let schema = crate::query::binding::values_schema_in_scope(
                 routines,
                 rows,
-                &ctes.scalar_subqueries,
+                ctes.scalar_subqueries(),
                 outer.map(|row| &row.schema),
                 params,
                 ctes,

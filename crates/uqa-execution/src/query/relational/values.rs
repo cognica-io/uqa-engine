@@ -169,8 +169,10 @@ fn execute_directional_values_output<S: Clone + 'static>(
         .collect::<Result<Vec<_>, SQLError>>()?;
     let arena_resources = context.expressions.production_resources()?;
     let mut values_ctes = ctes.copy_with_control(&arena_resources.control())?;
-    values_ctes.scalar_subqueries =
-        uqa_sql::plan::RetainedQueryArena::capture(subqueries, &arena_resources.control())?;
+    values_ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+        subqueries,
+        &arena_resources.control(),
+    )?);
     let operator: Box<dyn crate::PhysicalOperator + '_> = Box::new(DirectionalValuesScan::new(
         rows,
         source_types,

@@ -129,10 +129,10 @@ pub fn run_view_insert_inner<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
             let mut has_rules = false;
             for relation in std::iter::once(&target.canonical_name).chain(&stmt.view_rule_relations)
             {

@@ -161,7 +161,7 @@ impl<'a> PreparedCatalogExpression<'a> {
         let control = resources.control();
         let (expression, subqueries) = expression.into_parts(&control)?;
         let subqueries = subqueries.into_shared(&control)?;
-        scope.scalar_subqueries = subqueries.clone();
+        scope.set_scalar_subqueries(subqueries.clone());
         let hook = factory.bind_scope(&scope)?;
         let source = uqa_sql::type_resolution::scalar_type_with_resolver_and_control(
             &expression,
@@ -328,7 +328,7 @@ mod tests {
             scope: &CteScope,
         ) -> Result<Arc<dyn crate::query::set_projection::SetFunctionRuntime + '_>, SQLError>
         {
-            assert!(scope.scalar_subqueries.is_empty());
+            assert!(scope.scalar_subqueries().is_empty());
             self.binds
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(Arc::new(

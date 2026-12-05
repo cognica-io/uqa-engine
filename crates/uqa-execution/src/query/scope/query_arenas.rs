@@ -36,13 +36,15 @@ fn scalar_arena_entry_preserves_parent_state_on_admission_failure_and_both_cance
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
     let mut scope = CteScope::<()>::new();
-    scope.scalar_subqueries = RetainedQueryArena::capture(&[query("SELECT 7")], &control).unwrap();
+    scope.set_scalar_subqueries(
+        RetainedQueryArena::capture(&[query("SELECT 7")], &control).unwrap(),
+    );
     scope.set_row_lock_outer_row(row(7));
     scope.lock_identities.emit = true;
     scope.lock_identities.retain_after_lock = true;
     scope.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
-    let parent = scope.scalar_subqueries.clone();
-    let identity = scope.scalar_subquery_arena;
+    let parent = scope.scalar_subqueries().clone();
+    let identity = scope.subquery_arena.cache_id;
     let baseline = budget.used();
     let mut query = query("SELECT (SELECT 9)");
     let RelationalPlan::QueryBlock(block) = &mut query.root else {
@@ -64,8 +66,8 @@ fn scalar_arena_entry_preserves_parent_state_on_admission_failure_and_both_cance
                 assert!(matches!(result, Err(error) if error.sqlstate() == Some("53200")));
             });
             assert!(observed.bytes_total < 64 << 10, "{observed:?}");
-            assert!(scope.scalar_subqueries.ptr_eq(&parent));
-            assert_eq!(scope.scalar_subquery_arena, identity);
+            assert!(scope.scalar_subqueries().ptr_eq(&parent));
+            assert_eq!(scope.subquery_arena.cache_id, identity);
             assert_eq!(scope.row_lock_outer_row(), Some(&row(7)));
             assert!(scope.lock_identities.emit && scope.lock_identities.retain_after_lock);
             assert!(matches!(
@@ -83,8 +85,8 @@ fn scalar_arena_entry_preserves_parent_state_on_admission_failure_and_both_cance
                 scope.enter_scalar_subqueries_with_control(&block.subqueries, &control)
             };
             assert_eq!(result.err().unwrap().sqlstate(), Some("57014"));
-            assert!(scope.scalar_subqueries.ptr_eq(&parent));
-            assert_eq!(scope.scalar_subquery_arena, identity);
+            assert!(scope.scalar_subqueries().ptr_eq(&parent));
+            assert_eq!(scope.subquery_arena.cache_id, identity);
             assert_eq!(budget.used(), baseline);
             token.reset();
         }
@@ -94,7 +96,7 @@ fn scalar_arena_entry_preserves_parent_state_on_admission_failure_and_both_cance
             .enter_query_block_with_control(block, &control)
             .unwrap(),
     );
-    assert!(scope.scalar_subqueries.ptr_eq(&parent));
+    assert!(scope.scalar_subqueries().ptr_eq(&parent));
     assert_eq!(budget.used(), baseline);
     drop(scope);
     drop(parent);
@@ -107,11 +109,13 @@ fn admitted_scalar_scopes_keep_child_ownership_after_guard_completion_and_unwind
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     let mut scope = CteScope::<()>::new();
-    scope.scalar_subqueries = RetainedQueryArena::capture(&[query("SELECT 7")], &control).unwrap();
+    scope.set_scalar_subqueries(
+        RetainedQueryArena::capture(&[query("SELECT 7")], &control).unwrap(),
+    );
     scope.set_row_lock_outer_row(row(7));
     scope.lock_identities.emit = true;
     scope.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
-    let parent = scope.scalar_subqueries.clone();
+    let parent = scope.scalar_subqueries().clone();
     let baseline = budget.used();
     for unwind in [false, true] {
         let mut retained = None;
@@ -127,7 +131,7 @@ fn admitted_scalar_scopes_keep_child_ownership_after_guard_completion_and_unwind
             assert!(!unwind, "child scope unwind");
         }));
         assert_eq!(result.is_err(), unwind);
-        assert!(scope.scalar_subqueries.ptr_eq(&parent));
+        assert!(scope.scalar_subqueries().ptr_eq(&parent));
         assert!(scope.lock_identities.emit);
         assert_eq!(scope.row_lock_outer_row(), Some(&row(7)));
         assert!(matches!(
@@ -137,7 +141,7 @@ fn admitted_scalar_scopes_keep_child_ownership_after_guard_completion_and_unwind
         let retained = retained.unwrap();
         assert_eq!(
             budget.used(),
-            baseline + retained.scalar_subqueries.reserved_bytes()
+            baseline + retained.scalar_subqueries().reserved_bytes()
         );
         assert_eq!(retained.row_lock_outer_row(), Some(&row(9)));
         assert!(matches!(

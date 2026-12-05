@@ -89,7 +89,7 @@ fn with_scope_with_control<S: Clone, T>(
         &catalog,
         ctes.relation_name_resolution_with_control(control)?,
         ctes,
-        &ctes.scalar_subqueries,
+        ctes.scalar_subqueries(),
         control,
     );
     apply(&scope)

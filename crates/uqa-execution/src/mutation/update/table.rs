@@ -184,10 +184,10 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
 
             let policies = crate::mutation::policies::MutationPolicies::prepare(
                 read_context.query.source.relational.expressions,
@@ -251,7 +251,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 .map_err(|error| SQLError::Internal(format!("read UPDATE hierarchy: {error}")))?;
             let target_is_partitioned = target_hierarchy.partition_spec.is_some()
                 || target_hierarchy.partition_bound.is_some();
-            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries.is_empty();
+            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries().is_empty();
             if !policies.filters_target()
                 && !has_runtime_scope
                 && target_tables.len() == 1

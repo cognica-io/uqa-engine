@@ -722,8 +722,10 @@ fn initialize_view_merge_scope<S: Clone>(
         ctes,
     )?;
     let arena_resources = context.query.source.ctes.production_resources()?;
-    ctes.scalar_subqueries =
-        uqa_sql::plan::RetainedQueryArena::capture(&plan.subqueries, &arena_resources.control())?;
+    ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+        &plan.subqueries,
+        &arena_resources.control(),
+    )?);
     Ok(())
 }
 

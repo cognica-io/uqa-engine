@@ -156,7 +156,7 @@ impl SubqueryQueryContexts<()> for Services {
 impl ScopedSubqueryHooks<()> for Services {
     fn with_hooks(&self, scope: &CteScope, probe: SubqueryProbe<'_>) -> Result<bool, SQLError> {
         self.events.lock().push("hooks");
-        assert_eq!(scope.scalar_subqueries.len(), 1);
+        assert_eq!(scope.scalar_subqueries().len(), 1);
         probe(self, self)
     }
 }
