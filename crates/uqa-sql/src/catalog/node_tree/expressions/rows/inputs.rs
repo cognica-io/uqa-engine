@@ -10,6 +10,7 @@ use super::{
     node_list, pg_type_oid, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode,
     Value,
 };
+use pg_query::protobuf::CoercionForm;
 
 pub(super) enum RowInput<'a> {
     Unknown(&'a Expr),
@@ -108,7 +109,7 @@ pub(super) fn anonymous_row(fields: Vec<RowInput<'_>>) -> Result<TypedNode, SQLE
                     "row_typeid",
                     pg_type_oid(const { &ColumnType::Record }).into(),
                 ),
-                ("row_format", 2.into()),
+                ("row_format", CoercionForm::CoerceImplicitCast.into()),
                 ("colnames", node_list(names)),
                 ("location", (-1).into()),
             ],

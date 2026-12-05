@@ -15,6 +15,7 @@ use crate::ast::{
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_oid};
 use crate::expr::{call_argument_name, call_argument_value, variadic_argument_value};
 use crate::type_resolution::RoutineCallDescriptor;
+use pg_query::protobuf::CoercionForm;
 
 impl RoutineIdentity {
     /// A fixed positional signature with no defaults or variadic expansion.
@@ -107,9 +108,9 @@ impl Encoder<'_> {
                     (
                         "funcformat",
                         if syntax == FunctionCallSyntax::Extract {
-                            3.into()
+                            CoercionForm::CoerceSqlSyntax.into()
                         } else {
-                            0.into()
+                            CoercionForm::CoerceExplicitCall.into()
                         },
                     ),
                     (

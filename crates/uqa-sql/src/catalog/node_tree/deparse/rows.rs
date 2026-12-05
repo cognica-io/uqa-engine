@@ -7,6 +7,7 @@
 //! Reconstruct ROW constructors and selected row comparisons.
 
 use super::{invalid, list, Field, Node, Renderer, SQLError};
+use pg_query::protobuf::CoercionForm;
 
 impl Renderer<'_> {
     pub(super) fn is_record_argument(&self, argument: &Field) -> Result<bool, SQLError> {
@@ -88,9 +89,9 @@ impl Renderer<'_> {
                 .join(", ")
         };
         let mut output = format!("ROW({fields})");
-        match node.integer("row_format")? {
-            0 | 2 => {}
-            1 => {
+        match node.native_enum::<CoercionForm>("row_format")? {
+            CoercionForm::CoerceExplicitCall | CoercionForm::CoerceImplicitCast => {}
+            CoercionForm::CoerceExplicitCast => {
                 output.push_str("::");
                 output.push_str(&self.names.type_name(oid, -1)?);
             }

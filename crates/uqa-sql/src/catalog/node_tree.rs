@@ -96,6 +96,12 @@ impl From<i64> for Field {
     }
 }
 
+impl From<pg_query::protobuf::CoercionForm> for Field {
+    fn from(form: pg_query::protobuf::CoercionForm) -> Self {
+        select::native_discriminant(form)
+    }
+}
+
 impl From<bool> for Field {
     fn from(value: bool) -> Self {
         Self::Atom(value.to_string())

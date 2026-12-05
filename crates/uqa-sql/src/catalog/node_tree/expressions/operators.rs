@@ -13,6 +13,7 @@ use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_oid};
 use crate::type_resolution::{
     binary_operator_catalog_entry, binary_operator_types, common_type, unary_minus_catalog_entry,
 };
+use pg_query::protobuf::CoercionForm;
 
 impl Encoder<'_> {
     pub(super) fn named_binary_operator(
@@ -113,7 +114,11 @@ impl Encoder<'_> {
             .as_ref()
             .ok_or_else(|| crate::type_resolution::ambiguous_prefix_operator("-", "unknown"))?;
         let operator = unary_minus_catalog_entry(ty)?;
-        let value = Self::coerce(value, &operator.operand_type, 2)?;
+        let value = Self::coerce(
+            value,
+            &operator.operand_type,
+            CoercionForm::CoerceImplicitCast,
+        )?;
         Ok(operator_node(
             operator.oid,
             operator.function_oid,
@@ -275,7 +280,10 @@ impl Encoder<'_> {
     ) -> Result<TypedNode, SQLError> {
         let [left, right, result] = binary_operator_types(op, lhs.ty.as_ref(), rhs.ty.as_ref())?;
         let identity = binary_operator_catalog_entry(op, [&left, &right])?;
-        let arguments = [Self::coerce(lhs, &left, 2)?, Self::coerce(rhs, &right, 2)?];
+        let arguments = [
+            Self::coerce(lhs, &left, CoercionForm::CoerceImplicitCast)?,
+            Self::coerce(rhs, &right, CoercionForm::CoerceImplicitCast)?,
+        ];
         Ok(operator_node(
             identity.oid,
             identity.function_oid,

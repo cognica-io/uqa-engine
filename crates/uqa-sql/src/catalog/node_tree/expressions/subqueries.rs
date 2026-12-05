@@ -15,6 +15,7 @@ use crate::plan::{ExpressionPlan, ProjectionPlan, QueryPlan, RelationalPlan};
 use crate::semantics::scalar_subquery_target;
 use crate::type_resolution::CallInputTypes;
 use crate::ScalarExpr;
+use pg_query::protobuf::CoercionForm;
 use pg_query::protobuf::{CmdType, LimitOption, OverridingKind, QuerySource};
 use uqa_core::memory::ProductionControl;
 
@@ -167,7 +168,11 @@ impl Encoder<'_> {
             Self::binary_with_inputs(op, [left_type.as_ref(), Some(ty)], |lhs_type, rhs_type| {
                 Ok([
                     self.encode(lhs, Some(lhs_type))?,
-                    Self::coerce(target_parameter(target, ty)?, rhs_type, 2)?,
+                    Self::coerce(
+                        target_parameter(target, ty)?,
+                        rhs_type,
+                        CoercionForm::CoerceImplicitCast,
+                    )?,
                 ])
             })
         });
@@ -188,7 +193,7 @@ impl Encoder<'_> {
         });
         let mut value = self.encode(&projection.expr, None)?;
         if value.ty.is_none() {
-            value = Self::coerce(value, &ColumnType::Text, 2)?;
+            value = Self::coerce(value, &ColumnType::Text, CoercionForm::CoerceImplicitCast)?;
         }
         super::collations::assign(&mut value.node)?;
         let ty = value.type_ref()?.clone();

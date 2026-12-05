@@ -690,7 +690,10 @@ impl deparse::ExpressionNames for ExtractRoutines {
     }
 
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
-        assert!((6199..=6204).contains(&oid));
+        assert_eq!(
+            crate::catalog::function_syntax::stored_call(oid),
+            Some(crate::ast::FunctionCallSyntax::Extract)
+        );
         Ok(vec!["extract".into()])
     }
 

@@ -418,6 +418,10 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     clock_and_case::ROUTINES,
     numeric::ROUTINES,
     temporal::ROUTINES,
+    &routine_entries!(
+        uqa_sql::catalog::function_syntax::ROUTINES,
+        temporal::syntax_routine
+    ),
     arrays::ROUTINES,
     enums::ROUTINES,
     introspection::ROUTINES,

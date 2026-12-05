@@ -1144,6 +1144,7 @@ pub mod events;
 pub mod foreign_server;
 pub mod foreign_user_mapping;
 pub mod foreign_wrapper;
+pub mod function_syntax;
 pub mod index;
 pub mod range_type;
 pub mod roles;

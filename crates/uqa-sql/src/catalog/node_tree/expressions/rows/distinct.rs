@@ -12,6 +12,7 @@ use super::{
 };
 use crate::ast::CompositeRowBinding;
 use crate::type_resolution::{binary_operator_catalog_entry, binary_operator_types};
+use pg_query::protobuf::CoercionForm;
 use uqa_core::Value;
 
 enum Constructor<'a> {
@@ -141,7 +142,9 @@ impl Encoder<'_> {
     ) -> Result<TypedNode, SQLError> {
         match argument {
             Argument::Expression(expression) => self.encode(expression, Some(target)),
-            Argument::Selected(value) => Self::coerce(value, target, 2),
+            Argument::Selected(value) => {
+                Self::coerce(value, target, CoercionForm::CoerceImplicitCast)
+            }
         }
     }
 }

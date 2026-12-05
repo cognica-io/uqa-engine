@@ -9,6 +9,7 @@
 use super::{node_list, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::ast::CompositeRowBinding;
 use crate::catalog::type_metadata::pg_type_oid;
+use pg_query::protobuf::CoercionForm;
 use uqa_core::Value;
 
 impl Encoder<'_> {
@@ -38,7 +39,7 @@ impl Encoder<'_> {
                     ("row_typeid", pg_type_oid(&ty).into()),
                     (
                         "row_format",
-                        if layout.implicit { 2.into() } else { 1.into() },
+                        super::super::coercion::cast_form(layout.implicit).into(),
                     ),
                     ("colnames", Field::Null),
                     ("location", (-1).into()),
@@ -96,7 +97,7 @@ impl Encoder<'_> {
                 } => self.row_field(expr, &self.resolve_type(ty)?)?,
                 _ => self.encode(expression, None)?,
             };
-            fields.push(Self::coerce(value, ty, 2)?);
+            fields.push(Self::coerce(value, ty, CoercionForm::CoerceImplicitCast)?);
         }
         Ok(fields)
     }

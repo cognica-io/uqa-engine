@@ -9,11 +9,20 @@
 use super::{values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::{cast_catalog_entry, explicit_type_compatible, CastMethod};
+use pg_query::protobuf::CoercionForm;
 use uqa_core::Value;
+
+pub(super) fn cast_form(implicit: bool) -> CoercionForm {
+    if implicit {
+        CoercionForm::CoerceImplicitCast
+    } else {
+        CoercionForm::CoerceExplicitCast
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Coercion {
-    format: i64,
+    format: CoercionForm,
     explicit: bool,
     assignment: bool,
 }
@@ -26,7 +35,7 @@ impl Encoder<'_> {
         implicit: bool,
     ) -> Result<TypedNode, SQLError> {
         let ty = self.resolve_type(ty)?;
-        let format = if implicit { 2 } else { 1 };
+        let format = cast_form(implicit);
         if let Some(row) = self.row_cast(expression, &ty, format)? {
             return Ok(row);
         }
@@ -46,14 +55,14 @@ impl Encoder<'_> {
     pub(super) fn coerce(
         value: TypedNode,
         target: &ColumnType,
-        format: i64,
+        format: CoercionForm,
     ) -> Result<TypedNode, SQLError> {
         Self::coerce_selected(
             value,
             target,
             Coercion {
                 format,
-                explicit: format == 1,
+                explicit: format == CoercionForm::CoerceExplicitCast,
                 assignment: false,
             },
         )
@@ -67,7 +76,7 @@ impl Encoder<'_> {
             value,
             target,
             Coercion {
-                format: 2,
+                format: CoercionForm::CoerceImplicitCast,
                 explicit: true,
                 assignment: false,
             },
@@ -82,7 +91,7 @@ impl Encoder<'_> {
             value,
             target,
             Coercion {
-                format: 2,
+                format: CoercionForm::CoerceImplicitCast,
                 explicit: false,
                 assignment: true,
             },
@@ -181,7 +190,7 @@ impl Encoder<'_> {
         let format = coercion.format;
         // The domain node owns the written cast; its base conversion is hidden, while explicit input/typmod semantics remain unchanged.
         let base_coercion = Coercion {
-            format: 2,
+            format: CoercionForm::CoerceImplicitCast,
             ..coercion
         };
         let binary = value.ty.as_ref().is_some_and(|mut source| {
@@ -291,7 +300,7 @@ impl Encoder<'_> {
                 .iter_mut()
                 .find(|(name, _)| name == field)
                 .ok_or_else(|| SQLError::Internal("missing coercion format".into()))?;
-            *format = 2.into();
+            *format = CoercionForm::CoerceImplicitCast.into();
         }
         if modifier < 0 {
             return Ok(relabel(value, target, format));
@@ -318,7 +327,7 @@ fn scalar_element(mut ty: &ColumnType) -> &ColumnType {
     ty
 }
 
-fn relabel(value: TypedNode, target: &ColumnType, format: i64) -> TypedNode {
+fn relabel(value: TypedNode, target: &ColumnType, format: CoercionForm) -> TypedNode {
     TypedNode {
         node: Node::new(
             "RELABELTYPE",
@@ -407,7 +416,7 @@ fn needs_input_context(expression: &Expr) -> Result<bool, SQLError> {
     ))
 }
 
-fn input_output_cast(value: TypedNode, target: ColumnType, format: i64) -> TypedNode {
+fn input_output_cast(value: TypedNode, target: ColumnType, format: CoercionForm) -> TypedNode {
     TypedNode {
         node: Node::new(
             "COERCEVIAIO",

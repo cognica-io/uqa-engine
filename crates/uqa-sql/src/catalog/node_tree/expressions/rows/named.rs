@@ -10,6 +10,7 @@ use super::{node_list, values, ColumnType, Encoder, Expr, Field, Node, SQLError,
 use crate::catalog::type_metadata::pg_type_oid;
 use crate::expr::composites;
 use crate::FunctionTypeResolver;
+use pg_query::protobuf::CoercionForm;
 use uqa_core::Value;
 
 use super::inputs::{anonymous_row, RowInput};
@@ -19,7 +20,7 @@ impl Encoder<'_> {
         &self,
         expression: &Expr,
         target: &ColumnType,
-        format: i64,
+        format: CoercionForm,
     ) -> Result<Option<TypedNode>, SQLError> {
         let Some(elements) = self.anonymous_row_elements(expression)? else {
             return Ok(None);
@@ -39,7 +40,7 @@ impl Encoder<'_> {
         fields: Vec<TypedNode>,
         base: &ColumnType,
         target: &ColumnType,
-        format: i64,
+        format: CoercionForm,
     ) -> Result<TypedNode, SQLError> {
         let row = TypedNode {
             node: Node::new(
@@ -55,7 +56,7 @@ impl Encoder<'_> {
                         if target == base {
                             format.into()
                         } else {
-                            2.into()
+                            CoercionForm::CoerceImplicitCast.into()
                         },
                     ),
                     ("colnames", Field::Null),
@@ -183,7 +184,7 @@ impl Encoder<'_> {
             RowInput::Row(inputs) => {
                 if let ColumnType::Composite(reference) = base {
                     let fields = self.coerce_row_inputs(inputs, target, reference.oid)?;
-                    return Self::named_row(fields, base, target, 2);
+                    return Self::named_row(fields, base, target, CoercionForm::CoerceImplicitCast);
                 }
                 anonymous_row(inputs)?
             }

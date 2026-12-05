@@ -29,6 +29,7 @@ use crate::type_resolution::{
     FunctionTypeResolver, RoutineCallDescriptor,
 };
 use crate::{ColumnType, SQLError};
+use pg_query::protobuf::CoercionForm;
 
 pub struct RoutineIdentity {
     pub oid: i64,
@@ -210,7 +211,7 @@ impl Encoder<'_> {
             }
         };
         if let Some(ty) = expected {
-            Self::coerce(value, ty, 2)
+            Self::coerce(value, ty, CoercionForm::CoerceImplicitCast)
         } else {
             Ok(value)
         }
