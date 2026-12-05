@@ -55,7 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Exposed the PostgreSQL 18 built-in aggregate signatures in `pg_proc` so that every `pg_aggregate.aggfnoid` resolves to its declared overload.
 
-- Stored subqueries resolve table aliases and correlated references against their own query levels. Their catalog trees preserve physical attribute numbers, including gaps left by dropped columns, and the columns read from each table.
+- Stored subqueries resolve table aliases and correlated references against their own query levels. Their catalog trees preserve physical attribute numbers, including gaps left by dropped columns, and the columns read from each table. `pg_get_expr` reconstructs explicit joins from those identities, including merged `USING` columns, join aliases and nested outer joins.
 
 - Catalog expressions retain the selected aggregate overload, its owning query, and the argument, ordering and filter expressions needed by `pg_get_expr`.
 
