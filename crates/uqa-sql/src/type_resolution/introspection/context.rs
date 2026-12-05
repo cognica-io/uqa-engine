@@ -49,50 +49,30 @@ impl BinderContext<'_> {
         }
     }
 
-    /// `PostgreSQL` elides polymorphic coercions that leave their input's type and datum intact.
+    pub(super) fn cast_target(&self, name: &str) -> Result<Option<Produced<ColumnType>>, SQLError> {
+        Ok(self
+            .semantic(super::super::inference::resolved_type_name(
+                name,
+                self.resolver,
+                &self.control,
+            ))?
+            .flatten())
+    }
+
+    /// Select identity coercions from the resolved target and the operand's declared type.
     pub(super) fn cast_preserves_operand(
         &self,
-        name: &str,
+        target: Option<&ColumnType>,
         operand: &ScalarExpr,
     ) -> Result<bool, SQLError> {
-        use crate::type_resolution::pseudo_cast::{self, Coercion};
-        let local = name
-            .strip_prefix("pg_catalog.")
-            .or_else(|| name.strip_prefix("\"pg_catalog\"."))
-            .unwrap_or(name)
-            .trim_matches('"');
-        if !(local.starts_with("any") || local == "unknown") {
-            return Ok(false);
-        }
-        let Some(target) = crate::type_resolution::inference::resolved_type_name(
-            name,
-            self.resolver,
-            &self.control,
-        )?
-        else {
-            return Ok(false);
-        };
-        if !matches!(*target, ColumnType::Pseudo(_) | ColumnType::AnyArray) {
-            return Ok(false);
-        }
-        let source = crate::type_resolution::common::common_context_expression_type_with_control(
+        crate::type_resolution::inference::cast_preserves_operand(
+            target,
             operand,
             self.schema,
             self.params,
             self.resolver,
             &self.control,
-        )?;
-        let coercion = pseudo_cast::select(
-            &target,
-            source.as_deref(),
-            matches!(operand, ScalarExpr::Literal(uqa_core::Value::Str(_))),
-            &self.control,
-        )?;
-        Ok(match coercion {
-            Some(Coercion::Preserve) => true,
-            Some(Coercion::Relabel(ty)) => source.as_deref() == Some(ty),
-            _ => false,
-        })
+        )
     }
 
     pub(super) fn infer(
@@ -161,26 +141,29 @@ impl BinderContext<'_> {
 
     pub(super) fn cast_inputs(
         &self,
-        name: &str,
+        target: Option<&ColumnType>,
         implicit: bool,
         operand: &ScalarExpr,
     ) -> Result<CastInputs, SQLError> {
         if implicit {
             return Ok(CastInputs::default());
         }
-        let Some(target) = self.source_sensitive_cast_target(name)? else {
+        let Some(target) = target else {
             return Ok(CastInputs::default());
         };
+        if !self.source_sensitive_cast_target(target)? {
+            return Ok(CastInputs::default());
+        }
         let source = self
             .semantic(self.infer(operand))?
             .flatten()
-            .map(|source| self.declared_source(name, source))
+            .map(|source| self.declared_source(target, source))
             .transpose()?
             .flatten();
         if let Some(resolver) = self.resolver {
             if let Some(binding) = crate::type_resolution::declared_cast_function(
                 source.as_deref(),
-                &target,
+                target,
                 resolver,
                 &self.control,
             )? {
@@ -196,21 +179,8 @@ impl BinderContext<'_> {
         })
     }
 
-    fn source_sensitive_cast_target(
-        &self,
-        name: &str,
-    ) -> Result<Option<Produced<ColumnType>>, SQLError> {
-        let Some(target) = self
-            .semantic(super::super::inference::resolved_type_name(
-                name,
-                self.resolver,
-                &self.control,
-            ))?
-            .flatten()
-        else {
-            return Ok(None);
-        };
-        let mut base = &*target;
+    fn source_sensitive_cast_target(&self, target: &ColumnType) -> Result<bool, SQLError> {
+        let mut base = target;
         while let ColumnType::Array(element) | ColumnType::Domain { base: element, .. } = base {
             self.control.check()?;
             base = element;
@@ -226,15 +196,15 @@ impl BinderContext<'_> {
                     | ColumnType::InternalChar
                     | ColumnType::DeclaredMultirange(_)
             );
-        Ok(selected.then_some(target))
+        Ok(selected)
     }
 
-    pub(super) fn declared_source(
+    fn declared_source(
         &self,
-        target: &str,
+        target: &ColumnType,
         source: Produced<ColumnType>,
     ) -> Result<Option<Produced<ColumnType>>, SQLError> {
-        if self.is_character_target(target)? {
+        if target.is_character_string() {
             return match base_type(&source) {
                 source @ (ColumnType::Int2Vector
                 | ColumnType::OidVector
@@ -244,15 +214,6 @@ impl BinderContext<'_> {
             };
         }
         Ok(Some(source))
-    }
-
-    pub(super) fn is_character_target(&self, target: &str) -> Result<bool, SQLError> {
-        Ok(self
-            .semantic(ColumnType::from_sql_name_with_control(
-                target,
-                &self.control,
-            ))?
-            .is_some_and(|ty| ty.is_character_string()))
     }
 
     pub(super) fn binary_operand_types(

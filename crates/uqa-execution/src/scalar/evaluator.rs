@@ -600,6 +600,7 @@ fn evaluate_items(
 }
 
 mod function;
+mod row_subquery;
 mod variants;
 use variants::{
     array, binary, cast, column, exists, in_subquery, is_null, not, qualified_column, row,

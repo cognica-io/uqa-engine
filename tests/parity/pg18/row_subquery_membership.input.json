@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE membership_rows(a integer,b integer)"
+    },
+    {
+      "id": "values",
+      "sql": "INSERT INTO membership_rows VALUES (1,2),(2,NULL),(3,4)"
+    },
+    {
+      "id": "truth",
+      "sql": "SELECT ROW(1,2) IN (SELECT a,b FROM membership_rows), ROW(1,3) IN (SELECT a,b FROM membership_rows), ROW(2,2) IN (SELECT a,b FROM membership_rows), ROW(NULL,2) IN (SELECT a,b FROM membership_rows), ROW(1,2) NOT IN (SELECT a,b FROM membership_rows), ROW(2,2) <> ALL (SELECT a,b FROM membership_rows)"
+    },
+    {
+      "id": "single_record",
+      "sql": "SELECT ROW(1,2) IN (SELECT ROW(1,2))"
+    },
+    {
+      "id": "short",
+      "sql": "SELECT ROW(1,2,3) IN (SELECT 1,2)"
+    },
+    {
+      "id": "wide",
+      "sql": "SELECT 1 IN (SELECT 1,2)"
+    },
+    {
+      "id": "scalar_record",
+      "sql": "SELECT (ROW(1,2)::record) IN (SELECT ROW(1,2))"
+    },
+    {
+      "id": "row_one",
+      "sql": "SELECT ROW(1) IN (SELECT 1)"
+    },
+    {
+      "id": "coercion",
+      "sql": "SELECT ROW('01',2::smallint) IN (SELECT 1,2::bigint),ROW('bad',2) IN (SELECT 1,2)"
+    },
+    {
+      "id": "different_types",
+      "sql": "SELECT ROW('1',2::smallint) IN (SELECT 1,2::bigint)"
+    },
+    {
+      "id": "wrong_input",
+      "sql": "SELECT ROW(1,2) IN (SELECT 1,'x'::text)"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT ROW(NULL,NULL) IN (SELECT a,b FROM membership_rows WHERE false), ROW(NULL,NULL) NOT IN (SELECT a,b FROM membership_rows WHERE false)"
+    },
+    {
+      "id": "all_null",
+      "sql": "SELECT ROW(NULL,NULL) IN (SELECT a,b FROM membership_rows)"
+    },
+    {
+      "id": "nonmatching_null",
+      "sql": "SELECT ROW(7,NULL) IN (SELECT a,b FROM membership_rows),ROW(2,NULL) IN (SELECT a,b FROM membership_rows)"
+    },
+    {
+      "id": "lhs_runtime_empty",
+      "sql": "SELECT ROW(1,1/(a-a)) IN (SELECT a,b FROM membership_rows WHERE false) FROM membership_rows LIMIT 1"
+    },
+    {
+      "id": "lhs_runtime_short",
+      "sql": "SELECT ROW(99,1/(a-a)) IN (SELECT a,b FROM membership_rows) FROM membership_rows LIMIT 1"
+    },
+    {
+      "id": "lhs_correlated_empty",
+      "sql": "SELECT ROW(99,1/(o.a-o.a)) IN (SELECT a,b FROM membership_rows i WHERE i.a=o.a+50) FROM membership_rows o LIMIT 1"
+    },
+    {
+      "id": "lhs_correlated_short",
+      "sql": "SELECT ROW(99,1/(o.a-o.a)) IN (SELECT a,b FROM membership_rows i WHERE i.a=o.a) FROM membership_rows o LIMIT 1"
+    },
+    {
+      "id": "early_match_uncorrelated",
+      "sql": "SELECT ROW(1,-1) IN (SELECT a,1/(a-2) FROM membership_rows)"
+    },
+    {
+      "id": "early_match_correlated",
+      "sql": "SELECT ROW(1,-1) IN (SELECT a,1/(a-2) FROM membership_rows i WHERE i.a>=o.a) FROM membership_rows o WHERE o.a=1"
+    },
+    {
+      "id": "recheck",
+      "sql": "SELECT o.a, ROW(o.a,o.b) IN (SELECT a,b FROM membership_rows),ROW(o.a,o.b) IN (SELECT a,b FROM membership_rows i WHERE i.a=o.a) FROM membership_rows o ORDER BY o.a"
+    },
+    {
+      "id": "shadow_cast",
+      "sql": "SELECT ROW(a::bigint,b::smallint) NOT IN (SELECT 8,2::integer) FROM membership_rows ORDER BY a"
+    },
+    {
+      "id": "record_outputs",
+      "sql": "SELECT (ROW(1,2)::pg_catalog.record) IN (SELECT 1,2), (ROW(1)::record) IN (SELECT 1)"
+    },
+    {
+      "id": "named_schema",
+      "sql": "CREATE SCHEMA membership_types"
+    },
+    {
+      "id": "shadow_record",
+      "sql": "CREATE DOMAIN membership_types.\"record\" AS integer"
+    },
+    {
+      "id": "shadow_any",
+      "sql": "CREATE DOMAIN membership_types.anyvalue AS text"
+    },
+    {
+      "id": "cast_domains",
+      "sql": "SELECT 1::membership_types.\"record\" IN (SELECT 1), ROW(1::membership_types.\"record\", 'z'::membership_types.anyvalue) IN (SELECT 1, 'z'::text)"
+    },
+    {
+      "id": "unhashed_short",
+      "sql": "SELECT ROW(99,DATE '2020-01-01' + 1/(o.a-o.a)) IN (SELECT a,TIMESTAMP '2020-01-01' FROM membership_rows) FROM membership_rows o LIMIT 1"
+    },
+    {
+      "id": "unhashed_later",
+      "sql": "SELECT ROW(1,DATE '2020-01-01') IN (SELECT a,TIMESTAMP '2020-01-01' + INTERVAL '1 day' * (0 / (a-2)) FROM membership_rows)"
+    },
+    {
+      "id": "sequence",
+      "sql": "CREATE SEQUENCE membership_probe_seq"
+    },
+    {
+      "id": "unhashed_production",
+      "sql": "SELECT o.a,ROW(o.a,DATE '2020-01-01') IN (SELECT nextval('membership_probe_seq'), TIMESTAMP '2020-01-01' FROM membership_rows) FROM membership_rows o ORDER BY o.a"
+    },
+    {
+      "id": "sequence_position",
+      "sql": "SELECT last_value FROM membership_probe_seq"
+    }
+  ]
+}

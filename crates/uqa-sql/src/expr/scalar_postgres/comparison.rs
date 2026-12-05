@@ -11,7 +11,7 @@ use super::super::{
     value_to_string_with_control, EvalContext,
 };
 use crate::{
-    ast::{BinaryOp, BooleanTest, FunctionDispatch},
+    ast::{BinaryOp, BooleanTest, FunctionDispatch, Quantifier},
     catalog::collations::CollationSelection,
     error::{Result, SQLError},
 };
@@ -82,8 +82,12 @@ pub(in crate::expr) fn evaluate_with_context(
         );
     }
     let result = match dispatch {
-        FunctionDispatch::AnyOperator => any_all(args, true, control, context, collation),
-        FunctionDispatch::AllOperator => any_all(args, false, control, context, collation),
+        FunctionDispatch::AnyOperator => {
+            any_all(args, Quantifier::Any, control, context, collation)
+        }
+        FunctionDispatch::AllOperator => {
+            any_all(args, Quantifier::All, control, context, collation)
+        }
         FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
             is_distinct(args, control, context, collation)
         }
@@ -127,7 +131,7 @@ fn boolean_test(test: BooleanTest, args: &[Value]) -> Result<Value> {
 
 fn any_all(
     args: &[Value],
-    is_any: bool,
+    quantifier: Quantifier,
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
     collation: Option<CollationSelection>,
@@ -156,21 +160,17 @@ fn any_all(
         }
         return Err(SQLError::TypeMismatch("ANY/ALL requires an array".into()));
     };
-    let mut saw_null = false;
+    let mut truth = crate::expr::QuantifiedTruth::new(quantifier);
     let mut elements = array.elements_with_control(control)?;
     while let Some(item) = elements.next_element()? {
-        match compare_value(op, &args[0], item, control, context, 0)? {
-            Some(true) if is_any => return Ok(Value::Bool(true)),
-            Some(false) if !is_any => return Ok(Value::Bool(false)),
-            None => saw_null = true,
-            _ => {}
+        if truth
+            .observe(compare_value(op, &args[0], item, control, context, 0)?)
+            .is_break()
+        {
+            break;
         }
     }
-    Ok(if saw_null {
-        Value::Null
-    } else {
-        Value::Bool(!is_any)
-    })
+    Ok(truth.value().map_or(Value::Null, Value::Bool))
 }
 
 fn is_distinct(

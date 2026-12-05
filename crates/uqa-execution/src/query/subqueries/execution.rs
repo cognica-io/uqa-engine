@@ -88,33 +88,7 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
         params: &[SQLParam],
     ) -> Result<bool, SQLError> {
         let consumer = std::rc::Rc::new(ExistsConsumer(std::cell::Cell::new(false)));
-        let mut scoped_ctes = self
-            .ctes
-            .copy_with_control(&self.services.production_resources()?.control())?;
-        scoped_ctes.lock_identities.emit = false;
-        match outer_row {
-            PhysicalOuterRow::Physical { schema, row } => {
-                let outer = crate::OwnedPhysicalRow::new(schema.clone(), row.clone());
-                crate::query::sources::lateral_query::execute_lateral_subquery_with_output(
-                    &self.services.queries.source_context(),
-                    plan,
-                    &outer,
-                    params,
-                    &scoped_ctes,
-                    crate::query::consumer::QueryOutputMode::RowConsumer(consumer.clone()),
-                )?;
-            }
-            PhysicalOuterRow::Absent => {
-                scoped_ctes.clear_row_lock_outer_row();
-                execute_query_plan_output(
-                    &self.services.queries.query_context(),
-                    plan,
-                    params,
-                    &mut scoped_ctes,
-                    QueryOutputMode::physical_consumer(consumer.clone()),
-                )?;
-            }
-        }
+        self.visit_subquery_rows(plan, outer_row, params, consumer.clone())?;
         Ok(consumer.0.get())
     }
 

@@ -7,10 +7,10 @@
 //! Observe recursive nodes in separate frames so unrelated scalar variants do not accumulate stack storage at every child.
 
 use crate::binding::preparation::{LiteralInput, SchemaContext};
+use crate::catalog::collations::derivation::Derivation;
 
 use super::{
-    BinaryOp, ColumnType, Derivation, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError,
-    ScalarExpr,
+    BinaryOp, ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr,
 };
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
@@ -103,18 +103,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(ExpressionType::combined_owned(Some(ty), &[left, right]))
     }
 
-    pub(super) async fn row_subquery_expression<W: crate::catalog::work::Work + Send>(
+    pub(super) async fn subquery_comparison<W: crate::catalog::work::Work + Send>(
         &mut self,
-        expression: &ScalarExpr,
+        op: BinaryOp,
+        lhs: &ScalarExpr,
         index: usize,
         input: &RowSchema,
         subqueries: &[QueryPlan],
         work: &mut W,
     ) -> Result<ExpressionType, SQLError> {
-        let ScalarExpr::Binary { op, lhs, rhs } = expression else {
-            unreachable!("row sublink")
-        };
-        self.check_schema_subquery(rhs)?;
         let calls = self.set_calls();
         let schema = self
             .scalar_query_schema_with_work(index, input, subqueries, work)
@@ -122,11 +119,20 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut left = self
             .expression_with_work(lhs, input, subqueries, work)
             .await?;
-        let width = left
-            .row_constructor
-            .as_ref()
-            .expect("analyzed ROW fields")
-            .len();
+        let Some(width) = left.row_constructor.as_ref().map(|fields| fields.len()) else {
+            crate::type_resolution::row_comparison::validate_subquery_width(1, schema.len())?;
+            let mut right = self.subquery_output_expression(&schema, 0)?;
+            let result = self.binary(op, &mut left, &mut right)?;
+            crate::type_resolution::row_comparison::require_boolean(&result)?;
+            self.reject_set_inputs(
+                calls,
+                crate::semantics::sets::placement::row_comparison_set_error,
+            )?;
+            return Ok(ExpressionType::combined(
+                Some(ColumnType::Boolean),
+                &[left, right],
+            ));
+        };
         crate::type_resolution::row_comparison::validate_subquery_width(width, schema.len())?;
         let owner = self.scope.control().capture();
         let control = owner.control();
@@ -146,7 +152,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         let mut right = ExpressionType::resolved(Some(ColumnType::Record));
         right.row_constructor = Some(fields);
-        self.row_comparison_expression(*op, &mut left, &mut right, calls)
+        self.row_comparison_expression(op, &mut left, &mut right, calls)
     }
 
     fn row_comparison_expression(

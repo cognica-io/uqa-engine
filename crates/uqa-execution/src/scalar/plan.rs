@@ -74,7 +74,7 @@ pub trait PhysicalSubqueryRunner {
         test: &super::RowSubqueryTest<'_>,
     ) -> Result<Option<bool>, SQLError> {
         self.execute_subquery(subquery, plan, outer_row, params)?
-            .compare_single_row(test)
+            .compare_rows(test)
     }
 
     fn scalar_subquery_value(

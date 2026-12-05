@@ -42,7 +42,8 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
                     return self.execute_correlated_subquery(plan, outer_row, params);
                 }
                 ScalarSubqueryCacheEntry::Materialized(result) => return result.result(),
-                ScalarSubqueryCacheEntry::Scalar(_)
+                ScalarSubqueryCacheEntry::QuantifiedRows(_)
+                | ScalarSubqueryCacheEntry::Scalar(_)
                 | ScalarSubqueryCacheEntry::Row(_)
                 | ScalarSubqueryCacheEntry::Exists(_)
                 | ScalarSubqueryCacheEntry::Membership(_)
@@ -106,14 +107,25 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
         params: &[SQLParam],
         test: &crate::scalar::RowSubqueryTest<'_>,
     ) -> Result<Option<bool>, SQLError> {
-        if self.row_is_correlated(subquery, plan)? {
-            return Ok(self
+        use crate::scalar::RowSubqueryTest;
+        let correlated = self.row_is_correlated(subquery, plan)?;
+        match test {
+            RowSubqueryTest::Single(compare) if correlated => Ok(self
                 .map_correlated_row(plan, outer_row, params, |row| {
-                    test(&mut || Ok(Some(row.clone())))
+                    compare(&mut || Ok(Some(row.clone())))
                 })?
-                .flatten());
+                .flatten()),
+            RowSubqueryTest::Single(compare) => {
+                compare(&mut || self.uncorrelated_single_row(subquery, plan, params))
+            }
+            RowSubqueryTest::Quantified(test) => {
+                if correlated {
+                    self.compare_quantified_rows(plan, outer_row, params, test)
+                } else {
+                    self.compare_uncorrelated_rows(subquery, plan, params, test)
+                }
+            }
         }
-        test(&mut || self.uncorrelated_single_row(subquery, plan, params))
     }
 
     fn scalar_subquery_value(
@@ -133,7 +145,8 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
                 ScalarSubqueryCacheEntry::Materialized(result) => {
                     result.result()?.into_scalar_value()
                 }
-                ScalarSubqueryCacheEntry::Row(_)
+                ScalarSubqueryCacheEntry::QuantifiedRows(_)
+                | ScalarSubqueryCacheEntry::Row(_)
                 | ScalarSubqueryCacheEntry::Exists(_)
                 | ScalarSubqueryCacheEntry::Membership(_)
                 | ScalarSubqueryCacheEntry::ComparedMembership(_)
@@ -177,7 +190,8 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
                 }
                 ScalarSubqueryCacheEntry::Exists(exists) => Ok(exists),
                 ScalarSubqueryCacheEntry::Materialized(result) => Ok(result.rows.rows() != 0),
-                ScalarSubqueryCacheEntry::Scalar(_)
+                ScalarSubqueryCacheEntry::QuantifiedRows(_)
+                | ScalarSubqueryCacheEntry::Scalar(_)
                 | ScalarSubqueryCacheEntry::Row(_)
                 | ScalarSubqueryCacheEntry::Membership(_)
                 | ScalarSubqueryCacheEntry::ComparedMembership(_) => Err(SQLError::Internal(
@@ -263,7 +277,8 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
                 ScalarSubqueryCacheEntry::Materialized(result) => {
                     self.select_membership(subquery, result, needle)
                 }
-                ScalarSubqueryCacheEntry::Scalar(_)
+                ScalarSubqueryCacheEntry::QuantifiedRows(_)
+                | ScalarSubqueryCacheEntry::Scalar(_)
                 | ScalarSubqueryCacheEntry::Row(_)
                 | ScalarSubqueryCacheEntry::Exists(_)
                 | ScalarSubqueryCacheEntry::CorrelatedExists(_) => Err(SQLError::Internal(

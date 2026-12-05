@@ -206,6 +206,23 @@ fn custom_subquery_resolvers_receive_the_original_physical_schema() {
         Some(ColumnType::Boolean)
     );
     assert_eq!(resolver.calls.load(Ordering::Relaxed), 2);
+    for sql in [
+        "SELECT ROW(1,2)",
+        "SELECT ROW(1,2)::pg_catalog.record",
+        "SELECT ROW(1,2)::anyelement::record",
+    ] {
+        let membership = ScalarExpr::InSubquery {
+            expr: Box::new(scalar(sql)),
+            subquery: 7,
+            negated: false,
+        };
+        assert_eq!(
+            crate::scalar_type_with_resolver(&membership, &physical, &[], &resolver).unwrap(),
+            Some(ColumnType::Boolean),
+            "{sql}"
+        );
+        assert_eq!(resolver.calls.load(Ordering::Relaxed), 2, "{sql}");
+    }
     let declared = ColumnTypeSchema::new(&columns);
     assert_eq!(
         crate::scalar_type_with_resolver(&ScalarExpr::ScalarSubquery(7), &declared, &[], &resolver)

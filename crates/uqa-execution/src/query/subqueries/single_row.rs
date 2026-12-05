@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Single-row consumers observe the first output and reject the second at its delivery boundary.
+//! Observe single-row cardinality and quantified comparisons as each subquery row arrives.
 
 use super::{analysis, ScalarSubqueryCacheEntry, SubqueryContext};
 use crate::query::{
@@ -12,8 +12,13 @@ use crate::query::{
     statement::{consumer::QueryOutputMode, execute_query_plan_output},
 };
 use crate::scalar::plan::PhysicalOuterRow;
+use crate::scalar::QuantifiedRowTest;
 use crate::{OwnedPhysicalRow, RowSchema};
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+use uqa_sql::expr::QuantifiedTruth;
 use uqa_sql::{plan::QueryPlan, SQLError, SQLParam};
 
 struct SingleRowConsumer<F, T> {
@@ -34,6 +39,28 @@ impl<T, F: Fn(OwnedPhysicalRow) -> Result<T, SQLError>> QueryRowConsumer
         }
         *first = Some((self.observe)(row)?);
         Ok(QueryConsumerControl::Continue)
+    }
+}
+
+struct QuantifiedConsumer<'a> {
+    test: &'a QuantifiedRowTest<'a>,
+    truth: Cell<QuantifiedTruth>,
+}
+
+impl QueryRowConsumer for QuantifiedConsumer<'_> {
+    fn begin(&self, _columns: &[String], _schema: &RowSchema) -> Result<(), SQLError> {
+        Ok(())
+    }
+
+    fn consume(&self, row: OwnedPhysicalRow) -> Result<QueryConsumerControl, SQLError> {
+        let mut truth = self.truth.get();
+        let stop = truth.observe((self.test.compare)(&row, None)?).is_break();
+        self.truth.set(truth);
+        Ok(if stop {
+            QueryConsumerControl::Stop
+        } else {
+            QueryConsumerControl::Continue
+        })
     }
 }
 
@@ -127,11 +154,119 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
             observe,
             first: RefCell::new(None),
         });
+        self.visit_subquery_rows(plan, outer, params, consumer.clone())?;
+        Ok(consumer.first.take())
+    }
+
+    pub(super) fn compare_quantified_rows(
+        &self,
+        plan: &QueryPlan,
+        outer: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        test: &QuantifiedRowTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        Self::observe_quantified(test, |consumer| {
+            self.visit_subquery_rows(plan, outer, params, consumer)
+        })
+    }
+
+    pub(super) fn compare_uncorrelated_rows(
+        &self,
+        slot: usize,
+        plan: &QueryPlan,
+        params: &[SQLParam],
+        test: &QuantifiedRowTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        let source = self.services.queries.source_context();
+        let resources = source.ctes.production_resources()?;
+        let control = resources.control();
+        let rows = match self.ctes.cached_subquery(slot) {
+            Some(ScalarSubqueryCacheEntry::Materialized(result)) => {
+                return result.result()?.compare_quantified(test, true);
+            }
+            Some(ScalarSubqueryCacheEntry::QuantifiedRows(rows)) => rows,
+            Some(_) => {
+                return Err(SQLError::Internal(
+                    "scalar subquery slot changed result consumer during execution".into(),
+                ))
+            }
+            None => {
+                let mut scope = self.ctes.copy_with_control(&control)?;
+                scope.lock_identities.emit = false;
+                scope.clear_row_lock_outer_row();
+                let schema = match &plan.analyzed_output {
+                    Some(output) => output.clone(),
+                    None => crate::query::binding::bind_query_plan_schema(
+                        source.ctes.routines,
+                        plan,
+                        params,
+                        &scope,
+                        None,
+                    )?,
+                };
+                if (test.can_hash)(&schema)? {
+                    let result = self.execute_uncorrelated_subquery(plan, params)?;
+                    self.ctes.cache_subquery(
+                        slot,
+                        ScalarSubqueryCacheEntry::Materialized(result.clone()),
+                    );
+                    return result.result()?.compare_quantified(test, true);
+                }
+                let budget = self.memory.work_mem_bytes()?;
+                let input = match source.ctes.queries.retained_query(plan, params, &scope)? {
+                    Some(input) => input,
+                    None => self
+                        .services
+                        .queries
+                        .query_context()
+                        .directional
+                        .query_operator(plan, params, &scope, schema)?,
+                };
+                let (rows, ()) =
+                    self.ctes
+                        .retain_query_producer(input, budget, &control, |_| Ok(()))?;
+                self.ctes
+                    .cache_subquery(slot, ScalarSubqueryCacheEntry::QuantifiedRows(rows.clone()));
+                rows
+            }
+        };
+        let operator = rows.into_operator_with_control(&control)?;
+        let columns = operator.schema().to_vec();
+        Self::observe_quantified(test, |consumer| {
+            crate::query::collection::collect_query_operator(
+                source.ctes.runtime,
+                columns,
+                operator,
+                crate::query::consumer::QueryOutputMode::RowConsumer(consumer),
+            )?;
+            Ok(())
+        })
+    }
+
+    fn observe_quantified<'a>(
+        test: &'a QuantifiedRowTest<'a>,
+        visit: impl FnOnce(Rc<dyn QueryRowConsumer + 'a>) -> Result<(), SQLError>,
+    ) -> Result<Option<bool>, SQLError> {
+        let consumer = Rc::new(QuantifiedConsumer {
+            test,
+            truth: Cell::new(QuantifiedTruth::new(test.quantifier)),
+        });
+        visit(consumer.clone())?;
+        Ok(consumer.truth.get().value())
+    }
+
+    pub(super) fn visit_subquery_rows(
+        &self,
+        plan: &QueryPlan,
+        outer: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        consumer: Rc<dyn QueryRowConsumer + '_>,
+    ) -> Result<(), SQLError> {
         let mut scope = self
             .ctes
             .copy_with_control(&self.services.production_resources()?.control())?;
         scope.lock_identities.emit = false;
-        // Stop after the second output without projecting a vectorized batch ahead of the consumer.
+        // Keep the next projection behind the current consumer's stop and error boundary.
         scope.enable_command_progress_streaming();
         match outer {
             PhysicalOuterRow::Absent => {
@@ -141,7 +276,7 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
                     plan,
                     params,
                     &mut scope,
-                    QueryOutputMode::physical_consumer(consumer.clone()),
+                    QueryOutputMode::physical_consumer(consumer),
                 )?;
             }
             PhysicalOuterRow::Physical { schema, row } => {
@@ -152,10 +287,10 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
                     &row,
                     params,
                     &scope,
-                    crate::query::consumer::QueryOutputMode::RowConsumer(consumer.clone()),
+                    crate::query::consumer::QueryOutputMode::RowConsumer(consumer),
                 )?;
             }
         }
-        Ok(consumer.first.take())
+        Ok(())
     }
 }

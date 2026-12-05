@@ -20,40 +20,56 @@ fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider)
             db.sql(
                 "CREATE TABLE pairs(id integer PRIMARY KEY, a integer, b integer);
                 INSERT INTO pairs VALUES (1, 1, 2), (2, 1, NULL), (3, 3, 4);
-                CREATE VIEW compared AS SELECT id, ROW(a, b) = (SELECT 1, 2) AS result FROM pairs",
+                CREATE TABLE allowed(a integer, b integer);
+                INSERT INTO allowed VALUES (1, 2), (3, NULL);
+                CREATE VIEW compared AS SELECT id, ROW(a, b) = (SELECT 1, 2) AS result,
+                    ROW(a, b) IN (SELECT a, b FROM allowed) AS member FROM pairs",
                 &[],
             )
             .unwrap();
         },
         |db| {
-            db.sql("UPDATE pairs SET a = 1, b = 2 WHERE id = 3;
+            db.sql(
+                "UPDATE pairs SET a = 1, b = 2 WHERE id = 3;
                 DELETE FROM pairs WHERE id = 1;
                 INSERT INTO pairs VALUES (4, 0, NULL);
-                CREATE OR REPLACE VIEW compared AS SELECT id, ROW(a, b) <> (SELECT 1, 2) AS result FROM pairs", &[]).unwrap();
+                DELETE FROM allowed WHERE a = 3;
+                INSERT INTO allowed VALUES (0, 9);
+                CREATE OR REPLACE VIEW compared AS SELECT id, ROW(a, b) <> (SELECT 1, 2) AS result,
+                    ROW(a, b) NOT IN (SELECT a, b FROM allowed) AS member FROM pairs",
+                &[],
+            )
+            .unwrap();
         },
         |db| {
-            db.sql("SELECT id, result FROM compared ORDER BY id", &[])
+            db.sql("SELECT id, result, member FROM compared ORDER BY id", &[])
                 .unwrap()
                 .rows
                 .into_iter()
-                .map(|mut row| (row.remove("id").unwrap(), row.remove("result").unwrap()))
+                .map(|mut row| {
+                    (
+                        row.remove("id").unwrap(),
+                        row.remove("result").unwrap(),
+                        row.remove("member").unwrap(),
+                    )
+                })
                 .collect::<Vec<_>>()
         },
     );
     assert_eq!(
         initial,
         [
-            (Value::Int(1), Value::Bool(true)),
-            (Value::Int(2), Value::Null),
-            (Value::Int(3), Value::Bool(false))
+            (Value::Int(1), Value::Bool(true), Value::Bool(true)),
+            (Value::Int(2), Value::Null, Value::Null),
+            (Value::Int(3), Value::Bool(false), Value::Null)
         ]
     );
     assert_eq!(
         changed,
         [
-            (Value::Int(2), Value::Null),
-            (Value::Int(3), Value::Bool(false)),
-            (Value::Int(4), Value::Bool(true))
+            (Value::Int(2), Value::Null, Value::Null),
+            (Value::Int(3), Value::Bool(false), Value::Bool(false)),
+            (Value::Int(4), Value::Bool(true), Value::Null)
         ]
     );
 }

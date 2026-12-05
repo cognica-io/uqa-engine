@@ -64,18 +64,22 @@ impl Context<'_, '_> {
         let control = &self.production.storage;
         let integer_syntax = matches!(&*expression, ScalarExpr::Literal(Value::Int(_)));
         let row_syntax = matches!(&*expression, ScalarExpr::Row(_));
-        let expression = match &*expression {
+        let compares_row_fields = match &*expression {
             ScalarExpr::Binary { lhs, rhs, .. } => {
-                let row_comparison = lhs.row_subquery_operands(rhs).is_some()
-                    || matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)));
-                expression.map_children(control, |_, child| {
-                    if row_comparison && matches!(&*child, ScalarExpr::Row(_)) {
-                        child.map_children(control, |_, item| self.scalar(item))
-                    } else {
-                        self.scalar(child)
-                    }
-                })?
+                lhs.row_subquery_operands(rhs).is_some()
+                    || matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)))
             }
+            ScalarExpr::InSubquery { expr, .. } => matches!(expr.as_ref(), ScalarExpr::Row(_)),
+            _ => false,
+        };
+        let expression = match &*expression {
+            _ if compares_row_fields => expression.map_children(control, |_, child| {
+                if matches!(&*child, ScalarExpr::Row(_)) {
+                    child.map_children(control, |_, item| self.scalar(item))
+                } else {
+                    self.scalar(child)
+                }
+            })?,
             ScalarExpr::Not(_) => {
                 let expression = expression.map_child(0, control, |child| self.scalar(child))?;
                 if self.production.config.enable_boolean_simplify
@@ -107,7 +111,8 @@ impl Context<'_, '_> {
                 |child| self.scalar(child),
             )?,
             ScalarExpr::WindowCall { .. } => self.window(expression)?,
-            ScalarExpr::Array(_)
+            ScalarExpr::Binary { .. }
+            | ScalarExpr::Array(_)
             | ScalarExpr::Row(_)
             | ScalarExpr::UnaryMinus(_)
             | ScalarExpr::IsNull { .. }

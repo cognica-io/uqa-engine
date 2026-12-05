@@ -140,7 +140,13 @@ pub(super) fn scalar_type_inner_with_control(
             nodes::membership_type_with_control(expression, schema, params, resolver, control)
         }
         ScalarExpr::InSubquery { expr, subquery, .. } => {
-            let needle = scalar_type_inner_with_control(expr, schema, params, resolver, control)?;
+            let operand = operand_after_identity_casts(expr, schema, params, resolver, control)?;
+            if matches!(operand, ScalarExpr::Row(_)) {
+                // Preparation binds each field against its corresponding SELECT target.
+                return copy_type(Some(&ColumnType::Boolean), control);
+            }
+            let needle =
+                scalar_type_inner_with_control(operand, schema, params, resolver, control)?;
             let candidate = resolver
                 .zip(schema.physical_schema())
                 .map(|(resolver, schema)| {
@@ -317,6 +323,58 @@ pub(super) fn field_selection_type(
         }
     }
     field_selection::value_field_type_with_control(ty.as_deref(), field, resolver, control)
+}
+
+/// An identity coercion leaves the original expression available to row and scalar consumers.
+fn operand_after_identity_casts<'a>(
+    mut operand: &'a ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<&'a ScalarExpr, SQLError> {
+    while let ScalarExpr::Cast { expr, ty, .. } = operand {
+        let target = resolved_type_name(ty, resolver, control)?;
+        if !cast_preserves_operand(target.as_deref(), expr, schema, params, resolver, control)? {
+            break;
+        }
+        operand = expr;
+    }
+    Ok(operand)
+}
+
+pub(super) fn cast_preserves_operand(
+    target: Option<&ColumnType>,
+    operand: &ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    use super::pseudo_cast::{self, Coercion};
+    let Some(target @ (ColumnType::Record | ColumnType::Pseudo(_) | ColumnType::AnyArray)) = target
+    else {
+        return Ok(false);
+    };
+    let source = common::common_context_expression_type_with_control(
+        operand, schema, params, resolver, control,
+    )?;
+    if *target == ColumnType::Record {
+        return Ok(source.as_deref().is_some_and(|source| {
+            source == target || cast_compatibility::preserves_record_identity(source, target)
+        }));
+    }
+    let coercion = pseudo_cast::select(
+        target,
+        source.as_deref(),
+        matches!(operand, ScalarExpr::Literal(Value::Str(_))),
+        control,
+    )?;
+    Ok(match coercion {
+        Some(Coercion::Preserve) => true,
+        Some(Coercion::Relabel(ty)) => source.as_deref() == Some(ty),
+        _ => false,
+    })
 }
 
 pub(super) fn resolved_type_name(

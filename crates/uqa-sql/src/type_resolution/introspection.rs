@@ -463,11 +463,17 @@ impl Binder<'_, '_> {
                 ty,
                 implicit,
             } => {
-                if self.context.cast_preserves_operand(&ty, &expr)? {
+                let target = self.context.cast_target(&ty)?;
+                if self
+                    .context
+                    .cast_preserves_operand(target.as_deref(), &expr)?
+                {
                     return self.bind(*expr);
                 }
                 self.fold_enum_array_constructor(&mut expr, &ty)?;
-                let inputs = self.context.cast_inputs(&ty, implicit, &expr)?;
+                let inputs = self
+                    .context
+                    .cast_inputs(target.as_deref(), implicit, &expr)?;
                 self.in_place(&mut expr)?;
                 if let Some(folded) = self.fold_explicit_enum_cast(&expr, &ty)? {
                     return Ok(folded);

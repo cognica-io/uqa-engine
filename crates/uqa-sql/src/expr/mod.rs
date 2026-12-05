@@ -95,6 +95,8 @@ pub use internal_char::{
 };
 pub(crate) mod interval_style;
 mod pattern;
+mod quantified;
+pub use quantified::QuantifiedTruth;
 mod scalar_array;
 mod scalar_core;
 pub(crate) use scalar_core::binds_input_collation_by_name;

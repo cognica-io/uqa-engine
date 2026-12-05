@@ -131,7 +131,7 @@ fn type_observation<'a>(
     }
 }
 
-fn operand_type(
+pub(super) fn operand_type(
     expression: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
@@ -147,7 +147,7 @@ fn operand_type(
     })
 }
 
-fn row_expression_field(
+pub(super) fn row_expression_field(
     item: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
@@ -173,58 +173,7 @@ pub(super) fn binary(
     if let (Some(comparison), Some((left, index))) =
         (op.comparison(), lhs.row_subquery_operands(rhs))
     {
-        let runner = context.subquery_runner().ok_or_else(|| {
-            SQLError::Unsupported("physical subquery requires a plan runner".into())
-        })?;
-        let test = |read: &mut dyn FnMut() -> Result<Option<crate::OwnedPhysicalRow>, SQLError>| {
-            let mut read = Some(read);
-            let mut output = None;
-            uqa_sql::expr::eval_typed_row_comparison_pairs_with_control(
-                comparison,
-                [left.len(); 2],
-                control,
-                context.function_hook(),
-                context.enum_binary_comparison_state(lhs),
-                |index| {
-                    let item = &left[index];
-                    let field = row_expression_field(item, context, control)?;
-                    let lhs = eval_scalar_inner(item, context, control)?;
-                    if let Some(read) = read.take() {
-                        output = read()?;
-                        if let Some(row) = &output {
-                            uqa_sql::type_resolution::validate_row_subquery_width(
-                                left.len(),
-                                row.schema.len(),
-                            )?;
-                        }
-                    }
-                    let value = output
-                        .as_ref()
-                        .and_then(|row| row.positional_column(index))
-                        .unwrap_or(&Value::Null);
-                    Ok([
-                        (lhs, field),
-                        (
-                            control.copy_value(value)?,
-                            output.as_ref().and_then(|row| {
-                                uqa_sql::type_resolution::RowExpressionField::query_output(
-                                    &row.schema,
-                                    index,
-                                )
-                            }),
-                        ),
-                    ])
-                },
-            )
-        };
-        let truth = match context.physical_outer_row() {
-            Some((schema, row)) => {
-                runner.compare_row_subquery_physical(index, schema, row, context.params(), &test)?
-            }
-            None => {
-                runner.compare_row_subquery(index, context.outer_row(), context.params(), &test)?
-            }
-        };
+        let truth = super::row_subquery::single(comparison, lhs, left, index, context, control)?;
         return plain(truth.map_or(Value::Null, Value::Bool), control);
     }
     if let (Some(op), ScalarExpr::Row(left), ScalarExpr::Row(right)) = (op.comparison(), lhs, rhs) {
@@ -742,6 +691,23 @@ pub(super) fn in_subquery(
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
+    let found = if let ScalarExpr::Row(items) = expr {
+        super::row_subquery::membership(expr, items, subquery, context, control)?
+    } else {
+        scalar_membership(expr, subquery, context, control)?
+    };
+    plain(
+        found.map_or(Value::Null, |value| Value::Bool(value != negated)),
+        control,
+    )
+}
+
+fn scalar_membership(
+    expr: &ScalarExpr,
+    subquery: super::SubqueryId,
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>, SQLError> {
     let needle = eval_scalar_inner(expr, context, control)?;
     let mut can_hash = |output: Option<&uqa_sql::ColumnType>| {
         let Some(output) = output else {
@@ -752,7 +718,7 @@ pub(super) fn in_subquery(
             uqa_sql::type_resolution::equality_types_share_hash_key(input, output)
         }))
     };
-    let found = super::execute_in_subquery(
+    super::execute_in_subquery(
         subquery,
         crate::scalar::SubqueryNeedle {
             value: &needle,
@@ -761,11 +727,5 @@ pub(super) fn in_subquery(
             can_hash: &mut can_hash,
         },
         context,
-    )?;
-    plain(
-        found.map_or(Value::Null, |found| {
-            Value::Bool(if negated { !found } else { found })
-        }),
-        control,
     )
 }

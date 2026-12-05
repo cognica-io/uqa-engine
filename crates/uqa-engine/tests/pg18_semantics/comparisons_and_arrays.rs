@@ -192,6 +192,20 @@ fn row_subquery_comparisons_observe_field_and_row_evaluation_order(#[case] provi
     );
 }
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn row_subquery_membership_compares_each_selected_field(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("membership.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/row_subquery_membership.expected.json"),
+    );
+}
+
 #[test]
 fn similar_to_translates_sql_regex() {
     let eng = engine();
