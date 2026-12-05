@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Definition-time range identities of a policy predicate and its PostgreSQL catalog representation.
+//! Definition-time range identities of a policy predicate and its `PostgreSQL` catalog representation.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
