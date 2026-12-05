@@ -37,19 +37,19 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         result
     }
 
-    pub(super) fn enter_query_level(&mut self) -> (SetPlacement, usize, C) {
+    pub(super) fn enter_query_level(&mut self) -> (SetPlacement, usize, bool) {
         (
             std::mem::replace(&mut self.scope.set_placement, SetPlacement::Expanding),
             self.scope.set_calls,
-            std::mem::take(&mut self.schema_expression),
+            self.schema_expression.set_nested(true),
         )
     }
 
     pub(super) fn restore_query_level(
         &mut self,
-        (placement, calls, schema_expression): (SetPlacement, usize, C),
+        (placement, calls, nested): (SetPlacement, usize, bool),
     ) {
-        self.schema_expression = schema_expression;
+        self.schema_expression.set_nested(nested);
         self.scope.set_placement = placement;
         self.scope.set_calls = calls;
     }
