@@ -455,7 +455,7 @@ const BOOTSTRAP_ROUTINE_COUNT: usize = {
     count
 };
 
-/// Read a bootstrap declaration by its PostgreSQL object identity.
+/// Read a bootstrap routine by its catalog OID.
 pub fn bootstrap_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
     static ROUTINES: std::sync::LazyLock<[&BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT]> =
         std::sync::LazyLock::new(|| {
