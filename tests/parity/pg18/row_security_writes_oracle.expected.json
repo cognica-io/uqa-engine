@@ -759,6 +759,103 @@
       "id": "merge_update"
     },
     {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (1)) s(id) ON t.id=s.id WHEN MATCHED AND false THEN UPDATE SET payload=10/(t.id-1)",
+      "command_tags": [
+        "MERGE 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "merge_false_condition"
+    },
+    {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (1)) s(id) ON t.id=s.id WHEN MATCHED AND 10/(t.id-1)>0 THEN UPDATE SET payload=5",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_condition_error"
+    },
+    {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (1)) s(id) ON t.id=s.id WHEN MATCHED THEN UPDATE SET payload=10/(t.id-1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "target row violates row-level security policy (USING expression) for table \"guarded_writes\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_using_before_assignment"
+    },
+    {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (6)) s(id) ON t.id=s.id WHEN MATCHED THEN UPDATE SET payload=5",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "target row violates row-level security policy \"edit_ceiling\" (USING expression) for table \"guarded_writes\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_named_using"
+    },
+    {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (2)) s(id) ON t.id=s.id WHEN MATCHED THEN UPDATE SET payload=7",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "new row violates row-level security policy \"edit_ceiling\" for table \"guarded_writes\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_named_with_check"
+    },
+    {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (34)) s(id) ON t.id=s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id,0,3)",
+      "command_tags": [
+        "MERGE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "merge_insert_not_read"
+    },
+    {
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (35)) s(id) ON t.id=s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id,0,3) RETURNING t.id",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "new row violates row-level security policy for table \"guarded_writes\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_insert_returning"
+    },
+    {
       "sql": "MERGE INTO guarded_writes t USING (VALUES (1)) s(id) ON t.id=s.id WHEN MATCHED THEN UPDATE SET payload=2",
       "command_tags": [],
       "error": {
@@ -988,7 +1085,7 @@
     {
       "sql": "SELECT id,bucket,payload FROM guarded_writes ORDER BY id",
       "command_tags": [
-        "SELECT 5"
+        "SELECT 6"
       ],
       "error": null,
       "results": [
@@ -1028,6 +1125,11 @@
               "10",
               "1",
               "5"
+            ],
+            [
+              "34",
+              "0",
+              "3"
             ]
           ]
         }

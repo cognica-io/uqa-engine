@@ -73,21 +73,13 @@ pub fn prepare_update_row<S: Clone + 'static>(
     else {
         return Ok(None);
     };
-    if let super::referential::PartitionUpdateRoute::Rewrite {
-        document,
-        destination,
-        ..
-    } = &route
-    {
-        policies.check_document(
-            super::policies::Check::Update,
-            context.referential.assignment.rows,
-            &stmt.table,
-            destination.as_deref().unwrap_or(storage_table),
-            doc_id,
-            document,
-        )?;
-    }
+    policies.check_update_route(
+        context.referential.assignment.rows,
+        &stmt.table,
+        storage_table,
+        doc_id,
+        &route,
+    )?;
     let mut rewrite = prepare_routed_document_rewrite(
         &context.referential,
         storage_table,

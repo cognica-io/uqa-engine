@@ -33,6 +33,8 @@ pub(crate) enum Check {
     Insert,
     Conflict,
     Update,
+    MergeUpdate,
+    MergeDelete,
 }
 
 struct Clause<'a> {
@@ -52,6 +54,24 @@ pub(crate) enum Command {
     Insert { updates: bool },
     Update,
     Delete,
+    Merge { returning: bool },
+}
+
+impl Command {
+    fn checks(self) -> &'static [Check] {
+        match self {
+            Self::Insert { updates: false } => &[Check::Insert],
+            Self::Insert { updates: true } => &[Check::Insert, Check::Conflict, Check::Update],
+            Self::Update => &[Check::Update],
+            Self::Delete => &[],
+            Self::Merge { .. } => &[
+                Check::MergeUpdate,
+                Check::Update,
+                Check::MergeDelete,
+                Check::Insert,
+            ],
+        }
+    }
 }
 
 /// Prepared for the effective privilege subject once per statement, including streaming inputs.
@@ -107,31 +127,46 @@ impl<'a> MutationPolicies<'a> {
         let select = reads_target
             .then(|| qualifiers(RowCommand::Select, PolicyPredicate::Using))
             .transpose()?;
-        let visibility_command = match command {
+        let filter_command = match command {
             Command::Delete => Some(RowCommand::Delete),
             Command::Update => Some(RowCommand::Update),
-            Command::Insert { .. } => None,
+            Command::Insert { .. } | Command::Merge { .. } => None,
         };
-        let visible = match visibility_command {
-            Some(command) => {
-                let using = qualifiers(command, PolicyPredicate::Using)?;
-                let clauses = PolicyQualifiers::using_clauses(
-                    std::iter::once(&using).chain(select.iter()),
-                    control,
-                )?;
+        let using = filter_command
+            .map(|op| qualifiers(op, PolicyPredicate::Using))
+            .transpose()?;
+        let visible =
+            if using.is_some() || matches!(command, Command::Merge { .. }) && select.is_some() {
+                let clauses =
+                    PolicyQualifiers::using_clauses(using.iter().chain(select.iter()), control)?;
                 Some(row_security::ReadPolicies::from_clauses(
                     factory, &scope, &schema, &clauses, control,
                 )?)
-            }
-            None => None,
-        };
+            } else {
+                None
+            };
         let mut clauses = ProductionVec::new(*control);
-        let mut add = |kind, command, predicate| -> Result<(), SQLError> {
-            let command = qualifiers(command, predicate)?;
-            let checks = PolicyQualifiers::check_clauses(
-                std::iter::once(&command).chain(select.iter()),
-                control,
-            )?;
+        for &kind in command.checks() {
+            let (op, predicate, select) = match kind {
+                Check::Insert => (
+                    RowCommand::Insert,
+                    PolicyPredicate::WithCheck,
+                    select
+                        .as_ref()
+                        .filter(|_| !matches!(command, Command::Merge { returning: false })),
+                ),
+                Check::Update => (
+                    RowCommand::Update,
+                    PolicyPredicate::WithCheck,
+                    select.as_ref(),
+                ),
+                Check::Conflict => (RowCommand::Update, PolicyPredicate::Using, select.as_ref()),
+                Check::MergeUpdate => (RowCommand::Update, PolicyPredicate::Using, None),
+                Check::MergeDelete => (RowCommand::Delete, PolicyPredicate::Using, None),
+            };
+            let group = qualifiers(op, predicate)?;
+            let checks =
+                PolicyQualifiers::check_clauses(std::iter::once(&group).chain(select), control)?;
             for check in checks.iter() {
                 let clause = Clause {
                     kind,
@@ -149,24 +184,6 @@ impl<'a> MutationPolicies<'a> {
                 };
                 clauses.push_produced(control.finish(clause, control.empty_reservation())?)?;
             }
-            Ok(())
-        };
-        if let Command::Insert { .. } = command {
-            add(
-                Check::Insert,
-                RowCommand::Insert,
-                PolicyPredicate::WithCheck,
-            )?;
-        }
-        if matches!(command, Command::Insert { updates: true }) {
-            add(Check::Conflict, RowCommand::Update, PolicyPredicate::Using)?;
-        }
-        if matches!(command, Command::Update | Command::Insert { updates: true }) {
-            add(
-                Check::Update,
-                RowCommand::Update,
-                PolicyPredicate::WithCheck,
-            )?;
         }
         Ok(Self(Some(TableChecks {
             qualifier: control.copy_text(&relation.name)?,
@@ -205,14 +222,16 @@ impl<'a> MutationPolicies<'a> {
             return Ok(());
         };
         let row = match kind {
-            Check::Conflict => rows::target_row_for_storage(
-                context,
-                target,
-                storage,
-                &checks.qualifier,
-                id,
-                document,
-            )?,
+            Check::Conflict | Check::MergeUpdate | Check::MergeDelete => {
+                rows::target_row_for_storage(
+                    context,
+                    target,
+                    storage,
+                    &checks.qualifier,
+                    id,
+                    document,
+                )?
+            }
             Check::Insert | Check::Update => rows::new_target_row_for_storage(
                 context,
                 target,
@@ -222,22 +241,67 @@ impl<'a> MutationPolicies<'a> {
                 document,
             )?,
         };
-        for clause in checks.clauses.iter().filter(|clause| clause.kind == kind) {
-            if !row_security::matches_any(&clause.alternatives, &row.view())? {
+        checks.check(kind, &row.view())
+    }
+
+    pub(crate) fn check_target(&self, kind: Check, row: &dyn RowLookup) -> Result<(), SQLError> {
+        let Some(checks) = &self.0 else {
+            return Ok(());
+        };
+        checks.check(
+            kind,
+            &PolicyTargetRow {
+                relation: &checks.qualifier,
+                row,
+            },
+        )
+    }
+
+    pub(crate) fn check_update_route(
+        &self,
+        context: MutationRowContext<'_>,
+        target: &str,
+        storage: &str,
+        id: DocId,
+        route: &super::referential::PartitionUpdateRoute,
+    ) -> Result<(), SQLError> {
+        if let super::referential::PartitionUpdateRoute::Rewrite {
+            document,
+            destination,
+            ..
+        } = route
+        {
+            self.check_document(
+                Check::Update,
+                context,
+                target,
+                destination.as_deref().unwrap_or(storage),
+                id,
+                document,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl TableChecks<'_> {
+    fn check(&self, kind: Check, row: &dyn RowLookup) -> Result<(), SQLError> {
+        for clause in self.clauses.iter().filter(|clause| clause.kind == kind) {
+            if !row_security::matches_any(&clause.alternatives, row)? {
                 let name = clause
                     .policy
                     .as_ref()
                     .map_or_else(String::new, |name| format!(" \"{}\"", name.as_str()));
-                let using = if kind == Check::Conflict {
-                    " (USING expression)"
-                } else {
-                    ""
+                let (image, using) = match kind {
+                    Check::Insert | Check::Update => ("new", ""),
+                    Check::Conflict => ("new", " (USING expression)"),
+                    Check::MergeUpdate | Check::MergeDelete => ("target", " (USING expression)"),
                 };
                 return Err(SQLError::Routine {
                     sqlstate: "42501".into(),
                     message: format!(
-                        "new row violates row-level security policy{name}{using} for table \"{}\"",
-                        checks.qualifier.as_str()
+                        "{image} row violates row-level security policy{name}{using} for table \"{}\"",
+                        self.qualifier.as_str()
                     ),
                 });
             }
