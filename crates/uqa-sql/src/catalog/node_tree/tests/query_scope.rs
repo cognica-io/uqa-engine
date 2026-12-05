@@ -69,6 +69,30 @@ fn table_free_sublinks_render_their_targets_filters_and_correlated_columns() {
 }
 
 #[test]
+fn quantified_subqueries_render_the_selected_operators_and_outer_fields() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("query_scope/quantified.json")).unwrap();
+    let mut id = crate::ast::ColumnDef::nullable("id", crate::ColumnType::Integer);
+    id.attribute_number = Some(1);
+    let mut label = crate::ast::ColumnDef::nullable("label", crate::ColumnType::Text);
+    label.attribute_number = Some(2);
+    let names = super::relation_scope::Names {
+        relation: "entries",
+        columns: &[id, label],
+        routines: &super::Routines,
+    };
+    for case in fixture["cases"].as_array().unwrap() {
+        let field = parse(case["node"].as_str().unwrap()).unwrap();
+        for (pretty, key) in [(false, "sql"), (true, "pretty")] {
+            let predicate = case["expression"].as_str().unwrap();
+            let rendered = deparse::expression(&field, &names, pretty)
+                .unwrap_or_else(|error| panic!("{predicate}: {error}"));
+            assert_eq!(rendered, case[key].as_str().unwrap(), "{predicate}");
+        }
+    }
+}
+
+#[test]
 fn nulling_join_references_and_cursor_targets_belong_to_their_query_level() {
     let nullable = "{VAR :varno 1 :varlevelsup 0 :varnullingrels (b 3)}";
     let cursor = "{CURRENTOFEXPR :cvarno 2}";

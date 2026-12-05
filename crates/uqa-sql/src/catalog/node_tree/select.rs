@@ -7,6 +7,7 @@
 //! Identities and analyzed target entries shared by stored SELECT expressions.
 
 use super::{invalid, Field, Node};
+use crate::ast::Quantifier;
 use crate::SQLError;
 
 /// Stored trees use the `PostgreSQL` discriminant preceding its generated protobuf value.
@@ -32,6 +33,7 @@ pub(super) enum SubLinkType {
     Exists,
     Scalar,
     RowComparison,
+    Quantified(Quantifier),
 }
 
 impl SubLinkType {
@@ -41,6 +43,8 @@ impl SubLinkType {
             Self::Exists => NativeSubLink::ExistsSublink,
             Self::Scalar => NativeSubLink::ExprSublink,
             Self::RowComparison => NativeSubLink::RowcompareSublink,
+            Self::Quantified(Quantifier::Any) => NativeSubLink::AnySublink,
+            Self::Quantified(Quantifier::All) => NativeSubLink::AllSublink,
         }
     }
 
@@ -50,6 +54,8 @@ impl SubLinkType {
             NativeSubLink::ExistsSublink => Self::Exists,
             NativeSubLink::ExprSublink => Self::Scalar,
             NativeSubLink::RowcompareSublink => Self::RowComparison,
+            NativeSubLink::AnySublink => Self::Quantified(Quantifier::Any),
+            NativeSubLink::AllSublink => Self::Quantified(Quantifier::All),
             value => {
                 return Err(SQLError::Unsupported(format!(
                     "catalog sublink type {value:?}"

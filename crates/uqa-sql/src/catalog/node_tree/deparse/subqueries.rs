@@ -13,7 +13,7 @@ use crate::catalog::query_layout::QueryLayout;
 impl Renderer<'_> {
     pub(super) fn sublink(&self, link: &Node) -> Result<String, SQLError> {
         let (kind, query) = SubLinkType::read(link)?;
-        if kind != SubLinkType::RowComparison
+        if matches!(kind, SubLinkType::Scalar | SubLinkType::Exists)
             && (link.field("testexpr")? != &Field::Null || !list(link, "operName")?.is_empty())
         {
             return Err(invalid(
@@ -34,11 +34,17 @@ impl Renderer<'_> {
         Ok(match kind {
             SubLinkType::Scalar => format!("({select})"),
             SubLinkType::Exists => format!("(EXISTS ({select}))"),
-            SubLinkType::RowComparison => {
+            SubLinkType::RowComparison | SubLinkType::Quantified(_) => {
                 let Field::Node(test) = link.field("testexpr")? else {
-                    return Err(invalid("missing row sublink comparison"));
+                    return Err(invalid("missing sublink comparison"));
                 };
                 let (left, operator) = self.sublink_comparison(test)?;
+                let operator = match kind {
+                    SubLinkType::Quantified(quantifier) => {
+                        quantifier.subquery_operator_sql(operator).into()
+                    }
+                    _ => std::borrow::Cow::Borrowed(operator),
+                };
                 format!("({left} {operator} ({select}))")
             }
         })

@@ -744,6 +744,30 @@ pub enum BinaryOp {
     },
 }
 
+/// How a SQL predicate combines comparison results from a subquery or array.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Quantifier {
+    Any,
+    All,
+}
+
+impl Quantifier {
+    pub const fn sql(self) -> &'static str {
+        match self {
+            Self::Any => "ANY",
+            Self::All => "ALL",
+        }
+    }
+
+    /// `PostgreSQL` prints an equality comparison against an `ANY` subquery as `IN`.
+    pub fn subquery_operator_sql(self, operator: &str) -> String {
+        if self == Self::Any && operator == BinaryOp::Equal.sql() {
+            return "IN".into();
+        }
+        format!("{operator} {}", self.sql())
+    }
+}
+
 /// A comparison whose operands have a selected non-default input collation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
