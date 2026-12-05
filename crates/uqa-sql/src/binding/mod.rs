@@ -116,7 +116,8 @@ use catalog_sources::operator_join_relation_schemas;
 use cte_controls::extend_recursive_cte_binding_schema;
 pub use cte_controls::hide_recursive_generated_schema;
 use projection::rename_schema;
-use sources::{alias_table_schema, JoinSchemaBinding};
+pub(crate) use sources::alias_table_schema;
+use sources::JoinSchemaBinding;
 use type_resolution::QueryFunctionTypeResolver;
 
 use crate::plan::{QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan};

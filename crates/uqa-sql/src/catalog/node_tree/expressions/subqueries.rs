@@ -7,6 +7,7 @@
 //! Encode SELECT targets at their own query level, retaining each correlated attribute's physical origin.
 
 use super::super::select::{native_discriminant, SubLinkType};
+use super::ranges::RangeScope;
 use super::{
     common_context_expression_type, ColumnType, Encoder, Field, Node, SQLError, TypedNode,
 };
@@ -89,7 +90,17 @@ impl Encoder<'_> {
                     return Err(SQLError::Unsupported("catalog subquery result type".into()));
                 };
                 let target = scalar_subquery_target(&block.projections)?;
-                let ty = self
+                let frame =
+                    RangeScope::new(self.context.schema, block.from.as_ref(), self.relations)?;
+                let context = super::ExpressionContext {
+                    schema: &frame,
+                    ..*self.context
+                };
+                let child = Encoder {
+                    relations: self.relations,
+                    ..context.encoder()
+                };
+                let ty = child
                     .scalar_type(&target.expr, &block.subqueries)?
                     .unwrap_or(ColumnType::Text);
                 outputs.push((node, ty));
@@ -109,8 +120,7 @@ impl Encoder<'_> {
         input: SubqueryInput<'_>,
         query: &SelectStmt,
     ) -> Result<TypedNode, SQLError> {
-        if query.from.is_some()
-            || !query.values.is_empty()
+        if !query.values.is_empty()
             || !query.with.is_empty()
             || query.set_op.is_some()
             || !query.windows.is_empty()
@@ -128,11 +138,14 @@ impl Encoder<'_> {
         {
             return Err(SQLError::Unsupported("catalog subquery clauses".into()));
         }
-        let child = Self {
-            context: self.context,
-            levels_up: self.levels_up + 1,
-            has_sublinks: std::cell::Cell::new(false),
-            has_set_calls: std::cell::Cell::new(false),
+        let frame = RangeScope::new(self.context.schema, query.from.as_ref(), self.relations)?;
+        let context = super::ExpressionContext {
+            schema: &frame,
+            ..*self.context
+        };
+        let child = Encoder {
+            relations: self.relations,
+            ..context.encoder()
         };
         let targets = query
             .projections
@@ -182,10 +195,12 @@ impl Encoder<'_> {
                 ),
             ),
         };
+        let has_sublinks = child.has_sublinks.get();
         let select = select_node(
             targets.into_iter().map(|(node, _)| node.into()).collect(),
             filter,
-            child.has_sublinks.get(),
+            frame,
+            has_sublinks,
             has_target_srfs,
         );
         self.has_sublinks.set(true);
@@ -294,7 +309,11 @@ impl Encoder<'_> {
             let attribute = value.node.integer("varattno")?;
             let relation = match (&ty, attribute) {
                 (ColumnType::Composite(row), 0) => Some(row.relation_oid),
-                _ => self.context.schema.attribute_relation_oid(attribute),
+                _ => self.context.schema.variable_relation_oid(
+                    value.node.integer("varno")?,
+                    attribute,
+                    value.node.integer("varlevelsup")?,
+                ),
             };
             relation.map_or((0, 0), |oid| (i64::from(oid), attribute))
         } else {
@@ -350,10 +369,12 @@ fn target_parameter(target: &Node, ty: &ColumnType) -> Result<TypedNode, SQLErro
 fn select_node(
     targets: Vec<Field>,
     filter: Field,
+    ranges: RangeScope<'_>,
     has_sublinks: bool,
     has_target_srfs: bool,
 ) -> Node {
-    let jointree = Node::new("FROMEXPR", [("fromlist", Field::Null), ("quals", filter)]);
+    let (rtable, permissions, fromlist) = ranges.into_nodes();
+    let jointree = Node::new("FROMEXPR", [("fromlist", fromlist), ("quals", filter)]);
     Node::new(
         "QUERY",
         [
@@ -377,8 +398,8 @@ fn select_node(
             ("hasGroupRTE", false.into()),
             ("isReturn", false.into()),
             ("cteList", Field::Null),
-            ("rtable", Field::Null),
-            ("rteperminfos", Field::Null),
+            ("rtable", rtable),
+            ("rteperminfos", permissions),
             ("jointree", jointree.into()),
             ("mergeActionList", Field::Null),
             ("mergeTargetRelation", 0.into()),

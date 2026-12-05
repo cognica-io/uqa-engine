@@ -53,11 +53,8 @@ pub fn build_pg_class(
         let columns = &table_snapshot.columns;
         let security = catalog.relation_security_names(&table_snapshot.security)?;
         let hierarchy = &table_snapshot.hierarchy;
-        let relkind = if hierarchy.partition_spec.is_some() {
-            "p"
-        } else {
-            "r"
-        };
+        let relkind = uqa_sql::catalog::resolution::RelationKind::Table
+            .catalog_code(hierarchy.partition_spec.is_some());
         let tuples = if hierarchy.partition_spec.is_some() {
             let mut total = 0_u64;
             for member in catalog.hierarchy_scan_tables(resolution, &name, true)? {
@@ -145,7 +142,7 @@ pub fn build_pg_class(
             catalog,
             &schema,
             &view,
-            "v",
+            uqa_sql::catalog::resolution::RelationKind::View.catalog_code(false),
             catalog_usize(columns.len(), "pg_class view column count")?,
             0.0,
             false,
@@ -185,7 +182,7 @@ pub fn build_pg_class(
             catalog,
             &schema,
             &view,
-            "m",
+            uqa_sql::catalog::resolution::RelationKind::MaterializedView.catalog_code(false),
             catalog_usize(columns.len(), "pg_class materialized-view column count")?,
             definition.materialized_rows.len() as f64,
             false,

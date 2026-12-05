@@ -6,6 +6,7 @@
 
 use super::{deparse, parse};
 
+mod range_sources;
 mod ranges;
 mod targets;
 

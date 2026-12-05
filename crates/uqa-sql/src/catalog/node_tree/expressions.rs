@@ -12,13 +12,15 @@ mod constructs;
 mod fields;
 mod functions;
 mod operators;
+mod ranges;
 mod routines;
 mod rows;
 mod schema;
 mod subqueries;
 mod subscripts;
+pub use ranges::{ExpressionRelations, StoredRangeRelation};
 pub use routines::{select_routine, RoutineDeclaration};
-pub use schema::{ColumnReference, ExpressionSchema};
+pub use schema::{ColumnReference, ExpressionSchema, VariableReference};
 
 use self::subqueries::SubqueryInput;
 use super::{values, Field, Node};
@@ -56,7 +58,7 @@ pub struct ExpressionContext<'a> {
 
 struct Encoder<'a> {
     context: &'a ExpressionContext<'a>,
-    levels_up: i64,
+    relations: Option<&'a dyn ExpressionRelations>,
     has_sublinks: std::cell::Cell<bool>,
     has_set_calls: std::cell::Cell<bool>,
 }
@@ -79,7 +81,7 @@ impl ExpressionContext<'_> {
     fn encoder(&self) -> Encoder<'_> {
         Encoder {
             context: self,
-            levels_up: 0,
+            relations: None,
             has_sublinks: std::cell::Cell::new(false),
             has_set_calls: std::cell::Cell::new(false),
         }
@@ -95,7 +97,30 @@ impl ExpressionContext<'_> {
         expression: &Expr,
         expected: Option<&ColumnType>,
     ) -> Result<Node, SQLError> {
-        let mut value = self.encoder().encode(expression, expected)?;
+        self.encode_expression(expression, expected, None)
+    }
+
+    /// Encode a stored expression with the relation descriptors from its catalog snapshot.
+    pub fn expression_with_relations(
+        &self,
+        expression: &Expr,
+        expected: Option<&ColumnType>,
+        relations: &dyn ExpressionRelations,
+    ) -> Result<Node, SQLError> {
+        self.encode_expression(expression, expected, Some(relations))
+    }
+
+    fn encode_expression(
+        &self,
+        expression: &Expr,
+        expected: Option<&ColumnType>,
+        relations: Option<&dyn ExpressionRelations>,
+    ) -> Result<Node, SQLError> {
+        let encoder = Encoder {
+            relations,
+            ..self.encoder()
+        };
+        let mut value = encoder.encode(expression, expected)?;
         collations::assign(&mut value.node)?;
         Ok(value.node)
     }
@@ -129,9 +154,7 @@ impl Encoder<'_> {
         let value = match expression {
             Expr::Column(column) => self.column(column, None)?,
             Expr::QualifiedColumn { qualifier, column } => self.column(column, Some(qualifier))?,
-            Expr::QualifiedStar(qualifier) => {
-                self.variable(self.context.schema.whole_row_reference(qualifier)?)
-            }
+            Expr::QualifiedStar(qualifier) => self.whole_row(qualifier)?,
             Expr::Literal(value) => self.literal(expression, value, expected)?,
             Expr::RetainedLiteral(literal) => self.encode(&literal.materialize()?, expected)?,
             Expr::TypedLiteral {
@@ -345,26 +368,38 @@ impl Encoder<'_> {
                 ty: Some(ty.clone()),
             });
         }
-        let column = self.context.schema.column_reference(name, qualifier)?;
-        Ok(self.variable(column))
+        let column = self
+            .context
+            .schema
+            .variable_reference(name, qualifier, false)?;
+        Ok(Self::variable(column))
     }
 
-    fn variable(&self, column: ColumnReference<'_>) -> TypedNode {
+    fn whole_row(&self, qualifier: &str) -> Result<TypedNode, SQLError> {
+        let reference = self
+            .context
+            .schema
+            .variable_reference(qualifier, None, true)?;
+        Ok(Self::variable(reference))
+    }
+
+    fn variable(variable: schema::VariableReference<'_>) -> TypedNode {
+        let column = variable.column;
         let ty = column.ty;
         let ordinal = column.attribute_number;
         TypedNode {
             node: Node::new(
                 "VAR",
                 [
-                    ("varno", 1.into()),
+                    ("varno", variable.range.into()),
                     ("varattno", ordinal.into()),
                     ("vartype", pg_type_oid(ty).into()),
                     ("vartypmod", pg_type_modifier(ty).into()),
                     ("varcollid", column.collation_oid.into()),
-                    ("varnullingrels", Field::List(vec![Field::Atom("b".into())])),
-                    ("varlevelsup", self.levels_up.into()),
+                    ("varnullingrels", ranges::bitmap([])),
+                    ("varlevelsup", variable.levels_up.into()),
                     ("varreturningtype", 0.into()),
-                    ("varnosyn", 1.into()),
+                    ("varnosyn", variable.range.into()),
                     ("varattnosyn", ordinal.into()),
                     ("location", (-1).into()),
                 ],

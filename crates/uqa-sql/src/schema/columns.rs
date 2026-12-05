@@ -6,22 +6,35 @@
 
 //! `PostgreSQL` column-name and stored-type declaration rules.
 
+use crate::catalog::operators::OperandType;
 use crate::{ColumnType, SQLError};
 
 /// Physical attribute numbers from `PostgreSQL`'s sysattr.h.
 pub const TABLE_OID_ATTRIBUTE_NUMBER: i16 = -6;
 
-const SYSTEM_ATTRIBUTES: [(i16, &str); 6] = [
+pub(crate) const SYSTEM_ATTRIBUTES: [(i16, &str, OperandType); 6] = [
     (
         TABLE_OID_ATTRIBUTE_NUMBER,
         crate::semantics::TABLE_OID_COLUMN,
+        OperandType::Oid,
     ),
-    (-2, crate::semantics::XMIN_COLUMN),
-    (-3, "cmin"),
-    (-4, "xmax"),
-    (-5, "cmax"),
-    (-1, "ctid"),
+    (-2, crate::semantics::XMIN_COLUMN, OperandType::Xid),
+    (-3, "cmin", OperandType::Cid),
+    (-4, "xmax", OperandType::Xid),
+    (-5, "cmax", OperandType::Cid),
+    (-1, "ctid", OperandType::Tid),
 ];
+
+/// Bitmapsets offset every attribute by one more than the number of negative system attributes.
+pub(crate) fn permission_bit(attribute: i64) -> i64 {
+    attribute + i64::try_from(SYSTEM_ATTRIBUTES.len()).expect("system attribute count") + 1
+}
+
+pub(crate) fn system_attribute(name: &str) -> Option<(i16, OperandType)> {
+    SYSTEM_ATTRIBUTES
+        .iter()
+        .find_map(|&(number, column, ty)| (name == column).then_some((number, ty)))
+}
 
 pub const POSTGRES_SYSTEM_COLUMNS: [&str; SYSTEM_ATTRIBUTES.len()] = {
     let mut names = [""; SYSTEM_ATTRIBUTES.len()];
@@ -36,7 +49,7 @@ pub const POSTGRES_SYSTEM_COLUMNS: [&str; SYSTEM_ATTRIBUTES.len()] = {
 pub fn system_attribute_name(number: i64) -> Option<&'static str> {
     SYSTEM_ATTRIBUTES
         .iter()
-        .find_map(|&(attribute, name)| (i64::from(attribute) == number).then_some(name))
+        .find_map(|&(attribute, name, _)| (i64::from(attribute) == number).then_some(name))
 }
 
 pub fn is_system_column(name: &str) -> bool {

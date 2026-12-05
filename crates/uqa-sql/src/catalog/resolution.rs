@@ -116,6 +116,21 @@ impl RelationKind {
         )
     }
 
+    /// The physical kind `pg_class` records for this relation. Partitioned tables and their indexes have distinct catalog codes.
+    pub const fn catalog_code(self, partitioned: bool) -> &'static str {
+        match self {
+            Self::Table if partitioned => "p",
+            Self::Index if partitioned => "I",
+            Self::Table => "r",
+            Self::Index => "i",
+            Self::Sequence => "S",
+            Self::View => "v",
+            Self::MaterializedView => "m",
+            Self::ForeignTable => "f",
+            Self::CompositeType => "c",
+        }
+    }
+
     pub const fn description(self) -> &'static str {
         match self {
             Self::Table => "table",

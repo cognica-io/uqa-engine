@@ -23,7 +23,7 @@ pub use functions::bind_table_function_result_schema;
 mod relations;
 pub use execution::bind_source_plan_for_execution_owned;
 
-pub(super) fn alias_table_schema(
+pub(crate) fn alias_table_schema(
     schema: &RowSchema,
     qualifier: &str,
     column_aliases: &[String],
