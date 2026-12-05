@@ -37,6 +37,22 @@ pub(crate) enum Check {
     MergeDelete,
 }
 
+impl Check {
+    fn predicate(self, command: Command) -> (RowCommand, PolicyPredicate, bool) {
+        match self {
+            Self::Insert => (
+                RowCommand::Insert,
+                PolicyPredicate::WithCheck,
+                !matches!(command, Command::Merge { returning: false }),
+            ),
+            Self::Update => (RowCommand::Update, PolicyPredicate::WithCheck, true),
+            Self::Conflict => (RowCommand::Update, PolicyPredicate::Using, true),
+            Self::MergeUpdate => (RowCommand::Update, PolicyPredicate::Using, false),
+            Self::MergeDelete => (RowCommand::Delete, PolicyPredicate::Using, false),
+        }
+    }
+}
+
 struct Clause<'a> {
     kind: Check,
     policy: Option<Produced<String>>,
@@ -147,24 +163,9 @@ impl<'a> MutationPolicies<'a> {
             };
         let mut clauses = ProductionVec::new(*control);
         for &kind in command.checks() {
-            let (op, predicate, select) = match kind {
-                Check::Insert => (
-                    RowCommand::Insert,
-                    PolicyPredicate::WithCheck,
-                    select
-                        .as_ref()
-                        .filter(|_| !matches!(command, Command::Merge { returning: false })),
-                ),
-                Check::Update => (
-                    RowCommand::Update,
-                    PolicyPredicate::WithCheck,
-                    select.as_ref(),
-                ),
-                Check::Conflict => (RowCommand::Update, PolicyPredicate::Using, select.as_ref()),
-                Check::MergeUpdate => (RowCommand::Update, PolicyPredicate::Using, None),
-                Check::MergeDelete => (RowCommand::Delete, PolicyPredicate::Using, None),
-            };
+            let (op, predicate, include_select) = kind.predicate(command);
             let group = qualifiers(op, predicate)?;
+            let select = select.as_ref().filter(|_| include_select);
             let checks =
                 PolicyQualifiers::check_clauses(std::iter::once(&group).chain(select), control)?;
             for check in checks.iter() {

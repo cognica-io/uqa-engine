@@ -86,11 +86,9 @@ fn qualifier_names<'a>(qualifiers: &[PolicyQualifier<'a>]) -> Vec<&'a str> {
     qualifiers.iter().map(|qualifier| qualifier.name).collect()
 }
 
-#[test]
-fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
-    use uqa_core::{memory::ProductionControl, Value};
+fn ordering_policies(recipient: RoleIdentity) -> TableRowSecurity {
+    use uqa_core::Value;
 
-    let recipient = RoleDefinition::bootstrap().identity();
     let condition = |value| Some(Box::new(Expr::Literal(Value::Bool(value))));
     let policy = |name: &str, permissive, command, roles, using, with_check| StoredRowPolicy {
         oid: 0,
@@ -102,7 +100,7 @@ fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
         with_check,
     };
     let roles = PolicyRoles::Roles(vec![recipient]);
-    let security = TableRowSecurity {
+    TableRowSecurity {
         enabled: true,
         forced: false,
         policies: vec![
@@ -133,7 +131,15 @@ fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
             ),
             policy("empty", true, None, PolicyRoles::Public, None, None),
         ],
-    };
+    }
+}
+
+#[test]
+fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
+    use uqa_core::{memory::ProductionControl, Value};
+
+    let recipient = RoleDefinition::bootstrap().identity();
+    let security = ordering_policies(recipient);
     let control = ProductionControl::uncontrolled();
     let select = security
         .qualifiers(
