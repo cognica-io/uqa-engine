@@ -279,19 +279,19 @@ impl Engine {
                 }
             }
         }
+        let attributes = SystemAttribute::ROW_ATTRIBUTES.map(|attribute| {
+            projection
+                .iter()
+                .any(|name| name == attribute.name())
+                .then_some(attribute)
+        });
         for document in documents.values_mut() {
             crate::generated::materialize_projected_virtual_generated_columns(
                 &columns,
                 document.fields_mut(),
                 projection,
             )?;
-            materialize_tuple_fields(
-                document,
-                &columns,
-                projection
-                    .iter()
-                    .filter_map(|name| SystemAttribute::row_attribute(name)),
-            );
+            materialize_tuple_fields(document, &columns, attributes.into_iter().flatten());
         }
         Ok(documents
             .into_iter()

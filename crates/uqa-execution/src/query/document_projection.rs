@@ -141,7 +141,14 @@ pub fn read_document_projection(
 type TupleField = fn(DocumentMetadata) -> Value;
 
 fn tuple_field(column: &str, definitions: &[ColumnDef]) -> Option<TupleField> {
-    let read: TupleField = match SystemAttribute::from_name(column)? {
+    tuple_attribute_field(SystemAttribute::from_name(column)?, definitions)
+}
+
+fn tuple_attribute_field(
+    attribute: SystemAttribute,
+    definitions: &[ColumnDef],
+) -> Option<TupleField> {
+    let read: TupleField = match attribute {
         SystemAttribute::InsertingTransaction => |metadata| {
             metadata
                 .tuple_xmin()
@@ -157,11 +164,11 @@ fn tuple_field(column: &str, definitions: &[ColumnDef]) -> Option<TupleField> {
                 Value::TupleIdentifier(location.identifier())
             })
         },
-        _ => return None,
+        SystemAttribute::DeletingTransaction | SystemAttribute::TableOID => return None,
     };
     (!definitions
         .iter()
-        .any(|definition| definition.name == column))
+        .any(|definition| definition.name == attribute.name()))
     .then_some(read)
 }
 
@@ -215,7 +222,7 @@ pub fn materialize_tuple_fields(
         if document.fields().contains_key(name) {
             continue;
         }
-        if let Some(read) = tuple_field(name, definitions) {
+        if let Some(read) = tuple_attribute_field(attribute, definitions) {
             let value = read(document.metadata());
             document.fields_mut().insert(name.into(), value);
         }
