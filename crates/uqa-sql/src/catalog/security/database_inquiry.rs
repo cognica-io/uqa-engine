@@ -8,7 +8,7 @@
 
 use super::database::{
     parse_privilege_checks, role_has_database_privilege, role_has_database_privilege_check,
-    BoundDatabaseSecurity, DatabaseAclPrivilege,
+    BoundDatabaseSecurity, DatabaseACLPrivilege,
 };
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::RoleDefinitions;
@@ -39,7 +39,7 @@ impl DatabasePrivilegeInquiry<'_> {
     pub fn ensure_database_privilege(
         &self,
         role: &(impl RoleSubject + ?Sized),
-        privilege: DatabaseAclPrivilege,
+        privilege: DatabaseACLPrivilege,
     ) -> Result<(), SQLError> {
         let security = self.catalog.security();
         let roles = self.roles.role_definitions();
@@ -49,12 +49,12 @@ impl DatabasePrivilegeInquiry<'_> {
             return Ok(());
         }
         let message = match privilege {
-            DatabaseAclPrivilege::Temporary => {
+            DatabaseACLPrivilege::Temporary => {
                 format!(
                     "permission denied to create temporary tables in database \"{DATABASE_NAME}\""
                 )
             }
-            DatabaseAclPrivilege::Connect | DatabaseAclPrivilege::Create => {
+            DatabaseACLPrivilege::Connect | DatabaseACLPrivilege::Create => {
                 format!("permission denied for database {DATABASE_NAME}")
             }
         };

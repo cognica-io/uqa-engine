@@ -11,8 +11,8 @@ mod predicates;
 use crate::{
     catalog::{
         input::table,
-        relation_acl::{self, RelationAclRecords, RelationAclTuple},
-        table_input::CatalogTableAcl,
+        relation_acl::{self, RelationACLRecords, RelationACLTuple},
+        table_input::CatalogTableACL,
     },
     key_value::{KeyValueReadRevision, RecordKeyReadVisitor},
     read_control::{KeyValueReadVisitor, ValueReadVisitor},
@@ -24,7 +24,7 @@ use std::{
 };
 use uqa_core::{
     catalog_acl::TablePrivileges,
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
 };
 
 struct Source {
@@ -96,9 +96,9 @@ fn replacement(
     _: &[u8],
     bytes: &[u8],
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<Budgeted<CatalogTableAcl>>> {
+) -> StorageBackendResult<Option<Budgeted<CatalogTableACL>>> {
     let split = bytes.iter().position(|byte| *byte == b'\n').unwrap();
-    CatalogTableAcl::decode(
+    CatalogTableACL::decode(
         std::str::from_utf8(&bytes[..split]).unwrap(),
         &bytes[split + 1..],
         control,
@@ -106,9 +106,9 @@ fn replacement(
     .map(Some)
 }
 
-fn paths(count: usize) -> Vec<BoundAclEntry<TablePrivileges>> {
+fn paths(count: usize) -> Vec<BoundACLEntry<TablePrivileges>> {
     (0..count)
-        .map(|_| BoundAclEntry {
+        .map(|_| BoundACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: TablePrivileges::default(),
@@ -174,10 +174,10 @@ fn add_acl(
     index: usize,
     name: &str,
     column: Option<&str>,
-    acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+    acl: Option<Vec<BoundACLEntry<TablePrivileges>>>,
 ) {
     let key = relation_acl::key(&RelationIdentity::new("public", name), column);
-    let tuple = RelationAclTuple::new(acl).unwrap();
+    let tuple = RelationACLTuple::new(acl).unwrap();
     source.rows.insert(
         format!("a/{index:02}").into_bytes(),
         format!("{key}\n{}", serde_json::to_string(&tuple).unwrap()).into_bytes(),
@@ -186,7 +186,7 @@ fn add_acl(
 
 fn expected(source: &Source) -> Vec<TableSchema> {
     let mut tables = Vec::new();
-    let mut records = RelationAclRecords::default();
+    let mut records = RelationACLRecords::default();
     for (key, bytes) in &source.rows {
         if key.starts_with(b"d/") {
             tables.push(serde_json::from_slice::<TableSchema>(bytes).unwrap());

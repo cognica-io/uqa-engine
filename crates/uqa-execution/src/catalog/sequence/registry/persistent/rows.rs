@@ -75,7 +75,7 @@ pub(super) async fn insert(
     };
     let authority_memory = memory.split(authority.acl.as_ref().map_or(0, |acl| {
         acl.capacity()
-            * size_of::<uqa_sql::catalog::security::sequence_binding::BoundSequenceAclEntry>()
+            * size_of::<uqa_sql::catalog::security::sequence_binding::BoundSequenceACLEntry>()
     }));
     let security = Budgeted::new(BoundSequenceSecurity::from_row(authority), authority_memory);
     let relation = Budgeted::new(row.relation, names);

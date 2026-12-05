@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::{CreateDomain, DomainCheck, DomainNotNull, Expr, ObjectAclEntry};
+use crate::ast::{CreateDomain, DomainCheck, DomainNotNull, Expr, ObjectACLEntry};
 use uqa_core::{catalog_role::RoleIdentity, memory::MemoryBudget, CancellationToken, Value};
 
 fn domain(payload: &str) -> StoredDomain {
@@ -33,7 +33,7 @@ fn domain(payload: &str) -> StoredDomain {
             }],
         },
         array_name: Some("_limited".into()),
-        usage_acl: Some(vec![ObjectAclEntry {
+        usage_acl: Some(vec![ObjectACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             grant_option: false,

@@ -10,7 +10,7 @@ use uqa_core::{catalog_sequence::SequencePrivileges, RelationIdentity};
 
 mod windows;
 
-fn singleton(acl: Option<Vec<BoundAclEntry<SequencePrivileges>>>) -> SequenceSecurities {
+fn singleton(acl: Option<Vec<BoundACLEntry<SequencePrivileges>>>) -> SequenceSecurities {
     SequenceSecurities::try_from_iter([(
         RelationIdentity::new("s", "q"),
         RelationPersistence::Permanent,
@@ -60,7 +60,7 @@ fn sequence_authority_image_preserves_all_grant_bits_and_original_incarnations()
     };
     let mut entries = vec![];
     for bits in 0_u8..8 {
-        entries.push(BoundAclEntry {
+        entries.push(BoundACLEntry {
             role: (bits % 2 == 0).then_some(role),
             grantor: role,
             privileges: SequencePrivileges {
@@ -88,7 +88,7 @@ fn sequence_authority_image_preserves_all_grant_bits_and_original_incarnations()
 
 #[test]
 fn sequence_authority_image_rejects_bad_tags_names_order_and_partial_payloads() {
-    let original = encode(&singleton(Some(vec![BoundAclEntry {
+    let original = encode(&singleton(Some(vec![BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: SequencePrivileges::ALL,

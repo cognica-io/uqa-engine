@@ -56,7 +56,7 @@ pub(super) fn column(tag: &str) -> Option<ColumnType> {
         "Regrole" => ColumnType::Regrole,
         "Regtype" => ColumnType::Regtype,
         "PgNodeTree" => ColumnType::PgNodeTree,
-        "AclItem" => ColumnType::AclItem,
+        "AclItem" => ColumnType::ACLItem,
         "Int2Vector" => ColumnType::Int2Vector,
         "OidVector" => ColumnType::OidVector,
         "AnyArray" => ColumnType::AnyArray,

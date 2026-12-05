@@ -30,7 +30,7 @@ fn any_column_authority_preserves_whole_table_demand_and_column_order() {
         };
         let mut columns = 0;
         let allowed = access
-            .any_column_for(&security, TableAclPrivilege::Select, |test| {
+            .any_column_for(&security, TableACLPrivilege::Select, |test| {
                 columns += 1;
                 assert!(!test("hidden")?);
                 test("id")
@@ -66,7 +66,7 @@ fn any_column_authority_preserves_catalog_errors_before_superuser_and_column_sho
         .column_acls
         .insert("unread".into(), vec![entry(Some(removed), true)]);
     let error = access
-        .any_column_for(&security, TableAclPrivilege::Select, |_| {
+        .any_column_for(&security, TableACLPrivilege::Select, |_| {
             panic!("invalid authority precedes column demand")
         })
         .unwrap_err();
@@ -93,7 +93,7 @@ fn any_column_authority_releases_partial_membership_work_on_cancel_and_unwind() 
             control,
         };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            access.any_column_for(&security, TableAclPrivilege::Select, |test| {
+            access.any_column_for(&security, TableACLPrivilege::Select, |test| {
                 assert!(!test("first")?);
                 match failure {
                     0 => statement.cancel(),

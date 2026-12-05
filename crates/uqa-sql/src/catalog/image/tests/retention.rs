@@ -187,7 +187,7 @@ fn schema_and_database_import_require_and_retain_the_complete_allowance() {
         &BoundDatabaseSecurity {
             role_owner: RoleIdentity::BOOTSTRAP,
             acl: Some(vec![
-                BoundAclEntry {
+                BoundACLEntry {
                     role: None,
                     grantor: RoleIdentity::BOOTSTRAP,
                     privileges: DatabasePrivileges::ALL,

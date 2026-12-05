@@ -273,7 +273,7 @@ fn validate_missing_type(
             &resolution.temporary_schema,
             schema,
             &context.current_role(),
-            crate::catalog::security::schema::SchemaAclPrivilege::Usage,
+            crate::catalog::security::schema::SchemaACLPrivilege::Usage,
             control,
         )?;
     }

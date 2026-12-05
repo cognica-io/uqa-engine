@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use uqa_sql::catalog::roles::RoleDefinitions;
 #[cfg(test)]
 use uqa_sql::routines::security::binding::{
-    bind_legacy_authority, validate_routine_authority, LegacyRoutineAclEntry,
+    bind_legacy_authority, validate_routine_authority, LegacyRoutineACLEntry,
 };
 use uqa_sql::{
     ast::CreateFunction, routines::security::binding::validate_routine_authority_identities,
@@ -152,7 +152,7 @@ fn bind_legacy_definition(
         .get("owner")
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| StorageBackendError::Other("legacy routine owner is missing".into()))?;
-    let acl: Option<Vec<LegacyRoutineAclEntry>> = object
+    let acl: Option<Vec<LegacyRoutineACLEntry>> = object
         .get("execute_acl")
         .cloned()
         .map(serde_json::from_value)

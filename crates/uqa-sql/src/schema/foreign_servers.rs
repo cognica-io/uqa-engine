@@ -159,12 +159,12 @@ pub use require_owner as ensure_drop_authority;
 /// The grantable USAGE privilege shared by foreign servers and foreign-data wrappers.
 pub fn usage_allowed(
     owner: &crate::catalog::roles::RoleIdentity,
-    acl: Option<&[crate::ast::ObjectAclEntry]>,
+    acl: Option<&[crate::ast::ObjectACLEntry]>,
     role: &crate::catalog::roles::RoleReference,
     roles: &crate::catalog::roles::RoleDefinitions,
     memberships: &crate::catalog::roles::RoleMemberships,
 ) -> bool {
-    crate::catalog::security::object_acl::ObjectAclDefault::OwnerOnly.allowed(
+    crate::catalog::security::object_acl::ObjectACLDefault::OwnerOnly.allowed(
         owner,
         acl,
         false,

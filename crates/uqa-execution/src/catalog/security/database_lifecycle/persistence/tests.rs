@@ -8,7 +8,7 @@ use super::*;
 use std::sync::Arc;
 use uqa_sql::catalog::roles::RoleDefinition;
 use uqa_sql::catalog::roles::RoleDefinitions;
-use uqa_sql::catalog::security::database::{DatabaseAclEntry, DatabasePrivileges};
+use uqa_sql::catalog::security::database::{DatabaseACLEntry, DatabasePrivileges};
 use uqa_storage::{KeyValueCatalog, MemoryKeyValueStore};
 
 fn fixture() -> (KeyValueCatalog, RoleDefinitions, DatabaseSecurity) {
@@ -26,7 +26,7 @@ fn fixture() -> (KeyValueCatalog, RoleDefinitions, DatabaseSecurity) {
     .unwrap();
     let security = DatabaseSecurity {
         role_owner: "uqa".into(),
-        acl: Some(vec![DatabaseAclEntry {
+        acl: Some(vec![DatabaseACLEntry {
             role: "reader".into(),
             grantor: None,
             privileges: DatabasePrivileges {
@@ -64,7 +64,7 @@ fn legacy_database_acl_is_bound_once_during_initial_restore() {
     let acl = names.acl.as_ref().unwrap();
     assert_eq!(
         acl[0].role,
-        uqa_core::catalog_acl::AclGrantee::from("reader")
+        uqa_core::catalog_acl::ACLGrantee::from("reader")
     );
     assert_eq!(acl[0].grantor.as_deref(), Some("uqa"));
     assert!(acl[0].privileges.create);
@@ -118,7 +118,7 @@ fn restoring_renamed_database_roles_does_not_rewrite_metadata_or_rebind_names() 
             .acl
             .unwrap()[0]
             .role,
-        uqa_core::catalog_acl::AclGrantee::from("renamed")
+        uqa_core::catalog_acl::ACLGrantee::from("renamed")
     );
     assert_eq!(
         catalog
@@ -226,7 +226,7 @@ fn initial_default_security_and_invalid_legacy_references_preserve_atomic_valida
     let mut invalid_grantee = security.clone();
     invalid_grantee.acl.as_mut().unwrap()[0].role = "missing".into();
     let mut invalid_grantor = security;
-    invalid_grantor.acl.as_mut().unwrap()[0].role = uqa_core::catalog_acl::AclGrantee::Public;
+    invalid_grantor.acl.as_mut().unwrap()[0].role = uqa_core::catalog_acl::ACLGrantee::Public;
     invalid_grantor.acl.as_mut().unwrap()[0].grantor = Some("missing".into());
     for (invalid, expected) in [
         (

@@ -14,7 +14,7 @@ use uqa_execution::schema::truncate::{
 use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{TriggerEvent, TriggerTiming},
-    catalog::security::table::TableAclPrivilege,
+    catalog::security::table::TableACLPrivilege,
     schema::truncate::TruncateCatalog,
     SQLError,
 };
@@ -61,7 +61,7 @@ impl TruncateCatalog for Engine {
 }
 impl TruncateAccess for Engine {
     fn ensure_truncate_privilege(&self, table: &str) -> Result<(), SQLError> {
-        self.ensure_table_privilege(table, TableAclPrivilege::Truncate)
+        self.ensure_table_privilege(table, TableACLPrivilege::Truncate)
     }
 }
 impl TruncateTriggers for Engine {

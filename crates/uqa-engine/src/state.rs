@@ -221,8 +221,8 @@ pub(super) struct DurableCatalogState {
     pub(super) collation_definitions:
         CatalogCell<CollationDefinitions, CapturedCollationDefinitions>,
     pub(super) default_acls: CatalogCell<
-        uqa_sql::catalog::security::default_acl::DefaultAcls,
-        uqa_sql::catalog::security::default_acl::CapturedDefaultAcls,
+        uqa_sql::catalog::security::default_acl::DefaultACLs,
+        uqa_sql::catalog::security::default_acl::CapturedDefaultACLs,
     >,
     pub(super) schemas: CatalogCell<
         SchemaRegistry,
@@ -313,7 +313,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
     pub(super) collation_definitions: CatalogGeneration<CollationDefinitions>,
     pub(super) default_acls:
-        CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
+        CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultACLs>,
     pub(super) schemas: CatalogGeneration<SchemaRegistry>,
     pub(super) path_indexes: CatalogGeneration<uqa_graph::PathIndexCatalog>,
     pub(super) sequences:
@@ -368,7 +368,7 @@ impl DurableCatalogState {
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
             collation_definitions: CatalogCell::new(CollationDefinitions::new()),
             default_acls: CatalogCell::new(
-                uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
+                uqa_sql::catalog::security::default_acl::DefaultACLs::new(),
             ),
             schemas: CatalogCell::new(BoundSchemaSecurity::initial_catalog()),
             path_indexes: CatalogCell::new(uqa_graph::PathIndexCatalog::default()),

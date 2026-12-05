@@ -27,7 +27,7 @@ fn source(count: usize, name_bytes: usize) -> (CreateFunction, RoleDefinitions) 
         role.object_id = [19; 16];
         let identity = role.identity();
         roles.insert(role.name.clone(), role).unwrap();
-        acl.push(RoutineAclEntry {
+        acl.push(RoutineACLEntry {
             role: Some(identity),
             grantor,
             grant_option: true,
@@ -141,7 +141,7 @@ fn routine_authority_input_preserves_original_owner_path_and_role_error_order() 
             }
             11 => {
                 let owner = source.owner.unwrap();
-                source.execute_acl.as_mut().unwrap().push(RoutineAclEntry {
+                source.execute_acl.as_mut().unwrap().push(RoutineACLEntry {
                     role: None,
                     grantor: owner,
                     grant_option: false,

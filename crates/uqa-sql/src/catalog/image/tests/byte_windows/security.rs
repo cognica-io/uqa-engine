@@ -47,7 +47,7 @@ fn database_authority_input_bounds_native_acl_and_retires_original_fields() {
     let expected = BoundDatabaseSecurity {
         role_owner: RoleIdentity::BOOTSTRAP,
         acl: Some(vec![
-            BoundAclEntry {
+            BoundACLEntry {
                 role: Some(role("alpha", 42).identity()),
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: DatabasePrivileges::ALL,

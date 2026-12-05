@@ -7,7 +7,7 @@
 use super::*;
 use crate::catalog::security::builtin_routines::{encode, metadata_key, restore};
 use uqa_sql::{
-    ast::RoutineAclEntry,
+    ast::RoutineACLEntry,
     catalog::roles::{RoleDefinition, RoleIdentity},
 };
 
@@ -29,7 +29,7 @@ fn fixture(count: usize) -> (Arc<dyn CatalogFacade>, RoleDefinitions) {
         role.oid = 20_000 + index as i64;
         role.object_id = [1; 16];
         role.attributes.clear();
-        entries.push(RoutineAclEntry {
+        entries.push(RoutineACLEntry {
             role: Some(role.identity()),
             grantor,
             grant_option: true,

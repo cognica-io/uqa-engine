@@ -7,8 +7,8 @@
 use super::*;
 use crate::catalog::security::TablePrivileges;
 
-fn acl(role: &str, grantor: &str) -> TableAclEntry {
-    TableAclEntry {
+fn acl(role: &str, grantor: &str) -> TableACLEntry {
+    TableACLEntry {
         role: role.into(),
         grantor: Some(grantor.into()),
         privileges: TablePrivileges {
@@ -56,8 +56,8 @@ fn existing_grantee_or_grantor_and_public_or_owner_do_not_add_dependencies() {
     let entries = after.acl.as_mut().unwrap();
     entries[0].privileges.update = true;
     entries.push(acl("grantor", "reader"));
-    entries.push(TableAclEntry {
-        role: uqa_core::catalog_acl::AclGrantee::Public,
+    entries.push(TableACLEntry {
+        role: uqa_core::catalog_acl::ACLGrantee::Public,
         ..acl("unused", "owner")
     });
     entries.push(acl("owner", "owner"));
@@ -84,7 +84,7 @@ fn named_public_grantees_and_grantors_are_role_dependencies() {
 
 #[test]
 fn database_schema_and_sequence_acls_preserve_both_role_references() {
-    fn verify<T: AclRoleReferences>(entry: T) {
+    fn verify<T: ACLRoleReferences>(entry: T) {
         let entries = [entry];
         let mut added = BTreeSet::new();
         added_acl_roles(&[], "owner", &entries, "owner", &mut added);
@@ -95,7 +95,7 @@ fn database_schema_and_sequence_acls_preserve_both_role_references() {
         added_acl_roles(&entries, "owner", &[], "owner", &mut added);
         assert!(added.is_empty());
     }
-    verify(DatabaseAclEntry {
+    verify(DatabaseACLEntry {
         role: "reader".into(),
         grantor: Some("grantor".into()),
         privileges: super::super::database::DatabasePrivileges {
@@ -104,7 +104,7 @@ fn database_schema_and_sequence_acls_preserve_both_role_references() {
         },
         grant_options: super::super::database::DatabasePrivileges::default(),
     });
-    verify(SchemaAclEntry {
+    verify(SchemaACLEntry {
         role: "reader".into(),
         grantor: Some("grantor".into()),
         privileges: uqa_core::catalog_schema::SchemaPrivileges {
@@ -113,7 +113,7 @@ fn database_schema_and_sequence_acls_preserve_both_role_references() {
         },
         grant_options: uqa_core::catalog_schema::SchemaPrivileges::default(),
     });
-    verify(SequenceAclEntry {
+    verify(SequenceACLEntry {
         role: "reader".into(),
         grantor: Some("grantor".into()),
         privileges: uqa_core::catalog_sequence::SequencePrivileges {

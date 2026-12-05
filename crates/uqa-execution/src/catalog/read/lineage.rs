@@ -5,7 +5,7 @@
 //
 
 use super::super::CatalogReadView;
-use crate::catalog::{security::table::TableAclPrivilege, view::StoredViewKind};
+use crate::catalog::{security::table::TableACLPrivilege, view::StoredViewKind};
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
     catalog::resolution::RelationNameResolution,
@@ -106,7 +106,7 @@ impl PrivilegeCatalog for CatalogReadView {
         column: Option<&str>,
         subject: &RoleReference,
     ) -> Result<bool, SQLError> {
-        let privilege = TableAclPrivilege::Select;
+        let privilege = TableACLPrivilege::Select;
         match relation.kind {
             PrivilegeRelationKind::System(system) => {
                 use uqa_sql::catalog::security::{

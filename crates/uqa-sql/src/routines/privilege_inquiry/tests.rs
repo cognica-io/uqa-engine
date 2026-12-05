@@ -10,7 +10,7 @@ use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::routines::security::{grant_routine_acl, revoke_routine_acl};
 
 struct Catalog {
-    acl: Option<Vec<RoutineAclEntry>>,
+    acl: Option<Vec<RoutineACLEntry>>,
 }
 impl RoutinePrivilegeCatalog for Catalog {
     fn resolve_routine_name(&self, name: &str) -> Result<i64, SQLError> {

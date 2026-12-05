@@ -5,7 +5,7 @@
 //
 
 use super::super::TableMetadata;
-use crate::catalog::security::{table_binding::BoundTableAclEntry, BoundTableSecurity};
+use crate::catalog::security::{table_binding::BoundTableACLEntry, BoundTableSecurity};
 use uqa_core::{
     catalog_acl::TablePrivileges,
     catalog_role::RoleIdentity,
@@ -15,7 +15,7 @@ use uqa_core::{
 
 fn original() -> BoundTableSecurity {
     let mut value = BoundTableSecurity::owner(RoleIdentity::BOOTSTRAP);
-    let entry = BoundTableAclEntry {
+    let entry = BoundTableACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: TablePrivileges {

@@ -13,7 +13,7 @@ use uqa_core::{
 };
 use uqa_sql::{
     ast::{Expr, InsertStmt, ReturningAliases, Statement},
-    catalog::security::table::TableAclPrivilege,
+    catalog::security::table::TableACLPrivilege,
     copy::stream::CopyCatalog,
     copy::{
         compile_copy, decode_copy_input, write_copy_result, CopyDirection, CopyEncoder, CopyTarget,
@@ -22,12 +22,12 @@ use uqa_sql::{
     SQLError, SQLParam, SQLResult,
 };
 pub trait CopyPrivileges {
-    fn ensure_any_column(&self, table: &str, privilege: TableAclPrivilege) -> Result<(), SQLError>;
+    fn ensure_any_column(&self, table: &str, privilege: TableACLPrivilege) -> Result<(), SQLError>;
     fn ensure_column(
         &self,
         table: &str,
         column: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
 }
 pub trait CopyStatements {
@@ -79,12 +79,12 @@ pub fn copy_from(
     if columns.is_empty() {
         context
             .privileges
-            .ensure_any_column(&canonical, TableAclPrivilege::Insert)?;
+            .ensure_any_column(&canonical, TableACLPrivilege::Insert)?;
     } else {
         for column in &columns {
             context
                 .privileges
-                .ensure_column(&canonical, column, TableAclPrivilege::Insert)?;
+                .ensure_column(&canonical, column, TableACLPrivilege::Insert)?;
         }
     }
     let bytes = read_copy_input(input, context.cancellation)?;
@@ -160,13 +160,13 @@ pub fn copy_to(
             if columns.is_empty() {
                 context
                     .privileges
-                    .ensure_any_column(&canonical, TableAclPrivilege::Select)?;
+                    .ensure_any_column(&canonical, TableACLPrivilege::Select)?;
             } else {
                 for column in &columns {
                     context.privileges.ensure_column(
                         &canonical,
                         column,
-                        TableAclPrivilege::Select,
+                        TableACLPrivilege::Select,
                     )?;
                 }
             }

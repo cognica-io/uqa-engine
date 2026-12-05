@@ -7,10 +7,10 @@
 //! Native child iterators resume without a catalog prewalk or output allocation.
 
 use super::{foreign_wrappers::Wrapper, functions::Binding};
-use super::{Acl, CatalogImageReader, Columns, Entries, Fields};
+use super::{CatalogImageReader, Columns, Entries, Fields, ACL};
 use crate::SQLError;
 use crate::{
-    ast::{ColumnType, ObjectAclEntry},
+    ast::{ColumnType, ObjectACLEntry},
     catalog::{
         composite_type::StoredCompositeAttribute, enum_type::StoredEnumLabel,
         graph_oids::LabelCatalogOids, range_type::StoredMultirange,
@@ -152,15 +152,15 @@ impl<'a> Tail<'a> {
 }
 
 impl<'a> CatalogImageReader<'a> {
-    fn optional_object_acl(&mut self, acl: Option<&'a [ObjectAclEntry]>) {
+    fn optional_object_acl(&mut self, acl: Option<&'a [ObjectACLEntry]>) {
         self.fields.flag(acl.is_some());
         self.object_acl_entries(acl);
     }
 
-    fn object_acl_entries(&mut self, acl: Option<&'a [ObjectAclEntry]>) {
+    fn object_acl_entries(&mut self, acl: Option<&'a [ObjectACLEntry]>) {
         if let Some(acl) = acl {
             self.fields.count(acl.len());
-            self.acl = Acl::Object(acl.iter());
+            self.acl = ACL::Object(acl.iter());
         }
     }
 
@@ -257,7 +257,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::Schemas(_)
             | Entries::Database(_)
             | Entries::ParameterGrants(_)
-            | Entries::DefaultAcls(_)
+            | Entries::DefaultACLs(_)
             | Entries::LargeObjects(_)
             | Entries::BuiltinRoutines(_)
             | Entries::SystemRelations(_) => {

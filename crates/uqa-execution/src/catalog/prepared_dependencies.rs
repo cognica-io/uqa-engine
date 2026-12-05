@@ -22,7 +22,7 @@ use uqa_storage::catalog::{CatalogRecordRef, CatalogRecordRevision, RelationKind
 #[derive(PartialEq, Eq)]
 struct RelationRevision {
     object: [u8; 16],
-    acl: Option<AclRevision>,
+    acl: Option<ACLRevision>,
     kind: RelationKind,
     relation: RelationIdentity,
     record: RecordRevision,
@@ -36,7 +36,7 @@ enum RecordRevision {
 }
 
 #[derive(PartialEq, Eq)]
-struct AclRevision {
+struct ACLRevision {
     relation: Option<[u8; 16]>,
     columns: OwnedMap<String, [u8; 16]>,
 }
@@ -47,7 +47,7 @@ struct RelationDependency<'a> {
     relation: &'a RelationIdentity,
     kind: RelationKind,
     object: [u8; 16],
-    acl: Option<&'a uqa_core::catalog_acl::RelationAclRevisions>,
+    acl: Option<&'a uqa_core::catalog_acl::RelationACLRevisions>,
 }
 
 pub(super) fn capture(
@@ -280,7 +280,7 @@ fn read_selected_relations(
                 insert(&mut columns, name, *identity, control)?;
                 memory = control.combine(memory, name_memory);
             }
-            Some(AclRevision {
+            Some(ACLRevision {
                 relation: acl.relation,
                 columns,
             })

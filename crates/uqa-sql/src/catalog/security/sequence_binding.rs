@@ -12,16 +12,16 @@ use crate::catalog::roles::{identity::RoleBinding, RoleIdentity, RoleReference};
 mod resolution;
 
 use uqa_core::{
-    catalog_role::BoundAclEntry,
-    catalog_sequence::{SequenceAclEntry, SequencePrivileges},
+    catalog_role::BoundACLEntry,
+    catalog_sequence::{SequenceACLEntry, SequencePrivileges},
 };
 
-pub type BoundSequenceAclEntry = BoundAclEntry<SequencePrivileges>;
+pub type BoundSequenceACLEntry = BoundACLEntry<SequencePrivileges>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundSequenceSecurity {
     pub role_owner: RoleIdentity,
-    pub acl: Option<Vec<BoundSequenceAclEntry>>,
+    pub acl: Option<Vec<BoundSequenceACLEntry>>,
 }
 
 #[cfg(test)]
@@ -62,11 +62,11 @@ impl BoundSequenceSecurity {
 
     pub fn bind(security: &SequenceSecurity, roles: &RoleDefinitions) -> Result<Self, String> {
         let bind = |name: &str| role_bindings::bind_role(roles, name, "sequence");
-        let entries = |entries: &[SequenceAclEntry]| {
+        let entries = |entries: &[SequenceACLEntry]| {
             entries
                 .iter()
                 .map(|entry| {
-                    Ok(BoundSequenceAclEntry {
+                    Ok(BoundSequenceACLEntry {
                         role: entry.role.role_name().map(bind).transpose()?,
                         grantor: bind(entry.grantor.as_deref().unwrap_or(&security.role_owner))?,
                         privileges: entry.privileges,

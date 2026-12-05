@@ -173,7 +173,7 @@ fn parsed_regtype_oid(
         context.require_schema_privilege(
             schema,
             &context.current_role(),
-            crate::catalog::security::schema::SchemaAclPrivilege::Usage,
+            crate::catalog::security::schema::SchemaACLPrivilege::Usage,
         )?;
         return Ok(
             type_in_schema(catalog, schema, local).and_then(|(oid, entry)| {

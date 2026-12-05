@@ -281,7 +281,7 @@ impl uqa_sql::schema::foreign_keys::ForeignKeyDefinitionCatalog for Engine {
         self.ensure_column_privilege(
             table,
             column,
-            uqa_sql::catalog::security::table::TableAclPrivilege::References,
+            uqa_sql::catalog::security::table::TableACLPrivilege::References,
         )
     }
 }

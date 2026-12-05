@@ -107,8 +107,8 @@ fn relation_restore_validates_column_grants_and_grantor_paths() {
     let mut legacy = LegacyRelationSecurity::owner("uqa");
     legacy.column_acls.insert(
         "id".into(),
-        vec![uqa_core::catalog_acl::TableAclEntry {
-            role: uqa_core::catalog_acl::AclGrantee::Public,
+        vec![uqa_core::catalog_acl::TableACLEntry {
+            role: uqa_core::catalog_acl::ACLGrantee::Public,
             grantor: Some("uqa".into()),
             privileges: uqa_core::catalog_acl::TablePrivileges {
                 select: true,

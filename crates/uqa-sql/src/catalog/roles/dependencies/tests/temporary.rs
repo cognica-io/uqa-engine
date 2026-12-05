@@ -10,14 +10,14 @@ use crate::{
     ast::RelationPersistence,
     catalog::{
         roles::{dependencies::temporary::role_dependencies, RoleDefinition},
-        security::{BoundTableSecurity, TableAclEntry, TablePrivileges, TableSecurity},
+        security::{BoundTableSecurity, TableACLEntry, TablePrivileges, TableSecurity},
         stored_view::StoredView,
         view::StoredViewKind,
     },
     plan::UnifiedPlan,
 };
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 use uqa_core::catalog_sequence::SequencePrivileges;
 
 fn roles() -> RoleDefinitions {
@@ -46,8 +46,8 @@ fn roles() -> RoleDefinitions {
     .unwrap()
 }
 
-fn entry(role: impl Into<AclGrantee>, grantor: Option<&str>) -> TableAclEntry {
-    TableAclEntry {
+fn entry(role: impl Into<ACLGrantee>, grantor: Option<&str>) -> TableACLEntry {
+    TableACLEntry {
         role: role.into(),
         grantor: grantor.map(str::to_string),
         privileges: TablePrivileges {
@@ -110,7 +110,7 @@ fn temporary_dependencies_include_owners_grantees_and_grantors_only_once() {
     let mut named = TableSecurity::owner("owner");
     named.acl = Some(vec![
         entry("reader", Some("grantor")),
-        entry(AclGrantee::Public, None),
+        entry(ACLGrantee::Public, None),
     ]);
     named
         .column_acls
@@ -124,7 +124,7 @@ fn temporary_dependencies_include_owners_grantees_and_grantors_only_once() {
             RelationPersistence::Temporary,
             BoundSequenceSecurity {
                 role_owner: uqa_core::catalog_role::RoleIdentity::BOOTSTRAP,
-                acl: Some(vec![uqa_core::catalog_role::BoundAclEntry {
+                acl: Some(vec![uqa_core::catalog_role::BoundACLEntry {
                     role: Some(roles()["sequence_reader"].identity()),
                     grantor: roles()["grantor"].identity(),
                     privileges: SequencePrivileges {

@@ -27,7 +27,7 @@ use uqa_sql::{
     catalog::{
         roles::identity::RoleSubject,
         security::{
-            acl_command::{validate_requested_grantor, AclCommandRoles},
+            acl_command::{validate_requested_grantor, ACLCommandRoles},
             large_objects::{LargeObjectMetadata, LargeObjectPrivileges},
             object_acl::{bind_grantees, UsageGrantRoles},
         },
@@ -83,7 +83,7 @@ impl LargeObjectContext<'_> {
             false,
         )?
         .retain();
-        let mut command_roles = AclCommandRoles::default();
+        let mut command_roles = ACLCommandRoles::default();
         let candidate = prepare_role_dependencies_with_notices(
             &self.roles,
             || self.writer.prepare_writer(),

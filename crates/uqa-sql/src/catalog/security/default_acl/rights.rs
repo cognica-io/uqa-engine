@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid_grant, DefaultAclObject, DefaultRights, SQLError};
+use super::{invalid_grant, DefaultACLObject, DefaultRights, SQLError};
 use crate::ast::TablePrivilegeSpec;
 use crate::catalog::security::rights::Privilege;
 use uqa_core::{
@@ -49,7 +49,7 @@ impl From<super::super::large_objects::LargeObjectPrivileges> for DefaultRights 
     }
 }
 
-impl DefaultAclObject {
+impl DefaultACLObject {
     pub const fn code(self) -> char {
         match self {
             Self::Table => 'r',

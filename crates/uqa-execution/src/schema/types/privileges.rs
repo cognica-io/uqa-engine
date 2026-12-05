@@ -19,9 +19,9 @@ use std::collections::BTreeSet;
 use uqa_core::catalog_role::RoleIdentity;
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::{
-    ast::{GrantTypeStmt, ObjectAclEntry},
+    ast::{GrantTypeStmt, ObjectACLEntry},
     catalog::security::{
-        acl_command::{AclCommandRoles, ResolvedAclRoles},
+        acl_command::{ACLCommandRoles, ResolvedACLRoles},
         object_acl,
         type_privileges::requested_type_usage,
     },
@@ -50,7 +50,7 @@ pub fn grant_type(
     for name in &statement.names {
         targets.push(lock_and_resolve(context, name)?);
     }
-    let mut command_roles = AclCommandRoles::default();
+    let mut command_roles = ACLCommandRoles::default();
     let candidate = prepare_role_dependencies_with_notices(
         &RoleLockContext {
             roles: context.creation.roles,
@@ -79,11 +79,11 @@ fn prepare<'a>(
     context: &'a TypeLifecycleContext<'_>,
     statement: &GrantTypeStmt,
     targets: &[ResolvedTypeObject],
-    command_roles: &mut AclCommandRoles,
+    command_roles: &mut ACLCommandRoles,
     notices: &mut Vec<uqa_sql::SQLNotice>,
 ) -> Result<RoleDependencyCandidate<'a, Vec<TypeObject>>, SQLError> {
     let roles = context.creation.roles.role_definitions();
-    let ResolvedAclRoles {
+    let ResolvedACLRoles {
         grantees,
         current_user,
         ..
@@ -119,12 +119,12 @@ fn prepare<'a>(
             }
         };
         let owner = object.owner();
-        let before = object.usage_acl().map(<[ObjectAclEntry]>::to_vec);
+        let before = object.usage_acl().map(<[ObjectACLEntry]>::to_vec);
         let local_name = object.identity().name.clone();
         let acl = object_acl::UsagePrivilegeObject {
             owner,
             acl: before.as_deref(),
-            default: object_acl::ObjectAclDefault::PublicAndOwner,
+            default: object_acl::ObjectACLDefault::PublicAndOwner,
             kind: "type",
             name: &local_name,
         }
@@ -161,7 +161,7 @@ fn prepare<'a>(
     })
 }
 
-fn validate_grantees(resolved: &ResolvedAclRoles, roles: &RoleDefinitions) -> Result<(), SQLError> {
+fn validate_grantees(resolved: &ResolvedACLRoles, roles: &RoleDefinitions) -> Result<(), SQLError> {
     for grantee in &resolved.grantees {
         if let Some(name) = grantee
             .role_name()
@@ -195,7 +195,7 @@ pub(crate) fn remove_role_grants(
 }
 
 /// Grant or revoke the command's privileges from `grantor` in `acl`. Returns whether anything was granted or revoked: a revocation that finds no entry of the grantor removes nothing.
-fn with_acl(object: TypeObject, acl: Option<Vec<ObjectAclEntry>>) -> TypeObject {
+fn with_acl(object: TypeObject, acl: Option<Vec<ObjectACLEntry>>) -> TypeObject {
     match object {
         TypeObject::Shell(mut definition) => {
             definition.usage_acl = acl;

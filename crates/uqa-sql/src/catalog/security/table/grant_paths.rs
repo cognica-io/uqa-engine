@@ -6,7 +6,7 @@
 
 //! Relation privileges use the shared ordered grant closure without changing their carrier.
 
-use super::{acl_grantor, TableAclEntry, TableAclPrivilege};
+use super::{acl_grantor, TableACLEntry, TableACLPrivilege};
 use crate::{
     catalog::{
         security::grant_paths::{self, Grant, Paths},
@@ -16,8 +16,8 @@ use crate::{
 };
 use uqa_core::memory::ProductionControl;
 
-impl Grant for TableAclEntry {
-    type Privilege = TableAclPrivilege;
+impl Grant for TableACLEntry {
+    type Privilege = TableACLPrivilege;
     fn recipient(&self) -> Option<&str> {
         self.role.role_name()
     }
@@ -31,8 +31,8 @@ impl Grant for TableAclEntry {
 
 pub(in crate::catalog::security) fn extend<'a>(
     owner: &'a str,
-    acl: Option<&'a [TableAclEntry]>,
-    privilege: TableAclPrivilege,
+    acl: Option<&'a [TableACLEntry]>,
+    privilege: TableACLPrivilege,
     reachable: &mut impl Paths<'a>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
@@ -48,8 +48,8 @@ pub(in crate::catalog::security) fn extend<'a>(
 
 pub(in crate::catalog::security) async fn extend_from<'a>(
     owner: &'a str,
-    acl: Option<&'a [TableAclEntry]>,
-    privilege: TableAclPrivilege,
+    acl: Option<&'a [TableACLEntry]>,
+    privilege: TableACLPrivilege,
     reachable: &mut impl Paths<'a>,
     control: &ProductionControl<'_>,
     work: &mut impl Work,

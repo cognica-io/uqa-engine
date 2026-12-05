@@ -8,11 +8,11 @@
 
 use super::fields::{Field, Fields};
 use crate::catalog::collations::registry::CollationChange;
-use crate::catalog::security::default_acl::{DefaultAclKey, DefaultAclRow};
+use crate::catalog::security::default_acl::{DefaultACLKey, DefaultACLRow};
 use crate::catalog::security::large_objects::{LargeObjectMetadata, LargeObjectPrivileges};
 use crate::catalog::security::{parameters::ParameterPermissions, rights::ObjectRights};
 use crate::{
-    ast::{ColumnType, FunctionBinding, ObjectAclEntry},
+    ast::{ColumnType, FunctionBinding, ObjectACLEntry},
     catalog::{
         composite_type::StoredComposite,
         enum_type::StoredEnum,
@@ -26,8 +26,8 @@ use crate::{
             builtin_routines::BuiltinRoutineSecurity,
             database::{BoundDatabaseSecurity, DatabasePrivileges},
             sequence_registry::SequenceAuthority,
-            system_relations::{SystemAcl, SystemRelationSecurity},
-            table_binding::{BoundTableAclEntry, BoundTableSecurity, CapturedTableSecurity},
+            system_relations::{SystemACL, SystemRelationSecurity},
+            table_binding::{BoundTableACLEntry, BoundTableSecurity, CapturedTableSecurity},
             BoundSchemaSecurity,
         },
         security_labels::{SecurityLabel, SecurityLabelKey},
@@ -43,7 +43,7 @@ mod metadata;
 use metadata::Tail;
 use std::{io::Write, slice::Iter};
 use uqa_core::{
-    catalog_acl::TablePrivileges, catalog_role::BoundAclEntry, catalog_schema::SchemaPrivileges,
+    catalog_acl::TablePrivileges, catalog_role::BoundACLEntry, catalog_schema::SchemaPrivileges,
     catalog_sequence::SequencePrivileges, image_io::ImageOutput, memory::BudgetedMapIter,
     CancellationToken, RelationIdentity,
 };
@@ -66,7 +66,7 @@ pub(super) enum Entries<'a> {
     Schemas(CapturedDefinitionIter<'a, String, BoundSchemaSecurity>),
     Database(Option<&'a BoundDatabaseSecurity>),
     BuiltinRoutines(CapturedDefinitionIter<'a, u32, BuiltinRoutineSecurity>),
-    DefaultAcls(CapturedDefinitionIter<'a, DefaultAclKey, DefaultAclRow>),
+    DefaultACLs(CapturedDefinitionIter<'a, DefaultACLKey, DefaultACLRow>),
     ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
@@ -94,24 +94,24 @@ pub(super) enum Entries<'a> {
     ForeignWrappers(CapturedDefinitionIter<'a, String, ForeignWrapperDefinition>),
     GraphOids(CapturedDefinitionIter<'a, String, GraphCatalogOids>),
 }
-enum Acl<'a> {
+enum ACL<'a> {
     None,
-    Schema(Iter<'a, BoundAclEntry<SchemaPrivileges>>),
-    Database(Iter<'a, BoundAclEntry<DatabasePrivileges>>),
+    Schema(Iter<'a, BoundACLEntry<SchemaPrivileges>>),
+    Database(Iter<'a, BoundACLEntry<DatabasePrivileges>>),
     Rights {
-        entries: Iter<'a, BoundAclEntry<ObjectRights>>,
+        entries: Iter<'a, BoundACLEntry<ObjectRights>>,
         explicit_grantor: bool,
     },
-    LargeObject(Iter<'a, BoundAclEntry<LargeObjectPrivileges>>),
-    Object(Iter<'a, ObjectAclEntry>),
-    Table(Iter<'a, BoundAclEntry<TablePrivileges>>),
-    Sequence(Iter<'a, BoundAclEntry<SequencePrivileges>>),
+    LargeObject(Iter<'a, BoundACLEntry<LargeObjectPrivileges>>),
+    Object(Iter<'a, ObjectACLEntry>),
+    Table(Iter<'a, BoundACLEntry<TablePrivileges>>),
+    Sequence(Iter<'a, BoundACLEntry<SequencePrivileges>>),
 }
 enum Columns<'a> {
     None,
-    Table(Iter<'a, (String, Vec<BoundTableAclEntry>)>),
-    NativeTable(BudgetedMapIter<'a, String, Vec<BoundTableAclEntry>>),
-    System(BudgetedMapIter<'a, String, SystemAcl>),
+    Table(Iter<'a, (String, Vec<BoundTableACLEntry>)>),
+    NativeTable(BudgetedMapIter<'a, String, Vec<BoundTableACLEntry>>),
+    System(BudgetedMapIter<'a, String, SystemACL>),
     Graph(BudgetedMapIter<'a, String, u32>),
 }
 
@@ -124,7 +124,7 @@ enum State {
 /// A borrowed immutable image cursor with fixed state and no payload allocation. Its source and capture lease must remain alive through the borrow. Cancellation is checked before every field and at most 4 KiB between payload copies.
 pub struct CatalogImageReader<'a> {
     entries: Entries<'a>,
-    acl: Acl<'a>,
+    acl: ACL<'a>,
     columns: Columns<'a>,
     tail: Tail<'a>,
     column_type: Option<&'a ColumnType>,
@@ -148,7 +148,7 @@ impl<'a> CatalogImageReader<'a> {
         fields.count(count);
         Ok(Self {
             entries,
-            acl: Acl::None,
+            acl: ACL::None,
             columns: Columns::None,
             tail: Tail::None,
             column_type: None,
@@ -161,31 +161,31 @@ impl<'a> CatalogImageReader<'a> {
     }
     fn next_acl(&mut self) -> bool {
         match &mut self.acl {
-            Acl::LargeObject(acl) => {
+            ACL::LargeObject(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.acl(entry);
                     return true;
                 }
             }
-            Acl::Sequence(acl) => {
+            ACL::Sequence(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.acl(entry);
                     return true;
                 }
             }
-            Acl::Schema(acl) => {
+            ACL::Schema(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.acl(entry);
                     return true;
                 }
             }
-            Acl::Database(acl) => {
+            ACL::Database(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.acl(entry);
                     return true;
                 }
             }
-            Acl::Rights {
+            ACL::Rights {
                 entries,
                 explicit_grantor,
             } => {
@@ -199,25 +199,25 @@ impl<'a> CatalogImageReader<'a> {
                     return true;
                 }
             }
-            Acl::Object(acl) => {
+            ACL::Object(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.object_acl(entry);
                     return true;
                 }
             }
-            Acl::Table(acl) => {
+            ACL::Table(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.acl(entry);
                     return true;
                 }
             }
-            Acl::None => {}
+            ACL::None => {}
         }
-        self.acl = Acl::None;
+        self.acl = ACL::None;
         false
     }
-    fn system_acl(&mut self, value: &'a SystemAcl) {
-        let SystemAcl {
+    fn system_acl(&mut self, value: &'a SystemACL) {
+        let SystemACL {
             revision,
             acl,
             location,
@@ -225,7 +225,7 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.scalar(*revision);
         self.fields.optional_tuple_location(*location);
         self.fields.count(acl.len());
-        self.acl = Acl::Table(acl.iter());
+        self.acl = ACL::Table(acl.iter());
     }
     fn table_security(&mut self, value: &'a CapturedTableSecurity) {
         let CapturedTableSecurity {
@@ -244,7 +244,7 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.flag(privileges.acl().is_some());
         if let Some(acl) = privileges.acl() {
             self.fields.count(acl.len());
-            self.acl = Acl::Table(acl.iter());
+            self.acl = ACL::Table(acl.iter());
         }
         self.columns = Columns::Table(privileges.column_acls().iter());
         self.tail = Tail::TableRevisions(column_revisions.iter(), column_locations.iter());
@@ -261,7 +261,7 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.flag(value.acl.is_some());
         if let Some(acl) = &value.acl {
             self.fields.count(acl.len());
-            self.acl = Acl::Table(acl.iter());
+            self.acl = ACL::Table(acl.iter());
         }
         self.columns = Columns::NativeTable(value.column_acls.iter());
         self.tail = Tail::NativeTableRevisions(
@@ -275,7 +275,7 @@ impl<'a> CatalogImageReader<'a> {
                 if let Some((name, acl)) = columns.next() {
                     self.fields.text(name);
                     self.fields.count(acl.len());
-                    self.acl = Acl::Table(acl.iter());
+                    self.acl = ACL::Table(acl.iter());
                     return true;
                 }
             }
@@ -283,7 +283,7 @@ impl<'a> CatalogImageReader<'a> {
                 if let Some((name, acl)) = columns.next() {
                     self.fields.text(name);
                     self.fields.count(acl.len());
-                    self.acl = Acl::Table(acl.iter());
+                    self.acl = ACL::Table(acl.iter());
                     return true;
                 }
             }
@@ -331,7 +331,7 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.flag(acl.is_some());
         if let Some(acl) = acl {
             self.fields.count(acl.len());
-            self.acl = Acl::Database(acl.iter());
+            self.acl = ACL::Database(acl.iter());
         }
     }
 
@@ -341,11 +341,11 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.flag(metadata.acl.is_some());
         if let Some(acl) = &metadata.acl {
             self.fields.count(acl.len());
-            self.acl = Acl::LargeObject(acl.iter());
+            self.acl = ACL::LargeObject(acl.iter());
         }
     }
 
-    fn default_acl(&mut self, key: &DefaultAclKey, row: &'a DefaultAclRow) {
+    fn default_acl(&mut self, key: &DefaultACLKey, row: &'a DefaultACLRow) {
         self.fields.identity(key.owner);
         self.fields.scalar(key.namespace.to_le_bytes());
         self.fields
@@ -356,12 +356,12 @@ impl<'a> CatalogImageReader<'a> {
     fn object_rights_row(
         &mut self,
         oid: u32,
-        acl: &'a [BoundAclEntry<ObjectRights>],
+        acl: &'a [BoundACLEntry<ObjectRights>],
         explicit_grantor: bool,
     ) {
         self.fields.scalar(oid.to_le_bytes());
         self.fields.count(acl.len());
-        self.acl = Acl::Rights {
+        self.acl = ACL::Rights {
             entries: acl.iter(),
             explicit_grantor,
         };
@@ -371,7 +371,7 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.scalar(oid.to_le_bytes());
         self.fields.scalar(value.revision);
         self.fields.count(value.execute_acl.len());
-        self.acl = Acl::Object(value.execute_acl.iter());
+        self.acl = ACL::Object(value.execute_acl.iter());
     }
 
     fn system_relation_security(
@@ -413,7 +413,7 @@ impl<'a> CatalogImageReader<'a> {
                 };
                 self.fields.sequence_authority(relation, authority)?;
                 if let Some(acl) = &authority.security().acl {
-                    self.acl = Acl::Sequence(acl.iter());
+                    self.acl = ACL::Sequence(acl.iter());
                 }
             }
             Entries::Roles(entries) => {
@@ -434,7 +434,7 @@ impl<'a> CatalogImageReader<'a> {
                 };
                 self.fields.schema(key, schema);
                 if let Some(acl) = &schema.acl {
-                    self.acl = Acl::Schema(acl.iter());
+                    self.acl = ACL::Schema(acl.iter());
                 }
             }
             Entries::Database(entry) => {
@@ -450,7 +450,7 @@ impl<'a> CatalogImageReader<'a> {
                 self.fields.text(name);
                 self.object_rights_row(row.oid, &row.acl, true);
             }
-            Entries::DefaultAcls(entries) => {
+            Entries::DefaultACLs(entries) => {
                 let Some((key, row)) = entries.next() else {
                     return Ok(false);
                 };

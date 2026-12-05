@@ -5,7 +5,7 @@
 //
 
 use super::{Input, InputError, JsonToken, Native, Stored, Values};
-use crate::ast::{ObjectAclEntry, RoleAttribute};
+use crate::ast::{ObjectACLEntry, RoleAttribute};
 use uqa_core::{
     catalog_identity::CatalogObjectIdentity,
     catalog_role::RoleIdentity,
@@ -44,7 +44,7 @@ scalar!(
     input.catalog_identity(token)
 );
 
-impl Stored for ObjectAclEntry {
+impl Stored for ObjectACLEntry {
     fn read<'a>(
         input: &mut Input<'a, '_>,
         token: JsonToken<'a>,

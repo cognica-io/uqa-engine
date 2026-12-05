@@ -9,7 +9,7 @@
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 use crate::ast::{DatabasePrivilege, DatabaseRevokeBehavior, GrantDatabaseStmt, RoleAttribute};
 use crate::catalog::DATABASE_NAME;
@@ -24,7 +24,7 @@ mod authority;
 pub use authority::{CapturedDatabaseAuthority, DatabaseAuthority};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum DatabaseAclPrivilege {
+pub enum DatabaseACLPrivilege {
     Connect,
     Create,
     Temporary,
@@ -32,11 +32,11 @@ pub enum DatabaseAclPrivilege {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DatabasePrivilegeCheck {
-    pub privilege: DatabaseAclPrivilege,
+    pub privilege: DatabaseACLPrivilege,
     pub grant_option: bool,
 }
 
-impl DatabaseAclPrivilege {
+impl DatabaseACLPrivilege {
     const fn mask(self) -> DatabasePrivileges {
         match self {
             Self::Connect => DatabasePrivileges {
@@ -60,13 +60,13 @@ impl DatabaseAclPrivilege {
 
 pub fn requested_acl_privileges(
     requested: &[DatabasePrivilege],
-) -> Result<Vec<DatabaseAclPrivilege>, SQLError> {
+) -> Result<Vec<DatabaseACLPrivilege>, SQLError> {
     requested
         .iter()
         .map(|privilege| match privilege {
-            DatabasePrivilege::Connect => Ok(DatabaseAclPrivilege::Connect),
-            DatabasePrivilege::Create => Ok(DatabaseAclPrivilege::Create),
-            DatabasePrivilege::Temporary => Ok(DatabaseAclPrivilege::Temporary),
+            DatabasePrivilege::Connect => Ok(DatabaseACLPrivilege::Connect),
+            DatabasePrivilege::Create => Ok(DatabaseACLPrivilege::Create),
+            DatabasePrivilege::Temporary => Ok(DatabaseACLPrivilege::Temporary),
             DatabasePrivilege::Unsupported(name) => Err(SQLError::Routine {
                 sqlstate: "0LP01".into(),
                 message: format!("invalid privilege type {name} for database"),
@@ -81,9 +81,9 @@ pub fn parse_privilege_checks(value: &str) -> Result<Vec<DatabasePrivilegeCheck>
         .split(',')
         .map(|item| {
             let (privilege, grant_option) = parse_privilege_check(item, |right| match right {
-                Privilege::Connect => Some(DatabaseAclPrivilege::Connect),
-                Privilege::Create => Some(DatabaseAclPrivilege::Create),
-                Privilege::Temporary => Some(DatabaseAclPrivilege::Temporary),
+                Privilege::Connect => Some(DatabaseACLPrivilege::Connect),
+                Privilege::Create => Some(DatabaseACLPrivilege::Create),
+                Privilege::Temporary => Some(DatabaseACLPrivilege::Temporary),
                 _ => None,
             })?;
             Ok(DatabasePrivilegeCheck {
@@ -94,7 +94,7 @@ pub fn parse_privilege_checks(value: &str) -> Result<Vec<DatabasePrivilegeCheck>
         .collect()
 }
 
-fn acl_grantor<'a>(entry: &'a DatabaseAclEntry, owner: &'a str) -> &'a str {
+fn acl_grantor<'a>(entry: &'a DatabaseACLEntry, owner: &'a str) -> &'a str {
     entry.grantor.as_deref().unwrap_or(owner)
 }
 
@@ -104,14 +104,14 @@ fn materialize_acl(security: &mut DatabaseSecurity) {
     }
     let owner = security.role_owner.clone();
     security.acl = Some(vec![
-        DatabaseAclEntry {
+        DatabaseACLEntry {
             role: owner.clone().into(),
             grantor: Some(owner.clone()),
             privileges: DatabasePrivileges::ALL,
             grant_options: DatabasePrivileges::default(),
         },
-        DatabaseAclEntry {
-            role: AclGrantee::Public,
+        DatabaseACLEntry {
+            role: ACLGrantee::Public,
             grantor: Some(owner),
             privileges: DatabasePrivileges {
                 connect: true,
@@ -125,7 +125,7 @@ fn materialize_acl(security: &mut DatabaseSecurity) {
 
 fn grant_option_roles(
     security: &DatabaseSecurity,
-    privilege: DatabaseAclPrivilege,
+    privilege: DatabaseACLPrivilege,
 ) -> BTreeSet<String> {
     let mut reachable = BTreeSet::from([security.role_owner.clone()]);
     let Some(acl) = security.acl.as_ref() else {
@@ -151,7 +151,7 @@ fn grant_option_roles(
 
 pub fn select_acl_grantor(
     security: &DatabaseSecurity,
-    privilege: DatabaseAclPrivilege,
+    privilege: DatabaseACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -196,7 +196,7 @@ pub fn role_has_database_privilege_check(
             role_inherits(roles, memberships, subject, &security.role_owner)
                 || matches!(
                     check.privilege,
-                    DatabaseAclPrivilege::Connect | DatabaseAclPrivilege::Temporary
+                    DatabaseACLPrivilege::Connect | DatabaseACLPrivilege::Temporary
                 )
         }
         Some(acl) => acl.iter().any(|entry| {
@@ -210,7 +210,7 @@ pub fn role_has_database_privilege_check(
 pub fn role_has_database_privilege(
     security: &DatabaseSecurity,
     subject: &(impl RoleSubject + ?Sized),
-    privilege: DatabaseAclPrivilege,
+    privilege: DatabaseACLPrivilege,
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> bool {
@@ -228,8 +228,8 @@ pub fn role_has_database_privilege(
 
 pub fn grant_acl(
     security: &mut DatabaseSecurity,
-    privilege: DatabaseAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: DatabaseACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option: bool,
 ) {
@@ -244,7 +244,7 @@ pub fn grant_acl(
             .iter()
             .position(|entry| entry.role == *grantee && acl_grantor(entry, &owner) == grantor)
             .unwrap_or_else(|| {
-                acl.push(DatabaseAclEntry {
+                acl.push(DatabaseACLEntry {
                     role: grantee.clone(),
                     grantor: Some(grantor.to_string()),
                     privileges: DatabasePrivileges::default(),
@@ -262,8 +262,8 @@ pub fn grant_acl(
 
 pub fn revoke_acl(
     security: &mut DatabaseSecurity,
-    privilege: DatabaseAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: DatabaseACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option_only: bool,
     cascade: bool,
@@ -290,7 +290,7 @@ pub fn revoke_acl(
 
 fn revoke_dependent_acl(
     security: &mut DatabaseSecurity,
-    privilege: DatabaseAclPrivilege,
+    privilege: DatabaseACLPrivilege,
     before: &BTreeSet<String>,
     cascade: bool,
 ) -> Result<(), SQLError> {
@@ -335,7 +335,7 @@ fn revoke_dependent_acl(
     }
 }
 
-fn remove_empty_entries(acl: &mut Vec<DatabaseAclEntry>) {
+fn remove_empty_entries(acl: &mut Vec<DatabaseACLEntry>) {
     acl.retain(|entry| !entry.privileges.is_empty() || !entry.grant_options.is_empty());
 }
 
@@ -377,8 +377,9 @@ impl DatabasePrivileges {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct DatabaseAclEntry {
-    pub role: uqa_core::catalog_acl::AclGrantee,
+#[serde(rename = "DatabaseAclEntry")]
+pub struct DatabaseACLEntry {
+    pub role: uqa_core::catalog_acl::ACLGrantee,
     pub grantor: Option<String>,
     pub privileges: DatabasePrivileges,
     pub grant_options: DatabasePrivileges,
@@ -387,7 +388,7 @@ pub struct DatabaseAclEntry {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DatabaseSecurity {
     pub role_owner: String,
-    pub acl: Option<Vec<DatabaseAclEntry>>,
+    pub acl: Option<Vec<DatabaseACLEntry>>,
 }
 
 impl DatabaseSecurity {
@@ -413,8 +414,8 @@ pub fn resolve_database_grant_targets(databases: &[String]) -> Result<(), SQLErr
 
 pub fn apply_database_acl(
     statement: &GrantDatabaseStmt,
-    grantees: &[AclGrantee],
-    privileges: &[DatabaseAclPrivilege],
+    grantees: &[ACLGrantee],
+    privileges: &[DatabaseACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -462,7 +463,7 @@ pub fn apply_database_acl(
 
 pub fn validate_database_acl_roles(
     statement: &GrantDatabaseStmt,
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     requested_grantor: Option<&str>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
@@ -478,7 +479,7 @@ pub fn validate_database_acl_roles(
             });
         }
     }
-    if statement.is_grant && statement.grant_option && grantees.iter().any(AclGrantee::is_public) {
+    if statement.is_grant && statement.grant_option && grantees.iter().any(ACLGrantee::is_public) {
         return Err(SQLError::Routine {
             sqlstate: "0LP01".into(),
             message: "grant options can only be granted to roles".into(),

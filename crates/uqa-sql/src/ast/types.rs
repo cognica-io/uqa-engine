@@ -91,7 +91,8 @@ pub enum ColumnType {
     Regrole,
     Regtype,
     PgNodeTree,
-    AclItem,
+    #[serde(rename = "AclItem")]
+    ACLItem,
     Int2Vector,
     OidVector,
     AnyArray,
@@ -374,7 +375,7 @@ impl ColumnType {
             | Self::Character(_)
             | Self::InternalChar
             | Self::PgNodeTree
-            | Self::AclItem => true,
+            | Self::ACLItem => true,
             Self::Domain { base, .. } => base.is_character_string(),
             _ => false,
         }

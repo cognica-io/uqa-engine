@@ -6,7 +6,7 @@
 
 //! Effective namespace order shares its selection while native ACLs and names retain bounded work.
 
-use super::{CatalogReadView, RelationNameResolution, RoleSubject, SchemaAclPrivilege};
+use super::{CatalogReadView, RelationNameResolution, RoleSubject, SchemaACLPrivilege};
 use std::future::Future;
 use uqa_core::{
     image_io::AsyncImageInput,
@@ -87,7 +87,7 @@ impl<S: RoleSubject + ?Sized> Source for Ordinary<'_, S> {
             &self.resolution.temporary_schema,
             name,
             self.role,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             false,
             control,
         )
@@ -174,7 +174,7 @@ impl Source for Retained<'_, '_, '_> {
         role_has_schema_privilege_from_input(
             security,
             self.role,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             &definitions.roles,
             &definitions.role_memberships,
             control,

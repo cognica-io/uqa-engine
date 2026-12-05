@@ -42,7 +42,7 @@ pub struct StoredEnum<Owner = RoleIdentity> {
     pub labels: Vec<StoredEnumLabel>,
     /// Explicit `USAGE` privileges; `None` is the default ACL (PUBLIC and the owner). The array type has no ACL of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<crate::ast::ObjectACLEntry>>,
 }
 
 impl<Owner> StoredEnum<Owner> {

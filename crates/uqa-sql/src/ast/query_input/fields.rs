@@ -152,19 +152,6 @@ macro_rules! projected_read_field {
         $input.read($work).await
     };
 }
-macro_rules! projected_expected {
-    ($ty:ident $(as $wire:literal)?) => {
-        concat!("struct ", projected_wire_name!($ty $(as $wire)?))
-    };
-    ($ty:ident::$variant:ident) => {
-        concat!(
-            "struct variant ",
-            stringify!($ty),
-            "::",
-            stringify!($variant)
-        )
-    };
-}
 macro_rules! projected_unknown {
     ($input:ident, $work:ident, $cursor:ident, $value:ident, $names:ident, flatten($flat:ident, $field:ident)) => {
         $flat
@@ -224,7 +211,7 @@ macro_rules! projected_fields {
                         sequence | (u64::from(sequence_required) << index),
                     ),
                 );
-                let mut cursor = p::Fields::new(input, NAMES, [map, sequence], projected_expected!($make $(::$variant)? $(as $wire)?), projected_has_flatten!($($flat_field)?), work).await?;
+                let mut cursor = p::Fields::new(input, NAMES, [map, sequence], crate::ast::stored_input::struct_expectation!($make $(::$variant)? $(as $wire)?), projected_has_flatten!($($flat_field)?), work).await?;
                 while let Some((index, value)) = cursor.next(work).await? {
                     let Some(index) = index else { projected_unknown!(input, work, cursor, value, NAMES $(, $unknown)? $(, flatten(flattened, $flat_field))?); };
                     let child = input.child(value);

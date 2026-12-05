@@ -13,7 +13,7 @@ use super::{
 };
 use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::RoleReference;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 pub struct SequencePrivilegeArguments<'a> {
     subject: Option<&'a Value>,
@@ -124,7 +124,7 @@ impl SequencePrivilegeRequest<'_> {
         let subject: &dyn RoleSubject = self
             .subject
             .as_ref()
-            .map_or(&AclGrantee::Public as &dyn RoleSubject, |subject| {
+            .map_or(&ACLGrantee::Public as &dyn RoleSubject, |subject| {
                 subject as &dyn RoleSubject
             });
         Ok(Value::Bool(self.checks.iter().any(|check| {

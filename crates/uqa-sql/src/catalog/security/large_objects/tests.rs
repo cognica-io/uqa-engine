@@ -9,7 +9,7 @@ use crate::catalog::{
     roles::{RoleDefinition, RoleDefinitions},
     security::{
         authority::AuthorityCatalog,
-        default_acl::{DefaultAclKey, DefaultAclRow, DefaultRights},
+        default_acl::{DefaultACLKey, DefaultACLRow, DefaultRights},
     },
 };
 use uqa_core::{memory::MemoryBudget, CancellationToken};
@@ -35,7 +35,7 @@ fn current_image_preserves_metadata_across_directory_edits() {
     let control = ProductionControl::new(&memory, &token, &token);
     let owner = identity(100);
     let reader = identity(101);
-    let mut defaults = DefaultAcls::new();
+    let mut defaults = DefaultACLs::new();
     let mut objects = LargeObjects::new();
     objects.create_at(1, owner, &defaults).unwrap();
     objects.create_at(u32::MAX, owner, &defaults).unwrap();
@@ -45,13 +45,13 @@ fn current_image_preserves_metadata_across_directory_edits() {
     assert_eq!(duplicate.sqlstate(), Some("23505"));
     assert!(objects.shares_roots(&initial));
 
-    let key = DefaultAclKey {
+    let key = DefaultACLKey {
         owner,
         namespace: 0,
-        object: DefaultAclObject::LargeObject,
+        object: DefaultACLObject::LargeObject,
     };
     let mut grants = key.baseline();
-    grants.push(BoundAclEntry {
+    grants.push(BoundACLEntry {
         role: Some(reader),
         grantor: owner,
         privileges: DefaultRights(2),
@@ -60,7 +60,7 @@ fn current_image_preserves_metadata_across_directory_edits() {
     defaults
         .insert(
             key,
-            DefaultAclRow {
+            DefaultACLRow {
                 oid: 19_000,
                 temporary: false,
                 acl: grants,
@@ -114,7 +114,7 @@ fn large_object_authority_preserves_issued_grants_and_rejects_invalid_roles_and_
     }))
     .unwrap();
     let authority = AuthorityCatalog::new(&roles, &memory, &token).unwrap();
-    let grant = |role, grantor, options| BoundAclEntry {
+    let grant = |role, grantor, options| BoundACLEntry {
         role,
         grantor,
         privileges: select(),
@@ -150,7 +150,7 @@ fn stored_metadata_rejects_invalid_rows_before_installing_the_oid() {
     let owner = identity(100);
     let metadata = LargeObjectMetadata {
         owner,
-        acl: Some(vec![BoundAclEntry {
+        acl: Some(vec![BoundACLEntry {
             role: None,
             grantor: owner,
             privileges: select(),

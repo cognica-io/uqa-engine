@@ -339,7 +339,7 @@ pub(super) fn catalog_type_with_control(
             let element = if name == "_text" {
                 ColumnType::Text
             } else {
-                ColumnType::AclItem
+                ColumnType::ACLItem
             };
             ColumnType::array_with_control(
                 control.finish(element, control.empty_reservation())?,

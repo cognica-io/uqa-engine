@@ -6,9 +6,9 @@
 
 //! Complete legacy ACL syntax precedes owner lookup and ordered incarnation binding.
 
-use super::LegacyRoutineAclEntry;
+use super::LegacyRoutineACLEntry;
 use uqa_core::{
-    catalog_acl::AclGrantee,
+    catalog_acl::ACLGrantee,
     json::{
         JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork, JsonValue,
         JsonValueKind,
@@ -21,7 +21,7 @@ pub async fn read_legacy_acl_with_work<W: JsonReadWork<Error = JsonReadError>>(
     value: Option<JsonValue<'_>>,
     control: &ProductionControl<'_>,
     work: &mut W,
-) -> Result<Produced<Option<Vec<LegacyRoutineAclEntry>>>, JsonInputError> {
+) -> Result<Produced<Option<Vec<LegacyRoutineACLEntry>>>, JsonInputError> {
     checkpoint(control, work).await?;
     let Some(value) = value.filter(|value| value.kind() != JsonValueKind::Null) else {
         return Ok(control
@@ -50,7 +50,7 @@ pub async fn read_legacy_acl_with_work<W: JsonReadWork<Error = JsonReadError>>(
 
 #[derive(Default)]
 struct Fields {
-    role: Option<Produced<AclGrantee>>,
+    role: Option<Produced<ACLGrantee>>,
     grantor: Option<Produced<String>>,
     grant_option: Option<bool>,
 }
@@ -59,16 +59,15 @@ async fn read_entry<W: JsonReadWork<Error = JsonReadError>>(
     value: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
-) -> Result<Produced<LegacyRoutineAclEntry>, JsonInputError> {
+) -> Result<Produced<LegacyRoutineACLEntry>, JsonInputError> {
+    const EXPECTED: &str = crate::ast::stored_input::struct_expectation!(LegacyRoutineACLEntry as "LegacyRoutineAclEntry");
+    const FIELD_NAMES: &[&str] = &["role", "grantor", "grant_option"];
     let mut fields = Fields::default();
     if let Some(items) = value.fields() {
         for (name, value) in items {
             checkpoint(control, work).await?;
-            let index = match name {
-                "role" => 0,
-                "grantor" => 1,
-                "grant_option" => 2,
-                _ => continue,
+            let Some(index) = FIELD_NAMES.iter().position(|&field| field == name) else {
+                continue;
             };
             fields.read(index, value, control, work).await?;
         }
@@ -76,7 +75,7 @@ async fn read_entry<W: JsonReadWork<Error = JsonReadError>>(
         let length = items.len();
         for (index, value) in items.enumerate() {
             checkpoint(control, work).await?;
-            if index == 3 {
+            if index == FIELD_NAMES.len() {
                 return Err(JsonDiagnostic::invalid_length(
                     length,
                     "fewer elements in array",
@@ -86,24 +85,26 @@ async fn read_entry<W: JsonReadWork<Error = JsonReadError>>(
             }
             fields.read(index, value, control, work).await?;
         }
-        if length < 3 {
+        if length < FIELD_NAMES.len() {
             // The defaulted grantor consumes its position before the required third field.
-            return Err(JsonDiagnostic::invalid_length(
-                if length == 0 { 0 } else { 2 },
-                "struct LegacyRoutineAclEntry with 3 elements",
+            return Err(JsonDiagnostic::invalid_field_length(
+                if length == 0 {
+                    0
+                } else {
+                    FIELD_NAMES.len() - 1
+                },
+                EXPECTED,
+                FIELD_NAMES.len(),
                 JsonPosition::unlocated(),
             )
             .into());
         }
     } else {
-        return Err(JsonDiagnostic::projected_type_with_work(
-            value,
-            "struct LegacyRoutineAclEntry",
-            control,
-            work,
-        )
-        .await?
-        .into());
+        return Err(
+            JsonDiagnostic::projected_type_with_work(value, EXPECTED, control, work)
+                .await?
+                .into(),
+        );
     }
     fields.finish(control)
 }
@@ -119,7 +120,7 @@ impl Fields {
         match index {
             0 => {
                 self.role =
-                    Some(AclGrantee::from_json_value_with_work(value, control, work).await?);
+                    Some(ACLGrantee::from_json_value_with_work(value, control, work).await?);
             }
             1 if value.kind() == JsonValueKind::Null => self.grantor = None,
             1 => self.grantor = Some(value.read_string_with_work(control, work).await?),
@@ -132,7 +133,7 @@ impl Fields {
     fn finish(
         self,
         control: &ProductionControl<'_>,
-    ) -> Result<Produced<LegacyRoutineAclEntry>, JsonInputError> {
+    ) -> Result<Produced<LegacyRoutineACLEntry>, JsonInputError> {
         let role = self
             .role
             .ok_or_else(|| JsonDiagnostic::missing_field("role", JsonPosition::unlocated()))?;
@@ -147,7 +148,7 @@ impl Fields {
         });
         Ok(control
             .finish(
-                LegacyRoutineAclEntry {
+                LegacyRoutineACLEntry {
                     role,
                     grantor,
                     grant_option,

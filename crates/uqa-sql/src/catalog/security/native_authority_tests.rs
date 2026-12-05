@@ -7,12 +7,12 @@
 use super::{
     builtin_routines::{BuiltinRoutineSecurities, BuiltinRoutineSecurity},
     capture::relations,
-    system_relations::{SystemAcl, SystemRelationSecurities, SystemRelationSecurity},
-    table_binding::BoundTableAclEntry,
+    system_relations::{SystemACL, SystemRelationSecurities, SystemRelationSecurity},
+    table_binding::BoundTableACLEntry,
     TablePrivileges,
 };
 use crate::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::{named_definitions::StoredDefinition, roles::RoleIdentity},
     SQLError,
 };
@@ -25,7 +25,7 @@ use uqa_core::{
 fn routine(index: u32) -> BuiltinRoutineSecurity {
     BuiltinRoutineSecurity {
         revision: u128::from(index + 1).to_be_bytes(),
-        execute_acl: vec![ObjectAclEntry {
+        execute_acl: vec![ObjectACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             grant_option: index.is_multiple_of(2),
@@ -34,10 +34,10 @@ fn routine(index: u32) -> BuiltinRoutineSecurity {
 }
 
 fn system(index: u32) -> SystemRelationSecurity {
-    let acl = SystemAcl {
+    let acl = SystemACL {
         location: None,
         revision: u128::from(index + 1).to_be_bytes(),
-        acl: vec![BoundTableAclEntry {
+        acl: vec![BoundTableACLEntry {
             role: Some(RoleIdentity {
                 oid: i64::from(index) + 20000,
                 object_id: [7; 16],
@@ -60,7 +60,7 @@ fn system(index: u32) -> SystemRelationSecurity {
             ("Exact.Column".into(), acl),
             (
                 "empty".into(),
-                SystemAcl {
+                SystemACL {
                     location: None,
                     revision: [9; 16],
                     acl: Vec::new(),
@@ -164,7 +164,7 @@ fn selected_authority_publication_shares_unrelated_large_acl_payloads() {
         let mut large = system(9000);
         large.columns.insert(
             "large".repeat(32768),
-            SystemAcl {
+            SystemACL {
                 location: None,
                 revision: [8; 16],
                 acl: vec![large.columns["Exact.Column"].acl[0].clone(); 4096],

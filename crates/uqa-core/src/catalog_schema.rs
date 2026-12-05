@@ -6,7 +6,7 @@
 
 //! Durable schema ownership and access-control metadata shared by catalog consumers.
 
-use crate::catalog_role::{BoundAclEntry, RoleIdentity};
+use crate::catalog_role::{BoundACLEntry, RoleIdentity};
 use serde::{Deserialize, Serialize};
 
 /// A namespace lifetime and one replacement of its catalog tuple.
@@ -48,7 +48,7 @@ pub struct BoundSchemaRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tuple: Option<SchemaTupleIdentity>,
     pub role_owner: RoleIdentity,
-    pub acl: Option<Vec<BoundAclEntry<SchemaPrivileges>>>,
+    pub acl: Option<Vec<BoundACLEntry<SchemaPrivileges>>>,
 }
 
 impl BoundSchemaRow {
@@ -57,13 +57,13 @@ impl BoundSchemaRow {
         let owner = RoleIdentity::BOOTSTRAP;
         let acl = (name == "public").then(|| {
             vec![
-                BoundAclEntry {
+                BoundACLEntry {
                     role: Some(owner),
                     grantor: owner,
                     privileges: SchemaPrivileges::ALL,
                     grant_options: SchemaPrivileges::default(),
                 },
-                BoundAclEntry {
+                BoundACLEntry {
                     role: None,
                     grantor: owner,
                     privileges: SchemaPrivileges {
@@ -121,8 +121,9 @@ impl SchemaPrivileges {
 
 /// One explicit schema ACL path. `None` on [`SchemaRow::acl`] retains the owner-only default privileges of an ordinary newly created schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SchemaAclEntry {
-    pub role: crate::catalog_acl::AclGrantee,
+#[serde(rename = "SchemaAclEntry")]
+pub struct SchemaACLEntry {
+    pub role: crate::catalog_acl::ACLGrantee,
     /// Legacy persisted entries without an explicit grantor originate from the schema owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<String>,
@@ -141,7 +142,7 @@ pub struct SchemaRow {
     pub role_owner: String,
     /// Explicit ACL paths. `None` represents the owner-only default for an ordinary schema.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acl: Option<Vec<SchemaAclEntry>>,
+    pub acl: Option<Vec<SchemaACLEntry>>,
 }
 
 impl SchemaRow {
@@ -150,14 +151,14 @@ impl SchemaRow {
         let name = name.into();
         let acl = (name == "public").then(|| {
             vec![
-                SchemaAclEntry {
+                SchemaACLEntry {
                     role: DEFAULT_SCHEMA_ROLE_OWNER.into(),
                     grantor: Some(DEFAULT_SCHEMA_ROLE_OWNER.into()),
                     privileges: SchemaPrivileges::ALL,
                     grant_options: SchemaPrivileges::default(),
                 },
-                SchemaAclEntry {
-                    role: crate::catalog_acl::AclGrantee::Public,
+                SchemaACLEntry {
+                    role: crate::catalog_acl::ACLGrantee::Public,
                     grantor: Some(DEFAULT_SCHEMA_ROLE_OWNER.into()),
                     privileges: SchemaPrivileges {
                         usage: true,
@@ -181,7 +182,7 @@ impl SchemaRow {
     ) -> Result<crate::memory::Produced<Self>, crate::ValueRetentionError> {
         let fixed = DEFAULT_SCHEMA_ROLE_OWNER.len()
             + if name == "public" {
-                2 * size_of::<SchemaAclEntry>() + 3 * DEFAULT_SCHEMA_ROLE_OWNER.len()
+                2 * size_of::<SchemaACLEntry>() + 3 * DEFAULT_SCHEMA_ROLE_OWNER.len()
             } else {
                 0
             };

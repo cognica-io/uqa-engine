@@ -57,7 +57,7 @@ pub struct StoredDomain<Owner = RoleIdentity> {
     pub array_name: Option<String>,
     /// Explicit `USAGE` privileges; `None` is the default ACL (PUBLIC and the owner).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<crate::ast::ObjectACLEntry>>,
 }
 
 fn deserialize_create_domain<'de, D>(deserializer: D) -> Result<CreateDomain, D::Error>

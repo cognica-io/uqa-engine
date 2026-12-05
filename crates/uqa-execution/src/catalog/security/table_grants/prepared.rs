@@ -19,7 +19,7 @@ use crate::catalog::security::{
 };
 use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleDefinitions;
-use uqa_sql::catalog::security::acl_command::{AclCommandRoles, ResolvedAclRoles};
+use uqa_sql::catalog::security::acl_command::{ACLCommandRoles, ResolvedACLRoles};
 use uqa_sql::{
     ast::{GrantTableStmt, GrantTableTarget},
     catalog::security::{
@@ -56,9 +56,9 @@ pub(super) struct SystemPrivilegeCandidate<'a> {
 pub(super) fn resolve_roles(
     context: &TableGrantContext<'_>,
     statement: &GrantTableStmt,
-    command_roles: &mut AclCommandRoles,
+    command_roles: &mut ACLCommandRoles,
     roles: &RoleDefinitions,
-) -> Result<ResolvedAclRoles, SQLError> {
+) -> Result<ResolvedACLRoles, SQLError> {
     command_roles.resolve_validated(
         context.names,
         roles,
@@ -80,10 +80,10 @@ pub(super) fn prepare<'a>(
     context: &'a TableGrantContext<'_>,
     statement: &GrantTableStmt,
     targets: &[ResolvedTableGrantTarget],
-    command_roles: &mut AclCommandRoles,
+    command_roles: &mut ACLCommandRoles,
 ) -> Result<RoleDependencyCandidate<'a, PreparedTableGrant<'a>>, SQLError> {
     let roles = context.roles.role_definitions();
-    let ResolvedAclRoles {
+    let ResolvedACLRoles {
         grantees,
         current_user,
         ..
@@ -132,7 +132,7 @@ pub(super) fn prepare<'a>(
 pub(super) fn prepare_acl_updates<'a>(
     context: &'a TableGrantContext<'_>,
     targets: &[ResolvedTableGrantTarget],
-    application: &impl uqa_sql::catalog::security::table_grants::RelationAclChange,
+    application: &impl uqa_sql::catalog::security::table_grants::RelationACLChange,
 ) -> Result<(PreparedTableGrant<'a>, std::collections::BTreeSet<String>), SQLError> {
     let table_targets = validated_table_grant_targets(context, targets, application.requested())?;
     let view_targets = validated_view_grant_targets(context, targets, application.requested())?;

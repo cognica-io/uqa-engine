@@ -206,7 +206,7 @@ fn parameter_metadata_and_image_restore_the_same_grant_and_reject_damaged_record
     let reader = roles.get("reader").unwrap().identity();
     let row = ParameterPermissions {
         oid: 22_140,
-        acl: vec![BoundAclEntry {
+        acl: vec![BoundACLEntry {
             role: Some(reader),
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: ObjectRights::of(&[Privilege::Set]),

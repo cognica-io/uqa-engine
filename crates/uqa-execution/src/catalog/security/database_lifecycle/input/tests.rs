@@ -6,7 +6,7 @@
 
 use super::super::persistence;
 use super::*;
-use uqa_core::catalog_role::BoundAclEntry;
+use uqa_core::catalog_role::BoundACLEntry;
 use uqa_sql::catalog::{
     roles::RoleDefinition,
     security::database::{BoundDatabaseSecurity, DatabasePrivileges},
@@ -29,7 +29,7 @@ fn fixture(count: usize) -> (Arc<dyn CatalogFacade>, RoleDefinitions, String) {
         role.oid = 20000 + index as i64;
         role.object_id = [1; 16];
         role.attributes.clear();
-        authority.acl.as_mut().unwrap().push(BoundAclEntry {
+        authority.acl.as_mut().unwrap().push(BoundACLEntry {
             role: Some(role.identity()),
             grantor: authority.role_owner,
             privileges: DatabasePrivileges::ALL,

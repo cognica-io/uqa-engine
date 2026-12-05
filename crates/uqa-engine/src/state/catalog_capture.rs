@@ -142,7 +142,7 @@ impl DurableCatalogState {
         self.default_acls = CatalogCell::capture_source(
             self.default_acls.snapshot(),
             Some(registry),
-            uqa_sql::catalog::security::default_acl::DefaultAcls::capture,
+            uqa_sql::catalog::security::default_acl::DefaultACLs::capture,
         )?;
         self.database_security = CatalogCell::capture_source(
             self.database_security.snapshot(),

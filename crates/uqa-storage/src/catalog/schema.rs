@@ -9,7 +9,7 @@ pub mod input;
 pub mod load;
 use uqa_core::catalog_schema::SchemaRow as LegacySchemaRow;
 pub use uqa_core::catalog_schema::{
-    BoundSchemaRow, SchemaAclEntry, SchemaPrivileges, SchemaTupleIdentity,
+    BoundSchemaRow, SchemaACLEntry, SchemaPrivileges, SchemaTupleIdentity,
 };
 
 /// A catalog read distinguishes old names from already captured role identities.

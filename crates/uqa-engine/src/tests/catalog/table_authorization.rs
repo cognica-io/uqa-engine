@@ -15,7 +15,7 @@ use uqa_execution::catalog::security::table_inquiry::{
     PrivilegeForeignSecurityRead, PrivilegeForeignTablesRead, PrivilegeViewsRead, TableColumnsRead,
     TablePrivilegeRead, TablePrivilegeRegistry, TablePrivilegeState,
 };
-use uqa_sql::catalog::security::{table::TableAclPrivilege, BoundTableSecurity};
+use uqa_sql::catalog::security::{table::TableACLPrivilege, BoundTableSecurity};
 use uqa_storage::StorageBackendResult;
 
 struct ObservedTable {
@@ -152,15 +152,15 @@ fn any_column_authority_opens_the_actual_column_guard_only_after_table_privilege
     let mut context = engine.table_authorization_context();
     context.registry = &registry;
     context
-        .ensure_any_column_privilege_for("public.items", "uqa", TableAclPrivilege::Select)
+        .ensure_any_column_privilege_for("public.items", "uqa", TableACLPrivilege::Select)
         .unwrap();
     assert_eq!(registry.columns_reads.load(Ordering::SeqCst), 0);
     context
-        .ensure_any_column_privilege_for("public.items", "reader", TableAclPrivilege::Select)
+        .ensure_any_column_privilege_for("public.items", "reader", TableACLPrivilege::Select)
         .unwrap();
     assert_eq!(registry.columns_reads.load(Ordering::SeqCst), 1);
     let error = context
-        .ensure_any_column_privilege_for("public.items", "reader", TableAclPrivilege::Insert)
+        .ensure_any_column_privilege_for("public.items", "reader", TableACLPrivilege::Insert)
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42501"));
     assert_eq!(registry.columns_reads.load(Ordering::SeqCst), 2);
@@ -180,10 +180,10 @@ fn schema_owner_can_drop_table_and_foreign_table_without_gaining_data_or_owner_p
             .ensure_foreign_table_owner("tenant.remote")
             .unwrap_err(),
         engine
-            .ensure_table_privilege("tenant.items", TableAclPrivilege::Select)
+            .ensure_table_privilege("tenant.items", TableACLPrivilege::Select)
             .unwrap_err(),
         engine
-            .ensure_foreign_table_privilege("tenant.remote", TableAclPrivilege::Select)
+            .ensure_foreign_table_privilege("tenant.remote", TableACLPrivilege::Select)
             .unwrap_err(),
     ] {
         assert_eq!(error.sqlstate(), Some("42501"));

@@ -171,7 +171,7 @@ impl<'a> Walker<'a> {
             | ColumnType::Regrole
             | ColumnType::Regtype
             | ColumnType::PgNodeTree
-            | ColumnType::AclItem
+            | ColumnType::ACLItem
             | ColumnType::Int2Vector
             | ColumnType::OidVector
             | ColumnType::AnyArray

@@ -16,13 +16,13 @@ pub use legacy::{legacy_column_entries, legacy_entries};
 
 use super::TablePrivileges;
 use crate::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     json::{decode_json_string, JsonReadError, JsonReader, JsonToken},
     memory::{Budgeted, BudgetedVec, MemoryBudget, OwnedMap},
     CancellationToken,
 };
 
-type Entry = BoundAclEntry<TablePrivileges>;
+type Entry = BoundACLEntry<TablePrivileges>;
 type Columns = OwnedMap<String, Vec<Entry>>;
 type Result<T> = std::result::Result<T, JsonReadError>;
 
@@ -272,7 +272,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         Ok(Budgeted::new(entries, payloads))
     }
 
-    fn entry<P: PrivilegeInput>(&mut self, token: JsonToken<'a>) -> Result<BoundAclEntry<P>> {
+    fn entry<P: PrivilegeInput>(&mut self, token: JsonToken<'a>) -> Result<BoundACLEntry<P>> {
         let mut role = None;
         let mut grantor = RoleIdentity::BOOTSTRAP;
         let mut privileges = P::default();
@@ -293,7 +293,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
                 Ok(())
             },
         )?;
-        Ok(BoundAclEntry {
+        Ok(BoundACLEntry {
             role,
             grantor,
             privileges,

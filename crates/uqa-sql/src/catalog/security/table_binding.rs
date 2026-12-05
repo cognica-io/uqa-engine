@@ -6,10 +6,10 @@
 
 //! Table and column ACLs retain role incarnations independently of display names.
 
-use super::{role_bindings, TableAclEntry, TablePrivileges, TableSecurity};
+use super::{role_bindings, TableACLEntry, TablePrivileges, TableSecurity};
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::roles::{RoleIdentity, RoleReference};
-use uqa_core::catalog_role::BoundAclEntry;
+use uqa_core::catalog_role::BoundACLEntry;
 use uqa_core::memory::OwnedMap;
 
 mod production;
@@ -17,14 +17,14 @@ pub(super) mod resolution;
 mod validation;
 pub use production::{CapturedTablePrivileges, CapturedTableSecurity};
 
-pub type BoundTableAclEntry = BoundAclEntry<TablePrivileges>;
+pub type BoundTableACLEntry = BoundACLEntry<TablePrivileges>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundTableSecurity {
     pub role_owner: RoleIdentity,
-    pub acl: Option<Vec<BoundTableAclEntry>>,
-    pub column_acls: OwnedMap<String, Vec<BoundTableAclEntry>>,
-    pub acl_revisions: uqa_core::catalog_acl::RelationAclRevisions,
+    pub acl: Option<Vec<BoundTableACLEntry>>,
+    pub column_acls: OwnedMap<String, Vec<BoundTableACLEntry>>,
+    pub acl_revisions: uqa_core::catalog_acl::RelationACLRevisions,
     pub tuple_locations: uqa_core::catalog_acl::RelationTupleLocations,
 }
 
@@ -88,7 +88,7 @@ impl BoundTableSecurity {
             role_owner,
             acl: None,
             column_acls: OwnedMap::new(),
-            acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
+            acl_revisions: uqa_core::catalog_acl::RelationACLRevisions::default(),
             tuple_locations: uqa_core::catalog_acl::RelationTupleLocations::default(),
         }
     }
@@ -106,11 +106,11 @@ impl BoundTableSecurity {
 
     pub fn bind(security: &TableSecurity, roles: &RoleDefinitions) -> Result<Self, String> {
         let bind = |name: &str| role_bindings::bind_role(roles, name, "table");
-        let entries = |entries: &[TableAclEntry]| {
+        let entries = |entries: &[TableACLEntry]| {
             entries
                 .iter()
                 .map(|entry| {
-                    Ok(BoundTableAclEntry {
+                    Ok(BoundTableACLEntry {
                         role: entry.role.role_name().map(bind).transpose()?,
                         grantor: bind(entry.grantor.as_deref().unwrap_or(&security.role_owner))?,
                         privileges: entry.privileges,
@@ -121,7 +121,7 @@ impl BoundTableSecurity {
         };
         Ok(Self {
             role_owner: bind(&security.role_owner)?,
-            acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
+            acl_revisions: uqa_core::catalog_acl::RelationACLRevisions::default(),
             tuple_locations: uqa_core::catalog_acl::RelationTupleLocations::default(),
             acl: security.acl.as_deref().map(entries).transpose()?,
             column_acls: security
@@ -181,8 +181,8 @@ pub fn owner_reference_with_control(
 
 fn resolve_privileges<'a>(
     owner: RoleIdentity,
-    acl: Option<&[BoundTableAclEntry]>,
-    columns: impl Iterator<Item = (&'a String, &'a Vec<BoundTableAclEntry>)>,
+    acl: Option<&[BoundTableACLEntry]>,
+    columns: impl Iterator<Item = (&'a String, &'a Vec<BoundTableACLEntry>)>,
     roles: &RoleDefinitions,
 ) -> Result<TableSecurity, String> {
     resolution::resolve(

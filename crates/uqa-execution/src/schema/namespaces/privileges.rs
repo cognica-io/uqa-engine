@@ -20,7 +20,7 @@ use crate::{
 };
 use std::{collections::BTreeSet, ops::Deref};
 use uqa_sql::catalog::roles::RoleDefinitions;
-use uqa_sql::catalog::security::acl_command::{AclCommandRoles, ResolvedAclRoles};
+use uqa_sql::catalog::security::acl_command::{ACLCommandRoles, ResolvedACLRoles};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::{
     ast::GrantSchemaStmt,
@@ -79,7 +79,7 @@ pub fn grant_schema_privileges(
             targets.push(name.clone());
         }
     }
-    let mut command_roles = AclCommandRoles::default();
+    let mut command_roles = ACLCommandRoles::default();
     {
         let roles = context.roles.role_definitions();
         resolve_roles(context, statement, &mut command_roles, &roles)?;
@@ -172,11 +172,11 @@ fn prepare_privileges<'a>(
     context: &'a SchemaPrivilegeContext<'_>,
     statement: &GrantSchemaStmt,
     name: &str,
-    privileges: &[uqa_sql::catalog::security::schema::SchemaAclPrivilege],
-    command_roles: &mut AclCommandRoles,
+    privileges: &[uqa_sql::catalog::security::schema::SchemaACLPrivilege],
+    command_roles: &mut ACLCommandRoles,
 ) -> Result<RoleDependencyCandidate<'a, SchemaPrivilegeCandidate>, SQLError> {
     let roles = context.roles.role_definitions();
-    let ResolvedAclRoles {
+    let ResolvedACLRoles {
         grantees,
         current_user,
         ..
@@ -226,9 +226,9 @@ fn prepare_privileges<'a>(
 fn resolve_roles(
     context: &SchemaPrivilegeContext<'_>,
     statement: &GrantSchemaStmt,
-    command_roles: &mut AclCommandRoles,
+    command_roles: &mut ACLCommandRoles,
     roles: &RoleDefinitions,
-) -> Result<ResolvedAclRoles, SQLError> {
+) -> Result<ResolvedACLRoles, SQLError> {
     command_roles.resolve_validated(
         context.session,
         roles,

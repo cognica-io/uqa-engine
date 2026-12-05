@@ -11,7 +11,7 @@ use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::catalog::security::{
     columns::grant_column_acl,
     system_relations::security,
-    table::{grant_acl, TableAclPrivilege},
+    table::{grant_acl, TableACLPrivilege},
     BoundTableSecurity,
 };
 use uqa_storage::{KeyValueCatalog, MemoryKeyValueStore};
@@ -28,16 +28,16 @@ fn system_acl_restoration_round_trips_independent_table_and_attribute_tuples() {
     let mut expected = relation.bootstrap_security().resolve(&roles).unwrap();
     grant_acl(
         &mut expected,
-        TableAclPrivilege::Select,
-        &[uqa_core::catalog_acl::AclGrantee::Public],
+        TableACLPrivilege::Select,
+        &[uqa_core::catalog_acl::ACLGrantee::Public],
         "uqa",
         false,
     );
     grant_column_acl(
         &mut expected,
         "rolname",
-        TableAclPrivilege::Update,
-        &[uqa_core::catalog_acl::AclGrantee::Public],
+        TableACLPrivilege::Update,
+        &[uqa_core::catalog_acl::ACLGrantee::Public],
         "uqa",
         false,
     );
@@ -134,7 +134,7 @@ fn system_acl_restoration_rejects_malformed_identity_role_and_attribute_records(
         (metadata_key(relation, Some("missing")), encoded.clone()),
         (
             metadata_key(relation, None),
-            persistence::encode(&SystemAcl {
+            persistence::encode(&SystemACL {
                 location: None,
                 revision: [0; 16],
                 acl: valid.entry.acl.clone(),
@@ -149,7 +149,7 @@ fn system_acl_restoration_rejects_malformed_identity_role_and_attribute_records(
     let mut invalid = relation.bootstrap_security().resolve(&roles).unwrap();
     grant_acl(
         &mut invalid,
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["missing".into()],
         "uqa",
         false,

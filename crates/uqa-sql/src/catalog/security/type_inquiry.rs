@@ -7,7 +7,7 @@
 //! Type privileges of roles. `has_type_privilege`: a type named by text must exist, an unknown OID yields NULL, and an array type answers with its element type's privileges. A declared type requires `USAGE` of the current user.
 
 use super::object_acl;
-use crate::ast::{ColumnType, ObjectAclEntry, RoleAttribute};
+use crate::ast::{ColumnType, ObjectACLEntry, RoleAttribute};
 use crate::catalog::roles::{identity::RoleSubject, role_inherits, RoleReference};
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::SQLError;
@@ -34,7 +34,7 @@ pub fn usage_governing_type(ty: &ColumnType) -> Option<(u32, &ColumnType)> {
 /// The owner and explicit `USAGE` ACL governing a type. `None` is the default ACL.
 pub struct TypePrivileges<'a> {
     pub owner: RoleIdentity,
-    pub usage_acl: Option<&'a [ObjectAclEntry]>,
+    pub usage_acl: Option<&'a [ObjectACLEntry]>,
 }
 
 pub trait TypePrivilegeCatalog {

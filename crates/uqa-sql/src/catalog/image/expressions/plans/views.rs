@@ -11,13 +11,13 @@ use crate::{
     ast::RelationPersistence,
     catalog::{
         relation_oids::RelationCatalogOids,
-        security::{table_binding::BoundTableAclEntry, BoundTableSecurity},
+        security::{table_binding::BoundTableACLEntry, BoundTableSecurity},
         stored_view::{CapturedViewDefinitions, StoredView, StoredViewDefinition, ViewDefinitions},
         view::StoredViewKind,
     },
 };
 use uqa_core::{
-    catalog_acl::{RelationAclRevisions, RelationTupleLocations},
+    catalog_acl::{RelationACLRevisions, RelationTupleLocations},
     catalog_role::RoleIdentity,
     memory::{BudgetedMapIter, MemoryBudget, MemoryReservation, OwnedMap},
     CancellationToken, TupleLocation, Value,
@@ -91,7 +91,7 @@ image_struct!(BoundTableSecurity {
     acl_revisions,
     tuple_locations
 });
-image_struct!(RelationAclRevisions { relation, columns });
+image_struct!(RelationACLRevisions { relation, columns });
 image_struct!(RelationTupleLocations { relation, columns });
 
 impl Node for TupleLocation {
@@ -126,21 +126,21 @@ impl Node for RoleIdentity {
         })
     }
 }
-impl Node for BoundTableAclEntry {
+impl Node for BoundTableACLEntry {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
-        Ok((position == 0).then_some(Part::ViewAcl(self)))
+        Ok((position == 0).then_some(Part::ViewACL(self)))
     }
 }
 
 pub(in super::super) enum Map<'a> {
     Cells(&'a OwnedMap<String, Value>),
-    Acls(&'a OwnedMap<String, Vec<BoundTableAclEntry>>),
+    ACLs(&'a OwnedMap<String, Vec<BoundTableACLEntry>>),
     Revisions(&'a OwnedMap<String, [u8; 16]>),
     Locations(&'a OwnedMap<String, TupleLocation>),
 }
 pub(in super::super) enum Cursor<'a> {
     Cells(BudgetedMapIter<'a, String, Value>),
-    Acls(BudgetedMapIter<'a, String, Vec<BoundTableAclEntry>>),
+    ACLs(BudgetedMapIter<'a, String, Vec<BoundTableACLEntry>>),
     Revisions(BudgetedMapIter<'a, String, [u8; 16]>),
     Locations(BudgetedMapIter<'a, String, TupleLocation>),
 }
@@ -159,7 +159,7 @@ macro_rules! map_node {
     };
 }
 map_node!(Value, Cells);
-map_node!(Vec<BoundTableAclEntry>, Acls);
+map_node!(Vec<BoundTableACLEntry>, ACLs);
 map_node!([u8; 16], Revisions);
 map_node!(TupleLocation, Locations);
 
@@ -178,7 +178,7 @@ impl<'a> DefinitionImageReader<'a> {
         let memory = self.memory.reserve(size_of::<Cursor<'_>>())?;
         let cursor = match map {
             Map::Cells(values) => Cursor::Cells(values.iter()),
-            Map::Acls(values) => Cursor::Acls(values.iter()),
+            Map::ACLs(values) => Cursor::ACLs(values.iter()),
             Map::Revisions(values) => Cursor::Revisions(values.iter()),
             Map::Locations(values) => Cursor::Locations(values.iter()),
         };
@@ -192,7 +192,7 @@ impl<'a> DefinitionImageReader<'a> {
     ) -> Result<(), SQLError> {
         let next = match cursor.as_mut() {
             Cursor::Cells(values) => values.next().map(|(key, value)| (key, Part::Value(value))),
-            Cursor::Acls(values) => values.next().map(|(key, value)| (key, Part::Node(value))),
+            Cursor::ACLs(values) => values.next().map(|(key, value)| (key, Part::Node(value))),
             Cursor::Locations(values) => values.next().map(|(key, value)| (key, Part::Node(value))),
             Cursor::Revisions(values) => {
                 values.next().map(|(key, value)| (key, Part::Bytes(value)))

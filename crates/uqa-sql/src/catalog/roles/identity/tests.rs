@@ -253,7 +253,7 @@ struct Permissions {
 }
 
 impl Permissions {
-    fn new(grantee: uqa_core::catalog_acl::AclGrantee) -> Self {
+    fn new(grantee: uqa_core::catalog_acl::ACLGrantee) -> Self {
         let grant = !grantee.is_public();
         let grantees = [grantee];
         let mut relation = TableSecurity::owner("uqa");
@@ -272,7 +272,7 @@ impl Permissions {
         };
         table::grant_acl(
             &mut relation,
-            table::TableAclPrivilege::Select,
+            table::TableACLPrivilege::Select,
             &grantees,
             "uqa",
             grant,
@@ -280,28 +280,28 @@ impl Permissions {
         columns::grant_column_acl(
             &mut column,
             "v",
-            table::TableAclPrivilege::Select,
+            table::TableACLPrivilege::Select,
             &grantees,
             "uqa",
             grant,
         );
         schema::grant_acl(
             &mut namespace,
-            schema::SchemaAclPrivilege::Usage,
+            schema::SchemaACLPrivilege::Usage,
             &grantees,
             "uqa",
             grant,
         );
         sequence::grant_acl(
             &mut counter,
-            sequence::AclPrivilege::Usage,
+            sequence::ACLPrivilege::Usage,
             &grantees,
             "uqa",
             grant,
         );
         database::grant_acl(
             &mut database,
-            database::DatabaseAclPrivilege::Connect,
+            database::DatabaseACLPrivilege::Connect,
             &grantees,
             "uqa",
             grant,
@@ -324,7 +324,7 @@ impl Permissions {
     ) {
         let memberships = RoleMemberships::new();
         let check = table::TablePrivilegeCheck {
-            privilege: table::TableAclPrivilege::Select,
+            privilege: table::TableACLPrivilege::Select,
             grant_option,
         };
         assert_eq!(
@@ -347,7 +347,7 @@ impl Permissions {
                 &self.namespace,
                 selected,
                 schema::SchemaPrivilegeCheck {
-                    privilege: schema::SchemaAclPrivilege::Usage,
+                    privilege: schema::SchemaACLPrivilege::Usage,
                     grant_option
                 },
                 roles,
@@ -360,7 +360,7 @@ impl Permissions {
                 &self.counter,
                 selected,
                 sequence::PrivilegeCheck {
-                    privilege: sequence::AclPrivilege::Usage,
+                    privilege: sequence::ACLPrivilege::Usage,
                     grant_option
                 },
                 roles,
@@ -373,7 +373,7 @@ impl Permissions {
                 &self.database,
                 selected,
                 database::DatabasePrivilegeCheck {
-                    privilege: database::DatabaseAclPrivilege::Connect,
+                    privilege: database::DatabaseACLPrivilege::Connect,
                     grant_option
                 },
                 roles,
@@ -393,7 +393,7 @@ impl Permissions {
         assert_eq!(
             table::select_acl_grantor(
                 &self.relation,
-                table::TableAclPrivilege::Select,
+                table::TableACLPrivilege::Select,
                 selected,
                 roles,
                 &memberships
@@ -404,7 +404,7 @@ impl Permissions {
             columns::select_column_acl_grantor(
                 &self.column,
                 "v",
-                table::TableAclPrivilege::Select,
+                table::TableACLPrivilege::Select,
                 selected,
                 roles,
                 &memberships
@@ -414,7 +414,7 @@ impl Permissions {
         assert_eq!(
             schema::select_acl_grantor(
                 &self.namespace,
-                schema::SchemaAclPrivilege::Usage,
+                schema::SchemaACLPrivilege::Usage,
                 selected,
                 roles,
                 &memberships
@@ -424,7 +424,7 @@ impl Permissions {
         assert_eq!(
             sequence::select_acl_grantor(
                 &self.counter,
-                sequence::AclPrivilege::Usage,
+                sequence::ACLPrivilege::Usage,
                 selected,
                 roles,
                 &memberships
@@ -434,7 +434,7 @@ impl Permissions {
         assert_eq!(
             database::select_acl_grantor(
                 &self.database,
-                database::DatabaseAclPrivilege::Connect,
+                database::DatabaseACLPrivilege::Connect,
                 selected,
                 roles,
                 &memberships
@@ -450,7 +450,7 @@ fn deleted_role_retains_public_access_without_replacement_acl_or_grant_options()
     let selected = RoleBinding::from_definition(&original).unwrap();
     let mut replacement = original.clone();
     replacement.object_id = [2; 16];
-    for grantee in ["actor".into(), uqa_core::catalog_acl::AclGrantee::Public] {
+    for grantee in ["actor".into(), uqa_core::catalog_acl::ACLGrantee::Public] {
         let public = grantee.is_public();
         let permissions = Permissions::new(grantee);
         for role in [Some(original.clone()), None, Some(replacement.clone())] {

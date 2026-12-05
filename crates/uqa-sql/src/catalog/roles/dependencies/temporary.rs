@@ -10,7 +10,7 @@ use super::context::TemporaryRoleDependencyCatalog;
 use crate::catalog::roles::RoleDefinitions;
 use crate::{
     ast::RelationPersistence,
-    catalog::security::{dependencies::AclRoleReferences, BoundTableSecurity},
+    catalog::security::{dependencies::ACLRoleReferences, BoundTableSecurity},
     SQLError,
 };
 use std::collections::BTreeSet;
@@ -94,7 +94,7 @@ fn table_dependencies(
     Ok(())
 }
 
-fn acl_dependencies<T: AclRoleReferences>(
+fn acl_dependencies<T: ACLRoleReferences>(
     acl: &[T],
     roles: &RoleDefinitions,
     limit: usize,

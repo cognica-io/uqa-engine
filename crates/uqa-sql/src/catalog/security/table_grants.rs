@@ -11,7 +11,7 @@ use super::{
     columns::{grant_column_acl, revoke_column_acl, select_column_acl_grantor},
     table::{
         grant_acl, revoke_acl, select_acl_grantor, validate_table_security_invariants,
-        RequestedTablePrivileges, TableAclPrivilege,
+        RequestedTablePrivileges, TableACLPrivilege,
     },
     BoundTableSecurity, TableSecurity,
 };
@@ -24,7 +24,7 @@ use crate::{
     SQLError,
 };
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 use uqa_core::RelationIdentity;
 pub type ViewPrivilegeUpdate = (RelationIdentity, StoredView);
 pub type ForeignTablePrivilegeUpdate = (RelationIdentity, BoundTableSecurity);
@@ -54,8 +54,8 @@ impl ResolvedTableGrantTarget {
 
 fn apply_table_acl(
     statement: &GrantTableStmt,
-    grantees: &[AclGrantee],
-    privileges: &[TableAclPrivilege],
+    grantees: &[ACLGrantee],
+    privileges: &[TableACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -103,7 +103,7 @@ fn apply_table_acl(
 
 fn apply_column_acl(
     application: &TableGrantApplication<'_>,
-    privileges: &[(TableAclPrivilege, String)],
+    privileges: &[(TableACLPrivilege, String)],
     authorization: &TableSecurity,
     current: &TableSecurity,
     selected: Option<&BTreeSet<String>>,
@@ -178,7 +178,7 @@ fn apply_column_acl(
 
 pub struct TableGrantApplication<'a> {
     pub statement: &'a GrantTableStmt,
-    pub grantees: &'a [AclGrantee],
+    pub grantees: &'a [ACLGrantee],
     pub requested: &'a RequestedTablePrivileges,
     pub current_user: &'a dyn RoleSubject,
     pub roles: &'a RoleDefinitions,
@@ -186,7 +186,7 @@ pub struct TableGrantApplication<'a> {
 }
 
 /// A catalog operation on relation and column ACL tuples. Each relation provider uses the same change and persists exactly the selected tuples.
-pub trait RelationAclChange {
+pub trait RelationACLChange {
     fn roles(&self) -> &RoleDefinitions;
     fn requested(&self) -> &RequestedTablePrivileges;
     fn apply_to(
@@ -205,7 +205,7 @@ pub trait RelationAclChange {
     }
 }
 
-impl RelationAclChange for TableGrantApplication<'_> {
+impl RelationACLChange for TableGrantApplication<'_> {
     fn roles(&self) -> &RoleDefinitions {
         self.roles
     }
@@ -248,10 +248,10 @@ impl TableGrantApplication<'_> {
             && self.requested.table.iter().any(|privilege| {
                 matches!(
                     privilege,
-                    TableAclPrivilege::Select
-                        | TableAclPrivilege::Insert
-                        | TableAclPrivilege::Update
-                        | TableAclPrivilege::References
+                    TableACLPrivilege::Select
+                        | TableACLPrivilege::Insert
+                        | TableACLPrivilege::Update
+                        | TableACLPrivilege::References
                 )
             });
         if !self.requested.table.is_empty() {
@@ -328,10 +328,10 @@ impl TableGrantApplication<'_> {
             for privilege in &self.requested.table {
                 if matches!(
                     privilege,
-                    TableAclPrivilege::Select
-                        | TableAclPrivilege::Insert
-                        | TableAclPrivilege::Update
-                        | TableAclPrivilege::References
+                    TableACLPrivilege::Select
+                        | TableACLPrivilege::Insert
+                        | TableACLPrivilege::Update
+                        | TableACLPrivilege::References
                 ) {
                     for column in current.column_acls.keys() {
                         let key = (*privilege, column.clone());
@@ -449,7 +449,7 @@ pub fn validate_table_grant_target_kinds(
 
 pub fn validate_table_acl_roles(
     statement: &GrantTableStmt,
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     requested_grantor: Option<&str>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
@@ -465,7 +465,7 @@ pub fn validate_table_acl_roles(
             });
         }
     }
-    if statement.is_grant && statement.grant_option && grantees.iter().any(AclGrantee::is_public) {
+    if statement.is_grant && statement.grant_option && grantees.iter().any(ACLGrantee::is_public) {
         return Err(SQLError::Routine {
             sqlstate: "0LP01".into(),
             message: "grant options can only be granted to roles".into(),
@@ -492,8 +492,8 @@ pub fn table_sequence_privileges(
     for spec in privileges {
         let privilege = if spec.columns.is_empty() {
             match super::table::relation_privilege(spec)? {
-                Some(TableAclPrivilege::Select) => Some(SequencePrivilege::Select),
-                Some(TableAclPrivilege::Update) => Some(SequencePrivilege::Update),
+                Some(TableACLPrivilege::Select) => Some(SequencePrivilege::Select),
+                Some(TableACLPrivilege::Update) => Some(SequencePrivilege::Update),
                 None => Some(SequencePrivilege::Usage),
                 Some(_) => {
                     inapplicable = true;
@@ -514,7 +514,7 @@ pub fn table_sequence_privileges(
 
 pub fn view_privilege_updates(
     targets: Vec<(&ResolvedTableGrantTarget, StoredView)>,
-    application: &impl RelationAclChange,
+    application: &impl RelationACLChange,
     notices: &mut Vec<crate::SQLNotice>,
     dependencies: &mut std::collections::BTreeSet<String>,
 ) -> Result<Vec<ViewPrivilegeUpdate>, SQLError> {
@@ -560,7 +560,7 @@ pub fn view_privilege_updates(
 }
 pub fn foreign_table_privilege_updates(
     targets: Vec<ForeignTableGrantTarget<'_>>,
-    application: &impl RelationAclChange,
+    application: &impl RelationACLChange,
     notices: &mut Vec<crate::SQLNotice>,
     dependencies: &mut std::collections::BTreeSet<String>,
 ) -> Result<Vec<ForeignTablePrivilegeUpdate>, SQLError> {

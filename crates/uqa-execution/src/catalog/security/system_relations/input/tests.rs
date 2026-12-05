@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::super::{metadata_key, persistence, restore, SystemAcl};
+use super::super::{metadata_key, persistence, restore, SystemACL};
 use super::*;
-use uqa_core::catalog_role::BoundAclEntry;
+use uqa_core::catalog_role::BoundACLEntry;
 use uqa_sql::catalog::{
     roles::{RoleDefinition, RoleIdentity},
     security::{system_relations::SystemRelationSecurity, TablePrivileges},
@@ -28,7 +28,7 @@ fn fixture(count: usize) -> (Arc<dyn CatalogFacade>, RoleDefinitions, String) {
         role.oid = 20000 + index as i64;
         role.object_id = [1; 16];
         role.attributes.clear();
-        acl.push(BoundAclEntry {
+        acl.push(BoundACLEntry {
             role: Some(role.identity()),
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: TablePrivileges {
@@ -39,7 +39,7 @@ fn fixture(count: usize) -> (Arc<dyn CatalogFacade>, RoleDefinitions, String) {
         });
         roles.insert(role.name.clone(), role).unwrap();
     }
-    let text = persistence::encode(&SystemAcl {
+    let text = persistence::encode(&SystemACL {
         location: None,
         revision: [1; 16],
         acl,
@@ -156,7 +156,7 @@ fn persistent_system_authority_matches_generic_fields_and_whole_family_error_ord
     let alias = format!("{METADATA_PREFIX}\"pg_catalog\".\"pg_shadow\":usename");
     catalog.set_metadata(&alias, &text).unwrap();
     compare_text(&catalog, &roles, &text);
-    let entry: SystemAcl = SystemAcl {
+    let entry: SystemACL = SystemACL {
         location: None,
         revision: [2; 16],
         acl: vec![],

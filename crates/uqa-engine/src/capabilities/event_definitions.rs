@@ -12,7 +12,7 @@ use uqa_sql::{
     ast::{ColumnDef, TableHierarchy},
     catalog::{
         events::definition::{EventAnalysisContext, EventForeignPrivileges, EventRelationCatalog},
-        security::table::TableAclPrivilege,
+        security::table::TableACLPrivilege,
         stored_view::StoredView,
         view::StoredViewKind,
     },
@@ -133,7 +133,7 @@ impl EventForeignPrivileges for Engine {
     fn ensure_foreign_table_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         Engine::ensure_foreign_table_privilege(self, name, privilege)
     }

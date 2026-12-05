@@ -6,8 +6,8 @@
 
 use super::*;
 use uqa_core::{
-    catalog_acl::{BoundRelationSecurity, RelationAclRevisions, TablePrivileges},
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_acl::{BoundRelationSecurity, RelationACLRevisions, TablePrivileges},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     memory::MemoryBudget,
     CancellationToken,
 };
@@ -16,7 +16,7 @@ mod continuation;
 
 fn admitted(memory: &MemoryBudget) -> Budgeted<RelationSecurityRow> {
     let token = CancellationToken::new();
-    let entry = BoundAclEntry {
+    let entry = BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: TablePrivileges {
@@ -45,7 +45,7 @@ fn admitted(memory: &MemoryBudget) -> Budgeted<RelationSecurityRow> {
             role_owner: RoleIdentity::BOOTSTRAP,
             acl,
             column_acls,
-            acl_revisions: RelationAclRevisions::default(),
+            acl_revisions: RelationACLRevisions::default(),
             tuple_locations: uqa_core::catalog_acl::RelationTupleLocations::default(),
         }
         .into(),

@@ -7,7 +7,7 @@
 //! Persist schema security through the active catalog provider.
 
 use crate::{state::BoundSchemaSecurity, Engine, SQLError};
-pub(crate) use uqa_sql::catalog::security::schema::SchemaAclPrivilege;
+pub(crate) use uqa_sql::catalog::security::schema::SchemaACLPrivilege;
 
 impl Engine {
     pub(crate) fn persist_schema_security(

@@ -14,13 +14,13 @@ use crate::catalog::{
     roles::guards::{RoleDefinitionRead, RoleMembershipRead},
     security::{
         columns::grant_column_acl,
-        sequence::AclPrivilege,
+        sequence::ACLPrivilege,
         sequence_inquiry::{
             SequencePrivilegeInquiry, SequencePrivilegeResolution, SequenceSecurityCatalog,
             SequenceSecurityRead,
         },
-        table::TableAclPrivilege,
-        AclGrantee, BoundSequenceSecurity, TableAclEntry, TablePrivileges,
+        table::TableACLPrivilege,
+        ACLGrantee, BoundSequenceSecurity, TableACLEntry, TablePrivileges,
     },
 };
 use std::cell::{Cell, RefCell};
@@ -52,10 +52,10 @@ impl Catalog {
             ),
             memberships: RoleMemberships::new(),
             table_security: TableSecurity {
-                acl: Some(vec![TableAclEntry {
+                acl: Some(vec![TableACLEntry {
                     role: "reader".into(),
                     grantor: Some("uqa".into()),
-                    privileges: TableAclPrivilege::Select.mask(),
+                    privileges: TableACLPrivilege::Select.mask(),
                     grant_options: TablePrivileges::default(),
                 }]),
                 ..TableSecurity::owner("uqa")
@@ -66,10 +66,10 @@ impl Catalog {
                     RelationPersistence::Permanent,
                     BoundSequenceSecurity {
                         role_owner: uqa_core::catalog_role::RoleIdentity::BOOTSTRAP,
-                        acl: Some(vec![uqa_core::catalog_role::BoundAclEntry {
+                        acl: Some(vec![uqa_core::catalog_role::BoundACLEntry {
                             role: Some(reader.identity()),
                             grantor: uqa_core::catalog_role::RoleIdentity::BOOTSTRAP,
-                            privileges: AclPrivilege::Select.mask(),
+                            privileges: ACLPrivilege::Select.mask(),
                             grant_options: SequencePrivileges::default(),
                         }]),
                     },
@@ -245,8 +245,8 @@ fn public_subjects_receive_only_applicable_table_column_and_sequence_grants() {
     grant_column_acl(
         &mut catalog.table_security,
         "a",
-        TableAclPrivilege::Select,
-        &[AclGrantee::Public],
+        TableACLPrivilege::Select,
+        &[ACLGrantee::Public],
         "uqa",
         false,
     );

@@ -263,7 +263,7 @@ pub(super) fn decode_relation(
                     })
                     .transpose()?
                     .unwrap_or_default(),
-                acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
+                acl_revisions: uqa_core::catalog_acl::RelationACLRevisions::default(),
                 acl: acl.map(serde_json::from_str).transpose()?,
                 column_acls: serde_json::from_str(columns.ok_or_else(|| {
                     SQLiteError::StorageBackend(

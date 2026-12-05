@@ -9,7 +9,7 @@ use super::*;
 #[test]
 fn key_value_catalog_preserves_core_registries() {
     let catalog = KeyValueCatalog::new(store());
-    let table_acl = vec![crate::catalog::TableAclEntry {
+    let table_acl = vec![crate::catalog::TableACLEntry {
         role: "docs_reader".into(),
         grantor: Some("docs_owner".into()),
         privileges: crate::catalog::TablePrivileges {

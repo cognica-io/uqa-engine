@@ -4,19 +4,19 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{DefaultAclKey, DefaultAclObject, DefaultAclRow, DefaultAcls, DefaultRights};
+use super::{DefaultACLKey, DefaultACLObject, DefaultACLRow, DefaultACLs, DefaultRights};
 use crate::{
     ast::stored_input::{number, Input, InputError, Parts},
     catalog::roles::{identity::RoleSubject, RoleDefinitions},
     SQLError,
 };
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     json::JsonToken,
     memory::{Budgeted, Produced, ProductionControl},
 };
 
-impl DefaultAclObject {
+impl DefaultACLObject {
     pub fn from_code(code: u8) -> Option<Self> {
         match code {
             b'r' => Some(Self::Table),
@@ -30,8 +30,8 @@ impl DefaultAclObject {
     }
 }
 
-impl DefaultAclRow {
-    pub(crate) fn validate_header(&self, key: DefaultAclKey) -> Result<(), SQLError> {
+impl DefaultACLRow {
+    pub(crate) fn validate_header(&self, key: DefaultACLKey) -> Result<(), SQLError> {
         if self.oid < crate::catalog::oids::FIRST_NORMAL_OBJECT_ID
             || !key.owner.is_valid()
             || key.object.check_namespace(key.namespace).is_err()
@@ -43,11 +43,11 @@ impl DefaultAclRow {
     }
 }
 
-impl DefaultAclKey {
+impl DefaultACLKey {
     pub(crate) fn validate_entry(
         self,
-        entry: &BoundAclEntry<DefaultRights>,
-        previous: Option<&BoundAclEntry<DefaultRights>>,
+        entry: &BoundACLEntry<DefaultRights>,
+        previous: Option<&BoundACLEntry<DefaultRights>>,
     ) -> Result<(), SQLError> {
         if previous.is_some_and(|prior| prior.role >= entry.role)
             || entry.grantor != self.owner
@@ -58,14 +58,14 @@ impl DefaultAclKey {
         Ok(())
     }
 }
-impl DefaultAcls {
+impl DefaultACLs {
     /// The metadata key contains the numeric endpoints. The tuple carries the full role incarnations and is admitted before publication.
     pub fn read_stored(
         &mut self,
         text: &str,
         roles: &RoleDefinitions,
         control: &ProductionControl<'_>,
-    ) -> Result<DefaultAclKey, SQLError> {
+    ) -> Result<DefaultACLKey, SQLError> {
         let mut input = Input::new(text, *control);
         let first = input.next()?;
         let mut parts = Parts::new(*control);
@@ -87,13 +87,13 @@ impl DefaultAcls {
             },
         )?;
         input.end()?;
-        let key = DefaultAclKey {
+        let key = DefaultACLKey {
             owner,
             namespace,
-            object: DefaultAclObject::from_code(code)
+            object: DefaultACLObject::from_code(code)
                 .ok_or_else(|| SQLError::Internal("invalid default ACL object class".into()))?,
         };
-        let row = DefaultAclRow {
+        let row = DefaultACLRow {
             oid,
             temporary: false,
             acl,
@@ -129,7 +129,7 @@ impl<'a> Input<'a, '_> {
     fn default_acl_grant(
         &mut self,
         first: JsonToken<'a>,
-    ) -> Result<Produced<BoundAclEntry<DefaultRights>>, InputError> {
+    ) -> Result<Produced<BoundACLEntry<DefaultRights>>, InputError> {
         self.bound_acl_entry(first, |_, token| number(token).map(DefaultRights))
     }
 }

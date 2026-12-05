@@ -248,7 +248,7 @@ fn relation_acl_conversion_rolls_back_when_later_catalog_restoration_fails() {
         // Rewriting a definition baseline retires the independent tuple revisions.
         for row in &mut expected {
             if let RelationSecurityRow::Bound(row) = row {
-                row.acl_revisions = uqa_core::catalog_acl::RelationAclRevisions::default();
+                row.acl_revisions = uqa_core::catalog_acl::RelationACLRevisions::default();
             }
         }
         let legacy = expected.clone().map(|row| {
@@ -349,7 +349,7 @@ fn relation_acl_corruption_rejects_owner_grantee_and_grantor_incarnations(
     let RelationSecurityRow::Bound(mut bound) = original.clone() else {
         unreachable!()
     };
-    bound.acl_revisions = uqa_core::catalog_acl::RelationAclRevisions::default();
+    bound.acl_revisions = uqa_core::catalog_acl::RelationACLRevisions::default();
     let reference = match endpoint {
         "owner" => &mut bound.role_owner,
         "grantee" => bound.column_acls.get_mut("id").unwrap()[0]

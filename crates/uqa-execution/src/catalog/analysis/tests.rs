@@ -353,7 +353,7 @@ fn admitted_source_catalog_adapters_preserve_shadowing_row_type_identity_and_cle
     assert!(columns
         .iter()
         .any(|(name, ty)| name == "relacl"
-            && *ty == ColumnType::Array(Box::new(ColumnType::AclItem))));
+            && *ty == ColumnType::Array(Box::new(ColumnType::ACLItem))));
     assert!(memory.used() > baseline);
     drop(columns);
     assert_eq!(memory.used(), baseline);

@@ -87,7 +87,7 @@ impl DeletionPlan {
                         .large_objects
                         .remove_locked(*oid, &ProductionControl::uncontrolled())?;
                 }
-                CatalogObject::DefaultAcl(key) => {
+                CatalogObject::DefaultACL(key) => {
                     crate::catalog::security::default_acl::remove(context.default_acls, *key)?;
                 }
                 CatalogObject::Schema(name) => remove_schema(context, name)?,

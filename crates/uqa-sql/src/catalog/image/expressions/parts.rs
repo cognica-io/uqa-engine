@@ -23,7 +23,7 @@ impl<'a> DefinitionImageReader<'a> {
             | Frame::DomainDefinition(_)
             | Frame::DomainChecks(_)
             | Frame::DomainNotNull(_)
-            | Frame::ObjectAcls(_) => self.domain_part(frame)?,
+            | Frame::ObjectACLs(_) => self.domain_part(frame)?,
             Frame::Node(value) => self.node(value)?,
             Frame::Nodes(values) => {
                 if let Some((first, rest)) = values.split_first() {

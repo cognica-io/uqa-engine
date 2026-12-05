@@ -8,7 +8,7 @@
 use super::table_authorization::TableAuthorizationContext;
 use crate::catalog::notices::CatalogNotices;
 use uqa_sql::{
-    catalog::security::table::{role_has_privilege, TableAclPrivilege, TablePrivilegeCheck},
+    catalog::security::table::{role_has_privilege, TableACLPrivilege, TablePrivilegeCheck},
     SQLError,
 };
 pub struct TableMaintenanceContext<'a> {
@@ -38,7 +38,7 @@ impl TableMaintenanceContext<'_> {
                 &security,
                 &current_user,
                 TablePrivilegeCheck {
-                    privilege: TableAclPrivilege::Maintain,
+                    privilege: TableACLPrivilege::Maintain,
                     grant_option: false,
                 },
                 &roles,

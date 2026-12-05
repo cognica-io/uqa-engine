@@ -7,7 +7,7 @@
 //! Fixed field descriptors borrow original text and encode scalar identities explicitly.
 
 use crate::{
-    ast::{ObjectAclEntry, RelationPersistence, RoleAttribute},
+    ast::{ObjectACLEntry, RelationPersistence, RoleAttribute},
     catalog::{
         roles::{
             identity::RoleBinding, RoleDefinition, RoleIdentity, RoleMembership, RoleMembershipKey,
@@ -19,7 +19,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    catalog_acl::TablePrivileges, catalog_role::BoundAclEntry, catalog_schema::SchemaPrivileges,
+    catalog_acl::TablePrivileges, catalog_role::BoundACLEntry, catalog_schema::SchemaPrivileges,
     catalog_sequence::SequencePrivileges, RelationIdentity,
 };
 
@@ -126,8 +126,8 @@ impl<'a> Fields<'a> {
         self.scalar(oid.to_le_bytes());
         self.scalar(*object_id);
     }
-    pub fn acl<P: Privileges>(&mut self, value: &BoundAclEntry<P>) {
-        let BoundAclEntry {
+    pub fn acl<P: Privileges>(&mut self, value: &BoundACLEntry<P>) {
+        let BoundACLEntry {
             role,
             grantor,
             privileges,
@@ -137,8 +137,8 @@ impl<'a> Fields<'a> {
         self.identity(*grantor);
         self.scalar([privileges.bits(), grant_options.bits()]);
     }
-    pub fn object_acl(&mut self, value: &ObjectAclEntry) {
-        let ObjectAclEntry {
+    pub fn object_acl(&mut self, value: &ObjectACLEntry) {
+        let ObjectACLEntry {
             role,
             grantor,
             grant_option,

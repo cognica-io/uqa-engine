@@ -9,8 +9,8 @@ use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::security::{
     columns::grant_column_acl,
-    table::{grant_acl, role_has_column_privilege, TableAclPrivilege},
-    AclGrantee,
+    table::{grant_acl, role_has_column_privilege, TableACLPrivilege},
+    ACLGrantee,
 };
 
 #[test]
@@ -135,7 +135,7 @@ fn security(roles: &RoleDefinitions) -> BoundTableSecurity {
     let mut named = TableSecurity::owner("owner");
     grant_acl(
         &mut named,
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["grantor".into()],
         "owner",
         true,
@@ -143,7 +143,7 @@ fn security(roles: &RoleDefinitions) -> BoundTableSecurity {
     grant_column_acl(
         &mut named,
         "id",
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["reader".into()],
         "grantor",
         false,
@@ -181,7 +181,7 @@ fn table_and_column_paths_keep_incarnations_when_all_endpoint_names_change() {
                 &projected,
                 "id",
                 name,
-                TableAclPrivilege::Select,
+                TableACLPrivilege::Select,
                 &roles,
                 &RoleMemberships::new()
             ),
@@ -219,7 +219,7 @@ fn bound_table_validation_preserves_column_and_grant_path_rules() {
     bound.validate(Some(&["id".into()]), &roles).unwrap();
     assert_eq!(
         bound.resolve(&roles).unwrap().column_acls["id"][0].role,
-        AclGrantee::Public
+        ACLGrantee::Public
     );
     bound.column_acls.get_mut("id").unwrap()[0]
         .grant_options
@@ -240,22 +240,22 @@ fn named_public_and_public_paths_bind_and_resolve_independently() {
     let mut named = TableSecurity::owner("owner");
     grant_acl(
         &mut named,
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["PUBLIC".into()],
         "owner",
         true,
     );
     grant_acl(
         &mut named,
-        TableAclPrivilege::Select,
-        &[AclGrantee::Public],
+        TableACLPrivilege::Select,
+        &[ACLGrantee::Public],
         "owner",
         false,
     );
     grant_column_acl(
         &mut named,
         "id",
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["reader".into()],
         "PUBLIC",
         false,
@@ -272,7 +272,7 @@ fn named_public_and_public_paths_bind_and_resolve_independently() {
         .unwrap();
     let restored = bound.resolve(&roles).unwrap();
     let acl = restored.acl.as_ref().unwrap();
-    assert!(acl.iter().any(|entry| entry.role == AclGrantee::Public));
+    assert!(acl.iter().any(|entry| entry.role == ACLGrantee::Public));
     assert!(acl.iter().any(
         |entry| entry.role.role_name() == Some("renamed_public") && entry.grant_options.select
     ));

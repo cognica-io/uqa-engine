@@ -6,7 +6,7 @@
 
 //! Relation authorization observes bound ACLs without constructing a display-name copy.
 
-use super::TableAclPrivilege;
+use super::TableACLPrivilege;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{
     ast::RoleAttribute,
@@ -16,7 +16,7 @@ use crate::{
             RoleReference,
         },
         security::{
-            system_relations::SystemRelationSecurity, table_binding::BoundTableAclEntry,
+            system_relations::SystemRelationSecurity, table_binding::BoundTableACLEntry,
             BoundTableSecurity,
         },
         SystemRelation,
@@ -40,14 +40,14 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
         security: &BoundTableSecurity,
         column: Option<&str>,
     ) -> Result<bool, SQLError> {
-        self.relation_for(security, column, TableAclPrivilege::Select)
+        self.relation_for(security, column, TableACLPrivilege::Select)
     }
 
     pub fn relation_for(
         &self,
         security: &BoundTableSecurity,
         column: Option<&str>,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<bool, SQLError> {
         self.validate(
             security.role_owner,
@@ -66,7 +66,7 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
     pub fn any_column_for(
         &self,
         security: &BoundTableSecurity,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         columns: impl FnOnce(&mut dyn FnMut(&str) -> Result<bool, SQLError>) -> Result<bool, SQLError>,
     ) -> Result<bool, SQLError> {
         self.validate(
@@ -115,15 +115,15 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
             RoleIdentity::BOOTSTRAP,
             Some(table),
             column,
-            TableAclPrivilege::Select,
+            TableACLPrivilege::Select,
         )
     }
 
     pub(in crate::catalog::security) fn validate<'a>(
         &self,
         owner: RoleIdentity,
-        table: Option<&'a [BoundTableAclEntry]>,
-        columns: impl Iterator<Item = &'a [BoundTableAclEntry]>,
+        table: Option<&'a [BoundTableACLEntry]>,
+        columns: impl Iterator<Item = &'a [BoundTableACLEntry]>,
     ) -> Result<(), SQLError> {
         self.validate_role(owner)?;
         for acl in table.into_iter().chain(columns) {
@@ -160,9 +160,9 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
     pub(in crate::catalog::security) fn allowed(
         &self,
         owner: RoleIdentity,
-        table: Option<&[BoundTableAclEntry]>,
-        column: Option<&[BoundTableAclEntry]>,
-        privilege: TableAclPrivilege,
+        table: Option<&[BoundTableACLEntry]>,
+        column: Option<&[BoundTableACLEntry]>,
+        privilege: TableACLPrivilege,
     ) -> Result<bool, SQLError> {
         if self
             .subject
@@ -189,8 +189,8 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
 
     fn acl_allowed(
         &self,
-        acl: &[BoundTableAclEntry],
-        privilege: TableAclPrivilege,
+        acl: &[BoundTableACLEntry],
+        privilege: TableACLPrivilege,
     ) -> Result<bool, SQLError> {
         for entry in acl {
             self.control.check()?;

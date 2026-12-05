@@ -7,18 +7,18 @@
 //! Independent replacements preserve original physical order within each relation.
 
 use crate::{
-    catalog::{relation_acl::StoredRelationTuple, table_input::CatalogTableAcl},
+    catalog::{relation_acl::StoredRelationTuple, table_input::CatalogTableACL},
     read_control::StorageReadControl,
     RelationIdentity, RelationSecurityRow, StorageBackendError, StorageBackendResult,
 };
 use uqa_core::{
     catalog_acl::TablePrivileges,
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     image_io::AsyncImageInput,
     memory::{Budgeted, BudgetedVec, MemoryReservation, OwnedMap, ProductionControl},
 };
 
-type Entry = BoundAclEntry<TablePrivileges>;
+type Entry = BoundACLEntry<TablePrivileges>;
 type Columns = OwnedMap<String, Vec<Entry>>;
 
 struct Replacement {
@@ -35,11 +35,11 @@ impl Records {
 
     pub(crate) fn insert(
         &mut self,
-        row: Budgeted<CatalogTableAcl>,
+        row: Budgeted<CatalogTableACL>,
         control: &StorageReadControl,
     ) -> StorageBackendResult<()> {
         let (
-            CatalogTableAcl {
+            CatalogTableACL {
                 relation,
                 column,
                 tuple,
@@ -121,7 +121,7 @@ async fn apply(
         StoredRelationTuple::Position(location) => {
             return super::placement::stamp(column, Some(*location), None, security, &control);
         }
-        StoredRelationTuple::Acl(tuple) => tuple,
+        StoredRelationTuple::ACL(tuple) => tuple,
     };
     if column.is_some() && tuple.acl.is_none() {
         return Err(StorageBackendError::Other(

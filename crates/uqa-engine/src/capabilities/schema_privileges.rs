@@ -13,7 +13,7 @@ use uqa_sql::catalog::graph_oids::GraphOidRegistry;
 use uqa_sql::catalog::roles::identity::RoleSubject;
 use uqa_sql::{
     catalog::security::{
-        schema::SchemaAclPrivilege,
+        schema::SchemaACLPrivilege,
         schema_inquiry::{
             GraphNamespaceRead, SchemaPrivilegeCatalog, SchemaPrivilegeInquiry, SchemaRegistryRead,
         },
@@ -78,7 +78,7 @@ impl Engine {
         &self,
         schema: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> bool {
         self.schema_privilege_inquiry()
             .schema_has_privilege_for_role(schema, role, privilege)
@@ -94,7 +94,7 @@ impl Engine {
         &self,
         schema: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> Result<(), SQLError> {
         self.schema_privilege_inquiry()
             .require_schema_privilege(schema, role, privilege)

@@ -124,7 +124,7 @@ virtual_relations! {
     PgDatabase => ("pg_catalog", "pg_database", Table, 1262, 54, 1225; 1_248, 10_052, 0x3FFF),
     PgAuthid => ("pg_catalog", "pg_authid", Table, 1260, 55, 1257; 2_842, 10_057, 0x3FF),
     PgAuthMembers => ("pg_catalog", "pg_auth_members", Table, 1261, 56, 1281; 2_843, 10_058, 0x7F),
-    PgDefaultAcl => ("pg_catalog", "pg_default_acl", Table, 826, 57, 1297; 10_088, 10_087, 0x1F),
+    PgDefaultACL => ("pg_catalog", "pg_default_acl", Table, 826, 57, 1297; 10_088, 10_087, 0x1F),
     PgInitPrivs => ("pg_catalog", "pg_init_privs", Table, 3394, 58, 1313; 10_090, 10_089, 0x1F),
     PgSecLabel => ("pg_catalog", "pg_seclabel", Table, 3596, 59, 1329; 10_092, 10_091, 0x1F),
     PgShSecLabel => ("pg_catalog", "pg_shseclabel", Table, 3592, 60, 1345; 4_066, 10_093, 0xF),
@@ -277,7 +277,7 @@ impl VirtualRelation {
             | Self::PgTablespace
             | Self::PgAuthid
             | Self::PgAuthMembers
-            | Self::PgDefaultAcl
+            | Self::PgDefaultACL
             | Self::PgParameterACL
             | Self::PgLargeObjectMetadata
             | Self::PgCollation => Some(&["oid"]),

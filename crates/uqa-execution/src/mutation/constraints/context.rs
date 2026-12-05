@@ -137,7 +137,7 @@ pub trait MutationNamespace {
         &self,
         schema: &str,
         role: &RoleReference,
-        privilege: crate::catalog::security::schema::SchemaAclPrivilege,
+        privilege: crate::catalog::security::schema::SchemaACLPrivilege,
     ) -> Result<(), SQLError>;
 }
 #[derive(Clone, Copy)]

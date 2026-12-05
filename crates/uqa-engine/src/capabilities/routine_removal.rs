@@ -6,7 +6,7 @@
 
 //! Bind routine namespace lookup to live session and schema authorization state.
 
-use crate::{schema_security::SchemaAclPrivilege, Engine};
+use crate::{schema_security::SchemaACLPrivilege, Engine};
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
     catalog::security::BoundSchemaSecurity, routines::lifecycle::names::RoutineNameCatalog,
@@ -71,10 +71,10 @@ impl RoutineNameCatalog for Engine {
         ))
     }
     fn require_schema_usage(&self, schema: &str, role: &RoleReference) -> Result<(), SQLError> {
-        self.require_schema_privilege(schema, role, SchemaAclPrivilege::Usage)
+        self.require_schema_privilege(schema, role, SchemaACLPrivilege::Usage)
     }
     fn schema_has_usage(&self, schema: &str, role: &RoleReference) -> bool {
-        self.schema_has_privilege_for_role(schema, role, SchemaAclPrivilege::Usage)
+        self.schema_has_privilege_for_role(schema, role, SchemaACLPrivilege::Usage)
     }
     fn schema_has_usage_with_control(
         &self,
@@ -88,7 +88,7 @@ impl RoutineNameCatalog for Engine {
             temporary.as_ref().map_or("", |name| name.as_str()),
             schema,
             role,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             control,
         )
     }

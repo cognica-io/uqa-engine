@@ -11,7 +11,7 @@ use crate::{
     catalog::{
         security::{
             builtin_routines::{BuiltinRoutineSecurities, BuiltinRoutineSecurity},
-            system_relations::{SystemAcl, SystemRelationSecurities, SystemRelationSecurity},
+            system_relations::{SystemACL, SystemRelationSecurities, SystemRelationSecurity},
         },
         SystemRelation,
     },
@@ -32,12 +32,12 @@ impl Fields<'_> {
         Ok(revision)
     }
 
-    async fn system_acl(&mut self) -> Result<Budgeted<SystemAcl>, SQLError> {
+    async fn system_acl(&mut self) -> Result<Budgeted<SystemACL>, SQLError> {
         let revision = self.revision().await?;
         let location = self.optional_tuple_location().await?;
         let (acl, reservation) = self.acl_entries().await?.into_parts();
         Ok(Budgeted::new(
-            SystemAcl {
+            SystemACL {
                 revision,
                 acl,
                 location,
@@ -104,7 +104,7 @@ impl Fields<'_> {
                     return Err(invalid("system column identity or order"));
                 }
                 let acl = self.system_acl().await?;
-                reservation.grow(OwnedMap::<String, SystemAcl>::entry_bytes())?;
+                reservation.grow(OwnedMap::<String, SystemACL>::entry_bytes())?;
                 let (name, name_memory) = name.into_parts();
                 let (acl, acl_memory) = acl.into_parts();
                 reservation.absorb(name_memory);

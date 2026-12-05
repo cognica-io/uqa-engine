@@ -8,7 +8,7 @@ use super::*;
 use uqa_storage::{
     catalog::{
         input::CatalogInputLimits,
-        relation_acl::RelationAclTuple,
+        relation_acl::RelationACLTuple,
         table_input::{CatalogTableInput, CatalogTableInputStep},
     },
     read_control::StorageReadControl,
@@ -46,7 +46,7 @@ fn collect(input: &mut CatalogTableInput) -> Vec<TableSchema> {
                 definitions_complete = true;
                 tables.sort_unstable_by(|a, b| a.relation.cmp(&b.relation));
             }
-            CatalogTableInputStep::AclReplacement(row) => {
+            CatalogTableInputStep::ACLReplacement(row) => {
                 assert!(definitions_complete);
                 for table in tables
                     .iter_mut()
@@ -95,7 +95,7 @@ fn native_table_input_retains_matching_definition_and_acl_generations_after_sour
     }];
     table.analyzer_json = "original analyzer".into();
     catalog.save_table(&table).unwrap();
-    let tuple = RelationAclTuple::new(Some(Vec::new())).unwrap();
+    let tuple = RelationACLTuple::new(Some(Vec::new())).unwrap();
     catalog
         .save_relation_acl(&table.relation, None, &tuple)
         .unwrap();
@@ -111,7 +111,7 @@ fn native_table_input_retains_matching_definition_and_acl_generations_after_sour
     table.analyzer_json = "replacement analyzer".into();
     catalog.save_table(&table).unwrap();
     catalog
-        .save_relation_acl(&table.relation, None, &RelationAclTuple::new(None).unwrap())
+        .save_relation_acl(&table.relation, None, &RelationACLTuple::new(None).unwrap())
         .unwrap();
     assert_ne!(
         catalog.load_tables().unwrap()[0].security,
@@ -154,7 +154,7 @@ fn native_table_input_retires_both_streams_on_cancel_limits_and_abandonment() {
     table.security = RelationSecurityRow::bootstrap();
     catalog.save_table(&table).unwrap();
     catalog
-        .save_relation_acl(&table.relation, None, &RelationAclTuple::new(None).unwrap())
+        .save_relation_acl(&table.relation, None, &RelationACLTuple::new(None).unwrap())
         .unwrap();
     for cancel_after_definitions in [false, true] {
         let control = StorageReadControl::with_limit(1 << 20);

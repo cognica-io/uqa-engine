@@ -34,7 +34,7 @@ fn catalog(revoked: &[u32]) -> CatalogReadView {
                 *oid,
                 BuiltinRoutineSecurity {
                     revision: [1; 16],
-                    execute_acl: vec![RoutineAclEntry {
+                    execute_acl: vec![RoutineACLEntry {
                         role: Some(RoleIdentity::BOOTSTRAP),
                         grantor: RoleIdentity::BOOTSTRAP,
                         grant_option: false,

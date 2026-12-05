@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{DefaultAclKey, DefaultAclRow, DefaultAcls};
+use super::{DefaultACLKey, DefaultACLRow, DefaultACLs};
 use std::sync::Arc;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
@@ -19,7 +19,7 @@ use uqa_storage::{
 
 const PREFIX: &str = "uqa.default_acl.v1:";
 
-fn metadata_key(key: DefaultAclKey) -> String {
+fn metadata_key(key: DefaultACLKey) -> String {
     format!(
         "{PREFIX}{}:{}:{}",
         key.owner.oid,
@@ -34,15 +34,15 @@ struct Stored<'a> {
     namespace: u32,
     object: u8,
     oid: u32,
-    acl: &'a [uqa_core::catalog_role::BoundAclEntry<
+    acl: &'a [uqa_core::catalog_role::BoundACLEntry<
         uqa_sql::catalog::security::default_acl::DefaultRights,
     >],
 }
 
 pub(super) fn write(
     catalog: &dyn CatalogFacade,
-    key: DefaultAclKey,
-    value: Option<&DefaultAclRow>,
+    key: DefaultACLKey,
+    value: Option<&DefaultACLRow>,
 ) -> Result<(), SQLError> {
     let key_text = metadata_key(key);
     let change = if let Some(value) = value {
@@ -68,16 +68,16 @@ pub(super) fn write(
 /// A fixed transaction refresh sees committed changes to other templates and retains its own inserts, updates, deletions and temporary namespace.
 pub fn merge_private(
     catalog: Option<&dyn CatalogFacade>,
-    current: &DefaultAcls,
-    committed: &DefaultAcls,
-) -> StorageBackendResult<DefaultAcls> {
+    current: &DefaultACLs,
+    committed: &DefaultACLs,
+) -> StorageBackendResult<DefaultACLs> {
     crate::catalog::text_records::merge_private(catalog, current, committed, "default ACL", |key| {
         metadata_key(*key)
     })
 }
 
 struct Decoder<'a> {
-    registry: DefaultAcls,
+    registry: DefaultACLs,
     oids: BudgetedMap<u32, ()>,
     roles: &'a RoleDefinitions,
 }
@@ -111,11 +111,11 @@ pub fn restore(
     catalog: &dyn CatalogFacade,
     roles: &RoleDefinitions,
     memory: &MemoryBudget,
-) -> StorageBackendResult<DefaultAcls> {
+) -> StorageBackendResult<DefaultACLs> {
     let token = CancellationToken::new();
     let control = ProductionControl::new(memory, &token, &token);
     let mut decoder = Decoder {
-        registry: DefaultAcls::with_budget(memory),
+        registry: DefaultACLs::with_budget(memory),
         oids: BudgetedMap::new(memory),
         roles,
     };
@@ -125,8 +125,8 @@ pub fn restore(
     Ok(decoder.registry)
 }
 
-pub struct DefaultAclInput(ImageDecoder<DefaultAcls, StorageBackendError>);
-impl DefaultAclInput {
+pub struct DefaultACLInput(ImageDecoder<DefaultACLs, StorageBackendError>);
+impl DefaultACLInput {
     pub fn new(
         catalog: Arc<dyn CatalogFacade>,
         roles: RoleDefinitions,
@@ -158,7 +158,7 @@ impl DefaultAclInput {
                 .await?;
                 let (rows, _memory) = records.into_parts();
                 let mut decoder = Decoder {
-                    registry: DefaultAcls::with_budget(retained.memory()),
+                    registry: DefaultACLs::with_budget(retained.memory()),
                     oids: BudgetedMap::new(retained.memory()),
                     roles: &roles,
                 };
@@ -171,7 +171,7 @@ impl DefaultAclInput {
         )?))
     }
 
-    pub fn advance(&mut self, steps: usize) -> StorageBackendResult<Option<DefaultAcls>> {
+    pub fn advance(&mut self, steps: usize) -> StorageBackendResult<Option<DefaultACLs>> {
         self.0
             .advance(&mut std::io::empty(), ImageDecodeWindow { bytes: 1, steps })
     }

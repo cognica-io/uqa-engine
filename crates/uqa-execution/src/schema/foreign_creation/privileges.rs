@@ -21,8 +21,8 @@ use uqa_sql::{
     catalog::{
         roles::resolve_role_specification,
         security::{
-            acl_command::{validate_grantor, AclCommandRoles},
-            object_acl::{self, ObjectAclDefault, UsageGrantRoles, UsagePrivilegeObject},
+            acl_command::{validate_grantor, ACLCommandRoles},
+            object_acl::{self, ObjectACLDefault, UsageGrantRoles, UsagePrivilegeObject},
         },
     },
     SQLError, SQLNotice,
@@ -56,7 +56,7 @@ impl ForeignCreationContext<'_> {
             }
             guard.retain();
         }
-        let mut command_roles = AclCommandRoles::default();
+        let mut command_roles = ACLCommandRoles::default();
         let candidate = prepare_role_dependencies_with_notices(
             &RoleLockContext {
                 roles: self.creation.roles,
@@ -87,7 +87,7 @@ impl ForeignCreationContext<'_> {
     fn foreign_acl_candidate<'a>(
         &'a self,
         statement: &GrantForeignUsageStmt,
-        command: &mut AclCommandRoles,
+        command: &mut ACLCommandRoles,
         notices: &mut Vec<SQLNotice>,
     ) -> Result<RoleDependencyCandidate<'a, Vec<ForeignTarget>>, SQLError> {
         let roles = self.creation.roles.role_definitions();
@@ -135,7 +135,7 @@ impl ForeignCreationContext<'_> {
             let acl = UsagePrivilegeObject {
                 owner,
                 acl: before.as_deref(),
-                default: ObjectAclDefault::OwnerOnly,
+                default: ObjectACLDefault::OwnerOnly,
                 kind,
                 name,
             }

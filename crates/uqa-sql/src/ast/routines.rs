@@ -5,7 +5,7 @@
 //
 
 use super::{
-    Deserialize, Expr, FunctionParallel, RoutineAclEntry, RoutineAttributeClauses,
+    Deserialize, Expr, FunctionParallel, RoutineACLEntry, RoutineAttributeClauses,
     RoutineConfigAction, RoutineSecurityAttributes, Serialize, Statement,
 };
 
@@ -284,7 +284,7 @@ pub struct CreateFunction {
     pub transform_type_oids: Vec<u32>,
     /// Explicit execution privileges, including the owner's revocable EXECUTE. `None` means the `PostgreSQL` default (PUBLIC and owner EXECUTE); ownership always retains implicit grant options.
     #[serde(default)]
-    pub execute_acl: Option<Vec<RoutineAclEntry>>,
+    pub execute_acl: Option<Vec<RoutineACLEntry>>,
 }
 
 impl CreateFunction {

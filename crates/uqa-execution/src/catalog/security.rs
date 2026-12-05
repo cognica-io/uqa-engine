@@ -12,7 +12,7 @@ pub mod sequence;
 pub mod table;
 
 pub use uqa_sql::catalog::security::database::{
-    BoundDatabaseSecurity, DatabaseAclEntry, DatabasePrivileges, DatabaseSecurity,
+    BoundDatabaseSecurity, DatabaseACLEntry, DatabasePrivileges, DatabaseSecurity,
 };
 
 pub use uqa_sql::catalog::security::{BoundSequenceSecurity, SequenceSecurity};
@@ -53,7 +53,7 @@ pub mod relation_restoration;
 /// Role dependencies created by the grantee and grantor of each explicit ACL entry.
 pub(crate) fn referenced_acl_roles<P>(
     owner: uqa_core::catalog_role::RoleIdentity,
-    entries: Option<&[uqa_core::catalog_role::BoundAclEntry<P>]>,
+    entries: Option<&[uqa_core::catalog_role::BoundACLEntry<P>]>,
 ) -> std::collections::BTreeSet<uqa_core::catalog_role::RoleIdentity> {
     entries
         .into_iter()

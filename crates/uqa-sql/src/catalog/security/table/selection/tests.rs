@@ -8,7 +8,7 @@ use super::*;
 use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::security::{
-    table::{self, TableAclPrivilege},
+    table::{self, TableACLPrivilege},
     TablePrivileges,
 };
 use uqa_core::{memory::MemoryBudget, CancellationToken};
@@ -27,8 +27,8 @@ fn roles() -> RoleDefinitions {
     .unwrap()
 }
 
-fn entry(role: Option<RoleIdentity>, select: bool) -> BoundTableAclEntry {
-    BoundTableAclEntry {
+fn entry(role: Option<RoleIdentity>, select: bool) -> BoundTableACLEntry {
+    BoundTableACLEntry {
         role,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: TablePrivileges {
@@ -73,7 +73,7 @@ fn bound_selection_preserves_table_column_and_system_acl_decisions() {
                         table::role_has_table_privilege(
                             &names,
                             &subject,
-                            TableAclPrivilege::Select,
+                            TableACLPrivilege::Select,
                             &roles,
                             &memberships,
                         )
@@ -83,7 +83,7 @@ fn bound_selection_preserves_table_column_and_system_acl_decisions() {
                             &names,
                             column,
                             &subject,
-                            TableAclPrivilege::Select,
+                            TableACLPrivilege::Select,
                             &roles,
                             &memberships,
                         )
@@ -98,7 +98,7 @@ fn bound_selection_preserves_table_column_and_system_acl_decisions() {
             let expected = table::role_has_table_privilege(
                 &names,
                 &subject,
-                TableAclPrivilege::Select,
+                TableACLPrivilege::Select,
                 &roles,
                 &memberships,
             );
@@ -182,7 +182,7 @@ fn bound_relation_checks_preserve_every_table_and_column_privilege() {
     let budget = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    for granted in TableAclPrivilege::ALL {
+    for granted in TableACLPrivilege::ALL {
         for subject in ["uqa", "reader", "missing"] {
             let check = RelationPrivileges {
                 subject,
@@ -190,7 +190,7 @@ fn bound_relation_checks_preserve_every_table_and_column_privilege() {
                 memberships: &memberships,
                 control,
             };
-            let grant = |role| BoundTableAclEntry {
+            let grant = |role| BoundTableACLEntry {
                 role,
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: granted.mask(),
@@ -208,7 +208,7 @@ fn bound_relation_checks_preserve_every_table_and_column_privilege() {
                     .column_acls
                     .insert("secret".into(), vec![grant(None)]);
                 let names = security.resolve(&roles).unwrap();
-                for requested in TableAclPrivilege::ALL {
+                for requested in TableACLPrivilege::ALL {
                     for column in [None, Some("id"), Some("secret")] {
                         let expected = column.map_or_else(
                             || {

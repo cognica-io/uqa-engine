@@ -33,7 +33,7 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::PgNodeTree, "Z", false, "b"),
     (ColumnType::Real, "N", false, "b"),
     (ColumnType::DoublePrecision, "N", true, "b"),
-    (ColumnType::AclItem, "U", false, "b"),
+    (ColumnType::ACLItem, "U", false, "b"),
     (ColumnType::Bpchar, "S", false, "b"),
     (ColumnType::Varchar(None), "S", false, "b"),
     (ColumnType::Bit(None), "V", false, "b"),

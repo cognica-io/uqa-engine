@@ -72,7 +72,7 @@ impl RoleTargetSchemaAccess for Engine {
         self.require_schema_privilege(
             schema,
             role,
-            crate::schema_security::SchemaAclPrivilege::Create,
+            crate::schema_security::SchemaACLPrivilege::Create,
         )
     }
 }

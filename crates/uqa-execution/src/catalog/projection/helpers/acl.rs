@@ -20,7 +20,7 @@ pub fn acl_identifier(name: &str) -> String {
 
 pub fn bound_acl_array<P: Into<DefaultRights> + Copy>(
     roles: &RoleDefinitions,
-    acl: &[uqa_core::catalog_role::BoundAclEntry<P>],
+    acl: &[uqa_core::catalog_role::BoundACLEntry<P>],
     label: &str,
 ) -> Result<uqa_core::Value, uqa_sql::SQLError> {
     use uqa_sql::catalog::roles::identity::RoleSubject;
@@ -46,7 +46,7 @@ pub fn bound_acl_array<P: Into<DefaultRights> + Copy>(
 /// `aclitem` text of an ACL with one grantable privilege, such as a routine's `X` or a type's `U`: `grantee=P[*]/grantor`, with PUBLIC as an empty grantee.
 pub fn object_acl_items(
     roles: &RoleDefinitions,
-    acl: &[uqa_sql::ast::ObjectAclEntry],
+    acl: &[uqa_sql::ast::ObjectACLEntry],
     privilege: char,
     object_kind: &str,
 ) -> Result<Vec<uqa_core::Value>, uqa_sql::SQLError> {

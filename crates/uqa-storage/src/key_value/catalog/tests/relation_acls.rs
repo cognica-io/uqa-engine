@@ -5,11 +5,11 @@
 //
 
 use super::*;
-use crate::catalog::relation_acl::{key, prefix, RelationAclTuple};
-use uqa_core::catalog_role::{BoundAclEntry, RoleIdentity};
+use crate::catalog::relation_acl::{key, prefix, RelationACLTuple};
+use uqa_core::catalog_role::{BoundACLEntry, RoleIdentity};
 
-fn tuple() -> RelationAclTuple {
-    RelationAclTuple::new(Some(vec![BoundAclEntry {
+fn tuple() -> RelationACLTuple {
+    RelationACLTuple::new(Some(vec![BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: crate::TablePrivileges::ALL,

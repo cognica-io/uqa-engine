@@ -16,7 +16,7 @@ use uqa_sql::{
         dependencies::DEFAULT_ACL_CLASS,
         roles::{resolve_role_specification, role_inherits, RoleReference},
         security::{
-            default_acl::{DefaultAclKey, DefaultAclRow, DefaultAcls, DefaultRights},
+            default_acl::{DefaultACLKey, DefaultACLRow, DefaultACLs, DefaultRights},
             schema_inquiry::SchemaPrivilegeInquiry,
         },
     },
@@ -26,24 +26,24 @@ use uqa_storage::CatalogFacade;
 
 pub mod persistence;
 
-pub trait DefaultAclPublication {
-    fn default_acls(&self) -> DefaultAcls;
+pub trait DefaultACLPublication {
+    fn default_acls(&self) -> DefaultACLs;
     fn default_acl_catalog(&self) -> Option<&dyn CatalogFacade>;
     fn prepare_default_acl_writer(&self) -> Result<(), SQLError>;
-    fn publish_default_acls(&self, next: DefaultAcls);
+    fn publish_default_acls(&self, next: DefaultACLs);
 }
 
-pub struct DefaultAclContext<'a> {
-    pub publication: &'a dyn DefaultAclPublication,
+pub struct DefaultACLContext<'a> {
+    pub publication: &'a dyn DefaultACLPublication,
     pub roles: RoleLockContext<'a>,
     pub schemas: SchemaPrivilegeInquiry<'a>,
 }
-pub type DefaultAclWrite<'a> = Box<dyn FnOnce(&DefaultAclContext<'_>) -> Result<(), SQLError> + 'a>;
+pub type DefaultACLWrite<'a> = Box<dyn FnOnce(&DefaultACLContext<'_>) -> Result<(), SQLError> + 'a>;
 pub trait DefaultPrivilegeWrite {
-    fn with_default_acl_write(&self, write: DefaultAclWrite<'_>) -> Result<(), SQLError>;
+    fn with_default_acl_write(&self, write: DefaultACLWrite<'_>) -> Result<(), SQLError>;
 }
 
-impl DefaultAclContext<'_> {
+impl DefaultACLContext<'_> {
     fn grantees(
         &self,
         statement: &AlterDefaultPrivilegesStmt,
@@ -110,7 +110,7 @@ impl DefaultAclContext<'_> {
         for candidate in candidates {
             let owner = self.roles.bind(&candidate)?;
             self.authorize(&owner)?;
-            let key = DefaultAclKey {
+            let key = DefaultACLKey {
                 owner: owner.identity(),
                 namespace: 0,
                 object: statement.object,
@@ -119,7 +119,7 @@ impl DefaultAclContext<'_> {
                 let (_, oid) = self
                     .namespace(name)?
                     .ok_or_else(|| namespace_locking::missing(name))?;
-                let key = DefaultAclKey {
+                let key = DefaultACLKey {
                     namespace: oid,
                     ..key
                 };
@@ -168,7 +168,7 @@ impl DefaultAclContext<'_> {
 
     fn apply(
         &self,
-        targets: Vec<DefaultAclKey>,
+        targets: Vec<DefaultACLKey>,
         statement: &AlterDefaultPrivilegesStmt,
         rights: DefaultRights,
         grantees: &[Option<RoleIdentity>],
@@ -203,7 +203,7 @@ impl DefaultAclContext<'_> {
                         });
                 next.insert(
                     key,
-                    DefaultAclRow {
+                    DefaultACLRow {
                         oid,
                         temporary,
                         acl,
@@ -219,9 +219,9 @@ impl DefaultAclContext<'_> {
 }
 
 fn publish(
-    publication: &dyn DefaultAclPublication,
-    next: DefaultAcls,
-    keys: BTreeSet<DefaultAclKey>,
+    publication: &dyn DefaultACLPublication,
+    next: DefaultACLs,
+    keys: BTreeSet<DefaultACLKey>,
 ) -> Result<(), SQLError> {
     if keys.is_empty() {
         return Ok(());
@@ -235,7 +235,7 @@ fn publish(
     Ok(())
 }
 
-pub fn remove(publication: &dyn DefaultAclPublication, key: DefaultAclKey) -> Result<(), SQLError> {
+pub fn remove(publication: &dyn DefaultACLPublication, key: DefaultACLKey) -> Result<(), SQLError> {
     let mut next = publication.default_acls();
     if next.remove(&key)? {
         publish(publication, next, BTreeSet::from([key]))?;
@@ -244,8 +244,8 @@ pub fn remove(publication: &dyn DefaultAclPublication, key: DefaultAclKey) -> Re
 }
 
 pub fn remove_grantees(
-    publication: &dyn DefaultAclPublication,
-    key: DefaultAclKey,
+    publication: &dyn DefaultACLPublication,
+    key: DefaultACLKey,
     roles: &BTreeSet<RoleIdentity>,
 ) -> Result<(), SQLError> {
     let mut next = publication.default_acls();
@@ -258,6 +258,6 @@ pub fn remove_grantees(
     if acl == row.acl {
         return Ok(());
     }
-    next.insert(key, DefaultAclRow { acl, ..row.clone() })?;
+    next.insert(key, DefaultACLRow { acl, ..row.clone() })?;
     publish(publication, next, BTreeSet::from([key]))
 }

@@ -94,7 +94,7 @@ pub struct ForeignWrapperDefinition {
     pub identity: ForeignWrapperReference,
     pub owner: RoleIdentity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<crate::ast::ObjectACLEntry>>,
     pub handler: ForeignWrapperHandler,
     pub validator: Option<ForeignWrapperFunction>,
     /// Catalog option arrays retain declaration order, even when execution later needs a map.
@@ -103,13 +103,13 @@ pub struct ForeignWrapperDefinition {
 
 impl ForeignWrapperDefinition {
     /// The installation grants USAGE on the original native wrappers to PUBLIC. Replacements have the ordinary owner-only FDW default.
-    pub fn catalog_usage_acl(&self) -> Option<std::borrow::Cow<'_, [crate::ast::ObjectAclEntry]>> {
+    pub fn catalog_usage_acl(&self) -> Option<std::borrow::Cow<'_, [crate::ast::ObjectACLEntry]>> {
         if let Some(acl) = &self.usage_acl {
             return Some(std::borrow::Cow::Borrowed(acl));
         }
         if matches!(self.handler, ForeignWrapperHandler::Native(native) if self.identity == native.reference())
         {
-            let entry = |role| crate::ast::ObjectAclEntry {
+            let entry = |role| crate::ast::ObjectACLEntry {
                 role,
                 grantor: self.owner,
                 grant_option: false,

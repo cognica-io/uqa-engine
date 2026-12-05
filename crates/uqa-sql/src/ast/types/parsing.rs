@@ -276,7 +276,7 @@ impl ColumnType {
             "regrole" => Ok(Self::Regrole),
             "regtype" => Ok(Self::Regtype),
             "pg_node_tree" => Ok(Self::PgNodeTree),
-            "aclitem" => Ok(Self::AclItem),
+            "aclitem" => Ok(Self::ACLItem),
             "int2vector" => Ok(Self::Int2Vector),
             "oidvector" => Ok(Self::OidVector),
             "anyarray" => Ok(Self::AnyArray),

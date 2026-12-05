@@ -8,7 +8,7 @@
 use crate::{
     catalog::{
         roles::{guards::RoleCatalogGuards, identity::RoleSubject},
-        security::table::{selection::RelationPrivileges, TableAclPrivilege},
+        security::table::{selection::RelationPrivileges, TableACLPrivilege},
         stored_view::StoredView,
         view::StoredViewKind,
     },
@@ -25,7 +25,7 @@ impl ViewAuthorizationContext<'_> {
         name: &str,
         view: &StoredView,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_view_privilege_for_with_control(
             name,
@@ -41,7 +41,7 @@ impl ViewAuthorizationContext<'_> {
         view: &StoredView,
         column: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_view_column_privilege_for_with_control(
             name,
@@ -57,7 +57,7 @@ impl ViewAuthorizationContext<'_> {
         name: &str,
         view: &StoredView,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_any_view_column_privilege_for_with_control(
             name,
@@ -72,7 +72,7 @@ impl ViewAuthorizationContext<'_> {
         name: &str,
         view: &StoredView,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.require(name, view, None, subject, privilege, control)
@@ -83,7 +83,7 @@ impl ViewAuthorizationContext<'_> {
         view: &StoredView,
         column: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.require(name, view, Some(column), subject, privilege, control)
@@ -94,7 +94,7 @@ impl ViewAuthorizationContext<'_> {
         view: &StoredView,
         column: Option<&str>,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -133,7 +133,7 @@ impl ViewAuthorizationContext<'_> {
         name: &str,
         view: &StoredView,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;

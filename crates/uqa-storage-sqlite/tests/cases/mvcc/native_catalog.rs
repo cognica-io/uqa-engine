@@ -9,7 +9,7 @@
 use super::{open, MODES};
 use std::{collections::BTreeMap, sync::mpsc, time::Duration};
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     catalog_schema::BoundSchemaRow,
     Value,
 };
@@ -261,7 +261,7 @@ fn native_catalog_schema_ownership_and_format_version_survive_failed_operations(
         tuple: None,
         name: "private".into(),
         role_owner: owner,
-        acl: Some(vec![BoundAclEntry {
+        acl: Some(vec![BoundACLEntry {
             role: Some(reader),
             grantor: owner,
             privileges: SchemaPrivileges {

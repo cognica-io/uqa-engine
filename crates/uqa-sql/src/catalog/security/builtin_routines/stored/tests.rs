@@ -12,7 +12,7 @@ fn fixture() -> String {
         builtin_routine_acl_format: 1,
         entry: BuiltinRoutineSecurity {
             revision: [1; 16],
-            execute_acl: vec![crate::ast::ObjectAclEntry {
+            execute_acl: vec![crate::ast::ObjectACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 grant_option: false,

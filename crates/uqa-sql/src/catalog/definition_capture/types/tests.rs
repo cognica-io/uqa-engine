@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{ColumnType, Expr, ObjectAclEntry},
+    ast::{ColumnType, Expr, ObjectACLEntry},
     catalog::{
         composite_type::{StoredComposite, StoredCompositeAttribute},
         domain::StoredDomain,
@@ -22,8 +22,8 @@ use uqa_core::{
 
 mod durable;
 
-fn acl() -> Option<Vec<ObjectAclEntry>> {
-    Some(vec![ObjectAclEntry {
+fn acl() -> Option<Vec<ObjectACLEntry>> {
+    Some(vec![ObjectACLEntry {
         role: None,
         grantor: RoleIdentity {
             oid: 31_000,

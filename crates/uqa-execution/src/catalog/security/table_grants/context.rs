@@ -50,7 +50,7 @@ pub trait TableGrantPersistence:
         &self,
         relation: &RelationIdentity,
         column: Option<&str>,
-        entry: &uqa_storage::catalog::relation_acl::RelationAclTuple,
+        entry: &uqa_storage::catalog::relation_acl::RelationACLTuple,
     ) -> uqa_storage::StorageBackendResult<()>;
 }
 pub use crate::catalog::notices::CatalogNotices as TableGrantNotices;

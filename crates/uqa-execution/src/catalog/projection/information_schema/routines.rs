@@ -14,7 +14,7 @@ use super::super::regtypes::AliasConstantOutput;
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 use uqa_core::Value;
 use uqa_sql::ast::RoleAttribute;
-use uqa_sql::ast::RoutineAclEntry;
+use uqa_sql::ast::RoutineACLEntry;
 use uqa_sql::catalog::languages::SQL_LANGUAGE;
 use uqa_sql::catalog::roles::{identity::RoleSubject, RoleIdentity, RoleReference};
 use uqa_sql::registry::registered_names;
@@ -255,7 +255,7 @@ impl<'a> ExecutePrivileges<'a> {
         }
     }
 
-    fn allowed(&self, owner: &RoleIdentity, acl: Option<&[RoutineAclEntry]>) -> bool {
+    fn allowed(&self, owner: &RoleIdentity, acl: Option<&[RoutineACLEntry]>) -> bool {
         routine_privilege_allowed(owner, acl, false, self.superuser, |role| {
             self.catalog.role_is_enabled_for(self.current_user, role)
         })

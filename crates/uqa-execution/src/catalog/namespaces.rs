@@ -18,7 +18,7 @@ pub(super) use production::{namespace_schema_exists_with_work, NamespaceWork};
 use uqa_sql::catalog::{
     roles::identity::RoleSubject,
     security::{
-        schema::{role_has_schema_privilege, SchemaAclPrivilege},
+        schema::{role_has_schema_privilege, SchemaACLPrivilege},
         BoundSchemaSecurity,
     },
 };
@@ -55,7 +55,7 @@ fn usable_namespace(
         role_has_schema_privilege(
             &security,
             role,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             &definitions.roles,
             &definitions.role_memberships,
         )

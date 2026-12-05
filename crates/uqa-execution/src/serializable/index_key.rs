@@ -77,7 +77,7 @@ impl ScalarIndexDomain {
             | ColumnType::Varchar(_)
             | ColumnType::InternalChar
             | ColumnType::PgNodeTree
-            | ColumnType::AclItem
+            | ColumnType::ACLItem
             | ColumnType::Range(_)
             | ColumnType::Multirange(_) => Self::Text,
             ColumnType::Bpchar | ColumnType::Character(_) => Self::FixedChar,

@@ -60,7 +60,7 @@ impl Fixture {
     fn expected(
         &self,
         subject: &RoleReference,
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> Result<bool, String> {
         self.security.resolve(&self.roles).map(|security| {
             super::super::role_has_schema_privilege(
@@ -77,7 +77,7 @@ type Decoder = ImageDecoder<bool, SQLError>;
 fn decoder(
     fixture: Fixture,
     subject: RoleReference,
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     native: &MemoryBudget,
     work: &MemoryBudget,
     original: &CancellationToken,
@@ -175,7 +175,7 @@ fn retained_schema_privileges_preserve_native_roles_inheritance_cycles_and_acl_e
             "missing".into(),
             bound.clone(),
         ] {
-            for privilege in [SchemaAclPrivilege::Usage, SchemaAclPrivilege::Create] {
+            for privilege in [SchemaACLPrivilege::Usage, SchemaACLPrivilege::Create] {
                 let expected = fixture.expected(&subject, privilege);
                 for steps in [1, 7, 128] {
                     let actual = complete(
@@ -214,7 +214,7 @@ fn retained_schema_privileges_release_traversal_at_each_pending_boundary() {
         &mut decoder(
             fixture.clone(),
             subject.clone(),
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             &native,
             &work,
             &token,
@@ -233,7 +233,7 @@ fn retained_schema_privileges_release_traversal_at_each_pending_boundary() {
             let mut input = decoder(
                 fixture.clone(),
                 subject.clone(),
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
                 &native,
                 &work,
                 &original,
@@ -285,7 +285,7 @@ fn ordinary_schema_privilege_subject_callbacks_keep_their_original_sequence() {
     assert!(role_has_schema_privilege_with_control(
         (&fixture.security).into(),
         &subject,
-        SchemaAclPrivilege::Usage,
+        SchemaACLPrivilege::Usage,
         &fixture.roles,
         &fixture.memberships,
         &ProductionControl::uncontrolled(),

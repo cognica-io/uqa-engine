@@ -93,7 +93,7 @@ impl SequenceCreationPublication for Engine {
             .initial_acl(
                 role_owner,
                 Some(&relation.schema),
-                uqa_sql::ast::DefaultAclObject::Sequence,
+                uqa_sql::ast::DefaultACLObject::Sequence,
             )
             .map(uqa_sql::catalog::security::default_acl::sequence);
         let object_id = crate::new_sequence_object_id().map_err(|error| {

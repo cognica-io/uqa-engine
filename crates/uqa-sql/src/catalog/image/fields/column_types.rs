@@ -48,7 +48,7 @@ impl<'a> Fields<'a> {
             ColumnType::Regrole => self.scalar([TypeTag::Regrole as u8]),
             ColumnType::Regtype => self.scalar([TypeTag::Regtype as u8]),
             ColumnType::PgNodeTree => self.scalar([TypeTag::PgNodeTree as u8]),
-            ColumnType::AclItem => self.scalar([TypeTag::AclItem as u8]),
+            ColumnType::ACLItem => self.scalar([TypeTag::ACLItem as u8]),
             ColumnType::Int2Vector => self.scalar([TypeTag::Int2Vector as u8]),
             ColumnType::OidVector => self.scalar([TypeTag::OidVector as u8]),
             ColumnType::AnyArray => self.scalar([TypeTag::AnyArray as u8]),

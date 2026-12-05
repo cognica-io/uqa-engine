@@ -14,7 +14,7 @@ use crate::{
     },
     SQLError,
 };
-use uqa_core::{catalog_acl::AclGrantee, RelationIdentity};
+use uqa_core::{catalog_acl::ACLGrantee, RelationIdentity};
 
 /// `objectsInSchemaToOids` includes aggregate and window functions in FUNCTIONS, but excludes procedures.
 pub fn kind_matches(kind: AlterRoutineKind, prokind: char) -> bool {
@@ -109,9 +109,9 @@ pub fn validate_privileges(stmt: &GrantRoutineStmt) -> Result<(), SQLError> {
 /// An empty target list never invokes `merge_acl_with_grant`, so a PUBLIC grant option is only rejected when at least one object is selected.
 pub fn validate_target_options(
     stmt: &GrantRoutineStmt,
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
 ) -> Result<(), SQLError> {
-    if stmt.is_grant && stmt.grant_option && grantees.iter().any(AclGrantee::is_public) {
+    if stmt.is_grant && stmt.grant_option && grantees.iter().any(ACLGrantee::is_public) {
         return Err(SQLError::Routine {
             sqlstate: "0LP01".into(),
             message: "grant options can only be granted to roles".into(),

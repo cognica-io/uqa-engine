@@ -9,7 +9,7 @@
 use super::{native_tables::schema, open, MODES};
 use std::{collections::BTreeMap, sync::mpsc, time::Duration};
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     catalog_sequence::BoundSequenceSecurity,
     Value,
 };
@@ -278,7 +278,7 @@ fn large_sequence_security() -> SequenceSecurityRow {
         role_owner: RoleIdentity::BOOTSTRAP,
         acl: Some(
             (0..4096)
-                .map(|index| BoundAclEntry {
+                .map(|index| BoundACLEntry {
                     role: Some(RoleIdentity {
                         oid: 20_001 + index,
                         object_id: [9; 16],

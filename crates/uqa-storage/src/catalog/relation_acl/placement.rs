@@ -6,13 +6,13 @@
 
 //! A stored row can acquire its first address without an ACL write. ACL replacements and physical placements use the same key and compact with the relation declaration.
 
-use super::{RelationAclTuple, TablePrivileges};
+use super::{RelationACLTuple, TablePrivileges};
 use crate::{
     read_control::StorageReadControl, CatalogFacade, StorageBackendError, StorageBackendResult,
 };
 use uqa_core::{
     catalog_acl::{BoundRelationSecurity, RelationTupleValues},
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     memory::{Budgeted, BudgetedVec, ProductionControl},
     RelationIdentity, TupleLocation,
 };
@@ -21,7 +21,7 @@ const PLACEMENT: &str = "UQARP01:";
 
 #[derive(Debug)]
 pub enum StoredRelationTuple {
-    Acl(RelationAclTuple),
+    ACL(RelationACLTuple),
     Position(TupleLocation),
 }
 
@@ -47,7 +47,7 @@ impl StoredRelationTuple {
     pub(super) fn decode(bytes: &[u8]) -> StorageBackendResult<Self> {
         match Self::position(bytes)? {
             Some(position) => Ok(Self::Position(position)),
-            None => RelationAclTuple::decode(bytes).map(Self::Acl),
+            None => RelationACLTuple::decode(bytes).map(Self::ACL),
         }
     }
 
@@ -62,12 +62,12 @@ impl StoredRelationTuple {
                 control.memory().empty_reservation(),
             ));
         }
-        let (acl, memory) = RelationAclTuple::decode_with_control(bytes, control)?.into_parts();
-        Ok(Budgeted::new(Self::Acl(acl), memory))
+        let (acl, memory) = RelationACLTuple::decode_with_control(bytes, control)?.into_parts();
+        Ok(Budgeted::new(Self::ACL(acl), memory))
     }
 
     pub fn place_existing(
-        acl: Option<&[BoundAclEntry<TablePrivileges>]>,
+        acl: Option<&[BoundACLEntry<TablePrivileges>]>,
         revision: Option<[u8; 16]>,
         location: TupleLocation,
         control: &StorageReadControl,
@@ -88,14 +88,14 @@ impl StoredRelationTuple {
             }
         }
         let (entries, memory) = copied.into_parts();
-        let record = RelationAclTuple {
+        let record = RelationACLTuple {
             format: 2,
             revision,
             location: Some(location),
             acl: acl.map(|_| entries),
         };
         record.validate()?;
-        Ok(Budgeted::new(Self::Acl(record), memory))
+        Ok(Budgeted::new(Self::ACL(record), memory))
     }
 
     pub fn persist(
@@ -105,7 +105,7 @@ impl StoredRelationTuple {
         column: Option<&str>,
     ) -> StorageBackendResult<()> {
         match self {
-            Self::Acl(record) => catalog.save_relation_acl(relation, column, record),
+            Self::ACL(record) => catalog.save_relation_acl(relation, column, record),
             Self::Position(position) if catalog.transaction_model().is_versioned() => {
                 let value = format!("{PLACEMENT}{}", serde_json::to_string(position)?);
                 catalog.set_metadata(&super::key(relation, column), &value)
@@ -122,7 +122,7 @@ impl StoredRelationTuple {
         security: &mut BoundRelationSecurity,
     ) -> StorageBackendResult<()> {
         match self {
-            Self::Acl(record) => record.apply(column, security),
+            Self::ACL(record) => record.apply(column, security),
             Self::Position(position) => stamp(
                 column,
                 Some(*position),

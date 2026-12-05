@@ -116,7 +116,7 @@ impl Targets {
                     && dependency.referenced.class_id == ROLE_CLASS
                     && self.oids.contains(&dependency.referenced.object_id)
                     && (i64::from(dependency.database) == DATABASE_OID
-                        || (kind == SharedDependencyKind::Acl && dependency.database == 0))
+                        || (kind == SharedDependencyKind::ACL && dependency.database == 0))
             })
             .map(|dependency| dependency.dependent)
             .collect()
@@ -129,7 +129,7 @@ impl DropOwnedContext<'_> {
         self.roles.publication.prepare_writer()?;
         let catalog = catalog_dependencies(&self.removal.catalog)?;
         let acls: BTreeSet<_> = targets
-            .objects(&catalog, SharedDependencyKind::Acl)
+            .objects(&catalog, SharedDependencyKind::ACL)
             .into_iter()
             .map(|address| ObjectAddress::whole(address.class_id, address.object_id))
             .collect();
@@ -221,7 +221,7 @@ impl DropOwnedContext<'_> {
                 .removal
                 .large_objects
                 .remove_role_grants(oid, &targets.identities),
-            Some(CatalogObject::DefaultAcl(key)) => {
+            Some(CatalogObject::DefaultACL(key)) => {
                 crate::catalog::security::default_acl::remove_grantees(
                     self.removal.default_acls,
                     key,

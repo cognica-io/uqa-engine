@@ -8,7 +8,7 @@ use super::*;
 use crate::{
     catalog::{
         roles::RoleIdentity,
-        security::{table_binding::BoundTableAclEntry, TablePrivileges},
+        security::{table_binding::BoundTableACLEntry, TablePrivileges},
         stored_view::CapturedViewDefinitions,
     },
     plan::{RelationalPlan, UnifiedPlan},
@@ -28,7 +28,7 @@ fn view(index: u32) -> StoredView {
         panic!("query fixture")
     };
     let mut security = BoundTableSecurity::owner(RoleIdentity::BOOTSTRAP);
-    let acl = BoundTableAclEntry {
+    let acl = BoundTableACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: TablePrivileges::ALL,

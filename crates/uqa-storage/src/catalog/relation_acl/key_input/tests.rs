@@ -5,11 +5,11 @@
 //
 
 use super::*;
-use crate::catalog::relation_acl::{key as encode_key, RelationAclRecords, RelationAclTuple};
+use crate::catalog::relation_acl::{key as encode_key, RelationACLRecords, RelationACLTuple};
 
 fn ordinary(key: &str) -> StorageBackendResult<(RelationIdentity, Option<String>)> {
-    let tuple = RelationAclTuple::new(Some(Vec::new()))?;
-    let mut records = RelationAclRecords::default();
+    let tuple = RelationACLTuple::new(Some(Vec::new()))?;
+    let mut records = RelationACLRecords::default();
     records.insert(key, &serde_json::to_vec(&tuple)?)?;
     let (relation, entries) = records.0.into_iter().next().unwrap();
     let (column, _) = entries.into_iter().next().unwrap();

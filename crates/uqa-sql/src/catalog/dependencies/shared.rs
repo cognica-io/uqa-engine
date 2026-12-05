@@ -16,9 +16,9 @@ pub enum SharedDependencyKind {
     /// `o`: the referenced role owns the object.
     Owner,
     /// `a`: the object's privileges name the referenced role as a grantee or grantor.
-    Acl,
+    ACL,
     /// `i`: the object's initial privileges name the referenced role.
-    InitialAcl,
+    InitialACL,
     /// `r`: a row-level security policy applies to the referenced role.
     Policy,
     /// `t`: the object's storage is in the referenced tablespace.
@@ -31,8 +31,8 @@ impl SharedDependencyKind {
     pub const fn code(self) -> char {
         match self {
             Self::Owner => 'o',
-            Self::Acl => 'a',
-            Self::InitialAcl => 'i',
+            Self::ACL => 'a',
+            Self::InitialACL => 'i',
             Self::Policy => 'r',
             Self::Tablespace => 't',
         }
@@ -41,8 +41,8 @@ impl SharedDependencyKind {
     fn describe(self, object: &str) -> String {
         match self {
             Self::Owner => format!("owner of {object}"),
-            Self::Acl => format!("privileges for {object}"),
-            Self::InitialAcl => format!("initial privileges for {object}"),
+            Self::ACL => format!("privileges for {object}"),
+            Self::InitialACL => format!("initial privileges for {object}"),
             Self::Policy => format!("target of {object}"),
             Self::Tablespace => format!("tablespace for {object}"),
         }

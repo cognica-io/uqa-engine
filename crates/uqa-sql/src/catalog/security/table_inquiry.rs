@@ -27,7 +27,7 @@ use crate::{
     },
     SQLError,
 };
-use uqa_core::{catalog_acl::AclGrantee, RelationIdentity, Value};
+use uqa_core::{catalog_acl::ACLGrantee, RelationIdentity, Value};
 
 pub trait TablePrivilegeCatalog {
     fn visible_relation_kind(&self, reference: &str) -> Result<RelationResolution, SQLError>;
@@ -160,7 +160,7 @@ impl TablePrivilegeInquiry<'_> {
         let subject = self.bind_subject(subject_value, "has_table_privilege")?;
         let subject: &dyn RoleSubject = subject
             .as_ref()
-            .map_or(&AclGrantee::Public as &dyn RoleSubject, |subject| {
+            .map_or(&ACLGrantee::Public as &dyn RoleSubject, |subject| {
                 subject as &dyn RoleSubject
             });
         let checks = matches!(table_value, Value::Int(_))
@@ -212,7 +212,7 @@ impl TablePrivilegeInquiry<'_> {
         let subject = self.bind_subject(subject_value, "has_column_privilege")?;
         let subject: &dyn RoleSubject = subject
             .as_ref()
-            .map_or(&AclGrantee::Public as &dyn RoleSubject, |subject| {
+            .map_or(&ACLGrantee::Public as &dyn RoleSubject, |subject| {
                 subject as &dyn RoleSubject
             });
         let mut checks = (matches!(table_value, Value::Int(_))

@@ -102,7 +102,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &str,
         _: &StoredView,
         _: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.calls.borrow_mut().push(format!("{privilege:?}"));
         Ok(())
@@ -113,7 +113,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &StoredView,
         column: &str,
         _: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.calls
             .borrow_mut()
@@ -125,7 +125,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &str,
         _: &StoredView,
         _: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.calls.borrow_mut().push(format!("{privilege:?}:any"));
         Ok(())

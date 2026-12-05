@@ -120,7 +120,7 @@ fn grant_column(view: &mut StoredView) {
     grant_column_acl(
         &mut security,
         "allowed",
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["reader".into()],
         "owner",
         false,
@@ -134,7 +134,7 @@ fn ordinary_view_checks_parse_names_before_reading_authorization_catalogs() {
     let view = view(StoredViewKind::View);
     assert!(catalog
         .context()
-        .ensure_view_privilege_for("\"unterminated", &view, "owner", TableAclPrivilege::Select)
+        .ensure_view_privilege_for("\"unterminated", &view, "owner", TableACLPrivilege::Select)
         .is_err());
     assert!(catalog
         .context()
@@ -143,7 +143,7 @@ fn ordinary_view_checks_parse_names_before_reading_authorization_catalogs() {
             &view,
             "allowed",
             "owner",
-            TableAclPrivilege::Select
+            TableACLPrivilege::Select
         )
         .is_err());
     assert!(catalog.calls.borrow().is_empty());
@@ -160,7 +160,7 @@ fn any_column_requires_public_metadata_before_owner_success_or_name_parsing() {
             "\"unterminated",
             &view,
             "owner",
-            TableAclPrivilege::Select,
+            TableACLPrivilege::Select,
         )
         .unwrap_err();
     assert!(error
@@ -181,7 +181,7 @@ fn granted_public_column_satisfies_any_column_without_reparsing_the_bound_name()
             "\"unterminated",
             &view,
             "reader",
-            TableAclPrivilege::Select,
+            TableACLPrivilege::Select,
         )
         .unwrap();
     assert_eq!(*catalog.calls.borrow(), ["roles", "memberships"]);
@@ -200,7 +200,7 @@ fn column_access_does_not_authorize_another_column_or_table_wide_access() {
             &view,
             "allowed",
             "reader",
-            TableAclPrivilege::Select,
+            TableACLPrivilege::Select,
         )
         .unwrap();
     for error in [
@@ -211,12 +211,12 @@ fn column_access_does_not_authorize_another_column_or_table_wide_access() {
                 &view,
                 "hidden",
                 "reader",
-                TableAclPrivilege::Select,
+                TableACLPrivilege::Select,
             )
             .unwrap_err(),
         catalog
             .context()
-            .ensure_view_privilege_for("public.visible", &view, "reader", TableAclPrivilege::Select)
+            .ensure_view_privilege_for("public.visible", &view, "reader", TableACLPrivilege::Select)
             .unwrap_err(),
     ] {
         assert_eq!(error.sqlstate(), Some("42501"));
@@ -239,7 +239,7 @@ fn denied_any_column_releases_both_guards_before_a_fresh_authorization_recheck()
             "public.visible",
             &view(StoredViewKind::View),
             "reader",
-            TableAclPrivilege::Select,
+            TableACLPrivilege::Select,
         )
         .unwrap();
     assert_eq!(
@@ -258,7 +258,7 @@ fn denied_materialized_view_keeps_its_relation_kind_in_the_fallback_error() {
             "public.saved",
             &view(StoredViewKind::Materialized),
             "reader",
-            TableAclPrivilege::Select,
+            TableACLPrivilege::Select,
         )
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42501"));
@@ -288,7 +288,7 @@ fn view_access_borrows_complete_acl_metadata_and_preserves_cancellation() {
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
     let sibling = budget.reserve(37).unwrap();
-    for privilege in TableAclPrivilege::ALL {
+    for privilege in TableACLPrivilege::ALL {
         let observed = allocation_counter::measure(|| {
             catalog
                 .context()
@@ -323,7 +323,7 @@ fn view_access_borrows_complete_acl_metadata_and_preserves_cancellation() {
                     "public.v",
                     &view,
                     "owner",
-                    TableAclPrivilege::Update,
+                    TableACLPrivilege::Update,
                     &control
                 )
                 .unwrap_err()

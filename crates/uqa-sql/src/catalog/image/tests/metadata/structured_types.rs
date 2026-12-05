@@ -99,7 +99,7 @@ fn base_types() -> Vec<ColumnType> {
         Regrole,
         Regtype,
         PgNodeTree,
-        AclItem,
+        ACLItem,
         Int2Vector,
         OidVector,
         AnyArray,

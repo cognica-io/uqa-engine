@@ -14,7 +14,7 @@ use std::{
 use uqa_core::image_io::{ImageDecodeWindow, ImageDecoder};
 use uqa_sql::{
     catalog::roles::RoleDefinition,
-    routines::security::binding::{bind_legacy_authority, LegacyRoutineAclEntry},
+    routines::security::binding::{bind_legacy_authority, LegacyRoutineACLEntry},
 };
 
 type Decoder = ImageDecoder<RoutineCatalogAuthority, StorageBackendError>;
@@ -70,7 +70,7 @@ fn reference(
                 .ok_or_else(|| {
                     StorageBackendError::Other("legacy routine owner is missing".into())
                 })?;
-            let acl: Option<Vec<LegacyRoutineAclEntry>> = object
+            let acl: Option<Vec<LegacyRoutineACLEntry>> = object
                 .get("execute_acl")
                 .cloned()
                 .map(serde_json::from_value)

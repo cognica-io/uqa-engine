@@ -105,8 +105,8 @@ fn acl(
     _: &[u8],
     _: &[u8],
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<Budgeted<CatalogTableAcl>>> {
-    CatalogTableAcl::decode(
+) -> StorageBackendResult<Option<Budgeted<CatalogTableACL>>> {
+    CatalogTableACL::decode(
         r#"uqa.relation_acl.v1:{"schema":"s","name":"t"}:null"#,
         br#"{"format":1,"revision":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"acl":null}"#,
         control,
@@ -162,12 +162,12 @@ fn catalog_table_input_bounds_slots_and_keeps_one_view_through_the_definition_bo
     ));
     assert!(weak.upgrade().is_some());
     assert_eq!(counts.values.load(Ordering::SeqCst), 1);
-    let CatalogTableInputStep::AclReplacement(row) = input.advance().unwrap() else {
+    let CatalogTableInputStep::ACLReplacement(row) = input.advance().unwrap() else {
         panic!("original ACL record follows definitions");
     };
     assert_eq!(row.relation, RelationIdentity::new("s", "t"));
     assert_eq!(row.column, None);
-    let StoredRelationTuple::Acl(tuple) = &row.tuple else {
+    let StoredRelationTuple::ACL(tuple) = &row.tuple else {
         panic!("expected an ACL replacement");
     };
     assert_eq!(tuple.acl, None);

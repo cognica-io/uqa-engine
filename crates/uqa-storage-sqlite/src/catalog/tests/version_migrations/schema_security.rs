@@ -31,7 +31,7 @@ fn migration_adds_schema_ownership_and_acl_metadata() {
     let app = SchemaRow::Legacy(uqa_core::catalog_schema::SchemaRow {
         name: "app".into(),
         role_owner: "app_owner".into(),
-        acl: Some(vec![uqa_storage::catalog::SchemaAclEntry {
+        acl: Some(vec![uqa_storage::catalog::SchemaACLEntry {
             role: "app_writer".into(),
             grantor: Some("app_owner".into()),
             privileges: uqa_storage::catalog::SchemaPrivileges {

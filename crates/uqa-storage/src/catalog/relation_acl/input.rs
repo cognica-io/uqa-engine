@@ -6,7 +6,7 @@
 
 //! Independently stored ACL tuples decode inside one admitted catalog record.
 
-use super::RelationAclTuple;
+use super::RelationACLTuple;
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use serde::de::Error as _;
 use uqa_core::{
@@ -14,7 +14,7 @@ use uqa_core::{
     memory::Budgeted,
 };
 
-impl RelationAclTuple {
+impl RelationACLTuple {
     /// Decode the original tuple shape under the record input's allowance. The revision and format predicates run after complete syntax, as in ordinary decoding; only a completed valid tuple can escape.
     pub fn decode_with_control(
         bytes: &[u8],

@@ -7,7 +7,7 @@
 use super::super::{invalid, Body, Empty, Field, Input, PlanMemory, SQLError, Step};
 use crate::ast::{
     CreateFunction, FunctionBody, FunctionParallel, FunctionParam, FunctionParamMode,
-    FunctionReturns, FunctionVolatility, ObjectAclEntry, RoutineAttributeClauses,
+    FunctionReturns, FunctionVolatility, ObjectACLEntry, RoutineAttributeClauses,
     RoutineColumnTypeReference, RoutineDefaultType, RoutineSecurityAttributes, SQLBodyForm,
 };
 use uqa_core::catalog_role::RoleIdentity;
@@ -118,7 +118,7 @@ leaf!(Vec<(String, String)>, |input, memory, read| input_list!(
         ))
     }
 ));
-leaf!(Vec<ObjectAclEntry>, |input, memory, read| {
+leaf!(Vec<ObjectACLEntry>, |input, memory, read| {
     let (value, lease) = read!(input.object_acl())?.into_parts();
     memory.absorb(lease);
     Ok::<_, SQLError>(value)

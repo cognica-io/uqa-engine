@@ -5,11 +5,11 @@
 //
 
 use super::*;
-use crate::catalog::security::{table_binding::BoundTableAclEntry, TablePrivileges};
+use crate::catalog::security::{table_binding::BoundTableACLEntry, TablePrivileges};
 use uqa_core::{catalog_role::RoleIdentity, memory::MemoryBudget, CancellationToken};
 
-fn entry() -> BoundTableAclEntry {
-    BoundTableAclEntry {
+fn entry() -> BoundTableACLEntry {
+    BoundTableACLEntry {
         role: Some(RoleIdentity {
             oid: 17_001,
             object_id: [7; 16],
@@ -33,12 +33,12 @@ fn captured_system_authority_keeps_absent_empty_and_tombstone_acl_identities() {
     let control = ProductionControl::new(&memory, &cancellation, &cancellation);
     for table in [
         None,
-        Some(SystemAcl {
+        Some(SystemACL {
             location: None,
             revision: [2; 16],
             acl: vec![],
         }),
-        Some(SystemAcl {
+        Some(SystemACL {
             location: None,
             revision: [3; 16],
             acl: vec![entry()],
@@ -51,7 +51,7 @@ fn captured_system_authority_keeps_absent_empty_and_tombstone_acl_identities() {
                 columns: uqa_core::memory::OwnedMap::from_iter([
                     (
                         "empty".into(),
-                        SystemAcl {
+                        SystemACL {
                             location: None,
                             revision: [4; 16],
                             acl: vec![],
@@ -59,7 +59,7 @@ fn captured_system_authority_keeps_absent_empty_and_tombstone_acl_identities() {
                     ),
                     (
                         "Mixed.Column".into(),
-                        SystemAcl {
+                        SystemACL {
                             location: None,
                             revision: [5; 16],
                             acl: vec![entry()],
@@ -101,7 +101,7 @@ fn captured_routine_and_foreign_authority_preserve_complete_tuple_and_bound_iden
             42,
             BuiltinRoutineSecurity {
                 revision: [8; 16],
-                execute_acl: vec![ObjectAclEntry {
+                execute_acl: vec![ObjectACLEntry {
                     role: None,
                     grantor: RoleIdentity::BOOTSTRAP,
                     grant_option: false,
@@ -112,7 +112,7 @@ fn captured_routine_and_foreign_authority_preserve_complete_tuple_and_bound_iden
             43,
             BuiltinRoutineSecurity {
                 revision: [9; 16],
-                execute_acl: vec![ObjectAclEntry {
+                execute_acl: vec![ObjectACLEntry {
                     role: entry().role,
                     grantor: RoleIdentity::BOOTSTRAP,
                     grant_option: true,
@@ -180,7 +180,7 @@ fn relation_authority_capture_rejects_denied_payload_and_original_cancellation()
     let routine = BuiltinRoutineSecurity {
         revision: [1; 16],
         execute_acl: vec![
-            ObjectAclEntry {
+            ObjectACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 grant_option: false
@@ -193,7 +193,7 @@ fn relation_authority_capture_rejects_denied_payload_and_original_cancellation()
         columns: uqa_core::memory::OwnedMap::from_iter([
             (
                 "small".into(),
-                SystemAcl {
+                SystemACL {
                     location: None,
                     revision: [2; 16],
                     acl: vec![entry()],
@@ -201,7 +201,7 @@ fn relation_authority_capture_rejects_denied_payload_and_original_cancellation()
             ),
             (
                 "z".repeat(32_768),
-                SystemAcl {
+                SystemACL {
                     location: None,
                     revision: [3; 16],
                     acl: vec![],

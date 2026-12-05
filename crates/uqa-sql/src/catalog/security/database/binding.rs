@@ -7,20 +7,20 @@
 //! Database ownership and ACL references retain role incarnations independently of names.
 
 use super::super::role_bindings;
-use super::{DatabaseAclEntry, DatabasePrivileges, DatabaseSecurity};
+use super::{DatabaseACLEntry, DatabasePrivileges, DatabaseSecurity};
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::roles::{RoleDefinition, RoleIdentity};
 use serde::{Deserialize, Serialize};
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 mod validation;
 
-pub type BoundDatabaseAclEntry = uqa_core::catalog_role::BoundAclEntry<DatabasePrivileges>;
+pub type BoundDatabaseACLEntry = uqa_core::catalog_role::BoundACLEntry<DatabasePrivileges>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoundDatabaseSecurity {
     pub role_owner: RoleIdentity,
-    pub acl: Option<Vec<BoundDatabaseAclEntry>>,
+    pub acl: Option<Vec<BoundDatabaseACLEntry>>,
 }
 
 fn role_name(roles: &RoleDefinitions, identity: RoleIdentity) -> Result<&str, String> {
@@ -31,7 +31,7 @@ impl BoundDatabaseSecurity {
     /// Bootstrap templates grant PUBLIC the connect privilege and the original owner all database privileges.
     pub fn template() -> Self {
         let owner = RoleIdentity::BOOTSTRAP;
-        let grant = |role, privileges| BoundDatabaseAclEntry {
+        let grant = |role, privileges| BoundDatabaseACLEntry {
             role,
             grantor: owner,
             privileges,
@@ -80,7 +80,7 @@ impl BoundDatabaseSecurity {
                     entries
                         .iter()
                         .map(|entry| {
-                            Ok(BoundDatabaseAclEntry {
+                            Ok(BoundDatabaseACLEntry {
                                 role: entry.role.role_name().map(bind).transpose()?,
                                 grantor: bind(
                                     entry.grantor.as_deref().unwrap_or(&security.role_owner),
@@ -107,12 +107,12 @@ impl BoundDatabaseSecurity {
                     entries
                         .iter()
                         .map(|entry| {
-                            Ok(DatabaseAclEntry {
+                            Ok(DatabaseACLEntry {
                                 role: entry
                                     .role
                                     .map(name)
                                     .transpose()?
-                                    .map_or(AclGrantee::Public, AclGrantee::Role),
+                                    .map_or(ACLGrantee::Public, ACLGrantee::Role),
                                 grantor: Some(name(entry.grantor)?),
                                 privileges: entry.privileges,
                                 grant_options: entry.grant_options,

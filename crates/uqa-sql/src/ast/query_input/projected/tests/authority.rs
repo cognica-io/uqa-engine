@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{FunctionBody, RoutineAclEntry},
+    ast::{FunctionBody, RoutineACLEntry},
     catalog::roles::RoleDefinition,
     routines::security::binding::BoundRoutineAuthority,
 };
@@ -35,7 +35,7 @@ fn prepared(
                 .push_produced(
                     control
                         .finish(
-                            RoutineAclEntry {
+                            RoutineACLEntry {
                                 role: (index != 0).then_some(owner),
                                 grantor: owner,
                                 grant_option: false,
