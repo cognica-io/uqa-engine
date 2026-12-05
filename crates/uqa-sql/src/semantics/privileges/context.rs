@@ -11,7 +11,7 @@ use crate::binding::production::BindingResolution;
 use crate::catalog::roles::RoleReference;
 use crate::{
     catalog::resolution::{RelationKind, RelationNameResolution},
-    plan::{CtePlan, QueryPlan},
+    plan::{CTEPlan, QueryPlan},
     SQLError,
 };
 use std::borrow::Cow;
@@ -91,7 +91,7 @@ pub trait PrivilegeCatalog {
         subject: &RoleReference,
     ) -> Result<bool, SQLError>;
 }
-pub trait PrivilegeCteCatalog {
+pub trait PrivilegeCTECatalog {
     fn is_visible_cte(&self, name: &str) -> bool;
     fn is_visible_cte_with_control(
         &self,
@@ -112,12 +112,12 @@ pub trait PrivilegeCteCatalog {
             .map(|columns| copy_columns(columns.iter().map(String::as_str), control))
             .transpose()
     }
-    fn deferred_reference(&self, name: &str) -> Option<&CtePlan>;
+    fn deferred_reference(&self, name: &str) -> Option<&CTEPlan>;
     fn deferred_reference_with_control(
         &self,
         name: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<&CtePlan>, SQLError> {
+    ) -> Result<Option<&CTEPlan>, SQLError> {
         control.check()?;
         Ok(self.deferred_reference(name))
     }
@@ -134,9 +134,9 @@ pub(super) enum AnalysisPurpose {
 pub struct PrivilegeScope<'a, Queries = Vec<QueryPlan>> {
     pub catalog: &'a dyn PrivilegeCatalog,
     pub resolution: BindingResolution,
-    pub inherited: &'a dyn PrivilegeCteCatalog,
+    pub inherited: &'a dyn PrivilegeCTECatalog,
     pub scalar_subqueries: Queries,
-    local_ctes: Named<Cow<'a, CtePlan>>,
+    local_ctes: Named<Cow<'a, CTEPlan>>,
     control: OwnedProductionControl,
     pub(super) purpose: AnalysisPurpose,
     pub(super) relation_privilege_subject: Option<Produced<RoleReference>>,
@@ -145,7 +145,7 @@ impl<'a> PrivilegeScope<'a> {
     pub fn new(
         catalog: &'a dyn PrivilegeCatalog,
         resolution: RelationNameResolution,
-        inherited: &'a dyn PrivilegeCteCatalog,
+        inherited: &'a dyn PrivilegeCTECatalog,
         scalar_subqueries: Vec<QueryPlan>,
     ) -> Self {
         Self {
@@ -166,7 +166,7 @@ impl<'a> PrivilegeScope<'a, &'a [QueryPlan]> {
     pub fn borrowed(
         catalog: &'a dyn PrivilegeCatalog,
         resolution: RelationNameResolution,
-        inherited: &'a dyn PrivilegeCteCatalog,
+        inherited: &'a dyn PrivilegeCTECatalog,
         scalar_subqueries: &'a [QueryPlan],
     ) -> Self {
         Self {
@@ -186,7 +186,7 @@ impl<'a> PrivilegeScope<'a, &'a [QueryPlan]> {
     pub fn borrowed_with_control(
         catalog: &'a dyn PrivilegeCatalog,
         resolution: Produced<RelationNameResolution>,
-        inherited: &'a dyn PrivilegeCteCatalog,
+        inherited: &'a dyn PrivilegeCTECatalog,
         scalar_subqueries: &'a [QueryPlan],
         control: &ProductionControl<'_>,
     ) -> Self {
@@ -208,7 +208,7 @@ impl<'a, Queries: AsRef<[QueryPlan]>> PrivilegeScope<'a, Queries> {
         self.control.control()
     }
 
-    pub fn insert_deferred(&mut self, plan: CtePlan) -> Result<(), SQLError> {
+    pub fn insert_deferred(&mut self, plan: CTEPlan) -> Result<(), SQLError> {
         let control = self.control.clone();
         let name = control.control().copy_text(&plan.name)?;
         let value = Cow::Owned(plan);
@@ -223,7 +223,7 @@ impl<'a, Queries: AsRef<[QueryPlan]>> PrivilegeScope<'a, Queries> {
         Ok(())
     }
 
-    pub(super) fn insert_deferred_ref(&mut self, plan: &'a CtePlan) -> Result<(), SQLError> {
+    pub(super) fn insert_deferred_ref(&mut self, plan: &'a CTEPlan) -> Result<(), SQLError> {
         ownership::insert(
             &mut self.local_ctes,
             &plan.name,
@@ -258,7 +258,7 @@ impl<'a, Queries: AsRef<[QueryPlan]>> PrivilegeScope<'a, Queries> {
                 .transpose()?,
         })
     }
-    fn local(&self, reference: &str) -> Option<&CtePlan> {
+    fn local(&self, reference: &str) -> Option<&CTEPlan> {
         let reference = uqa_core::RelationIdentity::borrowed_reference(reference)?;
         if reference.schema.is_some() {
             return None;
@@ -293,7 +293,7 @@ impl<'a, Queries: AsRef<[QueryPlan]>> PrivilegeScope<'a, Queries> {
     pub fn deferred_reference_with_control(
         &self,
         name: &str,
-    ) -> Result<Option<&CtePlan>, SQLError> {
+    ) -> Result<Option<&CTEPlan>, SQLError> {
         self.control().check()?;
         if uqa_core::RelationIdentity::borrowed_reference(name)
             .is_none_or(|reference| reference.schema.is_some())

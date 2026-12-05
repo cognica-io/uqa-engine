@@ -6,16 +6,16 @@
 
 //! Schedule mandatory WITH writes under the invoking query's retained allowance.
 
-use super::{install_scheduled_ctes, CteExecutionContext};
-use crate::query::CteScope;
+use super::{install_scheduled_ctes, CTEExecutionContext};
+use crate::query::CTEScope;
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
     RelationName,
 };
 use uqa_sql::{
-    plan::CtePlan,
+    plan::CTEPlan,
     semantics::{
-        cte_strategy::{order_statement_ctes_with_control, ScheduledCte},
+        cte_strategy::{order_statement_ctes_with_control, ScheduledCTE},
         order_cte_plans_with_control,
     },
     SQLError, SQLParam,
@@ -23,13 +23,13 @@ use uqa_sql::{
 
 /// Materialize the selected WITH items in their native before/after-primary order. The root-reference producer borrows definition names under the same allowance.
 pub fn materialize_statement_ctes<'a, S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    ctes: &'a [CtePlan],
-    scheduled: impl IntoIterator<Item = &'a CtePlan>,
+    context: CTEExecutionContext<'_, S>,
+    ctes: &'a [CTEPlan],
+    scheduled: impl IntoIterator<Item = &'a CTEPlan>,
     primary_references: impl FnOnce(ProductionControl<'_>) -> Result<Produced<Vec<&'a str>>, SQLError>,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
-    output_filters: &uqa_sql::plan::source_projection::CteOutputFilters,
+    scope: &mut CTEScope<S>,
+    output_filters: &uqa_sql::plan::source_projection::CTEOutputFilters,
 ) -> Result<(), SQLError> {
     let retained = context.queries.read_control()?;
     let control = ProductionControl::new(
@@ -39,7 +39,7 @@ pub fn materialize_statement_ctes<'a, S: Clone>(
     );
     let mut selected = ProductionVec::new(control);
     for plan in scheduled {
-        selected.push_copy(ScheduledCte {
+        selected.push_copy(ScheduledCTE {
             plan,
             deferred: false,
         })?;
@@ -56,13 +56,13 @@ pub fn materialize_statement_ctes<'a, S: Clone>(
 }
 
 pub(crate) fn install_statement_ctes<'a, S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    ctes: &'a [CtePlan],
-    scheduled: &[ScheduledCte<'a>],
+    context: CTEExecutionContext<'_, S>,
+    ctes: &'a [CTEPlan],
+    scheduled: &[ScheduledCTE<'a>],
     primary_references: impl FnOnce(ProductionControl<'_>) -> Result<Produced<Vec<&'a str>>, SQLError>,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
-    output_filters: &uqa_sql::plan::source_projection::CteOutputFilters,
+    scope: &mut CTEScope<S>,
+    output_filters: &uqa_sql::plan::source_projection::CTEOutputFilters,
 ) -> Result<(), SQLError> {
     if !scheduled.iter().any(|cte| cte.plan.body.modifies_data()) {
         return install_scheduled_ctes(
@@ -96,13 +96,13 @@ pub(crate) fn install_statement_ctes<'a, S: Clone>(
         Some(commands) => std::sync::Arc::clone(commands),
         None => crate::query::scope::StatementCommands::with_control(&control)?,
     };
-    let is_folded = |plan: &CtePlan| {
+    let is_folded = |plan: &CTEPlan| {
         folded
             .binary_search(&RelationName::decoded(&plan.name))
             .is_ok()
     };
     commands.begin_data_modifying_with(
-        order.postponed.iter().map(|plan| ScheduledCte {
+        order.postponed.iter().map(|plan| ScheduledCTE {
             plan,
             deferred: is_folded(plan),
         }),
@@ -111,7 +111,7 @@ pub(crate) fn install_statement_ctes<'a, S: Clone>(
     scope.set_statement_commands(commands);
     install_scheduled_ctes(
         context,
-        order.primary.iter().map(|plan| ScheduledCte {
+        order.primary.iter().map(|plan| ScheduledCTE {
             deferred: is_folded(plan),
             plan,
         }),
@@ -123,11 +123,11 @@ pub(crate) fn install_statement_ctes<'a, S: Clone>(
 
 /// Materialize the reachable definitions of a mutation, including every mandatory writer.
 pub fn materialize_command_ctes<'a, S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    ctes: &'a [CtePlan],
+    context: CTEExecutionContext<'_, S>,
+    ctes: &'a [CTEPlan],
     primary_references: impl FnOnce(ProductionControl<'_>) -> Result<Produced<Vec<&'a str>>, SQLError>,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
 ) -> Result<(), SQLError> {
     let retained = context.queries.read_control()?;
     let control = ProductionControl::new(
@@ -148,15 +148,15 @@ pub fn materialize_command_ctes<'a, S: Clone>(
         |_| Ok(primary),
         params,
         scope,
-        &uqa_sql::plan::source_projection::CteOutputFilters::new(),
+        &uqa_sql::plan::source_projection::CTEOutputFilters::new(),
     )
 }
 
 /// Run the definitions retained for after the primary query, in their native dependency order.
 pub fn finish_statement_ctes<S: Clone>(
-    context: CteExecutionContext<'_, S>,
+    context: CTEExecutionContext<'_, S>,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
 ) -> Result<(), SQLError> {
     let Some(commands) = scope.statement_commands().cloned() else {
         return Ok(());
@@ -167,12 +167,12 @@ pub fn finish_statement_ctes<S: Clone>(
         postponed
             .iter()
             .flat_map(|schedule| schedule.iter())
-            .map(|(plan, deferred)| ScheduledCte {
+            .map(|(plan, deferred)| ScheduledCTE {
                 plan,
                 deferred: *deferred,
             }),
         params,
         scope,
-        &uqa_sql::plan::source_projection::CteOutputFilters::new(),
+        &uqa_sql::plan::source_projection::CTEOutputFilters::new(),
     )
 }

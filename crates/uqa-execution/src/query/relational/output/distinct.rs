@@ -11,7 +11,7 @@ use crate::query::ordering::{
     distinct_output_target_position_with_control, identity_order_columns_with_control,
     prior_distinct_key_index_with_control,
 };
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::Distinct;
 use std::borrow::Cow;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
@@ -75,7 +75,7 @@ pub(super) fn attach<'a, S: Clone + 'static>(
     output: (&[String], &RelationalResjunk),
     context: RelationalContext<'a, S>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     work_mem: usize,
 ) -> Result<(), SQLError> {
     let (columns, resjunk) = output;

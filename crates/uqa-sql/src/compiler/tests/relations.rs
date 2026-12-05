@@ -481,7 +481,7 @@ fn cte_materialization_search_and_cycle_controls_survive_compilation() {
     };
     assert_eq!(
         not_materialized.with[0].materialization,
-        crate::ast::CteMaterialization::NotMaterialized
+        crate::ast::CTEMaterialization::NotMaterialized
     );
 
     let Statement::Select(search) = first(

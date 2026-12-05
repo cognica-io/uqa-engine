@@ -8,7 +8,7 @@
 
 use crate::{
     catalog::security::builtin_routines::execution::BuiltinRoutinePermissions,
-    query::{binding::bind_source_plan_schema, sources::SourceContext, CteScope},
+    query::{binding::bind_source_plan_schema, sources::SourceContext, CTEScope},
     RowSchema,
 };
 use uqa_sql::{
@@ -32,7 +32,7 @@ pub fn query<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     let Some(permissions) = required_checks(&context.catalog) else {
         return Ok(());
@@ -59,7 +59,7 @@ pub(crate) fn initialize<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<(), SQLError> {
     initialize_plan(
@@ -78,7 +78,7 @@ fn initialize_plan<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
     startup: Startup<'_>,
 ) -> Result<(), SQLError> {
@@ -93,7 +93,7 @@ fn initialize_plan<S: Clone + Send + Sync + 'static>(
     let ordered = uqa_sql::semantics::order_cte_plans_with_control(&plan.ctes, control)?;
     for cte in ordered.iter() {
         lookup.insert_deferred_with_control(
-            uqa_sql::plan::RetainedCtePlan::capture(cte, &control)?,
+            uqa_sql::plan::RetainedCTEPlan::capture(cte, &control)?,
             &control,
         )?;
     }
@@ -144,7 +144,7 @@ fn initialize_root<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     root: &RelationalPlan,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
     outer: Option<&RowSchema>,
     startup: Startup<'_>,
 ) -> Result<(), SQLError> {
@@ -208,7 +208,7 @@ fn initialize_block<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     block: &uqa_sql::plan::QueryBlockPlan,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
     outer: Option<&RowSchema>,
     startup: Startup<'_>,
 ) -> Result<(), SQLError> {
@@ -287,7 +287,7 @@ fn require_call<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     permissions: &BuiltinRoutinePermissions,
     binding: &uqa_sql::ast::FunctionBinding,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     if binding.builtin {
         return permissions.require_execute(binding);
@@ -313,7 +313,7 @@ pub(crate) fn expression_calls<S: Clone + Send + Sync + 'static>(
     schema: &RowSchema,
     subqueries: &[QueryPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     uqa_sql::catalog::security::builtin_routines::initialization::visit(expression, &mut |part| {
         match part {
@@ -368,7 +368,7 @@ pub(crate) fn source_calls<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<(), SQLError> {
     if context.planning.source_is_empty(source) {
@@ -454,7 +454,7 @@ fn generated_calls<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     block: &uqa_sql::plan::QueryBlockPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     let columns = super::with_scope(ctes, |scope| {
         uqa_sql::semantics::privileges::columns::required(block, scope)
@@ -467,7 +467,7 @@ pub(crate) fn generated_relation_calls<S: Clone + Send + Sync + 'static>(
     permissions: &BuiltinRoutinePermissions,
     columns: uqa_sql::semantics::privileges::columns::ColumnDependencies,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     let catalog = ctes.catalog_read_view()?;
     let mut resolution = ctes.relation_name_resolution()?;

@@ -21,7 +21,7 @@ pub(super) struct ScopedCatalog {
 }
 
 impl ScopedCatalog {
-    pub(super) fn new(engine: &Engine, scope: &super::CteScope) -> Self {
+    pub(super) fn new(engine: &Engine, scope: &super::CTEScope) -> Self {
         Self {
             initial_revision: scope
                 .catalog_revision()

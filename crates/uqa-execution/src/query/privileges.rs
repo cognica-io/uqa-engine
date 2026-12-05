@@ -7,15 +7,15 @@
 //! Capture authorization analysis inputs from the statement scope.
 pub mod routine_calls;
 
-use super::CteScope;
+use super::CTEScope;
 use std::collections::BTreeSet;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::semantics::privileges::{
     self as logical,
-    context::{PrivilegeCteCatalog, PrivilegeScope},
+    context::{PrivilegeCTECatalog, PrivilegeScope},
 };
 use uqa_sql::{
-    plan::{CtePlan, QueryBlockPlan, QueryPlan, SourcePlan},
+    plan::{CTEPlan, QueryBlockPlan, QueryPlan, SourcePlan},
     SQLError, ScalarExpr,
 };
 
@@ -23,7 +23,7 @@ use uqa_sql::{
 thread_local! {
     pub(crate) static SELECT_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
-impl<S: Clone> PrivilegeCteCatalog for CteScope<S> {
+impl<S: Clone> PrivilegeCTECatalog for CTEScope<S> {
     fn is_visible_cte(&self, name: &str) -> bool {
         self.is_visible_cte(name)
     }
@@ -56,10 +56,10 @@ impl<S: Clone> PrivilegeCteCatalog for CteScope<S> {
         &self,
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<Option<&CtePlan>, SQLError> {
+    ) -> Result<Option<&CTEPlan>, SQLError> {
         self.deferred_reference_with_control(name, control)
     }
-    fn deferred_reference(&self, name: &str) -> Option<&CtePlan> {
+    fn deferred_reference(&self, name: &str) -> Option<&CTEPlan> {
         self.deferred_reference(name)
     }
     fn privilege_subject(&self) -> Result<&RoleReference, SQLError> {
@@ -67,7 +67,7 @@ impl<S: Clone> PrivilegeCteCatalog for CteScope<S> {
     }
 }
 pub(crate) fn with_scope<S: Clone, T>(
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     apply: impl FnOnce(&PrivilegeScope<'_, &[QueryPlan]>) -> Result<T, SQLError>,
 ) -> Result<T, SQLError> {
     with_scope_with_control(
@@ -78,7 +78,7 @@ pub(crate) fn with_scope<S: Clone, T>(
 }
 
 fn with_scope_with_control<S: Clone, T>(
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
     apply: impl FnOnce(&PrivilegeScope<'_, &[QueryPlan]>) -> Result<T, SQLError>,
 ) -> Result<T, SQLError> {
@@ -95,7 +95,7 @@ fn with_scope_with_control<S: Clone, T>(
 
 pub fn ensure_select_privileges_for_query_with_control<S: Clone>(
     query: &QueryPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     with_scope_with_control(ctes, control, |scope| {
@@ -105,7 +105,7 @@ pub fn ensure_select_privileges_for_query_with_control<S: Clone>(
 
 pub fn ensure_select_privileges_for_query<S: Clone>(
     query: &QueryPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     with_scope(ctes, |scope| {
         logical::ensure_select_privileges_for_query(query, scope)
@@ -115,7 +115,7 @@ pub fn ensure_select_privileges_for_query<S: Clone>(
 pub fn ensure_select_privileges_for_query_block<S: Clone>(
     statement: &QueryBlockPlan,
     source: &SourcePlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     check_query_source(statement, source, ctes).map(|_| ())
 }
@@ -123,7 +123,7 @@ pub fn ensure_select_privileges_for_query_block<S: Clone>(
 pub(crate) fn check_query_source<'a, S: Clone>(
     statement: &'a QueryBlockPlan,
     source: &'a SourcePlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<logical::coverage::SelectSourceCoverage<'a>, SQLError> {
     #[cfg(test)]
     SELECT_CHECKS.with(|count| count.set(count.get() + 1));
@@ -135,7 +135,7 @@ pub(crate) fn check_query_source<'a, S: Clone>(
 pub fn ensure_select_privileges_for_source_expressions<S: Clone>(
     source: &SourcePlan,
     expressions: &[&ScalarExpr],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     ensure_select_privileges_for_source_expressions_with_control(
         source,
@@ -148,7 +148,7 @@ pub fn ensure_select_privileges_for_source_expressions<S: Clone>(
 pub fn ensure_select_privileges_for_source_expressions_with_control<S: Clone>(
     source: &SourcePlan,
     expressions: &[&ScalarExpr],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     with_scope_with_control(ctes, control, |scope| {
@@ -162,7 +162,7 @@ pub fn ensure_select_privileges_for_table_expressions<S: Clone>(
     expressions: &[&ScalarExpr],
     subqueries: &[QueryPlan],
     required_columns: &[String],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     with_scope(ctes, |scope| {
         logical::ensure_select_privileges_for_table_expressions(
@@ -179,7 +179,7 @@ pub fn ensure_select_privileges_for_table_expressions<S: Clone>(
 use uqa_sql::semantics::privileges::TargetSelectPrivilegeRequest;
 pub fn ensure_target_table_select_for_expressions<S: Clone>(
     request: TargetSelectPrivilegeRequest<'_, '_>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     ensure_target_table_select_for_expressions_with_control(
         request,
@@ -190,7 +190,7 @@ pub fn ensure_target_table_select_for_expressions<S: Clone>(
 
 pub fn ensure_target_table_select_for_expressions_with_control<S: Clone>(
     request: TargetSelectPrivilegeRequest<'_, '_>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     with_scope_with_control(ctes, control, |scope| {

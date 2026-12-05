@@ -281,8 +281,8 @@ pub(super) fn bind_ctes(
             cycle: cte
                 .cycle
                 .as_ref()
-                .map(|cycle| -> Result<crate::ast::CteCycleClause, SQLError> {
-                    Ok(crate::ast::CteCycleClause {
+                .map(|cycle| -> Result<crate::ast::CTECycleClause, SQLError> {
+                    Ok(crate::ast::CTECycleClause {
                         columns: production.copy(&cycle.columns)?,
                         mark_column: production.copy(&cycle.mark_column)?,
                         mark_value: bind_rule_expr_with_scope(
@@ -304,7 +304,7 @@ pub(super) fn bind_ctes(
                 })
                 .transpose()?,
             body: match &cte.body {
-                crate::ast::CteBody::Query(query) => crate::ast::CteBody::Query(production.boxed(
+                crate::ast::CTEBody::Query(query) => crate::ast::CTEBody::Query(production.boxed(
                     bind_select_with_scope(query, resolver, inherited, &visible, production)?,
                 )?),
                 // Command CTEs cannot reference a rule's event row. Their own DML row-image aliases belong to RETURNING and must retain their local identities.

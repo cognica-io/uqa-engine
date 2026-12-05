@@ -18,7 +18,7 @@ use crate::query::{
         qualify_source_operator_with_columns,
     },
     table_functions::{rows_from::RowsFromOperator, TableFunctionCall},
-    CteScope,
+    CTEScope,
 };
 use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_scalar, PhysicalOperator, RowSchema, RowSchemaExecution, ScalarEvalContext};
@@ -79,7 +79,7 @@ pub fn build_join_spill_with_ctes<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<crate::SharedSpill, SQLError> {
     let resources = context.ctes.production_resources()?;
     let control = resources.control();

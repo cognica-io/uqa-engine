@@ -10,7 +10,7 @@ use super::{
     ensure_select_privileges_for_query_block, expand_from_star_columns, overlay_outer_schema,
     projection_columns, run_select_without_from_output, run_single_foreign_select_output,
     run_single_table_select_output, validate_query_block_expression_types,
-    validate_query_block_references, with_query_table_pseudo_columns, CteScope, QueryBlockPlan,
+    validate_query_block_references, with_query_table_pseudo_columns, CTEScope, QueryBlockPlan,
     QueryOutput, QueryOutputMode, SQLError, SQLParam, ScalarExpr, SingleRelation, SourceContext,
     SourcePlan,
 };
@@ -29,7 +29,7 @@ fn run_bound_query_block_output<'a, S: Clone + Send + Sync + 'static>(
     block: &'a QueryBlockPlan,
     stmt: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     output_mode: QueryOutputMode<'a>,
     source_schema: &crate::RowSchema,
     sources: Option<&SourceBindings<'_>>,
@@ -57,7 +57,7 @@ fn validate_bound_query_block<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     stmt: &QueryBlockPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     source_schema: &crate::RowSchema,
 ) -> Result<(crate::RowSchema, Option<crate::RowSchema>), SQLError> {
     let outer = ctes.row_lock_outer_row().map(|row| row.schema.clone());
@@ -122,7 +122,7 @@ fn run_from_query_block<'a, S: Clone + Send + Sync + 'static>(
     block: &'a QueryBlockPlan,
     stmt: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     output_mode: QueryOutputMode<'a>,
     expression_schema: &crate::RowSchema,
     outer: Option<&crate::RowSchema>,
@@ -415,7 +415,7 @@ fn schemaless_reference_schema<S: Clone + Send + Sync + 'static>(
     source: &SourcePlan,
     qualifier: &str,
     outer: Option<&crate::RowSchema>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<crate::RowSchema, SQLError> {
     let columns = context
         .planning
@@ -438,7 +438,7 @@ pub fn execute_query_block_output<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     block: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<'a>,
 ) -> Result<QueryOutput, SQLError> {
     let arena_resources = context.ctes.production_resources()?;

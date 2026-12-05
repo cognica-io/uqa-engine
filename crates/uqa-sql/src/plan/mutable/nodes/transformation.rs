@@ -10,7 +10,7 @@ use super::{
     MutableQueryPlan, QueryPlan, RelationalPlan, RewriteMemory, SQLError, SourceChildSlot,
     SourcePlan,
 };
-use crate::plan::{CtePlan, CtePlanBody, ScalarNodeTransform};
+use crate::plan::{CTEPlan, CTEPlanBody, ScalarNodeTransform};
 use input::{checkpoint, Immediate, Input};
 use uqa_core::memory::ProductionControl;
 pub(in crate::plan::mutable) mod input;
@@ -192,7 +192,7 @@ pub(in crate::plan::mutable) async fn source_children_from<I: Input>(
 }
 
 pub(in crate::plan::mutable) async fn ctes_from<I: Input>(
-    ctes: &mut [CtePlan],
+    ctes: &mut [CTEPlan],
     mut memory: Option<&mut RewriteMemory>,
     control: &ProductionControl<'_>,
     input: &mut I,
@@ -206,12 +206,12 @@ pub(in crate::plan::mutable) async fn ctes_from<I: Input>(
             .as_mut()
             .map(|item| item.field_mut("body").as_mut().expect("CTE body"));
         match &mut cte.body {
-            CtePlanBody::Query(query) => {
+            CTEPlanBody::Query(query) => {
                 input
                     .query(query, body.map(|body| body.field_mut("query")), control)?
                     .await?;
             }
-            CtePlanBody::Command(command) => {
+            CTEPlanBody::Command(command) => {
                 input
                     .command(command, body.map(|body| body.field_mut("command")), control)?
                     .await?;

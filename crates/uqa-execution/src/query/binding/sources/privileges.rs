@@ -6,7 +6,7 @@
 
 //! Transfer complete SELECT coverage only within its original native authority.
 
-use super::{CteScope, QueryBlockPlan, SQLError, SourceBindings, SourcePlan};
+use super::{CTEScope, QueryBlockPlan, SQLError, SourceBindings, SourcePlan};
 use uqa_sql::{
     catalog::{resolution::RelationLookupMode, roles::RoleReference},
     semantics::privileges::coverage::SelectSourceCoverage,
@@ -20,7 +20,7 @@ pub(super) struct SourceAuthorization<'a> {
 }
 
 impl SourceAuthorization<'_> {
-    fn matches<S: Clone>(&self, ctes: &CteScope<S>) -> bool {
+    fn matches<S: Clone>(&self, ctes: &CTEScope<S>) -> bool {
         ctes.privilege_subject().ok() == Some(&self.subject)
             && ctes.relation_lookup_mode() == Some(self.lookup_mode)
     }
@@ -35,7 +35,7 @@ impl SourceAuthorization<'_> {
     pub(super) fn query_source<S: Clone>(
         &self,
         block: &QueryBlockPlan,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Option<Self> {
         self.matches(ctes).then_some(())?;
         Some(Self {
@@ -48,7 +48,7 @@ impl SourceAuthorization<'_> {
 pub(crate) fn ensure_select_with_sources<'a, S: Clone>(
     block: &'a QueryBlockPlan,
     source: &'a SourcePlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     bindings: Option<&SourceBindings<'a>>,
 ) -> Result<Option<SourceBindings<'a>>, SQLError> {
     let eligible =

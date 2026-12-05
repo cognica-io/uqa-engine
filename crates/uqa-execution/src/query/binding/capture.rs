@@ -6,12 +6,12 @@
 
 //! Retain the catalog adapter and capture immutable lexical inputs before SQL preparation.
 
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{binding::production::ControlledBindingSnapshot, SQLError};
 
 pub fn binding_snapshot_with_control<S: Clone>(
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     control: &ProductionControl<'_>,
 ) -> Result<ControlledBindingSnapshot, SQLError> {
     control.check()?;
@@ -49,7 +49,7 @@ pub fn binding_snapshot_with_control<S: Clone>(
 }
 
 pub fn binding_context_with_control<'a, S: Clone>(
-    scope: &'a CteScope<S>,
+    scope: &'a CTEScope<S>,
     control: &ProductionControl<'_>,
 ) -> Result<uqa_sql::binding::production::ControlledBindingContext<'a>, SQLError> {
     let snapshot = binding_snapshot_with_control(scope, control)?;

@@ -507,7 +507,7 @@ fn retained_relation_binding_preserves_mutation_roots_and_original_target_flags(
         let ordinary = Catalog::default();
         let transitions = BTreeSet::new();
         bind_stored_query_relations(&context(&ordinary, &transitions, RelationLookupMode::Bound), &mut expected, "SQL routine body", false, true).unwrap();
-        let crate::plan::CtePlanBody::Command(expected) = &expected.ctes[0].body else { panic!("mutation") };
+        let crate::plan::CTEPlanBody::Command(expected) = &expected.ctes[0].body else { panic!("mutation") };
         let catalog = Arc::new(SharedCatalog::default());
         let ((actual, temporary), _) = complete(&mut binding(construct(statement(sql), &native, &work), Environment { catalog: catalog.clone(), mode: RelationLookupMode::Bound, loaded: true, ..Environment::default() }, &native, &work, &token, &token));
         assert_eq!(observed(&actual), serde_json::to_value(&**expected).unwrap(), "{sql}");

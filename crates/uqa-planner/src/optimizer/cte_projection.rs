@@ -23,7 +23,7 @@ pub(super) fn prune_plan(
     storage: ProductionControl<'_>,
 ) -> Result<MutableQueryPlan, SQLError> {
     prune_folded(query, volatility, production, |query, index, required| {
-        query.map_query_child_with_parent(QueryChildSlot::Cte(index), &storage, |parent, body| {
+        query.map_query_child_with_parent(QueryChildSlot::CTE(index), &storage, |parent, body| {
             let (before, remaining) = parent.ctes.split_at(index);
             let (cte, after) = remaining.split_first().expect("scheduled CTE");
             let visible = |name: &str| visible_from(name, before, &cte.name, cte.recursive, after);
@@ -130,10 +130,10 @@ fn prune_folded<Q: std::ops::Deref<Target = QueryPlan>>(
 
 fn visible_from(
     name: &str,
-    before: &[crate::CtePlan],
+    before: &[crate::CTEPlan],
     current: &str,
     recursive: bool,
-    after: &[crate::CtePlan],
+    after: &[crate::CTEPlan],
 ) -> bool {
     before.iter().any(|cte| cte.name == name)
         || (recursive && (current == name || after.iter().any(|cte| cte.name == name)))

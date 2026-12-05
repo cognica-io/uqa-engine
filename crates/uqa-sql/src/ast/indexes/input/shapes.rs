@@ -8,7 +8,7 @@
 
 use super::{number, unit, Input, InputError, JsonToken};
 use crate::ast::{
-    CteMaterialization, FrameExclusion, FrameMode, JoinKind, LockStrength, LockWait, NullsOrder,
+    CTEMaterialization, FrameExclusion, FrameMode, JoinKind, LockStrength, LockWait, NullsOrder,
     OverridingKind, SetOpKind, WindowReferenceKind,
 };
 use serde::de::DeserializeOwned;
@@ -29,7 +29,7 @@ pub(super) enum Kind {
     Function,
     Relations,
     JoinUsing,
-    Cte,
+    CTE,
     Search,
     Cycle,
     Set,
@@ -173,7 +173,7 @@ object!(SELECT {
     "grouping_sets": r(array!(array!(EXPR))), "group_distinct": d(BOOL),
     "having": o(optional!(EXPR)), "order_by": r(array!(node!(Order))),
     "limit": o(optional!(EXPR)), "with_ties": d(BOOL), "offset": o(optional!(EXPR)),
-    "with": r(array!(node!(Cte))), "set_op": o(optional!(node!(Set))),
+    "with": r(array!(node!(CTE))), "set_op": o(optional!(node!(Set))),
     "distinct": r(BOOL), "distinct_on": r(array!(EXPR)), "locking": d(array!(node!(Lock))),
 });
 object!(PROJECTION { "expr": r(EXPR), "alias": o(optional!(TEXT)) });
@@ -242,7 +242,7 @@ object!(RELATIONS { "left": r(TEXT), "right": r(TEXT) });
 object!(JOIN_USING { "columns": r(array!(TEXT)), "alias": d(optional!(TEXT)) });
 object!(CTE_FIELDS {
     "name": r(TEXT), "columns": r(array!(TEXT)), "recursive": r(BOOL),
-    "materialization": d(unit!(CteMaterialization)), "search": d(optional!(node!(Search))),
+    "materialization": d(unit!(CTEMaterialization)), "search": d(optional!(node!(Search))),
     "cycle": d(optional!(node!(Cycle))),
 });
 object!(SEARCH { "columns": r(array!(TEXT)), "breadth_first": r(BOOL), "sequence_column": r(TEXT) });
@@ -260,24 +260,24 @@ object!(INSERT {
     "table": r(TEXT), "target_relation_bound": d(BOOL), "target_qualifier": r(TEXT),
     "target_alias": d(optional!(TEXT)), "include_descendants": d(BOOL),
     "columns": r(array!(node!(Target))), "overriding": d(optional!(unit!(OverridingKind))),
-    "with": r(array!(node!(Cte))), "rows": r(array!(array!(EXPR))),
+    "with": r(array!(node!(CTE))), "rows": r(array!(array!(EXPR))),
     "select_source": o(optional!(node!(Select))), "on_conflict": o(optional!(node!(Conflict))),
     "returning": r(array!(node!(Projection))), "returning_aliases": r(node!(Returning)),
 });
 object!(UPDATE {
     "table": r(TEXT), "target_relation_bound": d(BOOL), "target_qualifier": r(TEXT),
     "target_alias": d(optional!(TEXT)), "include_descendants": d(BOOL), "assignments": r(ASSIGNMENTS),
-    "where": o(optional!(EXPR)), "with": r(array!(node!(Cte))), "from": o(optional!(node!(From))),
+    "where": o(optional!(EXPR)), "with": r(array!(node!(CTE))), "from": o(optional!(node!(From))),
     "returning": r(array!(node!(Projection))), "returning_aliases": r(node!(Returning)),
 });
 object!(DELETE {
     "table": r(TEXT), "target_relation_bound": d(BOOL), "target_qualifier": r(TEXT),
     "target_alias": d(optional!(TEXT)), "include_descendants": d(BOOL), "where": o(optional!(EXPR)),
-    "with": r(array!(node!(Cte))), "using": o(optional!(node!(From))),
+    "with": r(array!(node!(CTE))), "using": o(optional!(node!(From))),
     "returning": r(array!(node!(Projection))), "returning_aliases": r(node!(Returning)),
 });
 object!(MERGE {
-    "with": d(array!(node!(Cte))), "target": r(TEXT), "target_qualifier": r(TEXT),
+    "with": d(array!(node!(CTE))), "target": r(TEXT), "target_qualifier": r(TEXT),
     "target_alias": o(optional!(TEXT)), "target_column_bindings": d(Shape::Map(&node!(MergeTarget))),
     "include_descendants": d(BOOL), "source": r(node!(From)), "join_condition": r(EXPR),
     "when_clauses": r(array!(node!(MergeWhen))), "returning": r(array!(node!(Projection))),
@@ -349,6 +349,6 @@ pub(super) fn node(kind: Kind) -> Shape {
         Kind::Targets => TARGETS,
         Kind::MultipleTargets => MULTIPLE_TARGETS,
         Kind::AssignmentStep => ASSIGNMENT_STEP,
-        Kind::Expression | Kind::Cte => unreachable!("custom stored syntax boundary"),
+        Kind::Expression | Kind::CTE => unreachable!("custom stored syntax boundary"),
     }
 }

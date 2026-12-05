@@ -46,7 +46,7 @@ pub struct UnifiedPlanExecutor<'engine, 'params, S: Clone + 'static> {
     nested_statement: bool,
     privilege_subject: Option<RoleReference>,
     source_sql: Option<String>,
-    inherited_ctes: Option<crate::query::CteScope<S>>,
+    inherited_ctes: Option<crate::query::CTEScope<S>>,
 }
 
 impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'engine, 'params, S> {
@@ -95,7 +95,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         self
     }
 
-    pub fn with_inherited_ctes(mut self, parent: Option<&crate::query::CteScope<S>>) -> Self {
+    pub fn with_inherited_ctes(mut self, parent: Option<&crate::query::CTEScope<S>>) -> Self {
         self.inherited_ctes = parent.cloned();
         self
     }

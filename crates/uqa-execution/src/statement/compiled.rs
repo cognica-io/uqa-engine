@@ -110,7 +110,7 @@ pub fn execute_output_with_privilege_subject<S: Clone + Send + Sync + 'static>(
     context: &CompiledStatementContext<'_, S>,
     action: uqa_sql::semantics::rules::binding::RuleAction,
     params: &[SQLParam],
-    inherited_ctes: Option<&crate::query::CteScope<S>>,
+    inherited_ctes: Option<&crate::query::CTEScope<S>>,
     privilege_subject: &RoleReference,
     consumer: Option<std::rc::Rc<dyn crate::query::consumer::QueryRowConsumer + '_>>,
 ) -> Result<super::plan_executor::StatementOutput, SQLError> {

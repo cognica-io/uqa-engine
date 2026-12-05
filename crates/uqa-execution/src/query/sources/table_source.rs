@@ -8,7 +8,7 @@
 use super::{
     attach_qualifier_filter, execute_view_plan_output_with_parent_cache,
     qualify_source_operator_with_columns, query_cte_names_with_control, query_output_shared,
-    try_build_streaming_subquery_operator, ColumnPrune, CteScope, PhysicalOperator,
+    try_build_streaming_subquery_operator, CTEScope, ColumnPrune, PhysicalOperator,
     QualifierFilters, SQLError, SQLParam, SourceContext, SourcePlan, Value,
 };
 use uqa_sql::semantics::sets::placement_scope::SetPlacementScope;
@@ -39,7 +39,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
@@ -178,7 +178,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     );
                 }
                 let materialized = if plan.materialization
-                    == uqa_sql::ast::CteMaterialization::NotMaterialized
+                    == uqa_sql::ast::CTEMaterialization::NotMaterialized
                     && !plan.body.modifies_data()
                 {
                     let output = {
@@ -198,7 +198,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         output,
                         &plan.columns,
                     )
-                    .map(crate::query::cte::rows::CteRows::Complete)?
+                    .map(crate::query::cte::rows::CTERows::Complete)?
                 } else {
                     let replacement = if rewritten.is_some()
                         || (selected.is_some() && executable_query.is_some())
@@ -321,7 +321,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 };
                 let mut privilege_scope =
                     ctes.enter_privilege_subject_with_control(privilege_subject, &control)?;
-                let ctes: &mut CteScope<S> = &mut privilege_scope;
+                let ctes: &mut CTEScope<S> = &mut privilege_scope;
                 // A view runs its stored query as it was created; its set-returning calls are not placed again.
                 let _stored = SetPlacementScope::stored_definition();
                 let plan = executable_query.as_deref().unwrap_or(&view.query);
@@ -329,7 +329,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 let inherited_lock = ctes.source_row_lock_for_view(qualifier, name);
                 // During a tuple-local recheck, a view named as the lock target pins every base scan of its storage inside this subtree to the candidate's tuples.
                 let mut recheck_scope = ctes.enter_recheck_storage_pins(qualifier);
-                let ctes: &mut CteScope<S> = &mut recheck_scope;
+                let ctes: &mut CTEScope<S> = &mut recheck_scope;
                 let aliases = production::output_aliases(output_columns, column_aliases, &control)?;
                 let specialized_plan = super::output_filter::specialize_source_filter(
                     context, plan, qualifier, &aliases, filters,

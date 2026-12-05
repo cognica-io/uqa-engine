@@ -157,7 +157,7 @@ struct SchemaScope {
     catalog: CatalogReadView,
     resolution: production::BindingResolution,
     ctes: production::BindingMap<RowSchema>,
-    deferred_ctes: production::BindingMap<crate::plan::RetainedCtePlan>,
+    deferred_ctes: production::BindingMap<crate::plan::RetainedCTEPlan>,
     non_returning_ctes: production::BindingNameSet,
     production: uqa_core::memory::OwnedProductionControl,
     visiting_views: production::BindingNameSet,

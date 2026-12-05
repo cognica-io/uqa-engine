@@ -24,7 +24,7 @@ mod definitions;
 mod producers;
 mod production;
 mod recursive;
-pub use production::{CteRowsIter, CteRowsMap};
+pub use production::{CTERowsIter, CTERowsMap};
 #[cfg(test)]
 mod query_arenas;
 #[cfg(test)]
@@ -43,10 +43,10 @@ type SourceOuterRewrites =
 type ScalarSubqueryCache = parking_lot::Mutex<BTreeMap<(u64, usize), ScalarSubqueryCacheEntry>>;
 
 #[derive(Clone)]
-pub struct CteScope<S: Clone = ()> {
-    producers: producers::CteProducers,
-    pub rows: CteRowsMap,
-    deferred_ctes: BindingMap<uqa_sql::plan::RetainedCtePlan>,
+pub struct CTEScope<S: Clone = ()> {
+    producers: producers::CTEProducers,
+    pub rows: CTERowsMap,
+    deferred_ctes: BindingMap<uqa_sql::plan::RetainedCTEPlan>,
     definition_scopes: BindingMap<Arc<definitions::DefinitionBindings>>,
     folded_ctes: BindingNameSet,
     pub non_returning_ctes: BindingNameSet,
@@ -71,14 +71,14 @@ pub struct CteScope<S: Clone = ()> {
     statement_commands: Option<Arc<StatementCommands>>,
 }
 
-impl<S: Clone> Default for CteScope<S> {
+impl<S: Clone> Default for CTEScope<S> {
     fn default() -> Self {
         Self::empty_with_control(&ProductionControl::uncontrolled())
             .expect("uncontrolled query scope construction")
     }
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     /// Bind immutable statement metadata while keeping the snapshot payload owned by the caller.
     pub fn with_catalog(
         catalog: CatalogReadView,
@@ -185,7 +185,7 @@ pub use uqa_sql::semantics::expr_contains_subquery;
 
 #[cfg(test)]
 mod tests {
-    use super::{expr_contains_subquery, CteScope};
+    use super::{expr_contains_subquery, CTEScope};
     use crate::ScalarExpr;
     use crate::ScalarFrameBound;
     use uqa_sql::ast::{FrameExclusion, FrameMode};
@@ -199,7 +199,7 @@ mod tests {
             panic!("query")
         };
         query.relation_privilege_subject = Some("caller".into());
-        let mut scope = CteScope::<()>::new();
+        let mut scope = CTEScope::<()>::new();
         scope.privilege_subject = Some("action_owner".into());
         scope.catalog_resolution = Some(
             RelationNameResolution {
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn empty_row_lock_scopes_leave_non_locking_state_unallocated() {
-        let mut ctes = CteScope::<()>::new();
+        let mut ctes = CTEScope::<()>::new();
         {
             let _scope = ctes.enter_source_row_locks(Vec::new());
         }
@@ -275,7 +275,7 @@ mod tests {
             panic!("SELECT must lower to a query plan");
         };
         let query = *query;
-        let mut scope = CteScope::<()>::new();
+        let mut scope = CTEScope::<()>::new();
         scope.scalar_subqueries = vec![query.clone()].into();
 
         let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

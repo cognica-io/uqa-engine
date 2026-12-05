@@ -8,7 +8,7 @@
 
 use super::{collect_visible_scope, Inspector, RuleBindingContext, RuleBindingScope};
 use crate::{
-    ast::{AssignmentTargets, CteBody, Expr, InsertStmt, OnConflictAction, Statement, CTE},
+    ast::{AssignmentTargets, CTEBody, Expr, InsertStmt, OnConflictAction, Statement, CTE},
     SQLError,
 };
 
@@ -117,7 +117,7 @@ impl Inspector<'_> {
                 self.expression(&cycle.mark_default, inherited, &visible)?;
             }
             // Command CTE row images are local to that command, just as in action binding.
-            if let CteBody::Query(query) = &cte.body {
+            if let CTEBody::Query(query) = &cte.body {
                 self.select(query, inherited, &visible)?;
             }
             visible.record_cte(cte)?;

@@ -10,7 +10,7 @@ use super::super::super::{
     analyze_query_plan, analyze_source_lineage, collect_expression_and_subqueries,
     lineage::{join_lineage, relation_lineage},
     ownership::{insert as insert_named, scopes},
-    CteScope, QueryPlan, Required, SourceLineage,
+    CTEScope, QueryPlan, Required, SourceLineage,
 };
 use crate::{
     plan::{CommandPlan, ConflictActionPlan, MergeWhenPlan},
@@ -19,7 +19,7 @@ use crate::{
 
 pub(super) fn analyze(
     command: &CommandPlan,
-    parent: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    parent: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -108,7 +108,7 @@ fn insert(
     insert: &crate::plan::InsertPlan,
     target: &SourceLineage,
     outer: &[&SourceLineage],
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<(), SQLError> {
@@ -182,7 +182,7 @@ fn insert(
 fn merge(
     merge: &crate::plan::MergePlan,
     local_scopes: &[&SourceLineage],
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<(), SQLError> {
@@ -249,7 +249,7 @@ fn merge(
 
 fn sources(
     command: &CommandPlan,
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,

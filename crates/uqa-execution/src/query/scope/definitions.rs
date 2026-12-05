@@ -6,12 +6,12 @@
 
 //! Lexical inputs of deferred definitions, sharing plans and materialized readers.
 
-use super::CteScope;
+use super::CTEScope;
 use std::sync::Arc;
 use uqa_core::memory::{MemoryReservation, ProductionControl};
 use uqa_sql::{
     binding::production::{BindingMap, BindingNameSet},
-    plan::{CtePlan, RetainedCtePlan},
+    plan::{CTEPlan, RetainedCTEPlan},
     SQLError,
 };
 
@@ -20,8 +20,8 @@ use publication::PendingEntry;
 
 #[derive(Default)]
 pub(super) struct DefinitionBindings {
-    rows: super::CteRowsMap,
-    deferred: BindingMap<RetainedCtePlan>,
+    rows: super::CTERowsMap,
+    deferred: BindingMap<RetainedCTEPlan>,
     definitions: BindingMap<Arc<Self>>,
     non_returning: BindingNameSet,
     folded: BindingNameSet,
@@ -33,8 +33,8 @@ pub(super) struct DefinitionBindings {
 
 impl DefinitionBindings {
     fn capture<S: Clone>(
-        scope: &CteScope<S>,
-        plan: &CtePlan,
+        scope: &CTEScope<S>,
+        plan: &CTEPlan,
         control: &ProductionControl<'_>,
     ) -> Result<Arc<Self>, SQLError> {
         let names = uqa_sql::semantics::cte_external_references_with_control(
@@ -94,10 +94,10 @@ impl DefinitionBindings {
 
     fn scope<S: Clone>(
         &self,
-        parent: &CteScope<S>,
-        own_plan: Option<&RetainedCtePlan>,
+        parent: &CTEScope<S>,
+        own_plan: Option<&RetainedCTEPlan>,
         control: &ProductionControl<'_>,
-    ) -> Result<CteScope<S>, SQLError> {
+    ) -> Result<CTEScope<S>, SQLError> {
         let mut scope = parent.copy_context_with_control(control)?;
         scope.rows = self.rows.copy_with_control(control)?;
         scope.deferred_ctes = self
@@ -126,14 +126,14 @@ impl DefinitionBindings {
     }
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     /// Visit the deferred definitions this retained query can open. Each declaration captures its referenced outer bindings when it is installed, including the versions hidden by later declarations.
     pub fn visit_deferred_query_inputs(
         &self,
         query: &uqa_sql::plan::QueryPlan,
         control: &ProductionControl<'_>,
         mut visit: impl FnMut(
-            &uqa_sql::plan::CtePlanBody,
+            &uqa_sql::plan::CTEPlanBody,
             &dyn Fn(&str) -> bool,
         ) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
@@ -147,7 +147,7 @@ impl<S: Clone> CteScope<S> {
             *control,
         )?;
         let mut pending = uqa_core::memory::ProductionSmallVec::<
-            [(&RetainedCtePlan, Option<&Arc<DefinitionBindings>>); 8],
+            [(&RetainedCTEPlan, Option<&Arc<DefinitionBindings>>); 8],
         >::new(*control);
         for &name in names.iter().rev() {
             pending.push((&self.deferred_ctes[name], self.definition_scopes.get(name)))?;
@@ -228,7 +228,7 @@ impl<S: Clone> CteScope<S> {
             .transpose()
     }
 
-    pub(crate) fn insert_preparation_cte(&mut self, plan: RetainedCtePlan, folded: bool) {
+    pub(crate) fn insert_preparation_cte(&mut self, plan: RetainedCTEPlan, folded: bool) {
         self.insert_preparation_cte_with_control(plan, folded, &ProductionControl::uncontrolled())
             .expect("ordinary CTE declaration");
     }
@@ -236,7 +236,7 @@ impl<S: Clone> CteScope<S> {
     /// Prepare every new name, node and selected definition before publishing any part of the declaration. Replacing a key reuses its exact original node.
     pub(crate) fn insert_preparation_cte_with_control(
         &mut self,
-        plan: RetainedCtePlan,
+        plan: RetainedCTEPlan,
         folded: bool,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
@@ -270,7 +270,7 @@ impl<S: Clone> CteScope<S> {
 
     pub fn insert_deferred_with_control(
         &mut self,
-        plan: RetainedCtePlan,
+        plan: RetainedCTEPlan,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.insert_preparation_cte_with_control(plan, true, control)
@@ -283,7 +283,7 @@ impl<S: Clone> CteScope<S> {
     }
 
     #[cfg(test)]
-    pub(crate) fn deferred_input(&self, name: &str) -> Option<(RetainedCtePlan, Self)> {
+    pub(crate) fn deferred_input(&self, name: &str) -> Option<(RetainedCTEPlan, Self)> {
         self.deferred_input_with_control(name, &ProductionControl::uncontrolled())
             .expect("ordinary deferred input")
     }
@@ -292,7 +292,7 @@ impl<S: Clone> CteScope<S> {
         &self,
         name: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<(RetainedCtePlan, Self)>, SQLError> {
+    ) -> Result<Option<(RetainedCTEPlan, Self)>, SQLError> {
         Ok(self
             .definition_scope_with_control(name, control)?
             .and_then(|scope| self.deferred_for_scan(name).map(|plan| (plan, scope))))

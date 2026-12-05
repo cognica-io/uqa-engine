@@ -445,8 +445,8 @@ pub(super) fn bind_ctes(items: &[CTE], r: &mut dyn VariableResolver) -> Result<V
                 cycle: cte
                     .cycle
                     .as_ref()
-                    .map(|cycle| -> Result<crate::ast::CteCycleClause> {
-                        Ok(crate::ast::CteCycleClause {
+                    .map(|cycle| -> Result<crate::ast::CTECycleClause> {
+                        Ok(crate::ast::CTECycleClause {
                             columns: cycle.columns.clone(),
                             mark_column: cycle.mark_column.clone(),
                             mark_value: bind_expr(&cycle.mark_value, r)?,
@@ -455,7 +455,7 @@ pub(super) fn bind_ctes(items: &[CTE], r: &mut dyn VariableResolver) -> Result<V
                         })
                     })
                     .transpose()?,
-                body: crate::ast::CteBody::try_from(bind_statement(
+                body: crate::ast::CTEBody::try_from(bind_statement(
                     &cte.body.clone().into_statement(),
                     r,
                 )?)?,

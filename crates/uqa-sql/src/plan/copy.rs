@@ -55,7 +55,7 @@ pub(crate) fn capture_definition_with_control<T: syntax::SyntaxCopy + Clone>(
     copying.finish(value)
 }
 
-impl super::CtePlan {
+impl super::CTEPlan {
     /// Copy only a declaration's scheduling metadata and transfer an independently admitted query body. The replaced body is never copied; the selected root retains its original allocation and lease.
     pub fn copy_with_query(
         &self,
@@ -72,7 +72,7 @@ impl super::CtePlan {
                     materialization: self.materialization,
                     search: self.search.clone(),
                     cycle: self.cycle.clone(),
-                    body: super::CtePlanBody::Query(
+                    body: super::CTEPlanBody::Query(
                         query.into_uncontrolled().expect("ordinary CTE query"),
                     ),
                 },
@@ -80,7 +80,7 @@ impl super::CtePlan {
             )?);
         };
         let plan = copying.cte_using(self, |copying| {
-            Ok(super::CtePlanBody::Query(copying.take(query)))
+            Ok(super::CTEPlanBody::Query(copying.take(query)))
         })?;
         copying.finish(plan)
     }

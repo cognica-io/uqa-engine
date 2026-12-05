@@ -89,8 +89,8 @@ pub type ColumnPrune = BTreeMap<String, SourceProjection>;
 mod qualifier_filters;
 pub use qualifier_filters::QualifierFilters;
 
-pub type CteOutputFilter = (
+pub type CTEOutputFilter = (
     uqa_core::memory::Produced<String>,
     crate::plan::OwnedScalarExpr,
 );
-pub type CteOutputFilters = crate::binding::production::BindingMap<CteOutputFilter>;
+pub type CTEOutputFilters = crate::binding::production::BindingMap<CTEOutputFilter>;

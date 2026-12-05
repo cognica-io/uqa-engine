@@ -13,6 +13,53 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_view_keeps_its_cte_definition(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE readings(id integer PRIMARY KEY, value integer);
+                 INSERT INTO readings VALUES (1, 10), (2, 20), (3, 30);
+                 CREATE VIEW visible_readings AS
+                 WITH chosen AS MATERIALIZED (SELECT id FROM readings WHERE value >= 20)
+                 SELECT id FROM chosen",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "DELETE FROM readings WHERE id = 2;
+                 UPDATE readings SET value = 40 WHERE id = 1;
+                 INSERT INTO readings VALUES (4, 20);
+                 CREATE OR REPLACE VIEW visible_readings AS
+                 WITH chosen AS NOT MATERIALIZED (SELECT id FROM readings WHERE value >= 30)
+                 SELECT id FROM chosen",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id FROM visible_readings ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|mut row| row.remove("id").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(2), Value::Int(3)]);
+    assert_eq!(changed, [Value::Int(1), Value::Int(3)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_view_evaluates_packed_bit_operators(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

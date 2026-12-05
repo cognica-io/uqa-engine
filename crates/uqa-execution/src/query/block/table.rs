@@ -13,7 +13,7 @@ use super::{
     execute_query_block_operator_output, expand_from_star_columns,
     expr_contains_jsonpath_fts_match, expr_is_jsonpath_fts_match, facet_projection_fields,
     flatten_and_filter_parts, post_retrieval_score_top_k, projection_columns,
-    score_limited_text_filter, score_order_top_k, AccessPathPlan, BoundSingleRelation, CteScope,
+    score_limited_text_filter, score_order_top_k, AccessPathPlan, BoundSingleRelation, CTEScope,
     FacetExecution, QueryBlockPlan, QueryOutput, QueryOutputMode, SQLError, SQLParam, ScalarExpr,
     ScoredDocumentSource, ScoredInput, SingleRelation, SourceContext, SourceProjection,
     TABLE_OID_COLUMN,
@@ -29,7 +29,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     block: &'a QueryBlockPlan,
     stmt: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     output_mode: QueryOutputMode<'a>,
 ) -> Result<QueryOutput, SQLError> {
     let BoundSingleRelation {

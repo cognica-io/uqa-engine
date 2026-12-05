@@ -8,11 +8,11 @@
 
 use super::super::{
     analyze_query_plan, collect_expression_and_subqueries, context::AnalysisPurpose,
-    lineage::relation_lineage, ownership::Columns, CteScope, QueryPlan, Required, SourceLineage,
+    lineage::relation_lineage, ownership::Columns, CTEScope, QueryPlan, Required, SourceLineage,
 };
 use super::ColumnDependencies;
 use crate::{
-    plan::{CtePlan, CtePlanBody, PlanRef, ProjectionPlan},
+    plan::{CTEPlan, CTEPlanBody, PlanRef, ProjectionPlan},
     SQLError, ScalarExpr,
 };
 
@@ -22,7 +22,7 @@ mod mutations;
 pub fn stored_plan(
     plan: PlanRef<'_>,
     event_relation: &str,
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = AnalysisPurpose::StoredDependencies;
@@ -46,7 +46,7 @@ pub fn stored_expression(
     expression: &ScalarExpr,
     subqueries: &[QueryPlan],
     event_relation: &str,
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<ColumnDependencies, SQLError> {
     let mut scope = scope.reborrow()?;
     scope.purpose = AnalysisPurpose::StoredDependencies;
@@ -69,7 +69,7 @@ pub fn stored_expression(
 
 fn event_scope(
     name: &str,
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<SourceLineage, SQLError> {
     let control = scope.control();
     let relation = scope
@@ -84,7 +84,7 @@ fn event_scope(
 
 pub(in crate::semantics::privileges) fn analyze(
     plan: PlanRef<'_>,
-    scope: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    scope: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -97,12 +97,12 @@ pub(in crate::semantics::privileges) fn analyze(
 }
 
 pub(in crate::semantics::privileges) fn ctes<'a>(
-    declarations: &'a [CtePlan],
-    scope: &'a CteScope<'_, impl AsRef<[QueryPlan]>>,
+    declarations: &'a [CTEPlan],
+    scope: &'a CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
-) -> Result<CteScope<'a, &'a [QueryPlan]>, SQLError> {
+) -> Result<CTEScope<'a, &'a [QueryPlan]>, SQLError> {
     let mut visible = scope.reborrow()?;
     let recursive = declarations.iter().any(|cte| cte.recursive);
     if recursive {
@@ -114,8 +114,8 @@ pub(in crate::semantics::privileges) fn ctes<'a>(
         scope.control().check()?;
         analyze(
             match &cte.body {
-                CtePlanBody::Query(query) => PlanRef::Query(query),
-                CtePlanBody::Command(command) => PlanRef::Command(command),
+                CTEPlanBody::Query(query) => PlanRef::Query(query),
+                CTEPlanBody::Command(command) => PlanRef::Command(command),
             },
             &visible,
             outer,
@@ -161,7 +161,7 @@ pub(in crate::semantics::privileges) fn is_output_alias(
 }
 
 pub(in crate::semantics::privileges) fn cte_columns(
-    cte: &CtePlan,
+    cte: &CTEPlan,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Columns, SQLError> {
     use super::super::ownership::OutputColumn;
@@ -181,7 +181,7 @@ pub(in crate::semantics::privileges) fn cte_columns(
         Ok::<_, SQLError>(())
     };
     match &cte.body {
-        CtePlanBody::Query(query) => {
+        CTEPlanBody::Query(query) => {
             crate::semantics::projection::visit_query_output_columns(
                 query,
                 &[],
@@ -189,7 +189,7 @@ pub(in crate::semantics::privileges) fn cte_columns(
                 &mut push,
             )?;
         }
-        CtePlanBody::Command(command) => {
+        CTEPlanBody::Command(command) => {
             for projection in command.returning().unwrap_or_default() {
                 crate::semantics::projection::with_projection_label(
                     projection, control, &mut push,

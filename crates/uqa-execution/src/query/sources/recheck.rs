@@ -6,7 +6,7 @@
 
 //! Rebuild physical source and scalar projection below a tuple-lock boundary.
 
-use super::{CteScope, SourceContext};
+use super::{CTEScope, SourceContext};
 use crate::query::sources::block_source::{build_block_source, BlockSourceAccess};
 use crate::query::PhysicalProjection;
 use crate::{PhysicalOperator, Project};
@@ -20,7 +20,7 @@ pub fn build_row_lock_recheck_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     statement: &QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     _ordered: bool,
     projections: &[PhysicalProjection],
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

@@ -6,7 +6,7 @@
 
 //! Query read generation, physical sources, and directional execution services.
 
-use crate::query::{sources::SourceContext, CteScope};
+use crate::query::{sources::SourceContext, CTEScope};
 use crate::{PhysicalOperator, RowSchema};
 use uqa_sql::{plan::QueryPlan, SQLError, SQLParam};
 
@@ -31,16 +31,16 @@ pub trait DirectionalQueryFactory<S: Clone + 'static> {
         &self,
         plan: &QueryPlan,
         params: &[SQLParam],
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         schema: RowSchema,
     ) -> Result<Box<dyn PhysicalOperator>, SQLError>;
 }
-pub trait CteFilterPlanning<S: Clone> {
+pub trait CTEFilterPlanning<S: Clone> {
     fn output_filters(
         &self,
         plan: &QueryPlan,
-        scope: &CteScope<S>,
-    ) -> Result<uqa_sql::plan::source_projection::CteOutputFilters, SQLError>;
+        scope: &CTEScope<S>,
+    ) -> Result<uqa_sql::plan::source_projection::CTEOutputFilters, SQLError>;
 }
 #[derive(Clone)]
 pub struct QueryContext<'a, S: Clone + 'static> {
@@ -48,7 +48,7 @@ pub struct QueryContext<'a, S: Clone + 'static> {
     pub source: SourceContext<'a, S>,
     pub snapshots: &'a dyn QuerySnapshots<S>,
     pub directional: &'a dyn DirectionalQueryFactory<S>,
-    pub cte_filters: &'a dyn CteFilterPlanning<S>,
+    pub cte_filters: &'a dyn CTEFilterPlanning<S>,
 }
 impl<S: Clone + 'static> Copy for QueryContext<'_, S> {}
 

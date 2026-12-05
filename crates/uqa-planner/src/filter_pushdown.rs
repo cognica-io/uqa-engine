@@ -166,7 +166,7 @@ pub fn cte_output_filters(
     context: FilterPushdownContext<'_>,
     plan: &QueryPlan,
     scope: FilterPushdownScope<'_>,
-) -> Result<uqa_sql::plan::source_projection::CteOutputFilters, SQLError> {
+) -> Result<uqa_sql::plan::source_projection::CTEOutputFilters, SQLError> {
     cte_output_filters_with_control(
         context,
         plan,

@@ -69,7 +69,7 @@ impl Frame {
                 .references
                 .validate(value.subqueries.len(), 0)
                 .map(|()| true),
-            Node::Cte(_) => self.references.validate(0, 0).map(|()| true),
+            Node::CTE(_) => self.references.validate(0, 0).map(|()| true),
             Node::Source(_) => Ok(true), // Direct sources borrow the enclosing query or mutation arena; attachment transfers their observed addresses.
             Node::Command(value) => {
                 let (queries, rule) = match value {

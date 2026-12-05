@@ -34,7 +34,7 @@ fn child(block: &QueryBlockPlan) -> &QueryBlockPlan {
     };
     self::block(body)
 }
-fn bindings<'a>(block: &'a QueryBlockPlan, scope: &CteScope) -> SourceBindings<'a> {
+fn bindings<'a>(block: &'a QueryBlockPlan, scope: &CTEScope) -> SourceBindings<'a> {
     bind_query_block_with_sources(
         &ROUTINES,
         block,
@@ -51,7 +51,7 @@ fn bindings<'a>(block: &'a QueryBlockPlan, scope: &CteScope) -> SourceBindings<'
 fn enter_blocks<'a>(
     block: &'a QueryBlockPlan,
     inherited: Option<&SourceBindings<'a>>,
-    scope: &CteScope,
+    scope: &CTEScope,
     reuse: bool,
 ) {
     let mut bound = bind_query_block_with_sources(

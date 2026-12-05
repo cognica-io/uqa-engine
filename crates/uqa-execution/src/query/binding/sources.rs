@@ -6,7 +6,7 @@
 
 //! Forward SQL's borrowed source metadata only while its native inputs are unchanged.
 
-use crate::query::{scope::binding::SourceBindingScope, CteScope};
+use crate::query::{scope::binding::SourceBindingScope, CTEScope};
 use std::sync::Arc;
 use uqa_sql::{
     binding::{ExecutionQueryBlock, SharedExecutionSourceBindings},
@@ -57,7 +57,7 @@ impl SourceBindings<'_> {
         routines: &dyn RoutineResolution,
         block: &QueryBlockPlan,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         outer: Option<&RowSchema>,
         defer_distinct_limit: bool,
     ) -> Option<(RowSchema, Option<Self>)> {
@@ -90,7 +90,7 @@ pub(crate) fn prepare_query_block<'a, S: Clone>(
     routines: &'a dyn RoutineResolution,
     block: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     inherited: Option<&SourceBindings<'a>>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<BoundQueryBlock<'a>, SQLError> {
@@ -111,7 +111,7 @@ pub(crate) fn validate_block_set_contexts<S: Clone + Send + Sync + 'static>(
     block: &QueryBlockPlan,
     schema: &RowSchema,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<(), SQLError> {
     let resolver = context.expression_scope(ctes)?;
@@ -168,7 +168,7 @@ pub(crate) fn bind_query_block_with_sources<'a, S: Clone>(
     routines: &'a dyn RoutineResolution,
     block: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     options: uqa_sql::binding::ExecutionBindingOptions<'_>,
     inherited: Option<&SourceBindings<'a>>,
     control: &uqa_core::memory::ProductionControl<'_>,

@@ -11,11 +11,11 @@ use super::{
     QueryPlan, RelationalPlan, ScalarExpr, SourcePlan,
 };
 
-fn rewrite_ctes(ctes: &mut [super::CtePlan], rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
+fn rewrite_ctes(ctes: &mut [super::CTEPlan], rewrite: &mut dyn FnMut(&mut ScalarExpr)) {
     for cte in ctes {
         match &mut cte.body {
-            super::CtePlanBody::Query(query) => rewrite_query_scalars(query, rewrite),
-            super::CtePlanBody::Command(command) => rewrite_command_scalars(command, rewrite),
+            super::CTEPlanBody::Query(query) => rewrite_query_scalars(query, rewrite),
+            super::CTEPlanBody::Command(command) => rewrite_command_scalars(command, rewrite),
         }
         if let Some(cycle) = &mut cte.cycle {
             rewrite_scalar(&mut cycle.mark_value, rewrite);
@@ -104,8 +104,8 @@ pub(super) fn rewrite_query_scalars(
 pub(super) fn visit_query_sources(query: &mut QueryPlan, visit: &mut dyn FnMut(&mut SourcePlan)) {
     for cte in &mut query.ctes {
         match &mut cte.body {
-            super::CtePlanBody::Query(query) => visit_query_sources(query, visit),
-            super::CtePlanBody::Command(command) => {
+            super::CTEPlanBody::Query(query) => visit_query_sources(query, visit),
+            super::CTEPlanBody::Command(command) => {
                 super::source_visit::visit_command_mut(command, visit);
             }
         }

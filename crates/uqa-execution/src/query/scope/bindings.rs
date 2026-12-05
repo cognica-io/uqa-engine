@@ -6,29 +6,29 @@
 
 //! Save selected lexical bindings and restore their exact nodes without allocating.
 
-use super::{definitions::DefinitionBindings, CteRowsMap, CteScope};
+use super::{definitions::DefinitionBindings, CTERowsMap, CTEScope};
 use std::{collections::BTreeSet, sync::Arc};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
     binding::production::{BindingMap, BindingNameSet},
-    plan::RetainedCtePlan,
+    plan::RetainedCTEPlan,
     SQLError,
 };
 
 #[derive(Default)]
-pub struct SavedCteBindings {
+pub struct SavedCTEBindings {
     names: BindingNameSet,
-    rows: CteRowsMap,
-    deferred: BindingMap<RetainedCtePlan>,
+    rows: CTERowsMap,
+    deferred: BindingMap<RetainedCTEPlan>,
     definitions: BindingMap<Arc<DefinitionBindings>>,
     non_returning: BindingNameSet,
     folded: BindingNameSet,
 }
 
 pub fn save_and_remove_cte_names<S: Clone>(
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     names: &BTreeSet<String>,
-) -> SavedCteBindings {
+) -> SavedCTEBindings {
     save_and_remove_cte_names_with_control(
         ctes,
         names.iter().map(String::as_str),
@@ -38,11 +38,11 @@ pub fn save_and_remove_cte_names<S: Clone>(
 }
 
 pub fn save_and_remove_cte_names_with_control<'n, S: Clone>(
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     names: impl IntoIterator<Item = &'n str>,
     control: &ProductionControl<'_>,
-) -> Result<SavedCteBindings, SQLError> {
-    let mut saved = SavedCteBindings::default();
+) -> Result<SavedCTEBindings, SQLError> {
+    let mut saved = SavedCTEBindings::default();
     for name in names {
         saved.names.insert_with_control(name, control)?;
     }
@@ -62,7 +62,7 @@ pub fn save_and_remove_cte_names_with_control<'n, S: Clone>(
 }
 
 /// Retain enclosing names while non-recursive definitions establish their inputs. No part of the live scope changes during admission.
-pub fn save_cte_names<S: Clone>(ctes: &CteScope<S>, names: &BTreeSet<String>) -> SavedCteBindings {
+pub fn save_cte_names<S: Clone>(ctes: &CTEScope<S>, names: &BTreeSet<String>) -> SavedCTEBindings {
     save_cte_names_with_control(
         ctes,
         names.iter().map(String::as_str),
@@ -72,12 +72,12 @@ pub fn save_cte_names<S: Clone>(ctes: &CteScope<S>, names: &BTreeSet<String>) ->
 }
 
 pub fn save_cte_names_with_control<'n, S: Clone>(
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     names: impl IntoIterator<Item = &'n str>,
     control: &ProductionControl<'_>,
-) -> Result<SavedCteBindings, SQLError> {
+) -> Result<SavedCTEBindings, SQLError> {
     control.check()?;
-    let mut saved = SavedCteBindings::default();
+    let mut saved = SavedCTEBindings::default();
     for name in names {
         if !saved.names.insert_with_control(name, control)? {
             continue;
@@ -107,7 +107,7 @@ pub fn save_cte_names_with_control<'n, S: Clone>(
     Ok(saved)
 }
 
-pub fn restore_cte_names<S: Clone>(ctes: &mut CteScope<S>, saved: SavedCteBindings) {
+pub fn restore_cte_names<S: Clone>(ctes: &mut CTEScope<S>, saved: SavedCTEBindings) {
     for name in &saved.names {
         ctes.remove_materialized(name);
         ctes.remove_deferred(name);
@@ -119,37 +119,37 @@ pub fn restore_cte_names<S: Clone>(ctes: &mut CteScope<S>, saved: SavedCteBindin
     ctes.folded_ctes.append(saved.folded);
 }
 
-pub struct CteBindingScope<'a, S: Clone> {
-    scope: &'a mut CteScope<S>,
-    saved: Option<SavedCteBindings>,
+pub struct CTEBindingScope<'a, S: Clone> {
+    scope: &'a mut CTEScope<S>,
+    saved: Option<SavedCTEBindings>,
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     /// Restore only the selected names on every exit, preserving progress of unrelated materialized inputs.
     pub fn enter_cte_bindings_with_control<'a, 'n>(
         &'a mut self,
         names: impl IntoIterator<Item = &'n str>,
         control: &ProductionControl<'_>,
-    ) -> Result<CteBindingScope<'a, S>, SQLError> {
+    ) -> Result<CTEBindingScope<'a, S>, SQLError> {
         let saved = save_cte_names_with_control(self, names, control)?;
-        Ok(CteBindingScope {
+        Ok(CTEBindingScope {
             scope: self,
             saved: Some(saved),
         })
     }
 }
-impl<S: Clone> std::ops::Deref for CteBindingScope<'_, S> {
-    type Target = CteScope<S>;
+impl<S: Clone> std::ops::Deref for CTEBindingScope<'_, S> {
+    type Target = CTEScope<S>;
     fn deref(&self) -> &Self::Target {
         self.scope
     }
 }
-impl<S: Clone> std::ops::DerefMut for CteBindingScope<'_, S> {
+impl<S: Clone> std::ops::DerefMut for CTEBindingScope<'_, S> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.scope
     }
 }
-impl<S: Clone> Drop for CteBindingScope<'_, S> {
+impl<S: Clone> Drop for CTEBindingScope<'_, S> {
     fn drop(&mut self) {
         restore_cte_names(self.scope, self.saved.take().expect("live lexical guard"));
     }

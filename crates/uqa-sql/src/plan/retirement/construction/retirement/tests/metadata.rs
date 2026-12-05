@@ -8,7 +8,7 @@ use super::*;
 use crate::{
     ast::{ColumnType, FunctionBinding},
     plan::{
-        CommandPlan, CteCyclePlan, CtePlanBody, CteSearchPlan, SourcePlan, UnifiedPlan,
+        CTECyclePlan, CTEPlanBody, CTESearchPlan, CommandPlan, SourcePlan, UnifiedPlan,
         ViewCheckPlan, ViewRuleInsertPlan, ViewRuleUpdatePlan,
     },
 };
@@ -106,12 +106,12 @@ fn query(kind: usize, width: usize, depth: usize) -> QueryPlan {
     }
     if let Some(cte) = query.ctes.first_mut() {
         cte.columns = names(width);
-        cte.search = Some(CteSearchPlan {
+        cte.search = Some(CTESearchPlan {
             columns: names(width),
             breadth_first: true,
             sequence_column: "sequence".into(),
         });
-        cte.cycle = Some(CteCyclePlan {
+        cte.cycle = Some(CTECyclePlan {
             columns: names(width),
             mark_column: "mark".into(),
             mark_value: ScalarExpr::Literal(uqa_core::Value::Bool(true)),
@@ -142,7 +142,7 @@ fn mutation(kind: usize, width: usize) -> QueryPlan {
     else {
         panic!("query");
     };
-    let CtePlanBody::Command(command) = &mut query.ctes[0].body else {
+    let CTEPlanBody::Command(command) = &mut query.ctes[0].body else {
         panic!("command");
     };
     match command.as_mut() {

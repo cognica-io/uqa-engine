@@ -9,7 +9,7 @@
 use super::{
     attach_closed_qualifier_filter, resolve_user_table_function_with_control,
     validate_table_function_alias_count_with_control,
-    validate_table_function_column_definition_with_control, ColumnPrune, CteScope,
+    validate_table_function_column_definition_with_control, CTEScope, ColumnPrune,
     PhysicalOperator, QualifierFilters, RowsFromOperator, SQLError, SQLParam, SourceContext,
     SourcePlan, TableFunctionCall, TableFunctionTypeRequest,
 };
@@ -103,7 +103,7 @@ pub(super) fn build_function_source_operator<'a, S: Clone + Send + Sync + 'stati
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
@@ -147,7 +147,7 @@ pub(super) fn build_function_group_source_operator<'a, S: Clone + Send + Sync + 
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
@@ -193,7 +193,7 @@ fn build_table_function_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     source: FunctionSource<'_>,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
@@ -258,7 +258,7 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     source: &FunctionSource<'_>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     hook: &std::sync::Arc<dyn crate::query::set_projection::SetFunctionRuntime + 'a>,
     outer_row: Option<crate::OwnedPhysicalRow>,
     control: &ProductionControl<'_>,

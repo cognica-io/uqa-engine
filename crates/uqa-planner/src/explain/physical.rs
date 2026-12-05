@@ -15,7 +15,7 @@ use uqa_core::memory::{
     BudgetedSharedMap, MemoryBudget, Produced, ProductionControl, ProductionVec,
 };
 use uqa_sql::{
-    plan::{CtePlan, UnifiedPlan},
+    plan::{CTEPlan, UnifiedPlan},
     result::{explain::ExplainValue, ExplainPhysicalPlan},
     retrieval::ControlledConstantEvaluator,
     SQLError, SQLParam,
@@ -42,11 +42,11 @@ pub struct PhysicalExplainContext<'a> {
     ) -> Result<(), SQLError>,
 }
 
-struct DeferredCte<'a> {
-    plan: &'a CtePlan,
+struct DeferredCTE<'a> {
+    plan: &'a CTEPlan,
     outer: Scope<'a>,
 }
-type Scope<'a> = BudgetedSharedMap<&'a str, Option<DeferredCte<'a>>>;
+type Scope<'a> = BudgetedSharedMap<&'a str, Option<DeferredCTE<'a>>>;
 
 pub fn physical_plan(
     context: PhysicalExplainContext<'_>,

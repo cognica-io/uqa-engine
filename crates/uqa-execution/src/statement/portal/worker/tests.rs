@@ -189,7 +189,7 @@ impl StatementQueryContexts<()> for ScopeCapture {
     fn statement_scope(
         &self,
         _: Option<&uqa_sql::catalog::roles::RoleReference>,
-    ) -> Result<crate::query::CteScope<()>, SQLError> {
+    ) -> Result<crate::query::CTEScope<()>, SQLError> {
         if let Some(sqlstate) = self.0 {
             return Err(SQLError::Routine {
                 sqlstate: sqlstate.into(),
@@ -206,7 +206,7 @@ impl StatementQueryContexts<()> for ScopeCapture {
     }
     fn with_expression_context(
         &self,
-        _: &crate::query::CteScope<()>,
+        _: &crate::query::CTEScope<()>,
         _: &[SQLParam],
         _: &mut crate::statement::context::queries::StatementExpressionOperation<'_>,
     ) -> Result<uqa_sql::SQLResult, SQLError> {

@@ -5,20 +5,20 @@
 //
 
 use super::{
-    child, construct, construction, mutations, Arena, Copying, CtePlan, Expr, Native, Prefix,
+    child, construct, construction, mutations, Arena, CTEPlan, Copying, Expr, Native, Prefix,
     QueryPlan, Result, ScalarInput, SelectStmt, TextInput,
 };
 use crate::plan::retirement::Pending;
 use crate::{
-    ast::{CteBody, CteCycleClause, CTE},
-    plan::{copy::lowering::ctes as constructor, CommandPlan, CteCyclePlan},
+    ast::{CTEBody, CTECycleClause, CTE},
+    plan::{copy::lowering::ctes as constructor, CTECyclePlan, CommandPlan},
 };
 
 pub(super) fn list_input<'s: 'a, 'c: 'a, 'a, I: constructor::Input<'s, 'c> + Send + 'a>(
     source: &'s [CTE],
     copying: &'a mut Copying<'c>,
     input: &'a mut I,
-) -> Result<construction::Read<'a, Result<Prefix<Vec<CtePlan>>>>> {
+) -> Result<construction::Read<'a, Result<Prefix<Vec<CTEPlan>>>>> {
     Ok(construction::Read::new(
         copying.control,
         constructor::construct_list(source, copying, input),
@@ -29,7 +29,7 @@ fn cte_input<'s: 'a, 'c: 'a, 'a, I: constructor::Input<'s, 'c> + Send + 'a>(
     source: &'s CTE,
     copying: &'a mut Copying<'c>,
     input: &'a mut I,
-) -> Result<construction::Read<'a, Result<Prefix<CtePlan>>>> {
+) -> Result<construction::Read<'a, Result<Prefix<CTEPlan>>>> {
     Ok(construction::Read::new(copying.control, async move {
         let mut scope = copying.enter_plan_node()?;
         constructor::construct(source, &mut scope, input).await
@@ -37,11 +37,11 @@ fn cte_input<'s: 'a, 'c: 'a, 'a, I: constructor::Input<'s, 'c> + Send + 'a>(
 }
 
 fn cycle_input<'s: 'a, 'c: 'a, 'a, M, D>(
-    source: &'s CteCycleClause,
+    source: &'s CTECycleClause,
     copying: &'a mut Copying<'c>,
     mark: &'a mut M,
     default: &'a mut D,
-) -> Result<construction::Read<'a, Result<Pending<CteCyclePlan>>>>
+) -> Result<construction::Read<'a, Result<Pending<CTECyclePlan>>>>
 where
     M: ScalarInput<&'s Expr> + TextInput<&'s str> + Send + 'a,
     D: ScalarInput<&'s Expr> + Send + 'a,
@@ -53,15 +53,15 @@ where
 }
 
 impl<'s: 'a, 'c: 'a, 'a> constructor::Input<'s, 'c> for Native<'a, Arena<'a>> {
-    async fn cte(&mut self, source: &'s CTE, copying: &mut Copying<'c>) -> Result<Prefix<CtePlan>> {
+    async fn cte(&mut self, source: &'s CTE, copying: &mut Copying<'c>) -> Result<Prefix<CTEPlan>> {
         cte_input(source, copying, self)?.await
     }
 
     async fn cycle(
         &mut self,
-        source: &'s CteCycleClause,
+        source: &'s CTECycleClause,
         copying: &mut Copying<'c>,
-    ) -> Result<Pending<CteCyclePlan>> {
+    ) -> Result<Pending<CTECyclePlan>> {
         let mut mark = Native {
             aggregates: self.aggregates,
             queries: Some(Arena::new(copying, self.work.clone(), self.aggregates)),
@@ -92,7 +92,7 @@ impl<'s: 'a, 'c: 'a, 'a> constructor::Input<'s, 'c> for Native<'a, Arena<'a>> {
 
     async fn command(
         &mut self,
-        source: &'s CteBody,
+        source: &'s CTEBody,
         copying: &mut Copying<'c>,
     ) -> Result<Prefix<CommandPlan>> {
         mutations::child(

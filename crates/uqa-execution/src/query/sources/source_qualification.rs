@@ -7,7 +7,7 @@
 //! Source filtering and scoped child-query cache restoration.
 
 use super::{
-    physical_exec_error, CteScope, JoinKind, PhysicalOperator, QualifierFilters, QueryOutput,
+    physical_exec_error, CTEScope, JoinKind, PhysicalOperator, QualifierFilters, QueryOutput,
     QueryPlan, RowSchema, SQLError, SQLParam, ScalarExpr, SourceContext,
 };
 
@@ -18,7 +18,7 @@ pub(super) fn execute_view_plan_output_with_parent_cache<S: Clone + 'static>(
     context: &SourceContext<'_, S>,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     local_cte_names: &uqa_sql::binding::production::BindingNameSet,
 ) -> Result<QueryOutput, SQLError> {
     let resources = context.ctes.production_resources()?;
@@ -43,7 +43,7 @@ pub(super) fn attach_qualifier_filter<'a, S: Clone + 'static>(
     filters: Option<&QualifierFilters>,
     context: &SourceContext<'a, S>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     crate::physical::construction::OperatorBuild::build(operator, |operator| {
         let resources = context.ctes.production_resources()?;
@@ -66,7 +66,7 @@ pub(super) fn attach_closed_qualifier_filter<'a, S: Clone + 'static>(
     filters: Option<&QualifierFilters>,
     context: &SourceContext<'a, S>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let (operator, resources) =
         crate::physical::construction::OperatorBuild::run(operator, |_| {

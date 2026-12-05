@@ -8,7 +8,7 @@
 
 use super::{eval_bound_mutation_expr, MutationExpressionContext};
 use crate::{
-    query::{set_projection::SetFunctionRuntime, CteScope},
+    query::{set_projection::SetFunctionRuntime, CTEScope},
     OwnedPhysicalRow, RowSchema, ScalarExpr,
 };
 use std::sync::Arc;
@@ -23,7 +23,7 @@ struct PreparedPredicate<'a> {
 /// Retain one typed predicate without retaining row values or sharing mutable statement state.
 pub(crate) struct MutationPredicate<'a, S: Clone + 'static> {
     services: MutationExpressionContext<'a, S>,
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     expression: Option<&'a ScalarExpr>,
     params: &'a [SQLParam],
     prepared: Option<PreparedPredicate<'a>>,
@@ -32,7 +32,7 @@ pub(crate) struct MutationPredicate<'a, S: Clone + 'static> {
 impl<'a, S: Clone + 'static> MutationPredicate<'a, S> {
     pub(crate) fn new(
         services: MutationExpressionContext<'a, S>,
-        ctes: &'a CteScope<S>,
+        ctes: &'a CTEScope<S>,
         expression: Option<&'a ScalarExpr>,
         params: &'a [SQLParam],
     ) -> Self {

@@ -204,12 +204,12 @@ fn command_may_write_database(
 
 fn ctes_may_write_database(
     context: &QueryEffectContext<'_>,
-    ctes: &[crate::plan::CtePlan],
+    ctes: &[crate::plan::CTEPlan],
 ) -> Result<bool, SQLError> {
     for cte in ctes {
         let writes = match &cte.body {
-            crate::plan::CtePlanBody::Query(query) => query_may_write_database(context, query)?,
-            crate::plan::CtePlanBody::Command(command) => {
+            crate::plan::CTEPlanBody::Query(query) => query_may_write_database(context, query)?,
+            crate::plan::CTEPlanBody::Command(command) => {
                 command_may_write_database(context, command)?
             }
         };
@@ -513,14 +513,14 @@ fn query_source_may_mutate_engine(
 ) -> Result<bool, SQLError> {
     for cte in &query.ctes {
         let mutates = match &cte.body {
-            crate::plan::CtePlanBody::Query(query) => query_source_may_mutate_engine(
+            crate::plan::CTEPlanBody::Query(query) => query_source_may_mutate_engine(
                 context,
                 query,
                 visiting_views,
                 visiting_routines,
                 classification,
             )?,
-            crate::plan::CtePlanBody::Command(command) => {
+            crate::plan::CTEPlanBody::Command(command) => {
                 classification.include_session_mutations
                     || classification.include_transaction_scopes
                     || command_may_write_database(context, command)?

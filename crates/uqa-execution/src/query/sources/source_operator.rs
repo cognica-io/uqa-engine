@@ -9,7 +9,7 @@
 use super::{
     attach_qualifier_filter, build_function_group_source_operator, build_function_source_operator,
     build_join_source_operator, build_subquery_source_operator, build_table_source_operator,
-    build_values_source_operator, ColumnPrune, CteScope, QualifierFilters, SQLError, SQLParam,
+    build_values_source_operator, CTEScope, ColumnPrune, QualifierFilters, SQLError, SQLParam,
     SourceContext, SourcePlan,
 };
 use crate::query::binding::sources::SourceBindings;
@@ -18,7 +18,7 @@ pub fn build_join_operator_with_ctes<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
@@ -29,7 +29,7 @@ pub(crate) fn build_join_operator_with_bound_sources<'a, S: Clone + Send + Sync 
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
     bindings: Option<&SourceBindings<'_>>,
@@ -43,7 +43,7 @@ pub fn build_join_operator_with_recheck_pins<'a, S: Clone + Send + Sync + 'stati
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
@@ -68,7 +68,7 @@ pub(super) fn build_join_operator_with_ctes_at_path<'a, S: Clone + Send + Sync +
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
     recheck_path: Option<Vec<u8>>,
@@ -160,7 +160,7 @@ pub(crate) fn empty_source_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     source: &SourcePlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     outer: Option<&crate::RowSchema>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     let outer = outer.or_else(|| ctes.row_lock_outer_row().map(|row| &row.schema));

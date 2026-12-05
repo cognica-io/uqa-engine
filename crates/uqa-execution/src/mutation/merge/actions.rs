@@ -16,7 +16,7 @@ use crate::mutation::{
     errors::missing_document_error,
     expressions::eval_mutation_expr,
 };
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::{
     assignment::columns::validate_mutation_targets_with_control,
     plan::{MergePlan, MergeWhenPlan},
@@ -46,7 +46,7 @@ pub(super) fn ensure_merge_target_is_modified_once(
 
 /// Reject an action on a target row that the statement already modified, which `PostgreSQL`'s `ExecMergeMatched` finds as `TM_SelfModified` before any BEFORE ROW trigger fires for it: a row another command of the statement wrote, which a MERGE may not affect a second time, or a row that a statement the command's triggers or functions started wrote under a later command id. `event` is the action's operation, whose BEFORE ROW triggers fetch the row through `GetTupleForTrigger`.
 pub(super) fn ensure_merge_target_is_unwritten<S: Clone>(
-    scope: &crate::query::CteScope<S>,
+    scope: &crate::query::CTEScope<S>,
     triggers: &crate::mutation::triggers::context::TriggerContext<'_>,
     storage_table: &str,
     doc_id: uqa_core::DocId,
@@ -90,7 +90,7 @@ pub(super) fn select_merge_action<S: Clone + 'static>(
     target_document: Option<&Document>,
     action_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<SelectedMergeAction, SQLError> {
     for clause in &stmt.when_clauses {

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{query::CteScope, RowSchema};
+use crate::{query::CTEScope, RowSchema};
 use uqa_sql::{
     plan::{
         source_projection::{ColumnPrune, QualifierFilters},
@@ -31,7 +31,7 @@ impl SourcePlanning<()> for Decisions {
         _: &QueryBlockPlan,
         _: &SourcePlan,
         _: Option<&ScalarExpr>,
-        _: &CteScope<()>,
+        _: &CTEScope<()>,
         _: Option<&RowSchema>,
     ) -> Result<Option<ColumnPrune>, SQLError> {
         unreachable!("initialization uses the supplied plan")
@@ -40,7 +40,7 @@ impl SourcePlanning<()> for Decisions {
         &self,
         _: &QueryBlockPlan,
         _: &SourcePlan,
-        _: &CteScope<()>,
+        _: &CTEScope<()>,
         _: Option<&RowSchema>,
     ) -> Result<Option<ColumnPrune>, SQLError> {
         unreachable!("initialization uses the supplied plan")
@@ -49,7 +49,7 @@ impl SourcePlanning<()> for Decisions {
         &self,
         _: &QueryBlockPlan,
         _: &SourcePlan,
-        _: &CteScope<()>,
+        _: &CTEScope<()>,
     ) -> Result<Option<QualifierFilters>, SQLError> {
         unreachable!("initialization uses the supplied plan")
     }
@@ -58,7 +58,7 @@ impl SourcePlanning<()> for Decisions {
         _: &QueryBlockPlan,
         _: &SourcePlan,
         _: Option<&QualifierFilters>,
-        _: &CteScope<()>,
+        _: &CTEScope<()>,
     ) -> Result<Option<uqa_sql::plan::OwnedScalarExpr>, SQLError> {
         unreachable!("initialization uses the supplied plan")
     }

@@ -222,7 +222,7 @@ fn postponed_statement_results_keep_their_allowance_until_both_arrays_are_releas
                         .collect::<Vec<_>>(),
                     ["i2", "a", "i1"]
                 );
-                assert!(memory.used() >= 4 * size_of::<&crate::plan::CtePlan>());
+                assert!(memory.used() >= 4 * size_of::<&crate::plan::CTEPlan>());
                 drop(result);
             }
             Err(error) => {

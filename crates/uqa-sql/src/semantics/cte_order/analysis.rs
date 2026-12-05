@@ -8,7 +8,7 @@
 
 use super::references::{self, External, Selection};
 use crate::{
-    plan::{CommandPlan, CtePlan, QueryPlan},
+    plan::{CTEPlan, CommandPlan, QueryPlan},
     SQLError,
 };
 use std::cell::RefCell;
@@ -17,8 +17,8 @@ use uqa_core::{
     RelationName,
 };
 
-pub(crate) struct CteAnalysis<'p, 'c> {
-    pub(crate) plans: Produced<Vec<&'p CtePlan>>,
+pub(crate) struct CTEAnalysis<'p, 'c> {
+    pub(crate) plans: Produced<Vec<&'p CTEPlan>>,
     names: Produced<Vec<(RelationName<'p>, usize)>>,
     dependencies: Produced<Vec<Vec<usize>>>,
     primary: ProductionVec<'c, bool>,
@@ -36,16 +36,16 @@ fn flags(control: ProductionControl<'_>, len: usize) -> Result<ProductionVec<'_,
     Ok(flags)
 }
 
-impl<'p, 'c> CteAnalysis<'p, 'c> {
+impl<'p, 'c> CTEAnalysis<'p, 'c> {
     pub(crate) fn new(
-        plans: impl IntoIterator<Item = &'p CtePlan>,
+        plans: impl IntoIterator<Item = &'p CTEPlan>,
         control: ProductionControl<'c>,
     ) -> Result<Self, SQLError> {
         Self::with_selection(plans, control, Selection::Reachable)
     }
 
     fn with_selection(
-        plans: impl IntoIterator<Item = &'p CtePlan>,
+        plans: impl IntoIterator<Item = &'p CTEPlan>,
         control: ProductionControl<'c>,
         selection: Selection,
     ) -> Result<Self, SQLError> {

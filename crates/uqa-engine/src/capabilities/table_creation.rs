@@ -8,7 +8,7 @@
 use crate::{session::StatementReadSnapshot, Engine};
 use uqa_core::DocId;
 use uqa_execution::mutation::publication::DocumentVectors;
-use uqa_execution::query::CteScope;
+use uqa_execution::query::CTEScope;
 use uqa_execution::schema::ctas::{
     entry::{TableAsTransactions, TableAsWrite},
     CreateTableAsContext, TableAsNamespace, TableAsPublication, TableAsQuerySource,
@@ -24,7 +24,7 @@ use uqa_storage::document_store::Document;
 impl Engine {
     pub(crate) fn create_table_as_context<'a>(
         &'a self,
-        analysis_scope: &'a CteScope<StatementReadSnapshot>,
+        analysis_scope: &'a CTEScope<StatementReadSnapshot>,
     ) -> CreateTableAsContext<'a, StatementReadSnapshot> {
         CreateTableAsContext {
             creation: self.relation_creation_context(),

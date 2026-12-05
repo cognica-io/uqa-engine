@@ -9,7 +9,7 @@
 use super::{
     apply_validated_prepared_insert, decode_prepared_insert_spill_row, dml_returning_result,
     finish_mutation_publication, insert_statement_events, persist_auto_increment_identity,
-    statement_end, Arc, CteScope, DmlReturningShape, InsertPlan, InsertSelectConsumer,
+    statement_end, Arc, CTEScope, DmlReturningShape, InsertPlan, InsertSelectConsumer,
     InsertSelectIdentity, KnownNewInserts, MutationOutput, MutationOverlayScope,
     MutationStatementContext, PreparedInsertSelect, PreparedInsertSpillRow, QueryPlan, Rc,
     SQLError, SQLParam,
@@ -22,7 +22,7 @@ pub(super) struct InsertQueryExecution<'a, S: Clone + 'static> {
     pub stmt: &'a InsertPlan,
     pub source: &'a QueryPlan,
     pub params: &'a [SQLParam],
-    pub scope: &'a CteScope<S>,
+    pub scope: &'a CTEScope<S>,
     pub identity: InsertSelectIdentity,
     pub conflict_update_columns: Option<&'a [String]>,
     pub statement_commands: &'a Arc<StatementCommands>,

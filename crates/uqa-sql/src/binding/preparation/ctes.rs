@@ -15,14 +15,14 @@ use super::super::{
     projection::rename_schema_with_control,
 };
 use super::{error, Preparation, RowSchema, SQLError};
-use crate::plan::{CtePlan, CtePlanBody, RelationalPlan};
+use crate::plan::{CTEPlan, CTEPlanBody, RelationalPlan};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     fn declare_cte(
         &mut self,
-        cte: &CtePlan,
+        cte: &CTEPlan,
         schema: Option<RowSchema>,
-        previous: &mut super::super::ctes::CteScopeStack,
+        previous: &mut super::super::ctes::CTEScopeStack,
     ) -> Result<(), SQLError> {
         previous.push(self.scope.install_cte_schema(cte, schema)?);
         if let Some(levels) = self.schema_expression.aggregate_levels() {
@@ -33,12 +33,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
 
     pub(super) fn ctes(
         &mut self,
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         outer: Option<&RowSchema>,
-    ) -> Result<super::super::ctes::CteScopeStack, SQLError> {
+    ) -> Result<super::super::ctes::CTEScopeStack, SQLError> {
         let owner = self.scope.control().capture();
         let control = owner.control();
-        let mut previous = super::super::ctes::CteScopeStack::new(ctes.len(), &control)?;
+        let mut previous = super::super::ctes::CTEScopeStack::new(ctes.len(), &control)?;
         let result = (|| {
             for (index, cte) in crate::semantics::order_cte_plans_with_control(ctes, control)?
                 .iter()
@@ -87,8 +87,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         .schema(&self.scope.control())?
                 } else {
                     let schema = match &cte.body {
-                        CtePlanBody::Query(query) => self.query(query, outer),
-                        CtePlanBody::Command(command) => {
+                        CTEPlanBody::Query(query) => self.query(query, outer),
+                        CTEPlanBody::Command(command) => {
                             self.command(command).map(Option::unwrap_or_default)
                         }
                     }

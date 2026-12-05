@@ -5,7 +5,7 @@
 //
 
 //! Ordinary MERGE callers share the consuming view rewrite.
-use super::{CteScope, MergePlan, SQLError, ViewRewriteBindings, ViewRewriteContext};
+use super::{CTEScope, MergePlan, SQLError, ViewRewriteBindings, ViewRewriteContext};
 use crate::plan::CommandPlan;
 use uqa_core::memory::ProductionControl;
 
@@ -13,7 +13,7 @@ pub fn rewrite_merge_to_base(
     services: ViewRewriteContext<'_>,
     statement: &MergePlan,
     params: &[crate::SQLParam],
-    inherited: Option<&CteScope>,
+    inherited: Option<&CTEScope>,
 ) -> Result<MergePlan, SQLError> {
     let control = ProductionControl::uncontrolled();
     let input = statement.copy_for_rewrite(&control)?;

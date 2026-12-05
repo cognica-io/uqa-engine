@@ -20,10 +20,10 @@ pub mod null_rejection;
 mod owned;
 pub use owned::apply_propagated_view_lock_owned;
 
-fn cte_plan_has_row_locks(body: &crate::plan::CtePlanBody) -> bool {
+fn cte_plan_has_row_locks(body: &crate::plan::CTEPlanBody) -> bool {
     match body {
-        crate::plan::CtePlanBody::Query(query) => query_plan_has_row_locks(query),
-        crate::plan::CtePlanBody::Command(command) => {
+        crate::plan::CTEPlanBody::Query(query) => query_plan_has_row_locks(query),
+        crate::plan::CTEPlanBody::Command(command) => {
             command
                 .ctes()
                 .iter()

@@ -25,7 +25,7 @@ impl<'a> std::ops::Deref for Analysis<'a, '_> {
 }
 
 pub(super) type Columns = Arc<Produced<RelationColumns>>;
-pub(super) type Ctes = OwnedMap<Produced<String>, Columns>;
+pub(super) type CTEs = OwnedMap<Produced<String>, Columns>;
 
 pub(super) struct RelationColumns {
     pub names: OwnedSet<Produced<String>>,
@@ -186,7 +186,7 @@ pub(super) fn extend_scopes(
     Ok(())
 }
 
-pub(super) fn copy_ctes(ctes: &Ctes, control: &ProductionControl<'_>) -> Result<Ctes, SQLError> {
+pub(super) fn copy_ctes(ctes: &CTEs, control: &ProductionControl<'_>) -> Result<CTEs, SQLError> {
     let mut output = OwnedMap::new();
     for (name, columns) in ctes {
         insert(

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::CteBody;
+use crate::ast::CTEBody;
 
 fn recursive_query() -> SelectStmt {
     blocks::query("WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 3) SEARCH DEPTH FIRST BY n SET seq CYCLE n SET mark TO 1 DEFAULT 0 USING path SELECT * FROM t")
@@ -42,7 +42,7 @@ fn retained_query_ctes_retire_deep_cycle_after_body_or_sibling_failure() {
                             .projections
                             .remove(0)
                             .expr;
-                        source.with[0].body = CteBody::Query(Box::new(body));
+                        source.with[0].body = CTEBody::Query(Box::new(body));
                         "internal error: rejected aggregate classification"
                     }
                     1 => {
@@ -52,7 +52,7 @@ fn retained_query_ctes_retire_deep_cycle_after_body_or_sibling_failure() {
                         .with
                         .remove(0)
                         .body;
-                        let CteBody::Delete(body) = &mut source.with[0].body else {
+                        let CTEBody::Delete(body) = &mut source.with[0].body else {
                             unreachable!()
                         };
                         body.returning[0].expr = Expr::ScalarSubquery(Box::new(blocks::query(
@@ -65,7 +65,7 @@ fn retained_query_ctes_retire_deep_cycle_after_body_or_sibling_failure() {
                             .with
                             .remove(0);
                         sibling.body =
-                            CteBody::Query(Box::new(blocks::query("SELECT reject_function()")));
+                            CTEBody::Query(Box::new(blocks::query("SELECT reject_function()")));
                         source.with.push(sibling);
                         "internal error: rejected aggregate classification"
                     }

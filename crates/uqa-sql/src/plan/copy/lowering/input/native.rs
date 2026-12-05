@@ -16,7 +16,7 @@ use crate::{
             QueryArena, Result,
         },
         retirement::construction::Prefix,
-        AggregateClassifier, ComputePlan, CtePlan, ExpressionPlan, MutableQueryPlan,
+        AggregateClassifier, CTEPlan, ComputePlan, ExpressionPlan, MutableQueryPlan,
         OwnedScalarExpr, QueryBlockPlan, QueryPlan, SourcePlan,
     },
     SQLError,
@@ -273,7 +273,7 @@ impl<'s: 'a, 'c: 'a, 'a> construct::Input<'s, 'c> for Native<'a, Arena<'a>> {
         &mut self,
         source: &'s [crate::ast::CTE],
         copying: &mut Copying<'c>,
-    ) -> Result<Prefix<Vec<CtePlan>>> {
+    ) -> Result<Prefix<Vec<CTEPlan>>> {
         ctes::list_input(source, copying, self)?.await
     }
 

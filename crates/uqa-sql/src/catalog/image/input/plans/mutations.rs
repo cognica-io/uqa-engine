@@ -49,7 +49,7 @@ macro_rules! input_fields {
                                 memory,
                                 count,
                                 &mut value.ctes,
-                                Kind::Cte
+                                Kind::CTE
                             ));
                         }
                         12 => value.rows = $read!(self.plan_rows(memory, references))?.take(),
@@ -118,7 +118,7 @@ macro_rules! input_fields {
                                 memory,
                                 count,
                                 &mut value.ctes,
-                                Kind::Cte
+                                Kind::CTE
                             ));
                         }
                         12 => {
@@ -177,7 +177,7 @@ macro_rules! input_fields {
                                 memory,
                                 count,
                                 &mut value.ctes,
-                                Kind::Cte
+                                Kind::CTE
                             ));
                         }
                         11 => {
@@ -217,7 +217,7 @@ macro_rules! input_fields {
                                 memory,
                                 count,
                                 &mut value.ctes,
-                                Kind::Cte
+                                Kind::CTE
                             ));
                         }
                         2 => value.target = $read!(self.plan_text(memory))?,

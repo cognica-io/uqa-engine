@@ -9,8 +9,8 @@
 use super::rewrite::rewrite_query_scalars;
 use super::scalar::lower_scalar_expression;
 use super::{
-    AccessPathPlan, AggregateClassifier, AssignmentPlan, ComputePlan, CteCyclePlan, CtePlan,
-    CteSearchPlan, Expr, ExpressionPlan, FromClause, JoinExecutionStrategy, MergeWhenPlan,
+    AccessPathPlan, AggregateClassifier, AssignmentPlan, CTECyclePlan, CTEPlan, CTESearchPlan,
+    ComputePlan, Expr, ExpressionPlan, FromClause, JoinExecutionStrategy, MergeWhenPlan,
     NoRegisteredAggregates, OrderBy, OrderPlan, Projection, ProjectionPlan, QueryBlockPlan,
     QueryPlan, RelationalPlan, ScalarExpr, SelectStmt, SourcePlan, TableFunctionPlan, CTE,
 };
@@ -117,19 +117,19 @@ impl QueryPlan {
     }
 }
 
-pub(super) fn lower_ctes(ctes: &[CTE], aggregates: &dyn AggregateClassifier) -> Vec<CtePlan> {
+pub(super) fn lower_ctes(ctes: &[CTE], aggregates: &dyn AggregateClassifier) -> Vec<CTEPlan> {
     ctes.iter()
-        .map(|cte| CtePlan {
+        .map(|cte| CTEPlan {
             name: cte.name.clone(),
             columns: cte.columns.clone(),
             recursive: cte.recursive,
             materialization: cte.materialization,
-            search: cte.search.as_ref().map(|search| CteSearchPlan {
+            search: cte.search.as_ref().map(|search| CTESearchPlan {
                 columns: search.columns.clone(),
                 breadth_first: search.breadth_first,
                 sequence_column: search.sequence_column.clone(),
             }),
-            cycle: cte.cycle.as_ref().map(|cycle| CteCyclePlan {
+            cycle: cte.cycle.as_ref().map(|cycle| CTECyclePlan {
                 columns: cycle.columns.clone(),
                 mark_column: cycle.mark_column.clone(),
                 mark_value: lower_scalar_expression(
@@ -144,7 +144,7 @@ pub(super) fn lower_ctes(ctes: &[CTE], aggregates: &dyn AggregateClassifier) -> 
                 ),
                 path_column: cycle.path_column.clone(),
             }),
-            body: super::CtePlanBody::from(super::UnifiedPlan::lower_with(
+            body: super::CTEPlanBody::from(super::UnifiedPlan::lower_with(
                 cte.body.clone().into_statement(),
                 aggregates,
             )),

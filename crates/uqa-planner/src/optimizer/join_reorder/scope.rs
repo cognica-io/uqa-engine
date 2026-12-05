@@ -7,7 +7,7 @@
 //! A lexical CTE shadows a physical index even when its output uses the same column names.
 
 use super::{SourcePlan, SourceStatistics};
-use crate::{CtePlan, LocalAccessEstimate, RelationStats};
+use crate::{CTEPlan, LocalAccessEstimate, RelationStats};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
     binding::production::BindingNameSet, catalog::index::lookup::LookupColumn, SQLError, ScalarExpr,
@@ -21,7 +21,7 @@ pub(super) struct JoinStatistics<'a> {
 impl<'a> JoinStatistics<'a> {
     pub(super) fn new(
         parent: &'a dyn SourceStatistics,
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let mut names = BindingNameSet::new();

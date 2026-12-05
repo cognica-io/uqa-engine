@@ -222,7 +222,7 @@ fn query_scrollable<S: Clone>(
     volatility: &dyn uqa_sql::semantics::volatility::VolatilityCatalog,
     query: &QueryPlan,
     params: &[SQLParam],
-    ctes: &crate::query::CteScope<S>,
+    ctes: &crate::query::CTEScope<S>,
     requested: Option<bool>,
     control: uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {

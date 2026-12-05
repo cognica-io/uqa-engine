@@ -64,7 +64,7 @@ fn upgrade_ctes(ctes: &mut [CTE]) -> bool {
         let mut statement = cte.body.clone().into_statement();
         let body_changed = statement.upgrade_legacy_serialized_dispatches();
         if body_changed {
-            cte.body = super::CteBody::try_from(statement)
+            cte.body = super::CTEBody::try_from(statement)
                 .expect("dispatch migration preserves the CTE statement kind");
         }
         changed | body_changed

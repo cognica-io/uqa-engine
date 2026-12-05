@@ -6,7 +6,7 @@
 
 //! Immutable namespace guard for immediate derived-source metadata transfer.
 
-use super::{production::resolution::ScopeResolution, CatalogReadView, CteScope};
+use super::{production::resolution::ScopeResolution, CTEScope, CatalogReadView};
 use crate::RowSchema;
 use std::sync::Arc;
 use uqa_core::memory::{Produced, ProductionControl};
@@ -19,14 +19,14 @@ pub(crate) struct SourceBindingScope {
     catalog: CatalogReadView,
     resolution: ScopeResolution,
     rows: BindingMap<RowSchema>,
-    deferred: BindingMap<uqa_sql::plan::RetainedCtePlan>,
+    deferred: BindingMap<uqa_sql::plan::RetainedCTEPlan>,
     non_returning: BindingNameSet,
     recursive_widths: BindingMap<usize>,
 }
 
 impl SourceBindingScope {
     pub(crate) fn capture<S: Clone>(
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         control: &ProductionControl<'_>,
     ) -> Result<Arc<Produced<Self>>, SQLError> {
         control.check()?;
@@ -59,7 +59,7 @@ impl SourceBindingScope {
         super::production::shared(captured, control)
     }
 
-    pub(crate) fn matches<S: Clone>(&self, ctes: &CteScope<S>) -> bool {
+    pub(crate) fn matches<S: Clone>(&self, ctes: &CTEScope<S>) -> bool {
         let (Some(catalog), Some(resolution)) = (&ctes.catalog, &ctes.catalog_resolution) else {
             return false;
         };

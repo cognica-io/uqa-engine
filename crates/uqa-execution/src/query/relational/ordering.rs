@@ -12,7 +12,7 @@ use crate::physical::construction::OperatorBuild;
 use crate::query::projection::projection_set_batch_size;
 use crate::query::row_at_a_time::RowAtATime;
 use crate::query::runtime::QueryRuntimeView;
-use crate::query::{CteScope, OutputColumnMapping, PhysicalProjection};
+use crate::query::{CTEScope, OutputColumnMapping, PhysicalProjection};
 use crate::{ProjectionTarget, SharedExpressionEvaluator};
 use std::sync::Arc;
 use uqa_core::Value;
@@ -23,7 +23,7 @@ use uqa_sql::{plan::QueryBlockPlan, SQLError, SQLParam, ScalarExpr};
 pub struct FinalProjectionExecution<'context, 'scope, S: Clone + 'static> {
     pub context: RelationalContext<'context, S>,
     pub params: &'context [SQLParam],
-    pub ctes: &'scope CteScope<S>,
+    pub ctes: &'scope CTEScope<S>,
     pub runtime: QueryRuntimeView<'context>,
     pub evaluator: SharedExpressionEvaluator<'context>,
 }

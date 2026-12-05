@@ -10,9 +10,9 @@ use crate::{
         resolution::{RelationLookupMode, RelationNameResolution},
         roles::RoleReference,
     },
-    plan::{CtePlan, UnifiedPlan},
+    plan::{CTEPlan, UnifiedPlan},
     semantics::privileges::context::{
-        PrivilegeCatalog, PrivilegeCteCatalog, PrivilegeRelation, PrivilegeRelationKind,
+        PrivilegeCTECatalog, PrivilegeCatalog, PrivilegeRelation, PrivilegeRelationKind,
     },
 };
 use std::cell::{Cell, RefCell};
@@ -99,14 +99,14 @@ impl PrivilegeCatalog for Catalog {
                 .is_none_or(|required| required == subject))
     }
 }
-impl PrivilegeCteCatalog for Catalog {
+impl PrivilegeCTECatalog for Catalog {
     fn is_visible_cte(&self, _: &str) -> bool {
         false
     }
     fn materialized_columns(&self, _: &str) -> Option<Vec<String>> {
         None
     }
-    fn deferred_reference(&self, _: &str) -> Option<&CtePlan> {
+    fn deferred_reference(&self, _: &str) -> Option<&CTEPlan> {
         None
     }
     fn privilege_subject(&self) -> Result<&RoleReference, SQLError> {

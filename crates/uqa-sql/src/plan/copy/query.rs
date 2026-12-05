@@ -6,7 +6,7 @@
 
 use super::{CopyPurpose, Copying, Result};
 use crate::plan::{
-    CteCyclePlan, CtePlan, CtePlanBody, CteSearchPlan, OrderPlan, ProjectionPlan, QueryBlockPlan,
+    CTECyclePlan, CTEPlan, CTEPlanBody, CTESearchPlan, OrderPlan, ProjectionPlan, QueryBlockPlan,
     QueryPlan, RelationalPlan,
 };
 use crate::{ScalarExpr, ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec};
@@ -125,7 +125,7 @@ impl Copying<'_> {
     pub(super) fn query_fields_with_ctes(
         &mut self,
         query: &QueryPlan,
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         root: impl FnOnce(&mut Self) -> Result<RelationalPlan>,
     ) -> Result<QueryPlan> {
         self.check()?;
@@ -163,14 +163,14 @@ impl Copying<'_> {
         })
     }
 
-    pub(super) fn cte(&mut self, cte: &CtePlan) -> Result<CtePlan> {
+    pub(super) fn cte(&mut self, cte: &CTEPlan) -> Result<CTEPlan> {
         self.cte_using(cte, |copying| {
             Ok(match &cte.body {
-                CtePlanBody::Query(query) => {
-                    CtePlanBody::Query(copying.boxed(|copying| copying.query(query))?)
+                CTEPlanBody::Query(query) => {
+                    CTEPlanBody::Query(copying.boxed(|copying| copying.query(query))?)
                 }
-                CtePlanBody::Command(command) => {
-                    CtePlanBody::Command(copying.boxed(|copying| {
+                CTEPlanBody::Command(command) => {
+                    CTEPlanBody::Command(copying.boxed(|copying| {
                         copying.field("command", |copying| copying.command_syntax(command))
                     })?)
                 }
@@ -180,11 +180,11 @@ impl Copying<'_> {
 
     pub(super) fn cte_using(
         &mut self,
-        cte: &CtePlan,
-        body: impl FnOnce(&mut Self) -> Result<CtePlanBody>,
-    ) -> Result<CtePlan> {
+        cte: &CTEPlan,
+        body: impl FnOnce(&mut Self) -> Result<CTEPlanBody>,
+    ) -> Result<CTEPlan> {
         self.check()?;
-        Ok(CtePlan {
+        Ok(CTEPlan {
             name: self.text(&cte.name)?,
             columns: self.texts(&cte.columns)?,
             recursive: cte.recursive,
@@ -193,7 +193,7 @@ impl Copying<'_> {
                 .search
                 .as_ref()
                 .map(|search| {
-                    Ok::<_, crate::SQLError>(CteSearchPlan {
+                    Ok::<_, crate::SQLError>(CTESearchPlan {
                         columns: self.texts(&search.columns)?,
                         breadth_first: search.breadth_first,
                         sequence_column: self.text(&search.sequence_column)?,
@@ -204,7 +204,7 @@ impl Copying<'_> {
                 cte.cycle
                     .as_ref()
                     .map(|cycle| {
-                        Ok::<_, crate::SQLError>(CteCyclePlan {
+                        Ok::<_, crate::SQLError>(CTECyclePlan {
                             columns: copying.texts(&cycle.columns)?,
                             mark_column: copying.text(&cycle.mark_column)?,
                             mark_value: copying

@@ -12,7 +12,7 @@ use super::{
     QueryPlan, QueryScope, SQLError, ScalarExpr, SourcePlan,
 };
 
-use super::memory::{copy_scopes, extend_scopes, Analysis, Ctes};
+use super::memory::{copy_scopes, extend_scopes, Analysis, CTEs};
 use crate::production::Buffer;
 use uqa_core::memory::ProductionControl;
 
@@ -31,7 +31,7 @@ pub fn source_depends_on_current_row(
         source,
         subqueries,
         &mut scopes,
-        &Ctes::new(),
+        &CTEs::new(),
     )
 }
 
@@ -40,7 +40,7 @@ pub(super) fn source_references_outer(
     source: &SourcePlan,
     subqueries: &[QueryPlan],
     scopes: &mut Buffer<QueryScope>,
-    ctes: &Ctes,
+    ctes: &CTEs,
 ) -> Result<bool, SQLError> {
     source_references_outer_in_scope(context, source, subqueries, scopes, ctes, &[], false)
 }
@@ -50,7 +50,7 @@ fn source_references_outer_in_scope(
     source: &SourcePlan,
     subqueries: &[QueryPlan],
     scopes: &mut Buffer<QueryScope>,
-    ctes: &Ctes,
+    ctes: &CTEs,
     preceding: &[QueryScope],
     inherited_lateral: bool,
 ) -> Result<bool, SQLError> {
@@ -138,7 +138,7 @@ fn arguments_reference_outer(
     args: &[ScalarExpr],
     subqueries: &[QueryPlan],
     scopes: &mut Buffer<QueryScope>,
-    ctes: &Ctes,
+    ctes: &CTEs,
 ) -> Result<bool, SQLError> {
     for argument in args {
         context.control.check()?;
@@ -154,7 +154,7 @@ pub(super) fn expression_references_outer(
     expression: &ScalarExpr,
     subqueries: &[QueryPlan],
     scopes: &mut Buffer<QueryScope>,
-    ctes: &Ctes,
+    ctes: &CTEs,
 ) -> Result<bool, SQLError> {
     if expression_has_external_reference(expression, scopes, &context.control)? {
         return Ok(true);

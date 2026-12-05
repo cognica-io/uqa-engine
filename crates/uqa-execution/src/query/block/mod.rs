@@ -21,7 +21,7 @@ use crate::query::{
     relational::output::execute_query_block_operator_output,
     scored_input::{ScoredDocumentSource, ScoredInput},
     sources::SourceContext,
-    CteScope,
+    CTEScope,
 };
 use facets::{
     build_facet_output, facet_projection_fields, post_retrieval_score_top_k,
@@ -62,7 +62,7 @@ fn run_select_without_from_output<'a, S: Clone + 'static>(
     original: &'a QueryBlockPlan,
     statement: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     output: QueryOutputMode<'a>,
 ) -> Result<QueryOutput, SQLError> {
     let columns = projection_columns(&statement.projections);

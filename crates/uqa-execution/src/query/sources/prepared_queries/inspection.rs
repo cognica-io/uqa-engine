@@ -6,7 +6,7 @@
 
 //! Inspect named inputs without constructing executable CTE declarations.
 
-use crate::query::scope::CteScope;
+use crate::query::scope::CTEScope;
 use uqa_core::{
     memory::{ProductionControl, ProductionVec},
     RelationIdentity, RelationName,
@@ -19,7 +19,7 @@ use uqa_sql::{
 
 pub(super) fn needed<S: Clone>(
     query: &QueryPlan,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
@@ -51,7 +51,7 @@ impl Names<'_> {
 
 fn inspect_query<S: Clone>(
     query: &QueryPlan,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     parent: Option<&Names<'_>>,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
@@ -113,7 +113,7 @@ fn inspect_query<S: Clone>(
 
 fn inspect_children<'p, S: Clone>(
     queries: impl IntoIterator<Item = &'p QueryPlan>,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     names: &Names<'_>,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
@@ -128,7 +128,7 @@ fn inspect_children<'p, S: Clone>(
 fn inspect_source<S: Clone>(
     source: &SourcePlan,
     bound: bool,
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     names: &Names<'_>,
     control: ProductionControl<'_>,
 ) -> Result<bool, SQLError> {

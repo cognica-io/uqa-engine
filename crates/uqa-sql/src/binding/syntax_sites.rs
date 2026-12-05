@@ -8,7 +8,7 @@
 
 use super::stored_routines::BoundRoutineReference;
 use crate::plan::CommandPlan;
-use crate::plan::{CtePlanBody, ExpressionPlan, QueryPlan, RelationalPlan, SourcePlan};
+use crate::plan::{CTEPlanBody, ExpressionPlan, QueryPlan, RelationalPlan, SourcePlan};
 use crate::{SQLError, ScalarExpr, ScalarFrameBound};
 use uqa_core::{
     image_io::AsyncImageInput,
@@ -338,18 +338,18 @@ where
     /// A data-modifying `WITH` query, in the order the syntax visitor walks the statement.
     async fn cte_body(
         &mut self,
-        lowered: &CtePlanBody,
-        bound: &CtePlanBody,
+        lowered: &CTEPlanBody,
+        bound: &CTEPlanBody,
     ) -> Result<(), SQLError> {
         match (lowered, bound) {
-            (CtePlanBody::Query(lowered), CtePlanBody::Query(bound)) => {
+            (CTEPlanBody::Query(lowered), CTEPlanBody::Query(bound)) => {
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
                     self.query(lowered, bound, false)
                 )
             }
-            (CtePlanBody::Command(lowered), CtePlanBody::Command(bound)) => {
+            (CTEPlanBody::Command(lowered), CTEPlanBody::Command(bound)) => {
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,

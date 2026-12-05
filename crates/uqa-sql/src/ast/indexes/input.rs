@@ -221,7 +221,7 @@ impl<'a> Pending<'a> {
         if let Shape::Node(kind) = shape {
             return match kind {
                 Kind::Expression => self.expression(value, values),
-                Kind::Cte => self.cte(value, values),
+                Kind::CTE => self.cte(value, values),
                 kind => self.read(shapes::node(kind), value, values),
             };
         }

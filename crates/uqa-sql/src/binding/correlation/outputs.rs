@@ -8,8 +8,8 @@
 
 use super::{
     memory::{
-        copy_ctes, copy_names, copy_scopes, extend_scopes, insert, insert_set, Analysis, Columns,
-        Ctes, QueryScope, RelationColumns,
+        copy_ctes, copy_names, copy_scopes, extend_scopes, insert, insert_set, Analysis, CTEs,
+        Columns, QueryScope, RelationColumns,
     },
     QueryPlan, RelationalPlan, SQLError, ScalarExpr, SourcePlan,
 };
@@ -56,7 +56,7 @@ pub(super) fn admits_preceding(source: &SourcePlan, inherited_lateral: bool) -> 
 pub(super) fn source_scope(
     context: Analysis<'_, '_>,
     source: &SourcePlan,
-    ctes: &Ctes,
+    ctes: &CTEs,
     scopes: &[QueryScope],
 ) -> Result<QueryScope, SQLError> {
     source_scope_in_namespace(context, source, ctes, scopes, &[], false)
@@ -69,7 +69,7 @@ pub(super) fn source_scope(
 pub(super) fn source_scope_in_namespace(
     context: Analysis<'_, '_>,
     source: &SourcePlan,
-    ctes: &Ctes,
+    ctes: &CTEs,
     scopes: &[QueryScope],
     preceding: &[QueryScope],
     inherited_lateral: bool,
@@ -313,7 +313,7 @@ fn captured_scope(
 fn relation_columns(
     context: Analysis<'_, '_>,
     name: &str,
-    ctes: &Ctes,
+    ctes: &CTEs,
 ) -> Result<RelationColumns, SQLError> {
     let control = &context.control;
     if let Some(reference) = crate::RelationIdentity::borrowed_reference(name)
@@ -367,7 +367,7 @@ fn relation_columns(
                     copy_names(columns.iter().map(String::as_str), control)?,
                     control,
                 )?,
-                None => query_output_columns(context, view.query, &Ctes::new(), &[])?,
+                None => query_output_columns(context, view.query, &CTEs::new(), &[])?,
             });
             Ok(())
         },
@@ -409,8 +409,8 @@ fn values_columns(
 
 pub(super) fn cte_output_columns(
     context: Analysis<'_, '_>,
-    cte: &crate::plan::CtePlan,
-    ctes: &Ctes,
+    cte: &crate::plan::CTEPlan,
+    ctes: &CTEs,
     scopes: &[QueryScope],
 ) -> Result<RelationColumns, SQLError> {
     let columns = match cte.body.query() {
@@ -423,7 +423,7 @@ pub(super) fn cte_output_columns(
 pub(super) fn query_output_columns(
     context: Analysis<'_, '_>,
     plan: &QueryPlan,
-    parent_ctes: &Ctes,
+    parent_ctes: &CTEs,
     scopes: &[QueryScope],
 ) -> Result<RelationColumns, SQLError> {
     let control = &context.control;

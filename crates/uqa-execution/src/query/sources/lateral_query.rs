@@ -7,7 +7,7 @@
 //! Correlated query blocks, set operations, and VALUES in a physical outer scope.
 
 use super::{
-    build_join_operator_with_ctes, query_output_shared, AccessPathPlan, ComputePlan, CteScope,
+    build_join_operator_with_ctes, query_output_shared, AccessPathPlan, CTEScope, ComputePlan,
     QueryOutput, QueryOutputMode, QueryPlan, RelationalPlan, SQLError, SQLParam, SourceContext,
 };
 use crate::query::projection::expand_from_star_columns;
@@ -21,7 +21,7 @@ pub fn execute_lateral_subquery_output<S: Clone + Send + Sync + 'static>(
     plan: &QueryPlan,
     outer_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<QueryOutput, SQLError> {
     execute_lateral_subquery_with_output(
         context,
@@ -38,7 +38,7 @@ pub(crate) fn execute_lateral_subquery_with_output<S: Clone + Send + Sync + 'sta
     plan: &QueryPlan,
     outer_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     execute_lateral_subquery_output_inner(context, plan, outer_row, params, ctes, output_mode)
@@ -49,7 +49,7 @@ fn execute_lateral_subquery_output_inner<S: Clone + Send + Sync + 'static>(
     plan: &QueryPlan,
     outer_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     let mut scoped_ctes =
@@ -69,7 +69,7 @@ fn execute_lateral_query_scope<S: Clone + Send + Sync + 'static>(
     plan: &QueryPlan,
     outer_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    scoped_ctes: &mut CteScope<S>,
+    scoped_ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     let resources = context.ctes.production_resources()?;
@@ -86,7 +86,7 @@ fn execute_lateral_query_scope<S: Clone + Send + Sync + 'static>(
         scheduled.iter().copied(),
         params,
         &mut scoped_ctes,
-        &uqa_sql::plan::source_projection::CteOutputFilters::new(),
+        &uqa_sql::plan::source_projection::CTEOutputFilters::new(),
     )?;
     execute_lateral_relational_root_output(
         context,
@@ -103,7 +103,7 @@ fn execute_lateral_relational_root_output<S: Clone + Send + Sync + 'static>(
     plan: &QueryPlan,
     outer_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     if let Some(output) =
@@ -208,7 +208,7 @@ fn execute_lateral_query_block_output<S: Clone + Send + Sync + 'static>(
     stmt: &QueryBlockPlan,
     outer_row: &crate::OwnedPhysicalRow,
     params: &[SQLParam],
-    scoped_ctes: &mut CteScope<S>,
+    scoped_ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     let captured_outer = crate::query::binding::bind_outer_rewrite_row(stmt, outer_row);
@@ -309,7 +309,7 @@ fn bind_lateral_query_block<'a, S: Clone + Send + Sync + 'static>(
     stmt: &'a QueryBlockPlan,
     outer_schema: &crate::RowSchema,
     params: &[SQLParam],
-    scoped_ctes: &CteScope<S>,
+    scoped_ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(uqa_sql::binding::ExecutionQueryBlock<'a>, crate::RowSchema), SQLError> {
     let (mut stmt, own_schema) = crate::query::binding::bind_query_block_for_execution(
@@ -336,7 +336,7 @@ fn bind_lateral_output_columns<S: Clone + Send + Sync + 'static>(
     schema: &crate::RowSchema,
     outer_schema: &crate::RowSchema,
     params: &[SQLParam],
-    scoped_ctes: &CteScope<S>,
+    scoped_ctes: &CTEScope<S>,
 ) -> Result<Vec<String>, SQLError> {
     let columns = expand_from_star_columns(
         projection_columns(&stmt.projections),
@@ -390,7 +390,7 @@ fn build_lateral_query_source<'a, S: Clone + Send + Sync + 'static>(
     own_schema: &crate::RowSchema,
     outer_row: &crate::OwnedPhysicalRow,
     params: &'a [SQLParam],
-    scoped_ctes: &mut CteScope<S>,
+    scoped_ctes: &mut CTEScope<S>,
 ) -> Result<LateralInput<'a>, SQLError> {
     let placement = outer_constants::placement(context, stmt, own_schema, outer_row, scoped_ctes)?;
     let filters = placement.filters.as_ref();

@@ -89,7 +89,7 @@ fn source_binding_capture_shares_native_namespace_and_retains_the_last_reader() 
     let budget = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let scope = CteScope::<()>::with_catalog_with_control(
+    let scope = CTEScope::<()>::with_catalog_with_control(
         input.catalog_read_view().unwrap(),
         namespace.copy_with_control(&control).unwrap(),
         &control,
@@ -110,7 +110,7 @@ fn source_binding_capture_shares_native_namespace_and_retains_the_last_reader() 
 
 #[test]
 fn source_binding_capture_admits_lexical_names_without_replacing_raw_row_schemas() {
-    use crate::{query::cte::rows::CteRows, TableScan};
+    use crate::{query::cte::rows::CTERows, TableScan};
     use uqa_core::{memory::MemoryBudget, memory::ProductionControl, CancellationToken};
 
     let name = "n".repeat(4 << 20);
@@ -121,14 +121,14 @@ fn source_binding_capture_admits_lexical_names_without_replacing_raw_row_schemas
     ) else {
         panic!("query");
     };
-    let definition: uqa_sql::plan::RetainedCtePlan = query.ctes.remove(0).into();
+    let definition: uqa_sql::plan::RetainedCTEPlan = query.ctes.remove(0).into();
     for field in 0..4 {
         let mut scope = empty_scope();
         match field {
             0 => {
                 scope.rows.insert(
                     name.clone(),
-                    CteRows::from_producer(
+                    CTERows::from_producer(
                         Box::new(TableScan::from_physical_rows(
                             RowSchema::new(vec!["value".into(), "generated".into()]),
                             Vec::new(),

@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::CteScope;
+use super::CTEScope;
 use uqa_sql::plan::{QueryPlan, UnifiedPlan};
 
 fn query(sql: &str) -> QueryPlan {
@@ -21,7 +21,7 @@ fn execution_scope_copies_do_not_duplicate_immutable_plan_payloads() {
     let mut definition = query(&format!(
         "WITH source AS (SELECT '{text}'::text AS value) SELECT value FROM source"
     ));
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     scope.insert_deferred(definition.ctes.remove(0).into());
     scope.scalar_subqueries = vec![query(&format!("SELECT '{text}'::text"))].into();
 
@@ -55,8 +55,8 @@ fn repeated_deferred_scan_inputs_share_the_retained_definition_and_its_lease() {
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     let definition =
-        uqa_sql::plan::RetainedCtePlan::capture(&input.ctes.remove(0), &control).unwrap();
-    let mut scope = CteScope::<()>::new();
+        uqa_sql::plan::RetainedCTEPlan::capture(&input.ctes.remove(0), &control).unwrap();
+    let mut scope = CTEScope::<()>::new();
     scope.insert_deferred(definition);
     let baseline = budget.used();
     let mut retained = None;
@@ -74,7 +74,7 @@ fn repeated_deferred_scan_inputs_share_the_retained_definition_and_its_lease() {
 
 #[test]
 fn deferred_definitions_keep_only_their_original_lexical_inputs() {
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     let outer = query("WITH q AS (SELECT 7 AS id), unused AS (SELECT 11 AS id) SELECT * FROM q");
     for cte in outer.ctes {
         scope.insert_deferred(cte.into());
@@ -118,7 +118,7 @@ fn restored_definition_keeps_shared_inputs_and_invoking_scalar_arena() {
     use super::bindings::{restore_cte_names, save_cte_names};
     use std::collections::BTreeSet;
 
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     let definition = query(
         "WITH q AS (SELECT 7 AS id), r AS NOT MATERIALIZED (SELECT id FROM q) SELECT * FROM r",
     );
@@ -148,7 +148,7 @@ fn not_materialized_definition_survives_repeated_scans_and_shadow_restoration() 
 
     let mut definition =
         query("WITH source AS NOT MATERIALIZED (SELECT 1 AS value) SELECT value FROM source");
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     scope.insert_deferred(definition.ctes.remove(0).into());
     for _ in 0..3 {
         assert!(scope.deferred_for_scan("source").is_some());
@@ -166,7 +166,7 @@ fn shared_scalar_plans_preserve_arena_cache_separation_and_restoration() {
     use super::subqueries::ScalarSubqueryCacheEntry;
     use uqa_core::Value;
 
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     scope.scalar_subqueries = vec![query("SELECT 7")].into();
     scope.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
     let mut child = scope.clone();
@@ -198,7 +198,7 @@ fn definition_declarations_do_not_reparse_quoted_names_as_references() {
             "WITH {reference} AS MATERIALIZED (SELECT 1 AS value) SELECT * FROM {reference}"
         ));
         assert_eq!(definition.ctes[0].name, name);
-        let mut scope = CteScope::<()>::new();
+        let mut scope = CTEScope::<()>::new();
         scope.insert_preparation_cte(definition.ctes.remove(0).into(), false);
         assert!(scope.definition_scope_for_name(name).is_some());
         assert!(scope.definition_scope(reference).is_some());
@@ -217,7 +217,7 @@ fn scalar_query_scopes_restore_outer_rows_after_completion_and_unwind() {
     };
     for parent in [None, Some(row(7))] {
         for unwind in [false, true] {
-            let mut scope = CteScope::<()>::new();
+            let mut scope = CTEScope::<()>::new();
             if let Some(parent) = &parent {
                 scope.set_row_lock_outer_row(parent.clone());
             }
@@ -241,7 +241,7 @@ fn admitted_cte_payloads_follow_the_last_scope_and_reject_replacement_atomically
         memory::{MemoryBudget, ProductionControl},
         CancellationToken, Value,
     };
-    use uqa_sql::plan::{RelationalPlan, RetainedCtePlan};
+    use uqa_sql::plan::{RelationalPlan, RetainedCTEPlan};
     let mut statement = query("WITH source AS (SELECT 'value' AS value) SELECT * FROM source");
     let definition = &mut statement.ctes[0];
     let RelationalPlan::QueryBlock(block) = &mut definition.body.query_mut().unwrap().root else {
@@ -253,16 +253,16 @@ fn admitted_cte_payloads_follow_the_last_scope_and_reject_replacement_atomically
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let captured = RetainedCtePlan::capture(definition, &control).unwrap();
+    let captured = RetainedCTEPlan::capture(definition, &control).unwrap();
     let reserved = budget.used();
     assert!(reserved > 4 * 1024 * 1024);
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     scope.insert_deferred(captured);
     let pointer = std::ptr::from_ref(scope.deferred_reference("source").unwrap());
     let child = scope.clone();
     assert_eq!(budget.used(), reserved);
     let allocation = allocation_counter::measure(|| {
-        let rejected = RetainedCtePlan::capture(definition, &control);
+        let rejected = RetainedCTEPlan::capture(definition, &control);
         assert!(rejected.is_err());
     });
     assert!(allocation.bytes_total < 64 * 1024, "{allocation:?}");
@@ -290,7 +290,7 @@ fn rejected_cte_shared_wrapper_releases_the_completed_plan_copy() {
         memory::{MemoryBudget, ProductionControl},
         CancellationToken,
     };
-    use uqa_sql::plan::RetainedCtePlan;
+    use uqa_sql::plan::RetainedCTEPlan;
     let definition = query("WITH source AS (VALUES (1), (2)) SELECT * FROM source")
         .ctes
         .remove(0);
@@ -303,7 +303,7 @@ fn rejected_cte_shared_wrapper_releases_the_completed_plan_copy() {
     drop(copy);
     assert_eq!(measured.used(), 0);
     let budget = MemoryBudget::new(payload_bytes);
-    assert!(RetainedCtePlan::capture(
+    assert!(RetainedCTEPlan::capture(
         &definition,
         &ProductionControl::new(&budget, &token, &token)
     )
@@ -317,7 +317,7 @@ fn rejected_cte_shared_wrapper_releases_the_completed_plan_copy() {
         } else {
             invoking.cancel();
         }
-        assert!(RetainedCtePlan::capture(
+        assert!(RetainedCTEPlan::capture(
             &definition,
             &ProductionControl::new(&measured, &original, &invoking)
         )

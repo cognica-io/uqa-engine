@@ -13,7 +13,7 @@ use super::{
 use crate::physical::physical_exec_error;
 use crate::query::{
     scope::subqueries::{CachedCorrelatedExists, CorrelatedExistsOuterKeys},
-    CteScope,
+    CTEScope,
 };
 use crate::scalar::plan::{
     eval_physical_scalar, PhysicalEvalContext, PhysicalOuterRow, PhysicalSubqueryRunner,
@@ -49,7 +49,7 @@ impl<S: Clone + 'static> SubqueryContext<'_, S> {
 }
 
 fn correlated_exists_matches<S: Clone>(
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     function_hook: &dyn EngineHook,
     subquery_runner: &dyn PhysicalSubqueryRunner,
     lookup: &CachedCorrelatedExists,
@@ -109,7 +109,7 @@ fn with_outer_lookup<T>(
 struct PreparedCorrelatedExistsPredicate<'a, S: Clone> {
     hooks: &'a dyn ScopedSubqueryHooks<S>,
     params: &'a [SQLParam],
-    ctes: CteScope<S>,
+    ctes: CTEScope<S>,
     lookup: Arc<CachedCorrelatedExists>,
     negated: bool,
     _memory: Option<uqa_core::memory::MemoryReservation>,
@@ -144,7 +144,7 @@ pub fn prepare_correlated_exists_predicate<'a, S: Clone + Send + Sync + 'static>
     services: &SubqueryServices<'a, S>,
     expression: &ScalarExpr,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<crate::SharedRowPredicate<'a>>, SQLError> {
     let ScalarExpr::Exists { subquery, negated } = expression else {
         return Ok(None);

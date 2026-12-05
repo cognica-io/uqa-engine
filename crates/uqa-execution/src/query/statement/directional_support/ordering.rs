@@ -13,7 +13,7 @@ use crate::{
             direct_output_position,
             target_layout::{self, OutputSource},
         },
-        CteScope,
+        CTEScope,
     },
     BackwardScanSupport,
 };
@@ -65,7 +65,7 @@ fn with_output_expressions<S: Clone, T>(
     routines: &dyn RoutineResolution,
     block: &QueryBlockPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: ProductionControl<'_>,
     inspect: impl FnOnce(&[Output<'_>]) -> Result<T, SQLError>,
 ) -> Result<T, SQLError> {
@@ -120,7 +120,7 @@ pub(super) fn ordered_support<S: Clone>(
     routines: &dyn RoutineResolution,
     block: &QueryBlockPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     returns_set: bool,
     control: ProductionControl<'_>,
 ) -> Result<Option<BackwardScanSupport>, SQLError> {

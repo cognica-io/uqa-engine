@@ -7,7 +7,7 @@
 //! Supply expression and row-lock construction services from the active engine session.
 
 use crate::{
-    capabilities::{query_scope::CteScope, ScopedEngineHook},
+    capabilities::{query_scope::CTEScope, ScopedEngineHook},
     session::StatementReadSnapshot,
     Engine,
 };
@@ -61,7 +61,7 @@ impl QueryExpressionFactory<StatementReadSnapshot> for Engine {
         )
     }
 
-    fn bind_scope(&self, scope: &CteScope) -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError> {
+    fn bind_scope(&self, scope: &CTEScope) -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError> {
         let resources = self.production_resources()?;
         Ok(ScopedEngineHook::owned(self, scope, &resources.control())?)
     }
@@ -70,7 +70,7 @@ impl QueryExpressionFactory<StatementReadSnapshot> for Engine {
         &'a self,
         expression: &ScalarExpr,
         params: &'a [SQLParam],
-        scope: &CteScope,
+        scope: &CTEScope,
     ) -> Result<Option<SharedRowPredicate<'a>>, SQLError> {
         uqa_execution::query::subqueries::prepare_correlated_exists_predicate(
             &self.subquery_services(),
@@ -87,7 +87,7 @@ impl RowLockOperatorFactory<StatementReadSnapshot> for Engine {
         operator: Box<dyn PhysicalOperator + 'a>,
         statement: &QueryBlockPlan,
         params: &'a [SQLParam],
-        scope: &CteScope,
+        scope: &CTEScope,
         max_rows: Option<u64>,
         recheck: Option<LockRowsRecheckInput<'_, StatementReadSnapshot>>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

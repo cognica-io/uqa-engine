@@ -7,7 +7,7 @@
 
 /// Build the physical operator for a VALUES source.
 use super::{
-    eval_scalar, filter_closed_source, qualify_source_operator_with_columns, ColumnPrune, CteScope,
+    eval_scalar, filter_closed_source, qualify_source_operator_with_columns, CTEScope, ColumnPrune,
     PhysicalOperator, PlanSubqueryArena, QualifierFilters, SQLError, SQLParam, ScalarEvalContext,
     ScalarExpr, SourceContext, SourcePlan,
 };
@@ -20,7 +20,7 @@ pub(super) fn build_values_source_operator<'a, S: Clone + Send + Sync + 'static>
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
@@ -50,7 +50,7 @@ fn build_values_source<'a, S: Clone + 'static>(
     types: &dyn crate::FunctionTypeResolver,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     expression_scope: impl FnOnce() -> Result<
         Arc<dyn crate::query::set_projection::SetFunctionRuntime + 'a>,
         SQLError,

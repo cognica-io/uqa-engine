@@ -51,7 +51,7 @@ syntax_leaf!(
     crate::ast::WindowReference,
     crate::ast::InternalRelationId,
     crate::ast::SetOpKind,
-    crate::ast::CteMaterialization,
+    crate::ast::CTEMaterialization,
     crate::ast::JoinKind,
     crate::ast::NullsOrder,
     crate::ast::LockStrength,

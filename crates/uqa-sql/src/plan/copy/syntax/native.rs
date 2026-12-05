@@ -160,7 +160,7 @@ inline_fields!(
     ast::CompositeRowLayout,
     ast::InternalRelationId,
     ast::SetOpKind,
-    ast::CteMaterialization,
+    ast::CTEMaterialization,
     ast::JoinKind,
     ast::LockStrength,
     ast::LockWait,

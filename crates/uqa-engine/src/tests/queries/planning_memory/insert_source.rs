@@ -11,7 +11,7 @@ use uqa_execution::{
         identity::IdentitySource,
         insert::source::{InsertSelectConsumer, InsertSelectIdentity},
     },
-    query::CteScope,
+    query::CTEScope,
 };
 use uqa_sql::plan::{CommandPlan, InsertPlan, RelationalPlan};
 
@@ -52,7 +52,7 @@ fn verify_capture(provider: Provider, large_statement: bool) {
     let context = engine.mutation_statement_context();
     let services = context.insert_source();
     let (statement, params) = capture_inputs(large_statement);
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let identity = InsertSelectIdentity {
         auto_id_column: None,
         id_column: "id".into(),
@@ -94,7 +94,7 @@ fn verify_capture(provider: Provider, large_statement: bool) {
                 services,
                 &statement,
                 &params,
-                CteScope::new(),
+                CTEScope::new(),
                 &identity,
                 &[],
                 &control
@@ -112,7 +112,7 @@ fn verify_capture(provider: Provider, large_statement: bool) {
             services,
             &statement,
             &params,
-            CteScope::new(),
+            CTEScope::new(),
             &identity,
             &[],
             &control,
@@ -190,7 +190,7 @@ fn native_insert_select_borrows_explicit_targets_and_publishes_complete_source_s
         services,
         &statement,
         &[],
-        CteScope::new(),
+        CTEScope::new(),
         &identity,
         &[],
         &control,
@@ -293,7 +293,7 @@ fn native_insert_source_names_precede_default_observation_and_release_on_failure
         services,
         &statement,
         &[],
-        CteScope::new(),
+        CTEScope::new(),
         &identity,
         &[],
         &control,

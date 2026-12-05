@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use uqa_core::{TemporalValue, Value};
 
 use crate::ast::{
-    CteBody, CteMaterialization, Expr, FromClause, LockWait, NullsOrder, OperatorJoinRelations,
+    CTEBody, CTEMaterialization, Expr, FromClause, LockWait, NullsOrder, OperatorJoinRelations,
     OrderBy, Projection, ReturningAliases, SelectStmt, SetOpKind, Statement, TableFunction,
     WindowDefinition, CTE,
 };
@@ -399,17 +399,17 @@ fn cte_sql(cte: &CTE) -> Result<String, SQLError> {
     }
     rendered.push_str(" AS ");
     rendered.push_str(match cte.materialization {
-        CteMaterialization::Default => "",
-        CteMaterialization::Materialized => "MATERIALIZED ",
-        CteMaterialization::NotMaterialized => "NOT MATERIALIZED ",
+        CTEMaterialization::Default => "",
+        CTEMaterialization::Materialized => "MATERIALIZED ",
+        CTEMaterialization::NotMaterialized => "NOT MATERIALIZED ",
     });
     rendered.push('(');
     rendered.push_str(&match &cte.body {
-        CteBody::Query(query) => select_sql(query),
-        CteBody::Insert(command) => insert_sql(command),
-        CteBody::Update(command) => update_sql(command),
-        CteBody::Delete(command) => delete_sql(command),
-        CteBody::Merge(command) => merge_sql(command),
+        CTEBody::Query(query) => select_sql(query),
+        CTEBody::Insert(command) => insert_sql(command),
+        CTEBody::Update(command) => update_sql(command),
+        CTEBody::Delete(command) => delete_sql(command),
+        CTEBody::Merge(command) => merge_sql(command),
     }?);
     rendered.push(')');
     if let Some(search) = &cte.search {

@@ -6,7 +6,7 @@
 
 //! Backward traversal support derived from query operators and CTE scheduling.
 
-use crate::{query::CteScope, BackwardScanSupport};
+use crate::{query::CTEScope, BackwardScanSupport};
 use uqa_sql::binding::production::BindingMap;
 use uqa_sql::{
     ast::SetOpKind,
@@ -24,7 +24,7 @@ pub fn query_plan_backward_scan_support<S: Clone>(
     volatility: &dyn VolatilityCatalog,
     plan: &QueryPlan,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: uqa_core::memory::ProductionControl<'_>,
 ) -> Result<BackwardScanSupport, SQLError> {
     TraversalAnalysis {
@@ -47,10 +47,10 @@ impl TraversalAnalysis<'_> {
     fn query<S: Clone>(
         &self,
         plan: &QueryPlan,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         inherited: &BindingMap<BackwardScanSupport>,
     ) -> Result<BackwardScanSupport, SQLError> {
-        let mut owned_ctes: Option<CteScope<S>> = None;
+        let mut owned_ctes: Option<CTEScope<S>> = None;
         let mut owned_support: Option<BindingMap<BackwardScanSupport>> = None;
         let scheduled = uqa_sql::semantics::cte_strategy::schedule_plan_ctes_with_control(
             self.volatility,
@@ -88,7 +88,7 @@ impl TraversalAnalysis<'_> {
                 .as_mut()
                 .expect("private declaration scope")
                 .insert_deferred_with_control(
-                    uqa_sql::plan::RetainedCtePlan::capture(cte, &self.control)?,
+                    uqa_sql::plan::RetainedCTEPlan::capture(cte, &self.control)?,
                     &self.control,
                 )?;
         }
@@ -121,7 +121,7 @@ impl TraversalAnalysis<'_> {
     fn block<S: Clone>(
         &self,
         block: &QueryBlockPlan,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         support: &BindingMap<BackwardScanSupport>,
     ) -> Result<BackwardScanSupport, SQLError> {
         if block.distinct || !block.distinct_on.is_empty() || !block.locking.is_empty() {
@@ -150,7 +150,7 @@ impl TraversalAnalysis<'_> {
     fn source<S: Clone>(
         &self,
         source: &SourcePlan,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         support: &BindingMap<BackwardScanSupport>,
     ) -> Result<BackwardScanSupport, SQLError> {
         match source {

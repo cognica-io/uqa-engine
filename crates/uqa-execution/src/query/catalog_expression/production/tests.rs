@@ -91,7 +91,7 @@ fn catalog_scalar_keeps_lazy_errors_and_releases_cancelled_preparation() {
 
 mod preparation {
     use crate::query::{
-        catalog_expression::PreparedCatalogExpression, relational::QueryExpressionFactory, CteScope,
+        catalog_expression::PreparedCatalogExpression, relational::QueryExpressionFactory, CTEScope,
     };
     use crate::RowSchema;
     use std::sync::Arc;
@@ -115,7 +115,7 @@ mod preparation {
         }
         fn bind_scope(
             &self,
-            _: &CteScope,
+            _: &CTEScope,
         ) -> Result<Arc<dyn crate::query::set_projection::SetFunctionRuntime + '_>, SQLError>
         {
             self.bindings.fetch_add(1, Ordering::SeqCst);
@@ -138,7 +138,7 @@ mod preparation {
             &'a self,
             _: &crate::ScalarExpr,
             _: &'a [SQLParam],
-            _: &CteScope,
+            _: &CTEScope,
         ) -> Result<Option<crate::SharedRowPredicate<'a>>, SQLError> {
             unreachable!("catalog expression preparation has no query predicate")
         }
@@ -157,7 +157,7 @@ mod preparation {
         let source = uqa_sql::ast::Expr::Literal(Value::Str("x".repeat(4 << 20)));
         let schema = RowSchema::default();
         let prepare = || {
-            PreparedCatalogExpression::lower(&factory, CteScope::default(), &source, &schema, &[])
+            PreparedCatalogExpression::lower(&factory, CTEScope::default(), &source, &schema, &[])
         };
         let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
         let allocation = allocation_counter::measure(|| {

@@ -8,7 +8,7 @@
 
 use super::DomainValidationInputs;
 use crate::{
-    query::{catalog_expression::PreparedCatalogExpression, CteScope},
+    query::{catalog_expression::PreparedCatalogExpression, CTEScope},
     RowSchema,
 };
 use uqa_core::Value;
@@ -24,7 +24,7 @@ impl<'a> PreparedCheck<'a> {
     ) -> Result<Self, SQLError> {
         let resources = inputs.expressions.production_resources()?;
         let control = resources.control();
-        let scope = CteScope::with_catalog_with_control(
+        let scope = CTEScope::with_catalog_with_control(
             inputs.catalog.catalog.current_catalog_snapshot(),
             inputs
                 .catalog

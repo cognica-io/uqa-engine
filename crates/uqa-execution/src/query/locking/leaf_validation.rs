@@ -9,7 +9,7 @@ use super::{
     RowProjectionValue, RowSchema, SQLError, SQLParam, SourcePlan,
 };
 
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::memory::ProductionControl;
 
 mod sources;
@@ -47,7 +47,7 @@ pub(super) fn copy_recheck_source_row<S: Clone + Send + Sync + 'static>(
     candidate_schema: &RowSchema,
     candidate: &PhysicalRow,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(RowSchema, PhysicalRow), SQLError> {
     if let SourcePlan::RetainedRows(source) = source {
         return copy_retained_source_row(source, candidate_schema, candidate);
@@ -150,7 +150,7 @@ pub(super) fn reject_unusable_lock_leaf<S: Clone + Send + Sync + 'static>(
         LockLeafKind::Function => Err(SQLError::Unsupported(
             "FOR UPDATE/SHARE cannot be applied to a function".into(),
         )),
-        LockLeafKind::Cte => Err(SQLError::Unsupported(format!(
+        LockLeafKind::CTE => Err(SQLError::Unsupported(format!(
             "{} cannot be applied to a WITH query",
             strength.sql_name()
         ))),

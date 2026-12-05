@@ -8,7 +8,7 @@
 
 use super::RelationalContext;
 use crate::physical::construction::OperatorBuild;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::{Filter, PhysicalOperator, SharedExpressionEvaluator};
 use std::sync::Arc;
 use uqa_sql::{SQLError, SQLParam};
@@ -18,7 +18,7 @@ pub fn attach_relational_filter<'a, S: Clone + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     predicate: Option<uqa_sql::plan::OwnedScalarExpr>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     evaluator: &SharedExpressionEvaluator<'a>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     OperatorBuild::build(operator, |operator| {

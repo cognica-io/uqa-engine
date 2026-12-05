@@ -6,17 +6,17 @@
 
 //! Bind child CTE execution to the active session and query scopes.
 
-use crate::{capabilities::query_scope::CteScope, session::StatementReadSnapshot, Engine};
+use crate::{capabilities::query_scope::CTEScope, session::StatementReadSnapshot, Engine};
 use uqa_execution::query::{
-    cte::context::{CteBodyExecutor, CteExecutionContext, QueryOutputRewriter},
+    cte::context::{CTEBodyExecutor, CTEExecutionContext, QueryOutputRewriter},
     output::QueryOutput,
     statement::consumer::QueryOutputMode,
 };
 use uqa_sql::{plan::QueryPlan, SQLError, SQLParam, ScalarExpr};
 
 impl Engine {
-    pub(crate) fn cte_execution_context(&self) -> CteExecutionContext<'_, StatementReadSnapshot> {
-        CteExecutionContext {
+    pub(crate) fn cte_execution_context(&self) -> CTEExecutionContext<'_, StatementReadSnapshot> {
+        CTEExecutionContext {
             queries: self,
             rewrites: self,
             routines: self,
@@ -25,7 +25,7 @@ impl Engine {
         }
     }
 }
-impl CteBodyExecutor<StatementReadSnapshot> for Engine {
+impl CTEBodyExecutor<StatementReadSnapshot> for Engine {
     fn read_control(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError> {
         self.query_retention_control()
     }
@@ -33,7 +33,7 @@ impl CteBodyExecutor<StatementReadSnapshot> for Engine {
         &self,
         query: &QueryPlan,
         params: &[SQLParam],
-        ctes: &CteScope,
+        ctes: &CTEScope,
     ) -> Result<Option<Box<dyn uqa_execution::PhysicalOperator>>, SQLError> {
         self.retained_query_operator(query, params, ctes)
     }
@@ -41,7 +41,7 @@ impl CteBodyExecutor<StatementReadSnapshot> for Engine {
         &self,
         query: &QueryPlan,
         params: &[SQLParam],
-        ctes: &CteScope,
+        ctes: &CTEScope,
     ) -> Result<Box<dyn uqa_execution::query::cte::context::RecursiveTerm>, SQLError> {
         self.retain_recursive_query(query, params, ctes)
     }
@@ -49,7 +49,7 @@ impl CteBodyExecutor<StatementReadSnapshot> for Engine {
         &self,
         query: &QueryPlan,
         params: &[SQLParam],
-        ctes: &mut CteScope,
+        ctes: &mut CTEScope,
     ) -> Result<QueryOutput, SQLError> {
         uqa_execution::query::statement::execute_query_plan_output(
             &self.query_execution_context(),
@@ -64,7 +64,7 @@ impl CteBodyExecutor<StatementReadSnapshot> for Engine {
         query: &QueryPlan,
         outer: &uqa_execution::OwnedPhysicalRow,
         params: &[SQLParam],
-        ctes: &CteScope,
+        ctes: &CTEScope,
     ) -> Result<QueryOutput, SQLError> {
         uqa_execution::query::sources::lateral_query::execute_lateral_subquery_output(
             &self.source_execution_context(),
@@ -78,7 +78,7 @@ impl CteBodyExecutor<StatementReadSnapshot> for Engine {
         &self,
         command: &uqa_planner::CommandPlan,
         params: &[SQLParam],
-        ctes: &CteScope,
+        ctes: &CTEScope,
     ) -> Result<uqa_execution::mutation::output::MutationOutput, SQLError> {
         uqa_execution::mutation::entry::execute_cte_command(
             &self.mutation_entry_context(),

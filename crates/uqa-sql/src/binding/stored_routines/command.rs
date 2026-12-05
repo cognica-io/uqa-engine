@@ -8,7 +8,7 @@
 
 use super::{
     mark_query_relations_bound, statement_target_outer_schema, statement_target_schema,
-    AccessPathPlan, CommandPlan, ComputePlan, ConflictActionPlan, CtePlan, JoinExecutionStrategy,
+    AccessPathPlan, CTEPlan, CommandPlan, ComputePlan, ConflictActionPlan, JoinExecutionStrategy,
     ProjectionPlan, QueryBlockPlan, QueryPlan, RelationalPlan, RowSchema, SQLError, ScalarExpr,
     SourcePlan, StatementSource, Value,
 };
@@ -86,7 +86,7 @@ impl Source {
 }
 
 struct Parts {
-    ctes: Vec<CtePlan>,
+    ctes: Vec<CTEPlan>,
     source: Source,
     subqueries: Vec<QueryPlan>,
 }

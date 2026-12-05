@@ -14,7 +14,7 @@ use uqa_execution::{
             retained::try_build_retained_query_operator,
             retained_owner::{RetainedQueryInput, RetainedQueryOperator},
         },
-        CteScope,
+        CTEScope,
     },
     PhysicalOperator,
 };
@@ -35,7 +35,7 @@ struct SessionQueryInputs {
 
 struct RetainedSessionQuery {
     inputs: std::sync::Arc<SessionQueryInputs>,
-    scope: CteScope<StatementReadSnapshot>,
+    scope: CTEScope<StatementReadSnapshot>,
     _memory: Option<MemoryReservation>,
 }
 
@@ -104,7 +104,7 @@ impl Engine {
         &self,
         plan: &QueryPlan,
         params: &[SQLParam],
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<RetainedSessionQuery, SQLError> {
         let plan = OwnedQueryPlan::from_produced(plan.clone_with_control(control)?, control)?;
@@ -161,7 +161,7 @@ impl Engine {
         &self,
         plan: &QueryPlan,
         params: &[SQLParam],
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
     ) -> Result<Box<dyn uqa_execution::query::cte::context::RecursiveTerm>, SQLError> {
         let resources = self.cte_execution_context().production_resources()?;
         Ok(Box::new(self.capture_query_input(
@@ -176,7 +176,7 @@ impl Engine {
         &self,
         plan: &QueryPlan,
         params: &[SQLParam],
-        scope: &CteScope<StatementReadSnapshot>,
+        scope: &CTEScope<StatementReadSnapshot>,
     ) -> Result<Option<Box<dyn PhysicalOperator>>, SQLError> {
         let resources = self.cte_execution_context().production_resources()?;
         let control = resources.control();

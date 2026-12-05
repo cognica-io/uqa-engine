@@ -37,7 +37,7 @@ impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
         context: ReturningExecutionContext<'a, S>,
         plan: &'a uqa_sql::plan::InsertPlan,
         params: &'a [uqa_sql::SQLParam],
-        ctes: &'a crate::query::CteScope<S>,
+        ctes: &'a crate::query::CTEScope<S>,
     ) -> Self {
         Self {
             context,
@@ -57,7 +57,7 @@ impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
         context: ReturningExecutionContext<'a, S>,
         plan: &'a uqa_sql::plan::UpdatePlan,
         params: &'a [uqa_sql::SQLParam],
-        ctes: &'a crate::query::CteScope<S>,
+        ctes: &'a crate::query::CTEScope<S>,
     ) -> Self {
         Self {
             context,
@@ -77,7 +77,7 @@ impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
         context: ReturningExecutionContext<'a, S>,
         plan: &'a uqa_sql::plan::DeletePlan,
         params: &'a [uqa_sql::SQLParam],
-        ctes: &'a crate::query::CteScope<S>,
+        ctes: &'a crate::query::CTEScope<S>,
     ) -> Self {
         Self {
             context,

@@ -149,8 +149,8 @@ impl uqa_sql::semantics::volatility::VolatilityCatalog for NoRoutines {
     }
 }
 
-pub(crate) fn empty_scope() -> crate::query::CteScope {
-    crate::query::CteScope::with_catalog(
+pub(crate) fn empty_scope() -> crate::query::CTEScope {
+    crate::query::CTEScope::with_catalog(
         empty_catalog(),
         uqa_sql::catalog::resolution::RelationNameResolution {
             search_path: vec!["public".into()],

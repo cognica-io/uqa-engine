@@ -6,7 +6,7 @@
 
 //! Prepare named relational inputs once, before any statement input produces rows.
 
-use super::{ColumnPrune, CteScope, RowSchema, SourceContext};
+use super::{CTEScope, ColumnPrune, RowSchema, SourceContext};
 use uqa_sql::binding::production::{BindingMap, BindingNameSet};
 use uqa_sql::{
     binding::SourceScope,
@@ -41,7 +41,7 @@ pub(crate) fn prepare<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     query: &'a QueryPlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<PreparedQuery<'a>, SQLError> {
     let retained = context.ctes.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -68,7 +68,7 @@ pub(crate) fn prepare_in_place<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     query: OwnedQueryPlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<OwnedQueryPlan, SQLError> {
     let retained = context.ctes.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -92,7 +92,7 @@ fn prepare_owned<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     query: OwnedQueryPlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     outer: Option<&RowSchema>,
 ) -> Result<OwnedQueryPlan, SQLError> {
     struct Preparation {
@@ -119,7 +119,7 @@ fn declare_ctes<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     query: &mut QueryPlan,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
     folded: &BindingNameSet,
     outer: Option<&RowSchema>,
 ) -> Result<(), SQLError> {
@@ -152,7 +152,7 @@ fn declare_ctes<S: Clone + Send + Sync + 'static>(
             }
         }
         scope.insert_preparation_cte_with_control(
-            uqa_sql::plan::RetainedCtePlan::from_produced(
+            uqa_sql::plan::RetainedCTEPlan::from_produced(
                 control.finish(definition, definition_memory)?,
                 &control,
             )?,
@@ -176,7 +176,7 @@ fn prepare_query<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     query: &mut QueryPlan,
     params: &[SQLParam],
-    parent: &CteScope<S>,
+    parent: &CTEScope<S>,
     outer: Option<&RowSchema>,
     memory: &mut uqa_sql::plan::ExecutableMemory,
 ) -> Result<(), SQLError> {
@@ -287,7 +287,7 @@ fn prepare_subqueries<'p, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     queries: impl IntoIterator<Item = &'p mut QueryPlan>,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     outer: Option<&RowSchema>,
     memory: &mut uqa_sql::plan::ExecutableMemory,
 ) -> Result<(), SQLError> {
@@ -301,7 +301,7 @@ fn prepare_source<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     source: &mut SourcePlan,
     params: &[SQLParam],
-    parent: &CteScope<S>,
+    parent: &CTEScope<S>,
     prune: Option<&ColumnPrune>,
     names: SourceScope<'_>,
     memory: &mut uqa_sql::plan::ExecutableMemory,
@@ -371,7 +371,7 @@ fn prepare_named_source<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     source: &mut SourcePlan,
     params: &[SQLParam],
-    parent: &CteScope<S>,
+    parent: &CTEScope<S>,
     prune: Option<&ColumnPrune>,
     outer: Option<&RowSchema>,
     memory: &mut uqa_sql::plan::ExecutableMemory,
@@ -482,7 +482,7 @@ fn finish_named_source<S: Clone + Send + Sync + 'static>(
     query: uqa_sql::plan::MutableQueryPlan,
     optimize: bool,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     outer: Option<&RowSchema>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<OwnedQueryPlan, SQLError> {
