@@ -7,7 +7,7 @@
 //! Scalar numeric operators share typed SQL overloads and existing arithmetic kernels.
 
 use crate::ast::{ColumnType, Expr, FunctionBinding, NumericOperator};
-use crate::type_resolution::numeric_operator_types_with_control;
+use crate::type_resolution::OperatorCall;
 use crate::{RowSchema, SQLError};
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
@@ -59,17 +59,29 @@ pub fn eval_numeric_operator_with_resolution(
     types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<(Produced<Value>, Option<ResolvedNumericOperator>)> {
+    evaluate_with_resolution(operator.into(), arguments, types, control)
+}
+
+fn evaluate_with_resolution(
+    operator: OperatorCall,
+    arguments: &[Value],
+    types: &[Option<ColumnType>],
+    control: &ProductionControl<'_>,
+) -> Result<(Produced<Value>, Option<ResolvedNumericOperator>)> {
     control.check()?;
     if arguments.len() != types.len() {
         return Err(SQLError::Internal(
             "operator operand/type count differs".into(),
         ));
     }
-    let selected = numeric_operator_types_with_control(operator, types, control)?;
-    if let Some(resolved) = ResolvedNumericOperator::from_selection(operator, types, &selected) {
-        return resolved
-            .evaluate(arguments, control)
-            .map(|value| (value, Some(resolved)));
+    let selected = operator.types(types, control)?;
+    let dispatch = operator.dispatch(&selected, control)?;
+    if let OperatorCall::Numeric(numeric) = operator {
+        if let Some(resolved) = ResolvedNumericOperator::from_selection(numeric, types, &selected) {
+            return resolved
+                .evaluate(arguments, control)
+                .map(|value| (value, Some(resolved)));
+        }
     }
     let mut converted = ProductionVec::new(*control);
     converted.reserve(arguments.len())?;
@@ -93,6 +105,22 @@ pub fn eval_numeric_operator_with_resolution(
             None,
         ));
     }
+    if let Some(crate::ast::FunctionDispatch::Range {
+        operation,
+        subtype,
+        multirange,
+    }) = dispatch
+    {
+        return super::scalar_range::eval_dispatched_range_function_with_control(
+            operation, subtype, multirange, &arguments, control,
+        )
+        .map(|value| (value, None));
+    }
+    let OperatorCall::Numeric(operator) = operator else {
+        return Err(SQLError::Internal(
+            "missing selected binary implementation".into(),
+        ));
+    };
     let value = evaluate_converted(operator, &arguments, &selected.result, control)?;
     let target = selected.result.sql_name_with_control(control)?;
     super::cast_value_from_with_control(&value, &target, None, control).map(|value| (value, None))
@@ -137,7 +165,7 @@ fn evaluate_converted(
 }
 
 pub(super) fn eval_ast_operator(
-    operator: NumericOperator,
+    operator: OperatorCall,
     binding: &FunctionBinding,
     arguments: &[Expr],
     context: &EvalContext<'_>,
@@ -172,16 +200,23 @@ pub(super) fn eval_ast_operator(
             .map(|name| ColumnType::from_sql_name(name).map(Some))
             .collect::<Result<Vec<_>>>()?
     };
-    eval_numeric_operator(operator, &values, &types)
+    let (value, _) = evaluate_with_resolution(
+        operator,
+        &values,
+        &types,
+        &ProductionControl::uncontrolled(),
+    )?;
+    Ok(value.into_uncontrolled().expect("ordinary operator result"))
 }
 
 pub(super) fn eval_bound_operator_with_control(
-    operator: NumericOperator,
     binding: &FunctionBinding,
     arguments: &[Value],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     control.check()?;
+    let operator = OperatorCall::from_dispatch(&binding.name, binding.dispatch)?
+        .expect("structural operator binding");
     let mut types = ProductionVec::new(*control);
     if binding.argument_types.is_empty() {
         types.reserve(arguments.len())?;
@@ -204,7 +239,7 @@ pub(super) fn eval_bound_operator_with_control(
         }
     }
     let types = types.finish()?;
-    eval_numeric_operator_with_control(operator, arguments, &types, control)
+    evaluate_with_resolution(operator, arguments, &types, control).map(|(value, _)| value)
 }
 
 #[cfg(test)]

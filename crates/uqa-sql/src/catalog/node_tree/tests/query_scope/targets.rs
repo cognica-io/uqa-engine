@@ -68,6 +68,54 @@ fn quantified_sublinks_encode_the_selected_operators_and_parameters() {
 }
 
 #[test]
+fn stored_quantified_nodes_encode_the_bound_overload() {
+    use crate::{ast::Expr, type_resolution::BinaryOperatorInput};
+    use uqa_core::memory::ProductionControl;
+
+    let schema = RowSchema::default();
+    let context = ExpressionContext {
+        schema: &schema,
+        domain_value: None,
+        types: None,
+        routines: &super::super::Routines,
+    };
+    let Statement::Select(mut statement) =
+        crate::compile("SELECT 1 OPERATOR(pg_catalog.<) ANY (SELECT 2)")
+            .unwrap()
+            .remove(0)
+    else {
+        panic!("SELECT expected")
+    };
+    let mut expression = statement.projections.remove(0).expr;
+    let reference = context.check(&expression).unwrap().to_string();
+    let Expr::QuantifiedSubquery { operator, test, .. } = &mut expression else {
+        panic!("quantified operator expected")
+    };
+    let op = BinaryOperatorInput::from_parts(operator).unwrap();
+    let control = ProductionControl::uncontrolled();
+    let operand_type = ColumnType::Integer;
+    let inputs = [&operand_type; 2];
+    *test = Some(Box::new(
+        op.bind_scalar_test(inputs, None, &control)
+            .unwrap()
+            .into_uncontrolled()
+            .unwrap(),
+    ));
+    operator[0] = "other_schema".into();
+    let expected = reference.replace("pg_catalog", "other_schema");
+    assert_ne!(reference, expected);
+    assert_eq!(context.check(&expression).unwrap().to_string(), expected);
+    let Expr::QuantifiedSubquery { test, .. } = &mut expression else {
+        unreachable!()
+    };
+    *test = None;
+    assert_eq!(
+        context.check(&expression).unwrap_err().sqlstate(),
+        Some("42883")
+    );
+}
+
+#[test]
 fn subquery_targets_and_outer_attributes_encode_like_postgresql() {
     let reference = super::reference();
     let targets: serde_json::Value = serde_json::from_str(include_str!("targets.json")).unwrap();

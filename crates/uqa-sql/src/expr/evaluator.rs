@@ -187,9 +187,10 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
                         return result;
                     }
                 }
-                if let Some(crate::ast::FunctionDispatch::NumericOperator(operator)) =
-                    binding.dispatch
-                {
+                if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
+                    &binding.name,
+                    binding.dispatch,
+                )? {
                     return super::numeric_operator::eval_ast_operator(
                         operator, binding, args, ctx,
                     );

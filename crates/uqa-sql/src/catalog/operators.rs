@@ -107,6 +107,11 @@ pub(crate) enum OperatorKind {
 }
 
 impl BuiltinOperator {
+    pub(crate) fn procedure(&self) -> &'static super::builtin_routines::BuiltinRoutineCatalogEntry {
+        super::builtin_routines::bootstrap_routine_by_oid(i64::from(self.function))
+            .expect("bootstrap operator procedure")
+    }
+
     pub(crate) const fn operator_kind(&self) -> OperatorKind {
         match (self.left, self.right) {
             (OperandType::Absent, _) => OperatorKind::Prefix,

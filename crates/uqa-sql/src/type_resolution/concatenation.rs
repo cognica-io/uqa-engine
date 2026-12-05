@@ -9,13 +9,32 @@
 use super::{
     common::base_type,
     functions::{array_concat_argument, array_concat_types},
-    operators::{binary_operator_by_oid, BinaryOperatorCatalogEntry},
+    operators::{binary_operator_by_oid, binary_overloads, BinaryOperatorCatalogEntry},
 };
 use crate::{
     ast::{FunctionBinding, FunctionDispatch},
+    catalog::operators::{BuiltinOperator, OperandType},
     ColumnType, FunctionTypeResolver, SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl};
+
+pub(crate) const SYMBOL: &str = "||";
+
+fn declaration(left: OperandType, right: OperandType) -> &'static BuiltinOperator {
+    binary_overloads(SYMBOL)
+        .find(|op| op.left == left && op.right == right)
+        .expect("declared concatenation signature")
+}
+
+pub(crate) fn selected(oid: u32) -> Option<&'static BuiltinOperator> {
+    binary_overloads(SYMBOL).find(|operator| operator.oid == oid)
+}
+
+pub(crate) fn text_conversion(operator: &BuiltinOperator) -> Option<usize> {
+    [operator.left, operator.right]
+        .iter()
+        .position(|&ty| ty == OperandType::AnyNonArray)
+}
 
 /// Previous native concatenations have no structural identity; registered callbacks remain ordinary calls.
 pub(crate) fn requires_binding(
@@ -37,7 +56,7 @@ pub(crate) enum Concatenation<'a> {
         ty: Produced<ColumnType>,
     },
     Scalar {
-        oid: i64,
+        operator: &'static BuiltinOperator,
         inputs: [&'a ColumnType; 2],
         result: &'static ColumnType,
     },
@@ -50,12 +69,7 @@ impl Concatenation<'_> {
     ) -> Result<Produced<FunctionBinding>, SQLError> {
         let (mut binding, mut memory) =
             FunctionBinding::dispatched_with_control(self.dispatch(), control)?.into_parts();
-        if matches!(
-            binding.dispatch,
-            Some(FunctionDispatch::Concat {
-                oid: Some(2779 | 2780)
-            })
-        ) {
+        if matches!(self, Self::Scalar { operator, .. } if text_conversion(operator).is_some()) {
             let mut names = uqa_core::memory::ProductionVec::new(*control);
             names.reserve(2)?;
             for position in 0..2 {
@@ -71,8 +85,8 @@ impl Concatenation<'_> {
     pub(crate) fn dispatch(&self) -> FunctionDispatch {
         match self {
             Self::Array { dispatch, .. } => *dispatch,
-            Self::Scalar { oid, .. } => FunctionDispatch::Concat {
-                oid: Some(u32::try_from(*oid).expect("catalog operator identity")),
+            Self::Scalar { operator, .. } => FunctionDispatch::Concat {
+                oid: Some(operator.oid),
             },
         }
     }
@@ -94,16 +108,20 @@ impl Concatenation<'_> {
     }
 
     pub(crate) fn operator(&self) -> BinaryOperatorCatalogEntry {
-        let oid = match self {
-            Self::Array { dispatch, .. } => match dispatch {
-                FunctionDispatch::ArrayConcat => 375,
-                FunctionDispatch::ArrayAppend => 349,
-                FunctionDispatch::ArrayPrepend => 374,
-                _ => unreachable!("selected array concatenation dispatch"),
-            },
-            Self::Scalar { oid, .. } => *oid,
+        let operator = match self {
+            Self::Array { dispatch, .. } => {
+                let [left, right] = std::array::from_fn(|index| {
+                    if array_concat_argument(*dispatch, index) {
+                        OperandType::AnyCompatibleArray
+                    } else {
+                        OperandType::AnyCompatible
+                    }
+                });
+                declaration(left, right)
+            }
+            Self::Scalar { operator, .. } => *operator,
         };
-        binary_operator_by_oid(oid).expect("captured concatenation catalog identity")
+        binary_operator_by_oid(i64::from(operator.oid)).expect("declared binary operator")
     }
 
     pub(crate) fn into_result(
@@ -128,16 +146,16 @@ pub(crate) fn select<'a>(
     }
     let original = [left, right];
     let inputs = [left.map(base_type), right.map(base_type)];
-    let (oid, inputs, result) = match inputs {
+    let (operator, inputs, result) = match inputs {
         [Some(ColumnType::JsonB), Some(ColumnType::JsonB) | None]
         | [None, Some(ColumnType::JsonB)] => (
-            3284,
+            declaration(OperandType::JsonB, OperandType::JsonB),
             [const { &ColumnType::JsonB }, const { &ColumnType::JsonB }],
             const { &ColumnType::JsonB },
         ),
         [Some(ColumnType::Bytea), Some(ColumnType::Bytea) | None]
         | [None, Some(ColumnType::Bytea)] => (
-            2018,
+            declaration(OperandType::Bytea, OperandType::Bytea),
             [const { &ColumnType::Bytea }, const { &ColumnType::Bytea }],
             const { &ColumnType::Bytea },
         ),
@@ -146,12 +164,12 @@ pub(crate) fn select<'a>(
             right.is_none_or(text_coercible),
         ) {
             (true, true) => (
-                654,
+                declaration(OperandType::Text, OperandType::Text),
                 [const { &ColumnType::Text }, const { &ColumnType::Text }],
                 const { &ColumnType::Text },
             ),
             (true, false) => (
-                2779,
+                declaration(OperandType::Text, OperandType::AnyNonArray),
                 [
                     const { &ColumnType::Text },
                     original[1].expect("known non-text operand"),
@@ -159,7 +177,7 @@ pub(crate) fn select<'a>(
                 const { &ColumnType::Text },
             ),
             (false, true) => (
-                2780,
+                declaration(OperandType::AnyNonArray, OperandType::Text),
                 [
                     original[0].expect("known non-text operand"),
                     const { &ColumnType::Text },
@@ -169,14 +187,14 @@ pub(crate) fn select<'a>(
             (false, false) => {
                 return Err(super::undefined_binary_operator(
                     original[0],
-                    "||",
+                    SYMBOL,
                     original[1],
                 ))
             }
         },
     };
     Ok(Concatenation::Scalar {
-        oid,
+        operator,
         inputs,
         result,
     })

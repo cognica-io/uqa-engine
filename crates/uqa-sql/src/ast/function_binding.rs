@@ -268,6 +268,8 @@ pub enum FunctionDispatch {
     /// The current MERGE action, read from the executor-owned row attribute.
     MergeAction,
     Conditional(ConditionalExpression),
+    /// A binary operator awaiting its operand types. Its token is in the call's name until the catalog selects the typed implementation.
+    CatalogBinary,
 }
 
 /// The six predicates over SQL's true, false and NULL Boolean inputs.
@@ -341,6 +343,10 @@ pub enum RangeFunctionOperation {
     /// The range operand is second; the first operand has its declared subtype.
     ElementContainedBy,
     Adjacent,
+    StrictlyLeft,
+    StrictlyRight,
+    DoesNotExtendRight,
+    DoesNotExtendLeft,
 }
 
 impl FunctionDispatch {
@@ -360,6 +366,7 @@ impl FunctionDispatch {
             Self::MergeAction => "merge_action",
             Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
+            Self::CatalogBinary => "binary operator",
             Self::Pattern { operator, .. } => operator.syntax(),
             Self::PatternEscape { similar: false } => "pg_catalog.like_escape",
             Self::PatternEscape { similar: true } => "pg_catalog.similar_to_escape",
@@ -516,6 +523,10 @@ impl RangeFunctionOperation {
             Self::ContainsElement => "range contains element operator",
             Self::ElementContainedBy => "element contained-by range operator",
             Self::Adjacent => "range adjacent operator",
+            Self::StrictlyLeft => "range strictly left operator",
+            Self::StrictlyRight => "range strictly right operator",
+            Self::DoesNotExtendRight => "range does not extend right operator",
+            Self::DoesNotExtendLeft => "range does not extend left operator",
         }
     }
 }

@@ -88,6 +88,10 @@ operation_tags!(
     ContainsElement = 12,
     ElementContainedBy = 13,
     Adjacent = 14,
+    StrictlyLeft = 15,
+    StrictlyRight = 16,
+    DoesNotExtendRight = 17,
+    DoesNotExtendLeft = 18,
 );
 operation_tags!(
     RangeSubtype,
@@ -119,6 +123,7 @@ operation_tags!(
 
 pub(super) const CONDITIONAL_EXPRESSION_TAG: u8 = 45;
 pub(super) const OBJECT_PRIVILEGE_TAG: u8 = 46;
+pub(super) const CATALOG_BINARY_TAG: u8 = 47;
 operation_tags!(
     crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction,
     LargeObject = 0,
@@ -136,6 +141,7 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
     use FunctionDispatch as D;
     match value {
         D::NumericOperator(_) => 0,
+        D::CatalogBinary => CATALOG_BINARY_TAG,
         D::Pattern { .. } => 1,
         D::PatternEscape { .. } => 2,
         D::BooleanTest(_) => 3,

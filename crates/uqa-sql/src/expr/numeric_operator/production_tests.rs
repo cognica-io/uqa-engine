@@ -93,7 +93,6 @@ fn bound_decimal_operators_keep_results_charged_after_cast_scratch_drops() {
     ));
     binding.argument_types = vec!["numeric".into(), "numeric".into()];
     let result = eval_bound_operator_with_control(
-        NumericOperator::Modulo,
         &binding,
         &[
             Value::Decimal(DecimalValue::parse("7.5").unwrap()),

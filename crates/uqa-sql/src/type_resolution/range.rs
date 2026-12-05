@@ -287,7 +287,11 @@ pub(super) fn function_type(
             | RangeFunctionOperation::ContainedBy
             | RangeFunctionOperation::ContainsElement
             | RangeFunctionOperation::ElementContainedBy
-            | RangeFunctionOperation::Adjacent => ColumnType::Boolean,
+            | RangeFunctionOperation::Adjacent
+            | RangeFunctionOperation::StrictlyLeft
+            | RangeFunctionOperation::StrictlyRight
+            | RangeFunctionOperation::DoesNotExtendRight
+            | RangeFunctionOperation::DoesNotExtendLeft => ColumnType::Boolean,
         });
     }
     let local = name.strip_prefix("pg_catalog.").unwrap_or(name);

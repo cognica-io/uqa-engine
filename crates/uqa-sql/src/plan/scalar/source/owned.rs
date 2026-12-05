@@ -130,7 +130,9 @@ pub(super) fn owned(mut expression: Expr) -> Node<'static> {
             body,
             operator,
             quantifier,
+            test,
         } => Node::QuantifiedSubquery {
+            test: test.take().map(Source::Owned),
             expr: child(expr),
             body: Source::Owned(fields::query(body)),
             operator: Items::Owned(std::mem::take(operator).into_iter()),

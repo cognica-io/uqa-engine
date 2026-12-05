@@ -194,49 +194,96 @@ fn candidates(
     let mut candidates = ProductionVec::new(*control);
     for (_, lhs, rhs, result, _, _) in catalog::named(name) {
         control.check()?;
-        if let Some([left, right]) = range_operands(lhs, rhs, [left, right]) {
-            let result = catalog_type_with_control(result, control)?
-                .expect("range containment has a concrete result");
-            candidates.push_produced(overload(
-                name,
-                left.clone_with_control(control)?,
-                right.clone_with_control(control)?,
-                result,
-                control,
-            )?)?;
-        }
-        if let (Some(lhs), Some(rhs), Some(result)) = (
-            catalog_type_with_control(lhs, control)?,
-            catalog_type_with_control(rhs, control)?,
-            catalog_type_with_control(result, control)?,
-        ) {
-            candidates.push_produced(overload(name, lhs, rhs, result, control)?)?;
+        if let Some([left, right, result]) =
+            declared_types([lhs, rhs, result], [left, right], control)?
+        {
+            candidates.push_produced(overload(name, left, right, result, control)?)?;
         }
     }
-    if let Some((concrete, polymorphic)) = shared_polymorphic_input(left, right, control)? {
+    if let Some(shared) = shared_polymorphic_input(left, right, control)? {
         for (_, lhs, rhs, result, _, _) in catalog::named(name) {
             control.check()?;
-            if lhs != polymorphic || rhs != polymorphic {
-                continue;
+            if let Some([left, right, result]) =
+                shared_types([lhs, rhs, result], [left, right], shared, control)?
+            {
+                candidates.push_produced(overload(name, left, right, result, control)?)?;
             }
-            let result = if result == polymorphic {
-                concrete.clone_with_control(control)?
-            } else {
-                catalog_type_with_control(result, control)?
-                    .expect("concrete polymorphic operator result")
-            };
-            let lhs = left.map_or_else(
-                || concrete.clone_with_control(control),
-                |ty| base_type(ty).without_type_modifiers_with_control(control),
-            )?;
-            let rhs = right.map_or_else(
-                || concrete.clone_with_control(control),
-                |ty| base_type(ty).without_type_modifiers_with_control(control),
-            )?;
-            candidates.push_produced(overload(name, lhs, rhs, result, control)?)?;
         }
     }
     candidates.finish().map_err(Into::into)
+}
+
+type ProducedTypes = [Produced<ColumnType>; 3];
+
+fn declared_types(
+    [lhs, rhs, result]: [&str; 3],
+    inputs: [Option<&ColumnType>; 2],
+    control: &ProductionControl<'_>,
+) -> Result<Option<ProducedTypes>, SQLError> {
+    if let Some([left, right]) = range_operands(lhs, rhs, inputs) {
+        let result = catalog_type_with_control(result, control)?
+            .expect("range containment has a concrete result");
+        return Ok(Some([
+            left.clone_with_control(control)?,
+            right.clone_with_control(control)?,
+            result,
+        ]));
+    }
+    match (
+        catalog_type_with_control(lhs, control)?,
+        catalog_type_with_control(rhs, control)?,
+        catalog_type_with_control(result, control)?,
+    ) {
+        (Some(lhs), Some(rhs), Some(result)) => Ok(Some([lhs, rhs, result])),
+        _ => Ok(None),
+    }
+}
+
+fn shared_types(
+    [lhs, rhs, result]: [&str; 3],
+    [left, right]: [Option<&ColumnType>; 2],
+    (concrete, family): (&ColumnType, &str),
+    control: &ProductionControl<'_>,
+) -> Result<Option<ProducedTypes>, SQLError> {
+    if lhs != family || rhs != family {
+        return Ok(None);
+    }
+    let result = if result == family {
+        concrete.clone_with_control(control)?
+    } else {
+        catalog_type_with_control(result, control)?.expect("concrete polymorphic operator result")
+    };
+    let operand = |ty: Option<&ColumnType>| match ty {
+        Some(ty) => base_type(ty).without_type_modifiers_with_control(control),
+        None => concrete.clone_with_control(control),
+    };
+    Ok(Some([operand(left)?, operand(right)?, result]))
+}
+
+impl super::BinaryOperatorCatalogEntry {
+    /// Instantiate this exact declaration using the same operand rules as overload selection.
+    pub(crate) fn types_for_inputs(
+        self,
+        inputs: [Option<&ColumnType>; 2],
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+        control.check()?;
+        let signature = [
+            self.operand_types[0],
+            self.operand_types[1],
+            self.result_type,
+        ];
+        let types = match declared_types(signature, inputs, control)? {
+            Some(types) => Some(types),
+            None => match shared_polymorphic_input(inputs[0], inputs[1], control)? {
+                Some(shared) => shared_types(signature, inputs, shared, control)?,
+                None => None,
+            },
+        };
+        let [left, right, output] =
+            types.ok_or_else(|| undefined_binary_operator(self.name, inputs[0], inputs[1]))?;
+        finish_types(left, right, output, control)
+    }
 }
 
 /// Resolve a repeated polymorphic parameter to the single concrete type shared by both operands.

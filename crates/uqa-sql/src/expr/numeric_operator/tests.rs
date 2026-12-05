@@ -20,6 +20,36 @@ fn expression(sql: &str) -> Expr {
 }
 
 #[test]
+fn unbound_operator_syntax_keeps_its_overload_through_sql_rendering() {
+    for (sql, expected) in [
+        ("12 << 1", Value::Int(24)),
+        (
+            "'[1,3)'::int4range << '[3,5)'::int4range",
+            Value::Bool(true),
+        ),
+        (
+            "'[1,4)'::int4range &< '[3,6)'::int4range",
+            Value::Bool(true),
+        ),
+        (
+            "'[1,4)'::int4range &> '[3,6)'::int4range",
+            Value::Bool(false),
+        ),
+        ("NULL::int4range &> '[3,6)'::int4range", Value::Null),
+    ] {
+        let parsed = expression(sql);
+        let rendered = crate::render::expression_sql(&parsed).unwrap();
+        let context = EvalContext::new(None, &[]);
+        assert_eq!(eval(&parsed, &context).unwrap(), expected, "{sql}");
+        assert_eq!(
+            eval(&expression(&rendered), &context).unwrap(),
+            expected,
+            "{rendered}"
+        );
+    }
+}
+
+#[test]
 fn numeric_operators_match_postgresql_types_values_and_errors() {
     #[derive(serde::Deserialize)]
     struct Case {

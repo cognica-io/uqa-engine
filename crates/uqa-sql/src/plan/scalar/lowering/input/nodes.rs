@@ -132,9 +132,13 @@ impl Lowering<'_> {
             Expr::QuantifiedSubquery {
                 operator,
                 quantifier,
+                test,
                 ..
             } => ScalarExpr::QuantifiedSubquery {
-                test: None,
+                test: match test {
+                    Some(test) => Some(self.quantified_test_from(test, work).await?),
+                    None => None,
+                },
                 expr: self.scalar_slot(work).await?,
                 subquery: 0,
                 operator: map_from!(self, operator.iter(), work, |part| self

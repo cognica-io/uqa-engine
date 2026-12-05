@@ -423,18 +423,16 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         // Analysis fixed this result type; runtime callers need no catalog to re-infer its retained operand.
         return inline(ColumnType::Regtype, control);
     }
-    if let Some((binding, FunctionDispatch::NumericOperator(operator))) =
-        binding.and_then(|binding| binding.dispatch.map(|dispatch| (binding, dispatch)))
-    {
+    if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
+        name,
+        binding.and_then(|binding| binding.dispatch),
+    )? {
+        let binding = binding.expect("structural operator");
         if let Some(error) = &binding.resolution_error {
             return Err(error.sql_error());
         }
         let operand_types = numeric_operands(binding, args, infer, control)?;
-        let selected = super::super::operators::numeric_operator_types_with_control(
-            operator,
-            &operand_types,
-            control,
-        )?;
+        let selected = operator.types(&operand_types, control)?;
         return copy(Some(&selected.result), control);
     }
 
@@ -540,7 +538,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 };
             }
             FunctionDispatch::MergeAction => return inline(ColumnType::Text, control),
-            FunctionDispatch::NumericOperator(_) => unreachable!("numeric operator handled above"),
+            FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
+                unreachable!("operator signature handled above")
+            }
             FunctionDispatch::Pattern { operator, .. } => {
                 super::super::pattern::select(operator, &effective_types, control)?;
                 return inline(ColumnType::Boolean, control);

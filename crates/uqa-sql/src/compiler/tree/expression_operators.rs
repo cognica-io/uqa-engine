@@ -8,7 +8,7 @@
 
 use super::expression_core::{builtin_syntax_call, dispatched_call};
 use super::{compile_expr, extract_strings, BinaryOp, Expr, NodeEnum, Result, SQLError, Value};
-use crate::ast::{FunctionDispatch, NumericOperator, PatternOperator};
+use crate::ast::{FunctionBinding, FunctionDispatch, NumericOperator, PatternOperator};
 
 fn compile_pattern_operand(
     rhs: &pg_query::protobuf::Node,
@@ -21,7 +21,7 @@ fn compile_pattern_operand(
     };
     let function_name = extract_strings(&function.funcname)?;
     if function.location != operator_location
-        || !matches!(function_name.as_slice(), [schema, local] if schema == "pg_catalog" && local == wrapper_name)
+        || !matches!(function_name.as_slice(), [schema, local] if schema == crate::catalog::VirtualRelation::PgProc.namespace() && local == wrapper_name)
     {
         return compile_expr(rhs);
     }
@@ -237,25 +237,32 @@ pub(crate) enum OperatorLowering {
     Binary(BinaryOp),
     Dispatched(FunctionDispatch),
     Call(&'static str),
+    Catalog(&'static str),
 }
 
 impl OperatorLowering {
     pub(crate) fn select(name: &str) -> Result<Self> {
+        Self::from_syntax(name).ok_or_else(|| SQLError::Unsupported(format!("operator `{name}`")))
+    }
+
+    pub(crate) fn from_syntax(name: &str) -> Option<Self> {
         if let Some(operator) = crate::ast::ComparisonOperator::from_symbol(name) {
-            return Ok(Self::Binary(operator.binary()));
+            return Some(Self::Binary(operator.binary()));
         }
         if let Some(operator) = PatternOperator::from_symbol(name) {
-            return Ok(Self::Dispatched(FunctionDispatch::Pattern {
+            return Some(Self::Dispatched(FunctionDispatch::Pattern {
                 operator,
                 oid: None,
             }));
         }
-        Ok(match name {
+        Some(match name {
             "+" => Self::Binary(BinaryOp::Add),
             "-" => Self::Binary(BinaryOp::Subtract),
             "*" => Self::Binary(BinaryOp::Multiply),
             "/" => Self::Binary(BinaryOp::Divide),
-            "||" => Self::Dispatched(FunctionDispatch::Concat { oid: None }),
+            crate::type_resolution::concatenation::SYMBOL => {
+                Self::Dispatched(FunctionDispatch::Concat { oid: None })
+            }
             "%" => Self::Dispatched(FunctionDispatch::NumericOperator(NumericOperator::Modulo)),
             "^" => Self::Dispatched(FunctionDispatch::NumericOperator(NumericOperator::Power)),
             "&" => Self::Dispatched(FunctionDispatch::NumericOperator(NumericOperator::BitAnd)),
@@ -285,27 +292,35 @@ impl OperatorLowering {
             "?" => Self::Call("json_has_key"),
             "?|" => Self::Call("json_has_any_key"),
             "?&" => Self::Call("json_has_all_keys"),
-            other => return Err(SQLError::Unsupported(format!("operator `{other}`"))),
+            _ => Self::Catalog(crate::ast::RangeFunctionOperation::catalog_token(name)?),
         })
     }
 
     fn finish(self, lhs: Expr, rhs: Expr) -> Expr {
-        match self {
-            Self::Binary(op) => Expr::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            },
-            Self::Dispatched(dispatch) => dispatched_call(dispatch, vec![lhs, rhs]),
-            Self::Call(name) => Expr::Func {
-                order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-                binding: None,
-                name: name.into(),
-                args: vec![lhs, rhs],
-                distinct: false,
-                order_by: Vec::new(),
-                filter: None,
-            },
+        let (name, binding) = match self {
+            Self::Binary(op) => {
+                return Expr::Binary {
+                    op,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                }
+            }
+            Self::Dispatched(dispatch) => return dispatched_call(dispatch, vec![lhs, rhs]),
+            Self::Catalog(token) => {
+                let mut binding = FunctionBinding::dispatched(FunctionDispatch::CatalogBinary);
+                binding.name = token.into();
+                (token, Some(binding))
+            }
+            Self::Call(name) => (name, None),
+        };
+        Expr::Func {
+            order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+            name: name.into(),
+            binding,
+            args: vec![lhs, rhs],
+            distinct: false,
+            order_by: Vec::new(),
+            filter: None,
         }
     }
 }
@@ -313,7 +328,9 @@ impl OperatorLowering {
 fn compile_operator(a: &pg_query::protobuf::AExpr) -> Result<Expr> {
     let names = extract_strings(&a.name)?;
     let op_name = match names.as_slice() {
-        [schema, operator] if schema == "pg_catalog" => operator.clone(),
+        [schema, operator] if schema == crate::catalog::VirtualRelation::PgOperator.namespace() => {
+            operator.clone()
+        }
         _ => names.join("."),
     };
     if a.lexpr.is_none() {

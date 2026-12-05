@@ -344,6 +344,20 @@ impl Selected<'_> {
                 *order_syntax = *bound;
                 Ok(true)
             }
+            Expr::QuantifiedSubquery { test, .. } => match self.values.next() {
+                Some(ValueSite::Quantified(selected))
+                    if test.as_deref() != Some(selected.as_ref()) =>
+                {
+                    let copy = selected
+                        .copy_boxed_with_work(control, work)
+                        .await
+                        .map_err(Into::into)?;
+                    *test = Some(self.take(copy, control));
+                    Ok(true)
+                }
+                Some(ValueSite::Quantified(_) | ValueSite::Node) => Ok(changed),
+                _ => Err(mismatch("quantified subquery")),
+            },
             Expr::Binary { op, .. } => match self.values.next() {
                 Some(ValueSite::Comparison(selected))
                     if selected.uncollated() == op.uncollated() =>

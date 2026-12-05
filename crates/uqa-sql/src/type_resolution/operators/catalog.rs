@@ -50,8 +50,14 @@ fn overloads(
         .map(|&row| &OPERATORS[row])
 }
 
+pub(in crate::type_resolution) fn binary_overloads(
+    name: &str,
+) -> impl ExactSizeIterator<Item = &'static BuiltinOperator> {
+    overloads(name, OperatorKind::Binary)
+}
+
 pub(super) fn named(name: &str) -> impl ExactSizeIterator<Item = Signature> {
-    overloads(name, OperatorKind::Binary).map(signature)
+    binary_overloads(name).map(signature)
 }
 
 pub(super) fn prefix(name: &str) -> impl ExactSizeIterator<Item = &'static BuiltinOperator> {

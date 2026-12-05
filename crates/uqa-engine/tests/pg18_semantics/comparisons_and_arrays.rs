@@ -223,8 +223,13 @@ fn quantified_subquery_operators_match_postgresql(#[case] provider: usize) {
         let reopened = crate::open_test_provider(provider, &path);
         let mut stored: serde_json::Value = serde_json::from_str(reference).unwrap();
         let cases = stored["cases"].as_array_mut().unwrap();
-        cases.retain(|case| matches!(case["id"].as_str(), Some("read_view" | "read_routine")));
-        assert_eq!(cases.len(), 2);
+        cases.retain(|case| {
+            matches!(
+                case["id"].as_str(),
+                Some("read_view" | "read_routine" | "read_range_view" | "read_range_routine")
+            )
+        });
+        assert_eq!(cases.len(), 4);
         crate::pg18_oracle::verify(&reopened, &stored.to_string());
     }
 }

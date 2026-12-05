@@ -1,0 +1,88 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Select range predicates from the search strategy of the resolved range or multirange operator.
+
+use crate::ast::{FunctionDispatch, RangeFunctionOperation};
+use crate::catalog::{
+    access_methods::GIST,
+    index::operator_families::{FAMILY_OPERATORS, GIST_RANGE_OVERLAP_STRATEGY},
+    operators::{builtin_operator, OperandType},
+};
+use crate::{ColumnType, SQLError};
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+use uqa_core::memory::ProductionControl;
+
+// The same GiST strategy applies to range/range, range/multirange and multirange/multirange signatures. pg_amop also gives the indexed direction of element containment; pg_operator supplies its commutator.
+static PREDICATES: LazyLock<BTreeMap<u32, RangeFunctionOperation>> = LazyLock::new(|| {
+    use RangeFunctionOperation as Op;
+    let mut predicates = BTreeMap::new();
+    for member in FAMILY_OPERATORS
+        .iter()
+        .filter(|member| member.method == GIST.oid.0)
+    {
+        let operator = builtin_operator(member.operator).expect("bootstrap family operator");
+        if !matches!(
+            operator.left,
+            OperandType::AnyRange | OperandType::AnyMultirange
+        ) {
+            continue;
+        }
+        let operation = match member.strategy {
+            1 => Op::StrictlyLeft,
+            2 => Op::DoesNotExtendRight,
+            GIST_RANGE_OVERLAP_STRATEGY => Op::Overlap,
+            4 => Op::DoesNotExtendLeft,
+            5 => Op::StrictlyRight,
+            6 => Op::Adjacent,
+            7 => Op::Contains,
+            8 => Op::ContainedBy,
+            16 => {
+                predicates.insert(operator.commutator, Op::ElementContainedBy);
+                Op::ContainsElement
+            }
+            _ => continue,
+        };
+        predicates.insert(operator.oid, operation);
+    }
+    predicates
+});
+
+impl super::BinaryOperatorCatalogEntry {
+    pub(crate) fn range_dispatch(
+        self,
+        operands: [&ColumnType; 2],
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<FunctionDispatch>, SQLError> {
+        let Some(operation) = u32::try_from(self.oid)
+            .ok()
+            .and_then(|oid| PREDICATES.get(&oid))
+        else {
+            return Ok(None);
+        };
+        let range = if *operation == RangeFunctionOperation::ElementContainedBy {
+            operands[1]
+        } else {
+            operands[0]
+        };
+        super::super::range::typed_dispatch(*operation, range, None, control)
+    }
+}
+
+impl RangeFunctionOperation {
+    pub(crate) fn catalog_token(token: &str) -> Option<&'static str> {
+        super::binary_overloads(token)
+            .find(|operator| PREDICATES.contains_key(&operator.oid))
+            .map(|operator| operator.name)
+    }
+
+    pub(crate) fn operator_symbol(self) -> Option<&'static str> {
+        PREDICATES.iter().find_map(|(oid, &operation)| {
+            (operation == self).then(|| builtin_operator(*oid).expect("range operator").name)
+        })
+    }
+}
