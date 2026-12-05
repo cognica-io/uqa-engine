@@ -185,6 +185,8 @@ fn constraint_tuple(
 ) -> Result<ConstraintTuple, SQLError> {
     let foreign_key = constraint.foreign_key.as_ref();
     let constrained_key = constraint_key(constraint)?;
+    let [parent_child, parent_parent, child_child] =
+        foreign_key_operator_arrays(catalog, constraint, table)?;
     let constrained_relation_oid =
         constraint_relation_oid(catalog, resolution, &constraint.schema, &constraint.table)?;
     let referenced_relation_oid = match foreign_key {
@@ -259,9 +261,9 @@ fn constraint_tuple(
                 "pg_constraint.confdelsetcols",
             )?,
         ),
-        ("conpfeqop", Value::Null),
-        ("conppeqop", Value::Null),
-        ("conffeqop", Value::Null),
+        ("conpfeqop", parent_child),
+        ("conppeqop", parent_parent),
+        ("conffeqop", child_child),
         ("conexclop", Value::Null),
     ]);
     let expression = context
@@ -273,6 +275,69 @@ fn constraint_tuple(
         .transpose()?
         .flatten();
     Ok(ConstraintTuple::new(fields, expression))
+}
+
+/// Both a foreign key and its partition copies use the physical column numbers of their own catalog row.
+fn foreign_key_operator_arrays(
+    catalog: &CatalogReadView,
+    constraint: &ConstraintCatalogRow,
+    table: Option<&crate::catalog::CatalogTableSnapshot>,
+) -> Result<[Value; 3], SQLError> {
+    let Some(key) = &constraint.foreign_key else {
+        return Ok([Value::Null, Value::Null, Value::Null]);
+    };
+    let relation = |schema: &str, name: &str| {
+        let id = uqa_core::RelationIdentity::new(schema, name);
+        catalog
+            .snapshot()
+            .tables
+            .get(&id)
+            .ok_or_else(|| SQLError::UnknownTable(id.qualified_name()))
+    };
+    let local = match table {
+        Some(local) => local,
+        None => relation(&constraint.schema, &constraint.table)?,
+    };
+    let parent = relation(&key.schema, &key.table)?;
+    if constraint.columns.len() != key.column_ordinals.len() {
+        return Err(SQLError::Internal(
+            "foreign-key column counts disagree".into(),
+        ));
+    }
+    let mut operators: [Vec<Value>; 3] =
+        std::array::from_fn(|_| Vec::with_capacity(constraint.columns.len()));
+    for (position, (child, referenced)) in constraint
+        .columns
+        .iter()
+        .zip(&key.column_ordinals)
+        .enumerate()
+    {
+        let selected = uqa_sql::type_resolution::stored_foreign_key_operators(
+            foreign_operand(&local.columns, child.table_ordinal)?,
+            foreign_operand(&parent.columns, *referenced)?,
+            constraint.period && position + 1 == constraint.columns.len(),
+        )?;
+        let values =
+            selected.map(|found| [found.parent_child, found.parent_parent, found.child_child]);
+        for (i, array) in operators.iter_mut().enumerate() {
+            array.push(values.map_or(Value::Null, |ids| int_value(i64::from(ids[i]))));
+        }
+    }
+    let [parent_child, parent_parent, child_child] = operators;
+    Ok([
+        catalog_array(parent_child, "pg_constraint.conpfeqop")?,
+        catalog_array(parent_parent, "pg_constraint.conppeqop")?,
+        catalog_array(child_child, "pg_constraint.conffeqop")?,
+    ])
+}
+
+fn foreign_operand(
+    columns: &[uqa_sql::ast::ColumnDef],
+    ordinal: i64,
+) -> Result<&uqa_sql::ColumnType, SQLError> {
+    uqa_sql::catalog::relation_attributes::column_by_number(columns, ordinal)
+        .map(|column| &column.ty)
+        .ok_or_else(|| SQLError::Internal(format!("missing foreign-key column {ordinal}")))
 }
 
 fn foreign_column_numbers(columns: Option<&[i64]>, field: &str) -> Result<Value, SQLError> {

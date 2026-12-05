@@ -30,6 +30,12 @@ pub enum BuiltinBTreeComparison {
 }
 
 impl BuiltinBTreeOperatorClass {
+    /// The equality operator the class's family declares for these input types.
+    pub(crate) fn equality_operator(&self, left_type: u32, right_type: u32) -> Option<u32> {
+        use super::super::operator_families::{search_operator, BTREE_EQUAL_STRATEGY};
+        search_operator(self.family_oid, left_type, right_type, BTREE_EQUAL_STRATEGY)
+    }
+
     /// The B-tree packs `name` keys as `cstring`. Other classes retain their declared type.
     pub const fn storage_type_oid(self) -> Option<u32> {
         if self.input_type_oid == 19 {

@@ -382,9 +382,18 @@ fn native_foreign_key_type_checks_preserve_directional_coercion_and_admission() 
     let memory = MemoryBudget::new(0);
     let control = ProductionControl::new(&memory, &token, &token);
     assert_eq!(
+        *crate::type_resolution::foreign_key_operand_type_with_control(
+            &ColumnType::Integer,
+            &ColumnType::Integer,
+            &control
+        )
+        .unwrap(),
+        ColumnType::Integer
+    );
+    assert_eq!(
         crate::type_resolution::foreign_key_operand_type_with_control(
             &ColumnType::Integer,
-            &ColumnType::Integer,
+            &ColumnType::Real,
             &control
         )
         .unwrap_err()
