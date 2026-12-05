@@ -154,19 +154,7 @@ fn write_value(writer: &mut impl ValueWriter, value: &Value, depth: usize) -> Ex
             write_tag(writer, 12)?;
             write_bytes(writer, value.as_bytes())
         }
-        Value::Array(array) => {
-            if let Some(oid) = array.element_type_oid() {
-                write_tag(writer, 21)?;
-                write_raw(writer, &oid.to_le_bytes(), "array element type OID")?;
-            } else {
-                write_tag(writer, 15)?;
-            }
-            write_u64(writer, array.lower_bounds().len())?;
-            for lower_bound in array.lower_bounds() {
-                write_raw(writer, &lower_bound.to_le_bytes(), "array lower bound")?;
-            }
-            encode_values(writer, array.elements(), depth)
-        }
+        Value::Array(array) => encode_array(writer, array, depth),
         Value::List(values) => {
             write_tag(writer, 8)?;
             encode_values(writer, values, depth)
@@ -183,6 +171,24 @@ fn write_value(writer: &mut impl ValueWriter, value: &Value, depth: usize) -> Ex
             Ok(())
         }
     }
+}
+
+fn encode_array(
+    writer: &mut impl ValueWriter,
+    array: &uqa_core::ArrayValue,
+    depth: usize,
+) -> ExecResult<()> {
+    if let Some(oid) = array.element_type_oid() {
+        write_tag(writer, 21)?;
+        write_raw(writer, &oid.to_le_bytes(), "array element type OID")?;
+    } else {
+        write_tag(writer, 15)?;
+    }
+    write_u64(writer, array.lower_bounds().len())?;
+    for lower_bound in array.lower_bounds() {
+        write_raw(writer, &lower_bound.to_le_bytes(), "array lower bound")?;
+    }
+    encode_values(writer, array.elements(), depth)
 }
 
 fn encode_row(

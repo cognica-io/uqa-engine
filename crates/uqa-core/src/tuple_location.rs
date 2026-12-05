@@ -8,6 +8,9 @@
 
 use std::num::NonZeroU16;
 
+/// The packed block number followed by the item offset, without the alignment padding of a Rust struct.
+pub type TupleIdentifierBytes = [u8; std::mem::size_of::<u32>() + std::mem::size_of::<u16>()];
+
 /// The block and item offset of a SQL tuple identifier. Every bit pattern is a valid SQL value.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
@@ -20,14 +23,14 @@ pub struct TupleIdentifier {
 impl TupleIdentifier {
     /// The storage image places the block before the offset, both in little-endian order.
     #[must_use]
-    pub const fn to_le_bytes(self) -> [u8; 6] {
+    pub const fn to_le_bytes(self) -> TupleIdentifierBytes {
         let block = self.block.to_le_bytes();
         let offset = self.offset.to_le_bytes();
         [block[0], block[1], block[2], block[3], offset[0], offset[1]]
     }
 
     #[must_use]
-    pub const fn from_le_bytes(bytes: [u8; 6]) -> Self {
+    pub const fn from_le_bytes(bytes: TupleIdentifierBytes) -> Self {
         Self {
             block: u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
             offset: u16::from_le_bytes([bytes[4], bytes[5]]),
@@ -36,7 +39,7 @@ impl TupleIdentifier {
 
     /// The `PostgreSQL` binary result uses network byte order for both components.
     #[must_use]
-    pub const fn to_be_bytes(self) -> [u8; 6] {
+    pub const fn to_be_bytes(self) -> TupleIdentifierBytes {
         let block = self.block.to_be_bytes();
         let offset = self.offset.to_be_bytes();
         [block[0], block[1], block[2], block[3], offset[0], offset[1]]
@@ -93,12 +96,12 @@ impl TupleLocation {
     }
 
     #[must_use]
-    pub const fn to_le_bytes(self) -> [u8; 6] {
+    pub const fn to_le_bytes(self) -> TupleIdentifierBytes {
         self.identifier().to_le_bytes()
     }
 
     #[must_use]
-    pub fn from_le_bytes(bytes: [u8; 6]) -> Option<Self> {
+    pub fn from_le_bytes(bytes: TupleIdentifierBytes) -> Option<Self> {
         let value = TupleIdentifier::from_le_bytes(bytes);
         Self::new(value.block, value.offset)
     }

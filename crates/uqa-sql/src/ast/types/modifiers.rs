@@ -14,7 +14,7 @@ use uqa_core::{
 };
 
 impl super::ColumnType {
-    /// PostgreSQL types declare their modifier input in pg_type. UQA's vector and tensor declarations consume their own dimension.
+    /// Each built-in type declares its modifier input in `pg_type`. UQA's vector and tensor declarations consume their own dimension.
     pub fn validate_type_modifier(
         &self,
         name: impl std::fmt::Display,

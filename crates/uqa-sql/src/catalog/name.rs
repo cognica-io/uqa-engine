@@ -6,7 +6,8 @@
 
 //! Storage width of the `PostgreSQL` SQL type `name` and generated identifiers.
 
-pub(crate) const MAX_BYTES: usize = 63;
+pub(crate) const STORAGE_BYTES: usize = 64;
+pub(crate) const MAX_BYTES: usize = STORAGE_BYTES - 1;
 
 /// Keep complete UTF-8 characters in the available bytes of a `name` value.
 pub(crate) fn prefix(value: &str, reserved: usize) -> &str {

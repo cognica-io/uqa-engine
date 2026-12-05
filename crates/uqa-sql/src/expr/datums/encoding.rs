@@ -19,8 +19,22 @@ use uqa_core::{
 /// Borrow admitted leaf bytes and keep fixed-width scratch inline. Only representations that actually need construction own a new allowance.
 pub(crate) enum EncodedDatum<'a> {
     Borrowed(&'a [u8]),
-    Inline { bytes: [u8; 64], length: usize },
+    Inline {
+        bytes: [u8; crate::catalog::name::STORAGE_BYTES],
+        length: usize,
+    },
     Owned(Produced<Vec<u8>>),
+}
+
+impl EncodedDatum<'_> {
+    fn inline(source: &[u8]) -> Self {
+        let mut bytes = [0; crate::catalog::name::STORAGE_BYTES];
+        bytes[..source.len()].copy_from_slice(source);
+        Self::Inline {
+            bytes,
+            length: source.len(),
+        }
+    }
 }
 
 impl std::ops::Deref for EncodedDatum<'_> {
@@ -48,47 +62,30 @@ pub(crate) fn encode<'a>(
     if let Value::Datum(datum) = value {
         return retained(datum, ty, control);
     }
-    let mut inline = [0; 64];
     let length = pg_type_len(ty);
     if matches!(length, 1 | 2 | 4 | 8) {
         let bits = composites::datum::encode_bits(value, ty).ok_or_else(invalid)?;
-        inline[..length as usize].copy_from_slice(&bits.to_le_bytes()[..length as usize]);
-        return Ok(EncodedDatum::Inline {
-            bytes: inline,
-            length: length as usize,
-        });
+        return Ok(EncodedDatum::inline(&bits.to_le_bytes()[..length as usize]));
     }
     match (value, ty) {
-        (Value::Str(text), ColumnType::Name) if text.len() < 64 => {
-            inline[..text.len()].copy_from_slice(text.as_bytes());
+        (Value::Str(text), ColumnType::Name) if text.len() <= crate::catalog::name::MAX_BYTES => {
+            let mut bytes = [0; crate::catalog::name::STORAGE_BYTES];
+            bytes[..text.len()].copy_from_slice(text.as_bytes());
             Ok(EncodedDatum::Inline {
-                bytes: inline,
-                length: 64,
-            })
-        }
-        (Value::Str(text), ColumnType::Uuid) => {
-            inline[..16].copy_from_slice(&crate::expr::uuid::parse_uuid_bytes(text)?);
-            Ok(EncodedDatum::Inline {
-                bytes: inline,
-                length: 16,
-            })
-        }
-        (Value::TupleIdentifier(value), ColumnType::TupleIdentifier) => {
-            let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
-            inline[..bytes.len()].copy_from_slice(&bytes);
-            Ok(EncodedDatum::Inline {
-                bytes: inline,
+                bytes,
                 length: bytes.len(),
             })
         }
+        (Value::Str(text), ColumnType::Uuid) => Ok(EncodedDatum::inline(
+            &crate::expr::uuid::parse_uuid_bytes(text)?,
+        )),
+        (Value::TupleIdentifier(value), ColumnType::TupleIdentifier) => Ok(EncodedDatum::inline(
+            &crate::expr::tuple_identifier::datum_bytes(*value),
+        )),
         (Value::Temporal(value), _) if matches!(length, 12 | 16) => {
             let (encoded, length) =
                 crate::catalog::node_tree::encode_temporal_datum_inline(value, pg_type_oid(ty))?;
-            inline[..length].copy_from_slice(&encoded[..length]);
-            Ok(EncodedDatum::Inline {
-                bytes: inline,
-                length,
-            })
+            Ok(EncodedDatum::inline(&encoded[..length]))
         }
         (
             Value::Str(text) | Value::FixedChar(text),

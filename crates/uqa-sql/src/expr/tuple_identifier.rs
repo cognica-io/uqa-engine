@@ -10,7 +10,7 @@ use super::integer_input::{narrow_uint32, parse_unsigned_prefix, UnsignedBase};
 use crate::{catalog::operators::OperandType, SQLError};
 use uqa_core::{
     memory::{ProductionControl, ProductionString},
-    TupleIdentifier,
+    TupleIdentifier, TupleIdentifierBytes,
 };
 
 pub(super) fn input(
@@ -54,14 +54,16 @@ fn coordinates(text: &str) -> Option<TupleIdentifier> {
 }
 
 // BlockIdData stores the most significant 16-bit word first. All three words use the Datum's byte order.
-const fn exchange_block_words([a, b, c, d, offset_low, offset_high]: [u8; 6]) -> [u8; 6] {
+const fn exchange_block_words(
+    [a, b, c, d, offset_low, offset_high]: TupleIdentifierBytes,
+) -> TupleIdentifierBytes {
     [c, d, a, b, offset_low, offset_high]
 }
 
-pub(crate) const fn datum_bytes(value: TupleIdentifier) -> [u8; 6] {
+pub(crate) const fn datum_bytes(value: TupleIdentifier) -> TupleIdentifierBytes {
     exchange_block_words(value.to_le_bytes())
 }
 
-pub(crate) const fn from_datum_bytes(bytes: [u8; 6]) -> TupleIdentifier {
+pub(crate) const fn from_datum_bytes(bytes: TupleIdentifierBytes) -> TupleIdentifier {
     TupleIdentifier::from_le_bytes(exchange_block_words(bytes))
 }

@@ -200,7 +200,7 @@ fn decode_row(
         (metadata, document)
     } else {
         let (bytes, document) = document
-            .split_first_chunk::<6>()
+            .split_first_chunk()
             .ok_or_else(|| invalid("a spilled command row lacks its tuple location"))?;
         let location = uqa_storage::TupleLocation::from_le_bytes(*bytes)
             .ok_or_else(|| invalid("a spilled command row has an invalid tuple location"))?;

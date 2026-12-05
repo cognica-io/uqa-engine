@@ -369,7 +369,10 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ) => -1,
         ColumnType::Pseudo(_) => 4,
         ColumnType::SmallInteger => 2,
-        ColumnType::TupleIdentifier => 6,
+        ColumnType::TupleIdentifier => {
+            i64::try_from(std::mem::size_of::<uqa_core::TupleIdentifierBytes>())
+                .expect("tuple identifier storage width fits pg_type.typlen")
+        }
         ColumnType::Void
         | ColumnType::Integer
         | ColumnType::Oid
@@ -385,7 +388,8 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Enum(_) => 4,
         ColumnType::BigInteger => 8,
         ColumnType::Boolean | ColumnType::InternalChar => 1,
-        ColumnType::Name => 64,
+        ColumnType::Name => i64::try_from(crate::catalog::name::STORAGE_BYTES)
+            .expect("name storage width fits pg_type.typlen"),
         ColumnType::Uuid
         | ColumnType::Interval
         | ColumnType::IntervalWithFields { .. }

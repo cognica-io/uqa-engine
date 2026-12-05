@@ -152,7 +152,12 @@ impl RowLockRetryCache {
 }
 
 /// The private spill record borrows fields when writing and owns them when reading.
-type RetryImage<D> = Option<(DocId, D, Option<u32>, Option<[u8; 6]>)>;
+type RetryImage<D> = Option<(
+    DocId,
+    D,
+    Option<u32>,
+    Option<uqa_core::TupleIdentifierBytes>,
+)>;
 
 fn encode_override(row: &RetryRowOverride) -> Result<Vec<u8>, SQLError> {
     let image: RetryImage<&Document> = match row {

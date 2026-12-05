@@ -38,7 +38,7 @@ impl<'a> DocumentRecord<'a> {
     fn read(bytes: &'a [u8]) -> StorageBackendResult<Option<Self>> {
         if let Some(record) = bytes.strip_prefix(DOCUMENT_VALUE_V3_PREFIX) {
             let (address, body) = record
-                .split_first_chunk::<6>()
+                .split_first_chunk()
                 .ok_or_else(|| other_error("truncated document tuple location"))?;
             let location = TupleLocation::from_le_bytes(*address)
                 .ok_or_else(|| other_error("invalid document tuple location"))?;

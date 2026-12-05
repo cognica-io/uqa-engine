@@ -122,7 +122,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
     while let ColumnType::Domain { base, .. } = representation {
         representation = base;
     }
-    let mut bytes = match (value, representation) {
+    let bytes = match (value, representation) {
         (Value::Bool(value), ColumnType::Boolean) => vec![u8::from(*value)],
         (
             Value::Int(value),
@@ -153,10 +153,10 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
         }
         (Value::Str(value) | Value::FixedChar(value), ColumnType::Name) => {
             let mut bytes = value.as_bytes().to_vec();
-            if bytes.len() >= 64 {
+            if bytes.len() > crate::catalog::name::MAX_BYTES {
                 return Err(SQLError::Internal("unclipped name Datum".into()));
             }
-            bytes.resize(64, 0);
+            bytes.resize(crate::catalog::name::STORAGE_BYTES, 0);
             bytes
         }
         (
@@ -213,8 +213,12 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             )))
         }
     };
+    datum_field(ty, bytes)
+}
+
+fn datum_field(ty: &ColumnType, mut bytes: Vec<u8>) -> Result<Field, SQLError> {
     let length = if pg_type_by_value(ty) {
-        bytes.resize(8, 0);
+        bytes.resize(std::mem::size_of::<u64>(), 0);
         usize::try_from(pg_type_len(ty))
             .map_err(|_| SQLError::Internal("invalid by-value Datum length".into()))?
     } else {

@@ -8,10 +8,13 @@ use super::{
     value_error, DocumentMetadata, StorageBackendResult, StorageReadControl, LOCATED_MAGIC, MAGIC,
 };
 use crate::image_io::ImageRead;
-use uqa_core::{value_image::ValueImageReader, Value};
+use uqa_core::{value_image::ValueImageReader, TupleIdentifierBytes, Value};
+
+const MAX_HEADER_BYTES: usize =
+    MAGIC.len() + 1 + std::mem::size_of::<u32>() + std::mem::size_of::<TupleIdentifierBytes>();
 
 pub(in crate::document_store) struct DocumentImageCursor<'a, 'control, I> {
-    header: [u8; 19],
+    header: [u8; MAX_HEADER_BYTES],
     length: usize,
     position: usize,
     values: ValueImageReader<'a, 'control, I>,
@@ -26,23 +29,26 @@ impl<'a, 'control, I: ExactSizeIterator<Item = (&'a str, &'a Value)>>
         metadata: DocumentMetadata,
         control: &'control StorageReadControl,
     ) -> Self {
-        let mut header = [0; 19];
+        let mut header = [0; MAX_HEADER_BYTES];
+        let mut length = 0;
+        let mut append = |bytes: &[u8]| {
+            let end = length + bytes.len();
+            header[length..end].copy_from_slice(bytes);
+            length = end;
+        };
         let location = metadata.tuple_location();
-        header[..8].copy_from_slice(if location.is_some() {
+        append(if location.is_some() {
             LOCATED_MAGIC
         } else {
             MAGIC
         });
-        header[8] = u8::from(metadata.tuple_xmin().is_some());
-        let mut length = if let Some(xmin) = metadata.tuple_xmin() {
-            header[9..13].copy_from_slice(&xmin.to_le_bytes());
-            13
-        } else {
-            9
-        };
+        let xmin = metadata.tuple_xmin();
+        append(&[u8::from(xmin.is_some())]);
+        if let Some(xmin) = xmin {
+            append(&xmin.to_le_bytes());
+        }
         if let Some(location) = location {
-            header[length..length + 6].copy_from_slice(&location.to_le_bytes());
-            length += 6;
+            append(&location.to_le_bytes());
         }
         Self {
             header,
