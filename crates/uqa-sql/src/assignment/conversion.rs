@@ -135,30 +135,14 @@ pub fn convert_declared_value_to_column_type(
                 Some(source.multirange_name()),
             )
         }
-        (_, ColumnType::Range(_) | ColumnType::Multirange(_)) => {
-            Err(SQLError::TypeMismatch(format!(
-                "column cannot be cast automatically from type {} to type {}",
-                column_type_name(source_ty),
-                column_type_name(target_ty)
-            )))
-        }
         (source, ColumnType::Oid)
-            if matches!(
-                source,
-                ColumnType::SmallInteger
-                    | ColumnType::Integer
-                    | ColumnType::BigInteger
-                    | ColumnType::Oid
-                    | ColumnType::Regproc
-                    | ColumnType::Regprocedure
-                    | ColumnType::Regclass
-                    | ColumnType::Regcollation
-                    | ColumnType::Regnamespace
-                    | ColumnType::Regrole
-                    | ColumnType::Regtype
-            ) =>
+            if crate::type_resolution::assignment_type_compatible(source, target_ty) =>
         {
-            crate::expr::cast_value_from(&value, "oid", Some(column_type_name(source)))
+            crate::expr::cast_value_from(
+                &value,
+                column_type_name(target_ty),
+                Some(column_type_name(source)),
+            )
         }
         (ColumnType::TupleIdentifier, ColumnType::TupleIdentifier)
         | (ColumnType::Xid, ColumnType::Xid)
@@ -166,7 +150,9 @@ pub fn convert_declared_value_to_column_type(
         (ColumnType::Bytea, ColumnType::Bytea) => Ok(value),
         (
             _,
-            ColumnType::Oid
+            ColumnType::Range(_)
+            | ColumnType::Multirange(_)
+            | ColumnType::Oid
             | ColumnType::Xid
             | ColumnType::CommandId
             | ColumnType::TupleIdentifier

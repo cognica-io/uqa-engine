@@ -222,36 +222,10 @@ pub fn assignment_type_compatible_with_control(
         super::overload_resolution::canonical_column_type_name_with_control(&source, control)?;
     let target =
         super::overload_resolution::canonical_column_type_name_with_control(&target, control)?;
-    if super::routine_type_accepts_implicit_cast(&source, &target) {
-        return Ok(true);
-    }
-    let numeric = |name: &str| {
-        matches!(
-            name,
-            "int2" | "int4" | "int8" | "float4" | "float8" | "numeric"
-        )
-    };
-    Ok((numeric(&source) && numeric(&target))
-        || matches!(
-            (source.as_str(), target.as_str()),
-            ("timestamp", "date" | "time")
-                | ("timestamptz", "date" | "time" | "timetz" | "timestamp")
-                | ("timetz" | "interval", "time")
-                | ("json", "jsonb")
-                | ("jsonb", "json")
-                | ("bit", "varbit")
-                | ("varbit", "bit")
-                | (
-                    "oid"
-                        | "regclass"
-                        | "regcollation"
-                        | "regnamespace"
-                        | "regproc"
-                        | "regrole"
-                        | "regtype",
-                    "int4" | "int8"
-                )
-        ))
+    Ok(
+        matches!(catalog::context(&source, &target), Some(b'i' | b'a'))
+            || super::routine_type_accepts_implicit_cast(&source, &target),
+    )
 }
 
 /// `can_coerce_type` coerces an anonymous record to any composite type attribute by attribute, and any composite value is a record.
