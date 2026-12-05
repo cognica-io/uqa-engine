@@ -85,6 +85,17 @@ impl PhysicalSubqueryRunner for ScopedEngineHook<'_> {
         self.subquery_context()
             .row_subquery_value(subquery, plan, outer_row, params)
     }
+    fn compare_row_subquery(
+        &self,
+        subquery: usize,
+        plan: &QueryPlan,
+        outer_row: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        test: &uqa_execution::scalar::RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        self.subquery_context()
+            .compare_row_subquery(subquery, plan, outer_row, params, test)
+    }
     fn scalar_subquery_value(
         &self,
         subquery: usize,

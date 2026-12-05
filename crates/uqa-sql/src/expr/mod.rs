@@ -135,12 +135,12 @@ pub use binary::{
     eval_comparison_truth_with_control, eval_comparison_truth_with_deferred_state,
     eval_comparison_truth_with_engine, eval_comparison_truth_with_enum_catalog,
     eval_record_comparison_truth_with_engine, eval_row_comparison_with_control,
-    eval_typed_binary_values_with_engine, eval_typed_row_comparison_with_control,
-    eval_value_comparison_truth_with_engine, integer_width_for_literal, integer_width_for_type,
-    is_arithmetic, truthy, type_comparison_can_fail, validate_legacy_vector_comparison,
-    value_comparison_can_fail, value_comparison_can_fail_from, values_equal_nullable_with_control,
-    values_equal_with_control, visit_record_image_fields_with_catalog, with_btree_input,
-    BTreeInput, IntegerWidth,
+    eval_typed_binary_values_with_engine, eval_typed_row_comparison_pairs_with_control,
+    eval_typed_row_comparison_with_control, eval_value_comparison_truth_with_engine,
+    integer_width_for_literal, integer_width_for_type, is_arithmetic, truthy,
+    type_comparison_can_fail, validate_legacy_vector_comparison, value_comparison_can_fail,
+    value_comparison_can_fail_from, values_equal_nullable_with_control, values_equal_with_control,
+    visit_record_image_fields_with_catalog, with_btree_input, BTreeInput, IntegerWidth,
 };
 pub(crate) use binary::{datetime_out_of_range, division_by_zero, out_of_range};
 pub(crate) use casting::text_input_is_session_independent;

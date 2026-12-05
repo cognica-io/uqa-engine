@@ -65,6 +65,18 @@ pub trait PhysicalSubqueryRunner {
             .into_single_row()
     }
 
+    fn compare_row_subquery(
+        &self,
+        subquery: SubqueryId,
+        plan: &QueryPlan,
+        outer_row: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        test: &super::RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        self.execute_subquery(subquery, plan, outer_row, params)?
+            .compare_single_row(test)
+    }
+
     fn scalar_subquery_value(
         &self,
         subquery: SubqueryId,
@@ -284,6 +296,42 @@ impl<'a> PlanSubqueryArena<'a> {
 }
 
 impl ScalarSubqueryRunner for PlanSubqueryArena<'_> {
+    fn compare_row_subquery(
+        &self,
+        subquery: SubqueryId,
+        _outer_row: Option<&dyn RowLookup>,
+        params: &[SQLParam],
+        test: &super::RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        self.runner()?.compare_row_subquery(
+            subquery,
+            self.plan(subquery)?,
+            PhysicalOuterRow::Absent,
+            params,
+            test,
+        )
+    }
+
+    fn compare_row_subquery_physical(
+        &self,
+        subquery: SubqueryId,
+        outer_schema: &RowSchema,
+        outer_row: &PhysicalRow,
+        params: &[SQLParam],
+        test: &super::RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        self.runner()?.compare_row_subquery(
+            subquery,
+            self.plan(subquery)?,
+            PhysicalOuterRow::Physical {
+                schema: outer_schema,
+                row: outer_row,
+            },
+            params,
+            test,
+        )
+    }
+
     fn execute_subquery(
         &self,
         subquery: SubqueryId,

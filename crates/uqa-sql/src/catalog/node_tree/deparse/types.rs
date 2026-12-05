@@ -15,8 +15,10 @@ pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
         "SUBLINK" => {
             use crate::catalog::node_tree::select::{target_entries, SubLinkType};
             let (kind, query) = SubLinkType::read(node)?;
-            if kind == SubLinkType::Exists {
-                return Ok(16);
+            if kind != SubLinkType::Scalar {
+                return Ok(
+                    crate::catalog::type_metadata::pg_type_oid(&crate::ColumnType::Boolean) as u32,
+                );
             }
             let mut targets = target_entries(query)?;
             let target = targets

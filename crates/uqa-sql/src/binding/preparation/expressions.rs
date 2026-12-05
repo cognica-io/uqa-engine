@@ -22,6 +22,7 @@ mod nodes;
 /// A selected scalar field whose owning analyzer can suspend between operands.
 enum CatalogOperands<'a> {
     Subquery(usize),
+    RowSubquery(usize),
     Cast,
     Boolean(&'a [ScalarExpr], &'static str),
     Null(&'a ScalarExpr),
@@ -354,9 +355,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 collation,
             } => return self.collated_expression(expr, ty, *collation, input, subqueries),
             ScalarExpr::Cast { .. } => CatalogOperands::Cast,
-            ScalarExpr::Binary { .. } => {
-                return self.binary_expression(expression, input, subqueries);
-            }
+            ScalarExpr::Binary { lhs, rhs, .. } => match lhs.row_subquery_operands(rhs) {
+                Some((_, index)) => CatalogOperands::RowSubquery(index),
+                None => return self.binary_expression(expression, input, subqueries),
+            },
             ScalarExpr::Not(inner) => return self.not_expression(inner, input, subqueries),
             ScalarExpr::And(items) | ScalarExpr::Or(items) => {
                 let context = if matches!(expression, ScalarExpr::And(_)) {
@@ -414,6 +416,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         work: &mut W,
     ) -> Result<ExpressionType, SQLError> {
         match operands {
+            CatalogOperands::RowSubquery(index) => {
+                crate::catalog::work::nested!(
+                    W::MAY_SUSPEND,
+                    self.scope.control(),
+                    self.row_subquery_expression(expression, index, input, subqueries, work)
+                )
+            }
             CatalogOperands::Subquery(index) => {
                 let schema = if W::MAY_SUSPEND {
                     self.scalar_query_schema_with_work(index, input, subqueries, work)
@@ -421,7 +430,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 } else {
                     self.scalar_query_schema(index, input, subqueries)?
                 };
-                self.scalar_subquery_expression(&schema)
+                crate::semantics::scalar_subquery_target(schema.columns())?;
+                self.subquery_output_expression(&schema, 0)
             }
             CatalogOperands::Cast => {
                 let mut value = if W::MAY_SUSPEND {

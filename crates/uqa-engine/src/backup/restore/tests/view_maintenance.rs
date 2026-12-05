@@ -13,6 +13,56 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE pairs(id integer PRIMARY KEY, a integer, b integer);
+                INSERT INTO pairs VALUES (1, 1, 2), (2, 1, NULL), (3, 3, 4);
+                CREATE VIEW compared AS SELECT id, ROW(a, b) = (SELECT 1, 2) AS result FROM pairs",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("UPDATE pairs SET a = 1, b = 2 WHERE id = 3;
+                DELETE FROM pairs WHERE id = 1;
+                INSERT INTO pairs VALUES (4, 0, NULL);
+                CREATE OR REPLACE VIEW compared AS SELECT id, ROW(a, b) <> (SELECT 1, 2) AS result FROM pairs", &[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT id, result FROM compared ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|mut row| (row.remove("id").unwrap(), row.remove("result").unwrap()))
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            (Value::Int(1), Value::Bool(true)),
+            (Value::Int(2), Value::Null),
+            (Value::Int(3), Value::Bool(false))
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            (Value::Int(2), Value::Null),
+            (Value::Int(3), Value::Bool(false)),
+            (Value::Int(4), Value::Bool(true))
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider: Provider) {
     #[derive(Debug, PartialEq)]
     struct Observed {

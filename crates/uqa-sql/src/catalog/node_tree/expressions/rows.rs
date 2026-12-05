@@ -44,13 +44,21 @@ impl Encoder<'_> {
         right: &[Expr],
     ) -> Result<TypedNode, SQLError> {
         row_comparison::validate_width(left.len(), right.len(), false)?;
-        let mut operators = left
+        let operators = left
             .iter()
             .zip(right)
-            .map(|(left, right)| {
-                let selected = self.scalar_binary(op, left, right)?;
-                row_comparison::require_boolean(selected.type_ref()?)?;
-                Ok(selected.node)
+            .map(|(left, right)| self.scalar_binary(op, left, right));
+        Self::row_comparison_operators(operators)
+    }
+
+    pub(super) fn row_comparison_operators(
+        operators: impl Iterator<Item = Result<TypedNode, SQLError>>,
+    ) -> Result<TypedNode, SQLError> {
+        let mut operators = operators
+            .map(|operator| {
+                let operator = operator?;
+                row_comparison::require_boolean(operator.type_ref()?)?;
+                Ok(operator.node)
             })
             .collect::<Result<Vec<_>, SQLError>>()?;
         if operators.len() == 1 {

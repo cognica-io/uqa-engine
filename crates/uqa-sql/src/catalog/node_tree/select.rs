@@ -31,6 +31,7 @@ impl Node {
 pub(super) enum SubLinkType {
     Exists,
     Scalar,
+    RowComparison,
 }
 
 impl SubLinkType {
@@ -39,6 +40,7 @@ impl SubLinkType {
         match self {
             Self::Exists => NativeSubLink::ExistsSublink,
             Self::Scalar => NativeSubLink::ExprSublink,
+            Self::RowComparison => NativeSubLink::RowcompareSublink,
         }
     }
 
@@ -47,6 +49,7 @@ impl SubLinkType {
         let kind = match link.native_enum::<NativeSubLink>("subLinkType")? {
             NativeSubLink::ExistsSublink => Self::Exists,
             NativeSubLink::ExprSublink => Self::Scalar,
+            NativeSubLink::RowcompareSublink => Self::RowComparison,
             value => {
                 return Err(SQLError::Unsupported(format!(
                     "catalog sublink type {value:?}"

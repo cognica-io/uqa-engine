@@ -16,6 +16,7 @@ use crate::{
 pub(super) struct Names<'a> {
     pub(super) relation: &'a str,
     pub(super) columns: &'a [ColumnDef],
+    pub(super) routines: &'a dyn deparse::ExpressionNames,
 }
 
 impl deparse::ExpressionNames for Names<'_> {
@@ -32,7 +33,7 @@ impl deparse::ExpressionNames for Names<'_> {
     }
 
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
-        deparse::ExpressionNames::routine(&Routines, oid)
+        self.routines.routine(oid)
     }
 
     fn type_name(&self, oid: i64, modifier: i64) -> Result<String, SQLError> {
@@ -102,6 +103,7 @@ fn relation_scope_nodes_and_sql_match_postgresql() {
         let names = Names {
             relation: name,
             columns: &columns,
+            routines: &Routines,
         };
         for pretty in [false, true] {
             assert_eq!(

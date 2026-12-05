@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Scalar and grouped assignments keep at most one row and reject the next row immediately.
+//! Single-row consumers observe the first output and reject the second at its delivery boundary.
 
-use super::SubqueryContext;
+use super::{analysis, ScalarSubqueryCacheEntry, SubqueryContext};
 use crate::query::{
     consumer::{QueryConsumerControl, QueryRowConsumer},
     statement::{consumer::QueryOutputMode, execute_query_plan_output},
@@ -16,19 +16,23 @@ use crate::{OwnedPhysicalRow, RowSchema};
 use std::{cell::RefCell, rc::Rc};
 use uqa_sql::{plan::QueryPlan, SQLError, SQLParam};
 
-#[derive(Default)]
-struct SingleRowConsumer(RefCell<Option<OwnedPhysicalRow>>);
+struct SingleRowConsumer<F, T> {
+    observe: F,
+    first: RefCell<Option<T>>,
+}
 
-impl QueryRowConsumer for SingleRowConsumer {
+impl<T, F: Fn(OwnedPhysicalRow) -> Result<T, SQLError>> QueryRowConsumer
+    for SingleRowConsumer<F, T>
+{
     fn begin(&self, _columns: &[String], _schema: &RowSchema) -> Result<(), SQLError> {
         Ok(())
     }
     fn consume(&self, row: OwnedPhysicalRow) -> Result<QueryConsumerControl, SQLError> {
-        let mut first = self.0.borrow_mut();
+        let mut first = self.first.borrow_mut();
         if first.is_some() {
             return Err(crate::scalar::single_row_cardinality_error());
         }
-        *first = Some(row);
+        *first = Some((self.observe)(row)?);
         Ok(QueryConsumerControl::Continue)
     }
 }
@@ -39,18 +43,68 @@ pub(super) fn scalar_value(row: Option<OwnedPhysicalRow>) -> uqa_core::Value {
 }
 
 impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
+    pub(super) fn row_is_correlated(
+        &self,
+        slot: usize,
+        plan: &QueryPlan,
+    ) -> Result<bool, SQLError> {
+        if let Some(entry) = self.ctes.cached_subquery(slot) {
+            return Ok(matches!(entry, ScalarSubqueryCacheEntry::Correlated));
+        }
+        let correlated = analysis::query_depends_on_outer_row(&self.services, self.ctes, plan)?;
+        if correlated {
+            self.ctes
+                .cache_subquery(slot, ScalarSubqueryCacheEntry::Correlated);
+        }
+        Ok(correlated)
+    }
+
+    pub(super) fn uncorrelated_single_row(
+        &self,
+        slot: usize,
+        plan: &QueryPlan,
+        params: &[SQLParam],
+    ) -> Result<Option<OwnedPhysicalRow>, SQLError> {
+        match self.ctes.cached_subquery(slot) {
+            Some(ScalarSubqueryCacheEntry::Row(row)) => return Ok(row),
+            Some(ScalarSubqueryCacheEntry::Materialized(result)) => {
+                return result.result()?.into_single_row()
+            }
+            Some(_) => {
+                return Err(SQLError::Internal(
+                    "scalar subquery slot changed result consumer during execution".into(),
+                ))
+            }
+            None => {}
+        }
+        let row = self.execute_single_row_subquery(plan, PhysicalOuterRow::Absent, params)?;
+        self.ctes
+            .cache_subquery(slot, ScalarSubqueryCacheEntry::Row(row.clone()));
+        Ok(row)
+    }
+
     pub(super) fn execute_correlated_single_row(
         &self,
         plan: &QueryPlan,
         outer: PhysicalOuterRow<'_>,
         params: &[SQLParam],
     ) -> Result<Option<OwnedPhysicalRow>, SQLError> {
+        self.map_correlated_row(plan, outer, params, Ok)
+    }
+
+    pub(super) fn map_correlated_row<T>(
+        &self,
+        plan: &QueryPlan,
+        outer: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        observe: impl Fn(OwnedPhysicalRow) -> Result<T, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
         if !outer.is_some() {
             return Err(SQLError::Internal(
                 "correlated subquery reached execution without a positional outer row".into(),
             ));
         }
-        self.execute_single_row_subquery(plan, outer, params)
+        self.map_single_row(plan, outer, params, observe)
     }
 
     pub(super) fn execute_single_row_subquery(
@@ -59,7 +113,20 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
         outer: PhysicalOuterRow<'_>,
         params: &[SQLParam],
     ) -> Result<Option<OwnedPhysicalRow>, SQLError> {
-        let consumer = Rc::new(SingleRowConsumer::default());
+        self.map_single_row(plan, outer, params, Ok)
+    }
+
+    fn map_single_row<T>(
+        &self,
+        plan: &QueryPlan,
+        outer: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        observe: impl Fn(OwnedPhysicalRow) -> Result<T, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
+        let consumer = Rc::new(SingleRowConsumer {
+            observe,
+            first: RefCell::new(None),
+        });
         let mut scope = self
             .ctes
             .copy_with_control(&self.services.production_resources()?.control())?;
@@ -89,6 +156,6 @@ impl<S: Clone + Send + Sync + 'static> SubqueryContext<'_, S> {
                 )?;
             }
         }
-        Ok(consumer.0.take())
+        Ok(consumer.first.take())
     }
 }

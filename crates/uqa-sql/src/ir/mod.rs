@@ -496,6 +496,15 @@ pub enum ScalarFrameBound {
 }
 
 impl ScalarExpr {
+    /// A row constructor compared directly with a subquery consumes its individual SELECT outputs.
+    #[must_use]
+    pub fn row_subquery_operands(&self, right: &Self) -> Option<(&[Self], SubqueryId)> {
+        match (self, right) {
+            (Self::Row(fields), Self::ScalarSubquery(index)) => Some((fields, *index)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn written_type_name(&self) -> Option<&str> {
         match self {
             Self::Cast { ty, .. }

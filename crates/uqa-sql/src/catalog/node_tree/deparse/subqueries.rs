@@ -13,7 +13,9 @@ use crate::catalog::query_layout::QueryLayout;
 impl Renderer<'_> {
     pub(super) fn sublink(&self, link: &Node) -> Result<String, SQLError> {
         let (kind, query) = SubLinkType::read(link)?;
-        if link.field("testexpr")? != &Field::Null || !list(link, "operName")?.is_empty() {
+        if kind != SubLinkType::RowComparison
+            && (link.field("testexpr")? != &Field::Null || !list(link, "operName")?.is_empty())
+        {
             return Err(invalid(
                 "unexpected comparison in a scalar or EXISTS sublink",
             ));
@@ -32,7 +34,49 @@ impl Renderer<'_> {
         Ok(match kind {
             SubLinkType::Scalar => format!("({select})"),
             SubLinkType::Exists => format!("(EXISTS ({select}))"),
+            SubLinkType::RowComparison => {
+                let Field::Node(test) = link.field("testexpr")? else {
+                    return Err(invalid("missing row sublink comparison"));
+                };
+                let (left, operator) = self.sublink_comparison(test)?;
+                format!("({left} {operator} ({select}))")
+            }
         })
+    }
+
+    fn sublink_comparison(&self, test: &Node) -> Result<(String, &'static str), SQLError> {
+        match test.kind.as_str() {
+            "OPEXPR" => {
+                let (left, operator) = sublink_operator(test)?;
+                Ok((self.field(left, self.pretty)?, operator))
+            }
+            "BOOLEXPR" => {
+                let mut left = Vec::new();
+                let mut operator = None;
+                for item in list(test, "args")? {
+                    let Field::Node(item) = item else {
+                        return Err(invalid("invalid row sublink comparison"));
+                    };
+                    let (field, name) = sublink_operator(item)?;
+                    if operator
+                        .replace(name)
+                        .is_some_and(|previous| previous != name)
+                    {
+                        return Err(invalid("inconsistent row sublink operators"));
+                    }
+                    left.push(self.field(field, self.pretty)?);
+                }
+                Ok((
+                    format!("({})", left.join(", ")),
+                    operator.ok_or_else(|| invalid("empty row sublink comparison"))?,
+                ))
+            }
+            "ROWCOMPAREEXPR" => {
+                let (left, _, operator) = Self::ordered_row_operands(test)?;
+                Ok((format!("({})", self.row_fields(left)?), operator))
+            }
+            _ => Err(invalid("invalid row sublink comparison")),
+        }
     }
 
     fn select(
@@ -98,6 +142,17 @@ impl Renderer<'_> {
         }
         Ok(text)
     }
+}
+
+fn sublink_operator(node: &Node) -> Result<(&Field, &'static str), SQLError> {
+    if node.kind == "OPEXPR" {
+        if let [left, _] = list(node, "args")? {
+            let operator = crate::type_resolution::binary_operator_by_oid(node.integer("opno")?)
+                .ok_or_else(|| invalid("unknown row sublink operator"))?;
+            return Ok((left, operator.name));
+        }
+    }
+    Err(invalid("invalid row sublink operator"))
 }
 
 pub(super) fn select_clauses<'a>(query: &'a Node, context: &str) -> Result<&'a Node, SQLError> {

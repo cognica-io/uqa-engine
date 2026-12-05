@@ -44,6 +44,11 @@ fn subquery_targets_and_outer_attributes_encode_like_postgresql() {
         .with_relation_row_type(relation, row.clone())
         .unwrap();
     let routines = Calls::captured(&targets);
+    let names = super::super::relation_scope::Names {
+        relation,
+        columns: &columns,
+        routines: &routines,
+    };
     for schema in [&declared as &dyn ExpressionSchema, &physical] {
         let context = ExpressionContext {
             schema,
@@ -58,11 +63,17 @@ fn subquery_targets_and_outer_attributes_encode_like_postgresql() {
             .chain(targets["cases"].as_array().unwrap())
         {
             let predicate = case["expression"].as_str().unwrap();
-            assert_eq!(
-                encoded(&context, predicate).unwrap_or_else(|error| panic!("{predicate}: {error}")),
-                case["node"].as_str().unwrap(),
-                "{predicate}"
-            );
+            let actual =
+                encoded(&context, predicate).unwrap_or_else(|error| panic!("{predicate}: {error}"));
+            assert_eq!(actual, case["node"].as_str().unwrap(), "{predicate}");
+            let node = super::parse(&actual).unwrap();
+            for (pretty, key) in [(false, "sql"), (true, "pretty")] {
+                assert_eq!(
+                    super::deparse::expression(&node, &names, pretty).unwrap(),
+                    case[key].as_str().unwrap(),
+                    "{predicate}"
+                );
+            }
         }
         for case in targets["errors"].as_array().unwrap() {
             let predicate = case["expression"].as_str().unwrap();

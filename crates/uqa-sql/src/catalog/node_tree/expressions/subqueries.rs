@@ -10,13 +10,19 @@ use super::super::select::{native_discriminant, SubLinkType};
 use super::{
     common_context_expression_type, ColumnType, Encoder, Field, Node, SQLError, TypedNode,
 };
-use crate::ast::{Projection, SelectStmt};
+use crate::ast::{BinaryOp, Expr, Projection, SelectStmt};
 use crate::plan::{ExpressionPlan, ProjectionPlan, QueryPlan, RelationalPlan};
 use crate::semantics::scalar_subquery_target;
 use crate::type_resolution::CallInputTypes;
 use crate::ScalarExpr;
 use pg_query::protobuf::{CmdType, LimitOption, OverridingKind, QuerySource};
 use uqa_core::memory::ProductionControl;
+
+pub(super) enum SubqueryInput<'a> {
+    Scalar,
+    Exists,
+    RowComparison(BinaryOp, &'a [Expr]),
+}
 
 impl Encoder<'_> {
     pub(super) fn scalar_type(
@@ -30,6 +36,12 @@ impl Encoder<'_> {
         }
         let mut outputs = Vec::new();
         expression.try_visit(&mut |node| {
+            if let ScalarExpr::Binary { lhs, rhs, .. } = node {
+                if lhs.row_subquery_operands(rhs).is_some() {
+                    outputs.push((node, ColumnType::Boolean));
+                    return Ok(false);
+                }
+            }
             if let ScalarExpr::ScalarSubquery(index) = node {
                 let query = subqueries.get(*index).ok_or_else(|| {
                     super::super::invalid("scalar subquery is outside its owning query")
@@ -55,7 +67,7 @@ impl Encoder<'_> {
 
     pub(super) fn sublink(
         &self,
-        kind: SubLinkType,
+        input: SubqueryInput<'_>,
         query: &SelectStmt,
     ) -> Result<TypedNode, SQLError> {
         if query.from.is_some()
@@ -83,15 +95,12 @@ impl Encoder<'_> {
             has_sublinks: std::cell::Cell::new(false),
             has_set_calls: std::cell::Cell::new(false),
         };
-        let mut targets = Vec::with_capacity(query.projections.len());
-        let mut result_type = ColumnType::Boolean;
-        for (index, projection) in query.projections.iter().enumerate() {
-            let (target, ty) = child.target(projection, index)?;
-            targets.push(target.into());
-            if kind == SubLinkType::Scalar {
-                result_type = ty;
-            }
-        }
+        let targets = query
+            .projections
+            .iter()
+            .enumerate()
+            .map(|(index, projection)| child.target(projection, index))
+            .collect::<Result<Vec<_>, _>>()?;
         let has_target_srfs = child.has_set_calls.get();
         let filter = query
             .r#where
@@ -103,10 +112,32 @@ impl Encoder<'_> {
             })
             .transpose()?
             .unwrap_or(Field::Null);
-        if kind == SubLinkType::Scalar {
-            scalar_subquery_target(&targets)?;
-        }
-        let select = select_node(targets, filter, child.has_sublinks.get(), has_target_srfs);
+        let (kind, result_type, test, operator) = match input {
+            SubqueryInput::Scalar => (
+                SubLinkType::Scalar,
+                scalar_subquery_target(&targets)?.1.clone(),
+                Field::Null,
+                Field::Null,
+            ),
+            SubqueryInput::Exists => (
+                SubLinkType::Exists,
+                ColumnType::Boolean,
+                Field::Null,
+                Field::Null,
+            ),
+            SubqueryInput::RowComparison(op, left) => (
+                SubLinkType::RowComparison,
+                ColumnType::Boolean,
+                self.row_subquery_test(op, left, &targets)?.into(),
+                Field::List(vec![Field::StringValue(op.sql().into())]),
+            ),
+        };
+        let select = select_node(
+            targets.into_iter().map(|(node, _)| node.into()).collect(),
+            filter,
+            child.has_sublinks.get(),
+            has_target_srfs,
+        );
         self.has_sublinks.set(true);
         Ok(TypedNode {
             node: Node::new(
@@ -114,14 +145,33 @@ impl Encoder<'_> {
                 [
                     ("subLinkType", native_discriminant(kind.native())),
                     ("subLinkId", 0.into()),
-                    ("testexpr", Field::Null),
-                    ("operName", Field::Null),
+                    ("testexpr", test),
+                    ("operName", operator),
                     ("subselect", select.into()),
                     ("location", (-1).into()),
                 ],
             ),
             ty: Some(result_type),
         })
+    }
+
+    fn row_subquery_test(
+        &self,
+        op: BinaryOp,
+        left: &[Expr],
+        targets: &[(Node, ColumnType)],
+    ) -> Result<Node, SQLError> {
+        crate::type_resolution::row_comparison::validate_subquery_width(left.len(), targets.len())?;
+        let comparisons = left.iter().zip(targets).map(|(lhs, (target, ty))| {
+            let left_type = self.expression_type(lhs)?;
+            Self::binary_with_inputs(op, [left_type.as_ref(), Some(ty)], |lhs_type, rhs_type| {
+                Ok([
+                    self.encode(lhs, Some(lhs_type))?,
+                    Self::coerce(target_parameter(target, ty)?, rhs_type, 2)?,
+                ])
+            })
+        });
+        Ok(Self::row_comparison_operators(comparisons)?.node)
     }
 
     fn target(
@@ -170,6 +220,33 @@ impl Encoder<'_> {
             ty,
         ))
     }
+}
+
+fn target_parameter(target: &Node, ty: &ColumnType) -> Result<TypedNode, SQLError> {
+    use crate::catalog::type_metadata::{pg_type_modifier, pg_type_oid};
+    let Field::Node(expression) = target.field("expr")? else {
+        return Err(super::super::invalid("invalid subquery comparison target"));
+    };
+    Ok(TypedNode {
+        node: Node::new(
+            "PARAM",
+            [
+                (
+                    "paramkind",
+                    native_discriminant(pg_query::protobuf::ParamKind::ParamSublink),
+                ),
+                ("paramid", target.integer("resno")?.into()),
+                ("paramtype", pg_type_oid(ty).into()),
+                ("paramtypmod", pg_type_modifier(ty).into()),
+                (
+                    "paramcollid",
+                    super::collations::result_oid(expression)?.into(),
+                ),
+                ("location", (-1).into()),
+            ],
+        ),
+        ty: Some(ty.clone()),
+    })
 }
 
 fn select_node(

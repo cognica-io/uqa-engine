@@ -8,6 +8,15 @@
 
 use crate::{ColumnType, SQLError};
 
+/// A row sublink pairs each left field with one visible output of the analyzed SELECT.
+pub fn validate_subquery_width(left: usize, outputs: usize) -> Result<(), SQLError> {
+    match outputs.cmp(&left) {
+        std::cmp::Ordering::Less => Err(SQLError::Parse("subquery has too few columns".into())),
+        std::cmp::Ordering::Greater => Err(SQLError::Parse("subquery has too many columns".into())),
+        std::cmp::Ordering::Equal => validate_width(left, outputs, false),
+    }
+}
+
 pub(crate) fn validate_width(left: usize, right: usize, allow_empty: bool) -> Result<(), SQLError> {
     if left != right {
         return Err(SQLError::Routine {

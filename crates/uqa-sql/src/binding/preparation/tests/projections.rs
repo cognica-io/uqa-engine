@@ -78,6 +78,60 @@ fn scalar_subqueries_take_one_analyzed_output() {
     }
 }
 
+#[test]
+fn row_sublinks_compare_the_analyzed_output_columns() {
+    let context = assignment_context();
+    let analyze = |sql: &str| {
+        let plan = UnifiedPlan::lower(crate::compile(sql)?.remove(0));
+        infer_prepared_parameter_types(&NoRoutines, &plan, &[], &context)
+    };
+    for sql in [
+        "SELECT ROW(1, 2) = (SELECT 1, 2)",
+        "SELECT ROW(1, 2) < (SELECT t.* FROM (VALUES (3, 4)) t)",
+        "SELECT ROW(ROW(1, 2)) = (SELECT ROW(1, 2))",
+        "SELECT (SELECT ROW(1, 2)) = ROW(1, 2)",
+        "SELECT ROW(t.*) <> (SELECT 3, 4) FROM (VALUES (1, 2)) t",
+    ] {
+        analyze(sql).unwrap_or_else(|error| panic!("{sql}: {error}"));
+    }
+    for (sql, state, message) in [
+        (
+            "SELECT ROW(1, 2) = (SELECT ROW(1, 2))",
+            "42601",
+            "subquery has too few columns",
+        ),
+        (
+            "SELECT ROW(1) = (SELECT t.* FROM (VALUES (1, 2)) t WHERE false)",
+            "42601",
+            "subquery has too many columns",
+        ),
+        (
+            "SELECT ROW() = (SELECT)",
+            "0A000",
+            "cannot compare rows of zero length",
+        ),
+        (
+            "SELECT ROW(missing_left) = (SELECT missing_right)",
+            "42703",
+            "column \"missing_right\" does not exist",
+        ),
+        (
+            "SELECT ROW(1) + (SELECT 1)",
+            "42804",
+            "row comparison operator must yield type boolean, not type integer",
+        ),
+        (
+            "SELECT ROW(1, 1) = (SELECT 1, 'x'::text)",
+            "42883",
+            "operator does not exist: integer = text",
+        ),
+    ] {
+        let error = analyze(sql).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{sql}");
+        assert_eq!(error.to_string(), message, "{sql}");
+    }
+}
+
 fn select(sql: &str, steps: usize, cancel: Option<bool>, allowance: usize) -> Selection {
     observe(sql, steps, cancel, allowance, OutputInput::Written)
 }

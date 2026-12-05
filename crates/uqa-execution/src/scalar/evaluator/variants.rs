@@ -170,6 +170,63 @@ pub(super) fn binary(
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
+    if let (Some(comparison), Some((left, index))) =
+        (op.comparison(), lhs.row_subquery_operands(rhs))
+    {
+        let runner = context.subquery_runner().ok_or_else(|| {
+            SQLError::Unsupported("physical subquery requires a plan runner".into())
+        })?;
+        let test = |read: &mut dyn FnMut() -> Result<Option<crate::OwnedPhysicalRow>, SQLError>| {
+            let mut read = Some(read);
+            let mut output = None;
+            uqa_sql::expr::eval_typed_row_comparison_pairs_with_control(
+                comparison,
+                [left.len(); 2],
+                control,
+                context.function_hook(),
+                context.enum_binary_comparison_state(lhs),
+                |index| {
+                    let item = &left[index];
+                    let field = row_expression_field(item, context, control)?;
+                    let lhs = eval_scalar_inner(item, context, control)?;
+                    if let Some(read) = read.take() {
+                        output = read()?;
+                        if let Some(row) = &output {
+                            uqa_sql::type_resolution::validate_row_subquery_width(
+                                left.len(),
+                                row.schema.len(),
+                            )?;
+                        }
+                    }
+                    let value = output
+                        .as_ref()
+                        .and_then(|row| row.positional_column(index))
+                        .unwrap_or(&Value::Null);
+                    Ok([
+                        (lhs, field),
+                        (
+                            control.copy_value(value)?,
+                            output.as_ref().and_then(|row| {
+                                uqa_sql::type_resolution::RowExpressionField::query_output(
+                                    &row.schema,
+                                    index,
+                                )
+                            }),
+                        ),
+                    ])
+                },
+            )
+        };
+        let truth = match context.physical_outer_row() {
+            Some((schema, row)) => {
+                runner.compare_row_subquery_physical(index, schema, row, context.params(), &test)?
+            }
+            None => {
+                runner.compare_row_subquery(index, context.outer_row(), context.params(), &test)?
+            }
+        };
+        return plain(truth.map_or(Value::Null, Value::Bool), control);
+    }
     if let (Some(op), ScalarExpr::Row(left), ScalarExpr::Row(right)) = (op.comparison(), lhs, rhs) {
         let truth = uqa_sql::expr::eval_typed_row_comparison_with_control(
             op,

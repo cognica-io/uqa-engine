@@ -66,8 +66,8 @@ impl Context<'_, '_> {
         let row_syntax = matches!(&*expression, ScalarExpr::Row(_));
         let expression = match &*expression {
             ScalarExpr::Binary { lhs, rhs, .. } => {
-                let row_comparison =
-                    matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)));
+                let row_comparison = lhs.row_subquery_operands(rhs).is_some()
+                    || matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)));
                 expression.map_children(control, |_, child| {
                     if row_comparison && matches!(&*child, ScalarExpr::Row(_)) {
                         child.map_children(control, |_, item| self.scalar(item))

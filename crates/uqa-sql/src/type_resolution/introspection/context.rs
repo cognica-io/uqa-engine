@@ -261,6 +261,10 @@ impl BinderContext<'_> {
         left: &ScalarExpr,
         right: &ScalarExpr,
     ) -> Result<Option<Produced<[ColumnType; 3]>>, SQLError> {
+        if left.row_subquery_operands(right).is_some() {
+            // Each output has its own selected operator and coercions.
+            return Ok(None);
+        }
         let left_type = self.common_context(left)?;
         let right_type = self.common_context(right)?;
         self.operator_types(op, left, left_type, right, right_type)

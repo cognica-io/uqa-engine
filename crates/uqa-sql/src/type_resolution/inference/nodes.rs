@@ -93,6 +93,10 @@ pub(super) fn binary_type_with_control(
     let ScalarExpr::Binary { op, lhs, rhs } = expression else {
         unreachable!("binary expression");
     };
+    if lhs.row_subquery_operands(rhs).is_some() {
+        // Preparation resolves the operator against each SELECT output before execution.
+        return copy_type(Some(&ColumnType::Boolean), control);
+    }
     let left = common::common_context_expression_type_with_control(
         lhs, schema, params, resolver, control,
     )?;

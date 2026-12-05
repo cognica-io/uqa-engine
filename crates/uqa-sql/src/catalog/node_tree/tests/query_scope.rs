@@ -51,6 +51,7 @@ fn table_free_sublinks_render_their_targets_filters_and_correlated_columns() {
     let names = super::relation_scope::Names {
         relation: "entries",
         columns: &[id],
+        routines: &super::Routines,
     };
     let cases = reference["table_free_queries"].as_array().unwrap();
     assert!(!cases.is_empty());

@@ -28,10 +28,22 @@ pub fn eval_row_comparison_with_control<T>(
     state: Option<&EnumComparisonState>,
     mut evaluate: impl FnMut(&T) -> Result<(Produced<Value>, Option<u32>)>,
 ) -> Result<Option<bool>> {
-    compare_constructors(op, left, right, control, engine, state, |item| {
-        let (value, oid) = evaluate(item)?;
-        Ok((value, oid, Derivation::None))
-    })
+    compare_positions(
+        op,
+        [left.len(), right.len()],
+        control,
+        engine,
+        state,
+        |index| {
+            let (lhs, lhs_oid) = evaluate(&left[index])?;
+            let (rhs, rhs_oid) = evaluate(&right[index])?;
+            Ok((
+                lhs,
+                rhs,
+                FieldComparison::new(lhs_oid.or(rhs_oid), Derivation::None, Derivation::None)?,
+            ))
+        },
+    )
 }
 
 /// Compare the operators of two ROW constructors in field order. Each reached pair evaluates its left field before its right and combines their collations independently.
@@ -44,37 +56,51 @@ pub fn eval_typed_row_comparison_with_control<T>(
     state: Option<&EnumComparisonState>,
     mut evaluate: impl FnMut(&T) -> Result<(Produced<Value>, Option<RowExpressionField>)>,
 ) -> Result<Option<bool>> {
-    compare_constructors(op, left, right, control, engine, state, |item| {
-        let (value, field) = evaluate(item)?;
-        Ok((
-            value,
-            field.map(|field| field.field_type.oid),
-            field.map_or(Derivation::None, |field| field.derivation),
-        ))
-    })
+    eval_typed_row_comparison_pairs_with_control(
+        op,
+        [left.len(), right.len()],
+        control,
+        engine,
+        state,
+        |index| Ok([evaluate(&left[index])?, evaluate(&right[index])?]),
+    )
 }
 
-fn compare_constructors<T>(
+/// Compare corresponding fields lazily, including fields supplied by a single subquery row.
+pub fn eval_typed_row_comparison_pairs_with_control(
     op: ComparisonOperator,
-    left: &[T],
-    right: &[T],
+    widths: [usize; 2],
     control: &ProductionControl<'_>,
     engine: Option<&dyn EngineHook>,
     state: Option<&EnumComparisonState>,
-    mut evaluate: impl FnMut(&T) -> Result<(Produced<Value>, Option<u32>, Derivation)>,
+    mut evaluate: impl FnMut(usize) -> Result<[(Produced<Value>, Option<RowExpressionField>); 2]>,
+) -> Result<Option<bool>> {
+    compare_positions(op, widths, control, engine, state, |position| {
+        let [(lhs, left), (rhs, right)] = evaluate(position)?;
+        let field = FieldComparison::new(
+            left.or(right).map(|field| field.field_type.oid),
+            left.map_or(Derivation::None, |field| field.derivation),
+            right.map_or(Derivation::None, |field| field.derivation),
+        )?;
+        Ok((lhs, rhs, field))
+    })
+}
+
+fn compare_positions(
+    op: ComparisonOperator,
+    widths: [usize; 2],
+    control: &ProductionControl<'_>,
+    engine: Option<&dyn EngineHook>,
+    state: Option<&EnumComparisonState>,
+    evaluate: impl FnMut(usize) -> Result<(Produced<Value>, Produced<Value>, FieldComparison)>,
 ) -> Result<Option<bool>> {
     control.check()?;
-    crate::type_resolution::row_comparison::validate_width(left.len(), right.len(), false)?;
+    crate::type_resolution::row_comparison::validate_width(widths[0], widths[1], false)?;
     let catalog = engine.map(EngineValueCatalog);
     let catalog = catalog
         .as_ref()
         .map(|catalog| catalog as &dyn SQLValueCatalog);
-    let pairs = left.iter().zip(right).map(|(left, right)| {
-        let (left, left_oid, lhs) = evaluate(left)?;
-        let (right, right_oid, rhs) = evaluate(right)?;
-        let field = FieldComparison::new(left_oid.or(right_oid), lhs, rhs)?;
-        Ok((left, right, field))
-    });
+    let pairs = (0..widths[0]).map(evaluate);
     match op {
         ComparisonOperator::Equal | ComparisonOperator::NotEqual => {
             Ok(equal_fields(pairs, control, catalog, engine)?.map(|equal| {

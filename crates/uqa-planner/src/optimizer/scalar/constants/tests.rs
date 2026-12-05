@@ -129,6 +129,36 @@ fn constant_folding_retains_row_and_record_comparison_selection() {
 }
 
 #[test]
+fn row_subquery_comparisons_fold_each_left_field() {
+    let config = crate::optimizer::OptimizerConfig::new(
+        uqa_execution::scalar::eval_constant_scalar_with_control,
+    );
+    let uqa_sql::Statement::Select(mut query) =
+        uqa_sql::compile("SELECT ROW(1 + 2, 4) = (SELECT 3, 4)")
+            .unwrap()
+            .remove(0)
+    else {
+        panic!("expected a SELECT")
+    };
+    let mut expression =
+        uqa_sql::plan::ExpressionPlan::lower(query.projections.remove(0).expr).scalar;
+    crate::optimizer::scalar::optimize_scalar_slot(&mut expression, &config).unwrap();
+    let ScalarExpr::Binary { lhs, rhs, .. } = &expression else {
+        panic!("the comparison requires the subquery output")
+    };
+    let (fields, _) = lhs
+        .row_subquery_operands(rhs)
+        .expect("individual left operands");
+    assert_eq!(fields.len(), 2);
+    for (field, value) in fields.iter().zip([3, 4]) {
+        assert_eq!(
+            literal_value(field).unwrap().as_deref(),
+            Some(&Value::Int(value))
+        );
+    }
+}
+
+#[test]
 fn typed_row_constructors_require_the_live_catalog_even_with_constant_arguments() {
     let row = ScalarExpr::CompositeRow {
         bound_type: None,

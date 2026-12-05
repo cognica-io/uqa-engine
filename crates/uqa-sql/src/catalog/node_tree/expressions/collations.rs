@@ -65,12 +65,12 @@ pub(super) fn initial(node: &Node) -> Result<u32, SQLError> {
     u32::try_from(oid).map_err(|_| super::super::invalid("invalid expression collation"))
 }
 
-fn result_oid(node: &Node) -> Result<i64, SQLError> {
+pub(super) fn result_oid(node: &Node) -> Result<i64, SQLError> {
     use super::super::select::{target_entries, SubLinkType};
 
     if node.kind == "SUBLINK" {
         let (kind, query) = SubLinkType::read(node)?;
-        if kind == SubLinkType::Exists {
+        if kind != SubLinkType::Scalar {
             return Ok(0);
         }
         let mut targets = target_entries(query)?;
@@ -131,7 +131,10 @@ fn visit(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLErro
         return Ok(Derivation::implicit(node.integer(field)?));
     }
     match node.kind.as_str() {
-        "SUBLINK" => Ok(Derivation::implicit(result_oid(node)?)),
+        "SUBLINK" => {
+            visit_field(field_mut(node, "testexpr")?, case_value)?;
+            Ok(Derivation::implicit(result_oid(node)?))
+        }
         "FIELDSELECT" => {
             visit_field(field_mut(node, "arg")?, case_value)?;
             Ok(Derivation::implicit(node.integer("resultcollid")?))

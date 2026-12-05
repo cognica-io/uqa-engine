@@ -91,29 +91,29 @@ impl<S: Clone + Send + Sync + 'static> PhysicalSubqueryRunner for SubqueryContex
         outer_row: PhysicalOuterRow<'_>,
         params: &[SQLParam],
     ) -> Result<Option<crate::OwnedPhysicalRow>, SQLError> {
-        if let Some(entry) = self.ctes.cached_subquery(subquery) {
-            return match entry {
-                ScalarSubqueryCacheEntry::Correlated => {
-                    self.execute_correlated_single_row(plan, outer_row, params)
-                }
-                ScalarSubqueryCacheEntry::Row(row) => Ok(row),
-                ScalarSubqueryCacheEntry::Materialized(result) => {
-                    result.result()?.into_single_row()
-                }
-                _ => Err(SQLError::Internal(
-                    "scalar subquery slot changed result consumer during execution".into(),
-                )),
-            };
+        if self.row_is_correlated(subquery, plan)? {
+            self.execute_correlated_single_row(plan, outer_row, params)
+        } else {
+            self.uncorrelated_single_row(subquery, plan, params)
         }
-        if analysis::query_depends_on_outer_row(&self.services, self.ctes, plan)? {
-            self.ctes
-                .cache_subquery(subquery, ScalarSubqueryCacheEntry::Correlated);
-            return self.execute_correlated_single_row(plan, outer_row, params);
+    }
+
+    fn compare_row_subquery(
+        &self,
+        subquery: usize,
+        plan: &QueryPlan,
+        outer_row: PhysicalOuterRow<'_>,
+        params: &[SQLParam],
+        test: &crate::scalar::RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        if self.row_is_correlated(subquery, plan)? {
+            return Ok(self
+                .map_correlated_row(plan, outer_row, params, |row| {
+                    test(&mut || Ok(Some(row.clone())))
+                })?
+                .flatten());
         }
-        let row = self.execute_single_row_subquery(plan, PhysicalOuterRow::Absent, params)?;
-        self.ctes
-            .cache_subquery(subquery, ScalarSubqueryCacheEntry::Row(row.clone()));
-        Ok(row)
+        test(&mut || self.uncorrelated_single_row(subquery, plan, params))
     }
 
     fn scalar_subquery_value(
