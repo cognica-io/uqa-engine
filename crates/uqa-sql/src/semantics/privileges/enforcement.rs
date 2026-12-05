@@ -22,6 +22,7 @@ pub(super) fn ensure_required_select(
             .relation_with_control(&resolution, table, &control)?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
         let mut table_required = required
+            .columns
             .iter()
             .filter(|column| column.table == *table)
             .map(|column| column.column.as_str())

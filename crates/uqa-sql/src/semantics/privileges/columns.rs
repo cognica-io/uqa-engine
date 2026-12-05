@@ -44,7 +44,7 @@ fn by_relation(
 ) -> Result<ColumnDependencies, SQLError> {
     let control = scope.control();
     let mut result = ColumnDependencies::new();
-    for column in required {
+    for column in required.columns {
         let mut names = OwnedSet::new();
         ownership::insert_set(&mut names, column.column, &control)?;
         merge_entry(&mut result, column.table, names, &control)?;
