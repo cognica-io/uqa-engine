@@ -64,8 +64,8 @@ fn collect_builtin_function_dependencies(
     }
     let argument = match crate::registry::lookup(&name) {
         Some(
-            FunctionKind::GraphPagerank
-            | FunctionKind::GraphHits
+            FunctionKind::GraphPageRank
+            | FunctionKind::GraphHITS
             | FunctionKind::GraphBetweenness
             | FunctionKind::GraphTraverse
             | FunctionKind::GraphNeighbors

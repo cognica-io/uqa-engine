@@ -143,6 +143,25 @@ class PublicHygieneTest(unittest.TestCase):
         self.assertEqual(HYGIENE.serialized_names(source, HYGIENE.rust_code(source, spans), spans),
                          {"OldQrPlan", "SavedQrPlan"})
 
+    def test_referenced_type_supplies_the_spelling_of_an_algorithm_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "algorithms.rs").write_text(
+                "// Unified Query Algebra\npub struct BeamLine;\npub struct BARS;\n"
+            )
+            (root / "unrelated.rs").write_text("// Unified Query Algebra\nstruct ProgressBars;\n")
+            (root / "registry.rs").write_text(
+                "// Unified Query Algebra\npub enum Operation {\n"
+                "    /// Run `BeamLine` on the input.\n    RunBeamline,\n"
+                "    /// Run `BeamLine` on the output.\n    ReadBeamLine,\n"
+                "    SkipBeamline,\n    /// Score with `BARS`.\n    ScoreBARS,\n}\n"
+            )
+            (root / "README.md").write_text("Operation::ReadBeamline\nBARS scoring\n")
+            self.assertEqual(HYGIENE.check_repository(root), [
+                "README.md:1:Operation::ReadBeamline", "registry.rs:4:    RunBeamline,",
+            ])
+
     def test_line_numbers_survive_multiline_literals_comments_and_character_tokens(self):
         host = "node." + "local"
         field = "value." + "internal"

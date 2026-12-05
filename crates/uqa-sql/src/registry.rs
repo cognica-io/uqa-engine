@@ -39,9 +39,9 @@ pub enum FunctionKind {
     /// log-likelihood-ratio addition with one relevance prior.
     BayesianEvidenceFusion,
     /// `graph_pagerank([graph_name])` - `PageRank` over a named graph.
-    GraphPagerank,
+    GraphPageRank,
     /// `graph_hits([graph_name])` - `HITS` over a named graph.
-    GraphHits,
+    GraphHITS,
     /// `graph_betweenness([graph_name])` - betweenness centrality over a
     /// named graph.
     GraphBetweenness,
@@ -143,10 +143,10 @@ fn registry() -> &'static BTreeMap<&'static str, FunctionKind> {
             "fuse_bayesian_evidence",
             FunctionKind::BayesianEvidenceFusion,
         );
-        m.insert("graph_pagerank", FunctionKind::GraphPagerank);
-        m.insert("pagerank", FunctionKind::GraphPagerank);
-        m.insert("graph_hits", FunctionKind::GraphHits);
-        m.insert("hits", FunctionKind::GraphHits);
+        m.insert("graph_pagerank", FunctionKind::GraphPageRank);
+        m.insert("pagerank", FunctionKind::GraphPageRank);
+        m.insert("graph_hits", FunctionKind::GraphHITS);
+        m.insert("hits", FunctionKind::GraphHITS);
         m.insert("graph_betweenness", FunctionKind::GraphBetweenness);
         m.insert("betweenness", FunctionKind::GraphBetweenness);
         m.insert("graph_traverse", FunctionKind::GraphTraverse);

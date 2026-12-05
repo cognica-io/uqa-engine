@@ -40,7 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- Rust types for common table expressions now use `CTE` throughout their names, including `CTEBody`, `CTEPlan` and `CTEScope`. Serialized query and plan formats retain their existing names and fields.
+- Rust types for common table expressions now use `CTE` throughout their names, including `CTEBody`, `CTEPlan` and `CTEScope`. Serialized query and plan formats retain their existing names and fields. The Rust function registry exposes the graph algorithms as `FunctionKind::GraphPageRank` and `FunctionKind::GraphHITS`.
 
 - Rust privilege types and variants use the documented uppercase spelling of ACL throughout compound identifiers. Catalog serialization retains its existing names.
 

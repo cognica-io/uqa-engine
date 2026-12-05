@@ -59,8 +59,8 @@ impl RetrievalQueryContext<'_> {
             | FunctionKind::FuseLogOdds
             | FunctionKind::PositiveEvidencePool
             | FunctionKind::BayesianEvidenceFusion
-            | FunctionKind::GraphPagerank
-            | FunctionKind::GraphHits
+            | FunctionKind::GraphPageRank
+            | FunctionKind::GraphHITS
             | FunctionKind::GraphBetweenness
             | FunctionKind::GraphTraverse
             | FunctionKind::GraphNeighbors

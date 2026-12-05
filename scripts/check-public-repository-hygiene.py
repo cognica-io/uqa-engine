@@ -26,6 +26,7 @@ RUST_TYPE = re.compile(r"^(?P<indent>[ \t]*)(?:(?P<access>pub(?:\([^()\n]*\))?)\
 CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
 TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
 DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
+RUSTDOC_NAME = re.compile(r"`([A-Z][a-zA-Z0-9]+)`")
 NAME = re.compile(r"\b[A-Z][a-zA-Z0-9_]*\b")
 RUST_NAME_LITERAL = re.compile(r'(?:r(?P<fence>#{0,255}))?"(?P<name>[A-Z][a-zA-Z0-9_]*)"(?(fence)(?P=fence))')
 SERDE_ATTRIBUTE = re.compile(r"#\s*\[\s*serde\s*\(([^]]*)\)\s*\]")
@@ -137,12 +138,25 @@ def rust_names(code: str):
                     yield name + "::" + variant[1], public, variant.start(1)
 
 
+def documented_types(lines, index):
+    """Read inline type references in the Rustdoc attached to a declaration."""
+    while index > 0:
+        index -= 1
+        line = lines[index].lstrip()
+        if line.startswith("///"):
+            yield from RUSTDOC_NAME.findall(line)
+        elif not line.startswith("#["):
+            break
+
+
 def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     declarations = []
     spellings = collections.defaultdict(set)
     terms, public_words, documented, mentions = set(), set(), set(), set()
     public_types = collections.defaultdict(set)
     external_names = collections.defaultdict(set)
+    owned_types = set()
+    references = collections.defaultdict(set)
     standalone_types = set()
     wire_names = set()
     for name in files:
@@ -162,6 +176,7 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
         if owned:
             wire_names.update(serialized_names(source, code, spans))
         line_breaks = [match.start() for match in re.finditer("\n", code)]
+        lines = source.split("\n") if owned else ()
         used_terms = set(DOCUMENTED_TERM.findall(code)) if owned else set()
         for spelling, public, position in rust_names(code):
             spellings[spelling.lower()].add(spelling)
@@ -173,7 +188,11 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
                     else:
                         public_types[word.upper()].add((name, leaf))
             if owned:
-                scopes[owner][leaf].append(1 + bisect.bisect_left(line_breaks, position))
+                index = bisect.bisect_left(line_breaks, position)
+                scopes[owner][leaf].append(1 + index)
+                references[name, spelling].update(documented_types(lines, index))
+                if not owner:
+                    owned_types.add(leaf)
                 if not owner and DOCUMENTED_TERM.fullmatch(leaf):
                     standalone_types.add(leaf)
             else:
@@ -190,7 +209,9 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
         if (len({name for name, _ in declarations_by_file}) > 1
                 or any(leaf in mentions for _, leaf in declarations_by_file)):
             public_words.add(word)
-    unambiguous = (terms & documented) - public_words
+    # A standalone type can also spell an ordinary word in another domain.
+    # Its declaration, uses and attached Rustdoc identify which compounds refer to it.
+    unambiguous = (terms & documented) - public_words - standalone_types
     checked = {}
     inconsistent_declarations = collections.defaultdict(set)
     for file, owner, leaves, local_terms, used_terms in declarations:
@@ -200,13 +221,19 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
             expected = TITLE_COMPONENT.sub(
                 lambda m: m[0].upper() if m[0].upper() in canonical else m[0], leaf
             )
+            referenced = False
+            for term in sorted(references[file, prefix + leaf] & owned_types, key=lambda t: (-len(t), t)):
+                if term.lower() in expected.lower():
+                    pattern = r"(?=[A-Z])(?i:" + re.escape(term) + r")(?=[A-Z0-9_]|$)"
+                    expected, matches = re.subn(pattern, term, expected)
+                    referenced |= bool(matches)
             key = (prefix + leaf).lower()
             if expected != leaf:
                 alternatives = checked.setdefault(key, set())
                 alternatives.add(prefix + expected)
                 alternatives.update(external_names[key])
                 inconsistent_declarations[file].update(leaves[leaf])
-            elif re.search(r"[A-Z]{2}", leaf) and (owner or not leaf.isupper()):
+            elif (referenced or re.search(r"[A-Z]{2}", leaf)) and (owner or not leaf.isupper()):
                 checked.setdefault(key, set()).update(spellings[key])
     alternatives = "|".join(re.escape(term.title()) for term in sorted(unambiguous))
     components = re.compile(r"(?:" + alternatives + r")(?=[A-Z0-9_]|$)") if alternatives else None
