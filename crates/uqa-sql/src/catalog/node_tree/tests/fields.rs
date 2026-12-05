@@ -66,7 +66,8 @@ fn typed_composite_field_nodes_preserve_identity_through_attribute_rename() {
         );
         let mut expected_fields = Vec::new();
         for pair in case["field_dependencies"].as_array().unwrap() {
-            let Some(crate::ColumnType::Composite(row)) = catalog.named(pair[0].as_str().unwrap())
+            let Some(crate::ColumnType::Composite(ref row)) =
+                catalog.named(pair[0].as_str().unwrap())
             else {
                 panic!("expected a composite type in the PostgreSQL reference");
             };
@@ -105,7 +106,7 @@ fn oid_alias_constants_capture_only_targets_in_the_defining_catalog() {
     let fixture: Fixture = serde_json::from_str(include_str!("fields.json")).unwrap();
     let catalog = Catalog(&fixture.catalog, false);
     let empty = Catalog(&[], false);
-    let Some(ColumnType::Composite(row)) = catalog.named("node_inner") else {
+    let Some(ColumnType::Composite(ref row)) = catalog.named("node_inner") else {
         panic!("expected the fixture's composite type");
     };
     let node = |value: &Value, ty: &ColumnType| {

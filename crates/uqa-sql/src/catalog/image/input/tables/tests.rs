@@ -132,6 +132,18 @@ fn policy_images_restore_command_scope_roles_and_nested_predicates_across_window
             sources: vec![range("permitted_ids")],
         }))
     };
+    let system_attributes = fixture["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|case| {
+            case["relation_dependencies"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry[1].as_i64().unwrap() < 0)
+        })
+        .unwrap();
     let policies = vec![
         StoredRowPolicy {
             oid: 18_000,
@@ -150,6 +162,15 @@ fn policy_images_restore_command_scope_roles_and_nested_predicates_across_window
             roles: PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP]),
             using: predicate(1),
             with_check: predicate(2),
+        },
+        StoredRowPolicy {
+            oid: 18_002,
+            name: "system_attributes".into(),
+            command: Some(RowCommand::Select),
+            permissive: true,
+            roles: PolicyRoles::Public,
+            using: predicate(system_attributes),
+            with_check: None,
         },
     ];
     let security = TableRowSecurity {
