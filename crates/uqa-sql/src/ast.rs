@@ -101,7 +101,7 @@ pub use routine_attributes::*;
 pub use routine_security::*;
 pub use routine_source::RoutineBodyOrigin;
 pub use routines::*;
-pub use row_policy::RowPolicyClauses;
+pub use row_policy::{RowPolicyAction, RowPolicyClauses, RowPolicyStmt};
 pub use security_labels::{
     CatalogObjectTarget, ObjectComment, SecurityLabelStmt, SecurityLabelTarget,
 };
@@ -760,6 +760,7 @@ pub enum Statement {
     DropTrigger(DropTrigger),
     /// `CREATE [OR REPLACE] RULE ... ON relation`.
     CreateRule(CreateRule),
+    RowPolicy(RowPolicyStmt),
     /// `DROP RULE [IF EXISTS] name ON relation`.
     DropRule(DropRule),
     /// `DO [LANGUAGE lang] $$ ... $$` - anonymous code block.

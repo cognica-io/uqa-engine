@@ -247,6 +247,12 @@ impl SystemRelation {
                 Self::PgSequence,
                 P(VirtualRelation::PgDepend),
             ],
+            P(VirtualRelation::PgPolicies) => &[
+                P(VirtualRelation::PgPolicy),
+                P(PgClass),
+                P(PgNamespace),
+                P(VirtualRelation::PgAuthid),
+            ],
             P(VirtualRelation::PgRules) => &[P(PgRewrite), P(PgClass), P(PgNamespace)],
             P(VirtualRelation::PgTables | VirtualRelation::PgMatviews) => {
                 &[P(PgClass), P(PgNamespace), Self::PgTablespace]

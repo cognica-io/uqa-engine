@@ -26,6 +26,7 @@ pub(super) enum DefinitionInput {
     Keys(NativeMetadata<Vec<TableKeyConstraint>>),
     Hierarchy(Definition<TableHierarchy>),
     Dropped(NativeMetadata<Vec<DroppedAttribute>>),
+    RowSecurity(Definition<super::TableRowSecurity>),
     Statistics(ImageDecoder<uqa_planner::ColumnStatistics, SQLError>),
     Maintenance(ImageDecoder<StatisticsMaintenance>),
 }
@@ -57,6 +58,9 @@ impl DefinitionInput {
                 StatisticsMaintenance::image_input(control.memory(), control.cancellation())
                     .map_err(maintenance_error)?,
             ),
+            uqa_storage::backup::MEMORY_IMAGE_ROW_SECURITY_SLOT => {
+                input!(RowSecurity, TableDefinition<super::TableRowSecurity>)
+            }
             _ => return Err(invalid()),
         })
     }
@@ -93,6 +97,9 @@ impl DefinitionInput {
             }
             Self::Hierarchy(input) => {
                 publish!(input, hierarchy);
+            }
+            Self::RowSecurity(input) => {
+                publish!(input, row_security);
             }
             Self::Dropped(input) => {
                 publish!(input, dropped);

@@ -12,6 +12,8 @@ syntax_enum!(crate::ast::AlterRelationCommand {
     ForeignTable
 });
 
+syntax_enum!(crate::ast::RowSecuritySetting { Enabled(value), Forced(value) });
+
 syntax_enum!(crate::ast::AlterTableAction {
     AddInheritance { parent },
     DropInheritance { parent },
@@ -31,6 +33,7 @@ syntax_enum!(crate::ast::AlterTableAction {
     RenameTrigger { from, to },
     RenameConstraint { from, to },
     RenameRule { from, to },
+    SetRowSecurity(value),
     SetPersistence { persistence },
     ChangeOwner { owner },
     SetSchema { schema },

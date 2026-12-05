@@ -6,6 +6,8 @@
 
 //! Capture authorization analysis inputs from the statement scope.
 pub mod routine_calls;
+mod unfiltered;
+pub use unfiltered::require_unfiltered_input;
 
 use super::CteScope;
 use std::collections::BTreeSet;
@@ -87,7 +89,7 @@ fn with_scope_with_control<S: Clone, T>(
         &catalog,
         ctes.relation_name_resolution_with_control(control)?,
         ctes,
-        &ctes.scalar_subqueries,
+        ctes.scalar_subqueries(),
         control,
     );
     apply(&scope)
@@ -193,7 +195,15 @@ pub fn ensure_target_table_select_for_expressions_with_control<S: Clone>(
     ctes: &CteScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
+    authorize_target_select_with_control(request, ctes, control).map(|_| ())
+}
+
+pub(crate) fn authorize_target_select_with_control<S: Clone>(
+    request: TargetSelectPrivilegeRequest<'_, '_>,
+    ctes: &CteScope<S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<bool, SQLError> {
     with_scope_with_control(ctes, control, |scope| {
-        logical::ensure_target_select(request, scope)
+        logical::authorize_target_select(request, scope)
     })
 }

@@ -290,7 +290,7 @@ pub fn dml_returning_result_with_projections<S: Clone + 'static>(
             expressions: &expression_schema,
             star: &star_schema,
         },
-        &shape.ctes.scalar_subqueries,
+        shape.ctes.scalar_subqueries(),
         shape.params,
         shape.ctes,
         &services

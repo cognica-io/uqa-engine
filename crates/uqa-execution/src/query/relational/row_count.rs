@@ -61,5 +61,5 @@ fn evaluate_limit_offset_with_ctes<S: Clone + 'static>(
     let ctx = PhysicalEvalContext::for_query_scope(ctes.row_lock_outer_row(), params)
         .with_function_hook(hook.as_ref())
         .with_subquery_runner(hook.as_ref());
-    eval_physical_scalar(expr, &ctes.scalar_subqueries, &ctx)
+    eval_physical_scalar(expr, ctes.scalar_subqueries(), &ctx)
 }

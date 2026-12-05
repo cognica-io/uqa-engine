@@ -46,6 +46,7 @@ pub struct TableAlterContext<'a, S: Clone + 'static> {
     pub schema_moves: crate::schema::relation_alteration::relocation::RelationSchemaContext<'a>,
     pub row_changes: &'a dyn crate::schema::columns::rows::changes::RewriteRowChanges,
     pub binding: super::binding::TableAlterBindingContext<'a>,
+    pub stored_relations: &'a dyn uqa_sql::binding::stored_relations::StoredRelationCatalog,
     pub ownership: crate::catalog::security::table_ownership::TableOwnershipContext<'a>,
     pub hierarchy: HierarchyContext<'a>,
     pub constraints: ConstraintAlterContext<'a>,

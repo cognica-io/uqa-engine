@@ -159,7 +159,7 @@ fn lineage_owns_exact_names_nodes_and_buffers_until_drop() {
             .collect::<Vec<_>>(),
         ["id", "secret"]
     );
-    assert_eq!(required.len(), 4);
+    assert_eq!(required.columns.len(), 4);
     assert_eq!(lineage.tables.len(), 2);
     drop((lineage, universe, required));
     assert_eq!(budget.used(), baseline);
@@ -310,6 +310,59 @@ fn target_privilege_scope_borrows_arenas_and_restores_inherited_authority() {
 }
 
 #[test]
+fn mutation_select_privileges_distinguish_the_target_from_other_scans_of_the_same_table() {
+    let catalog = Catalog::new(vec!["id".into(), "secret".into()]);
+    let control = ProductionControl::uncontrolled();
+    let scope = catalog.scope(&control);
+    let aliases = crate::ast::ReturningAliases::default();
+    for (sql, inference_columns, expected) in [
+        ("SELECT 1", &[][..], false),
+        ("SELECT 1", &["id"][..], true),
+        ("SELECT target.id", &[][..], true),
+        ("SELECT target", &[][..], true),
+        ("SELECT target FROM public.input AS target", &[][..], false),
+        ("SELECT target.tableoid", &[][..], true),
+        ("SELECT id FROM public.input", &[][..], false),
+        (
+            "SELECT target.id FROM public.input AS target",
+            &[][..],
+            false,
+        ),
+        (
+            "SELECT other.id FROM public.input AS other WHERE other.id=target.id",
+            &[][..],
+            true,
+        ),
+        (
+            "SELECT 1 FROM public.input AS other WHERE EXISTS (SELECT 1 WHERE target.id=other.id)",
+            &[][..],
+            true,
+        ),
+    ] {
+        let arena = [query(sql)];
+        let select = ScalarExpr::ScalarSubquery(0);
+        let required = inference_columns
+            .iter()
+            .map(|column| String::from(*column))
+            .collect::<Vec<_>>();
+        let request = TargetSelectPrivilegeRequest {
+            table: "public.input",
+            privilege_subject: None,
+            target_qualifier: "target",
+            returning_aliases: &aliases,
+            expressions: &[&select],
+            subqueries: &arena,
+            required_columns: &required,
+        };
+        assert_eq!(
+            authorize_target_select(request, &scope).unwrap(),
+            expected,
+            "{sql}, {required:?}"
+        );
+    }
+}
+
+#[test]
 fn discarded_projection_subqueries_preserve_relation_and_column_authority() {
     let catalog = Catalog::new(vec!["id".into(), "measurement".into()]);
     let memory = MemoryBudget::new(1 << 20);
@@ -336,6 +389,7 @@ fn discarded_projection_subqueries_preserve_relation_and_column_authority() {
             ]
         );
         let columns = required
+            .columns
             .iter()
             .map(|col| (col.table.as_str(), col.column.as_str()))
             .collect::<Vec<_>>();
@@ -398,6 +452,7 @@ fn discarded_projection_subqueries_keep_cte_authority_without_materializing_defi
         );
         assert_eq!(
             required
+                .columns
                 .iter()
                 .map(|col| (col.table.as_str(), col.column.as_str()))
                 .collect::<Vec<_>>(),
@@ -457,6 +512,7 @@ fn retained_subquery_authorizes_block_and_lateral_input_columns_in_their_own_sco
     let mut required = Required::new();
     analyze_query_plan(&plan, &scope, &[], &mut universe, &mut required).unwrap();
     let columns: Vec<_> = required
+        .columns
         .iter()
         .map(|column| (column.table.as_str(), column.column.as_str()))
         .collect();

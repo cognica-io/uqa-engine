@@ -1,0 +1,179 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::providers::compare_full_and_incremental_restores;
+use crate::{tests::providers::Provider, Engine};
+use uqa_core::Value;
+use uqa_sql::ResultRow;
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_policies_keep_their_identities_expressions_roles_and_effects(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        create_entries,
+        alter_policies,
+        policy_state,
+    );
+    let (before, initial_flags, initial_rows) = initial;
+    let (after, changed_flags, changed_rows) = changed;
+    assert_eq!(initial_rows, [Value::Int(2), Value::Int(3), Value::Int(4)]);
+    assert_eq!(changed_rows, [Value::Int(2), Value::Int(4)]);
+    assert_eq!(initial_flags[0]["enabled"], Value::Bool(true));
+    assert_eq!(changed_flags[0]["enabled"], Value::Bool(true));
+    assert_eq!(initial_flags[0]["forced"], Value::Bool(false));
+    assert_eq!(changed_flags[0]["forced"], Value::Bool(true));
+    assert_eq!(before.len(), 3);
+    assert_eq!(after.len(), 3);
+    assert_eq!(before[1], after[0]);
+    assert_eq!(before[1]["name"], Value::Str("edits".into()));
+    assert_eq!(before[2]["name"], Value::Str("permitted".into()));
+    assert_eq!(after[1]["name"], Value::Str("even_ids".into()));
+    assert_eq!(before[2]["id"], after[1]["id"]);
+    assert_ne!(before[2]["qual"], after[1]["qual"]);
+    assert_eq!(before[0]["name"], Value::Str("cap".into()));
+    assert_eq!(after[2]["name"], Value::Str("upper_bound".into()));
+    assert_ne!(before[0]["id"], after[2]["id"]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_correlated_policies_use_the_current_target_tuple(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        create_entries,
+        alter_policies,
+        policy_effects,
+    );
+    assert_eq!(initial, [Value::Int(2), Value::Int(3), Value::Int(4)]);
+    assert_eq!(changed, [Value::Int(2), Value::Int(4)]);
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn reopening_a_database_keeps_its_policy_catalog_and_visible_rows(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("database");
+    let initial = {
+        let db = provider.open(&path);
+        create_entries(&db);
+        policy_state(&db)
+    };
+    let changed = {
+        let db = provider.open(&path);
+        assert_eq!(policy_state(&db), initial);
+        alter_policies(&db);
+        policy_state(&db)
+    };
+    assert_ne!(initial, changed);
+    assert_eq!(policy_state(&provider.open(&path)), changed);
+}
+
+fn create_entries(db: &Engine) {
+    db.sql(
+        "CREATE TABLE entries(id integer PRIMARY KEY);
+        INSERT INTO entries VALUES (1), (2), (3), (4), (5);
+        CREATE TABLE permitted_ids(id integer PRIMARY KEY);
+        INSERT INTO permitted_ids VALUES (2), (3), (4), (5);
+        CREATE ROLE entry_reader;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON entries TO entry_reader;
+        GRANT SELECT ON permitted_ids TO entry_reader;
+        ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY permitted ON entries FOR SELECT TO entry_reader USING
+            ((SELECT count(k.id) FROM permitted_ids k WHERE k.id = entries.id) > 0);
+        CREATE POLICY cap ON entries AS RESTRICTIVE FOR SELECT USING (id < 5);
+        CREATE POLICY edits ON entries FOR UPDATE USING (id > 0) WITH CHECK (id <= 4)",
+        &[],
+    )
+    .unwrap();
+}
+
+fn alter_policies(db: &Engine) {
+    let invalid = db.sql(
+        "ALTER POLICY permitted ON entries USING ((SELECT count(entries.id) FROM permitted_ids) > 0)",
+        &[],
+    ).unwrap_err();
+    assert_eq!(invalid.sqlstate(), Some("42803"));
+    db.sql(
+        "DROP POLICY cap ON entries;
+        DELETE FROM permitted_ids WHERE id IN (3, 5);
+        ALTER POLICY permitted ON entries USING
+            ((SELECT count(*) FILTER (WHERE k.id = entries.id) FROM permitted_ids k) > 0);
+        ALTER POLICY permitted ON entries RENAME TO even_ids;
+        CREATE POLICY upper_bound ON entries AS RESTRICTIVE FOR SELECT USING (id <= 5);
+        ALTER TABLE entries FORCE ROW LEVEL SECURITY",
+        &[],
+    )
+    .unwrap();
+}
+
+fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
+    let policies = db.sql("SELECT oid::bigint AS id, polname::text AS name,
+            polcmd::text AS command, polpermissive AS permissive, polroles::text AS roles,
+            pg_get_expr(polqual, polrelid) AS qual, pg_get_expr(polwithcheck, polrelid) AS check_expr
+        FROM pg_catalog.pg_policy WHERE polrelid='entries'::regclass ORDER BY polname", &[]).unwrap().rows;
+    let flags = db
+        .sql(
+            "SELECT relrowsecurity AS enabled, relforcerowsecurity AS forced
+        FROM pg_catalog.pg_class WHERE oid='entries'::regclass",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    (policies, flags, policy_effects(db))
+}
+
+fn policy_effects(db: &Engine) -> Vec<Value> {
+    db.sql("SET ROLE entry_reader", &[]).unwrap();
+    let visible: Vec<_> = db
+        .sql("SELECT id FROM entries ORDER BY id", &[])
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|mut row| row.remove("id").unwrap())
+        .collect();
+    db.sql("BEGIN", &[]).unwrap();
+    let updated: Vec<_> = db
+        .sql(
+            "WITH updated AS (UPDATE entries AS e SET id=e.id RETURNING e.id) SELECT id FROM updated ORDER BY id",
+            &[],
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|mut row| row.remove("id").unwrap())
+        .collect();
+    assert_eq!(updated, visible);
+    assert!(db
+        .sql("DELETE FROM entries WHERE id=2 RETURNING id", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+    db.sql("ROLLBACK", &[]).unwrap();
+    for sql in [
+        "INSERT INTO entries VALUES (99)",
+        "UPDATE entries SET id=6 WHERE id=2",
+        "MERGE INTO entries t USING (VALUES (2)) s(id) ON t.id=s.id WHEN MATCHED THEN DELETE",
+    ] {
+        assert_eq!(
+            db.sql(sql, &[]).unwrap_err().sqlstate(),
+            Some("42501"),
+            "{sql}"
+        );
+    }
+    db.sql("RESET ROLE", &[]).unwrap();
+    visible
+}

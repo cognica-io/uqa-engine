@@ -20,6 +20,7 @@ use uqa_storage::CatalogIndexRow;
 
 fn table(hierarchy: TableHierarchy) -> CatalogTableSnapshot {
     CatalogTableSnapshot {
+        row_security: SharedTableDefinition::default(),
         dropped_attributes: Vec::new().into(),
         row_type_array_name: None.into(),
         object_id: [1; 16],

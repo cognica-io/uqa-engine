@@ -13,7 +13,7 @@ use super::{
         push_prepared_insert_spill_row, PreparedInsertSpillRow,
     },
     known_new::KnownNewInserts,
-    rows::prepare_values_insert_row,
+    rows::prepare_insert_row,
     source::{InsertSelectConsumer, InsertSelectIdentity, PreparedInsertSelect},
     supplied_identities::SuppliedIdentities,
     triggers::insert_statement_events,
@@ -184,12 +184,20 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
         params,
         inherited_ctes.map(|scope| scope as &dyn uqa_sql::semantics::returning::ReturningScope),
     )?;
-    uqa_sql::semantics::mutation_privileges::ensure_insert_target_privileges_with_control(
-        mutation.privileges,
-        stmt,
-        conflict_update_columns,
-        &control,
-    )?;
+    let reads_target =
+        uqa_sql::semantics::mutation_privileges::authorize_insert_target_with_control(
+            mutation.privileges,
+            stmt,
+            conflict_update_columns,
+            &control,
+            |request| {
+                crate::query::privileges::authorize_target_select_with_control(
+                    request,
+                    &assignment.scopes.current_routine_scope()?,
+                    &control,
+                )
+            },
+        )?;
     // The columns the statement supplies, which its constraint violations show to a role that may not read the table.
     let supplied_columns =
         uqa_sql::semantics::mutation_privileges::insert_constraint_columns_with_control(
@@ -302,10 +310,10 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                 scope,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            scope.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
             let query_rules = (has_any_insert_rules || stmt.rule_values_input.is_some())
                 .then(|| {
                     mutation
@@ -329,6 +337,17 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
             // Resolve the column that names an inserted row: the table's single PRIMARY KEY column, whether a sequence generates its values or not, and otherwise the conventional legacy `id` slot of a table without declared columns. Both VALUES and SELECT sources must derive the internal doc id from this same column or later primary-key rewrites can address a different row than the one that was inserted.
             let (auto_id_col, id_column, identity_source) =
                 insert_identity_columns(mutation.identities, &stmt.table, "INSERT")?;
+            let policies = crate::mutation::policies::MutationPolicies::prepare(
+                read_assignment.expressions.expressions,
+                scope,
+                &stmt.table,
+                stmt.target_privilege_subject.as_ref(),
+                crate::mutation::policies::Command::Insert {
+                    updates: conflict_update_columns.is_some(),
+                },
+                reads_target,
+                &control,
+            )?;
             // INSERT ... SELECT: the query executor feeds each positional physical row directly into the INSERT sink. Ordinary source scans and scalar subqueries retain the statement snapshot, while a VOLATILE callback observes the logical mutations staged by preceding rows of this command.
             if let Some(source) = stmt.source.as_deref().or_else(|| {
                 query_rules
@@ -338,6 +357,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                 let output = query::run(query::InsertQueryExecution {
                     context,
                     read_context,
+                    policies: &policies,
                     stmt,
                     source: query_rules
                         .as_ref()
@@ -507,10 +527,11 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                         "prepare INSERT identity",
                     )?,
                 };
-                if let Some(staged) = prepare_values_insert_row(
+                if let Some(staged) = prepare_insert_row(
                     preparation,
                     stmt,
                     statement,
+                    &policies,
                     params,
                     &snapshot_scope,
                     conflict_update_columns.unwrap_or(&[]),

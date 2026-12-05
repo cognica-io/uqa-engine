@@ -8,8 +8,9 @@
 
 use crate::scalar::plan::{eval_physical_scalar, PhysicalEvalContext};
 use crate::{
+    batch::RowSchemaExecution,
     query::{relational::QueryExpressionFactory, CteScope},
-    RowSchema,
+    PhysicalRow, RowSchema,
 };
 use std::sync::Arc;
 use uqa_core::{
@@ -160,7 +161,7 @@ impl<'a> PreparedCatalogExpression<'a> {
         let control = resources.control();
         let (expression, subqueries) = expression.into_parts(&control)?;
         let subqueries = subqueries.into_shared(&control)?;
-        scope.scalar_subqueries = subqueries.clone();
+        scope.set_scalar_subqueries(subqueries.clone());
         let hook = factory.bind_scope(&scope)?;
         let source = uqa_sql::type_resolution::scalar_type_with_resolver_and_control(
             &expression,
@@ -191,15 +192,35 @@ impl<'a> PreparedCatalogExpression<'a> {
     }
 
     pub(crate) fn evaluate_value(&self, row: &dyn RowLookup) -> Result<Value, SQLError> {
+        self.evaluate_row(row, None)
+    }
+
+    /// Share the positional tuple with subqueries that reference the enclosing catalog expression.
+    pub(crate) fn evaluate_physical(
+        &self,
+        schema: &RowSchema,
+        row: &PhysicalRow,
+    ) -> Result<Value, SQLError> {
+        self.evaluate_row(&schema.view(row), Some((schema, row)))
+    }
+
+    fn evaluate_row(
+        &self,
+        row: &dyn RowLookup,
+        outer: Option<(&RowSchema, &PhysicalRow)>,
+    ) -> Result<Value, SQLError> {
         self.resources.control().check()?;
         let row = CatalogRowView {
             schema: &self.schema,
             row,
         };
-        let context = PhysicalEvalContext::from_row_lookup(&row, self.params)
+        let mut context = PhysicalEvalContext::from_row_lookup(&row, self.params)
             .with_row_schema(&self.schema)
             .with_function_hook(self.hook.as_ref())
             .with_subquery_runner(self.hook.as_ref());
+        if let Some((schema, row)) = outer {
+            context = context.with_physical_outer_row(schema, row);
+        }
         eval_physical_scalar(&self.expression, &self.subqueries, &context)
     }
 
@@ -307,7 +328,7 @@ mod tests {
             scope: &CteScope,
         ) -> Result<Arc<dyn crate::query::set_projection::SetFunctionRuntime + '_>, SQLError>
         {
-            assert!(scope.scalar_subqueries.is_empty());
+            assert!(scope.scalar_subqueries().is_empty());
             self.binds
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(Arc::new(

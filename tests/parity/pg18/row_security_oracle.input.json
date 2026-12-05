@@ -1,0 +1,488 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "catalogs",
+      "sql": "SELECT oid, relname::text, reltype, relkind, has_table_privilege('public',oid,'SELECT') FROM pg_class WHERE relname IN ('pg_policy','pg_policies') ORDER BY oid"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT c.relname::text, a.attnum, a.attname::text, t.typname::text FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON t.oid=a.atttypid WHERE c.relname IN ('pg_policy','pg_policies') AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.oid, a.attnum"
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE policy_reader"
+    },
+    {
+      "id": "observer",
+      "sql": "CREATE ROLE policy_observer"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE policy_entries (v integer PRIMARY KEY)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO policy_entries VALUES (-1), (1), (2), (12)"
+    },
+    {
+      "id": "grant_table",
+      "sql": "GRANT SELECT, UPDATE ON policy_entries TO policy_reader"
+    },
+    {
+      "id": "ordinary_private",
+      "sql": "CREATE TABLE private_entries(v integer)"
+    },
+    {
+      "id": "owner_view",
+      "sql": "CREATE VIEW owner_entries AS SELECT v FROM policy_entries"
+    },
+    {
+      "id": "caller_view",
+      "sql": "CREATE VIEW caller_entries WITH (security_invoker=true) AS SELECT v FROM policy_entries"
+    },
+    {
+      "id": "nested_view",
+      "sql": "CREATE VIEW nested_entries AS SELECT v FROM caller_entries"
+    },
+    {
+      "id": "grant_views",
+      "sql": "GRANT SELECT ON owner_entries,caller_entries,nested_entries TO policy_reader"
+    },
+    {
+      "id": "initial_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "enable",
+      "sql": "ALTER TABLE policy_entries ENABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "enabled_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "reader_default",
+      "sql": "SET ROLE policy_reader"
+    },
+    {
+      "id": "default_select",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "restrict",
+      "sql": "CREATE POLICY positive ON policy_entries AS RESTRICTIVE FOR SELECT TO policy_reader USING (v > 0)"
+    },
+    {
+      "id": "edit",
+      "sql": "CREATE POLICY edit ON policy_entries AS PERMISSIVE FOR UPDATE TO PUBLIC USING (v > 1) WITH CHECK (v < 10)"
+    },
+    {
+      "id": "role_catalog",
+      "sql": "SELECT polname::text, polrelid::regclass::text, polcmd, polpermissive, polroles = ARRAY[0::oid] AS public_role, polroles = ARRAY['policy_reader'::regrole::oid] AS reader_role, pg_get_expr(polqual,polrelid) AS qual, pg_get_expr(polwithcheck,polrelid) AS with_check FROM pg_policy WHERE polrelid='policy_entries'::regclass ORDER BY polname"
+    },
+    {
+      "id": "view",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "observer_role",
+      "sql": "SET ROLE policy_observer"
+    },
+    {
+      "id": "observer_privilege",
+      "sql": "SELECT has_table_privilege('policy_entries','SELECT')"
+    },
+    {
+      "id": "observer_off",
+      "sql": "SET row_security=off"
+    },
+    {
+      "id": "off_without_select",
+      "sql": "SELECT v FROM policy_entries WHERE false"
+    },
+    {
+      "id": "observer_reset",
+      "sql": "RESET row_security"
+    },
+    {
+      "id": "observer_view",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "observer_done",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "permit",
+      "sql": "CREATE POLICY small ON policy_entries FOR SELECT TO policy_reader USING (v < 10)"
+    },
+    {
+      "id": "reader_role",
+      "sql": "SET ROLE policy_reader"
+    },
+    {
+      "id": "visible_rows",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "aliased_columns",
+      "sql": "SELECT x.visible FROM policy_entries AS x(visible) ORDER BY x.visible"
+    },
+    {
+      "id": "protected_projection",
+      "sql": "SELECT count(*) FROM policy_entries"
+    },
+    {
+      "id": "root_only",
+      "sql": "SELECT v FROM ONLY policy_entries ORDER BY v"
+    },
+    {
+      "id": "matching_key",
+      "sql": "SELECT v FROM policy_entries WHERE v = 1"
+    },
+    {
+      "id": "other_key",
+      "sql": "SELECT v FROM policy_entries WHERE v = 12"
+    },
+    {
+      "id": "self_join",
+      "sql": "SELECT a.v, b.v AS next FROM policy_entries a JOIN policy_entries b ON b.v=a.v+1 ORDER BY a.v"
+    },
+    {
+      "id": "nullable_join_side",
+      "sql": "SELECT input.v, entry.v AS matched FROM (VALUES(-1),(1),(12)) AS input(v) LEFT JOIN policy_entries entry ON entry.v=input.v ORDER BY input.v"
+    },
+    {
+      "id": "correlated_reader",
+      "sql": "SELECT i.v FROM (VALUES(-1),(1),(12)) AS i(v) WHERE EXISTS (SELECT 1 FROM policy_entries e WHERE e.v=i.v) ORDER BY i.v"
+    },
+    {
+      "id": "materialized_reader",
+      "sql": "WITH visible AS MATERIALIZED (SELECT v FROM policy_entries) SELECT v FROM visible ORDER BY v"
+    },
+    {
+      "id": "locked_select",
+      "sql": "SELECT v FROM policy_entries ORDER BY v FOR UPDATE"
+    },
+    {
+      "id": "locked_share",
+      "sql": "SELECT e.v FROM policy_entries e ORDER BY e.v FOR SHARE OF e"
+    },
+    {
+      "id": "locked_one_alias",
+      "sql": "SELECT a.v, b.v AS locked FROM policy_entries a CROSS JOIN policy_entries b ORDER BY a.v,b.v FOR NO KEY UPDATE OF b"
+    },
+    {
+      "id": "locked_one_key",
+      "sql": "SELECT v FROM policy_entries WHERE v=1 FOR KEY SHARE"
+    },
+    {
+      "id": "ordinary_pruned",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM private_entries)"
+    },
+    {
+      "id": "ordinary_checked",
+      "sql": "SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM private_entries)"
+    },
+    {
+      "id": "ordinary_unused",
+      "sql": "WITH hidden AS (SELECT v FROM private_entries) SELECT 1 AS ok"
+    },
+    {
+      "id": "warm_query",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)"
+    },
+    {
+      "id": "planning",
+      "sql": "PREPARE policy_probe AS SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)"
+    },
+    {
+      "id": "warm_plan",
+      "sql": "EXECUTE policy_probe"
+    },
+    {
+      "id": "settings_off",
+      "sql": "SET row_security=off"
+    },
+    {
+      "id": "off_query",
+      "sql": "SELECT v FROM policy_entries"
+    },
+    {
+      "id": "off_empty",
+      "sql": "SELECT v FROM policy_entries WHERE false"
+    },
+    {
+      "id": "off_limit",
+      "sql": "SELECT v FROM policy_entries LIMIT 0"
+    },
+    {
+      "id": "off_pruned_join",
+      "sql": "SELECT e.v FROM policy_entries e JOIN (VALUES (1)) q(v) ON false"
+    },
+    {
+      "id": "off_pruned_subquery",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)"
+    },
+    {
+      "id": "off_pruned_cte",
+      "sql": "WITH v AS MATERIALIZED (SELECT v FROM policy_entries) SELECT v FROM v WHERE false"
+    },
+    {
+      "id": "off_no_table",
+      "sql": "SELECT 1 AS ok"
+    },
+    {
+      "id": "cached_plan",
+      "sql": "EXECUTE policy_probe"
+    },
+    {
+      "id": "prepare_off",
+      "sql": "PREPARE blocked_probe AS SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)"
+    },
+    {
+      "id": "rejected_plan",
+      "sql": "EXECUTE blocked_probe"
+    },
+    {
+      "id": "unreferenced",
+      "sql": "WITH unused AS (SELECT v FROM policy_entries) SELECT 1 AS ok"
+    },
+    {
+      "id": "folded_case",
+      "sql": "SELECT CASE WHEN false THEN (SELECT v FROM policy_entries) ELSE 9 END AS v"
+    },
+    {
+      "id": "dead_from",
+      "sql": "SELECT i FROM (VALUES (1)) q(i) WHERE false AND EXISTS (SELECT v FROM policy_entries)"
+    },
+    {
+      "id": "unrelated",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM private_entries)"
+    },
+    {
+      "id": "shadow",
+      "sql": "WITH policy_entries AS (SELECT 3 AS v) SELECT v FROM policy_entries"
+    },
+    {
+      "id": "qualified_shadow",
+      "sql": "WITH policy_entries AS (SELECT 3 AS v) SELECT v FROM public.policy_entries"
+    },
+    {
+      "id": "hidden_owner_view",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT v FROM owner_entries)"
+    },
+    {
+      "id": "hidden_invoker_view",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT v FROM caller_entries)"
+    },
+    {
+      "id": "hidden_nested_view",
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT v FROM nested_entries)"
+    },
+    {
+      "id": "missing_column",
+      "sql": "SELECT nonexisting FROM policy_entries"
+    },
+    {
+      "id": "pruned_explain",
+      "sql": "EXPLAIN (COSTS OFF) SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)"
+    },
+    {
+      "id": "settings_reset",
+      "sql": "RESET row_security"
+    },
+    {
+      "id": "reused_plan",
+      "sql": "EXECUTE policy_probe"
+    },
+    {
+      "id": "release_plan",
+      "sql": "DEALLOCATE policy_probe"
+    },
+    {
+      "id": "edit_visible",
+      "sql": "UPDATE policy_entries SET v=3 WHERE v=2 RETURNING v"
+    },
+    {
+      "id": "updated_rows",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "reader_done",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owner_rows",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "force",
+      "sql": "ALTER TABLE policy_entries FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "forced_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "noforce",
+      "sql": "ALTER TABLE policy_entries NO FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER POLICY positive ON policy_entries RENAME TO positive_values"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP POLICY edit ON policy_entries"
+    },
+    {
+      "id": "after_rename_drop",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "change",
+      "sql": "ALTER POLICY positive_values ON policy_entries TO PUBLIC USING (v > 1)"
+    },
+    {
+      "id": "drop_small",
+      "sql": "DROP POLICY small ON policy_entries"
+    },
+    {
+      "id": "changed_catalog",
+      "sql": "SELECT polname::text, polrelid::regclass::text, polcmd, polpermissive, polroles = ARRAY[0::oid] AS public_role, polroles = ARRAY['policy_reader'::regrole::oid] AS reader_role, pg_get_expr(polqual,polrelid) AS qual, pg_get_expr(polwithcheck,polrelid) AS with_check FROM pg_policy WHERE polrelid='policy_entries'::regclass ORDER BY polname"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "disable",
+      "sql": "ALTER TABLE policy_entries DISABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "disabled_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "after_disable",
+      "sql": "SET ROLE policy_reader"
+    },
+    {
+      "id": "all_when_disabled",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "off_disabled",
+      "sql": "SET row_security=off"
+    },
+    {
+      "id": "off_disabled_read",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "off_disabled_reset",
+      "sql": "RESET row_security"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "clean_views",
+      "sql": "DROP VIEW nested_entries, caller_entries, owner_entries"
+    },
+    {
+      "id": "clean_private",
+      "sql": "DROP TABLE private_entries"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE policy_entries"
+    },
+    {
+      "id": "dropped_view",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "drop_roles",
+      "sql": "DROP ROLE policy_reader, policy_observer"
+    },
+    {
+      "id": "ordinary_owner",
+      "sql": "CREATE ROLE policy_owner"
+    },
+    {
+      "id": "owner_table",
+      "sql": "CREATE TABLE forced_entries(v int)"
+    },
+    {
+      "id": "transfer",
+      "sql": "ALTER TABLE forced_entries OWNER TO policy_owner"
+    },
+    {
+      "id": "owner_role",
+      "sql": "SET ROLE policy_owner"
+    },
+    {
+      "id": "owner_enable",
+      "sql": "ALTER TABLE forced_entries ENABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "owner_off",
+      "sql": "SET row_security=off"
+    },
+    {
+      "id": "owner_bypass",
+      "sql": "SELECT v FROM forced_entries"
+    },
+    {
+      "id": "owner_force",
+      "sql": "ALTER TABLE forced_entries FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "owner_error",
+      "sql": "SELECT v FROM forced_entries WHERE false"
+    },
+    {
+      "id": "owner_noforce",
+      "sql": "ALTER TABLE forced_entries NO FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "owner_bypass_again",
+      "sql": "SELECT v FROM forced_entries LIMIT 0"
+    },
+    {
+      "id": "owner_reset",
+      "sql": "RESET row_security"
+    },
+    {
+      "id": "owner_end",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owner_drop_table",
+      "sql": "DROP TABLE forced_entries"
+    },
+    {
+      "id": "owner_drop",
+      "sql": "DROP ROLE policy_owner"
+    }
+  ]
+}

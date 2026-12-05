@@ -90,11 +90,24 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
             &control,
         )?;
     }
-    let privilege_expressions =
-        uqa_sql::semantics::mutation_privileges::ensure_update_target_privileges_with_control(
+    let (privilege_expressions, reads_target) =
+        uqa_sql::semantics::mutation_privileges::authorize_update_target_with_control(
             context.mutation.privileges,
             stmt,
             &control,
+            |request| {
+                crate::query::privileges::authorize_target_select_with_control(
+                    request,
+                    &context
+                        .mutation
+                        .preparation
+                        .referential
+                        .assignment
+                        .scopes
+                        .current_routine_scope()?,
+                    &control,
+                )
+            },
         )?;
     let assigned_columns =
         uqa_sql::semantics::mutation_privileges::assignment_column_names_with_control(
@@ -171,11 +184,20 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
 
+            let policies = crate::mutation::policies::MutationPolicies::prepare(
+                read_context.query.source.relational.expressions,
+                ctes,
+                &stmt.table,
+                stmt.target_privilege_subject.as_ref(),
+                crate::mutation::policies::Command::Update,
+                reads_target,
+                &control,
+            )?;
             if let Some(source) = stmt.source.as_deref() {
                 crate::query::privileges::ensure_select_privileges_for_source_expressions(
                     source,
@@ -208,6 +230,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                     params,
                     ctes,
                     &statement_commands,
+                    &policies,
                 );
             }
             let target_tables = read_context
@@ -228,8 +251,9 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 .map_err(|error| SQLError::Internal(format!("read UPDATE hierarchy: {error}")))?;
             let target_is_partitioned = target_hierarchy.partition_spec.is_some()
                 || target_hierarchy.partition_bound.is_some();
-            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries.is_empty();
-            if !has_runtime_scope
+            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries().is_empty();
+            if !policies.filters_target()
+                && !has_runtime_scope
                 && target_tables.len() == 1
                 && !target_is_partitioned
                 && statement_snapshot.is_none()
@@ -273,8 +297,10 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                     predicate,
                 )
             });
-            let preselected =
-                !has_runtime_scope && stmt.predicate.is_some() && !predicate_is_volatile;
+            let preselected = !policies.filters_target()
+                && !has_runtime_scope
+                && stmt.predicate.is_some()
+                && !predicate_is_volatile;
             // Retrieval leaves must retain the command's input even if an earlier callback changes a later candidate. Scalar callbacks still run against the ordinary expression scope.
             let retrieval_snapshot = stmt
                 .predicate
@@ -363,6 +389,9 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                     doc_id,
                     &candidate,
                 )?;
+                if !policies.allows_target(&candidate_row)? {
+                    continue;
+                }
                 if let Some(filter) = stmt.predicate.as_ref() {
                     if !qualification.evaluate(
                         read_context,
@@ -440,6 +469,9 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                         doc_id,
                         &original_doc,
                     )?;
+                    if !policies.allows_target(&target_row)? {
+                        continue;
+                    }
                     if let Some(filter) = stmt.predicate.as_ref() {
                         let refreshed = MutationStatementContext {
                             query: context.query,
@@ -471,6 +503,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
 
                 if let Some(prepared) = crate::mutation::update::prepare_update_row(
                     context.mutation.preparation,
+                    &policies,
                     stmt,
                     params,
                     &snapshot_ctes,

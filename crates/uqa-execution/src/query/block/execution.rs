@@ -179,13 +179,24 @@ fn run_from_query_block<'a, S: Clone + Send + Sync + 'static>(
                     output_mode,
                 );
             }
-            let local_table = catalog.table_name_resolved(&resolution, name)?;
+            let resources = context.ctes.production_resources()?;
+            let control = resources.control();
+            let local = catalog.table_entry_resolved_with_control(&resolution, name, &control)?;
+            let local_table = local
+                .map(|(identity, _)| identity.qualified_name_with_control(&control))
+                .transpose()?;
             let is_virtual =
                 name.contains('.') || (local_table.is_none() && foreign_table.is_none());
-            let schemaless = local_table.is_some()
-                && catalog
-                    .table_resolved(&resolution, name)?
-                    .is_some_and(|table| table.columns.is_empty() && !table.columns_declared);
+            let local_definition = local.map(|(_, table)| table);
+            let schemaless = local_definition
+                .is_some_and(|table| table.columns.is_empty() && !table.columns_declared);
+            let policy_barrier = match local_definition.filter(|table| table.row_security.enabled) {
+                Some(table) => matches!(
+                    catalog.table_row_security(table, ctes.privilege_subject()?, &control,)?,
+                    uqa_sql::catalog::row_security::RowSecurityStatus::Enforced { .. }
+                ),
+                None => false,
+            };
             // Only the overlay of this block's own table changes what it reads; changes of other tables leave its storage view as the single-table path reads it.
             let command_overlay = match local_table.as_deref() {
                 Some(table) if ctes.reads_command_overlay() => {
@@ -212,6 +223,7 @@ fn run_from_query_block<'a, S: Clone + Send + Sync + 'static>(
             if alias.is_none()
                 && !is_virtual
                 && !command_overlay
+                && !policy_barrier
                 && !has_hierarchy_descendants
                 && !subquery_lookup
             {

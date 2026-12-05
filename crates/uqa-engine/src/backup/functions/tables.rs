@@ -11,7 +11,7 @@ use crate::{
 };
 use parking_lot::Mutex;
 use uqa_core::{image_io::AsyncImageInput, memory::RetainedValue};
-use uqa_execution::catalog::table_capture::visit_table_functions;
+use uqa_execution::catalog::table_capture::visit_table_functions_with_policies;
 use uqa_sql::ast::RelationPersistence;
 use uqa_storage::{
     backup::BackupSourceStatistics, read_control::StorageReadControl, StorageBackendResult,
@@ -35,10 +35,17 @@ impl Tables {
                 for table in cut.stored_expressions()? {
                     work.checkpoint().await?;
                     counts.lock().visited_positions += 1;
-                    let (columns, checks) = table?;
-                    visit_table_functions(&columns, &checks, source.cancellation(), work, visit)
-                        .await
-                        .map_err(sql_error)?;
+                    let (columns, checks, security) = table?;
+                    visit_table_functions_with_policies(
+                        &columns,
+                        &checks,
+                        &security.policies,
+                        source.cancellation(),
+                        work,
+                        visit,
+                    )
+                    .await
+                    .map_err(sql_error)?;
                 }
             }
             Self::Staged(tables) => {
@@ -48,9 +55,11 @@ impl Tables {
                     if table.persistence != RelationPersistence::Temporary {
                         let columns = table.columns.read().clone();
                         let checks = table.table_checks.read().clone();
-                        visit_table_functions(
+                        let security = table.row_security.read().clone();
+                        visit_table_functions_with_policies(
                             &columns,
                             &checks,
+                            &security.policies,
                             source.cancellation(),
                             work,
                             visit,

@@ -12,7 +12,18 @@ use uqa_core::memory::{
 };
 
 pub(super) type Names = OwnedSet<Produced<String>>;
-pub(super) type Required = OwnedSet<BaseColumn>;
+/// The base-column grants to check and whether a reference selected the mutation target's own row.
+#[derive(Default)]
+pub(super) struct Required {
+    pub columns: OwnedSet<BaseColumn>,
+    pub reads_target: bool,
+}
+
+impl Required {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub(super) type Named<T> = OwnedMap<Produced<String>, T>;
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,10 +39,12 @@ pub(super) fn require(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     control.check()?;
-    if !required.contains_by(|key| (table, column).cmp(&(key.table.as_str(), key.column.as_str())))
+    if !required
+        .columns
+        .contains_by(|key| (table, column).cmp(&(key.table.as_str(), key.column.as_str())))
     {
         insert_set(
-            required,
+            &mut required.columns,
             BaseColumn {
                 table: control.copy_text(table)?,
                 column: control.copy_text(column)?,
@@ -110,7 +123,8 @@ pub(super) fn extend_required(
     input: &Required,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    for column in input {
+    output.reads_target |= input.reads_target;
+    for column in &input.columns {
         require(output, &column.table, &column.column, control)?;
     }
     Ok(())
@@ -186,6 +200,7 @@ pub(super) struct SourceLineage {
     pub system_qualifiers: Named<Names>,
     pub tables: Named<Names>,
     pub event_row: bool,
+    pub mutation_target: bool,
 }
 
 impl SourceLineage {
@@ -208,6 +223,7 @@ impl SourceLineage {
             .iter()
             .filter(|output| output.name.as_str() == column)
         {
+            required.reads_target |= self.mutation_target;
             extend_required(required, &output.sources, control)?;
         }
         Ok(())
@@ -224,6 +240,7 @@ impl SourceLineage {
                 .iter()
                 .filter(|output| output.name.as_str() == column)
             {
+                required.reads_target |= self.mutation_target;
                 extend_required(required, &output.sources, control)?;
             }
         }
@@ -234,6 +251,7 @@ impl SourceLineage {
         required: &mut Required,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
+        required.reads_target |= self.mutation_target;
         for output in self.output.iter() {
             extend_required(required, &output.sources, control)?;
         }
@@ -246,6 +264,7 @@ impl SourceLineage {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         if let Some(columns) = self.qualifiers.get(qualifier) {
+            required.reads_target |= self.mutation_target;
             for output in columns.iter() {
                 extend_required(required, &output.sources, control)?;
             }
@@ -259,6 +278,7 @@ impl SourceLineage {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         for table in self.system_qualifiers.values().flatten() {
+            required.reads_target |= self.mutation_target;
             require(required, table, column, control)?;
         }
         Ok(())
@@ -272,6 +292,7 @@ impl SourceLineage {
     ) -> Result<(), SQLError> {
         if let Some(tables) = self.system_qualifiers.get(qualifier) {
             for table in tables {
+                required.reads_target |= self.mutation_target;
                 require(required, table, column, control)?;
             }
         }
@@ -301,6 +322,7 @@ impl SourceLineage {
         let mut output = Self {
             output: self.output.copy(control)?,
             event_row: self.event_row,
+            mutation_target: self.mutation_target,
             ..Self::default()
         };
         for (name, columns) in &self.qualifiers {

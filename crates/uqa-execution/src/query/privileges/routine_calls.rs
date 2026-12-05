@@ -227,8 +227,10 @@ fn initialize_block<S: Clone + Send + Sync + 'static>(
     )?;
     let schema = uqa_sql::binding::overlay_outer_schema(&schema, outer);
     let arena_resources = context.ctes.production_resources()?;
-    scope.scalar_subqueries =
-        uqa_sql::plan::RetainedQueryArena::capture(&block.subqueries, &arena_resources.control())?;
+    scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+        &block.subqueries,
+        &arena_resources.control(),
+    )?);
     if let Some(from) = &block.from {
         super::ensure_select_privileges_for_query_block(block, from, scope)?;
     }
@@ -394,14 +396,8 @@ pub(crate) fn source_calls<S: Clone + Send + Sync + 'static>(
                 None => ctes.copy_with_control(&control)?,
             };
             if let Some(view) = view {
-                let subject = if view.security_invoker() {
-                    scope.invoking_role()?.clone_with_control(&control)?
-                } else {
-                    control.finish(
-                        catalog.view_owner_with_control(view.security.role_owner, &control)?,
-                        control.empty_reservation(),
-                    )?
-                };
+                let subject =
+                    catalog.view_relation_subject(view, || scope.invoking_role(), &control)?;
                 let scope = scope.enter_privilege_subject_with_control(subject, &control)?;
                 initialize(context, permissions, query, params, &scope, outer)?;
             } else {

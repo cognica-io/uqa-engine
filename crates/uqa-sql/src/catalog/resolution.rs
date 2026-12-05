@@ -175,6 +175,30 @@ pub enum RelationResolution {
 }
 
 impl RelationResolution {
+    /// Dropping an object attached to a relation distinguishes missing schemas from missing relations.
+    pub fn for_attached_object_drop(
+        self,
+        requested: &str,
+        if_exists: bool,
+        mut notice: impl FnMut(crate::SQLNotice),
+    ) -> Option<Self> {
+        match self {
+            Self::MissingSchema(schema) if if_exists => {
+                notice(crate::SQLNotice::notice(format!(
+                    "schema \"{schema}\" does not exist, skipping"
+                )));
+                None
+            }
+            Self::MissingRelation if if_exists => {
+                notice(crate::SQLNotice::notice(format!(
+                    "relation \"{requested}\" does not exist, skipping"
+                )));
+                None
+            }
+            found => Some(found),
+        }
+    }
+
     /// Collapse namespace absence only for SQL boundaries whose contract reports an undefined relation for either absence outcome.
     pub fn into_found(self) -> Option<(String, RelationKind)> {
         match self {

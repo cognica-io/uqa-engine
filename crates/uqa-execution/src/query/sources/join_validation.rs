@@ -41,7 +41,7 @@ pub(super) fn bind_join_on_schema<'a, S: Clone + 'static>(
     let mut arena_scope;
     let ctes = if let Some(rewrites) = &ctes.source_outer_rewrites {
         let expression =
-            MutableExpressionPlan::copy_from(input, &ctes.scalar_subqueries, &control)?;
+            MutableExpressionPlan::copy_from(input, ctes.scalar_subqueries(), &control)?;
         let expression = uqa_sql::semantics::view_rewrite::resolve_outer_expression_rewrites_owned(
             expression, rewrites, &schema, &control,
         )?;

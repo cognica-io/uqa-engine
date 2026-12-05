@@ -78,11 +78,19 @@ impl PolicyRoles {
         Ok(Self::Roles(bound))
     }
 
-    pub fn includes(&self, inherits: impl FnMut(&RoleIdentity) -> bool) -> bool {
-        match self {
-            Self::Public => true,
-            Self::Roles(roles) => roles.iter().any(inherits),
+    pub fn includes<E>(
+        &self,
+        mut inherits: impl FnMut(&RoleIdentity) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        let Self::Roles(roles) = self else {
+            return Ok(true);
+        };
+        for role in roles {
+            if inherits(role)? {
+                return Ok(true);
+            }
         }
+        Ok(false)
     }
 }
 
@@ -90,14 +98,6 @@ impl StoredRowPolicy {
     /// WITH CHECK defaults to USING. A missing predicate contributes no qualifier.
     pub fn check_expression(&self) -> Option<&Expr> {
         self.with_check.as_deref().or(self.using.as_deref())
-    }
-
-    pub fn applies(
-        &self,
-        command: RowCommand,
-        inherits: impl FnMut(&RoleIdentity) -> bool,
-    ) -> bool {
-        self.command.is_none_or(|scope| scope == command) && self.roles.includes(inherits)
     }
 }
 
@@ -132,6 +132,13 @@ impl PolicyDefinitionChange {
         })
     }
 }
+
+mod access;
+mod changes;
+mod selection;
+pub use access::{RowSecurityMode, RowSecurityStatus};
+pub use changes::missing_drop_policy;
+pub use selection::{PolicyCheckClause, PolicyPredicate, PolicyQualifier, PolicyQualifiers};
 
 #[cfg(test)]
 mod tests;

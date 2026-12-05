@@ -52,7 +52,12 @@ pub fn analyze_reusable_inputs_owned(
             }
             Ok(())
         })?;
-    output.ok_or_else(|| SQLError::Internal("statement analysis scope did not run".into()))
+    let (plan, result, reusable) =
+        output.ok_or_else(|| SQLError::Internal("statement analysis scope did not run".into()))?;
+    context
+        .scopes
+        .check_row_security(plan.as_plan_ref(), None, control)?;
+    Ok((plan, result, reusable))
 }
 
 fn analyze(

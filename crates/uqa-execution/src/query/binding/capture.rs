@@ -43,7 +43,7 @@ pub fn binding_snapshot_with_control<S: Clone>(
             .iter()
             .map(|(name, plan)| (name.as_str(), plan)),
         scope.non_returning_ctes.iter().map(String::as_str),
-        scope.scalar_subqueries.clone(),
+        scope.scalar_subqueries().clone(),
         control,
     )
 }
@@ -59,6 +59,6 @@ pub fn binding_context_with_control<'a, S: Clone>(
         ctes: snapshot.ctes,
         deferred_ctes: snapshot.deferred_ctes,
         non_returning_ctes: snapshot.non_returning_ctes,
-        scalar_subqueries: &scope.scalar_subqueries,
+        scalar_subqueries: scope.scalar_subqueries(),
     })
 }

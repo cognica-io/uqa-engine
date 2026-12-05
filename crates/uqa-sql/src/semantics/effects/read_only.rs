@@ -51,10 +51,16 @@ pub fn forbidden_command(
     context: &QueryEffectContext<'_>,
     plan: &UnifiedPlan,
 ) -> Result<Option<&'static str>, SQLError> {
-    let command = match plan {
-        UnifiedPlan::Command(command) => command.as_ref(),
-        UnifiedPlan::Query(query) => return forbidden_select(context, query),
-    };
+    match plan {
+        UnifiedPlan::Command(command) => forbidden_utility_or_mutation(context, command),
+        UnifiedPlan::Query(query) => forbidden_select(context, query),
+    }
+}
+
+fn forbidden_utility_or_mutation(
+    context: &QueryEffectContext<'_>,
+    command: &CommandPlan,
+) -> Result<Option<&'static str>, SQLError> {
     match command {
         CommandPlan::Insert(insert) => dml_command(context, &insert.table, command),
         CommandPlan::Update(update) => dml_command(context, &update.table, command),
@@ -150,6 +156,7 @@ pub fn forbidden_command(
         | CommandPlan::CreateTrigger(_)
         | CommandPlan::DropTrigger(_)
         | CommandPlan::CreateRule(_)
+        | CommandPlan::RowPolicy(_)
         | CommandPlan::DropRule(_) => Ok(Some(command_tag_name(command))),
     }
 }

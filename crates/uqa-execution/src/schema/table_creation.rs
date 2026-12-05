@@ -285,9 +285,7 @@ fn publish_catalog_state(
         key_constraints: table.key_constraints.clone(),
         hierarchy: table.hierarchy.clone(),
         // The created relation's state carries its OIDs; publication records them.
-        catalog_oids: None,
-        row_type_array_name: None,
-        dropped_attributes: Vec::new(),
+        ..TableConstraintSet::default()
     };
     context
         .schema_transactions

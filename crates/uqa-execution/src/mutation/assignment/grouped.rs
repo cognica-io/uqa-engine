@@ -43,7 +43,7 @@ impl<'a> AssignmentSource<'a> {
                 "multiple-column assignment lost its query source".into(),
             ));
         };
-        let query = ctes.scalar_subqueries.get(*index).ok_or_else(|| {
+        let query = ctes.scalar_subqueries().get(*index).ok_or_else(|| {
             SQLError::Internal("assignment subquery slot is outside its plan".into())
         })?;
         let hook = services.expressions.expressions.bind_scope(ctes)?;

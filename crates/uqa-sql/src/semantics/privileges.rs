@@ -59,6 +59,10 @@ fn collect_column(
         {
             scope.require_unqualified_system(column, required, control)?;
         }
+    } else if purpose != AnalysisPurpose::StoredDependencies {
+        if let Some(scope) = scopes.iter().find(|scope| scope.has_qualifier(column)) {
+            scope.require_qualified_all(column, required, control)?;
+        }
     }
     Ok(())
 }
@@ -528,6 +532,7 @@ fn analyze_query_plan(
             &mut owned_universe,
             &mut owned_required,
         )?;
+        required.reads_target |= owned_required.reads_target;
         return ensure_required_select(&owned_universe, &owned_required, &root_ctes);
     }
     analyze_query_plan_in_scope(plan, &root_ctes, outer_scopes, universe, required)
@@ -739,9 +744,11 @@ fn table_expression_dependencies<'a>(
     else {
         return Err(SQLError::UnknownTable(table.to_string()));
     };
-    let lineage = relation_lineage(&relation, qualifiers, &[], &control)?;
+    let mut lineage = relation_lineage(&relation, qualifiers, &[], &control)?;
+    lineage.mutation_target = true;
     let mut universe = SourceLineage::default();
     let mut required = Required::new();
+    required.reads_target = !required_columns.is_empty();
     for column in required_columns {
         require(&mut required, &relation.canonical, column, &control)?;
     }
@@ -757,10 +764,7 @@ fn table_expression_dependencies<'a>(
             &mut required,
         )?;
     }
-    if required
-        .iter()
-        .any(|column| column.table.as_str() == relation.canonical)
-    {
+    if required.reads_target {
         universe.include_tables(&lineage, &ctes.control())?;
     }
     Ok((universe, required))
@@ -781,6 +785,14 @@ pub fn ensure_target_select(
     request: TargetSelectPrivilegeRequest<'_, '_>,
     inherited: &CteScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(), SQLError> {
+    authorize_target_select(request, inherited).map(|_| ())
+}
+
+/// Authorize every referenced relation and report whether SELECT is required on the target range-table entry itself. A subquery with its own scan of the same table has an independent entry.
+pub fn authorize_target_select(
+    request: TargetSelectPrivilegeRequest<'_, '_>,
+    inherited: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+) -> Result<bool, SQLError> {
     let control = inherited.control();
     control.check()?;
     let relation = uqa_core::RelationIdentity::try_borrowed_reference(request.table)
@@ -809,5 +821,6 @@ pub fn ensure_target_select(
         request.required_columns,
         &scope,
     )?;
-    ensure_required_select(&universe, &required, &scope)
+    ensure_required_select(&universe, &required, &scope)?;
+    Ok(required.reads_target)
 }

@@ -134,7 +134,7 @@ fn initialize_command<S: Clone + Send + Sync + 'static>(
                     control,
                 )?;
             } else {
-                super::super::merge::analysis::ensure_merge_privileges(mutation, plan, None)?;
+                super::super::merge::analysis::authorize_merge_privileges(mutation, plan, None)?;
             }
             super::merge(context, plan, params, None)
         }

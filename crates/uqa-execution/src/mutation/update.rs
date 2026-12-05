@@ -35,6 +35,7 @@ pub struct PreparedUpdateRow {
 #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
 pub fn prepare_update_row<S: Clone + 'static>(
     context: MutationPreparationContext<'_, S>,
+    policies: &super::policies::MutationPolicies<'_>,
     stmt: &UpdatePlan,
     params: &[SQLParam],
     snapshot_ctes: &CteScope<S>,
@@ -72,6 +73,13 @@ pub fn prepare_update_row<S: Clone + 'static>(
     else {
         return Ok(None);
     };
+    policies.check_update_route(
+        context.referential.assignment.rows,
+        &stmt.table,
+        storage_table,
+        doc_id,
+        &route,
+    )?;
     let mut rewrite = prepare_routed_document_rewrite(
         &context.referential,
         storage_table,

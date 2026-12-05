@@ -79,7 +79,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
     let assignment = referential.assignment;
     let constraints = referential.constraints;
     let triggers = referential.triggers;
-    super::analysis::ensure_merge_privileges(mutation, stmt, inherited_ctes)?;
+    let reads_target = super::analysis::authorize_merge_privileges(mutation, stmt, inherited_ctes)?;
     super::analysis::reject_set_valued_inserts(context.query.source.ctes.routines, stmt)?;
     crate::mutation::routine_calls::merge(context, stmt, params, inherited_ctes)?;
     let (statement_commands, _running_statement) =
@@ -145,8 +145,10 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
         ctes.set_command_cte_snapshot(Some(std::sync::Arc::new(context.snapshots.capture()?)));
     }
     let arena_resources = context.query.source.ctes.production_resources()?;
-    ctes.scalar_subqueries =
-        uqa_sql::plan::RetainedQueryArena::capture(&stmt.subqueries, &arena_resources.control())?;
+    ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+        &stmt.subqueries,
+        &arena_resources.control(),
+    )?);
     uqa_sql::semantics::merge::validate_merge_target_columns_with_control(
         assignment.columns,
         stmt,
@@ -188,6 +190,17 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 params,
                 &source_schema,
                 &crate::query::binding::binding_context(&analysis_scope)?,
+            )?;
+            let policies = super::super::policies::MutationPolicies::prepare(
+                read_context.query.source.relational.expressions,
+                &ctes,
+                target_table,
+                stmt.target_privilege_subject.as_ref(),
+                super::super::policies::Command::Merge {
+                    returning: !stmt.returning.is_empty(),
+                },
+                reads_target,
+                &control,
             )?;
             statement_end::fire_before_statements(
                 &statement_commands,
@@ -280,6 +293,9 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         doc_id,
                         &doc,
                     )?;
+                    if !policies.allows_target(&target_row)? {
+                        continue;
+                    }
                     let matched = pairings.pair_target(&target_row, |kind, source| {
                         if kind == MergePairKind::NotMatchedBySource && source_missing_can_mutate {
                             lock_target_ids.insert(storage_table, doc_id)?;
@@ -343,16 +359,17 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 };
                 let mut joined = dml_join_rows(&target_row, &pair.source_row);
                 if recheck_matches && pair.doc_id.is_some() {
-                    let target_visible = match &stmt.target_predicate {
-                        Some(predicate) => truthy(&eval_mutation_expr(
-                            assignment.expressions,
-                            &snapshot_ctes,
-                            predicate,
-                            Some(&target_row),
-                            params,
-                        )?)?,
-                        None => true,
-                    };
+                    let target_visible = policies.allows_target(&target_row)?
+                        && match &stmt.target_predicate {
+                            Some(predicate) => truthy(&eval_mutation_expr(
+                                assignment.expressions,
+                                &snapshot_ctes,
+                                predicate,
+                                Some(&target_row),
+                                params,
+                            )?)?,
+                            None => true,
+                        };
                     if !target_visible {
                         match pair.kind {
                             MergePairKind::Matched => {
@@ -402,6 +419,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                     pair.doc_id,
                     pair.target_document.as_ref(),
                     action_row,
+                    |kind| policies.check_target(kind, &target_row),
                     params,
                     &snapshot_ctes,
                     &control,
@@ -456,6 +474,13 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         else {
                             continue;
                         };
+                        policies.check_update_route(
+                            assignment.rows,
+                            target_table,
+                            storage_table,
+                            doc_id,
+                            &route,
+                        )?;
                         let mut prepared = prepare_routed_document_rewrite(
                             referential,
                             storage_table,
@@ -720,6 +745,14 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
                     });
                         }
+                        policies.check_document(
+                            super::super::policies::Check::Insert,
+                            assignment.rows,
+                            target_table,
+                            &storage_table,
+                            doc_id,
+                            &document,
+                        )?;
                         let _key_locks = lock_document_key_dependencies(
                             constraints,
                             &storage_table,

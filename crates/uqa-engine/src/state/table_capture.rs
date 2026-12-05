@@ -49,6 +49,7 @@ impl StorageContext {
         }
         table.columns = table.columns.capture_source(registry, control)?;
         table.table_checks = table.table_checks.capture_source(registry, control)?;
+        table.row_security = table.row_security.capture_source(registry, control)?;
         table.hierarchy = table.hierarchy.capture_source(registry, control)?;
         table.foreign_keys = table.foreign_keys.capture_source(registry, control)?;
         table.key_constraints = table.key_constraints.capture_source(registry, control)?;

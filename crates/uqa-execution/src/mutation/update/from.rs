@@ -27,7 +27,11 @@ use uqa_sql::{
     SQLError, SQLParam,
 };
 
-#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
+#[expect(
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    reason = "executes the joined target under its statement snapshot and policies"
+)]
 pub fn run_update_from<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     read_context: &MutationStatementContext<'_, S>,
@@ -36,6 +40,7 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
     params: &[SQLParam],
     ctes: &mut CteScope<S>,
     statement_commands: &StatementCommands,
+    policies: &crate::mutation::policies::MutationPolicies<'_>,
 ) -> Result<MutationOutput, SQLError> {
     let from_rows = crate::query::sources::build_join_spill_with_ctes(
         &read_context.query.source,
@@ -136,6 +141,9 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
             doc_id,
             &candidate,
         )?;
+        if !policies.allows_target(&candidate_row)? {
+            continue;
+        }
         for candidate_source in from_rows
             .read_rows()
             .map_err(crate::physical::physical_exec_error)?
@@ -211,6 +219,9 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
                     doc_id,
                     &original_doc,
                 )?;
+                if !policies.allows_target(&target_row)? {
+                    continue;
+                }
                 if !update_join_qualifies(&mut qualification, &target_row, &candidate_source)? {
                     continue;
                 }
@@ -229,6 +240,7 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
 
             if let Some(prepared) = super::prepare_update_row(
                 context.mutation.preparation,
+                policies,
                 stmt,
                 params,
                 &snapshot_ctes,

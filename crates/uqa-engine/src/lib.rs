@@ -652,6 +652,11 @@ struct TableDataSnapshot {
     table_checks: state::CatalogSnapshot<
         uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::TableCheck>>,
     >,
+    row_security: state::CatalogSnapshot<
+        uqa_sql::catalog::table_definition::TableDefinition<
+            uqa_sql::catalog::row_security::TableRowSecurity,
+        >,
+    >,
     foreign_keys: state::CatalogSnapshot<
         uqa_sql::catalog::table_metadata::TableMetadata<Vec<uqa_sql::ast::ForeignKey>>,
     >,
@@ -717,6 +722,7 @@ pub(crate) struct TableState {
     /// Table-level `CHECK` constraints, evaluated against every row
     /// at INSERT / UPDATE time.
     table_checks: state::TableDefinitionCell<Vec<uqa_sql::ast::TableCheck>>,
+    row_security: state::TableDefinitionCell<uqa_sql::catalog::row_security::TableRowSecurity>,
     /// Table-level `FOREIGN KEY` constraints. Each entry binds local
     /// columns to a `(ref_table, ref_columns)` lookup target.
     foreign_keys: state::TableMetadataCell<Vec<uqa_sql::ast::ForeignKey>>,

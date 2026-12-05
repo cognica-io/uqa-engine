@@ -40,11 +40,24 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
 ) -> Result<MutationOutput, SQLError> {
     let resources = context.query.source.ctes.production_resources()?;
     let control = resources.control();
-    let privilege_expressions =
-        uqa_sql::semantics::mutation_privileges::ensure_delete_target_privileges_with_control(
+    let (privilege_expressions, reads_target) =
+        uqa_sql::semantics::mutation_privileges::authorize_delete_target_with_control(
             context.mutation.privileges,
             stmt,
             &control,
+            |request| {
+                crate::query::privileges::authorize_target_select_with_control(
+                    request,
+                    &context
+                        .mutation
+                        .preparation
+                        .referential
+                        .assignment
+                        .scopes
+                        .current_routine_scope()?,
+                    &control,
+                )
+            },
         )?;
     let (statement_commands, _running_statement) =
         statement_end::statement_commands(context.query.source.ctes, inherited_ctes)?;
@@ -129,9 +142,18 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
+            )?);
+            let policies = crate::mutation::policies::MutationPolicies::prepare(
+                read_context.query.source.relational.expressions,
+                ctes,
+                &stmt.table,
+                stmt.target_privilege_subject.as_ref(),
+                crate::mutation::policies::Command::Delete,
+                reads_target,
+                &control,
             )?;
             if let Some(source) = stmt.source.as_deref() {
                 crate::query::privileges::ensure_select_privileges_for_source_expressions(
@@ -161,7 +183,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 &stmt.returning_aliases,
                 using_rows.as_ref().map(crate::SharedSpill::row_schema),
             )?;
-            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries.is_empty();
+            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries().is_empty();
             // A non-volatile plain predicate can use the accelerated candidate set. A VOLATILE predicate must qualify rows in command order so each prior logical deletion is visible to the next callback.
             let predicate_is_volatile = stmt.predicate.as_ref().is_some_and(|predicate| {
                 uqa_sql::semantics::volatility::expr_contains_volatile_function(
@@ -169,7 +191,8 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                     predicate,
                 )
             });
-            let preselected = !has_runtime_scope
+            let preselected = !policies.filters_target()
+                && !has_runtime_scope
                 && stmt.source.is_none()
                 && stmt.predicate.is_some()
                 && !predicate_is_volatile;
@@ -260,6 +283,9 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                     doc_id,
                     &candidate_document,
                 )?;
+                if !policies.allows_target(&target_row)? {
+                    continue;
+                }
                 for source_context in DeleteSourceRows::new(using_rows.as_ref())? {
                     let source_context = source_context?;
                     if !preselected {
@@ -310,6 +336,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                             .transactions
                             .refresh_explicit_statement_snapshot()?;
                         recheck_delete_candidate(DeleteCandidateRecheck {
+                            policies: &policies,
                             reads: context.mutation.preparation.referential.constraints.reads,
                             rows: context.mutation.preparation.referential.assignment.rows,
                             expressions: read_context

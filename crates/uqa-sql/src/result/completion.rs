@@ -222,6 +222,7 @@ pub fn command_tag_name(command: &CommandPlan) -> &'static str {
         CommandPlan::CreateTrigger(_) => "CREATE TRIGGER",
         CommandPlan::DropTrigger(_) => "DROP TRIGGER",
         CommandPlan::CreateRule(_) => "CREATE RULE",
+        CommandPlan::RowPolicy(stmt) => stmt.action.command_tag(),
         CommandPlan::DropRule(_) => "DROP RULE",
         CommandPlan::DoBlock { .. } => "DO",
         CommandPlan::Call { .. } => "CALL",

@@ -247,9 +247,18 @@ impl<S: Clone> CteScope<S> {
         qualifier: &str,
         storage_name: &str,
     ) -> Option<SelectedRowLock> {
+        self.source_row_lock(qualifier, storage_name, true)
+    }
+
+    pub(in crate::query) fn source_row_lock(
+        &self,
+        qualifier: &str,
+        storage_name: &str,
+        identity_source: bool,
+    ) -> Option<SelectedRowLock> {
         let locks = self.row_lock_state()?.source_row_locks.as_ref()?;
         let index = locks.iter().position(|target| {
-            target.identity_source
+            target.identity_source == identity_source
                 && target.qualifier == qualifier
                 && target.storage_name == storage_name
         })?;

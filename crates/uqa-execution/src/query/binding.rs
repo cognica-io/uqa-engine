@@ -37,7 +37,7 @@ pub(crate) fn source_depends_on_current_row<S: Clone>(
             scoped_relations: Some(ctes),
         },
         source,
-        &ctes.scalar_subqueries,
+        ctes.scalar_subqueries(),
         input,
     )
 }
@@ -442,7 +442,7 @@ pub(crate) fn bind_outer_source_rewrites<S: Clone>(
         return Ok(None);
     };
     let context = binding_context(ctes)?;
-    let mut subqueries = ctes.scalar_subqueries.to_vec();
+    let mut subqueries = ctes.scalar_subqueries().to_vec();
     let source = uqa_sql::semantics::view_rewrite::resolve_outer_source_rewrites(
         source,
         rewrites,
