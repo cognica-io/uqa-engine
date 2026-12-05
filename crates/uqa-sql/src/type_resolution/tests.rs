@@ -490,6 +490,46 @@ fn foreign_key_type_resolution_uses_the_referenced_operator_family() {
         precision: None,
         scale: None,
     };
+    for (local, parent, expected) in [
+        (
+            ColumnType::InternalChar,
+            ColumnType::InternalChar,
+            ColumnType::InternalChar,
+        ),
+        (ColumnType::Name, ColumnType::Name, ColumnType::Name),
+        (ColumnType::Name, ColumnType::Text, ColumnType::Text),
+        (ColumnType::Text, ColumnType::Name, ColumnType::Text),
+        (
+            ColumnType::Varchar(Some(8)),
+            ColumnType::Name,
+            ColumnType::Name,
+        ),
+        (ColumnType::Character(8), ColumnType::Text, ColumnType::Text),
+        (
+            ColumnType::Varchar(Some(8)),
+            ColumnType::Text,
+            ColumnType::Text,
+        ),
+    ] {
+        assert_eq!(foreign_key_operand_type(&local, &parent).unwrap(), expected);
+    }
+    for (local, parent) in [
+        (ColumnType::Named("pending".into()), ColumnType::Integer),
+        (
+            ColumnType::Array(Box::new(ColumnType::Named("pending".into()))),
+            ColumnType::Integer,
+        ),
+        (ColumnType::Text, ColumnType::InternalChar),
+        (ColumnType::InternalChar, ColumnType::Name),
+        (ColumnType::Name, ColumnType::Character(8)),
+    ] {
+        assert_eq!(
+            foreign_key_operand_type(&local, &parent)
+                .unwrap_err()
+                .sqlstate(),
+            Some("42883")
+        );
+    }
     assert_eq!(
         foreign_key_operand_type(&ColumnType::Integer, &numeric).unwrap(),
         numeric
@@ -512,6 +552,78 @@ fn foreign_key_type_resolution_uses_the_referenced_operator_family() {
         foreign_key_operand_type(&ColumnType::Text, &ColumnType::Character(8)).unwrap(),
         ColumnType::Bpchar
     );
+}
+
+#[test]
+fn stored_foreign_keys_retain_preceding_character_comparisons() {
+    use crate::type_resolution::{matching_foreign_key_operand_type, ForeignKeyUse};
+    use uqa_core::memory::ProductionControl;
+
+    for (child, parent, comparison) in [
+        (
+            ColumnType::Name,
+            ColumnType::Character(8),
+            ColumnType::Bpchar,
+        ),
+        (ColumnType::Text, ColumnType::InternalChar, ColumnType::Text),
+        (ColumnType::InternalChar, ColumnType::Name, ColumnType::Text),
+    ] {
+        assert!(foreign_key_operand_type(&child, &parent).is_err());
+        let bound = matching_foreign_key_operand_type(
+            &child,
+            &parent,
+            ForeignKeyUse::Stored,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(*bound, comparison);
+        assert_eq!(
+            stored_foreign_key_operators(&child, &parent, false).unwrap(),
+            stored_foreign_key_operators(&comparison, &comparison, false).unwrap()
+        );
+    }
+    assert!(matching_foreign_key_operand_type(
+        &ColumnType::Integer,
+        &ColumnType::Boolean,
+        ForeignKeyUse::Stored,
+        &ProductionControl::uncontrolled(),
+    )
+    .unwrap()
+    .is_none());
+}
+
+#[test]
+fn foreign_key_operator_identities_use_polymorphic_and_period_families() {
+    use crate::ast::{EnumTypeReference, RangeSubtype};
+    let enumeration = ColumnType::Enum(EnumTypeReference {
+        schema: "public".into(),
+        name: "priority".into(),
+        oid: 90_000,
+        array_oid: 90_001,
+    });
+    // Operator OIDs from the corresponding PostgreSQL 18 foreign-key catalog rows.
+    for (ty, period, oid) in [
+        (
+            ColumnType::Array(Box::new(ColumnType::Integer)),
+            false,
+            1070,
+        ),
+        (enumeration, false, 3516),
+        (ColumnType::Record, false, 2988),
+        (ColumnType::Range(RangeSubtype::Integer), true, 3888),
+        (ColumnType::Multirange(RangeSubtype::Integer), true, 2868),
+    ] {
+        assert_eq!(
+            stored_foreign_key_operators(&ty, &ty, period).unwrap(),
+            Some(ForeignKeyOperators {
+                parent_child: oid,
+                parent_parent: oid,
+                child_child: oid,
+            }),
+            "{ty:?}"
+        );
+    }
 }
 
 #[test]

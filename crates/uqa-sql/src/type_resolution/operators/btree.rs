@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use super::BinaryOperatorCatalogEntry;
 use crate::catalog::{
     access_methods::BTREE,
-    index::operator_families::{FamilyOperator, FAMILY_OPERATORS},
+    index::operator_families::{FamilyOperator, BTREE_EQUAL_STRATEGY, FAMILY_OPERATORS},
     operators::builtin_operator,
 };
 
@@ -23,7 +23,7 @@ struct Interpretation {
 }
 
 const fn equality_negator(member: FamilyOperator) -> u32 {
-    if member.strategy == 3 {
+    if member.strategy == BTREE_EQUAL_STRATEGY {
         if let Some(operator) = builtin_operator(member.operator) {
             return operator.negator;
         }

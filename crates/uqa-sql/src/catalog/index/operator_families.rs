@@ -12,6 +12,23 @@ pub use members::{FamilyOperator, FAMILY_OPERATORS};
 pub(crate) use procedures::btree_comparison_oid;
 pub use procedures::{SupportProcedure, SUPPORT_PROCEDURES};
 
+/// B-tree equality as defined by `BTEqualStrategyNumber`.
+pub(crate) const BTREE_EQUAL_STRATEGY: i16 = 3;
+
+/// Range and multirange `GiST` families use `RTOverlapStrategyNumber` for overlaps.
+pub(crate) const GIST_RANGE_OVERLAP_STRATEGY: i16 = 3;
+
+pub(crate) fn search_operator(family: u32, left: u32, right: u32, strategy: i16) -> Option<u32> {
+    FAMILY_OPERATORS.iter().find_map(|member| {
+        (member.family == family
+            && member.left_type == left
+            && member.right_type == right
+            && member.strategy == strategy
+            && member.sort_family == 0)
+            .then_some(member.operator)
+    })
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OperatorFamily {
     pub oid: u32,
