@@ -55,6 +55,7 @@ mod tests;
 
 pub use family::NativeRecordFamily;
 pub use key::{NativeRecordIdentity, NativeRecordOwner};
+pub(crate) use layout::document_row;
 pub use layout::{NativeColumnType, NativeRecordLayout};
 pub use row::{decode_row, encode_row};
 

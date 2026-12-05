@@ -116,10 +116,10 @@ impl NativeDocumentRead<'_> {
         let location = metadata
             .tuple_location()
             .map(uqa_storage::TupleLocation::to_le_bytes);
-        let row = [
-            ValueRef::Text(self.table.as_bytes()),
-            ValueRef::Integer(id),
-            ValueRef::Text(body.as_bytes()),
+        let row = crate::mvcc::native::document_row(
+            self.table,
+            id,
+            body.as_bytes(),
             metadata
                 .tuple_xmin()
                 .map_or(ValueRef::Null, |xmin| ValueRef::Integer(i64::from(xmin))),
@@ -131,7 +131,7 @@ impl NativeDocumentRead<'_> {
                 .map_or(ValueRef::Null, |command| {
                     ValueRef::Integer(i64::from(command))
                 }),
-        ];
+        );
         if unused {
             self.snapshot
                 .put_unused_row(batch, Family::Documents, owner, &row)

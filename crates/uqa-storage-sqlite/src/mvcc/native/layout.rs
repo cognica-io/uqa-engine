@@ -65,6 +65,25 @@ pub(super) const DOCUMENT_COLUMNS: &[&str] = &[
     "tuple_command_id",
 ];
 
+/// The document family in its declared column order, borrowing the body and header from the same row.
+pub(crate) fn document_row<'a>(
+    table: &'a str,
+    id: i64,
+    body: &'a [u8],
+    xmin: ValueRef<'a>,
+    location: ValueRef<'a>,
+    command: ValueRef<'a>,
+) -> [ValueRef<'a>; DOCUMENT_COLUMNS.len()] {
+    [
+        ValueRef::Text(table.as_bytes()),
+        ValueRef::Integer(id),
+        ValueRef::Text(body),
+        xmin,
+        location,
+        command,
+    ]
+}
+
 pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
     NativeRecordLayout {
         family: NativeRecordFamily::Analyzers,

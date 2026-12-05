@@ -378,28 +378,18 @@ fn visit_stored_row(
     let location = row.get_ref(4)?;
     let command = row.get_ref(5)?;
     match row.get_ref(2)? {
-        ValueRef::Text(body) if body.len() == length => Ok(visit(&[
-            ValueRef::Text(table.as_bytes()),
-            ValueRef::Integer(id),
-            ValueRef::Text(body),
-            xmin,
-            location,
-            command,
-        ])?),
+        ValueRef::Text(body) if body.len() == length => Ok(visit(&super::super::document_row(
+            table, id, body, xmin, location, command,
+        ))?),
         ValueRef::Null if length > usize::from(INLINE_BODY_BYTES) => {
             let mut body_rows = body_statement.query(params![table, id])?;
             let body_row = body_rows.next()?.ok_or(VersionError::InvalidEncoding(
                 "native document disappeared within a read",
             ))?;
             match body_row.get_ref(0)? {
-                ValueRef::Text(body) if body.len() == length => Ok(visit(&[
-                    ValueRef::Text(table.as_bytes()),
-                    ValueRef::Integer(id),
-                    ValueRef::Text(body),
-                    xmin,
-                    location,
-                    command,
-                ])?),
+                ValueRef::Text(body) if body.len() == length => Ok(visit(
+                    &super::super::document_row(table, id, body, xmin, location, command),
+                )?),
                 _ => Err(VersionError::InvalidEncoding(
                     "native document body changed within a read",
                 )
