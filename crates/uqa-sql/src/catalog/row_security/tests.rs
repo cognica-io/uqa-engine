@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::{RoleSpecification, RowPolicyAction, Statement};
+use crate::ast::RoleSpecification;
 use crate::catalog::roles::{RoleDefinition, RoleReference};
 
 struct Session;
@@ -79,41 +79,40 @@ fn policy_roles_bind_in_order_and_keep_the_selected_incarnation() {
 
 #[test]
 fn policy_predicate_diagnostics_use_the_selected_command() {
-    for (scope, predicate, create, alter) in [
+    for (command, using, with_check, create, alter) in [
         (
-            "INSERT",
-            "USING (true)",
+            RowCommand::Insert,
+            Some("true"),
+            None,
             "only WITH CHECK expression allowed for INSERT",
             "only WITH CHECK expression allowed for INSERT",
         ),
         (
-            "SELECT",
-            "WITH CHECK (true)",
+            RowCommand::Select,
+            None,
+            Some("true"),
             "WITH CHECK cannot be applied to SELECT or DELETE",
             "only USING expression allowed for SELECT, DELETE",
         ),
         (
-            "DELETE",
-            "WITH CHECK (false)",
+            RowCommand::Delete,
+            None,
+            Some("false"),
             "WITH CHECK cannot be applied to SELECT or DELETE",
             "only USING expression allowed for SELECT, DELETE",
         ),
     ] {
-        let sql = format!("CREATE POLICY p ON t FOR {scope} {predicate}");
-        let Statement::RowPolicy(policy) = crate::compile(&sql).unwrap().remove(0) else {
-            unreachable!()
-        };
-        let RowPolicyAction::Create {
-            command, clauses, ..
-        } = policy.action
-        else {
-            unreachable!()
+        let predicate = |source| Box::new(crate::plpgsql::compile_expression_text(source).unwrap());
+        let clauses = RowPolicyClauses {
+            roles: vec![RoleRecipient::Public],
+            using: using.map(predicate),
+            with_check: with_check.map(predicate),
         };
         for (change, message) in [
             (PolicyDefinitionChange::Create, create),
             (PolicyDefinitionChange::Alter, alter),
         ] {
-            let error = change.validate(command, &clauses).unwrap_err();
+            let error = change.validate(Some(command), &clauses).unwrap_err();
             assert_eq!(error.sqlstate(), Some("42601"));
             assert_eq!(error.to_string(), message);
             change.validate(Some(RowCommand::Update), &clauses).unwrap();

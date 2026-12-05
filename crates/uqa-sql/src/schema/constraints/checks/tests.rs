@@ -206,15 +206,8 @@ fn policy_predicates_apply_boolean_and_function_rules_at_the_declaring_query_lev
             )),
         ),
     ] {
-        let sql = format!("CREATE POLICY p ON foreign_named USING ({source})");
-        let Statement::RowPolicy(policy) = crate::compile(&sql).unwrap().remove(0) else {
-            panic!("CREATE POLICY");
-        };
-        let crate::ast::RowPolicyAction::Create { mut clauses, .. } = policy.action else {
-            panic!("CREATE POLICY action");
-        };
-        let predicate = clauses.using.as_deref_mut().unwrap();
-        let result = bind_row_policy(&context, &relation, &table.columns, predicate);
+        let mut predicate = crate::plpgsql::compile_expression_text(source).unwrap();
+        let result = bind_row_policy(&context, &relation, &table.columns, &mut predicate);
         match expected {
             None => result.unwrap_or_else(|error| panic!("{source}: {error}")),
             Some((state, message)) => {

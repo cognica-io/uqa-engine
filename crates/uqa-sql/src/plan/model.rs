@@ -890,7 +890,6 @@ pub enum CommandPlan {
     CreateTrigger(crate::ast::CreateTrigger),
     DropTrigger(crate::ast::DropTrigger),
     CreateRule(crate::ast::CreateRule),
-    RowPolicy(crate::ast::RowPolicyStmt),
     DropRule(crate::ast::DropRule),
     DoBlock {
         language: String,

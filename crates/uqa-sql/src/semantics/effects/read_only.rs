@@ -150,7 +150,6 @@ pub fn forbidden_command(
         | CommandPlan::CreateTrigger(_)
         | CommandPlan::DropTrigger(_)
         | CommandPlan::CreateRule(_)
-        | CommandPlan::RowPolicy(_)
         | CommandPlan::DropRule(_) => Ok(Some(command_tag_name(command))),
     }
 }

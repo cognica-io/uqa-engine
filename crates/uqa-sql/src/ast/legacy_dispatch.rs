@@ -291,17 +291,6 @@ impl Statement {
                 changed
             }
             Self::CreateTrigger(trigger) => upgrade_optional(&mut trigger.when),
-            Self::RowPolicy(policy) => policy.action.clauses_mut().is_some_and(|clauses| {
-                let using = clauses
-                    .using
-                    .as_deref_mut()
-                    .is_some_and(Expr::upgrade_legacy_serialized_dispatches);
-                let check = clauses
-                    .with_check
-                    .as_deref_mut()
-                    .is_some_and(Expr::upgrade_legacy_serialized_dispatches);
-                using || check
-            }),
             Self::CreateRule(rule) => {
                 let mut changed = upgrade_optional(&mut rule.condition);
                 for action in &mut rule.actions {

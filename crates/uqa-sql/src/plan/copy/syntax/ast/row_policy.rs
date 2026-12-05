@@ -6,18 +6,10 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::RowPolicyStmt {
-    table,
-    name,
-    action
-});
 syntax_struct!(crate::ast::RowPolicyClauses {
     roles,
     using,
     with_check
-});
-syntax_enum!(crate::ast::RowPolicyAction {
-    Create { command, permissive, clauses }, Alter(value), Rename(value), Drop { if_exists, cascade }
 });
 
 syntax_enum!(crate::catalog::row_security::PolicyRoles { Public, Roles(value) });

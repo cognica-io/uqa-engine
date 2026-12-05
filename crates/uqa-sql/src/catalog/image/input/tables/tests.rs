@@ -83,21 +83,35 @@ fn table_definition_input_resumes_original_columns_checks_and_hierarchy() {
 
 #[test]
 fn policy_images_restore_command_scope_roles_and_nested_predicates_across_windows() {
-    use crate::ast::{RowPolicyAction, Statement};
+    use crate::ast::RowCommand;
     use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
     use uqa_core::catalog_role::RoleIdentity;
 
-    let policies = [
-        ("CREATE POLICY visible ON saved USING (EXISTS (SELECT 1 FROM allowed WHERE allowed.id = saved.id))", PolicyRoles::Public),
-        ("CREATE POLICY editable ON saved AS RESTRICTIVE FOR UPDATE USING (id > 3) WITH CHECK (id < 10)", PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP])),
-    ].into_iter().enumerate().map(|(i, (sql, roles))| {
-        let Statement::RowPolicy(policy) = crate::compile(sql).unwrap().remove(0) else { panic!("policy"); };
-        let RowPolicyAction::Create { command, permissive, clauses } = policy.action else { panic!("CREATE"); };
+    let predicate = |source| {
+        Some(Box::new(
+            crate::plpgsql::compile_expression_text(source).unwrap(),
+        ))
+    };
+    let policies = vec![
         StoredRowPolicy {
-            oid: u32::try_from(18000 + i).unwrap(), name: policy.name, command, permissive,
-            roles, using: clauses.using, with_check: clauses.with_check,
-        }
-    }).collect();
+            oid: 18_000,
+            name: "visible".into(),
+            command: None,
+            permissive: true,
+            roles: PolicyRoles::Public,
+            using: predicate("EXISTS (SELECT 1 FROM allowed WHERE allowed.id = saved.id)"),
+            with_check: None,
+        },
+        StoredRowPolicy {
+            oid: 18_001,
+            name: "editable".into(),
+            command: Some(RowCommand::Update),
+            permissive: false,
+            roles: PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP]),
+            using: predicate("id > 3"),
+            with_check: predicate("id < 10"),
+        },
+    ];
     let security = TableRowSecurity {
         enabled: true,
         forced: true,

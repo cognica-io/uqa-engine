@@ -353,9 +353,6 @@ impl Copying<'_> {
             Statement::CreateRule(value) => {
                 CommandPlan::CreateRule(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
-            Statement::RowPolicy(value) => {
-                CommandPlan::RowPolicy(self.field("value0", |copying| value.copy_syntax(copying))?)
-            }
             Statement::DropRule(value) => {
                 CommandPlan::DropRule(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

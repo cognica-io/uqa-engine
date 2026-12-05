@@ -361,7 +361,6 @@ syntax_enum!(crate::ast::Statement {
     CreateTrigger(value0),
     DropTrigger(value0),
     CreateRule(value0),
-    RowPolicy(value0),
     DropRule(value0),
     DoBlock { language, body },
     Call { name, args },

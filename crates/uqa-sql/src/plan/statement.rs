@@ -557,7 +557,6 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::DropTrigger(value)))
             }
             Statement::CreateRule(value) => Self::Command(Box::new(CommandPlan::CreateRule(value))),
-            Statement::RowPolicy(value) => Self::Command(Box::new(CommandPlan::RowPolicy(value))),
             Statement::DropRule(value) => Self::Command(Box::new(CommandPlan::DropRule(value))),
             Statement::DoBlock { language, body } => {
                 Self::Command(Box::new(CommandPlan::DoBlock { language, body }))
@@ -684,7 +683,6 @@ impl CommandPlan {
             Self::CreateTrigger(_) => "CreateTrigger",
             Self::DropTrigger(_) => "DropTrigger",
             Self::CreateRule(_) => "CreateRule",
-            Self::RowPolicy(_) => "RowPolicy",
             Self::DropRule(_) => "DropRule",
             Self::DoBlock { .. } => "DoBlock",
             Self::Call { .. } => "Call",
