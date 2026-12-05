@@ -11,6 +11,7 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 fn normalized_names_borrow_and_folded_names_own_exact_admitted_storage() {
     for (name, expected, borrowed) in [
         ("pg_catalog.length", "length", true),
+        ("pg_catalog.coalesce", "pg_catalog.coalesce", true),
         ("PG_CATALOG.LENGTH", "length", false),
         ("PUBLIC.ÉCLAIR", "public.Éclair", false),
         ("public.Éclair", "public.Éclair", true),

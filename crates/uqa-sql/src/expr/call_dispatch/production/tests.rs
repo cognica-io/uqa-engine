@@ -47,6 +47,38 @@ fn moving_generated_arguments_keeps_large_payload_identity_and_its_allowance() {
 }
 
 #[test]
+fn qualified_routines_do_not_invoke_conditional_syntax() {
+    let budget = MemoryBudget::new(4096);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let context = crate::expr::EvalContext::new(None, &[]);
+    let values = [Value::Int(1), Value::Int(2)];
+    let name = "pg_catalog.coalesce";
+    let admitted = eval_builtin_function_call_with_control(
+        name,
+        None,
+        args(&values, &control),
+        &control,
+        &context,
+    )
+    .unwrap_err();
+    assert_eq!(admitted.sqlstate(), Some("42883"));
+    assert_eq!(budget.used(), 0);
+    let session = super::super::eval_function_call(
+        name,
+        values.into_iter().map(|value| (None, value)).collect(),
+        &context,
+    )
+    .unwrap_err();
+    assert_eq!(session.sqlstate(), Some("42883"));
+    assert!(session.to_string().contains(name));
+    assert_eq!(
+        crate::expr::builtin_scalar_function_strictness(name, 2),
+        None
+    );
+}
+
+#[test]
 fn generated_dispatch_retains_results_from_shared_scalar_families() {
     let budget = MemoryBudget::new(128 * 1024);
     let token = CancellationToken::new();

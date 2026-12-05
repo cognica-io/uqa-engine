@@ -6,10 +6,8 @@
 
 //! Named, positional, and explicit variadic call-argument normalization.
 
-use std::borrow::Cow;
-
 use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionString, ProductionVec},
+    memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
 
@@ -18,35 +16,6 @@ use crate::error::{Result, SQLError};
 
 use super::context::EvalContext;
 use super::evaluator::eval;
-
-pub(super) fn normalized_function_name(name: &str) -> Cow<'_, str> {
-    normalized_function_name_with_control(name, &ProductionControl::uncontrolled())
-        .expect("ordinary function name normalization")
-        .into_uncontrolled()
-        .expect("ordinary function name has no retained owner")
-}
-
-pub(super) fn normalized_function_name_with_control<'a>(
-    name: &'a str,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Cow<'a, str>>> {
-    control.check()?;
-    let stripped = name.strip_prefix("pg_catalog.").unwrap_or(name);
-    if !stripped.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return control
-            .finish(Cow::Borrowed(stripped), control.empty_reservation())
-            .map_err(Into::into);
-    }
-    let mut output = ProductionString::new(*control);
-    output.reserve(stripped.len())?;
-    for character in stripped.chars() {
-        output.push(character.to_ascii_lowercase())?;
-    }
-    let (output, memory) = output.finish()?.into_parts();
-    control
-        .finish(Cow::Owned(output), memory)
-        .map_err(Into::into)
-}
 
 fn binding_dispatch(binding: Option<&FunctionBinding>) -> Option<FunctionDispatch> {
     binding.and_then(|binding| binding.dispatch)

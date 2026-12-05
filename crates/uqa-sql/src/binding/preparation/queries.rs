@@ -96,7 +96,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
         if let Some(levels) = self.schema_expression.aggregate_levels() {
-            levels.enter_query(outer, self.scope.set_placement, &self.scope.control())?;
+            levels.enter_query(plan, outer, self.scope.set_placement, &self.scope.control())?;
         }
         let saved = self.enter_query_level();
         let result = self
@@ -123,7 +123,21 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         };
         let lookup = self.scope.resolution.set_lookup_mode(mode);
         let result = async {
+            use super::aggregate_levels::QueryField;
+            if let Some(levels) = self.schema_expression.aggregate_levels() {
+                levels.replace_field(QueryField::CTEList);
+            }
             let previous = self.ctes(&plan.ctes, outer)?;
+            if let Some(levels) = self.schema_expression.aggregate_levels() {
+                // Set operands and VALUES rows are stored in the analyzed query's range table.
+                let field = match &plan.root {
+                    RelationalPlan::QueryBlock(_) => QueryField::TargetList,
+                    RelationalPlan::Values { .. } | RelationalPlan::SetOp { .. } => {
+                        QueryField::RangeTable
+                    }
+                };
+                levels.replace_field(field);
+            }
             let result = self
                 .root_with_work(&plan.root, outer, preserve_unknown, work)
                 .await;
@@ -324,8 +338,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<QueryOutput, SQLError> {
         let source = match &block.from {
             Some(source) => {
-                let previous =
-                    std::mem::replace(&mut self.scope.set_placement, SetPlacement::FromSubquery);
+                let previous = self.enter_placement(SetPlacement::FromSubquery);
                 let result = self
                     .source_in_scope_with_work(
                         source,
@@ -334,7 +347,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         work,
                     )
                     .await;
-                self.scope.set_placement = previous;
+                self.restore_placement(previous);
                 result?
             }
             None => RowSchema::empty_with_control(&self.scope.control())?,
@@ -480,6 +493,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         BLOCK_ANALYSES.with(|count| count.set(count.get() + 1));
         let input = overlay_outer_schema_with_control(source, outer, &self.scope.control())?;
         let input = self.scope.with_stored_outer_internal_aliases(&input)?;
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.grouped_outputs(block, &input, outer, &self.scope.control())?;
+        }
         let mut output = self
             .projections_with_work(&block.projections, source, &input, &block.subqueries, work)
             .await?;
