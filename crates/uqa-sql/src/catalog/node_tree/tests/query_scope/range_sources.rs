@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use super::super::expressions::{
-    ExpressionContext, ExpressionRelations, ExpressionSchema, StoredRangeRelation,
+    select_routine, ExpressionContext, ExpressionRelations, ExpressionRoutines, ExpressionSchema,
+    RoutineDeclaration, RoutineIdentity, StoredRangeRelation,
 };
 use crate::ast::{ColumnDef, CompositeTypeReference};
 use crate::catalog::{resolution::RelationKind, type_metadata::builtin_scalar_type};
@@ -22,6 +23,8 @@ use serde::Deserialize;
 struct Fixture {
     relations: BTreeMap<String, Relation>,
     cases: Vec<Case>,
+    aggregates: Vec<Case>,
+    routines: Vec<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -95,9 +98,42 @@ impl ExpressionRelations for Fixture {
     }
 }
 
+struct Routines(super::super::routine_calls::Calls);
+
+impl ExpressionRoutines for Routines {
+    fn resolve(
+        &self,
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+        call: crate::type_resolution::RoutineCallDescriptor<'_>,
+    ) -> Result<RoutineIdentity, SQLError> {
+        let parts = crate::parse_regobject_name(name).unwrap();
+        if parts.len() > 1 && parts[0] != "pg_catalog" {
+            return self.0.resolve(name, binding, call);
+        }
+        let declarations =
+            crate::catalog::builtin_routines::bootstrap_routines_named(parts.last().unwrap())
+                .iter()
+                .map(|routine| RoutineDeclaration::builtin(routine, |_| None))
+                .collect::<Result<Vec<_>, _>>()?;
+        select_routine(name, &declarations, call)
+    }
+}
+
 #[test]
 fn stored_ranges_match_physical_attributes_permissions_and_query_levels() {
     let fixture: Fixture = serde_json::from_str(include_str!("range_sources.json")).unwrap();
+    check(&fixture, &fixture.cases);
+}
+
+#[test]
+fn stored_aggregate_calls_match_selected_types_arguments_order_and_query_levels() {
+    let fixture: Fixture = serde_json::from_str(include_str!("range_sources.json")).unwrap();
+    check(&fixture, &fixture.aggregates);
+}
+
+fn check(fixture: &Fixture, cases: &[Case]) {
+    let routines = Routines(super::super::routine_calls::Calls::rows(&fixture.routines));
     let outer = fixture.range_relation("entries").unwrap();
     let columns: Vec<_> = outer
         .descriptor
@@ -120,9 +156,9 @@ fn stored_ranges_match_physical_attributes_permissions_and_query_levels() {
             schema,
             domain_value: None,
             types: None,
-            routines: &super::super::Routines,
+            routines: &routines,
         };
-        for case in &fixture.cases {
+        for case in cases {
             let Statement::Select(query) = crate::compile(&format!("SELECT {}", case.expression))
                 .unwrap()
                 .remove(0)
@@ -133,10 +169,17 @@ fn stored_ranges_match_physical_attributes_permissions_and_query_levels() {
                 .expression_with_relations(
                     &query.projections[0].expr,
                     Some(&ColumnType::Boolean),
-                    &fixture,
+                    fixture,
                 )
                 .unwrap_or_else(|error| panic!("{}: {error}", case.expression));
-            assert_eq!(node.to_string(), case.node, "{}", case.expression);
+            // PostgreSQL prints Datum bytes using the host's C char signedness.
+            let expected = crate::catalog::node_tree::parse(&case.node).unwrap();
+            assert_eq!(
+                node.to_string(),
+                expected.to_string(),
+                "{}",
+                case.expression
+            );
         }
     }
 }

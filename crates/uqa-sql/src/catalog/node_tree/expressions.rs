@@ -6,6 +6,7 @@
 
 //! Bind catalog expression nodes to declared column and domain-value types.
 
+mod aggregates;
 mod coercion;
 mod collations;
 mod constructs;
@@ -19,7 +20,7 @@ mod schema;
 mod subqueries;
 mod subscripts;
 pub use ranges::{ExpressionRelations, StoredRangeRelation};
-pub use routines::{select_routine, RoutineDeclaration};
+pub use routines::{select_routine, CatalogRoutineKind, RoutineDeclaration};
 pub use schema::{ColumnReference, ExpressionSchema, VariableReference};
 
 use self::subqueries::SubqueryInput;
@@ -38,6 +39,7 @@ pub struct RoutineIdentity {
     pub invocation: RoutineInvocationBinding,
     pub result_type: ColumnType,
     pub returns_set: bool,
+    pub aggregate: Option<crate::catalog::aggregates::AggregateSignature>,
 }
 
 pub trait ExpressionRoutines {
@@ -171,14 +173,7 @@ impl Encoder<'_> {
             Expr::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs)?,
             Expr::UnaryMinus(argument) => self.unary_minus(argument)?,
             Expr::ScalarSubquery(query) => self.sublink(SubqueryInput::Scalar, query)?,
-            Expr::Exists { body, negated } => {
-                let link = self.sublink(SubqueryInput::Exists, body)?;
-                if *negated {
-                    boolean_node("not", vec![link.node.into()])
-                } else {
-                    link
-                }
-            }
+            Expr::Exists { body, negated } => self.exists_sublink(body, *negated)?,
             Expr::Array(elements) => self.array(elements, expected)?,
             Expr::Row(elements) => self.row(elements)?,
             Expr::CompositeRow { items, binding } => self.stored_row(items, binding)?,
@@ -220,20 +215,25 @@ impl Encoder<'_> {
                 boolean_node("and", vec![low.node.into(), high.node.into()])
             }
             Expr::Func {
-                order_syntax,
                 name,
                 binding,
                 args,
-                distinct: false,
+                distinct,
                 order_by,
-                filter: None,
-            } if order_by.is_empty() => {
-                if let Some(value) = self.construct(expression, name, binding.as_ref(), args)? {
-                    value
-                } else {
-                    self.function(name, binding.as_ref(), args, *order_syntax)?
-                }
-            }
+                order_syntax,
+                filter,
+            } => self.function(
+                expression,
+                functions::Call {
+                    name,
+                    binding: binding.as_ref(),
+                    arguments: args,
+                    distinct: *distinct,
+                    order: order_by,
+                    syntax: *order_syntax,
+                    filter: filter.as_deref(),
+                },
+            )?,
             Expr::Cast { expr, ty, implicit } => self.cast_expression(expr, ty, *implicit)?,
             _ => {
                 return Err(SQLError::Unsupported(

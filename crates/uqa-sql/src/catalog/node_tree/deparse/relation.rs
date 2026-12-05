@@ -19,38 +19,15 @@ pub fn validate_relation(value: &Field, has_relation: bool) -> Result<(), SQLErr
     if matches!(head, Field::Node(node) if node.kind == "QUERY") {
         return Err(parameter_error("input is a query, not an expression"));
     }
-    validate_variables(value, has_relation, 0)
-}
-
-fn validate_variables(value: &Field, has_relation: bool, query_depth: i64) -> Result<(), SQLError> {
-    match value {
-        Field::Node(node) if node.kind == "VAR" => {
-            if node.integer("varlevelsup")? != query_depth {
-                return Ok(());
-            }
+    value.visit_query_nodes(0, &mut |node, depth| {
+        if node.kind == "VAR" && usize::try_from(node.integer("varlevelsup")?).ok() == Some(depth) {
             validate_range_entry(node.integer("varno")?, has_relation)?;
             validate_nulling_relations(node, has_relation)?;
-        }
-        Field::Node(node) if node.kind == "CURRENTOFEXPR" => {
-            if query_depth != 0 {
-                return Ok(());
-            }
+        } else if node.kind == "CURRENTOFEXPR" && depth == 0 {
             validate_range_entry(node.integer("cvarno")?, has_relation)?;
         }
-        Field::Node(node) => {
-            let depth = query_depth + i64::from(node.kind == "QUERY");
-            for (_, field) in &node.fields {
-                validate_variables(field, has_relation, depth)?;
-            }
-        }
-        Field::List(items) => {
-            for item in items {
-                validate_variables(item, has_relation, query_depth)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
+        Ok(true)
+    })
 }
 
 fn validate_range_entry(index: i64, has_relation: bool) -> Result<(), SQLError> {

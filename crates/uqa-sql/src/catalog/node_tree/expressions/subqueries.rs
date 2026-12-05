@@ -32,6 +32,19 @@ pub(super) enum SubqueryInput<'a> {
 }
 
 impl Encoder<'_> {
+    pub(super) fn exists_sublink(
+        &self,
+        query: &SelectStmt,
+        negated: bool,
+    ) -> Result<TypedNode, SQLError> {
+        let link = self.sublink(SubqueryInput::Exists, query)?;
+        Ok(if negated {
+            super::boolean_node("not", vec![link.node.into()])
+        } else {
+            link
+        })
+    }
+
     pub(super) fn membership_sublink(
         &self,
         left: &Expr,
@@ -373,6 +386,7 @@ fn select_node(
     has_sublinks: bool,
     has_target_srfs: bool,
 ) -> Node {
+    let has_aggregates = ranges.has_aggregates.get();
     let (rtable, permissions, fromlist) = ranges.into_nodes();
     let jointree = Node::new("FROMEXPR", [("fromlist", fromlist), ("quals", filter)]);
     Node::new(
@@ -386,7 +400,7 @@ fn select_node(
             ("canSetTag", true.into()),
             ("utilityStmt", Field::Null),
             ("resultRelation", 0.into()),
-            ("hasAggs", false.into()),
+            ("hasAggs", has_aggregates.into()),
             ("hasWindowFuncs", false.into()),
             ("hasTargetSRFs", has_target_srfs.into()),
             ("hasSubLinks", has_sublinks.into()),

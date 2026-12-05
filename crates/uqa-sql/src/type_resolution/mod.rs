@@ -199,7 +199,7 @@ pub(crate) use overload_resolution::{
 pub use reverse::{resolve_reverse_overload, ResolvedReverseOverload};
 #[doc(hidden)]
 pub(crate) use routine_signature::{
-    match_routine_candidate, match_routine_candidate_with_control,
+    match_routine_candidate, match_routine_candidate_with_control, polymorphic_type_from_canonical,
     routine_polymorphic_type_with_control, routine_polymorphic_type_with_work,
     RoutineInvocationParts, RoutineSignatureProductionError,
 };

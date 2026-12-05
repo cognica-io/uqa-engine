@@ -37,46 +37,19 @@ pub(crate) fn overloads_with_control(
     let mut output = ProductionVec::new(*control);
     output.reserve(signatures.len())?;
     for signature in signatures {
-        let name = control.format(format_args!("pg_catalog.{name}"))?;
-        let mut names = ProductionVec::new(*control);
-        names.reserve(signature.argument_types.len())?;
-        for index in 0..signature.argument_types.len() {
-            let name = signature
-                .argument_names
-                .get(index)
-                .map(|name| control.copy_text(name))
-                .transpose()?;
-            let (name, memory) = name.map_or((None, control.empty_reservation()), |name| {
-                let (name, memory) = name.into_parts();
-                (Some(name), memory)
-            });
-            names.push_produced(control.finish(name, memory)?)?;
-        }
         let mut types = ProductionVec::new(*control);
         types.reserve(signature.argument_types.len())?;
         for ty in signature.argument_types {
             types.push_produced(ty.clone_with_control(control)?)?;
         }
-        let names = names.finish()?;
-        let types = types.finish()?;
-        let result = signature.return_type.clone_with_control(control)?;
-        let (name, identity_memory) = name.into_parts();
-        let (argument_names, parameter_names_memory) = names.into_parts();
-        let (argument_types, types_memory) = types.into_parts();
-        let (return_type, result_memory) = result.into_parts();
-        output.push_produced(control.finish(
-            BuiltinFunctionOverload {
-                variadic: false,
-                name,
-                argument_names,
-                argument_types,
-                default_arguments: signature.defaults.len(),
-                return_type,
-            },
-            control.combine(
-                control.combine(identity_memory, parameter_names_memory),
-                control.combine(types_memory, result_memory),
-            ),
+        output.push_produced(BuiltinFunctionOverload::from_catalog_types(
+            name,
+            signature.argument_names,
+            types.finish()?,
+            signature.return_type.clone_with_control(control)?,
+            signature.defaults.len(),
+            false,
+            control,
         )?)?;
     }
     Ok(Some(output.finish()?))

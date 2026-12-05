@@ -25,6 +25,12 @@ pub struct VariableReference<'a> {
 
 /// Stored expression encoding needs the original attribute identity and collation as well as its type. Borrow declarations directly when those identities are available; an execution-only schema retains its existing positional contract.
 pub trait ExpressionSchema: ScalarTypeSchema {
+    fn query_depth(&self) -> usize {
+        0
+    }
+
+    fn record_aggregate(&self, _owner: usize) {}
+
     fn column_reference(
         &self,
         name: &str,

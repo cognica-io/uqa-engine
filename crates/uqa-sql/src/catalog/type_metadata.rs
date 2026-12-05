@@ -217,6 +217,52 @@ pub fn routine_pseudo_type_name(oid: i64) -> Option<&'static str> {
         .find_map(|(name, candidate)| (*candidate == oid).then_some(*name))
 }
 
+/// Name and native representation of a routine's declared type. Bootstrap declarations may reference a catalog type even when it has no native scalar implementation.
+pub(crate) fn routine_declared_type(
+    oid: i64,
+    user_type: impl FnOnce(u32) -> Option<ColumnType>,
+) -> Result<(String, Option<ColumnType>), SQLError> {
+    if let Some(name) = routine_pseudo_type_name(oid) {
+        return Ok((name.into(), None));
+    }
+    let oid =
+        u32::try_from(oid).map_err(|_| SQLError::Internal("invalid routine type OID".into()))?;
+    let mut ty = builtin_routine_type_with_control(
+        oid,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .map(|ty| ty.into_uncontrolled().expect("uncontrolled catalog type"))
+    .or_else(|| user_type(oid))
+    .ok_or_else(|| SQLError::Internal(format!("unknown routine type OID {oid}")))?;
+    if let ColumnType::Named(name) = &mut ty {
+        return Ok((std::mem::take(name), None));
+    }
+    Ok((ty.catalog_name(), Some(ty)))
+}
+
+/// Read a bootstrap signature type by identity, admitting any array or catalog-name storage to the caller's budget.
+pub(crate) fn builtin_routine_type_with_control(
+    oid: u32,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
+    let ty = if let Some(ty) = builtin_scalar_type(oid) {
+        ty.clone_with_control(control)?
+    } else if let Some(element) = builtin_array_element(oid) {
+        ColumnType::array_with_control(element.clone_with_control(control)?, control)?
+    } else {
+        let Some(name) = routine_pseudo_type_name(i64::from(oid)).or_else(|| {
+            super::operators::OperandType::from_oid(oid)
+                .filter(|ty| *ty != super::operators::OperandType::Absent)
+                .map(super::operators::OperandType::catalog_name)
+        }) else {
+            return Ok(None);
+        };
+        let (name, memory) = control.copy_text(name)?.into_parts();
+        control.finish(ColumnType::Named(name), memory)?
+    };
+    Ok(Some(ty))
+}
+
 /// Resolve an already canonical pseudo-type catalog name without constructing a declaration.
 pub fn routine_pseudo_type_oid(name: &str) -> Option<i64> {
     ROUTINE_PSEUDO_TYPES

@@ -6,7 +6,7 @@
 
 //! Reconstruct SQL from typed catalog nodes using the caller's catalog names.
 
-use super::{invalid, list, values, Field, Node};
+use super::{invalid, list, types, values, values::prefix, Field, Node};
 use crate::SQLError;
 
 mod aggregates;
@@ -21,7 +21,6 @@ mod relation;
 mod rows;
 mod subqueries;
 mod subscripts;
-mod types;
 
 pub use bodies::return_body;
 pub use relation::validate_relation;
@@ -397,13 +396,6 @@ fn atom<'a>(node: &'a Node, name: &str) -> Result<&'a str, SQLError> {
         Field::Atom(value) | Field::String(value) => Ok(value),
         _ => Err(invalid(format!("expected token in {name}"))),
     }
-}
-
-fn prefix<const N: usize>(bytes: &[u8]) -> Result<[u8; N], SQLError> {
-    bytes
-        .get(..N)
-        .and_then(|prefix| prefix.try_into().ok())
-        .ok_or_else(|| invalid("truncated constant Datum"))
 }
 
 fn parentheses(text: String, required: bool) -> String {

@@ -7,17 +7,16 @@
 //! Reconstruct aggregate syntax from its selected routine and analyzed target entries.
 
 use super::{atom, invalid, list, parentheses, types, Field, Node, Renderer, SQLError};
+use crate::catalog::aggregates::AggregateKind;
 use crate::catalog::index::operator_classes::default_btree_operator_class;
 use crate::catalog::type_metadata::{builtin_array_element, builtin_scalar_type};
 use crate::ColumnType;
 
 impl Renderer<'_> {
     pub(super) fn aggregate(&self, aggregate: &Node) -> Result<String, SQLError> {
-        let ordered_set = match atom(aggregate, "aggkind")? {
-            "n" => false,
-            "o" | "h" => true,
-            _ => return Err(invalid("unknown aggregate kind")),
-        };
+        let kind = AggregateKind::read(atom(aggregate, "aggkind")?)
+            .ok_or_else(|| invalid("unknown aggregate kind"))?;
+        let ordered_set = kind != AggregateKind::Normal;
         let targets = list(aggregate, "args")?
             .iter()
             .map(|field| match field {

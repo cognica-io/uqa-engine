@@ -480,13 +480,29 @@ const BOOTSTRAP_ROUTINE_COUNT: usize = {
     count
 };
 
+fn bootstrap_rows() -> [&'static BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT] {
+    let mut rows = PG18_BUILTIN_ROUTINE_GROUPS.iter().copied().flatten();
+    std::array::from_fn(|_| rows.next().expect("bootstrap routine count"))
+}
+
+/// All bootstrap overloads with the selected local catalog name, ordered by procedure OID.
+pub fn bootstrap_routines_named(name: &str) -> &'static [&'static BuiltinRoutineCatalogEntry] {
+    static ROUTINES: std::sync::LazyLock<[&BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT]> =
+        std::sync::LazyLock::new(|| {
+            let mut rows = bootstrap_rows();
+            rows.sort_unstable_by_key(|row| (row.name, row.oid));
+            rows
+        });
+    let start = ROUTINES.partition_point(|row| row.name < name);
+    let matches = ROUTINES[start..].partition_point(|row| row.name == name);
+    &ROUTINES[start..start + matches]
+}
+
 /// Read a bootstrap routine by its catalog OID.
 pub fn bootstrap_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
     static ROUTINES: std::sync::LazyLock<[&BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT]> =
         std::sync::LazyLock::new(|| {
-            let mut declared = PG18_BUILTIN_ROUTINE_GROUPS.iter().copied().flatten();
-            let mut rows =
-                std::array::from_fn(|_| declared.next().expect("bootstrap routine count"));
+            let mut rows = bootstrap_rows();
             rows.sort_unstable_by_key(|row| row.oid);
             rows
         });

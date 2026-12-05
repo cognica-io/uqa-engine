@@ -55,6 +55,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Stored subqueries resolve table aliases and correlated references against their own query levels. Their catalog trees preserve physical attribute numbers, including gaps left by dropped columns, and the columns read from each table.
 
+- Catalog expressions retain the selected aggregate overload, its owning query, and the argument, ordering and filter expressions needed by `pg_get_expr`.
+
 - Range and multirange position operators use the overload selected for their operands in scalar expressions and quantified subqueries. Stored views and SQL routines retain that selection across reopen and incremental restore.
 
 - Fixed comparisons between a row constructor and a subquery with multiple output columns, including `IN` and `NOT IN`. Membership compares corresponding fields and preserves SQL NULL results. Stored row comparisons retain the operator and collation for each pair of fields.

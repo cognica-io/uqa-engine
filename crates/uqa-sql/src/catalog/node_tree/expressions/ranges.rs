@@ -6,7 +6,7 @@
 
 //! Range-table addresses and column permissions for a stored SELECT.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -46,6 +46,7 @@ pub(super) struct RangeScope<'a> {
     local: RowSchema,
     addresses: Vec<(usize, i64)>,
     ranges: Vec<Range>,
+    pub(super) has_aggregates: Cell<bool>,
 }
 
 pub(super) trait RangeSource {
@@ -111,6 +112,7 @@ impl<'a> RangeScope<'a> {
             local: RowSchema::default(),
             addresses: Vec::new(),
             ranges: Vec::new(),
+            has_aggregates: Cell::new(false),
         };
         if let Some(source) = source {
             source.tables(
@@ -379,6 +381,18 @@ impl ScalarTypeSchema for RangeScope<'_> {
 }
 
 impl ExpressionSchema for RangeScope<'_> {
+    fn query_depth(&self) -> usize {
+        self.parent.query_depth() + 1
+    }
+
+    fn record_aggregate(&self, owner: usize) {
+        if owner == self.query_depth() {
+            self.has_aggregates.set(true);
+        } else {
+            self.parent.record_aggregate(owner);
+        }
+    }
+
     fn variable_relation_oid(&self, range: i64, attribute: i64, levels: i64) -> Option<u32> {
         if levels > 0 {
             return self
