@@ -41,33 +41,13 @@ pub fn fit_query_bm25<E>(
     if !(prior > 0.0 && prior < 1.0) {
         return Err(invalid("expected_relevant must be smaller than the reference population and give a representable positive prevalence").into());
     }
-    let mut matches = 0_u64;
-    let (mut mean, mut m2, mut min, mut max) = (0.0, 0.0, f64::INFINITY, 0.0_f64);
-    let mut valid = true;
-    visit(&mut |s| {
-        valid &= s.is_finite() && s >= 0.0;
-        if s > 0.0 {
-            matches += 1;
-            let delta = s - mean;
-            mean += delta / matches as f64;
-            m2 += delta * (s - mean);
-            min = min.min(s);
-            max = max.max(s);
-        }
-    })
-    .map_err(Read)?;
-    if !valid || matches > population {
-        return Err(invalid("invalid BM25 scores or support larger than the population").into());
-    }
-    // A constant positive matching score supplies one score unit in the
-    // absence of a within-match dispersion. This retains scale equivariance.
-    let scale = if min < max {
-        (m2 / matches as f64).sqrt()
-    } else if max > 0.0 {
-        max
-    } else {
-        1.0
-    };
+    let MatchStatistics {
+        matches,
+        mean,
+        min,
+        max,
+        scale,
+    } = match_statistics(population, &mut visit)?;
     let alpha = scale.recip();
     if !(alpha.is_finite() && alpha > 0.0) {
         return Err(invalid("BM25 score dispersion is not representable").into());
@@ -150,6 +130,58 @@ pub fn fit_query_bm25<E>(
         };
     }
     Err(ScoringError::ArithmeticOverflow("query count intercept did not converge".into()).into())
+}
+
+/// Moments of the positive BM25 support in the statement snapshot.
+struct MatchStatistics {
+    matches: u64,
+    mean: f64,
+    min: f64,
+    max: f64,
+    scale: f64,
+}
+
+fn match_statistics<E>(
+    population: u64,
+    visit: &mut impl FnMut(&mut dyn FnMut(f64)) -> Result<(), E>,
+) -> Result<MatchStatistics, QueryCalibrationError<E>> {
+    let mut matches = 0_u64;
+    let (mut mean, mut squared_deviations, mut min, mut max) = (0.0, 0.0, f64::INFINITY, 0.0_f64);
+    let mut valid = true;
+    visit(&mut |s| {
+        valid &= s.is_finite() && s >= 0.0;
+        if s > 0.0 {
+            matches += 1;
+            let delta = s - mean;
+            mean += delta / matches as f64;
+            squared_deviations += delta * (s - mean);
+            min = min.min(s);
+            max = max.max(s);
+        }
+    })
+    .map_err(QueryCalibrationError::Read)?;
+    if !valid || matches > population {
+        return Err(ScoringError::InvalidInput(
+            "invalid BM25 scores or support larger than the population".into(),
+        )
+        .into());
+    }
+    // A constant positive matching score supplies one score unit in the
+    // absence of a within-match dispersion. This retains scale equivariance.
+    let scale = if min < max {
+        (squared_deviations / matches as f64).sqrt()
+    } else if max > 0.0 {
+        max
+    } else {
+        1.0
+    };
+    Ok(MatchStatistics {
+        matches,
+        mean,
+        min,
+        max,
+        scale,
+    })
 }
 
 #[cfg(test)]

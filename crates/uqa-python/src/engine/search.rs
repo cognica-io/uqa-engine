@@ -16,6 +16,10 @@ use super::{
 impl PyEngine {
     /// Rank lexical hits. Bayesian scoring defaults to one expected relevant document per query.
     #[pyo3(signature = (table, field, query, top_k=10, scoring="bm25", expected_relevant=None))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "preserves the positional Python search signature and its optional count"
+    )]
     fn search(
         &self,
         py: Python<'_>,

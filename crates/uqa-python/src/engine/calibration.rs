@@ -52,7 +52,7 @@ impl PyEngine {
         float_map_to_py(py, &params)
     }
 
-    /// Fit one lexical field model from query -> {_doc_id: binary label} judgments.
+    /// Fit one lexical field model from binary labels grouped by query and keyed by internal document ID.
     /// Unjudged pairs are omitted. A judged nonmatch contributes a raw score of zero.
     fn learn_scoring_params_many(
         &self,
