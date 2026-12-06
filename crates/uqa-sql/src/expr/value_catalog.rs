@@ -20,7 +20,7 @@ mod record_view;
 pub use record_view::SQLRecordView;
 mod types;
 pub(crate) use types::field_type_with_control;
-pub(crate) use types::type_by_oid_with_control;
+pub use types::type_by_oid_with_control;
 
 pub(crate) struct ValueCompositeCatalog<'a>(pub(crate) Option<&'a dyn SQLValueCatalog>);
 

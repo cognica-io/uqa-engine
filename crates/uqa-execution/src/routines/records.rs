@@ -165,26 +165,26 @@ pub fn shape_trigger_outcome(
     context: &TriggerRoutineContext,
     catalog: &dyn uqa_sql::routines::declaration::RoutineTypeCatalog,
 ) -> Result<Value, SQLError> {
-    if matches!(outcome.value, Value::Null) {
+    if !context.row || matches!(outcome.value, Value::Null) {
         return Ok(Value::Null);
     }
     let fields = match (&context.new, &context.old) {
         (Value::Record(fields), _) | (_, Value::Record(fields)) => fields,
         _ => return Err(trigger_shape_error()),
     };
-    if fields.len() != context.row_schema.len() {
+    let attributes = &context.row_descriptor.attributes;
+    if fields.len() != attributes.len() {
         return Err(trigger_shape_error());
     }
-    let target = fields
+    let target = attributes
         .iter()
-        .zip(context.row_schema.column_types())
-        .map(|((name, _), ty)| {
-            Ok(uqa_sql::routines::result_check::SQLFunctionResultColumn {
-                name: name.clone(),
-                ty: ty.clone().ok_or_else(trigger_shape_error)?,
-            })
-        })
-        .collect::<Result<Vec<_>, SQLError>>()?;
+        .map(
+            |attribute| uqa_sql::routines::result_check::SQLFunctionResultColumn {
+                name: attribute.name.clone(),
+                ty: attribute.ty.clone(),
+            },
+        )
+        .collect::<Vec<_>>();
     let validate = |types: &[Option<ColumnType>]| {
         uqa_sql::routines::result_check::validate_trigger_record_result(catalog, types, &target)
     };

@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uqa_core::{DocId, Value};
 use uqa_sql::ast::{TriggerEvent, TriggerTiming};
+use uqa_sql::catalog::analysis::AnalysisCatalog;
 use uqa_sql::error::Result;
 use uqa_sql::plpgsql::{bind_expr, ResolvedVariable, VariableResolver};
 use uqa_sql::SQLError;
@@ -211,12 +212,17 @@ fn invoke_trigger(
     invocation: TriggerInvocation<'_>,
     transition_tables: Option<&TransitionTables>,
 ) -> Result<Value> {
-    let relation = RelationIdentity::from_legacy_name(invocation.table).map_err(|error| {
-        SQLError::Internal(format!(
-            "decode trigger relation `{}`: {error}",
-            invocation.table
-        ))
-    })?;
+    let resolution = context
+        .projection
+        .session_execution_view()
+        .relation_name_resolution();
+    let relation = context
+        .projection
+        .catalog_read_view()
+        .relation_row_type(&resolution, invocation.table)?
+        .ok_or_else(|| SQLError::UnknownTable(invocation.table.into()))?;
+    let row_descriptor =
+        uqa_sql::expr::composites::descriptor(context.expressions.composite_types(), relation.oid)?;
     let function = context.routines.resolve_bound_trigger_function(
         &invocation.trigger.definition.function,
         invocation.trigger.function_object_id,
@@ -242,24 +248,13 @@ fn invoke_trigger(
     context.routines.execute_trigger_routine(
         &function,
         &TriggerRoutineContext {
-            row_schema: uqa_sql::RowSchema::with_column_metadata(
-                None,
-                context
-                    .catalog
-                    .trigger_relation_definitions(invocation.table)?
-                    .into_iter()
-                    .map(|column| (column.name, Some(column.ty), column.collation_oid)),
-            ),
+            row_descriptor,
             old: invocation.old,
             new: invocation.new,
             name: invocation.trigger.definition.name.clone(),
             when: timing_name(invocation.timing).into(),
-            level: if invocation.row { "ROW" } else { "STATEMENT" }.into(),
+            row: invocation.row,
             operation: operation_name(invocation.event).into(),
-            relation_oid: crate::catalog::projection::event_relation_oid(
-                &context.projection,
-                invocation.table,
-            )?,
             table_name: relation.name,
             table_schema: relation.schema,
             arguments: invocation.trigger.definition.arguments.clone(),

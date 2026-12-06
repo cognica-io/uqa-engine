@@ -32,7 +32,7 @@ impl From<RowSchema> for RecordVariableDescriptor {
 }
 
 impl RecordVariableDescriptor {
-    fn from_physical(physical: Arc<CompositeTypeDescriptor>) -> Self {
+    pub(in crate::routines) fn from_physical(physical: Arc<CompositeTypeDescriptor>) -> Self {
         let schema = RowSchema::with_column_metadata(
             None,
             physical.attributes.iter().map(|attribute| {
