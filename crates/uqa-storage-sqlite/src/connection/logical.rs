@@ -40,7 +40,9 @@ impl MultiXactStore for ManagedConnection {
         members: &MultiXactMembers,
         control: &StorageReadControl,
     ) -> StorageBackendResult<NonZeroU32> {
-        self.with_bound_record_session(|session| session.create_multi_xact(members, control))
+        self.with_tuple_header_store(control, |session| {
+            session.create_multi_xact(members, control)
+        })
     }
 
     fn multi_xact_members(
@@ -48,18 +50,30 @@ impl MultiXactStore for ManagedConnection {
         id: NonZeroU32,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<MultiXactMembers>> {
-        self.with_bound_record_session(|session| session.multi_xact_members(id, control))
+        self.with_tuple_header_store(control, |session| session.multi_xact_members(id, control))
     }
 }
 
 impl TupleVersionMarks for ManagedConnection {
+    fn committed_tuple_metadata(
+        &self,
+        database: DatabaseId,
+    ) -> Option<std::ops::RangeInclusive<uqa_storage::mvcc::CommitSequence>> {
+        self.session
+            .logical
+            .get()?
+            .committed_tuple_metadata(database)
+    }
+
     fn read_mark(
         &self,
         table: DocumentIdNamespace,
         location: uqa_core::TupleLocation,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<TupleVersionMark>> {
-        self.with_bound_record_session(|session| session.read_mark(table, location, control))
+        self.with_tuple_header_store(control, |session| {
+            session.read_mark(table, location, control)
+        })
     }
 
     fn compare_exchange_mark(
@@ -70,7 +84,7 @@ impl TupleVersionMarks for ManagedConnection {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
-        self.with_bound_record_session(|session| {
+        self.with_tuple_header_store(control, |session| {
             session.compare_exchange_mark(table, location, expected, replacement, control)
         })
     }

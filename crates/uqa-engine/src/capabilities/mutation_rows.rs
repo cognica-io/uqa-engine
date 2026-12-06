@@ -73,7 +73,7 @@ impl MutationTupleMetadata for Engine {
     }
     fn allocate_tuple_version(&self, storage_table: &str) -> Result<DocumentMetadata, SQLError> {
         let relation = self.require_table(storage_table)?;
-        self.allocate_document_version(&relation)
+        self.allocate_document_version(storage_table, &relation)
     }
 }
 impl Engine {

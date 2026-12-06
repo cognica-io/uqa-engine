@@ -91,6 +91,7 @@ pub(super) enum LockRelationIdentity {
     Tuple(TupleWaitTarget),
     Index([u8; 16]),
     DocumentIdentityReservations(Arc<str>),
+    TupleLocationReservations(uqa_storage::document_store::identifiers::DocumentIdNamespace),
     BackendWriter,
     KeyReservation([u8; 32]),
     ScoringParameters(Arc<str>),
@@ -128,6 +129,12 @@ impl LockRelationIdentity {
                 let mut bytes = Vec::with_capacity(1 + "document-identities".len() + name.len());
                 bytes.extend_from_slice(b"\xffdocument-identities");
                 bytes.extend_from_slice(name.as_bytes());
+                bytes
+            }
+            Self::TupleLocationReservations(owner) => {
+                let mut bytes = b"\xfftuple-locations".to_vec();
+                bytes.extend_from_slice(&owner.object);
+                bytes.extend_from_slice(&owner.generation);
                 bytes
             }
             Self::BackendWriter => b"\xffbackend-writer".to_vec(),

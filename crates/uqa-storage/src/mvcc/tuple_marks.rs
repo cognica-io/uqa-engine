@@ -176,6 +176,14 @@ pub trait TupleMarkRecordLayout: Send + Sync {
 
 /// Read or publish the physical header independently of the caller's logical data snapshot. Updating a mark never publishes the caller's private rows.
 pub trait TupleVersionMarks: Send + Sync {
+    /// A consecutive run of committed record revisions containing only physical tuple headers or their `MultiXact` members in this database. Logical row and catalog caches can span these commits. Physical readers and backup snapshots still distinguish every revision.
+    fn committed_tuple_metadata(
+        &self,
+        _database: super::DatabaseId,
+    ) -> Option<std::ops::RangeInclusive<super::CommitSequence>> {
+        None
+    }
+
     fn read_mark(
         &self,
         table: DocumentIdNamespace,

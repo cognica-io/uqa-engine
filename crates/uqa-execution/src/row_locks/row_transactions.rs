@@ -54,6 +54,27 @@ impl RowLockManager {
         Ok(outcome)
     }
 
+    /// The first acquisition covering this strength owns the physical row mark, including when its savepoint has committed into a parent transaction.
+    pub fn granted_row_xid(
+        &self,
+        session_id: u64,
+        key: super::RowLockKey,
+        strength: LockStrength,
+    ) -> Option<std::num::NonZeroU32> {
+        let state = self.state.lock();
+        let owner = state
+            .rows
+            .get(&key)?
+            .iter()
+            .find(|grant| grant.session_id == session_id)?;
+        owner
+            .acquisitions
+            .iter()
+            .find(|mark| mark.strength >= strength)
+            .and_then(|mark| mark.xid)
+            .and_then(std::num::NonZeroU32::new)
+    }
+
     fn bind_row_member(&self, acquisition: RowLockAcquisition, xid: u32) -> Result<(), SQLError> {
         let mut state = self.state.lock();
         let marked = state

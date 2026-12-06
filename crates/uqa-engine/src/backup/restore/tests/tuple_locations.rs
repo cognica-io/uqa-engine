@@ -15,6 +15,57 @@ fn document(value: i64) -> Document {
     Document::from([("value".into(), Value::Int(value))])
 }
 
+#[test]
+fn converted_physical_sqlite_headers_survive_full_and_incremental_restore() {
+    let read = |db: &Engine| {
+        db.sql(
+            "SELECT id,n,ctid,xmin,xmax,cmin,cmax FROM located ORDER BY id",
+            &[],
+        )
+        .unwrap()
+        .rows
+    };
+    let (initial, changed) = super::providers::compare_source_restores(
+        Provider::SQLiteNative,
+        |path| {
+            let raw = crate::tests::native_storage::legacy_engine(path);
+            raw.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer);
+                     INSERT INTO located VALUES (1,10),(2,20),(3,30)",
+                &[],
+            )
+            .unwrap();
+            raw.sql("BEGIN; UPDATE located SET n=11 WHERE id=1; ROLLBACK", &[])
+                .unwrap();
+            let before = read(&raw);
+            assert_eq!(before[0]["n"], Value::Int(10));
+            assert_ne!(before[0]["xmax"], Value::Int(0));
+            drop(raw);
+            let native = Engine::open(path).unwrap();
+            assert_eq!(read(&native), before);
+            native
+        },
+        |native| {
+            native
+                .sql(
+                    "UPDATE located SET n=12 WHERE id=1; DELETE FROM located WHERE id=2;
+                        INSERT INTO located VALUES (4,40)",
+                    &[],
+                )
+                .unwrap();
+        },
+        read,
+    );
+    assert_eq!(initial[2], changed[1]);
+    assert_eq!(changed[0]["n"], Value::Int(12));
+    assert_eq!(changed[2]["id"], Value::Int(4));
+    for new in [&changed[0], &changed[2]] {
+        assert!(initial.iter().all(|old| old["ctid"] != new["ctid"]));
+        assert_eq!(new["xmax"], Value::Int(0));
+    }
+    assert_ne!(changed[0]["ctid"], changed[2]["ctid"]);
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
@@ -271,9 +322,8 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let address = location(&db, 1);
     let control = StorageReadControl::with_limit(32 << 20);
     let change = |location, update| {
-        table
-            .tuple_versions
-            .owner()
+        db.storage
+            .tuple_mark_writer(&table.tuple_versions)
             .unwrap()
             .change_mark(namespace, location, update, &control)
             .unwrap()
@@ -314,8 +364,6 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let read = |table: &crate::TableState, location| {
         table
             .tuple_versions
-            .owner()
-            .unwrap()
             .read_mark(table.document_id_namespace(), location, &control)
             .unwrap()
     };
@@ -397,7 +445,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
     };
     let write = |db: &Engine, id, change| {
         let table = db.require_table("located").unwrap();
-        let marks = table.tuple_versions.owner().unwrap();
+        let marks = db.storage.tuple_mark_writer(&table.tuple_versions).unwrap();
         marks
             .change_mark(
                 table.document_id_namespace(),
@@ -444,7 +492,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         },
         |db| {
             let table = db.require_table("located").unwrap();
-            let marks = table.tuple_versions.owner().unwrap();
+            let marks = &table.tuple_versions;
             let rows = (1..=4)
                 .map(|id| {
                     metadata(db, id).map(|metadata| {
@@ -623,7 +671,7 @@ fn tuple_updater_modes_follow_key_images_through_incremental_restore(#[case] pro
         },
         |db| {
             let table = db.require_table("located").unwrap();
-            let marks = table.tuple_versions.owner().unwrap();
+            let marks = &table.tuple_versions;
             let control = StorageReadControl::with_limit(4 << 20);
             [1, 2, 3, 4].map(|id| {
                 marks

@@ -71,6 +71,7 @@ pub struct VersionedKeyValueStore {
     /// The commit monitor value and the committed sequence of this session's last capture. While the monitor returns that value nothing was committed since, so the sequence is still the latest and a caller that asks only for it needs no capture.
     latest: Mutex<Option<(u64, super::CommitSequence)>>,
     completed: Mutex<Option<super::CommitReceipt>>,
+    tuple_metadata_commits: Mutex<Option<std::ops::RangeInclusive<super::CommitSequence>>>,
     /// Retained readers attribute sequence use to the original completion owner. Savepoints do not undo nontransactional sequence effects.
     sequence_durability: Arc<sequence_values::SequenceDurability>,
     sequence_generation: Option<u64>,
@@ -210,6 +211,7 @@ impl VersionedKeyValueStore {
             observed: Mutex::default(),
             latest: Mutex::new(None),
             completed: Mutex::new(None),
+            tuple_metadata_commits: Mutex::new(None),
             sequence_durability: Arc::default(),
             sequence_generation: None,
         }

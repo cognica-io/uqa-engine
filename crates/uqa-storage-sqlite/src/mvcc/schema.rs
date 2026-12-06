@@ -101,13 +101,42 @@ pub(super) fn trigger(table: &str, action: &str) -> (String, String) {
     (name, sql)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum RecordBinding {
+    Create(DatabaseId),
+    Open(DatabaseId),
+}
+
+impl RecordBinding {
+    pub(crate) fn identity(self) -> DatabaseId {
+        match self {
+            Self::Create(id) | Self::Open(id) => id,
+        }
+    }
+}
+
+#[cfg(test)]
 pub(super) fn initialize(connection: &Connection) -> PhysicalResult<DatabaseId> {
-    let _permit = WritePermit::acquire(connection)?;
-    let transaction = begin(connection)?;
+    initialize_bound(
+        connection,
+        None,
+        &uqa_storage::read_control::StorageReadControl::with_limit(
+            uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
+        ),
+    )
+}
+
+pub(super) fn initialize_bound(
+    connection: &Connection,
+    binding: Option<RecordBinding>,
+    control: &uqa_storage::read_control::StorageReadControl,
+) -> PhysicalResult<DatabaseId> {
+    let _permit = super::admission::permit(connection, control)?;
+    let transaction = super::admission::begin(connection, control)?;
     super::native::reject_mapped(&transaction)?;
-    let initialized = initialize_in(&transaction)?;
+    let initialized = initialize_bound_in(&transaction, binding)?;
     if initialized.created || initialized.upgraded {
-        transaction.commit()?;
+        super::admission::commit(transaction, control)?;
     }
     Ok(initialized.identity)
 }
@@ -119,15 +148,27 @@ pub(super) struct Initialization {
 }
 
 pub(super) fn initialize_in(transaction: &Connection) -> PhysicalResult<Initialization> {
+    initialize_bound_in(transaction, None)
+}
+
+fn initialize_bound_in(
+    transaction: &Connection,
+    binding: Option<RecordBinding>,
+) -> PhysicalResult<Initialization> {
     let (present, predecessor) = validate_tables(transaction)?;
     if present == 0 {
+        let identity = match binding {
+            Some(RecordBinding::Open(_)) => return Err(VersionError::WrongDatabase.into()),
+            Some(RecordBinding::Create(id)) => id.as_bytes(),
+            None => {
+                let mut bytes = [0; 16];
+                getrandom::fill(&mut bytes).map_err(|error| {
+                    crate::SQLiteError::Io(std::io::Error::other(error.to_string()))
+                })?;
+                bytes
+            }
+        };
         create_tables(transaction, TABLES[0].1)?;
-        let mut identity = [0; 16];
-        getrandom::fill(&mut identity).map_err(|error| {
-            VersionError::Storage(
-                crate::SQLiteError::Io(std::io::Error::other(error.to_string())).into(),
-            )
-        })?;
         transaction.execute(
             &format!("INSERT INTO _uqa_mvcc_metadata (singleton, format, database_id, allocated, sequence) VALUES (1, {RECORD_FORMAT}, ?1, ?2, ?2)"),
             params![identity.as_slice(), 0_u64.to_be_bytes().as_slice()],
@@ -152,6 +193,9 @@ pub(super) fn initialize_in(transaction: &Connection) -> PhysicalResult<Initiali
             .ok_or(VersionError::InvalidEncoding("missing database identity"))?;
         codec::identity(codec::bytes(row, 0)?)?
     };
+    if binding.is_some_and(|binding| binding.identity() != identity) {
+        return Err(VersionError::WrongDatabase.into());
+    }
     codec::header(transaction, identity)?;
     super::backup_metadata::validate(transaction)?;
     // A verified existing format does not need another durable write.

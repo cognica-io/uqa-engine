@@ -53,13 +53,20 @@ impl DatabaseKeys {
             AuxiliaryFile::Notifications => b"notifications",
             AuxiliaryFile::RelationIdentities => b"relation identities",
             AuxiliaryFile::Serializable => b"serializable transactions",
+            AuxiliaryFile::TupleHeaders(_) => b"tuple headers",
         });
+        if let AuxiliaryFile::TupleHeaders(owner) = file {
+            mac.update(&owner.as_bytes());
+        }
         let key = Zeroizing::new(<[u8; 32]>::from(mac.finalize().into_bytes()));
         raw_key(key.as_slice(), "")
     }
 
     fn resolve(&self, file: AuxiliaryFile, path: &Path) -> Result<StorageEncryptionKey> {
         let current = self.preferred(file);
+        if matches!(file, AuxiliaryFile::TupleHeaders(_)) {
+            return Ok(current);
+        }
         match path.metadata() {
             Ok(metadata) if metadata.len() == 0 => return Ok(current),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(current),
@@ -105,7 +112,7 @@ impl DatabaseKeys {
                 crate::notifications::recognizes_encrypted_registry(&connection)?
             }
             AuxiliaryFile::Serializable => crate::mvcc::recognizes_encrypted_state(&connection)?,
-            AuxiliaryFile::RelationIdentities => false,
+            AuxiliaryFile::RelationIdentities | AuxiliaryFile::TupleHeaders(_) => false,
         };
         if !recognized {
             return Ok(legacy);

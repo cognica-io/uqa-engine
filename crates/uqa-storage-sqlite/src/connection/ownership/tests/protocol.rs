@@ -42,6 +42,10 @@ fn incompatible_owners_reject_all_record_mappings_before_initialization() {
             let path = directory.path().join(format!("owner-{mode}-{mapping}.db"));
             let primary = connection(&path, mode);
             let predecessor = legacy_owner(&path, &control);
+            assert!(matches!(
+                primary.begin_transaction(),
+                Err(SQLiteError::DatabaseCoordinationUpgradeBusy)
+            ));
             let initialize = || match mapping {
                 0 => SQLiteRecordStore::new(&primary),
                 1 => SQLiteRecordStore::for_native(&primary, &control),

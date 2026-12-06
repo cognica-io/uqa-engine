@@ -250,7 +250,8 @@ pub trait MultiXactRecordLayout: Send + Sync {
     ) -> VersionResult<MultiXactMembers>;
 }
 
-pub(super) const IDENTIFIER_NAMESPACE: &[u8] = b"uqa:multixact";
+/// The autonomous allocation floor transferred with a database's `MultiXact` directory.
+pub const MULTIXACT_IDENTIFIER_NAMESPACE: &[u8] = b"uqa:multixact";
 const FIRST_MULTI_XACT_ID: NonZeroU32 = NonZeroU32::MIN;
 
 pub(super) const RESERVE_ID: IdentifierRequest = IdentifierRequest::Reserve {

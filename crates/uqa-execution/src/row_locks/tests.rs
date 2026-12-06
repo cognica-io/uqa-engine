@@ -479,7 +479,7 @@ fn cancelling_the_admitted_tuple_waiter_hands_the_version_to_its_successor() {
         let after_cancel = observed();
         assert!(waiting_on(403, xid));
         assert!(!waiting_on(402, xid));
-        drop(child);
+        child.subcommit();
         let deadline = Instant::now() + timeout;
         while !waiting_on(403, parent.assigned_xid().unwrap()) {
             assert!(

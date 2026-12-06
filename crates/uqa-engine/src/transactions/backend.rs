@@ -175,7 +175,10 @@ impl Engine {
                         .seen_storage_read_view
                         .lock()
                         .as_ref()
-                        .is_some_and(|seen| current.same_committed_state(seen))
+                        .is_some_and(|seen| {
+                            current
+                                .same_committed_catalog_state(seen, backend.tuple_version_marks())
+                        })
                 });
         if !keep_command_catalog {
             self.refresh_pinned_transaction_snapshot()

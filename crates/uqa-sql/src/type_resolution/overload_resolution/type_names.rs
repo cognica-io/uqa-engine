@@ -8,9 +8,26 @@
 
 use crate::ast::{ColumnType, ColumnTypeInputWork};
 use uqa_core::{
-    memory::{Produced, ProductionControl},
+    memory::{Produced, ProductionControl, ProductionVec},
     ValueRetentionError,
 };
+
+/// Retain the declared input types of a selected signature. Pseudo-types carry their catalog identifier, while concrete parameters keep their declared SQL spelling and modifiers.
+pub(in crate::type_resolution) fn declared_argument_type_names(
+    arguments: &[ColumnType],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<String>>, ValueRetentionError> {
+    let mut names = ProductionVec::new(*control);
+    names.reserve(arguments.len())?;
+    for ty in arguments {
+        let name = match ty {
+            ColumnType::Pseudo(pseudo) => control.copy_text(pseudo.name())?,
+            ty => ty.sql_name_with_control(control)?,
+        };
+        names.push_produced(name)?;
+    }
+    names.finish()
+}
 
 /// Canonical type spelling used by routine identity and overload resolution.
 #[must_use]
