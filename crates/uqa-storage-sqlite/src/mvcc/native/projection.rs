@@ -25,7 +25,7 @@ pub(super) mod image;
 mod tests;
 
 // Parents precede their children; native document guards and graph invalidation triggers also run before evaluated index materializations are installed.
-pub(super) const ORDER: [Family; 63] = [
+pub(super) const ORDER: [Family; Family::COUNT] = [
     Family::StandaloneGraphScopes,
     Family::StandaloneGraphMetadata,
     Family::StandaloneGraphCatalog,

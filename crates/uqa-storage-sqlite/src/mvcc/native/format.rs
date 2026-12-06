@@ -24,7 +24,7 @@ pub(super) mod image;
 mod occurrence_accelerators;
 
 const FORMAT_TABLE: &str = "_uqa_mvcc_native_format";
-const NATIVE_CATALOG_VERSION: u32 = 49;
+pub(super) const NATIVE_CATALOG_VERSION: u16 = 49;
 const RECORD_NAMESPACE_VERSION: u32 = 9;
 
 fn format_definition(version: u32) -> String {
@@ -144,7 +144,7 @@ fn insert_format(connection: &Connection, namespace: DatabaseId) -> PhysicalResu
 }
 
 fn check_mapping_version(connection: &Connection, version: u32) -> PhysicalResult<()> {
-    let valid: bool = connection.prepare_cached("SELECT (SELECT count(*) = 1 FROM _uqa_mvcc_native_format WHERE singleton = 1 AND format = ?1 AND catalog_version = ?2) AND (SELECT value = CAST(?2 AS TEXT) FROM _metadata WHERE key = 'schema_version') AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_expected) AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_changes)")?.query_row([version, NATIVE_CATALOG_VERSION], |row| row.get(0))?;
+    let valid: bool = connection.prepare_cached("SELECT (SELECT count(*) = 1 FROM _uqa_mvcc_native_format WHERE singleton = 1 AND format = ?1 AND catalog_version = ?2) AND (SELECT value = CAST(?2 AS TEXT) FROM _metadata WHERE key = 'schema_version') AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_expected) AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_changes)")?.query_row([version, u32::from(NATIVE_CATALOG_VERSION)], |row| row.get(0))?;
     if !valid {
         return Err(
             invalid("incomplete native record format or unfinished materialization").into(),
@@ -701,7 +701,16 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
     })
 }
 
-fn families(version: u32) -> impl Iterator<Item = Family> {
+/// The greatest family present in this image's declared native format.
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub(super) fn image_family_ceiling(version: u32) -> Option<Family> {
+    if !(RECORD_IMAGE_VERSION..=CURRENT_VERSION).contains(&version) {
+        return None;
+    }
+    families(version).next_back()
+}
+
+fn families(version: u32) -> impl DoubleEndedIterator<Item = Family> {
     Family::all().filter(move |family| match family {
         family if family.is_standalone_graph() => version >= 8,
         Family::GraphLookups => version >= 2,
