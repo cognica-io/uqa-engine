@@ -121,7 +121,8 @@ pub fn bind_table_alteration<K: Into<CatalogRelationKind>>(
             return Err(SQLError::Routine {
                 sqlstate: "42809".into(),
                 message: format!(
-                    "ALTER TABLE: relation `{canonical}` cannot be altered as a table"
+                    "ALTER TABLE: relation `{canonical}` is a {}, not a table",
+                    kind.description()
                 ),
             });
         }
