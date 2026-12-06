@@ -65,28 +65,12 @@ pub(in crate::binding) fn resolve_with_control(
         return Ok(None);
     }
     let declarations = declarations.finish()?;
-    let selected = match resolver.resolve_function_overload_with_builtins_and_control(
-        name,
-        binding,
-        names,
-        types,
-        variadic,
-        &declarations,
-        control,
-    )? {
-        Some(selected) => selected,
-        None => crate::type_resolution::resolve_local_builtin_call_with_control(
-            name,
-            binding,
-            RoutineCallDescriptor {
-                argument_names: names,
-                argument_types: types,
-                explicit_variadic: variadic,
-            },
-            &declarations,
-            control,
-        )?,
-    };
+    let selected = RoutineCallDescriptor {
+        argument_names: names,
+        argument_types: types,
+        explicit_variadic: variadic,
+    }
+    .resolve_with_declarations(name, binding, &declarations, Some(resolver), control)?;
     let kind = if selected.binding.builtin {
         let mut kind = None;
         for (declaration, candidate_kind) in declarations.iter().zip(kinds.iter()) {

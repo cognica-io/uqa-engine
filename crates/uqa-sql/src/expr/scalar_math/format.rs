@@ -145,7 +145,7 @@ impl Parser<'_> {
     }
 }
 
-/// A NULL width is zero. The type's output is interpreted with PostgreSQL integer input.
+/// A NULL width is zero. The type's output is interpreted with `PostgreSQL` integer input.
 fn width_value(
     arguments: &crate::expr::text_output::Arguments<'_>,
     index: usize,
@@ -192,7 +192,7 @@ pub(in crate::expr) fn format(
     arguments: &crate::expr::text_output::Arguments<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    let Some(format) = arguments.get(0) else {
+    let Some(format) = arguments.get(0, control)? else {
         return Err(SQLError::TypeMismatch(
             "format needs a format string".into(),
         ));
@@ -234,7 +234,7 @@ pub(in crate::expr) fn format(
                 next = position;
             }
             let value = arguments
-                .get(next)
+                .get(next, control)?
                 .ok_or_else(|| invalid_parameter("too few arguments for format()"))?;
             width = width_value(arguments, next, value, control)?;
             next += 1;
@@ -243,7 +243,7 @@ pub(in crate::expr) fn format(
             next = position;
         }
         let value = arguments
-            .get(next)
+            .get(next, control)?
             .ok_or_else(|| invalid_parameter("too few arguments for format()"))?;
         let position = next;
         next += 1;

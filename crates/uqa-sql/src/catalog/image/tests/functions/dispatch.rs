@@ -25,7 +25,15 @@ fn assert_dispatch(value: FunctionDispatch, payload: &[u8]) {
 
 #[test]
 fn native_dispatch_images_preserve_every_fixed_operation_tag() {
+    use crate::catalog::builtin_routines::TextOutputFunction;
     use FunctionDispatch as D;
+    for (tag, operation) in [
+        (0, TextOutputFunction::Concat),
+        (1, TextOutputFunction::ConcatWithSeparator),
+        (2, TextOutputFunction::Format),
+    ] {
+        assert_dispatch(D::TextOutput(operation), &[50, tag]);
+    }
     for (tag, value) in [
         (7, D::NamedArgument),
         (8, D::VariadicArgument),

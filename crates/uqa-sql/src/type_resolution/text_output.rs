@@ -26,9 +26,7 @@ pub(crate) fn requires_binding(
         binding.builtin && binding.dispatch.is_none() && binding.resolution_error.is_none()
     }) && !(binding.is_none()
         && resolver.is_some_and(|resolver| resolver.has_untyped_function(name)))
-        && bootstrap_routines_named(&crate::semantics::builtin_function_dispatch_name(name))
-            .iter()
-            .any(|entry| TextOutputFunction::by_oid(entry.oid).is_some())
+        && TextOutputFunction::named(name).is_some()
 }
 
 pub(crate) fn resolve_call(
@@ -43,7 +41,11 @@ pub(crate) fn resolve_call(
     if !entries
         .iter()
         .any(|entry| TextOutputFunction::by_oid(entry.oid).is_some())
-        || binding.is_none() && resolver.is_some_and(|resolver| resolver.has_untyped_function(name))
+        || binding.is_none()
+            && resolver
+                .map(|resolver| resolver.has_untyped_function_with_control(name, control))
+                .transpose()?
+                .unwrap_or(false)
     {
         return Ok(None);
     }
@@ -60,20 +62,7 @@ pub(crate) fn resolve_call(
     let binding = binding.filter(|entry| {
         !entry.builtin || entry.dispatch.is_some() || !entry.argument_types.is_empty()
     });
-    if let Some(resolver) = resolver {
-        if let Some(selected) = resolver.resolve_function_overload_with_builtins_and_control(
-            name,
-            binding,
-            call.argument_names,
-            call.argument_types,
-            call.explicit_variadic,
-            &candidates,
-            control,
-        )? {
-            return Ok(Some(selected));
-        }
-    }
-    super::resolve_local_builtin_call_with_control(name, binding, call, &candidates, control)
+    call.resolve_with_declarations(name, binding, &candidates, resolver, control)
         .map(Some)
 }
 

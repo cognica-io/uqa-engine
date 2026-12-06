@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Text output routines and their PostgreSQL procedure declarations.
+//! Text output routines and their `PostgreSQL` procedure declarations.
 
 use super::BuiltinRoutineCatalogEntry;
 
@@ -23,6 +23,13 @@ const FORMAT_VARIADIC: i64 = 3539;
 const FORMAT: i64 = 3540;
 
 impl TextOutputFunction {
+    pub fn named(name: &str) -> Option<Self> {
+        let local = crate::semantics::builtin_function_dispatch_name(name);
+        super::bootstrap_routines_named(&local)
+            .iter()
+            .find_map(|entry| Self::by_oid(entry.oid))
+    }
+
     pub const fn by_oid(oid: i64) -> Option<Self> {
         match oid {
             CONCAT => Some(Self::Concat),

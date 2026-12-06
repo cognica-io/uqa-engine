@@ -214,7 +214,7 @@ pub(super) fn concatenate(
 ) -> Result<Produced<Value>> {
     let separator = if with_separator {
         let value = arguments
-            .get(0)
+            .get(0, control)?
             .ok_or_else(|| SQLError::TypeMismatch("concat_ws needs separator".into()))?;
         if matches!(value, Value::Null) {
             return plain(Value::Null, control);
@@ -226,7 +226,7 @@ pub(super) fn concatenate(
     let mut output = super::text_size::TextBuffer::new(control);
     let mut first = true;
     let mut index = usize::from(with_separator);
-    while let Some(value) = arguments.get(index) {
+    while let Some(value) = arguments.get(index, control)? {
         control.check()?;
         if !matches!(value, Value::Null) {
             if !first {

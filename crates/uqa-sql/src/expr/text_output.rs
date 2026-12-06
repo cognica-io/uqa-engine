@@ -19,7 +19,8 @@ use uqa_core::{
 };
 
 enum Elements<'a> {
-    Flat(&'a [Value]),
+    Empty,
+    Array(&'a uqa_core::ArrayValue),
     Nested(Produced<Vec<&'a Value>>),
 }
 
@@ -34,7 +35,7 @@ impl<'a> Arguments<'a> {
     pub(super) fn untyped(values: &'a [Value]) -> Self {
         Self {
             ordinary: values,
-            elements: Elements::Flat(&[]),
+            elements: Elements::Empty,
             types: None,
             engine: None,
         }
@@ -66,30 +67,40 @@ impl<'a> Arguments<'a> {
                 .filter(|(_, fixed)| fixed.len() == parameter_index)
                 .ok_or_else(|| SQLError::Internal("invalid variadic text output call".into()))?;
             arguments.ordinary = fixed;
-            arguments.elements = match array {
-                Value::Null if operation == TextOutputFunction::Format => Elements::Flat(&[]),
-                Value::Null => return Ok(None),
-                Value::Array(array) => Elements::Flat(array.elements()),
-                Value::List(values) => {
-                    let mut elements = ProductionVec::new(*control);
-                    super::variadic_any::visit_elements(values, &mut |v| elements.push_copy(v))?;
-                    Elements::Nested(elements.finish()?)
+            arguments.elements = if let Some(array) = array.array_view() {
+                Elements::Array(array)
+            } else {
+                match array {
+                    Value::Null if operation == TextOutputFunction::Format => Elements::Empty,
+                    Value::Null => return Ok(None),
+                    Value::List(values) => {
+                        let mut elements = ProductionVec::new(*control);
+                        super::variadic_any::visit_elements(values, &mut |value| {
+                            elements.push_copy(value)
+                        })?;
+                        Elements::Nested(elements.finish()?)
+                    }
+                    _ => return Err(super::variadic_any::not_an_array()),
                 }
-                _ => return Err(super::variadic_any::not_an_array()),
             };
         }
         Ok(Some(arguments))
     }
 
-    pub(super) fn get(&self, index: usize) -> Option<&'a Value> {
+    pub(super) fn get(
+        &self,
+        index: usize,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<&'a Value>> {
         if let Some(value) = self.ordinary.get(index) {
-            return Some(value);
+            return Ok(Some(value));
         }
         let index = index - self.ordinary.len();
-        match &self.elements {
-            Elements::Flat(values) => values.get(index),
+        Ok(match &self.elements {
+            Elements::Empty => None,
+            Elements::Array(array) => array.element_at_row_major_with_control(index, control)?,
             Elements::Nested(values) => values.get(index).copied(),
-        }
+        })
     }
 
     pub(super) fn text(

@@ -72,20 +72,7 @@ pub(crate) fn resolve_call(
     ) {
         call.explicit_variadic = true;
     }
-    if let Some(resolver) = resolver {
-        if let Some(selected) = resolver.resolve_function_overload_with_builtins_and_control(
-            name,
-            binding,
-            call.argument_names,
-            call.argument_types,
-            call.explicit_variadic,
-            &*DECLARATIONS,
-            control,
-        )? {
-            return Ok(Some(selected));
-        }
-    }
-    super::resolve_local_builtin_call_with_control(name, binding, call, &*DECLARATIONS, control)
+    call.resolve_with_declarations(name, binding, &*DECLARATIONS, resolver, control)
         .map(Some)
 }
 

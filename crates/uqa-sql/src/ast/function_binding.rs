@@ -28,7 +28,7 @@ pub struct FunctionBinding {
     /// Concrete invocation contract selected during routine overload resolution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invocation: Option<Box<RoutineInvocationBinding>>,
-    /// Field selection and assignment carry mutually exclusive typed value metadata outside ordinary expression storage.
+    /// Type information for field selection, assignment, or output conversion in the selected operation.
     #[serde(flatten)]
     pub value_binding: Option<Box<FunctionValueBinding>>,
     /// A typed overload-resolution failure retained until the expression reaches a fallible planning or execution boundary. This never reuses the SQL function-name namespace as an error channel.
@@ -51,7 +51,7 @@ impl<'de> Deserialize<'de> for FunctionBinding {
 pub enum FunctionValueBinding {
     CompositeField(CompositeFieldBinding),
     Assignment(super::AssignmentBinding),
-    /// Actual argument type OIDs for routines that invoke PostgreSQL type output functions.
+    /// Actual argument type OIDs for routines that invoke `PostgreSQL` type output functions.
     OutputTypes(Vec<u32>),
 }
 

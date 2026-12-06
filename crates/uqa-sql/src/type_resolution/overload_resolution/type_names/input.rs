@@ -97,6 +97,11 @@ pub(super) async fn normalize<W: Work>(
     } else {
         base
     };
+    // SQL display quotes reserved type names. Signatures identify a bootstrap pseudo-type by the catalog name.
+    let quoted_pseudo = base
+        .strip_prefix('"')
+        .and_then(|name| name.strip_suffix('"'))
+        .and_then(crate::ast::ExpressionPseudoType::from_name);
     let canonical = match base.as_str() {
         "smallint" | "int2" => Some("int2"),
         "integer" | "int" | "int4" | "serial" | "serial4" => Some("int4"),
@@ -113,7 +118,7 @@ pub(super) async fn normalize<W: Work>(
         "timestamp with time zone" | "timestamptz" => Some("timestamptz"),
         "time without time zone" | "time" => Some("time"),
         "time with time zone" | "timetz" => Some("timetz"),
-        _ => None,
+        _ => quoted_pseudo.map(crate::ast::ExpressionPseudoType::name),
     };
     let base = match canonical {
         Some(canonical) if canonical != base.as_str() => control.copy_text(canonical)?,

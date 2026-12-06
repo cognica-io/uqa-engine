@@ -275,6 +275,33 @@ pub(in crate::type_resolution) fn resolve_local_builtin_overload_with_control(
     )
 }
 
+impl RoutineCallDescriptor<'_> {
+    /// Rank these native declarations with the session's visible routines, or with each other when no catalog supplies a candidate.
+    pub(crate) fn resolve_with_declarations(
+        self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        declarations: &[BuiltinFunctionOverload],
+        resolver: Option<&dyn crate::FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+        if let Some(resolver) = resolver {
+            if let Some(selected) = resolver.resolve_function_overload_with_builtins_and_control(
+                name,
+                binding,
+                self.argument_names,
+                self.argument_types,
+                self.explicit_variadic,
+                declarations,
+                control,
+            )? {
+                return Ok(selected);
+            }
+        }
+        resolve_local_builtin_call_with_control(name, binding, self, declarations, control)
+    }
+}
+
 pub(crate) fn resolve_local_builtin_call_with_control(
     name: &str,
     binding: Option<&FunctionBinding>,
