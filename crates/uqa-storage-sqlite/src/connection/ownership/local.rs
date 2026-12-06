@@ -37,13 +37,15 @@ impl Owner {
     pub(super) fn retain_physical_catalog(
         &self,
         control: &StorageReadControl,
-    ) -> Result<Box<dyn Send + Sync>> {
+    ) -> Result<super::PhysicalCatalogLease> {
         control.check()?;
         let mut state = self.state.lock();
         if state.admitted {
             return Err(SQLiteError::DatabaseRestoreBusy);
         }
-        Ok(Box::new(super::share(&mut state.physical_catalog)))
+        Ok(super::PhysicalCatalogLease::Local {
+            _held: super::share(&mut state.physical_catalog),
+        })
     }
 
     #[cfg(any(test, not(target_os = "emscripten")))]
