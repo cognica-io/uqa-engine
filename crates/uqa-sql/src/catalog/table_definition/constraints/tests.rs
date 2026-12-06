@@ -92,6 +92,9 @@ fn stored_table_field_publication_moves_original_payloads_into_independent_owner
 
 #[test]
 fn row_policy_publication_shares_the_default_and_transfers_configured_predicates() {
+    use crate::catalog::node_tree::{expressions::ExpressionContext, tests::Routines};
+    use crate::catalog::row_security::{PolicyRange, StoredPolicyPredicate};
+
     let token = CancellationToken::new();
     let memory = MemoryBudget::new(4 << 20);
     let read = |text: &str| {
@@ -106,11 +109,37 @@ fn row_policy_publication_shares_the_default_and_transfers_configured_predicates
     assert_eq!(memory.used(), 0);
     assert!(read(r#"{"row_security":{"enabled":true}}"#).is_err());
 
+    let expression = crate::ast::Expr::IsNull {
+        expr: Box::new(crate::ast::Expr::Literal(uqa_core::Value::Str(
+            "x".repeat(1 << 16),
+        ))),
+        negated: true,
+    };
+    let catalog_node = ExpressionContext {
+        schema: &crate::schema::ColumnTypeSchema::new(&[]),
+        domain_value: None,
+        types: None,
+        routines: &Routines,
+    }
+    .check(&expression)
+    .unwrap()
+    .to_string();
+    let predicate = StoredPolicyPredicate {
+        expression,
+        catalog_node,
+        owner: PolicyRange {
+            name: "public.entries".into(),
+            relation_oid: 19001,
+            columns: Vec::new(),
+        },
+        sources: Vec::new(),
+        dependencies: Vec::new(),
+    };
     for policies in [
         serde_json::json!([]),
         serde_json::json!([{
             "oid": 19000, "name": "visible", "command": "Select", "permissive": true,
-            "roles": "Public", "using": {"Literal": "x".repeat(1 << 16)}, "with_check": null
+            "roles": "Public", "using": predicate, "with_check": null
         }]),
     ] {
         let text = serde_json::json!({"row_security":{
