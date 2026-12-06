@@ -23,7 +23,7 @@ use super::super::{
 use super::{HEADER_BYTES, NAMESPACE};
 
 struct Mapping {
-    namespace: Option<DatabaseId>,
+    header: Option<(DatabaseId, NativeRecordFamily)>,
     notification: BudgetedVec<u8>,
 }
 
@@ -45,25 +45,34 @@ impl BackupRecordImportMapping for Mapping {
     ) -> BackupResult<()> {
         let version = u32::from_be_bytes(bytes[48..52].try_into().unwrap());
         let last_family = u16::from_be_bytes(bytes[52..54].try_into().unwrap());
+        let registered = super::super::format::image_family_ceiling(version)
+            .ok_or(BackupError::Invalid("native image header or mapping"))?;
         if &bytes[..8] != b"UQANVI01"
             || bytes[8..24] != cut.source.as_bytes()
             || bytes[24..32] != cut.sequence.unwrap().as_u64().to_be_bytes()
             || bytes[32..48] == [0; 16]
-            || super::super::format::image_family_ceiling(version).map(NativeRecordFamily::id)
-                != Some(last_family)
+            || registered.id() != last_family
             || bytes[54..] != super::super::format::NATIVE_CATALOG_VERSION.to_be_bytes()
         {
             return Err(BackupError::Invalid("native image header or mapping"));
         }
         let namespace = DatabaseId::from_bytes(bytes[32..48].try_into().unwrap());
         self.notification = NativeRecordNamespace(namespace).key(control)?;
-        self.namespace = Some(namespace);
+        self.header = Some((namespace, registered));
         Ok(())
     }
     fn validate_record_key(&self, key: &[u8], control: &StorageReadControl) -> BackupResult<()> {
         let identity = NativeRecordIdentity::decode_full(key, control)?;
-        if let NativeRecordOwner::Database(namespace) = identity.owner() {
-            if Some(namespace) != self.namespace {
+        let (namespace, last) = self
+            .header
+            .ok_or(BackupError::Invalid("native record before image header"))?;
+        if identity.family().id() > last.id() {
+            return Err(BackupError::Invalid(
+                "native record family is outside the image format",
+            ));
+        }
+        if let NativeRecordOwner::Database(owner) = identity.owner() {
+            if owner != namespace {
                 return Err(BackupError::Invalid("native image record namespace"));
             }
         }
@@ -84,7 +93,7 @@ impl<'a> SQLiteNativeImageImportReader<'a> {
         control: &StorageReadControl,
     ) -> BackupResult<Self> {
         let mapping = Mapping {
-            namespace: None,
+            header: None,
             notification: BudgetedVec::new(control.memory()),
         };
         Ok(Self(MappedRecordImageImportReader::new(
@@ -99,7 +108,7 @@ impl<'a> SQLiteNativeImageImportReader<'a> {
     }
     /// The original data namespace becomes available after header admission and retires with the input on completion or failure.
     pub fn native_namespace(&self) -> Option<DatabaseId> {
-        self.0.mapping()?.namespace
+        self.0.mapping()?.header.map(|(namespace, _)| namespace)
     }
     pub(super) fn write_current(
         &mut self,

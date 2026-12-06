@@ -23,7 +23,7 @@ impl super::TableState {
                 previous.lifecycle_id(),
                 std::sync::atomic::Ordering::Release,
             );
-            *self.tuple_locations.write() = *previous.tuple_locations.read();
+            self.tuple_versions.resume_session(&previous.tuple_versions);
         }
     }
 }
@@ -759,13 +759,8 @@ impl Engine {
             )?
         {
             let relation = schema.relation.clone();
-            let table = self.load_session_table(
-                catalog.as_ref(),
-                backend.as_ref(),
-                schema,
-                security,
-                &names,
-            )?;
+            let table =
+                self.load_session_table(catalog.as_ref(), backend, schema, security, &names)?;
             if let Some(previous) = existing_generations.get(&table.storage_generation()) {
                 table.resume_session_generation(previous);
             }

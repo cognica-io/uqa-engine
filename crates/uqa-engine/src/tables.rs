@@ -340,12 +340,7 @@ impl Engine {
             columns: crate::state::TableDefinitionCell::new(&Vec::new())?,
             columns_declared: CatalogCell::new(false),
             next_id: CatalogCell::new(1),
-            tuple_locations: CatalogCell::new(
-                uqa_storage::document_store::TupleLocationCursor::restored(
-                    storage_generation,
-                    None,
-                ),
-            ),
+            tuple_versions: self.storage.table_tuple_versions(persistence),
             maps_integer_keys: CatalogCell::new(true),
             analyzer: CatalogCell::new(uqa_analysis::AnalyzerDefinition::new(analyzer)),
             column_stats: CatalogCell::new(uqa_planner::ColumnStatistics::default()),

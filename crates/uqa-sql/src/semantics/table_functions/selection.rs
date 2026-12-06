@@ -64,10 +64,16 @@ pub(super) fn builtin_table_function_overloads_with_control(
 ) -> Result<Produced<Vec<BuiltinFunctionOverload>>, SQLError> {
     control.check()?;
     let mut output = ProductionVec::new(*control);
-    if matches!(
-        name,
-        "generate_series" | "regexp_matches" | "regexp_split_to_table" | "ts_token_type" | "unnest"
-    ) {
+    if crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+        || matches!(
+            name,
+            "generate_series"
+                | "regexp_matches"
+                | "regexp_split_to_table"
+                | "ts_token_type"
+                | "unnest"
+        )
+    {
         let declarations =
             crate::type_resolution::fixed_builtin_overloads_with_control(name, control)?
                 .expect("set functions have fixed catalog signatures");
@@ -95,7 +101,6 @@ pub(super) fn builtin_table_function_overloads_with_control(
         }
         "json_each" | "json_each_text" => (&[ColumnType::Json], &ColumnType::Record),
         "jsonb_each" | "jsonb_each_text" => (&[ColumnType::JsonB], &ColumnType::Record),
-        "pg_lock_status" | "pg_get_wait_events" => (&[], &ColumnType::Record),
         "pg_get_sequence_data" => (&[ColumnType::Regclass], &ColumnType::Record),
         "pg_sequence_parameters" => (&[ColumnType::Oid], &ColumnType::Record),
         "aclexplode" => {
@@ -125,6 +130,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
     let (return_type, result_memory) = result.into_parts();
     output.push_produced(control.finish(
         BuiltinFunctionOverload {
+            dispatch: None,
             variadic: false,
             name,
             argument_names,

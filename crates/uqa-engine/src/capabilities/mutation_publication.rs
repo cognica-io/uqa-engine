@@ -183,34 +183,17 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         &self,
         table: &str,
         doc_id: DocId,
+        operation: uqa_execution::mutation::staging::TupleRetirement<'_>,
     ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
+        let state = self.require_query_table(table)?;
         let metadata = self
-            .get_query_document_metadata(table, doc_id)?
+            .raw_command_visible_metadata(table, &state, doc_id)?
             .ok_or_else(|| {
                 SQLError::Internal(format!(
                     "document `{table}` row {doc_id} has no tuple metadata"
                 ))
             })?;
-        let transaction = self.transaction_command_counter();
-        let deletion = uqa_execution::mutation::statement_end::tuple_write_command(&transaction)?;
-        let raw = if metadata.tuple_xmin().is_some_and(|xmin| {
-            self.row_locks
-                .owns_visible_tuple_xmin(self.session_id, xmin)
-        }) {
-            let insertion = metadata.tuple_command_id().ok_or_else(|| {
-                SQLError::Internal(
-                    "tuple created in the current transaction has no insertion command".into(),
-                )
-            })?;
-            transaction.combined_command_id(
-                insertion,
-                deletion,
-                self.query_retention_control()?.memory(),
-            )?
-        } else {
-            deletion
-        };
-        Ok(metadata.with_tuple_command_id(raw))
+        self.retire_document_version(table, &state, doc_id, metadata, operation)
     }
 
     fn stage_shared_command_document(

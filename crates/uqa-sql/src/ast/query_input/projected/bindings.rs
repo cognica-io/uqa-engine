@@ -10,6 +10,7 @@ use crate::ast::{
     NumericOperator, OperatorResolutionError, RangeFunctionOperation, RoutineInvocationBinding,
     RoutineVariadicMode,
 };
+use crate::catalog::lock_observation::LockObservation;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
 projected_enum!(FunctionValueBinding {
@@ -41,6 +42,7 @@ projected_enum!(FunctionDispatch {
     CatalogBinary,
     TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
+    LockObservation(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
     BooleanTest(value),
@@ -104,6 +106,12 @@ projected_enum!(TypeSupportOperation {
     Larger,
     Hash,
     ExtendedHash
+});
+
+projected_enum!(LockObservation {
+    Locks,
+    WaitEvents,
+    MultiXactMembers
 });
 
 projected_enum!(ObjectPrivilegeFunction {

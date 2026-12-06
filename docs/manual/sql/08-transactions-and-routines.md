@@ -45,6 +45,8 @@ COMMIT;
 
 ### Observing lock waits
 
+A tuple's `xmax` can hold a single transaction ID or the ID of a lock group (a PostgreSQL MultiXact). For a known group ID, `pg_catalog.pg_get_multixact_members(xid)` returns one row per recorded member, with columns `xid` and `mode`. Group membership remains readable after the participating transactions finish and across full and incremental restore. Use `pg_catalog.pg_locks` to see which transactions currently hold or await locks.
+
 `pg_catalog.pg_locks` and `pg_catalog.pg_lock_status()` expose the same 16 columns. For relation, object, transaction ID and virtual transaction locks, `pid` identifies the backend and `mode` gives the lock mode. An outstanding request has `granted = false` and a `waitstart` timestamp. To find what holds up a relation lock, query from another session while the request is waiting.
 
 ```sql execute

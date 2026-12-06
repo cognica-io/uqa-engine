@@ -142,13 +142,7 @@ pub(in crate::semantics::view_rewrite) fn target_width(
     control: &ProductionControl<'_>,
 ) -> Result<usize, SQLError> {
     let columns = super::super::relation_columns_with_control(services, table, control)?;
-    Ok(columns.len()
-        + usize::from(
-            !columns
-                .iter()
-                .any(|name| name == crate::semantics::DOC_ID_COLUMN),
-        )
-        + 2)
+    Ok(columns.len() + crate::semantics::projection::mutation_metadata_columns(&columns).count())
 }
 
 pub(in crate::semantics::view_rewrite) fn source_positions(

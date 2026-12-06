@@ -179,6 +179,20 @@ impl Engine {
         staged: impl FnOnce(CommandStoredDocument) -> T,
         stored: impl FnOnce(&dyn DocumentStore) -> uqa_storage::StorageBackendResult<Option<T>>,
     ) -> Result<Option<T>, SQLError> {
+        self.command_row_or_else(table, doc_id, staged, || {
+            stored(state.document_store.read().as_ref())
+                .map_err(|error| document_store_read_error("read document", &error))
+        })
+    }
+
+    /// A staged deletion shadows storage just as a staged row does.
+    pub(super) fn command_row_or_else<T>(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        staged: impl FnOnce(CommandStoredDocument) -> T,
+        stored: impl FnOnce() -> Result<Option<T>, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
         if !self.session.command_mutation_overlays.lock().is_empty() {
             let table = self.command_overlay_table_name(table)?;
             let control = self.query_retention_control()?;
@@ -187,8 +201,7 @@ impl Engine {
                 return Ok(row.map(staged));
             }
         }
-        stored(state.document_store.read().as_ref())
-            .map_err(|error| document_store_read_error("read document", &error))
+        stored()
     }
 
     pub(super) fn command_overlay_exact_match(

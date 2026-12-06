@@ -90,7 +90,9 @@ fn contents(control: &StorageReadControl, literal_bytes: usize) -> TableContents
         constraints,
         analyzer,
         next_id: 7,
-        last_tuple_location: None,
+        tuple_versions: crate::state::TableTupleVersions::memory(
+            uqa_storage::mvcc::MemoryTupleVersions::new(control.memory()),
+        ),
         maps_integer_keys: false,
         statistics: uqa_planner::ColumnStatistics::default(),
         statistics_loaded: true,

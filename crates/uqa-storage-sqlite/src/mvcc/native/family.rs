@@ -19,6 +19,8 @@ const LAYOUT_GROUPS: &[&[NativeRecordLayout]] = &[
         super::populations::schema::WITNESS,
         super::sequence_values::LAYOUT,
         super::foreign_servers::LAYOUT,
+        super::tuple_marks::LAYOUT,
+        super::multixact::LAYOUT,
     ],
 ];
 
@@ -98,6 +100,8 @@ pub enum NativeRecordFamily {
     VectorPopulationWitnesses = 61,
     SequenceValues = 62,
     ForeignServerMetadata = 63,
+    TupleMarks = 64,
+    MultiXacts = 65,
 }
 
 impl NativeRecordFamily {

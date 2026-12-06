@@ -25,6 +25,7 @@ pub(super) mod namespace_upgrade;
 mod occurrence_guards;
 mod persistence;
 pub(super) mod standalone_graph;
+mod tuple_marks;
 mod vector_guards;
 
 fn owner() -> NativeRecordOwner {
@@ -44,14 +45,20 @@ fn native_layout_inventory_covers_every_current_catalog_table_and_primary_key() 
             let actual = statement
                 .query_map([], |row| row.get::<_, String>(0))?
                 .collect::<Result<BTreeSet<_>, _>>()?;
-            let expected: BTreeSet<_> = NativeRecordFamily::all()
-                .filter(|family| !family.is_standalone_graph() && !matches!(family, NativeRecordFamily::TableOwners | NativeRecordFamily::GraphLookups | NativeRecordFamily::OccurrenceSkips | NativeRecordFamily::OccurrenceBlockMax | NativeRecordFamily::OccurrenceGuards | NativeRecordFamily::VectorGuards | NativeRecordFamily::DiskANNRecords | NativeRecordFamily::VectorOrigins | NativeRecordFamily::VectorChanges | NativeRecordFamily::VectorPopulations | NativeRecordFamily::VectorPopulationWitnesses | NativeRecordFamily::SequenceValues))
-                .map(|family| family.layout().table.to_owned())
-                .collect();
+            let in_catalog = |family: &NativeRecordFamily| {
+                !family.is_standalone_graph()
+                    && !format::PROVIDER_TABLES.iter().any(|(_, registered, _)| registered == family)
+                    && !matches!(family, NativeRecordFamily::TableOwners | NativeRecordFamily::GraphLookups
+                        | NativeRecordFamily::OccurrenceSkips | NativeRecordFamily::OccurrenceBlockMax
+                        | NativeRecordFamily::OccurrenceGuards | NativeRecordFamily::VectorGuards
+                        | NativeRecordFamily::SequenceValues)
+            };
+            let expected: BTreeSet<_> = NativeRecordFamily::all().filter(in_catalog)
+                .map(|family| family.layout().table.to_owned()).collect();
             assert_eq!(actual, expected);
             for family in NativeRecordFamily::all() {
                 assert_eq!(NativeRecordFamily::from_id(family.id()), Some(family));
-                if family.is_standalone_graph() || matches!(family, NativeRecordFamily::TableOwners | NativeRecordFamily::GraphLookups | NativeRecordFamily::OccurrenceSkips | NativeRecordFamily::OccurrenceBlockMax | NativeRecordFamily::OccurrenceGuards | NativeRecordFamily::VectorGuards | NativeRecordFamily::DiskANNRecords | NativeRecordFamily::VectorOrigins | NativeRecordFamily::VectorChanges | NativeRecordFamily::VectorPopulations | NativeRecordFamily::VectorPopulationWitnesses | NativeRecordFamily::SequenceValues) { continue; }
+                if !in_catalog(&family) { continue; }
                 let layout = family.layout();
                 let mut statement = connection.prepare(&format!("PRAGMA table_info({})", layout.table))?;
                 let columns = statement.query_map([], |row| {

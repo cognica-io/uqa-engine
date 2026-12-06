@@ -122,6 +122,8 @@ mod pg18_cursors;
 mod pg18_isolation;
 #[path = "transaction_lifecycle/pg18_vacuum_xmin.rs"]
 mod pg18_vacuum_xmin;
+#[path = "transaction_lifecycle/tuple_headers.rs"]
+mod tuple_headers;
 
 #[test]
 fn savepoint_order_invalidates_descendants_and_preserves_shadowed_names() {

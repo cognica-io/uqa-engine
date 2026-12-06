@@ -38,7 +38,9 @@ fn format_definition(version: u32) -> String {
 
 const TUPLE_LOCATION_VERSION: u32 = 20;
 const TUPLE_COMMAND_VERSION: u32 = 21;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = TUPLE_COMMAND_VERSION;
+pub(super) const TUPLE_MARK_VERSION: u32 = 22;
+const MULTIXACT_VERSION: u32 = 23;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = MULTIXACT_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -62,7 +64,8 @@ const TABLES: [(&str, &str); 3] = [
 const OWNER_INDEX: &str =
     "CREATE UNIQUE INDEX _uqa_mvcc_native_owner_identity ON _uqa_mvcc_native_owners(object_id)";
 
-const DISKANN_TABLES: [(u32, Family, &str); 5] = [
+/// Record families introduced with an empty physical table. Families requiring a backfill install it as part of their own format transition.
+pub(super) const PROVIDER_TABLES: &[(u32, Family, &str)] = &[
     (10, Family::DiskANNRecords, super::diskann::SQL),
     (11, Family::VectorOrigins, super::diskann::ORIGINS_SQL),
     (12, Family::VectorChanges, super::diskann::CHANGES_SQL),
@@ -76,6 +79,12 @@ const DISKANN_TABLES: [(u32, Family, &str); 5] = [
         super::populations::schema::TABLES[1].0,
         super::populations::schema::TABLES[1].1,
     ),
+    (
+        TUPLE_MARK_VERSION,
+        Family::TupleMarks,
+        super::tuple_marks::SQL,
+    ),
+    (MULTIXACT_VERSION, Family::MultiXacts, super::multixact::SQL),
 ];
 
 pub(in crate::mvcc) fn present(connection: &Connection) -> PhysicalResult<bool> {
@@ -291,7 +300,7 @@ fn create_provider_tables(transaction: &Connection) -> PhysicalResult<()> {
     transaction.execute_batch(graph_lookup::SQL)?;
     transaction.execute_batch(super::occurrence_guards::SQL)?;
     transaction.execute_batch(super::vector_guards::SQL)?;
-    for (_, _, sql) in DISKANN_TABLES {
+    for &(_, _, sql) in PROVIDER_TABLES {
         transaction.execute_batch(sql)?;
     }
     transaction.execute_batch(super::sequence_values::SQL)?;
@@ -398,7 +407,7 @@ fn reopen(
             connection.execute_batch(&sql)?;
         }
     }
-    for (minimum, family, sql) in DISKANN_TABLES {
+    for &(minimum, family, sql) in PROVIDER_TABLES {
         if version < minimum {
             connection.execute_batch(sql)?;
             install_family_guards(connection, family)?;
@@ -525,7 +534,7 @@ fn validate_format(connection: &Connection, version: u32) -> PhysicalResult<()> 
             require_definition(connection, &name, &sql)?;
         }
     }
-    for (minimum, family, sql) in DISKANN_TABLES {
+    for &(minimum, family, sql) in PROVIDER_TABLES {
         if version >= minimum {
             require_definition(connection, family.layout().table, sql)?;
         }
@@ -696,6 +705,8 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
                     | Family::VectorPopulations
                     | Family::VectorPopulationWitnesses
                     | Family::SequenceValues
+                    | Family::TupleMarks
+                    | Family::MultiXacts
             )
     })
 }
@@ -715,13 +726,12 @@ fn families(version: u32) -> impl DoubleEndedIterator<Item = Family> {
         Family::OccurrenceSkips | Family::OccurrenceBlockMax => version >= 4,
         Family::OccurrenceGuards => version >= 5,
         Family::VectorGuards => version >= 6,
-        Family::DiskANNRecords => version >= 10,
-        Family::VectorOrigins => version >= 11,
-        Family::VectorChanges => version >= 12,
-        Family::VectorPopulations | Family::VectorPopulationWitnesses => version >= 13,
         Family::SequenceValues => version >= SEQUENCE_VALUES_VERSION,
         Family::ForeignServerMetadata => version >= FOREIGN_SERVER_METADATA_VERSION,
-        _ => true,
+        _ => PROVIDER_TABLES
+            .iter()
+            .find(|(_, registered, _)| registered == family)
+            .is_none_or(|(introduced, _, _)| version >= *introduced),
     })
 }
 

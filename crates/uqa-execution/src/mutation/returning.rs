@@ -71,7 +71,7 @@ pub struct ReturningValueProjectionRow<'a> {
     pub context: Option<&'a OwnedPhysicalRow>,
 }
 
-pub struct DmlReturningShape<'a, S: Clone + 'static> {
+pub struct DMLReturningShape<'a, S: Clone + 'static> {
     pub table: &'a str,
     pub target_qualifier: &'a str,
     pub aliases: &'a ReturningAliases,
@@ -255,7 +255,7 @@ pub fn returning_projection_context<S: Clone + 'static>(
 
 pub fn dml_returning_result<S: Clone + 'static>(
     services: ReturningExecutionContext<'_, S>,
-    shape: DmlReturningShape<'_, S>,
+    shape: DMLReturningShape<'_, S>,
     rows: ReturningRows,
     affected_rows: u64,
 ) -> Result<crate::mutation::output::MutationOutput, SQLError> {
@@ -271,7 +271,7 @@ pub fn dml_returning_result<S: Clone + 'static>(
 
 pub fn dml_returning_result_with_projections<S: Clone + 'static>(
     services: ReturningExecutionContext<'_, S>,
-    shape: DmlReturningShape<'_, S>,
+    shape: DMLReturningShape<'_, S>,
     projections: &[ProjectionPlan],
     rows: ReturningRows,
     affected_rows: u64,

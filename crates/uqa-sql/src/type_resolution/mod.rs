@@ -489,6 +489,8 @@ pub trait FunctionTypeResolver: Send + Sync {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuiltinFunctionOverload {
+    /// Operation supplied by the catalog signature selected for this overload.
+    pub dispatch: Option<crate::ast::FunctionDispatch>,
     /// The final declared array parameter accepts expanded elements or an explicit VARIADIC array.
     pub variadic: bool,
     pub name: String,

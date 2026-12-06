@@ -24,7 +24,11 @@ pub(crate) struct SnapshotTableSources {
 }
 
 enum MembershipSource {
-    Original(MemoryCaptureCell<Membership>),
+    Original {
+        rows: MemoryCaptureCell<Membership>,
+        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+        physical: Option<(MemoryCaptureRegistry, MemoryCaptureSources)>,
+    },
     #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
     Live(MemoryCaptureKey<CapturedTableMembership>),
 }
@@ -32,7 +36,7 @@ enum MembershipSource {
 impl MembershipSource {
     fn key(&self) -> StorageBackendResult<MemoryCaptureKey<CapturedTableMembership>> {
         match self {
-            Self::Original(source) => source.key(),
+            Self::Original { rows, .. } => rows.key(),
             #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
             Self::Live(key) => Ok(key.clone()),
         }
@@ -54,18 +58,26 @@ impl SnapshotTableSources {
 
     pub(crate) fn new(
         registry: MemoryCaptureRegistry,
+        physical_registry: &MemoryCaptureRegistry,
         tables: &BTreeMap<RelationIdentity, TableDataSnapshot>,
     ) -> StorageBackendResult<Self> {
         let owner = MemoryBudget::new(usize::MAX);
         let membership = registry.cell(Membership::new(&owner))?;
         let mut selection = registry.sources(&owner);
+        let mut physical = None;
         for (name, table) in tables {
             if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
                 continue;
             }
             let name = name.clone();
             let entry = TableSources::from_snapshot(table, &name)?;
-            selection = entry.select(&selection)?;
+            selection = entry.select_rows(&selection)?;
+            if cfg!(any(windows, all(unix, not(target_os = "emscripten")))) {
+                let (_, sources) = physical.get_or_insert_with(|| {
+                    (physical_registry.clone(), physical_registry.sources(&owner))
+                });
+                *sources = sources.with_source(&entry.tuple_versions)?;
+            }
             selection = table.vector_indexes.read().capture_sources(&selection)?;
             selection = table.value_indexes.read().capture_sources(&selection)?;
             let mut root = membership.write();
@@ -74,7 +86,11 @@ impl SnapshotTableSources {
         let mut sources = Self {
             selection: [selection, registry.sources(&owner)],
             registry,
-            membership: MembershipSource::Original(membership),
+            membership: MembershipSource::Original {
+                rows: membership,
+                #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+                physical,
+            },
         };
         sources.select(&sources.membership.key()?)?;
         Ok(sources)
@@ -106,11 +122,20 @@ impl SnapshotTableSources {
             &self.selection[1],
             control,
         )?;
+        // A writer retains its original rows, while locks and retiring commands remain physical writes. Select the marks belonging to those original tables at backup admission.
+        let physical = match &self.membership {
+            MembershipSource::Original {
+                physical: Some((registry, sources)),
+                ..
+            } => Some(registry.capture_selected(sources, control)?),
+            MembershipSource::Original { .. } | MembershipSource::Live(_) => None,
+        };
         let key = self.membership.key()?;
         let image_generation = key.image_generation(&cut)?;
         let membership = key.captured(&cut)?;
         Ok(SnapshotTableCut {
             cut,
+            physical,
             image_generation,
             membership,
         })
@@ -121,30 +146,37 @@ impl SnapshotTableSources {
 #[derive(Clone)]
 pub(crate) struct SnapshotTableCut {
     pub(crate) cut: uqa_storage::memory_capture::MemoryCapture,
+    physical: Option<uqa_storage::memory_capture::MemoryCapture>,
     pub(crate) image_generation: Option<uqa_storage::memory_capture::MemoryImageGeneration>,
     membership: std::sync::Arc<uqa_core::memory::Budgeted<CapturedTableMembership>>,
 }
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 impl SnapshotTableCut {
-    pub(crate) fn stored_expressions(
-        &self,
-    ) -> StorageBackendResult<impl Iterator<Item = StorageBackendResult<StoredTableExpressions>> + '_>
-    {
+    #[cfg(test)]
+    pub(super) fn physical(&self) -> &uqa_storage::memory_capture::MemoryCapture {
+        self.physical.as_ref().unwrap_or(&self.cut)
+    }
+
+    pub(crate) fn check(&self) -> StorageBackendResult<()> {
         self.cut.check()?;
-        let (membership, identity) = self.membership.get()?;
-        assert!(identity.matches(&self.cut));
-        Ok(membership.sources.iter().map(|(_, table)| {
-            let columns = table.columns.captured(&self.cut)?;
-            let checks = table.table_checks.captured(&self.cut)?;
-            Ok((columns.get()?.clone(), checks.get()?.clone()))
-        }))
+        if let Some(physical) = &self.physical {
+            physical.check()?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn expressions(&self) -> SnapshotTableExpressions {
+        SnapshotTableExpressions {
+            cut: self.cut.clone(),
+            membership: std::sync::Arc::clone(&self.membership),
+        }
     }
 
     #[cfg(test)]
     pub(crate) fn assert_unread(&self) {
         for (_, source) in &self.membership.get().unwrap().0.sources {
-            source.assert_unread(&self.cut);
+            source.assert_unread(self);
         }
     }
 
@@ -171,7 +203,7 @@ impl SnapshotTableCut {
         membership
             .sources
             .first_from(after.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded))
-            .map(|(name, source)| Ok((name, source.capture(&self.cut)?)))
+            .map(|(name, source)| Ok((name, source.capture(&self.cut, self.physical.as_ref())?)))
             .transpose()
     }
 
@@ -188,7 +220,30 @@ impl SnapshotTableCut {
             .ok_or_else(|| {
                 uqa_storage::StorageBackendError::Other("table is absent from snapshot".into())
             })?
-            .capture(&self.cut)
+            .capture(&self.cut, self.physical.as_ref())
+    }
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub(crate) struct SnapshotTableExpressions {
+    cut: uqa_storage::memory_capture::MemoryCapture,
+    membership: std::sync::Arc<uqa_core::memory::Budgeted<CapturedTableMembership>>,
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+impl SnapshotTableExpressions {
+    pub(crate) fn stored_expressions(
+        &self,
+    ) -> StorageBackendResult<impl Iterator<Item = StorageBackendResult<StoredTableExpressions>> + '_>
+    {
+        self.cut.check()?;
+        let (membership, identity) = self.membership.get()?;
+        assert!(identity.matches(&self.cut));
+        Ok(membership.sources.iter().map(|(_, table)| {
+            let columns = table.columns.captured(&self.cut)?;
+            let checks = table.table_checks.captured(&self.cut)?;
+            Ok((columns.get()?.clone(), checks.get()?.clone()))
+        }))
     }
 }
 

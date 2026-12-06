@@ -67,7 +67,9 @@ pub fn bound_table_function_empty_schema_with_control(
         | "graph_join"
         | "hybrid_join"
         | "cross_paradigm_join" => &["left_doc_id", "right_doc_id", "_score"],
-        name => super::fixed_record_output(name).map_or(&[], |output| output.names),
+        name => {
+            super::FixedRecordOutput::for_call(name, binding).map_or(&[], |output| output.names)
+        }
     };
     let width = if !defaults.is_empty() {
         defaults.len()

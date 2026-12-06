@@ -7,7 +7,7 @@
 //! Public expression validation uses the admitted DML namespace and keeps the existing diagnostic order.
 
 use super::{
-    ids, schemas, AutomaticViewLayer, ConflictActionPlan, CorrelatedDmlContext, DeletePlan,
+    ids, schemas, AutomaticViewLayer, ConflictActionPlan, CorrelatedDMLContext, DeletePlan,
     ExpressionScope, InsertPlan, MergePlan, MergeWhenPlan, QueryPlan, RowSchema, SQLError,
     ScalarExpr, UpdatePlan, ViewRewriteBindings, ViewRewriteContext,
 };
@@ -28,7 +28,7 @@ fn validate_expression(
 }
 
 pub(super) fn validate(
-    context: CorrelatedDmlContext<'_>,
+    context: CorrelatedDMLContext<'_>,
     queries: &[QueryPlan],
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
@@ -75,7 +75,7 @@ pub(in crate::semantics::view_rewrite) fn validate_update_expressions(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -91,7 +91,7 @@ pub(in crate::semantics::view_rewrite) fn validate_update_expressions(
         control,
     )?;
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -140,7 +140,7 @@ pub(in crate::semantics::view_rewrite) fn validate_delete_expressions(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -156,7 +156,7 @@ pub(in crate::semantics::view_rewrite) fn validate_delete_expressions(
         control,
     )?;
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -204,7 +204,7 @@ pub(in crate::semantics::view_rewrite) fn validate_merge_expressions(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -220,7 +220,7 @@ pub(in crate::semantics::view_rewrite) fn validate_merge_expressions(
         control,
     )?;
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -236,7 +236,7 @@ pub(in crate::semantics::view_rewrite) fn validate_merge_expressions(
         control,
     )?;
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -324,7 +324,7 @@ pub(in crate::semantics::view_rewrite) fn validate_insert_expressions(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,
@@ -340,7 +340,7 @@ pub(in crate::semantics::view_rewrite) fn validate_insert_expressions(
         control,
     )?;
     validate(
-        CorrelatedDmlContext {
+        CorrelatedDMLContext {
             inherited_ctes,
             services,
             layer,

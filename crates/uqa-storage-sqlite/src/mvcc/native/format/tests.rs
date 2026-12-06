@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use crate::{Catalog, ManagedConnection, SQLiteRecordStore};
 
 mod changes;
@@ -186,6 +186,7 @@ fn document_command_upgrade_preserves_addressed_records_and_their_namespace() {
     with(&connection, |sqlite| {
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
+        crate::mvcc::native::remove_later_provider_tables(&transaction, TUPLE_LOCATION_VERSION)?;
         transaction.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_command_id; DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(&format_definition(TUPLE_LOCATION_VERSION))?;
         transaction.execute(
@@ -231,7 +232,7 @@ fn native_vector_mapping_rejects_prior_writers_and_rollback_restores_the_old_mar
             crate::mvcc::native::tests::standalone_graph::remove_empty_tables(&transaction)
                 .unwrap();
             crate::mvcc::native::tests::diskann::remove_empty_table(&transaction).unwrap();
-            use_original_document_columns(&transaction).unwrap();
+            use_original_tuple_schema(&transaction).unwrap();
             transaction
                 .execute_batch("DROP TABLE _uqa_mvcc_native_format")
                 .unwrap();

@@ -7,7 +7,7 @@
 //! Rule visits retain the current original mutation before automatic view translation.
 
 use super::super::{
-    correlation::{self, CorrelatedDmlContext},
+    correlation::{self, CorrelatedDMLContext},
     layer_privileges::LayerPrivileges,
     returning::owned,
     validation::production as validation,
@@ -229,7 +229,7 @@ pub fn rewrite_rule_inputs_owned(
                 _ => unreachable!(),
             };
             correlation::rewrite(
-                CorrelatedDmlContext {
+                CorrelatedDMLContext {
                     services,
                     layer: &layer,
                     target_qualifier: &target_qualifier,
@@ -246,7 +246,7 @@ pub fn rewrite_rule_inputs_owned(
             )?;
             let ids = correlation::ids::returning(returning, control)?;
             correlation::rewrite(
-                CorrelatedDmlContext {
+                CorrelatedDMLContext {
                     services,
                     layer: &layer,
                     target_qualifier: &target_qualifier,

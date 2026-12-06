@@ -17,9 +17,25 @@ use super::{
 use uqa_core::DocId;
 use uqa_sql::{SQLError, SQLParam};
 use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument};
+
+/// The heap being updated retains its old version. A cross-partition move retires the source as a deletion.
+pub enum TupleRetirement<'a> {
+    Delete,
+    Update {
+        old: Option<&'a Document>,
+        new: &'a Document,
+        header: &'a mut DocumentMetadata,
+    },
+}
+
 pub trait MutationCommandRows {
     /// Close the header of the selected source version before publishing its replacement or deletion.
-    fn retire_tuple(&self, table: &str, doc_id: DocId) -> Result<DocumentMetadata, SQLError>;
+    fn retire_tuple(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        operation: TupleRetirement<'_>,
+    ) -> Result<DocumentMetadata, SQLError>;
 
     fn stage_shared_command_document(
         &self,
@@ -144,9 +160,19 @@ pub(crate) fn stage_rewrite_with_header(
                 prepared.relocation.unwrap_or(prepared.doc_id),
             )
         };
-    let old_metadata = context
-        .commands
-        .retire_tuple(&prepared.table, prepared.doc_id)?;
+    let operation = if destination_table == &prepared.table {
+        TupleRetirement::Update {
+            old: Some(&prepared.old_document),
+            new: &prepared.new_document,
+            header: &mut prepared.new_metadata,
+        }
+    } else {
+        TupleRetirement::Delete
+    };
+    let old_metadata =
+        context
+            .commands
+            .retire_tuple(&prepared.table, prepared.doc_id, operation)?;
     if destination_table != &prepared.table || rewritten_doc_id != prepared.doc_id {
         context
             .commands
@@ -326,9 +352,10 @@ fn stage_document_delete(
     foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
     after_row_events: &mut dyn AfterRowEventSink,
 ) -> Result<DocumentMetadata, SQLError> {
-    let old_metadata = context
-        .commands
-        .retire_tuple(&prepared.table, prepared.doc_id)?;
+    let old_metadata =
+        context
+            .commands
+            .retire_tuple(&prepared.table, prepared.doc_id, TupleRetirement::Delete)?;
     context
         .commands
         .stage_command_document(&prepared.table, prepared.doc_id, None)?;

@@ -11,7 +11,7 @@ use crate::mutation::{
     candidate::{MutationCandidate, PhysicalDocumentIdentity, PhysicalMutationLockTarget},
     command_scope::MutationOverlayScope,
     prepared::decode_prepared_mutation_action_row,
-    returning::DmlReturningShape,
+    returning::DMLReturningShape,
     statement_end,
     triggers::queue::StatementEvent,
 };
@@ -401,7 +401,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 deleted.events.into_after_rows(),
             )?;
             if !stmt.returning.is_empty() {
-                let shape = DmlReturningShape {
+                let shape = DMLReturningShape {
                     table: &stmt.table,
                     target_qualifier: &stmt.target_qualifier,
                     aliases: &stmt.returning_aliases,

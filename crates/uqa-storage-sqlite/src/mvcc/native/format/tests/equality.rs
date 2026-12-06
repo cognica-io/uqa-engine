@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::mvcc::native::tests::{materialization::with, namespace_upgrade::preserved};
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use crate::{SQLiteBTreeIndexStore, SQLiteDocumentStore};
 use uqa_core::Value;
 use uqa_storage::DocumentStore;
@@ -39,7 +39,7 @@ fn equality_index_upgrade_preserves_history_and_rolls_back_with_its_format_marke
         for (name, _) in crate::btree_index::coverage::TABLES {
             transaction.execute_batch(&format!("DROP TABLE {name}"))?;
         }
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("CREATE INDEX _btree_index_value_idx ON _btree_index_entries(table_name, field, value_json, doc_id); DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(&format_definition(15))?;
         transaction.execute(
@@ -120,7 +120,7 @@ fn expression_index_upgrade_preserves_history_and_rolls_back_atomically() {
         for (name, _) in crate::btree_index::equality::triggers() {
             transaction.execute_batch(&format!("DROP TRIGGER {name}"))?;
         }
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DROP INDEX _btree_index_equal_v1; DROP TABLE _btree_equality_keys; DROP TABLE _uqa_mvcc_native_format;")?;
         transaction.execute_batch(crate::btree_index::equality::LEGACY_INDEX_SQL)?;
         transaction.execute_batch(&format_definition(16))?;
@@ -188,7 +188,7 @@ fn write_the_keys_of_the_format_before(connection: &ManagedConnection, namespace
         for (name, _) in crate::btree_index::equality::triggers() {
             transaction.execute_batch(&format!("DROP TRIGGER {name}"))?;
         }
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DELETE FROM _btree_equality_keys; INSERT INTO _btree_equality_keys SELECT table_name, field, doc_id, __uqa_btree_equal_v1(value_json) FROM _btree_index_entries; DROP TABLE _uqa_mvcc_native_format;")?;
         for (_, sql) in crate::btree_index::equality::equal_key_triggers() {
             transaction.execute_batch(&sql)?;

@@ -10,14 +10,17 @@ use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
     FieldName, SQLError, TableState, Value,
 };
+use uqa_execution::mutation::staging::TupleRetirement;
 use uqa_execution::query::document_projection::{
-    materialize_tuple_fields, TableDocumentProjection,
+    materialize_tuple_fields_with_headers, TableDocumentProjection, TupleHeaders,
 };
 use uqa_sql::schema::columns::SystemAttribute;
+use uqa_storage::mvcc::{MultiXactMember, MultiXactStatus, TupleVersionMark};
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
 
 mod exact_lookup;
 mod overlay;
+mod tuple_keys;
 
 impl Engine {
     pub(super) fn raw_command_visible_document(
@@ -35,7 +38,7 @@ impl Engine {
         )
     }
 
-    fn raw_command_visible_metadata(
+    pub(crate) fn raw_command_visible_metadata(
         &self,
         table: &str,
         state: &TableState,
@@ -50,12 +53,48 @@ impl Engine {
         )
     }
 
+    /// Count physical presence for indexes and select the command-visible version to retire when allocating a replacement header.
+    pub(crate) fn document_replacement_source(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        header_prepared: bool,
+    ) -> Result<(bool, Option<DocumentMetadata>), SQLError> {
+        if header_prepared {
+            // SQL staging already retired the source before forming OLD and NEW.
+            let present = state
+                .document_store
+                .read()
+                .contains_doc_id(doc_id)
+                .map_err(|error| document_store_read_error("read existing document", &error))?;
+            return Ok((present, None));
+        }
+        let stored = state
+            .document_store
+            .read()
+            .get_metadata(doc_id)
+            .map_err(|error| document_store_read_error("read existing tuple header", &error))?;
+        let source = self.command_row_or_else(table, doc_id, |row| row.metadata, || Ok(stored))?;
+        Ok((stored.is_some(), source))
+    }
+
     /// Read user fields for a rewrite. The replacement receives its own metadata from the destination table.
     pub(crate) fn get_document_for_mutation(
         &self,
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<Document>, SQLError> {
+        Ok(self
+            .materialized_command_document(table, doc_id)?
+            .map(StoredDocument::into_fields))
+    }
+
+    fn materialized_command_document(
+        &self,
+        table: &str,
+        doc_id: DocId,
+    ) -> Result<Option<StoredDocument>, SQLError> {
         let state = self.require_table(table)?;
         let mut document = self.raw_command_visible_document(table, &state, doc_id)?;
         if let Some(document) = document.as_mut() {
@@ -64,7 +103,7 @@ impl Engine {
                 document.fields_mut(),
             )?;
         }
-        Ok(document.map(StoredDocument::into_fields))
+        Ok(document)
     }
 
     pub(crate) fn serialized_tuple_catalog(
@@ -89,14 +128,12 @@ impl Engine {
         table: &crate::TableState,
     ) -> Result<DocumentMetadata, SQLError> {
         let xid = self.tuple_version_xid()?;
-        let location = self
-            .table_identifier_allocator(table)
-            .and_then(|allocator| {
-                allocator.allocate_tuple_location(
-                    &mut table.tuple_locations.write(),
-                    self.serialized_tuple_catalog(table),
-                )
-            })
+        let location = table
+            .tuple_versions
+            .allocate(
+                table.document_id_namespace(),
+                self.serialized_tuple_catalog(table),
+            )
             .map_err(|error| {
                 uqa_execution::mutation::errors::identifier_storage_error(
                     "allocate tuple location",
@@ -111,6 +148,84 @@ impl Engine {
             .with_tuple_command_id(command))
     }
 
+    pub(crate) fn prepare_document_write_version(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        source: Option<DocumentMetadata>,
+        document: &Document,
+    ) -> Result<DocumentMetadata, SQLError> {
+        let mut header = self.allocate_document_version(state)?;
+        if let Some(source) = source {
+            let update = TupleRetirement::Update {
+                old: None,
+                new: document,
+                header: &mut header,
+            };
+            self.retire_document_version(table, state, doc_id, source, update)?;
+        }
+        Ok(header)
+    }
+
+    pub(crate) fn retire_document_version(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        source: DocumentMetadata,
+        operation: TupleRetirement<'_>,
+    ) -> Result<DocumentMetadata, SQLError> {
+        let (status, destination) = match operation {
+            TupleRetirement::Delete => (MultiXactStatus::Update, None),
+            TupleRetirement::Update { old, new, header } => (
+                self.tuple_update_status(table, state, doc_id, old, new)?,
+                Some(header),
+            ),
+        };
+        let xid = match &destination {
+            Some(header) => header.tuple_xmin().ok_or_else(|| {
+                SQLError::Internal("replacement tuple has no creating XID".into())
+            })?,
+            None => self.tuple_version_xid()?,
+        };
+        let command = uqa_execution::mutation::statement_end::tuple_write_command(
+            &self.transaction_command_counter(),
+        )?;
+        let raw = if source.tuple_xmin().is_some_and(|xmin| {
+            self.row_locks
+                .owns_visible_tuple_xmin(self.session_id, xmin)
+        }) {
+            let insertion = source.tuple_command_id().ok_or_else(|| {
+                SQLError::Internal(
+                    "tuple created in the current transaction has no insertion command".into(),
+                )
+            })?;
+            self.transaction_command_counter().combined_command_id(
+                insertion,
+                command,
+                self.query_retention_control()?.memory(),
+            )?
+        } else {
+            command
+        };
+        let member = MultiXactMember {
+            xid: xid
+                .try_into()
+                .map_err(|_| SQLError::Internal("zero retiring transaction ID".into()))?,
+            status,
+        };
+        let transition =
+            self.change_document_header(table, state, doc_id, source, member, Some(raw))?;
+        if let (Some(destination), Some(xmax)) = (destination, transition.inherited) {
+            *destination = destination.with_tuple_mark(TupleVersionMark {
+                xmax,
+                retiring_command: None,
+            });
+        }
+        Ok(source.with_tuple_mark(transition.mark))
+    }
+
     pub(crate) fn get_query_document_metadata(
         &self,
         table: &str,
@@ -118,6 +233,57 @@ impl Engine {
     ) -> Result<Option<DocumentMetadata>, SQLError> {
         let table_state = self.require_query_table(table)?;
         self.raw_command_visible_metadata(table, &table_state, doc_id)
+    }
+
+    pub(crate) fn change_document_header(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        source: DocumentMetadata,
+        member: MultiXactMember,
+        command: Option<u32>,
+    ) -> Result<uqa_execution::row_locks::tuple_headers::TupleTransition, SQLError> {
+        use uqa_execution::row_locks::tuple_headers::{MemberState, TupleHeaderTarget};
+        use uqa_execution::storage_errors::storage_error;
+        let location = source.tuple_location().ok_or_else(|| {
+            SQLError::Internal("selected row version has no physical location".into())
+        })?;
+        let control = self.query_retention_control()?;
+        let target = TupleHeaderTarget {
+            marks: state
+                .tuple_versions
+                .owner()
+                .map_err(|error| storage_error("open tuple headers", &error))?,
+            groups: self
+                .storage
+                .multi_xacts()
+                .map_err(|error| storage_error("open MultiXact directory", &error))?,
+            table: state.document_id_namespace(),
+            location,
+        };
+        target.apply(source.tuple_xmax(), member, command, &control, |previous| {
+            if self
+                .row_locks
+                .owns_visible_tuple_xmin(self.session_id, previous.xid.get())
+            {
+                return Ok(MemberState::Current);
+            }
+            if self.row_locks.transaction_in_progress(previous.xid)? {
+                return Ok(MemberState::Running);
+            }
+            if previous.status.is_update()
+                && !source
+                    .tuple_xmin()
+                    .is_some_and(|xid| self.row_locks.owns_visible_tuple_xmin(self.session_id, xid))
+            {
+                let latest = self.committed_document_metadata(table, state, doc_id)?;
+                if latest.and_then(DocumentMetadata::tuple_location) != Some(location) {
+                    return Ok(MemberState::CommittedUpdate);
+                }
+            }
+            Ok(MemberState::Finished)
+        })
     }
 
     pub(crate) fn row_wait_target(
@@ -153,55 +319,102 @@ impl Engine {
         }))
     }
 
-    /// Read the latest committed tuple through an independent persistent session while this session keeps its statement snapshot pinned.
+    /// Resolve the shared storage name before moving a recheck to a reader with its own namespace.
+    fn shared_table_read(
+        &self,
+        table: &str,
+    ) -> Result<Option<(&dyn uqa_storage::PersistentStorageProvider, String)>, SQLError> {
+        let Some(provider) = self.storage.provider.as_deref() else {
+            return Ok(None);
+        };
+        let canonical = match self
+            .try_table_with_name(table)
+            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
+        {
+            Some((_, state))
+                if state.persistence == uqa_sql::ast::RelationPersistence::Temporary =>
+            {
+                return Ok(None)
+            }
+            Some((canonical, _)) => canonical,
+            None => table.to_owned(),
+        };
+        Ok(Some((provider, canonical)))
+    }
+
+    /// Recheck a shared tuple at its latest committed version and a session-private tuple in its owning session.
     pub(crate) fn get_committed_document(
         &self,
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<StoredDocument>, SQLError> {
-        let Some(provider) = self.storage.provider.as_ref() else {
-            let state = self.require_table(table)?;
-            let mut document = self.raw_command_visible_document(table, &state, doc_id)?;
-            if let Some(document) = document.as_mut() {
-                crate::generated::materialize_virtual_generated_columns(
-                    &state.columns.read(),
-                    document.fields_mut(),
-                )?;
-            }
-            return Ok(document);
+        self.read_committed_row(
+            table,
+            doc_id,
+            || self.materialized_command_document(table, doc_id),
+            |canonical, store| {
+                let mut document = store.get_stored(doc_id).map_err(|error| {
+                    document_store_read_error("read latest committed document", &error)
+                })?;
+                if let Some(document) = document.as_mut() {
+                    let state = self.require_table(canonical)?;
+                    crate::generated::materialize_virtual_generated_columns(
+                        &state.columns.read(),
+                        document.fields_mut(),
+                    )?;
+                }
+                Ok(document)
+            },
+        )
+    }
+
+    pub(crate) fn committed_document_metadata(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+    ) -> Result<Option<DocumentMetadata>, SQLError> {
+        self.read_committed_row(
+            table,
+            doc_id,
+            || self.raw_command_visible_metadata(table, state, doc_id),
+            |_, store| {
+                store.get_metadata(doc_id).map_err(|error| {
+                    document_store_read_error("read latest committed tuple header", &error)
+                })
+            },
+        )
+    }
+
+    fn read_committed_row<T>(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        local: impl FnOnce() -> Result<Option<T>, SQLError>,
+        shared: impl FnOnce(&str, &dyn DocumentStore) -> Result<Option<T>, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
+        let Some((provider, canonical)) = self.shared_table_read(table)? else {
+            return local();
         };
-        let canonical = self
-            .try_resolve_table_name(table)
-            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
-            .unwrap_or_else(|| table.to_string());
         let session = provider.open_session().map_err(|error| {
             SQLError::Internal(format!(
                 "open independent session to recheck `{canonical}` row {doc_id}: {error}"
             ))
         })?;
-        let mut document = session
-            .backend
-            .document_store(&canonical)
-            .get_stored(doc_id)
-            .map_err(|error| document_store_read_error("read latest committed document", &error))?;
-        if let Some(document) = document.as_mut() {
-            let table = self.require_table(&canonical)?;
-            crate::generated::materialize_virtual_generated_columns(
-                &table.columns.read(),
-                document.fields_mut(),
-            )?;
-        }
-        Ok(document)
+        shared(
+            &canonical,
+            session.backend.document_store(&canonical).as_ref(),
+        )
     }
 
-    /// Execute a retrieval predicate against the latest committed index state through an independent session while this session keeps its statement snapshot pinned. A tuple-local recheck uses it so a substituted committed image is judged by the retrieval predicate the way `PostgreSQL` re-evaluates the WHERE clause on the new tuple. Without a provider the engine has a single shared state already.
+    /// Re-evaluate a retrieval predicate against the index that owns the rechecked tuple.
     pub(crate) fn committed_retrieval_entries(
         &self,
         table: &str,
         predicate: &uqa_execution::ScalarExpr,
         params: &[uqa_sql::SQLParam],
     ) -> Result<Option<Vec<crate::ScoredEntry>>, SQLError> {
-        self.with_committed_retrieval(table, |session| {
+        self.with_committed_retrieval(table, |session, table| {
             crate::operator_tree_bridge::run_optimised(session, table, Some(predicate), params)
         })
     }
@@ -209,17 +422,17 @@ impl Engine {
     pub(crate) fn with_committed_retrieval<R>(
         &self,
         table: &str,
-        read: impl FnOnce(&Engine) -> Result<R, SQLError>,
+        read: impl FnOnce(&Engine, &str) -> Result<R, SQLError>,
     ) -> Result<R, SQLError> {
-        if self.storage.provider.is_none() {
-            return read(self);
-        }
+        let Some((_, canonical)) = self.shared_table_read(table)? else {
+            return read(self, table);
+        };
         let session = self.new_internal_read_session().map_err(|error| {
             SQLError::Internal(format!(
                 "open independent session to recheck retrieval on `{table}`: {error}"
             ))
         })?;
-        read(&session)
+        read(&session, &canonical)
     }
 
     /// Execute one raw KNN leaf against the latest committed vector-index state for a tuple-local hierarchy recheck.
@@ -230,27 +443,15 @@ impl Engine {
         query_vector: &[f32],
         top_k: usize,
     ) -> Result<Vec<crate::ScoredEntry>, SQLError> {
-        if self.storage.provider.is_none() {
-            return self.knn_search_leaf(
+        self.with_committed_retrieval(table, |session, table| {
+            session.knn_search_leaf(
                 table,
                 field,
                 query_vector,
                 top_k,
                 self.runtime.diagnostics.capture().as_ref(),
-            );
-        }
-        let session = self.new_internal_read_session().map_err(|error| {
-            SQLError::Internal(format!(
-                "open independent session to recheck vector retrieval on `{table}`: {error}"
-            ))
-        })?;
-        session.knn_search_leaf(
-            table,
-            field,
-            query_vector,
-            top_k,
-            self.runtime.diagnostics.capture().as_ref(),
-        )
+            )
+        })
     }
 
     /// Fetch complete physical documents while materializing only the virtual generated or storage-owned tuple columns named by `projection`; projected execution paths use this boundary so unrelated virtual expressions remain deferred.
@@ -291,13 +492,19 @@ impl Engine {
                 .any(|name| name == attribute.name())
                 .then_some(attribute)
         });
+        let control = self.query_retention_control()?;
         for document in documents.values_mut() {
             crate::generated::materialize_projected_virtual_generated_columns(
                 &columns,
                 document.fields_mut(),
                 projection,
             )?;
-            materialize_tuple_fields(document, &columns, attributes.into_iter().flatten());
+            materialize_tuple_fields_with_headers(
+                document,
+                &columns,
+                attributes.into_iter().flatten(),
+                TupleHeaders::Live(&*t, &control),
+            )?;
         }
         Ok(documents
             .into_iter()
@@ -312,7 +519,8 @@ impl Engine {
         let table_state = self.require_query_table(table)?;
         let columns = table_state.columns.snapshot();
         let changes = self.command_overlay_changes(table)?;
-        Ok(TableDocumentProjection::new(table_state, columns, changes))
+        Ok(TableDocumentProjection::new(table_state, columns, changes)
+            .with_read_control(self.query_retention_control()?))
     }
 
     pub(crate) fn get_query_document_fields_multi(

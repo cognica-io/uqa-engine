@@ -310,7 +310,7 @@ pub fn append_mutation_metadata(
     }
 }
 
-fn mutation_metadata_columns(
+pub(super) fn mutation_metadata_columns(
     columns: &[String],
 ) -> impl Iterator<Item = (&'static str, &'static crate::ColumnType)> {
     (!columns.iter().any(|column| column == DOC_ID_COLUMN))

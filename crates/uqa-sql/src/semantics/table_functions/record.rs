@@ -19,6 +19,14 @@ pub(crate) struct FixedRecordOutput {
 
 impl FixedRecordOutput {
     pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        if let Some(operation) =
+            crate::catalog::lock_observation::LockObservation::for_call(name, binding)
+        {
+            return Some(Self {
+                names: operation.output_names(),
+                types: operation.output_types(),
+            });
+        }
         let name = match binding {
             Some(binding) if binding.builtin => binding.name.as_ref(),
             Some(_) => return None,
@@ -57,21 +65,9 @@ impl FixedRecordOutput {
     }
 }
 
-pub(crate) fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
+fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
     use ColumnType::{BigInteger, Boolean, Json, JsonB, Oid, Text};
     let (names, types): (&[&str], &[ColumnType]) = match name {
-        "pg_get_wait_events" => {
-            const {
-                (
-                    &crate::catalog::wait_events::NAMES,
-                    &crate::catalog::wait_events::TYPES,
-                )
-            }
-        }
-        "pg_lock_status" => (
-            crate::catalog::lock_status::NAMES,
-            crate::catalog::lock_status::TYPES,
-        ),
         "ts_token_type" => {
             const {
                 (

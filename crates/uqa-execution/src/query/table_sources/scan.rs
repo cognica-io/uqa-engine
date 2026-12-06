@@ -368,6 +368,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             control.combine(control.combine(name_memory, column_memory), schema_memory),
         )?;
         let batch_bytes = context.runtime.work_mem_bytes()?;
+        let read_control = context.tables.index_read_control()?;
         if let Some((probe, diagnostics)) = runtime_key {
             let resources = control.capture();
             let operator =
@@ -385,6 +386,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                         let control = resources.control();
                         let input =
                             LocalTableRowSource::from_produced(control.finish(config, memory)?)
+                                .with_read_control(read_control)
                                 .with_scan_batch_bytes(batch_bytes);
                         diagnostics.observe(
                             crate::TableScan::boxed_with_control(
@@ -398,7 +400,9 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                 )?;
             return Ok(Some((operator, filter_pushed)));
         }
-        let source = LocalTableRowSource::from_produced(config).with_scan_batch_bytes(batch_bytes);
+        let source = LocalTableRowSource::from_produced(config)
+            .with_read_control(read_control)
+            .with_scan_batch_bytes(batch_bytes);
         sources.push_produced(control.finish(source, control.empty_reservation())?)?;
     }
     let sources = sources.finish()?;

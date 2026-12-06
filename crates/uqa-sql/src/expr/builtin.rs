@@ -251,6 +251,7 @@ pub fn bound_scalar_function_strictness(
     };
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
+            FunctionDispatch::LockObservation(operation) => Some(operation.entry().strict),
             FunctionDispatch::Concat { oid } => oid.map_or(Some(false), |oid| {
                 crate::type_resolution::concatenation::selected(oid)
                     .map(|operator| operator.procedure().strict)

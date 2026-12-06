@@ -17,6 +17,63 @@ use uqa_sql::{
     SQLError,
 };
 
+impl Engine {
+    fn mark_selected_tuple(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        strength: LockStrength,
+    ) -> Result<(), SQLError> {
+        use uqa_execution::row_locks::tuple_headers::locker_status;
+        use uqa_storage::mvcc::MultiXactMember;
+
+        let Some(state) = self.query_table_for_read(table)? else {
+            return Ok(());
+        };
+        let own_write = self.row_changed_in_open_transaction(table, doc_id)?;
+        let header = if own_write {
+            self.raw_command_visible_metadata(table, &state, doc_id)?
+        } else {
+            match self.committed_row_successor(table, doc_id)? {
+                RowChangeTarget::Deleted => None,
+                RowChangeTarget::Present(id) if id != doc_id => None,
+                RowChangeTarget::Present(_) if self.current_transaction_uses_fixed_snapshot() => {
+                    None
+                }
+                RowChangeTarget::Present(_) => {
+                    self.committed_document_metadata(table, &state, doc_id)?
+                }
+                RowChangeTarget::Unchanged => {
+                    match self.raw_command_visible_metadata(table, &state, doc_id)? {
+                        Some(header) => Some(header),
+                        None => self.committed_document_metadata(table, &state, doc_id)?,
+                    }
+                }
+            }
+        };
+        if let Some(header) = header {
+            let xid = self
+                .assign_tuple_xid_in_frame()?
+                .and_then(std::num::NonZeroU32::new)
+                .ok_or_else(|| {
+                    SQLError::Internal("physical row lock requires an active transaction".into())
+                })?;
+            self.change_document_header(
+                table,
+                &state,
+                doc_id,
+                header,
+                MultiXactMember {
+                    xid,
+                    status: locker_status(strength),
+                },
+                None,
+            )?;
+        }
+        Ok(())
+    }
+}
+
 impl RowLockSession for Engine {
     fn lock_manager(&self) -> Arc<RowLockManager> {
         self.row_lock_manager()
@@ -30,6 +87,25 @@ impl RowLockSession for Engine {
         display_name: &str,
     ) -> Result<LockAcquire, SQLError> {
         Engine::lock_row(self, table, doc_id, strength, wait, display_name)
+    }
+    fn lock_tuple(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        strength: LockStrength,
+        wait: LockWait,
+        display_name: &str,
+    ) -> Result<LockAcquire, SQLError> {
+        let outcome = Engine::lock_row(self, table, doc_id, strength, wait, display_name)?;
+        if let LockAcquire::Granted { acquisition, .. } = outcome {
+            if let Err(error) = self.mark_selected_tuple(table, doc_id, strength) {
+                if let Some(acquisition) = acquisition {
+                    self.row_locks.rollback_acquisition(acquisition);
+                }
+                return Err(error);
+            }
+        }
+        Ok(outcome)
     }
     fn uses_fixed_snapshot(&self) -> bool {
         self.current_transaction_uses_fixed_snapshot()

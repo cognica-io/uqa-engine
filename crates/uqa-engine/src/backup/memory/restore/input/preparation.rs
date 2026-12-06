@@ -73,8 +73,11 @@ pub(super) fn input(
                 &mut input,
             )
             .await?
-            .with_tuple_locations(
-                metadata.properties.storage_generation,
+            .with_tuple_namespace(
+                uqa_storage::document_store::identifiers::DocumentIdNamespace {
+                    object: metadata.properties.object_id,
+                    generation: metadata.properties.storage_generation,
+                },
                 metadata.properties.last_tuple_location,
             )?;
             Ok(Prepared {

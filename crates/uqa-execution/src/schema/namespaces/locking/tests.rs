@@ -130,6 +130,16 @@ impl RowLockSession for Session {
             acquisition: None,
         })
     }
+    fn lock_tuple(
+        &self,
+        _: &str,
+        _: u64,
+        _: LockStrength,
+        _: LockWait,
+        _: &str,
+    ) -> Result<LockAcquire, SQLError> {
+        unreachable!("namespace DDL reserves a catalog tuple")
+    }
     fn uses_fixed_snapshot(&self) -> bool {
         true
     }

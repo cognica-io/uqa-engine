@@ -52,24 +52,13 @@ pub(super) fn allocate(value: ValueRef<'_>) -> PhysicalResult<[u8; 16]> {
     Ok(bytes)
 }
 
-fn definition(family: Family, values: &[ValueRef<'_>]) -> PhysicalResult<NativeRecordOwner> {
-    let layout = family.layout();
-    let column = |name| {
-        layout
-            .columns
-            .iter()
-            .position(|column| *column == name)
-            .expect("definition layout column")
-    };
+fn embedded_owner(
+    (identity, generation): (usize, usize),
+    values: &[ValueRef<'_>],
+) -> PhysicalResult<NativeRecordOwner> {
     Ok(NativeRecordOwner::Object {
-        identity: nonzero(values[column("object_id")])?,
-        generation: nonzero(
-            values[column(if family == Family::Tables {
-                "storage_generation"
-            } else {
-                "definition_generation"
-            })],
-        )?,
+        identity: nonzero(values[identity])?,
+        generation: nonzero(values[generation])?,
     })
 }
 
@@ -180,11 +169,8 @@ fn table_owner(
     if !family.layout().object_owned {
         return Ok(NativeRecordOwner::Database(database));
     }
-    if matches!(
-        family,
-        Family::Tables | Family::Sequences | Family::SequenceValues
-    ) {
-        return definition(family, values);
+    if let Some(columns) = family.layout().embedded_owner_columns() {
+        return embedded_owner(columns, values);
     }
     let column = family
         .layout()
@@ -285,7 +271,14 @@ pub(super) fn validate_among(
             let row = physical::get(connection, Family::Tables.layout(), &key, control)?
                 .ok_or_else(|| invalid("catalog owner lacks its table definition"))?;
             let columns = super::decode_row(&row, Family::Tables.layout().columns.len(), control)?;
-            if definition(Family::Tables, &columns)? != owner {
+            if embedded_owner(
+                Family::Tables
+                    .layout()
+                    .embedded_owner_columns()
+                    .expect("table owner columns"),
+                &columns,
+            )? != owner
+            {
                 return Err(invalid("catalog owner disagrees with table definition").into());
             }
         }
@@ -297,23 +290,9 @@ pub(super) fn seed(connection: &Connection, control: &StorageReadControl) -> Phy
     for family in [Family::Tables, Family::Sequences] {
         let layout = family.layout();
         physical::visit(connection, layout, control, |values| {
-            let id_slot = layout
-                .columns
-                .iter()
-                .position(|column| *column == "object_id")
-                .expect("object id");
-            let generation_slot = layout
-                .columns
-                .iter()
-                .position(|column| {
-                    *column
-                        == if family == Family::Tables {
-                            "storage_generation"
-                        } else {
-                            "definition_generation"
-                        }
-                })
-                .expect("generation");
+            let (id_slot, generation_slot) = layout
+                .embedded_owner_columns()
+                .expect("definition owner columns");
             let id = allocate(values[id_slot])?;
             let generation = allocate(values[generation_slot])?;
             if values[id_slot] != ValueRef::Blob(&id)

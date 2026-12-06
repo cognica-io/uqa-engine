@@ -145,6 +145,7 @@ fn memory_address_decode_preserves_independent_wire_identities() {
         b"\x03v\0\xffx\0\0",
         b"\x04idx\0\0\0",
         b"\x04idx\0\0\x01\x12\x34\x56\x78\x9a\xbc\xde\xf0",
+        &[5, 0x12, 0x34, 0x56, 0x78, 0x12, 0x34],
     ];
     for (index, suffix) in suffixes.iter().enumerate() {
         let key = table_key(suffix);
@@ -185,6 +186,10 @@ fn memory_address_decode_preserves_independent_wire_identities() {
                     name,
                     document: *document,
                 }
+            }
+            (6, DecodedMemoryTableUnit::TupleMark(location)) => {
+                assert_eq!((location.block(), location.offset()), (0x1234_5678, 0x1234));
+                MemoryTableUnit::TupleMark(*location)
             }
             _ => panic!("incorrect table component {unit:?}"),
         };

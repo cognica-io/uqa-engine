@@ -6,7 +6,7 @@
 
 use super::{sql_error, StoredFunctionSite};
 use crate::{
-    state::{SnapshotTableCut, TableRegistryMap},
+    state::{SnapshotTableExpressions, TableRegistryMap},
     SQLError,
 };
 use parking_lot::Mutex;
@@ -18,7 +18,7 @@ use uqa_storage::{
 };
 
 pub(in crate::backup) enum Tables {
-    Memory(SnapshotTableCut),
+    Memory(SnapshotTableExpressions),
     Staged(RetainedValue<TableRegistryMap>),
 }
 

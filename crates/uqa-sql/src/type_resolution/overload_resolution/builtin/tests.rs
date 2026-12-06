@@ -9,6 +9,7 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 fn json_path() -> BuiltinFunctionOverload {
     BuiltinFunctionOverload {
+        dispatch: None,
         variadic: true,
         name: "pg_catalog.jsonb_extract_path".into(),
         argument_names: vec![Some("from_json".into()), Some("path_elems".into())],
@@ -195,6 +196,7 @@ fn typed_variadic_matching_and_invocation_release_quota_and_cancellation_failure
 
 fn overload(argument: ColumnType, result: ColumnType) -> BuiltinFunctionOverload {
     BuiltinFunctionOverload {
+        dispatch: None,
         variadic: false,
         name: "pg_catalog.f".into(),
         argument_names: vec![Some("value".into())],

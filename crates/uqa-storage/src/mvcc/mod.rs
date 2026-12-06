@@ -19,6 +19,11 @@ mod ivf;
 mod key;
 mod markers;
 mod memory;
+mod multixact;
+pub use multixact::{
+    CapturedMultiXacts, MemoryMultiXactStore, MultiXactLookup, MultiXactMember, MultiXactMembers,
+    MultiXactRecordLayout, MultiXactStatus, MultiXactStore,
+};
 mod notifications;
 mod occurrence;
 pub use notifications::{NotificationRecordLayout, NOTIFICATION_PUBLICATION_KEY};
@@ -41,6 +46,11 @@ mod session;
 #[cfg(test)]
 mod test_support;
 mod tombstones;
+mod tuple_marks;
+pub use tuple_marks::{
+    CapturedTupleVersions, MemoryTupleVersions, TupleMarkChange, TupleMarkRecordLayout,
+    TupleVersionMark, TupleVersionMarks, TupleXmax,
+};
 mod types;
 mod vector;
 mod vector_fields;

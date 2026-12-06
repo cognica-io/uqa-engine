@@ -8,7 +8,7 @@
 
 use super::{LocalTableRowSource, SQLError};
 use crate::query::document_changes::DocumentChanges;
-use crate::query::document_projection::{projections_use_tuple_metadata, read_document_projection};
+use crate::query::document_projection::{projections_use_tuple_metadata, read_projection};
 use crate::storage_errors::storage_error;
 use crate::RowSchemaExecution;
 use std::collections::BTreeMap;
@@ -248,7 +248,13 @@ impl LocalTableRowSource {
                     .collect());
             }
         }
-        let projected = read_document_projection(source, ids, &fields, &self.column_definitions)?;
+        let projected = read_projection(
+            source,
+            ids,
+            &fields,
+            &self.column_definitions,
+            self.tuple_headers(),
+        )?;
         if computed {
             if let Some(missing) = ids.iter().find(|id| !projected.contains_key(id)) {
                 return Err(SQLError::Internal(format!(

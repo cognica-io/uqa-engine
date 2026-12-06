@@ -28,6 +28,7 @@ enum Stage {
     Text,
     Vectors,
     Indexes,
+    TupleMarks,
     Complete,
 }
 
@@ -36,6 +37,7 @@ pub(super) struct TableCursor {
     table: tables::TableOwner,
     stage: Stage,
     document: Option<DocId>,
+    tuple_location: Option<uqa_core::TupleLocation>,
     field: Option<Budgeted<String>>,
     index_key: Option<Budgeted<ValueIndexKey>>,
     index: Option<data::ValueOwner>,
@@ -64,6 +66,7 @@ impl TableCursor {
             table: tables::retain(table, control)?,
             stage: Stage::Metadata(0),
             document: None,
+            tuple_location: None,
             field: None,
             index_key: None,
             index: None,
@@ -115,6 +118,7 @@ impl TableCursor {
             Stage::Documents | Stage::Text => self.document(control),
             Stage::Vectors => self.vector(cut, control),
             Stage::Indexes => self.index(cut, control),
+            Stage::TupleMarks => self.tuple_mark(control),
             Stage::Complete => Ok(NativeImageStep::Complete),
         }
     }
@@ -208,8 +212,8 @@ impl TableCursor {
         let next = data::next_value_index(&self.table, cut, self.index_key.as_deref(), control)?;
         let Some((key, index)) = next else {
             self.index_key = None;
-            self.stage = Stage::Complete;
-            return Ok(NativeImageStep::Complete);
+            self.stage = Stage::TupleMarks;
+            return Ok(NativeImageStep::Pending);
         };
         let reader = data::value_index_image(&index, None, control)?;
         let unit = self.emit(
@@ -224,5 +228,30 @@ impl TableCursor {
         self.index = Some(index);
         self.index_key = Some(key);
         Ok(unit)
+    }
+
+    fn tuple_mark(&mut self, control: &StorageReadControl) -> BackupResult<NativeImageStep> {
+        let table = uqa_storage::document_store::identifiers::DocumentIdNamespace {
+            object: self.table.object_id,
+            generation: *self.table.storage_generation.get()?,
+        };
+        let Some((location, mark)) = self.table.tuple_versions.next(table, self.tuple_location)?
+        else {
+            self.stage = Stage::Complete;
+            return Ok(NativeImageStep::Complete);
+        };
+        let bytes = mark
+            .encode(control)
+            .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+        let reader = ImageReader::from_bytes(bytes, control)?
+            .with_source_control(Some(&self.table.control), control)?;
+        self.tuple_location = Some(location);
+        let owner = self.table.physical_image_owner(&self.table.tuple_versions);
+        self.emit(
+            MemoryTableUnit::TupleMark(location),
+            UnitKind::Record,
+            reader.with_image_owner(owner),
+            control,
+        )
     }
 }

@@ -75,7 +75,7 @@ impl Catalogs {
         Ok(Self::Native {
             views: Native::Memory(cut.catalogs.views.captured(&cut.cut)?),
             domains: Native::Memory(cut.catalogs.domains.captured(&cut.cut)?),
-            tables: Tables::Memory(cut.tables.clone()),
+            tables: Tables::Memory(cut.tables.expressions()),
             routines: Native::Memory(cut.catalogs.sql_user_functions.captured(&cut.cut)?),
             triggers: Native::Memory(cut.catalogs.triggers.captured(&cut.cut)?),
             rules: Native::Memory(cut.catalogs.rules.captured(&cut.cut)?),

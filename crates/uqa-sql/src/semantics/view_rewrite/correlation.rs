@@ -36,7 +36,7 @@ pub(super) struct CorrelatedRewriteContext<'a> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct CorrelatedDmlContext<'a> {
+pub(super) struct CorrelatedDMLContext<'a> {
     pub(super) services: ViewRewriteContext<'a>,
     pub(super) layer: &'a AutomaticViewLayer,
     pub(super) target_qualifier: &'a str,
@@ -50,7 +50,7 @@ pub(super) struct CorrelatedDmlContext<'a> {
 }
 
 pub(in crate::semantics::view_rewrite) fn rewrite(
-    context: CorrelatedDmlContext<'_>,
+    context: CorrelatedDMLContext<'_>,
     arena: &mut crate::plan::ScalarQueryArena,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {

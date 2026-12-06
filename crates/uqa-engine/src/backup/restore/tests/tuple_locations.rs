@@ -187,6 +187,363 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
+    #[case] provider: Provider,
+) {
+    let mut written = None;
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); INSERT INTO located VALUES (1,10),(2,20),(3,30),(4,40)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("BEGIN; UPDATE located SET n=0 WHERE FALSE", &[])
+                .unwrap();
+            let updated = db.sql("UPDATE located SET n=n+1 WHERE id=1 RETURNING old.xmax AS retired, new.xmin AS writer, new.xmax AS fresh, old.cmax AS cmd", &[]).unwrap().rows.remove(0);
+            let deleted = db
+                .sql(
+                    "DELETE FROM located WHERE id=2 RETURNING old.xmax AS retired, old.cmax AS cmd",
+                    &[],
+                )
+                .unwrap()
+                .rows
+                .remove(0);
+            assert_eq!(updated["retired"], updated["writer"]);
+            assert_ne!(updated["writer"], Value::Int(0));
+            assert_eq!(updated["fresh"], Value::Int(0));
+            assert_eq!(deleted["retired"], updated["writer"]);
+            assert_ne!(updated["cmd"], deleted["cmd"]);
+            db.sql("UPDATE located SET n=301 WHERE id=3", &[]).unwrap();
+            let replacement = db
+                .sql("SELECT n,xmin,cmin FROM located WHERE id=3", &[])
+                .unwrap()
+                .rows
+                .remove(0);
+            assert_eq!(replacement["n"], Value::Int(301));
+            assert_eq!(replacement["xmin"], updated["writer"]);
+            assert_ne!(replacement["cmin"], deleted["cmd"]);
+            written = Some([
+                (updated["retired"].clone(), updated["cmd"].clone()),
+                (deleted["retired"].clone(), deleted["cmd"].clone()),
+                (replacement["xmin"].clone(), replacement["cmin"].clone()),
+            ]);
+            db.sql("ROLLBACK", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT id,n,ctid,xmin,xmax,cmin,cmax FROM located ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+        },
+    );
+    assert_eq!(initial.len(), 4);
+    assert_eq!(changed.len(), initial.len());
+    assert!(initial.iter().all(|row| row["xmax"] == Value::Int(0)));
+    for (index, (writer, command)) in written.unwrap().into_iter().enumerate() {
+        for field in ["id", "n", "ctid", "xmin"] {
+            assert_eq!(changed[index][field], initial[index][field]);
+        }
+        assert_eq!(changed[index]["xmax"], writer);
+        assert_eq!(changed[index]["cmin"], command);
+        assert_eq!(changed[index]["cmax"], command);
+    }
+    assert_eq!(changed[3], initial[3]);
+}
+
+#[test]
+fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
+    use super::{begin, finish_capture, BackupOptions};
+    use std::num::NonZeroU32;
+    use uqa_storage::mvcc::{TupleMarkChange, TupleXmax};
+
+    let files = tempfile::tempdir().unwrap();
+    let store = repository(&files.path().join("archive"));
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE located(id integer PRIMARY KEY); INSERT INTO located VALUES (1),(2)",
+        &[],
+    )
+    .unwrap();
+    let table = db.require_table("located").unwrap();
+    let namespace = table.document_id_namespace();
+    let address = location(&db, 1);
+    let control = StorageReadControl::with_limit(32 << 20);
+    let change = |location, update| {
+        table
+            .tuple_versions
+            .owner()
+            .unwrap()
+            .change_mark(namespace, location, update, &control)
+            .unwrap()
+    };
+    let parent = capture(&db, &store, None);
+    db.sql(
+        "BEGIN; DELETE FROM located WHERE id=2; INSERT INTO located VALUES (3)",
+        &[],
+    )
+    .unwrap();
+    let locker = TupleXmax::single(
+        NonZeroU32::new(811).unwrap(),
+        uqa_storage::mvcc::MultiXactStatus::ForKeyShare,
+    );
+    let group = TupleXmax::MultiXact(NonZeroU32::new(31).unwrap());
+    let private = location(&db, 3);
+    let initial_mark = change(address, TupleMarkChange::Lock(locker));
+    change(private, TupleMarkChange::Lock(locker));
+    let first = capture(&db, &store, Some(parent.backup()));
+    db.sql("INSERT INTO located VALUES (4)", &[]).unwrap();
+    let last = location(&db, 4);
+    db.sql("TRUNCATE located; INSERT INTO located VALUES (8)", &[])
+        .unwrap();
+    let retired = change(
+        address,
+        TupleMarkChange::Retire {
+            xmax: group,
+            command: 0,
+        },
+    );
+    let full = BackupOptions::new(32 << 20, 16 << 20);
+    let mut incremental = full;
+    incremental.parent = Some(first.backup());
+    let child = db.begin_backup(&store, incremental, &control).unwrap();
+    let complete = db.begin_backup(&store, full, &control).unwrap();
+    let later = change(address, TupleMarkChange::Lock(locker));
+    db.sql("ROLLBACK", &[]).unwrap();
+    let read = |table: &crate::TableState, location| {
+        table
+            .tuple_versions
+            .owner()
+            .unwrap()
+            .read_mark(table.document_id_namespace(), location, &control)
+            .unwrap()
+    };
+    assert_eq!(read(&table, address), Some(later));
+    db.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
+    let next = location(&db, 9);
+    assert!(next > last);
+    drop((table, db));
+    let child = finish_capture(child);
+    let complete = finish_capture(complete);
+    for (root, expected, next_address) in [
+        (parent, None, private),
+        (first, Some(initial_mark), last),
+        (child, Some(retired), next),
+        (complete, Some(retired), next),
+    ] {
+        let mut job = begin(&store, root, &control);
+        prepare(&mut job);
+        let restored = job.publish().unwrap();
+        let rows = restored
+            .sql("SELECT id FROM located ORDER BY id", &[])
+            .unwrap()
+            .rows;
+        assert_eq!(
+            rows.iter().map(|row| &row["id"]).collect::<Vec<_>>(),
+            [&Value::Int(1), &Value::Int(2)]
+        );
+        let restored_table = restored.require_table("located").unwrap();
+        assert_eq!(restored_table.document_id_namespace(), namespace);
+        assert_eq!(location(&restored, 1), address);
+        assert_eq!(read(&restored_table, address), expected);
+        assert_eq!(
+            read(&restored_table, private),
+            expected.map(|_| initial_mark)
+        );
+        restored.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
+        assert_eq!(location(&restored, 9), next_address);
+    }
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+#[case::memory(Provider::Memory)]
+fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
+    #[case] provider: Provider,
+) {
+    use std::num::NonZeroU32;
+    use uqa_storage::mvcc::{
+        MultiXactMember, MultiXactMembers, MultiXactStatus, TupleMarkChange, TupleVersionMark,
+        TupleXmax,
+    };
+    let control = StorageReadControl::with_limit(4 << 20);
+    let locker = TupleXmax::single(NonZeroU32::new(811).unwrap(), MultiXactStatus::ForKeyShare);
+    let parent_group = std::cell::Cell::new(None);
+    let child_group = std::cell::Cell::new(None);
+    let create_group = |db: &Engine, status| {
+        let mut members = uqa_core::memory::BudgetedVec::new(control.memory());
+        members
+            .push(MultiXactMember {
+                xid: locker.raw(),
+                status: MultiXactStatus::ForKeyShare,
+            })
+            .unwrap();
+        members
+            .push(MultiXactMember {
+                xid: NonZeroU32::new(812).unwrap(),
+                status,
+            })
+            .unwrap();
+        let members = MultiXactMembers::new(members, &control).unwrap();
+        db.storage
+            .multi_xacts()
+            .unwrap()
+            .create_multi_xact(&members, &control)
+            .unwrap()
+    };
+    let write = |db: &Engine, id, change| {
+        let table = db.require_table("located").unwrap();
+        let marks = table.tuple_versions.owner().unwrap();
+        marks
+            .change_mark(
+                table.document_id_namespace(),
+                location(db, id),
+                change,
+                &control,
+            )
+            .unwrap()
+    };
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located (id integer PRIMARY KEY); INSERT INTO located VALUES (1),(2),(3),(4)", &[]).unwrap();
+            let parent = create_group(db, MultiXactStatus::ForShare);
+            parent_group.set(Some(parent));
+            db.sql(&format!(
+                "CREATE VIEW stored_members AS SELECT xid, mode FROM pg_catalog.pg_get_multixact_members('{parent}'::xid)"
+            ), &[]).unwrap();
+            write(db, 1, TupleMarkChange::Lock(locker));
+            write(
+                db,
+                3,
+                TupleMarkChange::Retire {
+                    xmax: locker,
+                    command: 7,
+                },
+            );
+        },
+        |db| {
+            write(
+                db,
+                1,
+                TupleMarkChange::Retire {
+                    xmax: locker,
+                    command: 0,
+                },
+            );
+            let id = create_group(db, MultiXactStatus::NoKeyUpdate);
+            child_group.set(Some(id));
+            let group = TupleXmax::MultiXact(id);
+            write(db, 2, TupleMarkChange::Lock(group));
+            write(db, 3, TupleMarkChange::Lock(group));
+            db.sql("DELETE FROM located WHERE id=4", &[]).unwrap();
+        },
+        |db| {
+            let table = db.require_table("located").unwrap();
+            let marks = table.tuple_versions.owner().unwrap();
+            let rows = (1..=4)
+                .map(|id| {
+                    metadata(db, id).map(|metadata| {
+                        marks
+                            .read_mark(
+                                table.document_id_namespace(),
+                                metadata.tuple_location().unwrap(),
+                                &control,
+                            )
+                            .unwrap()
+                    })
+                })
+                .collect::<Vec<_>>();
+            let groups = [parent_group.get(), child_group.get()].map(|id| {
+                id.and_then(|id| {
+                    let members = db.storage.multi_xacts().unwrap()
+                        .multi_xact_members(id, &control).unwrap()?;
+                    let result = db.sql(
+                        "SELECT xid, mode FROM pg_catalog.pg_get_multixact_members(multixid => $1::xid) WITH ORDINALITY ORDER BY ordinality",
+                        &[uqa_sql::SQLParam::Scalar(Value::Str(id.to_string()))],
+                    ).unwrap();
+                    let expected = members.members().iter().map(|member| (
+                        Value::Int(i64::from(member.xid.get())), Value::Str(member.status.sql_name().into())
+                    )).collect::<Vec<_>>();
+                    assert_eq!(result.columns, ["xid", "mode"]);
+                    assert_eq!(result.rows.iter().map(|row| (row["xid"].clone(), row["mode"].clone())).collect::<Vec<_>>(), expected);
+                    Some(members.members().to_vec())
+                })
+            });
+            let stored = db
+                .sql("SELECT mode FROM stored_members ORDER BY xid::text", &[])
+                .unwrap();
+            assert_eq!(
+                stored
+                    .rows
+                    .iter()
+                    .map(|row| &row["mode"])
+                    .collect::<Vec<_>>(),
+                [&Value::Str("keysh".into()), &Value::Str("sh".into())]
+            );
+            (rows, groups)
+        },
+    );
+    let mark = |xmax, retiring_command| {
+        Some(Some(TupleVersionMark {
+            xmax,
+            retiring_command,
+        }))
+    };
+    let group = TupleXmax::MultiXact(child_group.get().unwrap());
+    assert_ne!(parent_group.get(), child_group.get());
+    let expected_members = |status| {
+        Some(vec![
+            MultiXactMember {
+                xid: locker.raw(),
+                status: MultiXactStatus::ForKeyShare,
+            },
+            MultiXactMember {
+                xid: NonZeroU32::new(812).unwrap(),
+                status,
+            },
+        ])
+    };
+    assert_eq!(
+        original.1,
+        [expected_members(MultiXactStatus::ForShare), None]
+    );
+    assert_eq!(
+        changed.1,
+        [
+            expected_members(MultiXactStatus::ForShare),
+            expected_members(MultiXactStatus::NoKeyUpdate)
+        ]
+    );
+    assert_eq!(
+        original.0,
+        [
+            mark(locker, None),
+            Some(None),
+            mark(locker, Some(7)),
+            Some(None)
+        ]
+    );
+    assert_eq!(
+        changed.0,
+        [
+            mark(locker, Some(0)),
+            mark(group, None),
+            mark(group, Some(7)),
+            None
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn tuple_output_commands_follow_sql_statement_lifetimes_through_restore(
     #[case] provider: Provider,
 ) {
@@ -232,6 +589,65 @@ fn tuple_output_commands_follow_sql_statement_lifetimes_through_restore(
     );
     assert_eq!(original, [(1, 0), (2, 0), (3, 2), (4, 6)]);
     assert_eq!(changed, [(1, 0), (3, 0), (4, 6), (5, 2), (6, 2)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn tuple_updater_modes_follow_key_images_through_incremental_restore(#[case] provider: Provider) {
+    use uqa_storage::mvcc::{
+        MultiXactStatus::{NoKeyUpdate, Update},
+        TupleXmax,
+    };
+
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY, code double precision, detail integer);
+                    CREATE UNIQUE INDEX code_key ON located(code) INCLUDE (detail);
+                    INSERT INTO located VALUES (1,0,10),(2,2,20),(3,3,30),(4,4,40)", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                    UPDATE located SET code='-0'::double precision WHERE id=1 RETURNING id;
+                    UPDATE located SET detail=detail+1 WHERE id=2;
+                    UPDATE located SET code=code WHERE id=3 RETURNING id;
+                    DELETE FROM located WHERE id=4;
+                    ROLLBACK",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let table = db.require_table("located").unwrap();
+            let marks = table.tuple_versions.owner().unwrap();
+            let control = StorageReadControl::with_limit(4 << 20);
+            [1, 2, 3, 4].map(|id| {
+                marks
+                    .read_mark(table.document_id_namespace(), location(db, id), &control)
+                    .unwrap()
+                    .map(|mark| {
+                        let TupleXmax::Transaction(member) = mark.xmax else {
+                            panic!("single updater expected")
+                        };
+                        member.status
+                    })
+            })
+        },
+    );
+    assert_eq!(initial, [None; 4]);
+    assert_eq!(
+        changed,
+        [
+            Some(Update),
+            Some(NoKeyUpdate),
+            Some(NoKeyUpdate),
+            Some(Update)
+        ]
+    );
 }
 
 fn located_commands(db: &Engine) -> Vec<(i64, u32)> {

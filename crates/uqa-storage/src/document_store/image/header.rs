@@ -10,14 +10,17 @@ use super::{
     invalid, DocumentMetadata, StorageBackendResult, TupleLocation, HEADER_MAGIC, LOCATED_MAGIC,
     MAGIC,
 };
+use crate::mvcc::TupleXmax;
 use std::mem::size_of;
 use uqa_core::{image_io::AsyncImageInput, TupleIdentifierBytes};
 
 const PREFIX: usize = MAGIC.len() + 1;
-const MAX_PAYLOAD: usize = 2 * size_of::<u32>() + size_of::<TupleIdentifierBytes>();
+const MAX_PAYLOAD: usize =
+    2 * size_of::<u32>() + size_of::<TupleIdentifierBytes>() + TupleXmax::ENCODED_LEN;
 const XMIN: u8 = 1;
 const LOCATION: u8 = 1 << 1;
 const COMMAND: u8 = 1 << 2;
+const XMAX: u8 = 1 << 3;
 
 /// The versioned metadata prefix of an evaluated document, without its field map.
 pub struct DocumentImageHeader {
@@ -30,13 +33,16 @@ impl From<DocumentMetadata> for DocumentImageHeader {
         let location = metadata.tuple_location();
         let xmin = metadata.tuple_xmin();
         let command = metadata.tuple_command_id();
+        let xmax = metadata.tuple_xmax();
         let mut header = Self {
             bytes: [0; PREFIX + MAX_PAYLOAD],
             length: PREFIX,
         };
-        let mut flags = u8::from(xmin.is_some());
-        let magic = if command.is_some() {
-            flags |= COMMAND | (u8::from(location.is_some()) * LOCATION);
+        let mut flags = if xmin.is_some() { XMIN } else { 0 };
+        let magic = if command.is_some() || xmax.is_some() {
+            flags |= u8::from(command.is_some()) * COMMAND;
+            flags |= u8::from(location.is_some()) * LOCATION;
+            flags |= u8::from(xmax.is_some()) * XMAX;
             HEADER_MAGIC
         } else if location.is_some() {
             LOCATED_MAGIC
@@ -50,6 +56,9 @@ impl From<DocumentMetadata> for DocumentImageHeader {
         }
         if let Some(location) = location {
             header.append(&location.to_le_bytes());
+        }
+        if let Some(xmax) = xmax {
+            header.append(&xmax.to_le_bytes());
         }
         if let Some(command) = command {
             header.append(&command.to_le_bytes());
@@ -103,46 +112,39 @@ impl DocumentImageHeader {
     }
 }
 
-struct HeaderFields {
-    xmin: bool,
-    location: bool,
-    command: bool,
-}
+struct HeaderFields(u8);
 
 impl HeaderFields {
     fn from_prefix(prefix: &[u8; PREFIX]) -> StorageBackendResult<Self> {
         let flags = prefix[MAGIC.len()];
         if &prefix[..MAGIC.len()] == HEADER_MAGIC
-            && flags & COMMAND != 0
-            && flags & !(XMIN | LOCATION | COMMAND) == 0
+            && flags & (COMMAND | XMAX) != 0
+            && flags & !(XMIN | LOCATION | COMMAND | XMAX) == 0
         {
-            return Ok(Self {
-                xmin: flags & XMIN != 0,
-                location: flags & LOCATION != 0,
-                command: true,
-            });
+            return Ok(Self(flags));
         }
         let location = &prefix[..MAGIC.len()] == LOCATED_MAGIC;
-        if (!location && &prefix[..MAGIC.len()] != MAGIC) || flags > XMIN {
+        if (!location && &prefix[..MAGIC.len()] != MAGIC) || flags & !XMIN != 0 {
             return Err(invalid("document image version or metadata flag"));
         }
-        Ok(Self {
-            xmin: flags != 0,
-            location,
-            command: false,
-        })
+        Ok(Self(flags | (u8::from(location) * LOCATION)))
+    }
+
+    const fn has(&self, field: u8) -> bool {
+        self.0 & field != 0
     }
 
     fn width(&self) -> usize {
-        (usize::from(self.xmin) + usize::from(self.command)) * size_of::<u32>()
-            + usize::from(self.location) * size_of::<TupleIdentifierBytes>()
+        (usize::from(self.has(XMIN)) + usize::from(self.has(COMMAND))) * size_of::<u32>()
+            + usize::from(self.has(LOCATION)) * size_of::<TupleIdentifierBytes>()
+            + usize::from(self.has(XMAX)) * TupleXmax::ENCODED_LEN
     }
 
     fn decode(&self, payload: &[u8]) -> StorageBackendResult<DocumentMetadata> {
         if payload.len() != self.width() {
             return Err(invalid("invalid document image header width"));
         }
-        let (metadata, rest) = if self.xmin {
+        let (metadata, rest) = if self.has(XMIN) {
             let (xmin, rest) = payload.split_first_chunk().expect("validated header width");
             (
                 DocumentMetadata::with_tuple_xmin(u32::from_le_bytes(*xmin)),
@@ -151,7 +153,7 @@ impl HeaderFields {
         } else {
             (DocumentMetadata::default(), payload)
         };
-        let (metadata, rest) = if self.location {
+        let (metadata, rest) = if self.has(LOCATION) {
             let (bytes, rest) = rest.split_first_chunk().expect("validated location width");
             let location = TupleLocation::from_le_bytes(*bytes)
                 .ok_or_else(|| invalid("invalid document tuple location"))?;
@@ -159,7 +161,20 @@ impl HeaderFields {
         } else {
             (metadata, rest)
         };
-        if self.command {
+        let (metadata, rest) = if self.has(XMAX) {
+            let (xmax, rest) =
+                TupleXmax::split(rest).map_err(crate::mvcc::VersionError::into_storage_error)?;
+            (
+                DocumentMetadata {
+                    xmax: Some(xmax),
+                    ..metadata
+                },
+                rest,
+            )
+        } else {
+            (metadata, rest)
+        };
+        if self.has(COMMAND) {
             let command = u32::from_le_bytes(rest.try_into().expect("validated command width"));
             return Ok(metadata.with_tuple_command_id(command));
         }

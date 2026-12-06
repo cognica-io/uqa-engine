@@ -20,6 +20,7 @@ use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
+use uqa_sql::catalog::lock_observation::LockObservation;
 use uqa_sql::SQLError;
 
 /// Build a table-function result as a fallible owned row stream. Built-in cardinality-producing functions are evaluated lazily; registered/user functions keep their existing vector-valued API and are adapted at this explicit extension boundary. A correlated lateral caller supplies its physical outer row so function arguments are evaluated in the same scope used during binding.
@@ -123,14 +124,17 @@ fn streaming_builtin<'a>(
     if call.binding.is_some_and(|binding| !binding.builtin) {
         return Ok(None);
     }
+    if let Some(operation) = LockObservation::for_call(call.name, call.binding) {
+        return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
+            operation.identity().name,
+        )));
+    }
     let lower =
         uqa_sql::semantics::builtin_function_dispatch_name_with_control(call.name, control)?;
     Ok(matches!(
         lower.as_str(),
         "generate_series"
             | "pg_listening_channels"
-            | "pg_lock_status"
-            | "pg_get_wait_events"
             | "ts_token_type"
             | "unnest"
             | "regexp_matches"
@@ -157,15 +161,16 @@ fn builtin_columns(
     include_ordinality: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
-    let width = match lower {
-        "pg_lock_status" => Some(uqa_sql::catalog::lock_status::NAMES.len()),
-        "pg_get_wait_events" => Some(uqa_sql::catalog::wait_events::NAMES.len()),
-        "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
-        "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
-            Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
-        }
-        "unnest" => Some(call.args.len()),
-        _ => None,
+    let width = match LockObservation::for_call(call.name, call.binding) {
+        Some(operation) => Some(operation.output_names().len()),
+        None => match lower {
+            "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
+            "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
+                Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
+            }
+            "unnest" => Some(call.args.len()),
+            _ => None,
+        },
     };
     if let Some(width) = width {
         uqa_sql::semantics::validate_table_function_alias_count_with_control(
@@ -283,6 +288,12 @@ fn stream_catalog_overload(
     }
     let call = TableFunctionCall { binding, ..call };
     let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
+    if let Some(uqa_sql::ast::FunctionDispatch::LockObservation(operation)) =
+        binding.and_then(|binding| binding.dispatch)
+    {
+        let rows = lock_observation_rows(context, operation, &call_args, &names.control)?;
+        return Ok(TableFunctionRows::new(columns, rows));
+    }
     let evaluated = if uqa_sql::semantics::is_tsvector_unnest(binding) {
         call_args.into_iter().map(|(_, value)| value).collect()
     } else {
@@ -303,6 +314,81 @@ fn stream_catalog_overload(
         builtin_value_rows(context, name, evaluated, collation)?
     };
     Ok(TableFunctionRows::new(columns, rows))
+}
+
+fn lock_observation_rows(
+    context: &TableFunctionContext<'_>,
+    operation: LockObservation,
+    arguments: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    use uqa_sql::catalog::operators::OperandType;
+    use uqa_storage::mvcc::MultiXactLookup;
+    match (operation, arguments) {
+        (LockObservation::Locks, []) => context.session.lock_status_rows(),
+        (LockObservation::WaitEvents, []) => Ok(crate::catalog::projection::wait_events::stream()),
+        (LockObservation::MultiXactMembers, [(_, Value::Null)]) => {
+            Ok(crate::SQLRowStream::new(std::iter::empty()))
+        }
+        (LockObservation::MultiXactMembers, [(_, value)]) => {
+            let converted;
+            let xid = if let Value::Int(xid) = value {
+                *xid
+            } else {
+                converted = uqa_sql::expr::cast_value_from_with_control(
+                    value,
+                    OperandType::Xid.catalog_name(),
+                    None,
+                    control,
+                )?;
+                let Value::Int(xid) = *converted else {
+                    return Err(SQLError::Internal(
+                        "xid input did not produce a transaction ID".into(),
+                    ));
+                };
+                xid
+            };
+            let id = u32::try_from(xid)
+                .ok()
+                .and_then(std::num::NonZeroU32::new)
+                .ok_or_else(|| SQLError::Routine {
+                    sqlstate: "22023".into(),
+                    message: format!("invalid MultiXactId: {xid}"),
+                })?;
+            let members = match context.session.lookup_multi_xact(id)? {
+                MultiXactLookup::Members(members) => members,
+                MultiXactLookup::BeforeRetention => {
+                    return Err(SQLError::Routine {
+                        sqlstate: "XX000".into(),
+                        message: format!(
+                            "MultiXactId {id} does no longer exist -- apparent wraparound"
+                        ),
+                    })
+                }
+                MultiXactLookup::NotCreated => {
+                    return Err(SQLError::Routine {
+                        sqlstate: "XX000".into(),
+                        message: format!(
+                            "MultiXactId {id} has not been created yet -- apparent wraparound"
+                        ),
+                    })
+                }
+            };
+            Ok(crate::SQLRowStream::new((0..members.members().len()).map(
+                move |i| {
+                    let member = members.members()[i];
+                    Ok(crate::PhysicalRow::from_values(vec![
+                        Value::Int(i64::from(member.xid.get())),
+                        Value::Str(member.status.sql_name().into()),
+                    ]))
+                },
+            )))
+        }
+        _ => Err(uqa_sql::expr::unknown_function_error(
+            operation.identity().name,
+            arguments,
+        )),
+    }
 }
 
 fn parser_token_types(
@@ -404,14 +490,6 @@ fn builtin_value_rows(
     let catalog = uqa_sql::expr::EngineValueCatalog(context.eval_hook);
     let collation = uqa_sql::catalog::collations::InputCollation::new(collation, Some(&catalog));
     let values: Box<dyn Iterator<Item = Value> + Send> = match lower {
-        "pg_lock_status" => {
-            uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
-            return context.session.lock_status_rows();
-        }
-        "pg_get_wait_events" => {
-            uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
-            return Ok(crate::catalog::projection::wait_events::stream());
-        }
         "pg_listening_channels" => {
             uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
             Box::new(

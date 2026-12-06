@@ -1,0 +1,162 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use crate::{ManagedConnection, SQLiteRecordStore};
+use std::{num::NonZeroU32, sync::Arc};
+use uqa_core::{memory::BudgetedVec, TupleLocation};
+use uqa_storage::{
+    document_store::identifiers::DocumentIdNamespace,
+    mvcc::{
+        MultiXactMember, MultiXactMembers, MultiXactStatus, MultiXactStore, TupleMarkChange,
+        TupleVersionMarks, TupleXmax, VersionedKeyValueStore, VersionedPersistence,
+        VersionedSessionOptions,
+    },
+    read_control::StorageReadControl,
+    KeyValueStore,
+};
+
+#[rstest::rstest]
+#[case::native(true)]
+#[case::key_value(false)]
+fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("marks.db");
+    let control = StorageReadControl::with_limit(4 << 20);
+    let open = || {
+        let connection = ManagedConnection::open(&path).unwrap();
+        Arc::new(
+            if native {
+                SQLiteRecordStore::for_native(&connection, &control)
+            } else {
+                SQLiteRecordStore::for_key_value(&connection, &control)
+            }
+            .unwrap(),
+        )
+    };
+    let table = DocumentIdNamespace {
+        object: [3; 16],
+        generation: [4; 16],
+    };
+    let first = TupleLocation::new(0, 1).unwrap();
+    let second = TupleLocation::new(0, 2).unwrap();
+    let locker = TupleXmax::single(NonZeroU32::new(501).unwrap(), MultiXactStatus::ForKeyShare);
+    let mut members = BudgetedVec::new(control.memory());
+    for (xid, status) in [
+        (locker.raw(), MultiXactStatus::ForKeyShare),
+        (NonZeroU32::new(502).unwrap(), MultiXactStatus::ForShare),
+    ] {
+        members.push(MultiXactMember { xid, status }).unwrap();
+    }
+    let members = MultiXactMembers::new(members, &control).unwrap();
+    let retired = TupleMarkChange::Retire {
+        xmax: locker,
+        command: 0,
+    };
+    let final_mark = {
+        let records = open();
+        let layout = records.tuple_mark_record_layout();
+        let writer =
+            VersionedKeyValueStore::new(records.clone(), None, VersionedSessionOptions::default());
+        let reader = writer.new_session();
+        reader.begin_read_transaction().unwrap();
+        writer.begin_transaction().unwrap();
+        writer.savepoint("before").unwrap();
+        let key = layout.key(table, second, &control).unwrap();
+        let value = layout
+            .encode(table, second, retired.apply(None), &control)
+            .unwrap();
+        writer.put(&key, &value).unwrap();
+        assert_eq!(reader.read_mark(table, first, &control).unwrap(), None);
+        assert!(reader.change_mark(table, first, retired, &control).is_err());
+        let cancelled = StorageReadControl::with_limit(4 << 20);
+        cancelled.cancellation().cancel();
+        assert!(writer
+            .change_mark(table, first, retired, &cancelled)
+            .is_err());
+        assert_eq!(writer.read_mark(table, first, &control).unwrap(), None);
+        assert_eq!(
+            writer.change_mark(table, first, retired, &control).unwrap(),
+            retired.apply(None)
+        );
+        assert_eq!(
+            reader.read_mark(table, first, &control).unwrap(),
+            Some(retired.apply(None))
+        );
+        assert_eq!(reader.read_mark(table, second, &control).unwrap(), None);
+        assert_eq!(writer.get(&key).unwrap().as_deref(), Some(&*value));
+        let first_key = layout.key(table, first, &control).unwrap();
+        assert_eq!(reader.get(&first_key).unwrap(), None);
+        writer.rollback_to_savepoint("before").unwrap();
+        assert!(reader.create_multi_xact(&members, &control).is_err());
+        let id = writer.create_multi_xact(&members, &control).unwrap();
+        let group = TupleXmax::MultiXact(id);
+        assert_eq!(
+            reader
+                .multi_xact_members(id, &control)
+                .unwrap()
+                .unwrap()
+                .members(),
+            members.members()
+        );
+        let after = writer
+            .change_mark(table, first, TupleMarkChange::Lock(group), &control)
+            .unwrap();
+        assert_eq!(after.xmax, group);
+        assert_eq!(after.retiring_command, Some(0));
+        let peer = writer.new_session();
+        let stale = retired.apply(None);
+        assert!(!peer
+            .compare_exchange_mark(table, first, Some(stale), stale, &control)
+            .unwrap());
+        assert!(peer
+            .compare_exchange_mark(table, first, Some(after), after, &control)
+            .unwrap());
+        assert!(reader
+            .compare_exchange_mark(table, first, Some(after), after, &control)
+            .is_err());
+        writer.rollback_transaction().unwrap();
+        assert_eq!(
+            reader.read_mark(table, first, &control).unwrap(),
+            Some(after)
+        );
+        assert_eq!(reader.get(&first_key).unwrap(), None);
+        reader.rollback_transaction().unwrap();
+        assert!(reader.get(&first_key).unwrap().is_some());
+        after
+    };
+    let reopened = VersionedKeyValueStore::new(open(), None, VersionedSessionOptions::default());
+    let group = final_mark.xmax.raw();
+    assert_eq!(
+        reopened
+            .multi_xact_members(group, &control)
+            .unwrap()
+            .unwrap()
+            .members(),
+        members.members()
+    );
+    assert!(reopened.create_multi_xact(&members, &control).unwrap() > group);
+    assert_eq!(
+        reopened.read_mark(table, first, &control).unwrap(),
+        Some(final_mark)
+    );
+    assert_eq!(reopened.read_mark(table, second, &control).unwrap(), None);
+    let replacement = DocumentIdNamespace {
+        generation: [5; 16],
+        ..table
+    };
+    let other_table = DocumentIdNamespace {
+        object: [6; 16],
+        ..table
+    };
+    assert_eq!(
+        reopened.read_mark(replacement, first, &control).unwrap(),
+        None
+    );
+    assert_eq!(
+        reopened.read_mark(other_table, first, &control).unwrap(),
+        None
+    );
+}

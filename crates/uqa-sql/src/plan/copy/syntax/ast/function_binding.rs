@@ -53,6 +53,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     CatalogBinary,
     TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
+    LockObservation(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
     BooleanTest(value0),
@@ -106,6 +107,12 @@ syntax_enum!(
         Parameter
     }
 );
+
+syntax_enum!(crate::catalog::lock_observation::LockObservation {
+    Locks,
+    WaitEvents,
+    MultiXactMembers
+});
 
 syntax_enum!(crate::ast::ConditionalExpression {
     Coalesce,

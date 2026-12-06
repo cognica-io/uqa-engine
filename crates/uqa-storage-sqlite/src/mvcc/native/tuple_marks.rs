@@ -1,0 +1,98 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Native tuple marks retain their own table generation, including while its definition or its replacement row is still private to a writer.
+
+use super::{
+    decode_record, invalid, NativeColumnType::Blob, NativeRecordFamily as Family,
+    NativeRecordIdentity, NativeRecordLayout, NativeRecordOwner,
+};
+use rusqlite::types::ValueRef;
+use uqa_core::{memory::BudgetedVec, TupleLocation};
+use uqa_storage::{
+    document_store::identifiers::DocumentIdNamespace,
+    mvcc::{TupleMarkRecordLayout, TupleVersionMark, VersionResult},
+    read_control::StorageReadControl,
+};
+
+pub(super) const SQL: &str = "CREATE TABLE _uqa_mvcc_native_tuple_marks (object_id BLOB NOT NULL, storage_generation BLOB NOT NULL, tuple_location BLOB NOT NULL, mark BLOB NOT NULL, PRIMARY KEY (object_id, storage_generation, tuple_location)) WITHOUT ROWID";
+pub(super) const LAYOUT: NativeRecordLayout = NativeRecordLayout {
+    family: Family::TupleMarks,
+    table: "_uqa_mvcc_native_tuple_marks",
+    columns: &["object_id", "storage_generation", "tuple_location", "mark"],
+    column_types: &[Blob; 4],
+    nullable: &[false; 4],
+    primary_key: &[0, 1, 2],
+    identity_columns: &[2],
+    object_owned: true,
+};
+
+pub(in crate::mvcc) struct NativeTupleMarkRecords;
+
+impl TupleMarkRecordLayout for NativeTupleMarkRecords {
+    fn key(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        NativeRecordIdentity::new(
+            Family::TupleMarks,
+            NativeRecordOwner::Object {
+                identity: table.object,
+                generation: table.generation,
+            },
+        )?
+        .encode_key(&[ValueRef::Blob(&location.to_le_bytes())], control)
+    }
+
+    fn encode(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        mark: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        let mark = mark.encode(control)?;
+        LAYOUT.encode_values(
+            &[
+                ValueRef::Blob(&table.object),
+                ValueRef::Blob(&table.generation),
+                ValueRef::Blob(&location.to_le_bytes()),
+                ValueRef::Blob(&mark),
+            ],
+            control,
+        )
+    }
+
+    fn decode(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<TupleVersionMark> {
+        let (identity, columns) = decode_record(key, value, control)?;
+        if identity.family() != Family::TupleMarks {
+            return Err(invalid("expected a native tuple mark"));
+        }
+        decode_values(&columns)
+    }
+}
+
+pub(super) fn decode_values(values: &[ValueRef<'_>]) -> VersionResult<TupleVersionMark> {
+    let [_, _, ValueRef::Blob(location), ValueRef::Blob(mark)] = values else {
+        return Err(invalid("invalid native tuple mark columns"));
+    };
+    if (*location)
+        .try_into()
+        .ok()
+        .and_then(TupleLocation::from_le_bytes)
+        .is_none()
+    {
+        return Err(invalid("invalid native tuple mark location"));
+    }
+    TupleVersionMark::decode(mark)
+}

@@ -63,6 +63,12 @@ pub struct TupleLocation {
 }
 
 impl TupleLocation {
+    /// The least address in a physical relation.
+    pub const FIRST: Self = Self {
+        block: 0,
+        offset: NonZeroU16::MIN,
+    };
+
     /// Offsets fit the positive range of the SQL smallint used for tuple locks.
     pub const MAX_OFFSET: u16 = i16::MAX as u16;
 

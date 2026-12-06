@@ -23,8 +23,8 @@ use crate::query::{runtime::QueryRuntimeView, CTEScope};
 use crate::{OwnedPhysicalRow, RowSchema};
 
 use super::super::{
-    build_returning_value_row, eval_mutation_expr, finish_view_dml, DmlReturningShape,
-    MutationOutput, TriggerViewChecks, ViewDmlTarget,
+    build_returning_value_row, eval_mutation_expr, finish_view_dml, DMLReturningShape,
+    MutationOutput, TriggerViewChecks, ViewMutationTarget,
 };
 
 pub(super) struct ViewInsertRows<'a, S: Clone + 'static> {
@@ -32,7 +32,7 @@ pub(super) struct ViewInsertRows<'a, S: Clone + 'static> {
     read: MutationAssignmentContext<'a, S>,
     constraints: ConstraintContext<'a>,
     runtime: QueryRuntimeView<'a>,
-    target: &'a ViewDmlTarget,
+    target: &'a ViewMutationTarget,
     stmt: &'a InsertPlan,
     params: &'a [SQLParam],
     scope: &'a CTEScope<S>,
@@ -45,7 +45,7 @@ impl<'a, S: Clone + 'static> ViewInsertRows<'a, S> {
     pub(super) fn new(
         context: &MutationStatementContext<'a, S>,
         read: &MutationStatementContext<'a, S>,
-        target: &'a ViewDmlTarget,
+        target: &'a ViewMutationTarget,
         stmt: &'a InsertPlan,
         params: &'a [SQLParam],
         scope: &'a CTEScope<S>,
@@ -218,7 +218,7 @@ impl<'a, S: Clone + 'static> ViewInsertRows<'a, S> {
             .map_or_else(|| ReturningRows::new(self.runtime), Ok)?;
         finish_view_dml(
             &self.live.returning,
-            DmlReturningShape {
+            DMLReturningShape {
                 table: &self.target.canonical_name,
                 target_qualifier: &self.stmt.target_qualifier,
                 aliases: &self.stmt.returning_aliases,

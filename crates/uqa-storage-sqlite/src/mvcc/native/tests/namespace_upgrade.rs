@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use uqa_storage::mvcc::{
     CommitStatus, IdentifierRequest, PreparedRecordCommit, VersionedPersistence,
 };
@@ -32,7 +32,7 @@ fn install_predecessor(connection: &ManagedConnection) {
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         super::diskann::remove_empty_table(&transaction)?;
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(PREDECESSOR)?;
         transaction.execute("INSERT INTO _uqa_mvcc_native_format VALUES (1,8,49)", [])?;

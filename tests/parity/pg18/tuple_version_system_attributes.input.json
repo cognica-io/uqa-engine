@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE version_rows(id integer PRIMARY KEY, n integer)"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "insert_first",
+      "sql": "INSERT INTO version_rows VALUES (1,10),(2,20) RETURNING id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command"
+    },
+    {
+      "id": "insert_next",
+      "sql": "INSERT INTO version_rows VALUES (3,30) RETURNING id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof(ctid)::text AS location_type, pg_typeof(xmin)::text AS xmin_type, pg_typeof(xmax)::text AS xmax_type, pg_typeof(cmin)::text AS cmin_type, pg_typeof(cmax)::text AS cmax_type FROM version_rows WHERE id=1"
+    },
+    {
+      "id": "initial",
+      "sql": "SELECT id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command FROM version_rows ORDER BY id"
+    },
+    {
+      "id": "savepoint",
+      "sql": "SAVEPOINT version_change"
+    },
+    {
+      "id": "change_under_savepoint",
+      "sql": "UPDATE version_rows SET n=n+1 WHERE id=1 RETURNING id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command"
+    },
+    {
+      "id": "delete_under_savepoint",
+      "sql": "DELETE FROM version_rows WHERE id=2 RETURNING id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command FROM version_rows ORDER BY id"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO version_change"
+    },
+    {
+      "id": "restored",
+      "sql": "SELECT id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command FROM version_rows ORDER BY id"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "lock_start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "lock_row",
+      "sql": "SELECT id FROM version_rows WHERE id=2 FOR UPDATE"
+    },
+    {
+      "id": "after_lock",
+      "sql": "SELECT id, xmax::text<>'0' AS row_was_marked, ctid::text AS position FROM version_rows WHERE id=2"
+    },
+    {
+      "id": "lock_commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "later",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "update_committed",
+      "sql": "UPDATE version_rows SET n=n+1 WHERE id=2 RETURNING id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command"
+    },
+    {
+      "id": "after_update",
+      "sql": "SELECT ctid::text AS position, n FROM version_rows WHERE id=2"
+    },
+    {
+      "id": "delete_committed",
+      "sql": "DELETE FROM version_rows WHERE id=3 RETURNING id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command"
+    },
+    {
+      "id": "final_commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "live",
+      "sql": "SELECT id, ctid::text AS position, xmin::text<>'0' AS inserted, xmax::text='0' AS clear_xmax, cmin::text AS insert_command, cmax::text AS delete_command FROM version_rows ORDER BY id"
+    },
+    {
+      "id": "star",
+      "sql": "SELECT * FROM version_rows ORDER BY id"
+    }
+  ]
+}

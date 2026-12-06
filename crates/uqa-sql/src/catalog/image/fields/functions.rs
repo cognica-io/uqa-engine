@@ -30,6 +30,7 @@ impl<'a> Fields<'a> {
             D::BooleanTest(test) => self.scalar([test.image_tag()]),
             D::Conditional(kind) => self.scalar([kind.image_tag()]),
             D::ObjectPrivilege(function) => self.scalar([function.image_tag()]),
+            D::LockObservation(call) => self.scalar(call.identity().oid.to_le_bytes()),
             D::Collate { oid } | D::Concat { oid } => self.optional_u32(oid),
             D::CollationFor {
                 collation_oid,
