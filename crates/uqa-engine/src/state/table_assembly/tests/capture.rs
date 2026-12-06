@@ -4,41 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{contents, StorageBackendError, StorageReadControl, TableState};
+use super::{contents, StorageBackendError, StorageReadControl};
 use crate::state::StorageContext;
-
-fn source_headers(table: &TableState) -> Vec<usize> {
-    macro_rules! sizes {
-        ($($field:ident),+ $(,)?) => {
-            vec![$(table.$field.key().unwrap().retained_source_bytes()),+]
-        };
-    }
-    sizes!(
-        tuple_versions,
-        document_store,
-        inverted_index,
-        vector_indexes,
-        value_indexes,
-        columns,
-        table_checks,
-        hierarchy,
-        foreign_keys,
-        key_constraints,
-        fts_fields,
-        row_type_array_name,
-        dropped_attributes,
-        columns_declared,
-        security,
-        column_stats,
-        analyzer,
-        storage_generation,
-        next_id,
-        maps_integer_keys,
-        column_stats_loaded,
-        column_stats_dirty,
-        statistics_maintenance,
-    )
-}
+use uqa_core::memory::MemoryError;
 
 #[test]
 fn native_table_capture_registration_retains_headers_and_original_generations() {
@@ -52,7 +20,7 @@ fn native_table_capture_registration_retains_headers_and_original_generations() 
     let table = state.table_state(table, Some(&control)).unwrap();
     assert_eq!(
         control.memory().used(),
-        before + source_headers(&table).iter().sum::<usize>()
+        before + table.captured_source_header_bytes()
     );
     let occupied = control
         .memory()
@@ -84,26 +52,29 @@ fn native_table_capture_registration_retires_every_rejected_source_prefix() {
     let probe = StorageReadControl::with_limit(1 << 20);
     let table = contents(&probe, 1024).into_state(Some(&probe)).unwrap();
     let table = state.table_state(table, Some(&probe)).unwrap();
-    let headers = source_headers(&table);
+    let total = table.captured_source_header_bytes();
     drop(table);
     assert_eq!(probe.memory().used(), 0);
     let mut allowed = 0;
-    for header in headers {
+    while allowed < total {
         let control = StorageReadControl::with_limit(1 << 20);
         let table = contents(&control, 1024).into_state(Some(&control)).unwrap();
         let occupied = control
             .memory()
             .reserve(control.memory().available() - allowed)
             .unwrap();
-        assert!(matches!(
-            state.table_state(table, Some(&control)),
-            Err(StorageBackendError::Memory(_))
-        ));
+        let Err(StorageBackendError::Memory(MemoryError::Limit { required, limit })) =
+            state.table_state(table, Some(&control))
+        else {
+            panic!("registration should exceed its {allowed}-byte allowance");
+        };
+        assert!(required > limit);
         assert_eq!(control.memory().used(), occupied.bytes());
         drop(occupied);
         assert_eq!(control.memory().used(), 0);
-        allowed += header;
+        allowed += required - limit;
     }
+    assert_eq!(allowed, total);
     let control = StorageReadControl::with_limit(1 << 20);
     let table = contents(&control, 1024).into_state(Some(&control)).unwrap();
     control.cancellation().cancel();

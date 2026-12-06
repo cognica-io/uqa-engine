@@ -49,6 +49,14 @@ macro_rules! table_sources {
             }
         }
 
+        #[cfg(test)]
+        impl TableState {
+            pub(in crate::state) fn captured_source_header_bytes(&self) -> usize {
+                self.tuple_versions.key().unwrap().retained_source_bytes()
+                    $(+ self.$field.key().unwrap().retained_source_bytes())*
+            }
+        }
+
         impl TableSources {
             pub(super) fn new(table: &TableState, relation: &RelationIdentity) -> StorageBackendResult<Self> {
                 Self {
