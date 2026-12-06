@@ -67,7 +67,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - PL/pgSQL simple `CASE` uses the evaluated operand type, and row triggers can return named composite values with dropped attributes. `UPDATE`, `DELETE` and text-search filters compare fields extracted from composite values using SQL operators.
 
-- PL/pgSQL preserves the field types of an absent trigger row. Returning that row from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
+- PL/pgSQL gives `OLD` and `NEW` the triggering relation's row type, including when either record is NULL or a statement trigger has no row. Fields of an absent record retain their declared types. Returning that record from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
 
 - `format`, `concat` and `concat_ws` use the SQL output function of each argument, including catalog identifiers and elements supplied by `VARIADIC`.
 

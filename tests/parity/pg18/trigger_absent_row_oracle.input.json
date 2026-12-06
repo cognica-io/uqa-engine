@@ -90,7 +90,7 @@
     },
     {
       "id": "view_fn",
-      "sql": "CREATE FUNCTION inspect_view() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE 'old id null=%', OLD.id IS NULL; RETURN OLD; END$$"
+      "sql": "CREATE FUNCTION inspect_view() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE 'old id null=%, row types=%, %', OLD.id IS NULL, pg_typeof(NEW)::text, pg_typeof(OLD)::text; RETURN OLD; END$$"
     },
     {
       "id": "view_trigger",
@@ -107,6 +107,94 @@
     {
       "id": "record_named_null",
       "sql": "DO $$DECLARE r image_rows; BEGIN RAISE NOTICE 'named=%, type=%', r.id IS NULL, pg_typeof(r.id); END$$"
+    },
+    {
+      "id": "ns_one",
+      "sql": "CREATE SCHEMA first_rows"
+    },
+    {
+      "id": "ns_two",
+      "sql": "CREATE SCHEMA second_rows"
+    },
+    {
+      "id": "first",
+      "sql": "CREATE TABLE first_rows.entries(k integer)"
+    },
+    {
+      "id": "second",
+      "sql": "CREATE TABLE second_rows.entries(v text)"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION public.report_trigger_types() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN\n RAISE NOTICE '% % % %', TG_OP, TG_LEVEL, pg_typeof(NEW)::text, pg_typeof(OLD)::text;\n IF TG_LEVEL = 'STATEMENT' THEN RETURN ROW('a', 3); END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\n END $fn$"
+    },
+    {
+      "id": "first_rows_ROW",
+      "sql": "CREATE TRIGGER report_ROW BEFORE INSERT OR UPDATE OR DELETE ON first_rows.entries FOR EACH ROW EXECUTE FUNCTION public.report_trigger_types()"
+    },
+    {
+      "id": "first_rows_STATEMENT",
+      "sql": "CREATE TRIGGER report_STATEMENT AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON first_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.report_trigger_types()"
+    },
+    {
+      "id": "second_rows_ROW",
+      "sql": "CREATE TRIGGER report_ROW BEFORE INSERT OR UPDATE OR DELETE ON second_rows.entries FOR EACH ROW EXECUTE FUNCTION public.report_trigger_types()"
+    },
+    {
+      "id": "second_rows_STATEMENT",
+      "sql": "CREATE TRIGGER report_STATEMENT AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON second_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.report_trigger_types()"
+    },
+    {
+      "id": "first_rows_insert",
+      "sql": "INSERT INTO first_rows.entries VALUES (7)"
+    },
+    {
+      "id": "first_rows_update",
+      "sql": "UPDATE first_rows.entries SET k=k"
+    },
+    {
+      "id": "first_rows_delete",
+      "sql": "DELETE FROM first_rows.entries"
+    },
+    {
+      "id": "second_rows_insert",
+      "sql": "INSERT INTO second_rows.entries VALUES ('two')"
+    },
+    {
+      "id": "second_rows_update",
+      "sql": "UPDATE second_rows.entries SET v=v"
+    },
+    {
+      "id": "second_rows_delete",
+      "sql": "DELETE FROM second_rows.entries"
+    },
+    {
+      "id": "truncated",
+      "sql": "TRUNCATE first_rows.entries"
+    },
+    {
+      "id": "replacement_function",
+      "sql": "CREATE FUNCTION public.replace_image_record() RETURNS trigger LANGUAGE plpgsql AS $fn$\nDECLARE copied record;\nBEGIN\n    copied := NEW;\n    RAISE NOTICE 'copy %', pg_typeof(copied)::text;\n    NEW := NEW;\n    RAISE NOTICE 'self %', pg_typeof(NEW)::text;\n    NEW := ROW('changed')::second_rows.entries;\n    RAISE NOTICE 'replacement %', pg_typeof(NEW)::text;\n    SELECT 3 AS k INTO NEW;\n    RAISE NOTICE 'query %', pg_typeof(NEW)::text;\n    NEW := NULL;\n    RAISE NOTICE 'cleared %', pg_typeof(NEW)::text;\n    RETURN NULL;\nEND $fn$"
+    },
+    {
+      "id": "replacement_trigger",
+      "sql": "CREATE TRIGGER rewrite BEFORE INSERT ON first_rows.entries FOR EACH ROW EXECUTE FUNCTION public.replace_image_record()"
+    },
+    {
+      "id": "replaced",
+      "sql": "INSERT INTO first_rows.entries VALUES (1) RETURNING k"
+    },
+    {
+      "id": "statement_scalar_fn",
+      "sql": "CREATE FUNCTION public.scalar_trigger_result() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN 42; END$$"
+    },
+    {
+      "id": "statement_scalar_trigger",
+      "sql": "CREATE TRIGGER scalar_result BEFORE TRUNCATE ON first_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.scalar_trigger_result()"
+    },
+    {
+      "id": "statement_scalar_rejected",
+      "sql": "TRUNCATE first_rows.entries"
     }
   ]
 }

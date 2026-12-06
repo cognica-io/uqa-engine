@@ -170,15 +170,21 @@ impl<'a> Interpreter<'a> {
         parsed: &PLpgSQLFunction,
         context: &super::TriggerRoutineContext,
     ) -> Result<(), SQLError> {
-        if let Some(index) = parsed.new_datum {
-            self.values[index] = context.new.clone();
-            self.record_descriptors
-                .insert(index, context.row_schema.clone().into());
-        }
-        if let Some(index) = parsed.old_datum {
-            self.values[index] = context.old.clone();
-            self.record_descriptors
-                .insert(index, context.row_schema.clone().into());
+        let descriptor =
+            super::records::RecordVariableDescriptor::from_physical(context.row_descriptor.clone());
+        for (datum, row) in [
+            (parsed.new_datum, &context.new),
+            (parsed.old_datum, &context.old),
+        ] {
+            if let Some(index) = datum {
+                self.values[index] = match row {
+                    Value::Record(fields) => {
+                        Value::Record(fields.clone().with_type_oid(descriptor.type_oid()))
+                    }
+                    value => value.clone(),
+                };
+                self.record_descriptors.insert(index, descriptor.clone());
+            }
         }
         for (index, datum) in parsed.datums.iter().enumerate() {
             let PLpgSQLDatum::Var(variable) = datum else {
@@ -190,9 +196,13 @@ impl<'a> Interpreter<'a> {
             self.values[index] = match promise {
                 PLpgSQLPromise::TriggerName => Value::Str(context.name.clone()),
                 PLpgSQLPromise::Timing => Value::Str(context.when.clone()),
-                PLpgSQLPromise::Level => Value::Str(context.level.clone()),
+                PLpgSQLPromise::Level => {
+                    Value::Str(if context.row { "ROW" } else { "STATEMENT" }.into())
+                }
                 PLpgSQLPromise::Operation => Value::Str(context.operation.clone()),
-                PLpgSQLPromise::RelationOID => Value::Int(context.relation_oid),
+                PLpgSQLPromise::RelationOID => {
+                    Value::Int(i64::from(context.row_descriptor.relation_oid))
+                }
                 PLpgSQLPromise::TableName => Value::Str(context.table_name.clone()),
                 PLpgSQLPromise::TableSchema => Value::Str(context.table_schema.clone()),
                 PLpgSQLPromise::ArgumentCount => {

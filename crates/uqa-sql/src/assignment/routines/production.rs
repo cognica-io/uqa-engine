@@ -88,7 +88,9 @@ impl RoutineValueDescription {
                 {
                     Ok(value)
                 }
-                _ => Err(type_error("trigger function must return a row or NULL")),
+                _ => Err(type_error(
+                    "cannot return non-composite value from function returning composite type",
+                )),
             },
             RoutineValueKind::AnyArray => match &*value {
                 Value::Array(_) | Value::LegacyVector(_) | Value::List(_) | Value::Null => {

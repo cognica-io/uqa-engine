@@ -462,7 +462,7 @@
       "id": "view"
     },
     {
-      "sql": "CREATE FUNCTION inspect_view() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE 'old id null=%', OLD.id IS NULL; RETURN OLD; END$$",
+      "sql": "CREATE FUNCTION inspect_view() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE 'old id null=%, row types=%, %', OLD.id IS NULL, pg_typeof(NEW)::text, pg_typeof(OLD)::text; RETURN OLD; END$$",
       "command_tags": [
         "CREATE FUNCTION"
       ],
@@ -516,7 +516,7 @@
         {
           "severity": "NOTICE",
           "sqlstate": "00000",
-          "message": "old id null=t",
+          "message": "old id null=t, row types=viewed, viewed",
           "detail": null,
           "hint": null
         }
@@ -559,6 +559,507 @@
         }
       ],
       "id": "record_named_null"
+    },
+    {
+      "sql": "CREATE SCHEMA first_rows",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ns_one"
+    },
+    {
+      "sql": "CREATE SCHEMA second_rows",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ns_two"
+    },
+    {
+      "sql": "CREATE TABLE first_rows.entries(k integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "CREATE TABLE second_rows.entries(v text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "second"
+    },
+    {
+      "sql": "CREATE FUNCTION public.report_trigger_types() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN\n RAISE NOTICE '% % % %', TG_OP, TG_LEVEL, pg_typeof(NEW)::text, pg_typeof(OLD)::text;\n IF TG_LEVEL = 'STATEMENT' THEN RETURN ROW('a', 3); END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\n END $fn$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "func"
+    },
+    {
+      "sql": "CREATE TRIGGER report_ROW BEFORE INSERT OR UPDATE OR DELETE ON first_rows.entries FOR EACH ROW EXECUTE FUNCTION public.report_trigger_types()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "first_rows_ROW"
+    },
+    {
+      "sql": "CREATE TRIGGER report_STATEMENT AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON first_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.report_trigger_types()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "first_rows_STATEMENT"
+    },
+    {
+      "sql": "CREATE TRIGGER report_ROW BEFORE INSERT OR UPDATE OR DELETE ON second_rows.entries FOR EACH ROW EXECUTE FUNCTION public.report_trigger_types()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "second_rows_ROW"
+    },
+    {
+      "sql": "CREATE TRIGGER report_STATEMENT AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON second_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.report_trigger_types()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "second_rows_STATEMENT"
+    },
+    {
+      "sql": "INSERT INTO first_rows.entries VALUES (7)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "INSERT ROW first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "INSERT STATEMENT first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "first_rows_insert"
+    },
+    {
+      "sql": "UPDATE first_rows.entries SET k=k",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "UPDATE ROW first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "UPDATE STATEMENT first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "first_rows_update"
+    },
+    {
+      "sql": "DELETE FROM first_rows.entries",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "DELETE ROW first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "DELETE STATEMENT first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "first_rows_delete"
+    },
+    {
+      "sql": "INSERT INTO second_rows.entries VALUES ('two')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "INSERT ROW second_rows.entries second_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "INSERT STATEMENT second_rows.entries second_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "second_rows_insert"
+    },
+    {
+      "sql": "UPDATE second_rows.entries SET v=v",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "UPDATE ROW second_rows.entries second_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "UPDATE STATEMENT second_rows.entries second_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "second_rows_update"
+    },
+    {
+      "sql": "DELETE FROM second_rows.entries",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "DELETE ROW second_rows.entries second_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "DELETE STATEMENT second_rows.entries second_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "second_rows_delete"
+    },
+    {
+      "sql": "TRUNCATE first_rows.entries",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "TRUNCATE STATEMENT first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "truncated"
+    },
+    {
+      "sql": "CREATE FUNCTION public.replace_image_record() RETURNS trigger LANGUAGE plpgsql AS $fn$\nDECLARE copied record;\nBEGIN\n    copied := NEW;\n    RAISE NOTICE 'copy %', pg_typeof(copied)::text;\n    NEW := NEW;\n    RAISE NOTICE 'self %', pg_typeof(NEW)::text;\n    NEW := ROW('changed')::second_rows.entries;\n    RAISE NOTICE 'replacement %', pg_typeof(NEW)::text;\n    SELECT 3 AS k INTO NEW;\n    RAISE NOTICE 'query %', pg_typeof(NEW)::text;\n    NEW := NULL;\n    RAISE NOTICE 'cleared %', pg_typeof(NEW)::text;\n    RETURN NULL;\nEND $fn$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replacement_function"
+    },
+    {
+      "sql": "CREATE TRIGGER rewrite BEFORE INSERT ON first_rows.entries FOR EACH ROW EXECUTE FUNCTION public.replace_image_record()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replacement_trigger"
+    },
+    {
+      "sql": "INSERT INTO first_rows.entries VALUES (1) RETURNING k",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "INSERT ROW first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "copy first_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "self first_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "replacement second_rows.entries",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "query record",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "cleared record",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "INSERT STATEMENT first_rows.entries first_rows.entries",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "replaced"
+    },
+    {
+      "sql": "CREATE FUNCTION public.scalar_trigger_result() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN 42; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "statement_scalar_fn"
+    },
+    {
+      "sql": "CREATE TRIGGER scalar_result BEFORE TRUNCATE ON first_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.scalar_trigger_result()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "statement_scalar_trigger"
+    },
+    {
+      "sql": "TRUNCATE first_rows.entries",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "cannot return non-composite value from function returning composite type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "statement_scalar_rejected"
     }
   ]
 }

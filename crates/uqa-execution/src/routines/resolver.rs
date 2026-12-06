@@ -6,6 +6,7 @@
 
 //! Variable resolution for bound PL/pgSQL expressions and statements.
 
+use super::records::RecordVariableDescriptor;
 use super::{DatumResolver, PLpgSQLDatum, ResolvedVariable, SQLError, Value, VariableResolver};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{ast::ColumnType, plpgsql::PLpgSQLVariableReference, SQLParam};
@@ -62,21 +63,42 @@ impl DatumResolver<'_> {
             PLpgSQLDatum::RecField { parent, field } => self.record_field_type(*parent, field),
             PLpgSQLDatum::Rec {
                 declared_type_oid, ..
-            } => self
-                .record_type_oid(index, *declared_type_oid)
-                .map(|oid| self.types.resolve_type_oid(oid).map_err(SQLError::Internal))
-                .transpose()?
-                .flatten(),
+            } => Some(
+                self.record_type_with_control(
+                    index,
+                    *declared_type_oid,
+                    &ProductionControl::uncontrolled(),
+                )?
+                .into_uncontrolled()
+                .expect("ordinary record type"),
+            ),
             PLpgSQLDatum::Row { .. } => None,
         })
     }
 
-    fn record_type_oid(&self, index: usize, declared: Option<u32>) -> Option<u32> {
-        declared.or_else(|| match &self.values[index] {
-            Value::Datum(datum) => Some(datum.type_oid()),
-            Value::Record(record) => record.type_oid(),
-            _ => None,
-        })
+    fn record_type_with_control(
+        &self,
+        index: usize,
+        declared: Option<u32>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<ColumnType>, SQLError> {
+        let oid = declared
+            .or_else(|| {
+                self.record_descriptors
+                    .get(&index)
+                    .and_then(RecordVariableDescriptor::type_oid)
+            })
+            .or_else(|| match &self.values[index] {
+                Value::Datum(datum) => Some(datum.type_oid()),
+                Value::Record(record) => record.type_oid(),
+                _ => None,
+            })
+            .unwrap_or(uqa_sql::catalog::operators::OperandType::Record as u32);
+        uqa_sql::expr::type_by_oid_with_control(
+            oid,
+            Some(&uqa_sql::expr::EngineValueCatalog(self.types)),
+            control,
+        )
     }
 
     fn case_operand_type(&self, index: usize) -> Option<&Option<ColumnType>> {

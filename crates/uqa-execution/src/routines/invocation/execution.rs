@@ -220,10 +220,11 @@ pub fn execute_trigger_routine(
     let _guard = DepthGuard::enter(context.session)?;
     let _transaction_context = RoutineTransactionGuard::enter(context.runtime.session, false);
     super::scopes::with_routine_context(context.session, &function.def, || {
-        let body =
-            context
-                .session
-                .plpgsql_body(function, &function.def, Some(trigger.relation_oid))?;
+        let body = context.session.plpgsql_body(
+            function,
+            &function.def,
+            Some(i64::from(trigger.row_descriptor.relation_oid)),
+        )?;
         let CompiledFunctionBody::PLpgSQL(parsed) = &**body else {
             return Err(SQLError::Unsupported(
                 "only LANGUAGE plpgsql trigger functions are executable".into(),

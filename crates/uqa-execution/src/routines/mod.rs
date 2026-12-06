@@ -58,14 +58,13 @@ mod transaction_control;
 pub use records::shape_trigger_outcome;
 
 pub struct TriggerRoutineContext {
-    pub row_schema: uqa_sql::RowSchema,
+    pub row_descriptor: std::sync::Arc<uqa_sql::expr::composites::CompositeTypeDescriptor>,
     pub old: Value,
     pub new: Value,
     pub name: String,
     pub when: String,
-    pub level: String,
+    pub row: bool,
     pub operation: String,
-    pub relation_oid: i64,
     pub table_name: String,
     pub table_schema: String,
     pub arguments: Vec<String>,

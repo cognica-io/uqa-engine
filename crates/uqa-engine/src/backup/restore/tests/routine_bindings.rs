@@ -24,6 +24,10 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                  CREATE FUNCTION build_entry() RETURNS trigger LANGUAGE plpgsql AS $$
                    DECLARE result result_row;
                    BEGIN
+                     IF pg_typeof(NEW) IS DISTINCT FROM 'entries'::regtype
+                        OR pg_typeof(OLD) IS DISTINCT FROM 'entries'::regtype THEN
+                       RAISE EXCEPTION 'unexpected trigger row types %, %', pg_typeof(NEW), pg_typeof(OLD);
+                     END IF;
                      IF NEW.label = 'suppressed' THEN RETURN OLD; END IF;
                      IF NEW.label = 'formed' THEN
                        OLD.id := NEW.id;
