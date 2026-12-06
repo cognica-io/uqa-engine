@@ -16,8 +16,14 @@ use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 use uqa_storage::document_store::Document;
 
 impl TextRetrieval for Engine {
-    fn bayesian_params(&self, table: &str, field: &str) -> Result<BayesianBM25Params, SQLError> {
-        self.bayesian_params_for_in_execution(table, field)
+    fn query_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<BayesianBM25Params, SQLError> {
+        self.query_bm25_params(table, signal_table, field, query, None)
     }
     fn search(
         &self,

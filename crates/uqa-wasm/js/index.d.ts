@@ -205,7 +205,8 @@ export declare class Engine {
     field: string,
     query: string,
     topK?: number,
-    scoring?: "bm25" | "bayesian"
+    scoring?: "bm25" | "bayesian",
+    expectedRelevant?: number
   ): Promise<SearchHit[]>;
   knnSearch(table: string, field: string, vector: Float32Array | number[], topK?: number): Promise<SearchHit[]>;
   vectorSimilaritySearch(
@@ -240,6 +241,7 @@ export declare class Engine {
     tokensPerQuery?: number,
     seed?: number
   ): Promise<Record<string, number>>;
+  learnScoringParamsMany(table: string, field: string, judgments: Record<string, Record<string, 0 | 1>>): Promise<Record<string, number>>;
   learnScoringParams(
     table: string,
     field: string,
@@ -251,7 +253,8 @@ export declare class Engine {
     table: string,
     field: string,
     query: string,
-    labels: Array<0 | 1>
+    labels: Array<0 | 1>,
+    expectedRelevant?: number
   ): Promise<CalibrationReport>;
   saveScoringParams(name: string, params: Record<string, number>): Promise<void>;
   loadScoringParams(name: string): Promise<Record<string, number> | null>;

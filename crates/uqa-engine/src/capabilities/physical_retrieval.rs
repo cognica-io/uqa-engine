@@ -18,6 +18,7 @@ use uqa_execution::operator_tree::driver::{
     PhysicalRetrievalDriver,
 };
 use uqa_operators::{base::ExecutionContext, TextTopKPlan};
+use uqa_scoring::BayesianBM25Params;
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
 use uqa_sql::{
     ast::{ColumnDef, ColumnType},
@@ -155,19 +156,41 @@ impl RetrievalIndexes for Engine {
 }
 
 impl PhysicalTextRetrieval for Engine {
+    fn query_bm25_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+        count: Option<f64>,
+    ) -> Result<BayesianBM25Params, SQLError> {
+        self.query_bm25_params(table, signal_table, field, query, count)
+    }
+    fn explicit_bm25_params(
+        &self,
+        signal_table: &str,
+        field: &str,
+    ) -> Result<Option<BayesianBM25Params>, SQLError> {
+        self.explicit_bm25_params(signal_table, field)
+    }
+    fn explicit_query_bm25_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<Option<BayesianBM25Params>, SQLError> {
+        self.explicit_query_bm25_params(table, signal_table, field, query)
+    }
+    fn calibration_population(&self, table: &str) -> Result<u64, SQLError> {
+        self.observe_calibration_population(table)?;
+        self.table_doc_count(table)
+    }
     fn validate_text_search_field(&self, table: &str, field: &str) -> Result<(), SQLError> {
         self.validate_text_search_field(table, field)
     }
     fn fts_fields_for_table(&self, table: &str) -> Result<Vec<String>, SQLError> {
         self.fts_fields_for_table(table)
-    }
-    fn bayesian_params_for_relation(
-        &self,
-        table: &str,
-        signal_table: &str,
-        field: &str,
-    ) -> Result<uqa_scoring::BayesianBM25Params, SQLError> {
-        self.bayesian_params_for_relation_in_execution(table, signal_table, field)
     }
     fn search_leaf(
         &self,

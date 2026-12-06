@@ -683,6 +683,19 @@ impl<'a> QueryBuilder<'a> {
         self
     }
 
+    /// Request a lexical posterior whose mass over the reference table is the supplied count.
+    pub fn bayesian_match_with_count(
+        self,
+        field: &str,
+        query: &str,
+        expected_relevant: f64,
+    ) -> Self {
+        self.r#where(format!(
+            "bayesian_match({field}, {}, {expected_relevant})",
+            quote_str(query)
+        ))
+    }
+
     /// `bayesian_match(field, '<query>')` filter with the configured
     /// query-level BM25 score transform. Probability-calibration claims
     /// require parameters fitted and verified on held-out labels.

@@ -21,7 +21,7 @@ use uqa_engine::migration::{migrate_python_database, PythonMigrationReport};
 use uqa_engine::{
     Engine, HybridSearchParams, RobustHybridSearchParams, SQLAggregateFunction, SQLAggregateState,
     SQLFunctionOptions, SQLFunctionVolatility, SQLParam, SQLResult, SQLScalarFunction,
-    SQLTableFunction, SQLTableFunctionResult, ScoredEntry, ScoringMode,
+    SQLTableFunction, SQLTableFunctionResult, ScoredEntry,
 };
 use uqa_scoring::CalibrationReport;
 use uqa_sql::SQLError;

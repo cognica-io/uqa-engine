@@ -257,10 +257,20 @@ pub enum DeepFusionPoolMethod {
 pub enum TextScoringMode {
     BM25,
     BayesianBM25,
+    BayesianBM25WithCount(f64),
     /// Explicit parameters supplied through the public engine API.
     CustomBM25(uqa_scoring::BM25Params),
     /// Explicit Bayesian calibration supplied through the public engine API.
     CustomBayesianBM25(uqa_scoring::BayesianBM25Params),
+}
+
+impl TextScoringMode {
+    pub fn expected_relevant(self) -> Option<f64> {
+        match self {
+            Self::BayesianBM25WithCount(count) => Some(count),
+            _ => None,
+        }
+    }
 }
 
 /// Exact physical top-k algorithm selected for a text-retrieval leaf.

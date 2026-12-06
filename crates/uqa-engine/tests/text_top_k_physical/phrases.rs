@@ -138,6 +138,10 @@ fn search_revision_controls_complete_phrase_analysis() {
 fn phrase_calibration_uses_all_emitted_query_occurrences() {
     let engine = Engine::new();
     fixture(&engine);
+    // Exercise a deliberately configured reference-length model.
+    engine
+        .estimate_scoring_params("phrases", "body", 8, 2, 42)
+        .unwrap();
     let params = engine.bayesian_params_for("phrases", "body").unwrap();
     let raw = engine
         .search(

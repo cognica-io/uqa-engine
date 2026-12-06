@@ -11,12 +11,11 @@ use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use super::{
     collect_graph_names, combine_signal_priors, deep_runtime_gating, fuse_signal_batches_with,
     lower_deep_batch_norm, lower_deep_conv, lower_deep_dense, lower_deep_dropout, lower_deep_pool,
-    operator_execution_error, scored_to_posting_list, static_operator, BTreeSet,
-    BayesianEvidenceFusionOperator, DocId, DriverResult, ExternalPriorMode, GatingSpec,
-    GraphNeighborAccess, MultiStageCutoff, MultiStageEntry, OperatorTree, Payload,
-    PhysicalRetrievalDriver, PositiveEvidencePoolExecution, PostingEntry, PostingList,
-    RobustPositiveEvidencePoolOperator, SQLError, ScalarExpr, ScoredEntry, StaticPostingList,
-    StorageBackendError, TextScoringMode, Value,
+    operator_execution_error, scored_to_posting_list, static_operator, BTreeSet, DocId,
+    DriverResult, ExternalPriorMode, GatingSpec, GraphNeighborAccess, MultiStageCutoff,
+    MultiStageEntry, OperatorTree, Payload, PhysicalRetrievalDriver, PositiveEvidencePoolExecution,
+    PostingEntry, PostingList, RobustPositiveEvidencePoolOperator, SQLError, ScalarExpr,
+    StaticPostingList, StorageBackendError, TextScoringMode, Value,
 };
 
 pub(super) fn lower_positive_gating(gating: &GatingSpec) -> uqa_fusion::LogitGating {
@@ -33,6 +32,7 @@ pub(super) fn lower_positive_gating(gating: &GatingSpec) -> uqa_fusion::LogitGat
 impl PhysicalRetrievalDriver<'_> {
     fn text_retrieval_context(&self) -> crate::query::retrieval::context::TextRetrievalContext<'_> {
         crate::query::retrieval::context::TextRetrievalContext {
+            signal_table: self.signal_table,
             catalog: self.context.text_catalog,
             text: self.context.text_functions,
             functions: self.context.functions,
@@ -362,28 +362,12 @@ impl PhysicalRetrievalDriver<'_> {
         signals: &[OperatorTree],
         explicit_base_rate: Option<f64>,
     ) -> DriverResult<PostingList> {
-        use uqa_operators::base::Operator;
-
-        if signals.is_empty() {
-            return Err(SQLError::TypeMismatch(
-                "BayesianEvidenceFusion requires at least one signal".to_string(),
-            ));
-        }
-        let mut signal_ops: Vec<std::sync::Arc<dyn Operator>> = Vec::with_capacity(signals.len());
-        let mut signal_priors = Vec::new();
-        for (posting, prior) in self.execute_fusion_signal_branches(signals)? {
-            signal_ops.push(std::sync::Arc::new(StaticPostingList { pl: posting }));
-            if let Some(prior) = prior {
-                signal_priors.push(prior);
-            }
-        }
-        let base_rate = match explicit_base_rate {
-            Some(base_rate) => base_rate,
-            None => resolve_exact_signal_prior(&signal_priors)?.unwrap_or(0.5),
-        };
-        BayesianEvidenceFusionOperator::new(signal_ops, base_rate)
-            .execute(&self.bridge_context()?)
-            .map_err(|error| operator_execution_error("BayesianEvidenceFusion", error))
+        self.capture_exact_fusion(
+            signals,
+            explicit_base_rate,
+            self.context.runtime.work_mem_bytes()?,
+        )?
+        .into_postings()
     }
 
     /// Execute independent probability/evidence signals through the shared branch executor while preserving declaration order for weights and per-signal normalization. The fusion itself remains deterministic.
@@ -409,11 +393,9 @@ impl PhysicalRetrievalDriver<'_> {
         match signal {
             OperatorTree::BayesianScore { source, field } => {
                 let (raw, units) = self.execute_counted_text_query(source)?;
-                let params = match field.as_deref() {
-                    Some(field) => self.bayesian_params_for(field)?,
-                    None => uqa_scoring::BayesianBM25Params::default(),
-                }
-                .scaled_for_query_terms(units);
+                let params = self.scored_query_params(field.as_deref(), None, units, || {
+                    raw.iter().map(|entry| entry.payload.score)
+                })?;
                 let prior = (params.base_rate > 0.0).then_some(params.base_rate);
                 let evidence_params = params.evidence_params();
                 let evidence = raw.with_scores(|entry| {
@@ -426,9 +408,17 @@ impl PhysicalRetrievalDriver<'_> {
             OperatorTree::Term {
                 query,
                 field,
-                scoring: Some(TextScoringMode::BayesianBM25),
+                scoring:
+                    Some(
+                        scoring @ (TextScoringMode::BayesianBM25
+                        | TextScoringMode::BayesianBM25WithCount(_)),
+                    ),
                 top_k: None,
-            } => self.execute_bayesian_term_evidence(query, field.as_deref()),
+            } => self.execute_bayesian_term_evidence(
+                query,
+                field.as_deref(),
+                scoring.expected_relevant(),
+            ),
             OperatorTree::CosineProbability(source) => self
                 .execute_cosine_evidence(source)
                 .map(|posting| (posting, None)),
@@ -443,54 +433,15 @@ impl PhysicalRetrievalDriver<'_> {
         &self,
         query: &str,
         field: Option<&str>,
+        count: Option<f64>,
     ) -> DriverResult<(PostingList, Option<f64>)> {
-        if let Some(field) = field {
-            self.context
-                .text
-                .validate_text_search_field(self.table, field)?;
-            let params = self.bayesian_params_for(field)?;
-            let prior = (params.base_rate > 0.0).then_some(params.base_rate);
-            let mode = uqa_scoring::ScoringMode::BayesianBM25(params.evidence_params());
-            let rows =
-                self.context
-                    .text
-                    .search_leaf(self.table, field, query, &mode, usize::MAX, None)?;
-            return Ok((scored_to_posting_list(&rows), prior));
-        }
-        let fields = self.context.text.fts_fields_for_table(self.table)?;
-        if fields.is_empty() {
-            return Err(SQLError::TypeMismatch(format!(
-                "text search: table `{}` has no text-indexed columns",
-                self.table
-            )));
-        }
-        let mut by_document = std::collections::BTreeMap::<DocId, f64>::new();
-        let mut priors = Vec::with_capacity(fields.len());
-        for field in fields {
-            let params = self.bayesian_params_for(&field)?;
-            if params.base_rate > 0.0 {
-                priors.push(params.base_rate);
-            }
-            let mode = uqa_scoring::ScoringMode::BayesianBM25(params.evidence_params());
-            for entry in
-                self.context
-                    .text
-                    .search_leaf(self.table, &field, query, &mode, usize::MAX, None)?
-            {
-                by_document
-                    .entry(entry.doc_id)
-                    .and_modify(|score| *score = score.max(entry.score))
-                    .or_insert(entry.score);
-            }
-        }
-        let rows = by_document
-            .into_iter()
-            .map(|(doc_id, score)| ScoredEntry { doc_id, score })
-            .collect::<Vec<_>>();
-        Ok((
-            scored_to_posting_list(&rows),
-            combine_signal_priors(&priors),
-        ))
+        let (rows, prior) = self.capture_bayesian_evidence(
+            query,
+            field,
+            count,
+            self.context.runtime.work_mem_bytes()?,
+        )?;
+        Ok((rows.into_postings()?, prior))
     }
 
     /// Query-pool vector evidence: fit the two-Gaussian score transform on the source's selected cosine similarities and emit unit-interval, prior-free likelihood-ratio evidence. This is an unsupervised, query-local estimate rather than a reusable held-out calibration model.
@@ -555,11 +506,9 @@ impl PhysicalRetrievalDriver<'_> {
         field: Option<&str>,
     ) -> DriverResult<PostingList> {
         let (raw, units) = self.execute_counted_text_query(source)?;
-        let params = match field {
-            Some(field) => self.bayesian_params_for(field)?,
-            None => uqa_scoring::BayesianBM25Params::default(),
-        }
-        .scaled_for_query_terms(units);
+        let params = self.scored_query_params(field, None, units, || {
+            raw.iter().map(|entry| entry.payload.score)
+        })?;
         Ok(raw.with_scores(|entry| {
             uqa_scoring::sigmoid(params.alpha * (entry.payload.score - params.beta))
         }))
@@ -822,7 +771,7 @@ pub(super) fn resolve_exact_signal_prior(priors: &[f64]) -> DriverResult<Option<
         return Ok(None);
     };
     for prior in &priors[1..] {
-        let tolerance = 1e-12 * first.abs().max(prior.abs()).max(1.0);
+        let tolerance = 1e-12 * first.abs().max(prior.abs());
         if (prior - first).abs() > tolerance {
             return Err(SQLError::TypeMismatch(format!(
                 "exact Bayesian evidence fusion requires one corpus prior, but signals reported {first} and {prior}; provide an explicit base_rate"

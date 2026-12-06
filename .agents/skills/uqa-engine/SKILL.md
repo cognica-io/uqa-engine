@@ -20,6 +20,7 @@ Use the repository manual as the product contract and verify executable claims a
 - Use exact SQL function names, analyzer names, and JSON component tags from the manual.
 - Keep identifiers as SQL syntax. Positional parameters such as `$1` bind values only; they cannot bind table names, column names, ordering clauses, or SQL fragments.
 - Pass the first argument of an operator join as a relation identifier such as `passages` or `app.passages`, never as a string literal.
+- Bayesian BM25 assumes one expected relevant document per query by default. Use the third `bayesian_match` argument for a known expected count. Exact `fuse_log_odds` and `hybrid_search` assume calibrated, conditionally independent signals. Combine related phrases on one field into a single query or use `pool_positive_evidence`. To select a persistent model, estimate or learn its parameters under `table.field` and check the fit with `calibration_report` on held-out labels.
 - Treat `text_similarity_join`, `vector_similarity_join`, `graph_join`, `hybrid_join`, and `cross_paradigm_join` as relation-producing sources. Compose their results through aliases, joins, subqueries, or CTEs; do not pass one operator-join call as a scalar operand to another.
 - Project `_score` only from a query that establishes ranked support. Order ranked output by `_score DESC` plus a stable identity tie key.
 - Match vector and tensor dimensions exactly and use finite values.

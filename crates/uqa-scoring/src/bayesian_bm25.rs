@@ -12,7 +12,7 @@ use uqa_core::IndexStats;
 
 use crate::bm25::{BM25Params, BM25Scorer};
 use crate::error::invalid_input;
-use crate::prob::{logit, sigmoid};
+use crate::prob::sigmoid;
 use crate::{PosteriorProbability, RawBm25Score, ScoringResult};
 
 /// Floor on the scaled score spread, as a fraction of the reference
@@ -44,7 +44,8 @@ pub struct BayesianBM25Params {
 }
 
 impl BayesianBM25Params {
-    pub(crate) fn calibrate_raw_value(&self, raw_score: f64) -> f64 {
+    /// Report the posterior for a complete raw query score.
+    pub fn calibrate_raw_value(&self, raw_score: f64) -> f64 {
         sigmoid(self.alpha * (raw_score - self.beta))
     }
 
@@ -58,7 +59,7 @@ impl BayesianBM25Params {
             return *self;
         }
         Self {
-            beta: self.beta + logit(self.base_rate) / self.alpha,
+            beta: self.beta + (self.base_rate.ln() - (-self.base_rate).ln_1p()) / self.alpha,
             base_rate: 0.0,
             ..*self
         }
@@ -169,7 +170,8 @@ impl BayesianBM25Scorer {
         self.calibrate_raw_value(bm25_ub)
     }
 
-    pub(crate) fn calibrate_raw_value(&self, raw_score: f64) -> f64 {
+    /// Report the posterior for a complete raw query score.
+    pub fn calibrate_raw_value(&self, raw_score: f64) -> f64 {
         self.params.calibrate_raw_value(raw_score)
     }
 }
@@ -425,7 +427,7 @@ mod tests {
             let raw = RawBm25Score::new(raw).unwrap();
             let posterior = posterior_scorer.calibrate_raw_score(raw).value();
             let evidence = evidence_scorer.calibrate_raw_score(raw).value();
-            let expected = sigmoid(logit(posterior) - logit(0.05));
+            let expected = sigmoid(crate::logit(posterior) - crate::logit(0.05));
             assert!(
                 (evidence - expected).abs() < 1e-12,
                 "raw {}: {evidence} vs {expected}",

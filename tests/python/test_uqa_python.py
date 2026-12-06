@@ -644,6 +644,19 @@ def test_scoring_params_calibration_workflow() -> None:
     assert suppressed
     assert all(hit["score"] < 0.01 for hit in suppressed)
 
+    override = engine.search(
+        "docs", "body", "rust engine", top_k=1, scoring="bayesian", expected_relevant=2.0
+    )
+    assert override[0]["score"] > suppressed[0]["score"]
+    report = engine.calibration_report("docs", "body", "rust engine", labels, expected_relevant=2.0)
+    assert sum(b["count"] * b["avg_predicted"] for b in report["bins"]) == pytest.approx(2.0)
+
+    pooled = engine.learn_scoring_params_many(
+        "docs", "body", {"rust": {5: 1, 1: 1, 2: 0}, "vector": {6: 0, 3: 1}}
+    )
+    assert pooled["base_rate"] == pytest.approx(3 / 5)
+    assert engine.load_scoring_params("docs.body") == pytest.approx(pooled, rel=1e-14)
+
 
 def test_sql_notices_and_function_depth_limit() -> None:
     engine = uqa.Engine()

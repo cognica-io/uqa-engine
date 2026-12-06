@@ -276,19 +276,30 @@ fn explicit_runtime_callback_properties_drive_transactions_and_optimization() {
 }
 
 #[test]
-fn implicit_hybrid_fusion_is_classified_as_a_writer_for_calibration() {
+fn lexical_and_hybrid_calibration_are_read_only() {
     let engine = Engine::new();
+    for condition in [
+        "bayesian_match(body,'rust')",
+        "bayesian_match(body,'rust',0.5)",
+        "fts_match(body,'rust')",
+        "multi_field_match(body,title,'rust')",
+    ] {
+        assert!(!query_is_writer(
+            &engine,
+            &format!("SELECT id FROM docs WHERE {condition}")
+        ));
+    }
     assert!(!query_is_writer(
         &engine,
         "SELECT id FROM docs WHERE text_match(body, 'rust')"
     ));
-    assert!(query_is_writer(
+    assert!(!query_is_writer(
         &engine,
         "SELECT id FROM docs \
              WHERE text_match(body, 'rust') \
                AND knn_match(embedding, ARRAY[1.0, 0.0], 10)"
     ));
-    assert!(query_is_writer(
+    assert!(!query_is_writer(
         &engine,
         "SELECT id FROM docs \
              WHERE text_match(body, 'rust') \
@@ -300,7 +311,7 @@ fn implicit_hybrid_fusion_is_classified_as_a_writer_for_calibration() {
              WHERE text_match(body, 'rust') \
                AND knn_match(embedding, ARRAY[1.0, 0.0], 10)"
     ));
-    assert!(query_is_writer(
+    assert!(!query_is_writer(
         &engine,
         "SELECT d.id FROM docs d JOIN metadata m ON d.id = m.id \
              WHERE text_match(d.body, 'rust') \

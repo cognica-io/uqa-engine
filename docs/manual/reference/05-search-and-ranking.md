@@ -101,9 +101,11 @@ P(R = 1 \mid s) = \sigma(\alpha(s - \beta)), \qquad
 \sigma(x) = \frac{1}{1 + e^{-x}}.
 $$
 
-The calibration parameters must be estimated or learned from representative data. A probability-shaped number is not proof of calibration. Evaluate held out labels with the calibration report, including Brier score, log loss, expected calibration error, and reliability bins.
+Default query calibration follows Procedure 3.14 of *From Scores to Evidence*. With $N$ visible rows and expected relevant count $R$, the source prior is $R/N$. The default $R=1$ and standardized slope $\kappa=1$ are modeling assumptions. A supplied count must satisfy $0<R<N$. The slope uses the matching documents’ population standard deviation. A constant positive match score supplies one score unit when all matches tie. With no matches, every row has probability $R/N$. Query-local fits leave the parameter registry untouched. [Bayesian BM25 calibration guide](https://github.com/cognica-io/bayesian-bm25/blob/fb7557b/docs/evidence-calibration.md)
 
-SQL retrieval uses `bayesian_match`. The typed API uses `ScoringMode::BayesianBM25`.
+Use `estimate_scoring_params` or `learn_scoring_params` to select a persistent field model. Manual lexical parameters use the signal key `table.field`. Saving an alpha/beta set under a name that does not resolve to an indexed field emits a SQL warning available through `take_sql_notices`. Each batch fit replaces that model and takes one binary label per visible document in ascending internal document ID order. Use `learn_scoring_params_many` to fit several queries together from a mapping of query text to internal document IDs and binary labels. Only supplied judgments enter this fit. Positive labels on a nonmatch enter at raw score zero. The fitted intercept uses the labels and the stored source prior is their positive fraction. Online updates retain the reference document count and query-length coefficients. An explicit estimate or an updated legacy estimate carries `use_field_model = 1`. The single-signal posterior uses the stored slope and midpoint. Fusion removes the source prior and applies its target prior once. Evaluate probabilities with `calibration_report` on held-out labels.
+
+SQL retrieval uses `bayesian_match(field, query [, expected_relevant])`. Rust callers can select the same model using `Engine::search_with_scoring_mode`. `Engine::search` with `ScoringMode::BayesianBM25(params)` applies the supplied parameters. Python search and calibration reports accept `expected_relevant`. Node.js and WebAssembly expose `expectedRelevant`.
 
 ## Vector and tensor columns
 

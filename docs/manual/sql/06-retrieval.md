@@ -77,7 +77,11 @@ WHERE bayesian_match(body, 'embedded query engine')
 ORDER BY _score DESC, id ASC;
 ```
 
-Calibration parameters must be learned or estimated for the table and field. Validate probability quality with held out labels; the engine calibration report includes expected calibration error, Brier score, log loss, and reliability bins.
+By default, `bayesian_match(field, query)` assumes one expected relevant document in the reference table. To supply a different count, use `bayesian_match(body, $1, expected_relevant => 3)` or pass it as the third positional argument. Fractional counts are supported. For a nonempty table the count must be strictly between zero and its visible row count. A one-row table therefore requires an explicit fractional count. Empty tables return no hits.
+
+The query model measures the population standard deviation of positive raw BM25 scores and solves for an intercept such that probabilities across all table rows sum to the requested count. Nonmatching rows contribute the probability at raw score zero. The search predicate returns matching rows. Filters, ordering and `LIMIT` act on those results. A deliberately saved or learned field model takes precedence when the count is omitted. Passing a count explicitly selects the query model for that call.
+
+For several related phrases over one field, submit the terms together in one query. Exact evidence fusion assumes conditional independence given relevance. Compare predictions with held-out labels using `calibration_report`, which reports Brier score, log loss, expected calibration error and reliability bins.
 
 ## KNN
 

@@ -31,14 +31,13 @@ pub fn run_multi_field_match(
         std::collections::BTreeMap::new();
     let mut field_priors: Vec<f64> = Vec::new();
     for (i, (field, q)) in fields.iter().zip(queries.iter()).enumerate() {
-        let calibration = context.text.bayesian_params(table, field)?;
+        let calibration = context
+            .text
+            .query_params(table, context.signal_table, field, q)?;
         if calibration.base_rate > 0.0 {
             field_priors.push(calibration.base_rate);
         }
-        let mode = uqa_scoring::ScoringMode::BayesianBM25(uqa_scoring::BayesianBM25Params {
-            base_rate: 0.0,
-            ..calibration
-        });
+        let mode = uqa_scoring::ScoringMode::BayesianBM25(calibration.evidence_params());
         let scored = context.text.search(table, field, q, &mode, usize::MAX)?;
         for entry in scored {
             active_fields[i] = true;

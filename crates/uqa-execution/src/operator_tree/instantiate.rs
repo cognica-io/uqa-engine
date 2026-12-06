@@ -14,6 +14,16 @@ use uqa_sql::{
     SQLError,
 };
 
+pub fn bind_text_scoring(mode: LogicalTextScoring) -> TextScoringMode {
+    match mode {
+        LogicalTextScoring::BM25 => TextScoringMode::BM25,
+        LogicalTextScoring::BayesianBM25 => TextScoringMode::BayesianBM25,
+        LogicalTextScoring::BayesianBM25WithCount(count) => {
+            TextScoringMode::BayesianBM25WithCount(count)
+        }
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "preserves exhaustive logical-to-physical variant mapping"
@@ -108,10 +118,7 @@ pub fn instantiate(expression: RetrievalExpr) -> Result<OperatorTree, SQLError> 
         } => OperatorTree::Term {
             query,
             field,
-            scoring: scoring.map(|mode| match mode {
-                LogicalTextScoring::BM25 => TextScoringMode::BM25,
-                LogicalTextScoring::BayesianBM25 => TextScoringMode::BayesianBM25,
-            }),
+            scoring: scoring.map(bind_text_scoring),
             top_k: None,
         },
         RetrievalExpr::Phrase {
@@ -121,10 +128,7 @@ pub fn instantiate(expression: RetrievalExpr) -> Result<OperatorTree, SQLError> 
         } => OperatorTree::Phrase {
             query,
             field,
-            scoring: scoring.map(|mode| match mode {
-                LogicalTextScoring::BM25 => TextScoringMode::BM25,
-                LogicalTextScoring::BayesianBM25 => TextScoringMode::BayesianBM25,
-            }),
+            scoring: scoring.map(bind_text_scoring),
         },
         RetrievalExpr::Filter {
             field,

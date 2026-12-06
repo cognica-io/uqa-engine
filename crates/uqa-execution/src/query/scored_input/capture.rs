@@ -80,6 +80,16 @@ pub struct CapturedScoredEntries {
 }
 
 impl CapturedScoredEntries {
+    pub(crate) fn into_postings(self) -> Result<uqa_core::PostingList, SQLError> {
+        self.map(|entry| {
+            entry.map(|e| {
+                uqa_core::PostingEntry::new(e.doc_id, uqa_core::Payload::with_score(e.score))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(uqa_core::PostingList::from_sorted_unchecked)
+    }
+
     /// Open an independent cursor over the completed input before its original cursor starts. This shares the immutable spill owner without copying scores.
     pub(crate) fn replay(&self) -> Result<Self, SQLError> {
         self.cancellation.check()?;

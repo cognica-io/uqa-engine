@@ -111,3 +111,23 @@ fn update_rejects_unknown_table() {
         .to_string();
     assert!(err.contains("unknown table") || err.contains("does not exist"));
 }
+
+#[test]
+fn pooled_labels_are_keyed_by_internal_id_and_published_atomically() {
+    use std::collections::BTreeMap;
+    let engine = engine_with_docs();
+    let judgments = BTreeMap::from([
+        ("learning".into(), BTreeMap::from([(1, 1), (3, 0)])),
+        ("database".into(), BTreeMap::from([(1, 1), (3, 1), (4, 0)])),
+    ]);
+    let model = engine
+        .learn_scoring_params_many("docs", "content", &judgments)
+        .unwrap();
+    assert_eq!(model["base_rate"], 3.0 / 5.0);
+    let saved = engine.load_scoring_params("docs.content").unwrap();
+    let invalid = BTreeMap::from([("learning".into(), BTreeMap::from([(55, 1)]))]);
+    assert!(engine
+        .learn_scoring_params_many("docs", "content", &invalid)
+        .is_err());
+    assert_eq!(engine.load_scoring_params("docs.content").unwrap(), saved);
+}

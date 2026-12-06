@@ -52,7 +52,13 @@ $$
 
 The complete query score is the calibration input. Independently transforming each term and adding the results would define a different model.
 
-Field parameter loads are cached within an execution epoch after validation. Table or catalog writes, publication, refresh, external committed-version observation, and rollback invalidate or synchronize that cache according to the state contract.
+The default lexical model reads complete matching scores in a single statement snapshot before top-K selection. Execution retains a replayable score stream under the retrieval memory allowance. Scoring computes matching-score dispersion and solves the prevalence constraint using safeguarded Newton updates. The unscored table rows enter as one observation at zero weighted by their count. For the query count model, exact fusion uses the lexical evidence logit at zero for a known nonmatch and carries signed evidence through fusion before converting the result to a probability.
+
+Let $p_d(c)=\sigma(\alpha s_d-c)$ and $M(c)=\sum_d p_d(c)$ over the $N$ visible rows. For $N>0$, $M'(c)=-\sum_d p_d(c)(1-p_d(c))<0$, and the limits of $M$ are $N$ and zero. Hence every $0<R<N$ gives one finite intercept $c=\alpha\beta$. Substituting the minimum and maximum scores into $\alpha s-\operatorname{logit}(R/N)$ brackets it. Replaying the complete support preserves this equation under SQL filters and limits. A positive change of score units scales the matching-score dispersion by the same factor, preserving $\alpha s$ and all probabilities. Since $\alpha>0$, a raw BM25 upper bound remains an upper bound after calibration.
+
+With source prevalence $\pi_i$, the lexical log likelihood ratio is $e_i=\alpha_i s_i-c_i-\operatorname{logit}(\pi_i)$. For conditionally independent signals the joint likelihood ratio is their product, so exact fusion adds $\sum_i e_i$ to the target prior log-odds once. A complete lexical input supplies $e_i(0)$ for a document returned only by another input. Retrieval still emits the union of the input posting lists.
+
+Explicit field parameter loads are cached within an execution epoch after validation. Table or catalog writes, publication, refresh, external committed-version observation, and rollback invalidate or synchronize that cache according to the state contract.
 
 ## Exact text top-K
 
@@ -98,7 +104,7 @@ The compatibility pool transform is explicitly query-local and unsupervised. It 
 
 ## Fusion
 
-Before access-path selection, the relational optimizer detects direct same-relation conjunctions containing both supported text and vector retrieval leaves. It rewrites those leaves into one `fuse_bayesian_evidence` expression, changes raw `text_match` to its Bayesian-calibrated form only inside that boundary, retains non-retrieval conjuncts as filters, and skips the rewrite when the user supplied any explicit fusion function. At execution, text calibration emits prior-free evidence plus its corpus prior, query-pool vector calibration emits prior-free evidence at a neutral prior, and the exact fusion node applies the resolved prior once. The pre-optimization transaction classifier applies the same detection so calibration receives a writable statement boundary when needed.
+Before access-path selection, the relational optimizer detects direct same-relation conjunctions containing both supported text and vector retrieval leaves. It rewrites those leaves into one `fuse_bayesian_evidence` expression, changes raw `text_match` to its Bayesian-calibrated form only inside that boundary, retains non-retrieval conjuncts as filters, and skips the rewrite when the user supplied any explicit fusion function. At execution, text calibration emits prior-free evidence plus its corpus prior, query-pool vector calibration emits prior-free evidence at a neutral prior, and the exact fusion node applies the resolved prior once. The query-local model uses the same read snapshot as its input scores.
 
 Exact Bayesian evidence adds one prior and signed likelihood-ratio evidence:
 

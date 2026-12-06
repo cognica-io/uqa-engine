@@ -20,7 +20,7 @@ use uqa_sql::SQLError;
 use uqa_storage::mvcc::SerializableTransactionId;
 
 fn prepare(engine: &Engine) {
-    engine.sql("CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT, embedding VECTOR(2)); CREATE INDEX docs_body ON docs USING gin(body); INSERT INTO docs VALUES (1, 'indexed document', ARRAY[1.0, 0.0])", &[]).unwrap();
+    engine.sql("CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT, embedding VECTOR(2)); CREATE INDEX docs_body ON docs USING gin(body); INSERT INTO docs VALUES (1, 'indexed document', ARRAY[1.0, 0.0]), (2, NULL, NULL)", &[]).unwrap();
     engine.bayesian_params_for("docs", "body").unwrap();
     engine.create_graph("g").unwrap();
     engine.add_graph_vertex(Vertex::new(1, "P"), "g").unwrap();
@@ -101,7 +101,7 @@ impl Query {
                 engine.bayesian_params_for(table, "body")?;
             }
             Self::Calibration => {
-                engine.calibration_report(table, "body", "indexed", &[1])?;
+                engine.calibration_report(table, "body", "indexed", &[1, 0])?;
             }
             Self::Knn => {
                 assert_eq!(
@@ -499,7 +499,10 @@ fn direct_calibration_keeps_its_signal_name_and_obeys_read_only_defaults() {
                 .unwrap();
             query.run(&engine, provider, "docs").unwrap();
             assert_eq!(engine.transaction_depth(), 0);
-            assert!(engine.load_scoring_params("docs.body").unwrap().is_some());
+            assert_eq!(
+                engine.load_scoring_params("docs.body").unwrap().is_some(),
+                matches!(query, Query::Parameters)
+            );
             assert!(engine
                 .load_scoring_params("public.docs.body")
                 .unwrap()

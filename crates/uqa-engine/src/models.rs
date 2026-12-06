@@ -138,7 +138,14 @@ impl Engine {
     /// Parameters arrive serialized as JSON so callers can persist arbitrary
     /// `(alpha, beta, base_rate, ...)` shapes without a fixed struct.
     pub fn save_scoring_params(&self, name: &str, params_json: &str) -> Result<(), SQLError> {
-        self.with_implicit_transaction(|engine| engine.save_scoring_params_inner(name, params_json))
+        self.with_implicit_transaction(|engine| {
+            let warning = engine.lexical_key_warning(name, params_json)?;
+            engine.save_scoring_params_inner(name, params_json)?;
+            if let Some(warning) = warning {
+                engine.push_sql_notice(warning);
+            }
+            Ok(())
+        })
     }
 
     pub(crate) fn save_scoring_params_inner(

@@ -1422,8 +1422,8 @@ export class Engine {
     return this.call("documentCount", { table });
   }
 
-  async search(table, field, query, topK, scoring) {
-    return this.call("search", { table, field, query, topK, scoring });
+  async search(table, field, query, topK, scoring, expectedRelevant) {
+    return this.call("search", { table, field, query, topK, scoring, expectedRelevant });
   }
 
   async knnSearch(table, field, vector, topK) {
@@ -1468,6 +1468,10 @@ export class Engine {
     return this.call("estimateScoringParams", { table, field, nSamples, tokensPerQuery, seed });
   }
 
+  async learnScoringParamsMany(table, field, judgments) {
+    return this.call("learnScoringParamsMany", { table, field, judgments });
+  }
+
   async learnScoringParams(table, field, query, labels) {
     return this.call("learnScoringParams", { table, field, query, labels });
   }
@@ -1476,8 +1480,8 @@ export class Engine {
     return this.call("updateScoringParams", { table, field, score, label });
   }
 
-  async calibrationReport(table, field, query, labels) {
-    return this.call("calibrationReport", { table, field, query, labels });
+  async calibrationReport(table, field, query, labels, expectedRelevant) {
+    return this.call("calibrationReport", { table, field, query, labels, expectedRelevant });
   }
 
   async saveScoringParams(name, params) {

@@ -14,7 +14,8 @@ use super::{
 
 #[pymethods]
 impl PyEngine {
-    #[pyo3(signature = (table, field, query, top_k=10, scoring="bm25"))]
+    /// Rank lexical hits. Bayesian scoring defaults to one expected relevant document per query.
+    #[pyo3(signature = (table, field, query, top_k=10, scoring="bm25", expected_relevant=None))]
     fn search(
         &self,
         py: Python<'_>,
@@ -23,12 +24,13 @@ impl PyEngine {
         query: &str,
         top_k: usize,
         scoring: &str,
+        expected_relevant: Option<f64>,
     ) -> PyResult<Py<PyAny>> {
         let inner = self.inner()?;
         let entries = py.detach(|| -> PyResult<Vec<ScoredEntry>> {
-            let mode = scoring_mode(inner, table, field, scoring)?;
+            let mode = scoring_mode(scoring, expected_relevant)?;
             inner
-                .search(table, field, query, &mode, top_k)
+                .search_with_scoring_mode(table, field, query, mode, top_k)
                 .map_err(runtime_error)
         })?;
         scored_entries_to_py(py, &entries)

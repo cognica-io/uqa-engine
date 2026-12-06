@@ -137,9 +137,8 @@ pub(super) fn bind_operator_argument(
 pub(super) fn validate_operator_function_arity(name: &str, actual: usize) -> BindingResult<()> {
     let lower = name.to_ascii_lowercase();
     let expected = match lower.as_str() {
-        "text_match" | "bayesian_match" | "fts_match" | "sparse_threshold" => {
-            (actual != 2).then_some("2")
-        }
+        "bayesian_match" => (!(2..=3).contains(&actual)).then_some("2 or 3"),
+        "text_match" | "fts_match" | "sparse_threshold" => (actual != 2).then_some("2"),
         "bayesian_match_with_prior" | "graph_traverse" | "traverse_match" | "graph_neighbors" => {
             (actual != 4).then_some("4")
         }
@@ -217,9 +216,35 @@ pub(super) fn try_lower_text_match(
     constants: &RetrievalConstants<'_>,
     scoring: TextScoringMode,
 ) -> BindingResult<RetrievalExpr> {
-    if args.len() != 2 {
-        return Err(bad_operator_arity(function_name, "2", args.len()));
-    }
+    let scoring = if scoring == TextScoringMode::BayesianBM25 && args.len() == 3 {
+        let argument = match named_arg_expr(&args[2]) {
+            Some((name, value)) if name.eq_ignore_ascii_case("expected_relevant") => value,
+            Some((name, _)) => {
+                return Err(SQLError::TypeMismatch(format!(
+                    "unknown {function_name} option {name}"
+                )))
+            }
+            None => &args[2],
+        };
+        let count = const_f64(argument, constants).ok_or_else(|| {
+            SQLError::TypeMismatch(format!("{function_name}.expected_relevant must be numeric"))
+        })?;
+        scoring
+            .with_expected_relevant(Some(count))
+            .map_err(SQLError::TypeMismatch)?
+    } else if args.len() != 2 {
+        return Err(bad_operator_arity(
+            function_name,
+            if scoring == TextScoringMode::BayesianBM25 {
+                "2 or 3"
+            } else {
+                "2"
+            },
+            args.len(),
+        ));
+    } else {
+        scoring
+    };
     let field = match &args[0] {
         ScalarExpr::Column(name) | ScalarExpr::QualifiedColumn { column: name, .. }
             if name.is_empty() || name == "_all" =>
