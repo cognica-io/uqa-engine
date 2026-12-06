@@ -14,7 +14,7 @@ use uqa_sql::SQLError;
 use uqa_storage::document_store::Document;
 mod reservation;
 mod source;
-pub use reservation::reserve_document_id;
+pub use reservation::{reserve_document_id, reserve_identity};
 pub use source::IdentitySource;
 use uqa_sql::semantics::key_identity::{is_key_document_id, key_document_id};
 

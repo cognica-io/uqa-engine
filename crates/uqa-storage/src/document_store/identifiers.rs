@@ -22,7 +22,7 @@ pub use stored::load_legacy_document_id_watermark_from;
 const LEGACY_KEY_PREFIX: &str = "uqa.table_next_id.v1:";
 
 /// The durable object and storage generation of a table, which name the namespace of its document identities. A claim about a table's identities, such as that one was never used, holds for the namespace its watermark was read in and for no other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DocumentIdNamespace {
     pub object: [u8; 16],
     pub generation: [u8; 16],

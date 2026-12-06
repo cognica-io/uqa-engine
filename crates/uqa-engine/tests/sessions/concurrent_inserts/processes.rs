@@ -42,20 +42,21 @@ fn insert_worker() {
             },
         )
         .unwrap();
-    let result = engine
+    let mut result = engine
         .sql(
-            "INSERT INTO items VALUES ($1) RETURNING key, _doc_id AS doc_id, insert_checkpoint()",
+            "INSERT INTO items VALUES ($1) RETURNING key, _doc_id AS doc_id, ctid::text AS location, insert_checkpoint() AS checkpoint",
             &[uqa_sql::SQLParam::Scalar(Value::Str(key.clone()))],
         )
         .unwrap();
     assert_eq!(result.affected_rows, 1);
-    assert_eq!(result.rows[0]["key"], Value::Str(key.clone()));
-    let Value::Int(id) = result.rows[0]["doc_id"] else {
-        panic!("expected physical document identity");
-    };
+    let mut row = result.rows.pop().unwrap();
+    assert_eq!(row["key"], Value::Str(key.clone()));
+    assert!(matches!(row["doc_id"], Value::Int(_)));
+    assert!(matches!(row["location"], Value::Str(_)));
+    assert_eq!(row.remove("checkpoint"), Some(Value::Int(1)));
     std::fs::write(
         path.parent().unwrap().join(format!("identity-{key}")),
-        id.to_string(),
+        serde_json::to_vec(&row).unwrap(),
     )
     .unwrap();
 }
@@ -93,17 +94,12 @@ fn separate_process_inserts_preserve_both_returned_rows_after_reopen() {
     let expected = ["first", "second"]
         .into_iter()
         .map(|key| {
-            let id = std::fs::read_to_string(directory.path().join(format!("identity-{key}")))
-                .unwrap()
-                .parse::<i64>()
-                .unwrap();
-            BTreeMap::from([
-                ("key".into(), Value::Str(key.into())),
-                ("doc_id".into(), Value::Int(id)),
-            ])
+            let bytes = std::fs::read(directory.path().join(format!("identity-{key}"))).unwrap();
+            serde_json::from_slice::<BTreeMap<String, Value>>(&bytes).unwrap()
         })
         .collect::<Vec<_>>();
     assert_ne!(expected[0]["doc_id"], expected[1]["doc_id"]);
+    assert_ne!(expected[0]["location"], expected[1]["location"]);
     assert_eq!(read_rows(&root.new_session().unwrap()), expected);
     drop(root);
     assert_eq!(read_rows(&Engine::open(&path).unwrap()), expected);

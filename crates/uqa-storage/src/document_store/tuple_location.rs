@@ -99,18 +99,21 @@ impl DocumentIdNamespace {
         )
     }
 
-    pub(super) fn serialized_tuple_end(
+    pub fn serialized_tuple_end(
         self,
         catalog: &dyn CatalogFacade,
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<TupleLocation>> {
-        // The key contains two hex-encoded 16-byte identifiers. The value is a decimal block and offset.
+        // The physical limit includes the provider's record encoding. The decoded value is a decimal block and offset.
+        let limit = control.memory().limit();
+        let key = self.serialized_tuple_key();
+        control.check_value_size(key.len(), limit)?;
         let limits = crate::catalog::input::CatalogInputLimits {
-            maximum_key_bytes: 128,
-            maximum_value_bytes: 32,
+            maximum_key_bytes: limit,
+            maximum_value_bytes: limit,
         };
         catalog
-            .get_metadata_with_control(&self.serialized_tuple_key(), limits, control)?
+            .get_metadata_with_control(&key, limits, control)?
             .map(|text| Self::parse_tuple_end(&text))
             .transpose()
     }
@@ -135,14 +138,42 @@ impl DocumentIdNamespace {
             .get_metadata(&key)?
             .map(|text| Self::parse_tuple_end(&text))
             .transpose()?;
-        let local = (cursor.generation == self.generation)
-            .then_some(cursor.last)
-            .flatten();
-        let mut next = TupleLocationCursor::restored(self.generation, persisted.max(local));
-        let location = next.allocate(self.generation, None, &[])?;
+        let mut next = *cursor;
+        let location = self.next_tuple_candidate(&mut next, persisted)?;
         Self::write_tuple_end(catalog, &key, location)?;
         *cursor = next;
         Ok(location)
+    }
+
+    /// Choose a physical address above both the session cursor and the observed allocation floor. A deferred writer can reserve this candidate before publishing the row and its floor together.
+    pub fn next_tuple_candidate(
+        self,
+        cursor: &mut TupleLocationCursor,
+        floor: Option<TupleLocation>,
+    ) -> StorageBackendResult<TupleLocation> {
+        let local = (cursor.generation == self.generation)
+            .then_some(cursor.last)
+            .flatten();
+        let mut next = TupleLocationCursor::restored(self.generation, floor.max(local));
+        let location = next.allocate(self.generation, None, &[])?;
+        *cursor = next;
+        Ok(location)
+    }
+
+    /// Publish the high-water mark in the row's storage transaction. Rows reserved by different transactions may reach the writer in a different order.
+    pub fn publish_tuple_location(
+        self,
+        catalog: &dyn CatalogFacade,
+        location: TupleLocation,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        if self
+            .serialized_tuple_end(catalog, control)?
+            .is_none_or(|end| end < location)
+        {
+            Self::write_tuple_end(catalog, &self.serialized_tuple_key(), location)?;
+        }
+        Ok(())
     }
 
     fn write_tuple_end(

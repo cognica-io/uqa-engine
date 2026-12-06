@@ -103,16 +103,63 @@ fn persistent_marks(
 impl crate::Engine {
     pub(crate) fn allocate_tuple_location(
         &self,
+        name: &str,
         table: &crate::TableState,
-    ) -> StorageBackendResult<uqa_storage::TupleLocation> {
-        match &table.tuple_versions {
+    ) -> Result<uqa_storage::TupleLocation, uqa_sql::SQLError> {
+        let storage_error = |error| {
+            uqa_execution::mutation::errors::identifier_storage_error(
+                "allocate tuple location",
+                &error,
+            )
+        };
+        let cursor = match &table.tuple_versions {
             TableTupleVersions::Memory(versions) => {
-                versions.write().allocate(table.document_id_namespace())
+                return versions
+                    .write()
+                    .allocate(table.document_id_namespace())
+                    .map_err(storage_error);
             }
-            TableTupleVersions::Persistent { cursor, .. } => self
-                .table_identifier_allocator(table)?
-                .allocate_tuple_location(&mut cursor.lock(), self.serialized_tuple_catalog(table)),
-        }
+            TableTupleVersions::Persistent { cursor, .. } => cursor,
+        };
+        let Some(catalog) = self.serialized_tuple_catalog(table) else {
+            return self
+                .table_identifier_allocator(table)
+                .map_err(storage_error)?
+                .allocate_tuple_location(&mut cursor.lock(), None)
+                .map_err(storage_error);
+        };
+        let owner = table.document_id_namespace();
+        let control = self.query_retention_control()?;
+        let floor = std::cell::Cell::new(
+            owner
+                .serialized_tuple_end(catalog, &control)
+                .map_err(storage_error)?,
+        );
+        uqa_execution::mutation::identity::reserve_identity(
+            || {
+                owner
+                    .next_tuple_candidate(&mut cursor.lock(), floor.get())
+                    .map_err(storage_error)
+            },
+            |location| {
+                self.reserve_storage_identity_candidate(
+                    name,
+                    self.row_locks.tuple_location_reservation(owner, location),
+                )
+            },
+            |location| {
+                let latest = self
+                    .with_committed_identity_reader(name, |reader| {
+                        owner
+                            .serialized_tuple_end(reader.catalog.as_ref(), &control)
+                            .map_err(storage_error)
+                    })?
+                    .flatten();
+                floor.set(floor.get().max(latest));
+                Ok(floor.get().is_some_and(|end| end >= location))
+            },
+            |acquisition| self.rollback_row_lock_acquisition(acquisition),
+        )
     }
 }
 
