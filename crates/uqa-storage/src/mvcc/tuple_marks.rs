@@ -25,10 +25,40 @@ pub enum TupleXmax {
 }
 
 impl TupleXmax {
+    pub(crate) const ENCODED_LEN: usize = size_of::<u8>() + size_of::<u32>();
+
     pub const fn raw(self) -> NonZeroU32 {
         match self {
             Self::Transaction(id) | Self::MultiXact(id) => id,
         }
+    }
+
+    pub(crate) fn to_le_bytes(self) -> [u8; Self::ENCODED_LEN] {
+        let mut bytes = [0; Self::ENCODED_LEN];
+        bytes[0] = u8::from(matches!(self, Self::MultiXact(_)));
+        bytes[1..].copy_from_slice(&self.raw().get().to_le_bytes());
+        bytes
+    }
+
+    pub(crate) fn split(bytes: &[u8]) -> VersionResult<(Self, &[u8])> {
+        let (&tag, words) = bytes
+            .split_first()
+            .ok_or(VersionError::InvalidEncoding("empty tuple mark"))?;
+        let (raw, rest) = words
+            .split_first_chunk()
+            .ok_or(VersionError::InvalidEncoding("truncated tuple xmax"))?;
+        let id = NonZeroU32::new(u32::from_le_bytes(*raw))
+            .ok_or(VersionError::InvalidEncoding("zero tuple xmax"))?;
+        let xmax = match tag {
+            0 => Self::Transaction(id),
+            1 => Self::MultiXact(id),
+            _ => {
+                return Err(VersionError::InvalidEncoding(
+                    "unknown tuple xmax namespace",
+                ))
+            }
+        };
+        Ok((xmax, rest))
     }
 }
 
@@ -44,7 +74,7 @@ impl TupleVersionMark {
     pub async fn read_image(
         input: &mut uqa_core::image_io::AsyncImageInput<'_>,
     ) -> StorageBackendResult<Self> {
-        let mut bytes = [0; size_of::<u8>() + 2 * size_of::<u32>()];
+        let mut bytes = [0; TupleXmax::ENCODED_LEN + size_of::<u32>()];
         let mut used = 0;
         while used < bytes.len() {
             let count = input.read(&mut bytes[used..]).await?;
@@ -61,9 +91,7 @@ impl TupleVersionMark {
     pub fn encode(self, control: &StorageReadControl) -> VersionResult<BudgetedVec<u8>> {
         control.check()?;
         let mut bytes = BudgetedVec::new(control.memory());
-        let group = matches!(self.xmax, TupleXmax::MultiXact(_));
-        bytes.push(u8::from(group))?;
-        bytes.extend_from_slice(&self.xmax.raw().get().to_le_bytes())?;
+        bytes.extend_from_slice(&self.xmax.to_le_bytes())?;
         if let Some(command) = self.retiring_command {
             bytes.extend_from_slice(&command.to_le_bytes())?;
         }
@@ -71,23 +99,7 @@ impl TupleVersionMark {
     }
 
     pub fn decode(bytes: &[u8]) -> VersionResult<Self> {
-        let (&tag, words) = bytes
-            .split_first()
-            .ok_or(VersionError::InvalidEncoding("empty tuple mark"))?;
-        let (raw, command) = words
-            .split_first_chunk::<4>()
-            .ok_or(VersionError::InvalidEncoding("truncated tuple xmax"))?;
-        let id = NonZeroU32::new(u32::from_le_bytes(*raw))
-            .ok_or(VersionError::InvalidEncoding("zero tuple xmax"))?;
-        let xmax = match tag {
-            0 => TupleXmax::Transaction(id),
-            1 => TupleXmax::MultiXact(id),
-            _ => {
-                return Err(VersionError::InvalidEncoding(
-                    "unknown tuple xmax namespace",
-                ))
-            }
-        };
+        let (xmax, command) = TupleXmax::split(bytes)?;
         let retiring_command = if command.is_empty() {
             None
         } else {

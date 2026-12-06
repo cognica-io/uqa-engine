@@ -51,6 +51,7 @@ pub struct DocumentMetadata {
     xmin: Option<u32>,
     location: Option<TupleLocation>,
     command_id: Option<u32>,
+    xmax: Option<crate::mvcc::TupleXmax>,
 }
 
 impl DocumentMetadata {
@@ -60,12 +61,29 @@ impl DocumentMetadata {
             xmin: Some(xmin),
             location: None,
             command_id: None,
+            xmax: None,
         }
     }
 
     #[must_use]
     pub const fn tuple_xmin(self) -> Option<u32> {
         self.xmin
+    }
+
+    /// The locker, writer or MultiXact observed on this version.
+    #[must_use]
+    pub const fn tuple_xmax(self) -> Option<crate::mvcc::TupleXmax> {
+        self.xmax
+    }
+
+    /// Observe the current physical mark on a copy of the row header. A lock preserves the command word. Retirement replaces it, including when the outgoing command is zero.
+    #[must_use]
+    pub fn with_tuple_mark(self, mark: crate::mvcc::TupleVersionMark) -> Self {
+        Self {
+            xmax: Some(mark.xmax),
+            command_id: mark.retiring_command.or(self.command_id),
+            ..self
+        }
     }
 
     #[must_use]
