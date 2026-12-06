@@ -68,6 +68,57 @@ fn record_schema() -> RowSchema {
     RowSchema::with_column_definitions(None, &columns)
 }
 
+fn assert_record_field(
+    resolver: &mut DatumResolver<'_>,
+    variable: &serde_json::Value,
+    names: &[&str],
+    null: bool,
+    control: &ProductionControl<'_>,
+) {
+    let relation = if variable["relation"] == 1 {
+        "old"
+    } else {
+        "new"
+    };
+    let position = usize::try_from(variable["attribute"].as_u64().unwrap()).unwrap() - 1;
+    let resolved = resolver
+        .resolve_qualified(relation, names[position])
+        .unwrap()
+        .unwrap();
+    let ty = ColumnType::from_sql_name(resolved.declared_type.as_deref().unwrap()).unwrap();
+    let owned = resolver
+        .resolve_input_with_control(
+            &PLpgSQLVariableReference::Qualified {
+                qualifier: relation.into(),
+                column: names[position].into(),
+            },
+            control,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(owned.parameter.declared_scalar_type(), Some(&ty));
+    assert_eq!(owned.parameter.scalar_value(), Some(&resolved.value));
+    assert_eq!(owned.collation_oid, resolved.collation_oid);
+    assert_eq!(
+        uqa_sql::catalog::type_metadata::pg_type_oid(&ty),
+        variable["type"].as_i64().unwrap()
+    );
+    assert_eq!(
+        resolved.collation_oid.map(u64::from),
+        variable["collation"].as_u64()
+    );
+    assert_eq!(
+        resolved.value,
+        if null {
+            Value::Null
+        } else if position == 3 {
+            Value::Int(7)
+        } else {
+            Value::Str(names[position].into())
+        }
+    );
+}
+
 #[test]
 fn routine_record_fields_preserve_postgresql_declared_collations() {
     let types = Types::default();
@@ -132,50 +183,7 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
         let mut observed = 0;
         for case in reference.as_array().unwrap() {
             for variable in case["variables"].as_array().unwrap() {
-                let relation = if variable["relation"] == 1 {
-                    "old"
-                } else {
-                    "new"
-                };
-                let position =
-                    usize::try_from(variable["attribute"].as_u64().unwrap()).unwrap() - 1;
-                let resolved = resolver
-                    .resolve_qualified(relation, names[position])
-                    .unwrap()
-                    .unwrap();
-                let ty =
-                    ColumnType::from_sql_name(resolved.declared_type.as_deref().unwrap()).unwrap();
-                let owned = resolver
-                    .resolve_input_with_control(
-                        &PLpgSQLVariableReference::Qualified {
-                            qualifier: relation.into(),
-                            column: names[position].into(),
-                        },
-                        &control,
-                    )
-                    .unwrap()
-                    .unwrap();
-                assert_eq!(owned.parameter.declared_scalar_type(), Some(&ty));
-                assert_eq!(owned.parameter.scalar_value(), Some(&resolved.value));
-                assert_eq!(owned.collation_oid, resolved.collation_oid);
-                assert_eq!(
-                    uqa_sql::catalog::type_metadata::pg_type_oid(&ty),
-                    variable["type"].as_i64().unwrap()
-                );
-                assert_eq!(
-                    resolved.collation_oid.map(u64::from),
-                    variable["collation"].as_u64()
-                );
-                assert_eq!(
-                    resolved.value,
-                    if null {
-                        Value::Null
-                    } else if position == 3 {
-                        Value::Int(7)
-                    } else {
-                        Value::Str(names[position].into())
-                    }
-                );
+                assert_record_field(&mut resolver, variable, &names, null, &control);
                 observed += 1;
             }
         }
