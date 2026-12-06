@@ -257,6 +257,17 @@ fn an_xid_wait_follows_subcommit_and_ends_at_subabort(
     assert_eq!(ids.len(), 3);
     let waiter = holder.new_session().unwrap();
     let observer = holder.new_session().unwrap();
+    let live = || {
+        ids.iter()
+            .map(|&id| {
+                observer
+                    .row_locks
+                    .transaction_in_progress(id.try_into().unwrap())
+                    .unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(live(), [true, true, true]);
     let pid = waiter.backend_process_id();
     let worker = std::thread::spawn(move || {
         waiter.sql(
@@ -267,6 +278,7 @@ fn an_xid_wait_follows_subcommit_and_ends_at_subabort(
     let initial = observed_xid_wait(&observer, pid, ids[1], &worker);
     if release {
         holder.sql("RELEASE SAVEPOINT child", &[]).unwrap();
+        assert_eq!(live(), [true, true, true]);
         let switched = observed_xid_wait(&observer, pid, ids[0], &worker);
         holder.sql("COMMIT", &[]).unwrap();
         worker.join().unwrap().unwrap();
@@ -274,10 +286,12 @@ fn an_xid_wait_follows_subcommit_and_ends_at_subabort(
         assert_ne!(initial, switched);
     } else {
         holder.sql("ROLLBACK TO SAVEPOINT child", &[]).unwrap();
+        assert_eq!(live(), [true, false, false]);
         worker.join().unwrap().unwrap();
         assert_eq!(owned(&holder).1, [ids[0]]);
         holder.sql("ROLLBACK", &[]).unwrap();
     }
+    assert_eq!(live(), [false, false, false]);
     assert!(initial.is_some());
 }
 

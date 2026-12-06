@@ -16,7 +16,7 @@ impl Engine {
     pub(super) fn publish_committed_transaction_frame(
         &self,
         stack: &mut [TransactionFrame],
-        committed: TransactionFrame,
+        mut committed: TransactionFrame,
         change_publication: Option<RowChangePublication<'_>>,
         notification_commit: Option<NotificationCommitGuard<'_>>,
         wrote_records: bool,
@@ -65,6 +65,9 @@ impl Engine {
         }
         let nested_savepoint = committed.storage_savepoint;
         if let Some(parent) = stack.last_mut() {
+            for xid in committed.xid_levels.drain(..).flatten() {
+                xid.subcommit();
+            }
             parent.prepared_changes.append(committed.prepared_changes);
             parent.next_lock_mark = parent.next_lock_mark.max(committed.next_lock_mark);
             parent.constraint_modes = committed.constraint_modes;

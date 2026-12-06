@@ -7,8 +7,8 @@
 //! Transaction IDs of row marks shared by independently opened SQL backends.
 
 use super::{
-    table_error, ByteClaim, Change, ClaimIdentity, FileLockCoordinator, LockStrength, Owner, Slot,
-    TableLock,
+    table_error, ByteClaim, Change, ClaimIdentity, CoordinatorState, FileLockCoordinator,
+    LockStrength, Mode, Owner, Slot,
 };
 use crate::row_locks::{row_transactions::first_conflicting_xid, TransactionLockId};
 
@@ -24,6 +24,46 @@ pub(super) const STRENGTHS: [LockStrength; 4] = [
 pub(super) struct RowMembers(pub(super) [u32; 4]);
 
 impl FileLockCoordinator {
+    pub(in crate::row_locks) fn transaction_in_progress(&self, xid: u32) -> Result<bool, String> {
+        Ok(self
+            .active_xid_ancestor(&mut self.state.lock(), xid, None)?
+            .is_some())
+    }
+
+    fn active_xid_ancestor(
+        &self,
+        state: &mut CoordinatorState,
+        mut xid: u32,
+        owner: Option<(Owner, u64)>,
+    ) -> Result<Option<u32>, String> {
+        loop {
+            let identity = ClaimIdentity::Transaction(TransactionLockId::Assigned(xid));
+            let lock = self.lock_row_claim_table(&mut state.rows)?;
+            let mut alive = false;
+            lock.table()
+                .probe(identity, &mut |_, slot| {
+                    if let Slot::Live(entry) = slot {
+                        if entry.identity == identity
+                            && entry.row == Mode::Exclusive
+                            && owner.is_none_or(|owner| owner == (entry.owner, entry.session))
+                        {
+                            alive |= self.row_claim_owner_alive(&mut state.rows, entry.owner)?;
+                        }
+                    }
+                    Ok(())
+                })
+                .map_err(|e| table_error("read transaction owner from", &e))?;
+            if alive {
+                return Ok(Some(xid));
+            }
+            drop(lock);
+            let Some(parent) = Self::subtransaction_parent(state, xid)? else {
+                return Ok(None);
+            };
+            xid = parent;
+        }
+    }
+
     pub(in crate::row_locks) fn try_claim_row_member(
         &self,
         session: u64,
@@ -87,7 +127,7 @@ impl FileLockCoordinator {
         wanted: LockStrength,
     ) -> Result<Option<u32>, String> {
         let mut state = self.state.lock();
-        let mut lock = self.lock_row_claim_table(&mut state.rows)?;
+        let lock = self.lock_row_claim_table(&mut state.rows)?;
         let own = state.rows.owner.expect("attached claim table");
         let mut first = None;
         lock.table()
@@ -110,34 +150,10 @@ impl FileLockCoordinator {
                 Ok(())
             })
             .map_err(|e| table_error("read row members from", &e))?;
-        let Some((mut xid, owner, holder)) = first else {
+        let Some((xid, owner, holder)) = first else {
             return Ok(None);
         };
-        loop {
-            if Self::holds_transaction(&lock, owner, holder, xid)? {
-                return Ok(Some(xid));
-            }
-            drop(lock);
-            let Some(parent) = Self::subtransaction_parent(&state, xid)? else {
-                return Ok(None);
-            };
-            xid = parent;
-            lock = self.lock_row_claim_table(&mut state.rows)?;
-        }
-    }
-
-    fn holds_transaction(
-        lock: &TableLock<'_>,
-        owner: Owner,
-        session: u64,
-        xid: u32,
-    ) -> Result<bool, String> {
-        let identity = ClaimIdentity::Transaction(TransactionLockId::Assigned(xid));
-        let mut active = false;
-        lock.table().probe(identity, &mut |_, slot| {
-            active |= matches!(slot, Slot::Live(entry) if entry.identity == identity && entry.owner == owner && entry.session == session);
-            Ok(())
-        }).map_err(|e| table_error("read transaction owner from", &e))?;
-        Ok(active)
+        drop(lock);
+        self.active_xid_ancestor(&mut state, xid, Some((owner, holder)))
     }
 }
