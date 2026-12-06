@@ -51,6 +51,42 @@
     {
       "id": "qualified",
       "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(multixid => NULL::xid) WITH ORDINALITY"
+    },
+    {
+      "id": "select_column",
+      "sql": "SELECT (pg_catalog.pg_get_multixact_members(NULL::xid)).mode"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_multixact_members(xid) FROM PUBLIC"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE lock_reader"
+    },
+    {
+      "id": "switch",
+      "sql": "SET ROLE lock_reader"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_multixact_members(xid) TO lock_reader"
+    },
+    {
+      "id": "switch_again",
+      "sql": "SET ROLE lock_reader"
+    },
+    {
+      "id": "allowed",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid)"
     }
   ]
 }

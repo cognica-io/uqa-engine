@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Row locks record their owners and modes in tuple headers. When several transactions share a row lock, `pg_get_multixact_members(xid)` returns each member's transaction ID and mode. Full and incremental backups preserve the recorded membership.
+
 - Added PostgreSQL's `cid` command identifier and `tid` tuple identifier types for SQL values, table columns and arrays. Tuple identifiers support comparison by block and item offset, B-tree indexes and binary output. The `ctid` system column exposes the physical version read or written by a statement, including both row images in `UPDATE ... RETURNING`. New row versions store their writing statement's command number, available through `cmin` and `cmax`. In `RETURNING`, the old row exposes the deleting command number, or the transaction's combined command ID when the same transaction inserted the row. Row writes and catalog writes share a transaction command sequence. Full and incremental restore preserve the addresses and stored command numbers.
 
 - Added configuration parameter grants, grant options, `has_parameter_privilege` and the shared `pg_parameter_acl` catalog. Full and incremental backups preserve the grants and their role dependencies.

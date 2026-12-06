@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TEMP TABLE header_probe(id integer PRIMARY KEY, n integer)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO header_probe VALUES (1,10),(2,20),(3,30)"
+    },
+    {
+      "id": "writer_table",
+      "sql": "CREATE TEMP TABLE header_writer(id integer)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "writer_id",
+      "sql": "INSERT INTO header_writer VALUES (1)"
+    },
+    {
+      "id": "locking_projection",
+      "sql": "SELECT 'locking projection',id,xmax::text='0' AS clear,xmax=(SELECT xmin FROM header_writer) AS mine\nFROM header_probe WHERE id=1 FOR KEY SHARE"
+    },
+    {
+      "id": "later_read",
+      "sql": "SELECT 'after lock',id,xmax::text='0' AS clear,xmax=(SELECT xmin FROM header_writer) AS mine\nFROM header_probe WHERE id=1"
+    },
+    {
+      "id": "rewrite_locked",
+      "sql": "UPDATE header_probe SET n=n+1 WHERE id=1 RETURNING\n  'update after own lock',old.xmax=(SELECT xmin FROM header_writer) AS old_mine,\n  new.xmax::text='0' AS new_clear,new.xmax=(SELECT xmin FROM header_writer) AS new_mine"
+    },
+    {
+      "id": "rewrite_plain",
+      "sql": "UPDATE header_probe SET n=n+1 WHERE id=2 RETURNING\n  'plain update',old.xmax=(SELECT xmin FROM header_writer) AS old_mine,\n  new.xmax::text='0' AS new_clear,new.xmax=(SELECT xmin FROM header_writer) AS new_mine"
+    },
+    {
+      "id": "rewrite_conflict",
+      "sql": "INSERT INTO header_probe VALUES (3,31) ON CONFLICT(id) DO UPDATE SET n=excluded.n RETURNING\n  'conflict update',old.xmax=(SELECT xmin FROM header_writer) AS old_mine,\n  new.xmax::text='0' AS new_clear,new.xmax=(SELECT xmin FROM header_writer) AS new_mine"
+    },
+    {
+      "id": "in_writer",
+      "sql": "SELECT 'after changes',id,xmax::text='0' AS clear,xmax=(SELECT xmin FROM header_writer) AS mine FROM header_probe ORDER BY id"
+    },
+    {
+      "id": "abort",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_abort",
+      "sql": "SELECT id,n,xmax::text <> '0' AS touched FROM header_probe ORDER BY id"
+    }
+  ]
+}

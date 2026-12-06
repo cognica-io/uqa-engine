@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE retained_commands(id integer PRIMARY KEY,n integer)"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "empty",
+      "sql": "UPDATE retained_commands SET n=5 WHERE FALSE"
+    },
+    {
+      "id": "first",
+      "sql": "INSERT INTO retained_commands VALUES (1,10),(2,20)"
+    },
+    {
+      "id": "later_insert",
+      "sql": "INSERT INTO retained_commands VALUES (3,30)"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT child"
+    },
+    {
+      "id": "replace",
+      "sql": "UPDATE retained_commands SET n=19 WHERE id IN (1,2)"
+    },
+    {
+      "id": "remove",
+      "sql": "DELETE FROM retained_commands WHERE id=3"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO child"
+    },
+    {
+      "id": "after_savepoint",
+      "sql": "SELECT id,n,ctid::text AS address,cmin::text AS raw_min,cmax::text AS raw_max FROM retained_commands ORDER BY id"
+    },
+    {
+      "id": "release",
+      "sql": "RELEASE child"
+    },
+    {
+      "id": "finish",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "after_finish",
+      "sql": "SELECT id,n,ctid::text AS address,cmin::text AS raw_min,cmax::text AS raw_max FROM retained_commands ORDER BY id"
+    },
+    {
+      "id": "second",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "empty2",
+      "sql": "DELETE FROM retained_commands WHERE FALSE"
+    },
+    {
+      "id": "empty3",
+      "sql": "UPDATE retained_commands SET n=90 WHERE FALSE"
+    },
+    {
+      "id": "prior_committed",
+      "sql": "UPDATE retained_commands SET n=100 WHERE id=1"
+    },
+    {
+      "id": "old_committed",
+      "sql": "DELETE FROM retained_commands WHERE id=2"
+    },
+    {
+      "id": "abort",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_abort",
+      "sql": "SELECT id,n,ctid::text AS address,cmin::text AS raw_min,cmax::text AS raw_max FROM retained_commands ORDER BY id"
+    },
+    {
+      "id": "locker",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "lock",
+      "sql": "SELECT id FROM retained_commands WHERE id=1 FOR UPDATE"
+    },
+    {
+      "id": "locked",
+      "sql": "SELECT id,n,ctid::text AS address,cmin::text AS raw_min,cmax::text AS raw_max FROM retained_commands ORDER BY id"
+    },
+    {
+      "id": "release_locker",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT id,n,ctid::text AS address,cmin::text AS raw_min,cmax::text AS raw_max FROM retained_commands ORDER BY id"
+    }
+  ]
+}

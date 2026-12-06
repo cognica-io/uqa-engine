@@ -1,0 +1,824 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE command_rows(id integer PRIMARY KEY,n integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO command_rows VALUES(9,0),(10,0)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "start"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=0 WHERE FALSE",
+      "command_tags": [
+        "UPDATE 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "INSERT INTO command_rows VALUES(1,1),(2,2) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              null,
+              null,
+              null,
+              "2",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "SAVEPOINT child",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save"
+    },
+    {
+      "sql": "INSERT INTO command_rows VALUES(3,3) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              "3",
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second"
+    },
+    {
+      "sql": "RELEASE child",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id IN (1,2) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "UPDATE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "0",
+              "0",
+              "1",
+              "3",
+              "3"
+            ],
+            [
+              "2",
+              "0",
+              "0",
+              "2",
+              "3",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pairs"
+    },
+    {
+      "sql": "DELETE FROM command_rows WHERE id=3 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "1",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second_pair"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=9 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "9",
+              "5",
+              "5",
+              "9",
+              "5",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "prior_transaction"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_output"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=2 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "3",
+              "2",
+              "7",
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "next_combination"
+    },
+    {
+      "sql": "SAVEPOINT later",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "start_child"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=1 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "4",
+              "4",
+              "1",
+              "8",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "child"
+    },
+    {
+      "sql": "ROLLBACK TO later",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo"
+    },
+    {
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=1 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "5",
+              "5",
+              "1",
+              "9",
+              "9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retry"
+    },
+    {
+      "sql": "RELEASE later",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_second"
+    },
+    {
+      "sql": "INSERT INTO command_rows VALUES(9,15) ON CONFLICT(id) DO UPDATE SET n=excluded.n RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "9",
+              "6",
+              "6",
+              "9",
+              "10",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upsert"
+    },
+    {
+      "sql": "WITH retired AS (MERGE INTO command_rows USING (VALUES(10),(1)) AS src(k) ON src.k=command_rows.id WHEN MATCHED AND src.k=10 THEN DELETE WHEN MATCHED THEN UPDATE SET n=50 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max) SELECT * FROM retired ORDER BY before_id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "7",
+              "7",
+              "1",
+              "11",
+              "11"
+            ],
+            [
+              "10",
+              "11",
+              "11",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "merge"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish"
+    },
+    {
+      "sql": "SELECT id,cmin::text AS inserted,cmax::text AS deleted FROM command_rows ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "inserted",
+            "deleted"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "11",
+              "11"
+            ],
+            [
+              "2",
+              "7",
+              "7"
+            ],
+            [
+              "9",
+              "10",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fresh"
+    },
+    {
+      "sql": "DELETE FROM command_rows WHERE FALSE",
+      "command_tags": [
+        "DELETE 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty_again"
+    },
+    {
+      "sql": "DELETE FROM command_rows WHERE id=2 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "1",
+              "1",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delete_committed"
+    },
+    {
+      "sql": "INSERT INTO command_rows VALUES(20,0) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              "20",
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_seq"
+    },
+    {
+      "sql": "DELETE FROM command_rows WHERE id=20 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_id",
+            "before_min",
+            "before_max",
+            "after_id",
+            "after_min",
+            "after_max"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "20",
+              "0",
+              "0",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_pair"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    }
+  ]
+}

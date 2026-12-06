@@ -268,6 +268,157 @@
       ],
       "notices": [],
       "id": "qualified"
+    },
+    {
+      "sql": "SELECT (pg_catalog.pg_get_multixact_members(NULL::xid)).mode",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mode"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "select_column"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_multixact_members(xid) FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke"
+    },
+    {
+      "sql": "CREATE ROLE lock_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_multixact_members",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_multixact_members(xid) TO lock_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_again"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xid",
+            "mode"
+          ],
+          "type_oids": [
+            28,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "allowed"
     }
   ]
 }

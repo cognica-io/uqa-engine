@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE command_rows(id integer PRIMARY KEY,n integer)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO command_rows VALUES(9,0),(10,0)"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "empty",
+      "sql": "UPDATE command_rows SET n=0 WHERE FALSE"
+    },
+    {
+      "id": "first",
+      "sql": "INSERT INTO command_rows VALUES(1,1),(2,2) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT child"
+    },
+    {
+      "id": "second",
+      "sql": "INSERT INTO command_rows VALUES(3,3) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "release",
+      "sql": "RELEASE child"
+    },
+    {
+      "id": "pairs",
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id IN (1,2) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "second_pair",
+      "sql": "DELETE FROM command_rows WHERE id=3 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "prior_transaction",
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=9 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "no_output",
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=1"
+    },
+    {
+      "id": "next_combination",
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=2 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "start_child",
+      "sql": "SAVEPOINT later"
+    },
+    {
+      "id": "child",
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=1 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO later"
+    },
+    {
+      "id": "retry",
+      "sql": "UPDATE command_rows SET n=n+1 WHERE id=1 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "release_second",
+      "sql": "RELEASE later"
+    },
+    {
+      "id": "upsert",
+      "sql": "INSERT INTO command_rows VALUES(9,15) ON CONFLICT(id) DO UPDATE SET n=excluded.n RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "merge",
+      "sql": "WITH retired AS (MERGE INTO command_rows USING (VALUES(10),(1)) AS src(k) ON src.k=command_rows.id WHEN MATCHED AND src.k=10 THEN DELETE WHEN MATCHED THEN UPDATE SET n=50 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max) SELECT * FROM retired ORDER BY before_id"
+    },
+    {
+      "id": "finish",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT id,cmin::text AS inserted,cmax::text AS deleted FROM command_rows ORDER BY id"
+    },
+    {
+      "id": "fresh",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "empty_again",
+      "sql": "DELETE FROM command_rows WHERE FALSE"
+    },
+    {
+      "id": "delete_committed",
+      "sql": "DELETE FROM command_rows WHERE id=2 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "new_seq",
+      "sql": "INSERT INTO command_rows VALUES(20,0) RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "reset_pair",
+      "sql": "DELETE FROM command_rows WHERE id=20 RETURNING old.id AS before_id,old.cmin::text AS before_min,old.cmax::text AS before_max,new.id AS after_id,new.cmin::text AS after_min,new.cmax::text AS after_max"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    }
+  ]
+}
