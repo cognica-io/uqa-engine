@@ -91,6 +91,7 @@ const GROUPS: &[&[Declaration]] = &[
     super::DYNAMIC_SIGNATURES,
     super::privileges::DECLARATIONS,
     super::type_support::DECLARATIONS,
+    super::lock_observation::DECLARATIONS,
     super::LOCAL,
 ];
 

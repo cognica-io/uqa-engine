@@ -197,7 +197,7 @@ fn builtin_result_class(
 ) -> Result<ResultClass, SQLError> {
     let builtin =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
-    if super::fixed_record_output(builtin.as_str()).is_some() {
+    if super::FixedRecordOutput::for_call(builtin.as_str(), request.binding).is_some() {
         return Ok(ResultClass::OutParameters);
     }
     Ok(match builtin.as_str() {

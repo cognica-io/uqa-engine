@@ -21,6 +21,10 @@ use uqa_storage::FtsIndexStat;
 pub trait TableFunctionSession {
     fn listening_channels(&self) -> Vec<String>;
     fn lock_status_rows(&self) -> Result<crate::PhysicalProjectRows, SQLError>;
+    fn lookup_multi_xact(
+        &self,
+        id: std::num::NonZeroU32,
+    ) -> Result<uqa_storage::mvcc::MultiXactLookup, SQLError>;
     fn sequence_data(&self, args: &[Value]) -> Result<Value, SQLError>;
     fn sequence_parameters(&self, args: &[Value]) -> Result<Value, SQLError>;
     /// The OID of the role with this name in the statement's catalog.

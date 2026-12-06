@@ -125,7 +125,7 @@ impl TupleHeaderTarget<'_> {
                     TupleXmax::Transaction(member) => {
                         TupleXmax::single(member.xid, MultiXactStatus::ForKeyShare)
                     }
-                    multi => multi,
+                    multi @ TupleXmax::MultiXact(_) => multi,
                 });
             }
             if state == MemberState::Current

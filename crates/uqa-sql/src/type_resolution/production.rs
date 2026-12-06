@@ -96,6 +96,7 @@ impl super::BuiltinFunctionOverload {
         Ok(control.finish(
             Self {
                 variadic: self.variadic,
+                dispatch: self.dispatch,
                 name,
                 argument_names,
                 argument_types,

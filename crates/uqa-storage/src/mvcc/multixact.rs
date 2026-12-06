@@ -47,6 +47,18 @@ impl MultiXactStatus {
         matches!(self, Self::NoKeyUpdate | Self::Update)
     }
 
+    /// Mode reported by `pg_get_multixact_members`.
+    pub const fn sql_name(self) -> &'static str {
+        match self {
+            Self::ForKeyShare => "keysh",
+            Self::ForShare => "sh",
+            Self::ForNoKeyUpdate => "fornokeyupd",
+            Self::ForUpdate => "forupd",
+            Self::NoKeyUpdate => "nokeyupd",
+            Self::Update => "upd",
+        }
+    }
+
     pub const fn lock_mode(self) -> Self {
         match self {
             Self::NoKeyUpdate => Self::ForNoKeyUpdate,
@@ -179,6 +191,13 @@ impl MemberOrder {
     }
 }
 
+/// Membership of a group or its position outside the retained ID range.
+pub enum MultiXactLookup {
+    Members(MultiXactMembers),
+    BeforeRetention,
+    NotCreated,
+}
+
 /// Database-wide immutable group definitions. Successful publication survives rollback of the requesting transaction.
 pub trait MultiXactStore: Send + Sync {
     fn create_multi_xact(
@@ -191,6 +210,28 @@ pub trait MultiXactStore: Send + Sync {
         id: NonZeroU32,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<MultiXactMembers>>;
+
+    fn lookup_multi_xact(
+        &self,
+        id: NonZeroU32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<MultiXactLookup> {
+        if let Some(members) = self.multi_xact_members(id, control)? {
+            return Ok(MultiXactLookup::Members(members));
+        }
+        // The directory retains all published groups from its first allocation.
+        // PostgreSQL compares their 32-bit IDs using signed modular distance.
+        let before_first = id
+            .get()
+            .wrapping_sub(FIRST_MULTI_XACT_ID.get())
+            .cast_signed()
+            < 0;
+        Ok(if before_first {
+            MultiXactLookup::BeforeRetention
+        } else {
+            MultiXactLookup::NotCreated
+        })
+    }
 }
 
 pub trait MultiXactRecordLayout: Send + Sync {
@@ -210,9 +251,10 @@ pub trait MultiXactRecordLayout: Send + Sync {
 }
 
 pub(super) const IDENTIFIER_NAMESPACE: &[u8] = b"uqa:multixact";
+const FIRST_MULTI_XACT_ID: NonZeroU32 = NonZeroU32::MIN;
 
 pub(super) const RESERVE_ID: IdentifierRequest = IdentifierRequest::Reserve {
-    minimum: NonZeroU32::MIN.get() as u64,
+    minimum: FIRST_MULTI_XACT_ID.get() as u64,
     maximum: u32::MAX as u64,
     count: NonZeroU64::MIN,
 };

@@ -32,6 +32,13 @@ impl Fields<'_> {
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             super::super::function_dispatch::CATALOG_BINARY_TAG => D::CatalogBinary,
+            super::super::function_dispatch::LOCK_OBSERVATION_TAG => {
+                let oid = u32::from_le_bytes(self.binary.array().await?);
+                D::LockObservation(
+                    crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))
+                        .ok_or_else(|| invalid("lock observation procedure OID"))?,
+                )
+            }
             super::super::function_dispatch::TYPE_SUPPORT_TAG => D::TypeSupport {
                 operation: self.operation().await?,
                 type_oid: u32::from_le_bytes(self.binary.array().await?),

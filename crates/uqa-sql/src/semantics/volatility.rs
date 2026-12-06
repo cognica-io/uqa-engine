@@ -171,6 +171,12 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    if let Some(observation) =
+        crate::catalog::lock_observation::LockObservation::for_call(identity, binding)
+    {
+        return FunctionVolatility::from_catalog_code(observation.entry().volatility)
+            .expect("bootstrap procedure volatility");
+    }
     if let Some(crate::ast::FunctionDispatch::Concat { oid }) =
         binding.and_then(|binding| binding.dispatch)
     {
@@ -327,8 +333,6 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "pg_notify"
             | "pg_notification_queue_usage"
             | "pg_blocking_pids"
-            | "pg_lock_status"
-            | "pg_get_wait_events"
             | "array_sample"
             | "nextval"
             | "currval"

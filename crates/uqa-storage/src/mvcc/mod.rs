@@ -21,7 +21,7 @@ mod markers;
 mod memory;
 mod multixact;
 pub use multixact::{
-    CapturedMultiXacts, MemoryMultiXactStore, MultiXactMember, MultiXactMembers,
+    CapturedMultiXacts, MemoryMultiXactStore, MultiXactLookup, MultiXactMember, MultiXactMembers,
     MultiXactRecordLayout, MultiXactStatus, MultiXactStore,
 };
 mod notifications;

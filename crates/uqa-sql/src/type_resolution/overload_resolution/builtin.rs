@@ -61,6 +61,8 @@ impl BuiltinFunctionOverload {
         }
         Ok(Some(Self::from_catalog_types(
             entry.name,
+            crate::catalog::lock_observation::LockObservation::by_oid(entry.oid)
+                .map(crate::ast::FunctionDispatch::LockObservation),
             entry.argument_names,
             arguments.finish()?,
             declared_type(entry.return_type)?,
@@ -70,8 +72,13 @@ impl BuiltinFunctionOverload {
         )?))
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "copy the catalog signature and its selected implementation into one candidate"
+    )]
     pub(crate) fn from_catalog_types(
         local: &str,
+        dispatch: Option<crate::ast::FunctionDispatch>,
         labels: &[&str],
         arguments: Produced<Vec<ColumnType>>,
         result: Produced<ColumnType>,
@@ -99,6 +106,7 @@ impl BuiltinFunctionOverload {
         let (return_type, result_memory) = result.into_parts();
         control.finish(
             Self {
+                dispatch,
                 variadic,
                 name,
                 argument_names,
@@ -422,7 +430,7 @@ fn resolved(
                     name,
                     argument_types: types,
                     builtin: true,
-                    dispatch: None,
+                    dispatch: matched.builtin.dispatch,
                     invocation,
                     value_binding: None,
                     resolution_error: None,

@@ -411,7 +411,11 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         provider,
         |db| {
             db.sql("CREATE TABLE located (id integer PRIMARY KEY); INSERT INTO located VALUES (1),(2),(3),(4)", &[]).unwrap();
-            parent_group.set(Some(create_group(db, MultiXactStatus::ForShare)));
+            let parent = create_group(db, MultiXactStatus::ForShare);
+            parent_group.set(Some(parent));
+            db.sql(&format!(
+                "CREATE VIEW stored_members AS SELECT xid, mode FROM pg_catalog.pg_get_multixact_members('{parent}'::xid)"
+            ), &[]).unwrap();
             write(db, 1, TupleMarkChange::Lock(locker));
             write(
                 db,
@@ -456,14 +460,31 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
                 .collect::<Vec<_>>();
             let groups = [parent_group.get(), child_group.get()].map(|id| {
                 id.and_then(|id| {
-                    db.storage
-                        .multi_xacts()
-                        .unwrap()
-                        .multi_xact_members(id, &control)
-                        .unwrap()
-                        .map(|group| group.members().to_vec())
+                    let members = db.storage.multi_xacts().unwrap()
+                        .multi_xact_members(id, &control).unwrap()?;
+                    let result = db.sql(
+                        "SELECT xid, mode FROM pg_catalog.pg_get_multixact_members(multixid => $1::xid) WITH ORDINALITY ORDER BY ordinality",
+                        &[uqa_sql::SQLParam::Scalar(Value::Str(id.to_string()))],
+                    ).unwrap();
+                    let expected = members.members().iter().map(|member| (
+                        Value::Int(i64::from(member.xid.get())), Value::Str(member.status.sql_name().into())
+                    )).collect::<Vec<_>>();
+                    assert_eq!(result.columns, ["xid", "mode"]);
+                    assert_eq!(result.rows.iter().map(|row| (row["xid"].clone(), row["mode"].clone())).collect::<Vec<_>>(), expected);
+                    Some(members.members().to_vec())
                 })
             });
+            let stored = db
+                .sql("SELECT mode FROM stored_members ORDER BY xid::text", &[])
+                .unwrap();
+            assert_eq!(
+                stored
+                    .rows
+                    .iter()
+                    .map(|row| &row["mode"])
+                    .collect::<Vec<_>>(),
+                [&Value::Str("keysh".into()), &Value::Str("sh".into())]
+            );
             (rows, groups)
         },
     );

@@ -1,0 +1,205 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "provenance": "Two retained PostgreSQL sessions on one fresh database.",
+  "schedules": [
+    {
+      "name": "Overlapping tuple locks",
+      "steps": [
+        {
+          "session": "A",
+          "sql": "CREATE TABLE lock_rows(id integer PRIMARY KEY)",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "A",
+          "sql": "INSERT INTO lock_rows VALUES (1),(2)",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "A",
+          "sql": "BEGIN",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "B",
+          "sql": "BEGIN",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "A",
+          "sql": "SELECT id FROM lock_rows ORDER BY id FOR KEY SHARE",
+          "result": {
+            "rows": [
+              [
+                "1"
+              ],
+              [
+                "2"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "A",
+          "sql": "SELECT id,xmax=(SELECT transactionid FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='transactionid' AND mode='ExclusiveLock' AND granted) AS own FROM lock_rows ORDER BY id",
+          "result": {
+            "rows": [
+              [
+                "1",
+                "t"
+              ],
+              [
+                "2",
+                "t"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "B",
+          "sql": "SELECT id FROM lock_rows WHERE id=1 FOR SHARE",
+          "result": {
+            "rows": [
+              [
+                "1"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "A",
+          "sql": "SELECT m.mode,m.xid=(SELECT transactionid FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='transactionid' AND mode='ExclusiveLock' AND granted) AS own,m.ordinality FROM lock_rows r CROSS JOIN LATERAL pg_get_multixact_members(r.xmax) WITH ORDINALITY AS m WHERE r.id=1 ORDER BY m.mode",
+          "result": {
+            "rows": [
+              [
+                "keysh",
+                "t",
+                "1"
+              ],
+              [
+                "sh",
+                "f",
+                "2"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "B",
+          "sql": "SELECT m.mode,m.xid=(SELECT transactionid FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='transactionid' AND mode='ExclusiveLock' AND granted) AS own,m.ordinality FROM lock_rows r CROSS JOIN LATERAL pg_get_multixact_members(r.xmax) WITH ORDINALITY AS m WHERE r.id=1 ORDER BY m.mode",
+          "result": {
+            "rows": [
+              [
+                "keysh",
+                "f",
+                "1"
+              ],
+              [
+                "sh",
+                "t",
+                "2"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "A",
+          "sql": "CREATE TEMP TABLE saved_groups AS SELECT xmax AS mx FROM lock_rows WHERE id=1",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "B",
+          "sql": "ROLLBACK",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "A",
+          "sql": "SELECT m.mode,m.ordinality FROM saved_groups s CROSS JOIN LATERAL pg_get_multixact_members(multixid=>s.mx) WITH ORDINALITY AS m ORDER BY m.mode",
+          "result": {
+            "rows": [
+              [
+                "keysh",
+                "1"
+              ],
+              [
+                "sh",
+                "2"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "A",
+          "sql": "COMMIT",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "B",
+          "sql": "BEGIN",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "B",
+          "sql": "SELECT id FROM lock_rows WHERE id=1 FOR UPDATE",
+          "result": {
+            "rows": [
+              [
+                "1"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "B",
+          "sql": "SELECT xmax=(SELECT transactionid FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='transactionid' AND mode='ExclusiveLock' AND granted) AS replaced FROM lock_rows WHERE id=1",
+          "result": {
+            "rows": [
+              [
+                "t"
+              ]
+            ]
+          }
+        },
+        {
+          "session": "B",
+          "sql": "COMMIT",
+          "result": {
+            "rows": []
+          }
+        },
+        {
+          "session": "A",
+          "sql": "SELECT m.mode,m.ordinality FROM saved_groups s CROSS JOIN LATERAL pg_get_multixact_members(multixid=>s.mx) WITH ORDINALITY AS m ORDER BY m.mode",
+          "result": {
+            "rows": [
+              [
+                "keysh",
+                "1"
+              ],
+              [
+                "sh",
+                "2"
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
