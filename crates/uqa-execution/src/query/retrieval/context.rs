@@ -12,7 +12,13 @@ use uqa_sql::{expr::EngineHook, semantics::text_indexes::TextMatchCatalog, SQLEr
 use uqa_storage::document_store::Document;
 
 pub trait TextRetrieval {
-    fn bayesian_params(&self, table: &str, field: &str) -> Result<BayesianBM25Params, SQLError>;
+    fn query_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<BayesianBM25Params, SQLError>;
     fn search(
         &self,
         table: &str,
@@ -40,6 +46,7 @@ pub trait VectorPoolRetrieval {
 
 #[derive(Clone, Copy)]
 pub struct TextRetrievalContext<'a> {
+    pub signal_table: &'a str,
     pub catalog: &'a dyn TextMatchCatalog,
     pub text: &'a dyn TextRetrieval,
     pub functions: &'a dyn EngineHook,

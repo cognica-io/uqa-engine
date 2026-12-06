@@ -1422,8 +1422,8 @@ export class Engine {
     return this.call("documentCount", { table });
   }
 
-  async search(table, field, query, topK, scoring) {
-    return this.call("search", { table, field, query, topK, scoring });
+  async search(table, field, query, topK, scoring, expectedRelevant) {
+    return this.call("search", { table, field, query, topK, scoring, expectedRelevant });
   }
 
   async knnSearch(table, field, vector, topK) {
@@ -1439,7 +1439,7 @@ export class Engine {
     });
   }
 
-  async hybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool) {
+  async hybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool, expectedRelevant) {
     return this.call("hybridSearch", {
       table,
       textField,
@@ -1448,10 +1448,11 @@ export class Engine {
       queryVector: Array.from(queryVector),
       topK,
       knnPool,
+      expectedRelevant,
     });
   }
 
-  async robustHybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool, alpha) {
+  async robustHybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool, alpha, expectedRelevant) {
     return this.call("robustHybridSearch", {
       table,
       textField,
@@ -1461,11 +1462,16 @@ export class Engine {
       topK,
       knnPool,
       alpha,
+      expectedRelevant,
     });
   }
 
   async estimateScoringParams(table, field, nSamples, tokensPerQuery, seed) {
     return this.call("estimateScoringParams", { table, field, nSamples, tokensPerQuery, seed });
+  }
+
+  async learnScoringParamsMany(table, field, judgments) {
+    return this.call("learnScoringParamsMany", { table, field, judgments });
   }
 
   async learnScoringParams(table, field, query, labels) {
@@ -1476,8 +1482,8 @@ export class Engine {
     return this.call("updateScoringParams", { table, field, score, label });
   }
 
-  async calibrationReport(table, field, query, labels) {
-    return this.call("calibrationReport", { table, field, query, labels });
+  async calibrationReport(table, field, query, labels, expectedRelevant) {
+    return this.call("calibrationReport", { table, field, query, labels, expectedRelevant });
   }
 
   async saveScoringParams(name, params) {

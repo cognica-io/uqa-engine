@@ -425,42 +425,34 @@ fn test_positive_evidence_pool_with_gating_swish() {
     assert_ne!(result.rows.len(), 0);
 }
 
-/// Resolve the calibration the engine auto-estimated for a field and
-/// the per-signal evidence maps derived from it.
+/// Derive the lexical oracle directly from the raw scores and reference table.
 fn evidence_calibration(
     engine: &Engine,
+    table: &str,
     field: &str,
-    queries: [&str; 2],
-) -> (BayesianBM25Params, [BTreeMap<u64, f64>; 2]) {
-    let saved: BTreeMap<String, f64> = serde_json::from_str(
-        &engine
-            .load_scoring_params(&format!("docs.{field}"))
-            .unwrap()
-            .expect("auto-estimated params are persisted"),
+    query: &str,
+) -> (BayesianBM25Params, BTreeMap<u64, f64>) {
+    let rows = engine
+        .search(table, field, query, &ScoringMode::default(), usize::MAX)
+        .unwrap();
+    let params = uqa_scoring::query_calibration::fit_query_bm25(
+        engine.document_count(table).unwrap(),
+        1.0,
+        |visit| {
+            for row in &rows {
+                visit(row.score);
+            }
+            Ok::<_, std::convert::Infallible>(())
+        },
     )
     .unwrap();
-    let params = BayesianBM25Params {
-        alpha: saved["alpha"],
-        beta: saved["beta"],
-        base_rate: saved["base_rate"],
-        ..BayesianBM25Params::default()
-    };
-    let evidence_map = |query: &str| -> BTreeMap<u64, f64> {
-        engine
-            .search(
-                "docs",
-                field,
-                query,
-                &ScoringMode::BayesianBM25(params.evidence_params()),
-                usize::MAX,
-            )
-            .unwrap()
-            .into_iter()
-            .map(|entry| (entry.doc_id, entry.score))
-            .collect()
-    };
-    let maps = [evidence_map(queries[0]), evidence_map(queries[1])];
-    (params, maps)
+    let model = params.evidence_params();
+    (
+        params,
+        rows.into_iter()
+            .map(|row| (row.doc_id, model.calibrate_raw_value(row.score)))
+            .collect(),
+    )
 }
 
 #[test]
@@ -474,8 +466,8 @@ fn test_positive_evidence_pool_fuses_prior_free_evidence_with_the_prior_once() {
             &[],
         )
         .unwrap();
-    let (params, [learning, algorithms]) =
-        evidence_calibration(&engine, "content", ["learning", "algorithms"]);
+    let (params, learning) = evidence_calibration(&engine, "docs", "content", "learning");
+    let (_, algorithms) = evidence_calibration(&engine, "docs", "content", "algorithms");
     let mut fusion = RobustPositiveEvidencePool::new(0.5).unwrap();
     if params.base_rate > 0.0 {
         fusion = fusion.with_base_rate(params.base_rate).unwrap();
@@ -511,8 +503,8 @@ fn exact_bayesian_fusion_adds_signed_evidence_and_one_explicit_prior() {
             &[],
         )
         .unwrap();
-    let (_, [learning, algorithms]) =
-        evidence_calibration(&engine, "content", ["learning", "algorithms"]);
+    let (a, learning) = evidence_calibration(&engine, "docs", "content", "learning");
+    let (b, algorithms) = evidence_calibration(&engine, "docs", "content", "algorithms");
     let fusion = BayesianEvidenceFusion::new(0.1).unwrap();
 
     for row in result.rows {
@@ -524,10 +516,14 @@ fn exact_bayesian_fusion_adds_signed_evidence_and_one_explicit_prior() {
             Some(Value::Float(value)) => *value,
             other => panic!("expected float score, got {other:?}"),
         };
-        let evidence: Vec<_> = [learning.get(&doc_id), algorithms.get(&doc_id)]
+        let evidence: Vec<_> = [(&learning, a), (&algorithms, b)]
             .into_iter()
-            .flatten()
-            .map(|probability| EvidenceLogit::from_prior_free_probability(*probability).unwrap())
+            .map(|(hits, params)| {
+                hits.get(&doc_id)
+                    .copied()
+                    .unwrap_or_else(|| params.evidence_params().calibrate_raw_value(0.0))
+            })
+            .map(|probability| EvidenceLogit::from_prior_free_probability(probability).unwrap())
             .collect();
         let expected = fusion.fuse(&evidence).unwrap().value();
         assert!((score - expected).abs() < 1e-12, "doc {doc_id}");
@@ -560,21 +556,8 @@ fn uninformative_vector_evidence_adds_no_membership_bonus() {
         )
         .unwrap();
 
-    let params = engine
-        .bayesian_params_for("neutral_vectors", "content")
-        .unwrap();
-    let text_evidence: BTreeMap<_, _> = engine
-        .search(
-            "neutral_vectors",
-            "content",
-            "learning",
-            &ScoringMode::BayesianBM25(params.evidence_params()),
-            usize::MAX,
-        )
-        .unwrap()
-        .into_iter()
-        .map(|entry| (entry.doc_id, entry.score))
-        .collect();
+    let (params, text_evidence) =
+        evidence_calibration(&engine, "neutral_vectors", "content", "learning");
     let result = engine
         .sql(
             "SELECT id, _score FROM neutral_vectors WHERE \
@@ -597,9 +580,11 @@ fn uninformative_vector_evidence_adds_no_membership_bonus() {
             Some(Value::Float(value)) => *value,
             other => panic!("expected float score, got {other:?}"),
         };
-        let expected = text_evidence.get(&doc_id).map_or(0.1, |evidence| {
-            uqa_scoring::sigmoid(uqa_scoring::logit(0.1) + uqa_scoring::logit(*evidence))
-        });
+        let evidence = text_evidence
+            .get(&doc_id)
+            .copied()
+            .unwrap_or_else(|| params.evidence_params().calibrate_raw_value(0.0));
+        let expected = uqa_scoring::sigmoid(uqa_scoring::logit(0.1) + uqa_scoring::logit(evidence));
         assert!((actual - expected).abs() < 1e-12, "doc {doc_id}");
     }
 }
@@ -618,8 +603,8 @@ fn test_positive_evidence_pool_weights_and_bounds_follow_signal_reordering() {
             &[],
         )
         .unwrap();
-    let (params, [learning, algorithms]) =
-        evidence_calibration(&engine, "content", ["learning", "algorithms"]);
+    let (params, learning) = evidence_calibration(&engine, "docs", "content", "learning");
+    let (_, algorithms) = evidence_calibration(&engine, "docs", "content", "algorithms");
     let mut fusion = RobustPositiveEvidencePool::new(0.5).unwrap();
     if params.base_rate > 0.0 {
         fusion = fusion.with_base_rate(params.base_rate).unwrap();

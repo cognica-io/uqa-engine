@@ -80,17 +80,18 @@ export declare class Engine {
   getDocument(table: string, docId: number): Record<string, JSValue> | null
   deleteDocument(table: string, docId: number): void
   documentCount(table: string): number
-  search(table: string, field: string, query: string, topK?: number | undefined | null, scoring?: string | undefined | null): Promise<Array<SearchHit>>
-  searchSync(table: string, field: string, query: string, topK?: number | undefined | null, scoring?: string | undefined | null): Array<SearchHit>
+  search(table: string, field: string, query: string, topK?: number | undefined | null, scoring?: string | undefined | null, expectedRelevant?: number | undefined | null): Promise<Array<SearchHit>>
+  searchSync(table: string, field: string, query: string, topK?: number | undefined | null, scoring?: string | undefined | null, expectedRelevant?: number | undefined | null): Array<SearchHit>
   knnSearch(table: string, field: string, vector: Float32Array | Array<number>, topK?: number | undefined | null): Promise<Array<SearchHit>>
   knnSearchSync(table: string, field: string, vector: Float32Array | Array<number>, topK?: number | undefined | null): Array<SearchHit>
   vectorSimilaritySearch(table: string, field: string, vector: Float32Array | Array<number>, threshold: number): Promise<Array<SearchHit>>
-  hybridSearch(table: string, textField: string, textQuery: string, vectorField: string, queryVector: Float32Array | Array<number>, topK?: number | undefined | null, knnPool?: number | undefined | null): Promise<Array<SearchHit>>
-  robustHybridSearch(table: string, textField: string, textQuery: string, vectorField: string, queryVector: Float32Array | Array<number>, topK?: number | undefined | null, knnPool?: number | undefined | null, alpha?: number | undefined | null): Promise<Array<SearchHit>>
+  hybridSearch(table: string, textField: string, textQuery: string, vectorField: string, queryVector: Float32Array | Array<number>, topK?: number | undefined | null, knnPool?: number | undefined | null, expectedRelevant?: number | undefined | null): Promise<Array<SearchHit>>
+  robustHybridSearch(table: string, textField: string, textQuery: string, vectorField: string, queryVector: Float32Array | Array<number>, topK?: number | undefined | null, knnPool?: number | undefined | null, alpha?: number | undefined | null, expectedRelevant?: number | undefined | null): Promise<Array<SearchHit>>
   estimateScoringParams(table: string, field: string, nSamples?: number | undefined | null, tokensPerQuery?: number | undefined | null, seed?: number | undefined | null): Promise<Record<string, number>>
+  learnScoringParamsMany(table: string, field: string, judgments: Record<string, Record<string, number>>): Promise<Record<string, number>>
   learnScoringParams(table: string, field: string, query: string, labels: Array<number>): Promise<Record<string, number>>
   updateScoringParams(table: string, field: string, score: number, label: number): void
-  calibrationReport(table: string, field: string, query: string, labels: Array<number>): Promise<CalibrationReport>
+  calibrationReport(table: string, field: string, query: string, labels: Array<number>, expectedRelevant?: number | undefined | null): Promise<CalibrationReport>
   saveScoringParams(name: string, params: Record<string, number>): void
   loadScoringParams(name: string): Record<string, number> | null
   loadAllScoringParams(): Record<string, Record<string, number>>

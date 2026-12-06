@@ -20,6 +20,7 @@ pub mod metrics;
 pub mod multi_field;
 pub mod parameter_learner;
 pub mod prob;
+pub mod query_calibration;
 pub mod ranking;
 pub mod score_domain;
 pub mod scorer;

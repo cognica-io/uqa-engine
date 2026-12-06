@@ -7,10 +7,14 @@
 use super::*;
 use uqa_core::{CancellationToken, ScoredEntry};
 
-fn input(prior: f64, score: f64) -> (CapturedScoredEntries, Option<f64>) {
+fn input(prior: f64, score: f64) -> (CapturedScoredEntries, Option<f64>, EvidenceInput) {
     let mut rows = ScoredEntryCapture::new(0, CancellationToken::new()).unwrap();
     rows.push(ScoredEntry { doc_id: 7, score }).unwrap();
-    (rows.finish().unwrap(), Some(prior))
+    (
+        rows.finish().unwrap(),
+        Some(prior),
+        EvidenceInput::Probability,
+    )
 }
 
 #[test]

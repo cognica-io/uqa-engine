@@ -11,10 +11,22 @@ use uqa_core::{
     Predicate,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TextScoringMode {
     BM25,
     BayesianBM25,
+    BayesianBM25WithCount(f64),
+}
+
+impl TextScoringMode {
+    pub fn with_expected_relevant(self, count: Option<f64>) -> Result<Self, String> {
+        match (self, count) {
+            (mode, None) => Ok(mode),
+            (Self::BM25, Some(_)) => Err("expected_relevant requires Bayesian BM25".into()),
+            (_, Some(n)) if n.is_finite() && n > 0.0 => Ok(Self::BayesianBM25WithCount(n)),
+            _ => Err("expected_relevant must be finite and positive".into()),
+        }
+    }
 }
 
 impl std::str::FromStr for TextScoringMode {
@@ -79,6 +91,7 @@ pub enum RetrievalExpr {
     BayesianScore {
         source: Box<Self>,
         field: Option<String>,
+        expected_relevant: Option<f64>,
     },
     BayesianMatchWithPrior {
         field: String,

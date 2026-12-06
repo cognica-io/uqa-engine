@@ -146,8 +146,8 @@ use uqa_core::{DocId, FieldName, Value};
 use uqa_ml::{DeepLearnOutput, DeepModel, LearnOptions, TrainingSet};
 use uqa_operators::ExecutionContext;
 use uqa_scoring::{
-    BM25Params, BayesianBM25Params, BayesianBM25Scorer, CalibrationMetrics, CalibrationReport,
-    ParameterLearner, RawBm25Score, UnsupervisedBm25ScoreEstimator,
+    BM25Params, BayesianBM25Params, CalibrationMetrics, CalibrationReport, ParameterLearner,
+    UnsupervisedBm25ScoreEstimator,
 };
 use uqa_sql::SQLError;
 use uqa_storage::{

@@ -6,12 +6,9 @@
 
 //! Public text search and calibration reporting.
 
-use uqa_storage::InvertedIndex;
-
 use super::{
-    storage_sql_error, Arc, BayesianBM25Scorer, CalibrationMetrics, CalibrationReport, DocId,
-    Engine, Instant, OperatorTree, RawBm25Score, SQLError, ScoredEntry, ScoringMode,
-    TextScoringMode, TextSearchProfile,
+    CalibrationMetrics, CalibrationReport, DocId, Engine, Instant, OperatorTree, SQLError,
+    ScoredEntry, ScoringMode, TextScoringMode, TextSearchProfile,
 };
 
 impl Engine {
@@ -24,11 +21,35 @@ impl Engine {
         mode: &ScoringMode,
         top_k: usize,
     ) -> Result<Vec<ScoredEntry>, SQLError> {
+        let scoring = match mode {
+            ScoringMode::BM25(params) => TextScoringMode::CustomBM25(*params),
+            ScoringMode::BayesianBM25(params) => TextScoringMode::CustomBayesianBM25(*params),
+        };
+        self.search_bound(table, field, query, scoring, top_k)
+    }
+
+    /// Fit the selected lexical model and rank its hits in one statement snapshot.
+    pub fn search_with_scoring_mode(
+        &self,
+        table: &str,
+        field: &str,
+        query: &str,
+        scoring: uqa_sql::retrieval::TextScoringMode,
+        top_k: usize,
+    ) -> Result<Vec<ScoredEntry>, SQLError> {
+        let scoring = uqa_execution::operator_tree::instantiate::bind_text_scoring(scoring);
+        self.search_bound(table, field, query, scoring, top_k)
+    }
+
+    fn search_bound(
+        &self,
+        table: &str,
+        field: &str,
+        query: &str,
+        scoring: TextScoringMode,
+        top_k: usize,
+    ) -> Result<Vec<ScoredEntry>, SQLError> {
         self.with_direct_table_read(table, |engine, name, _| {
-            let scoring = match mode {
-                ScoringMode::BM25(params) => TextScoringMode::CustomBM25(*params),
-                ScoringMode::BayesianBM25(params) => TextScoringMode::CustomBayesianBM25(*params),
-            };
             let tree = engine.plan_text_top_k_tree(name, field, query, scoring, top_k)?;
             let entries =
                 crate::operator_tree_bridge::execute_scored_tree(engine, name, table, &[], &tree)?;
@@ -74,8 +95,27 @@ impl Engine {
         query: &str,
         labels: &[u8],
     ) -> Result<CalibrationReport, SQLError> {
-        self.with_direct_table_query(table, false, |engine, name, _| {
-            engine.calibration_report_in_transaction(name, table, field, query, labels)
+        self.calibration_report_with_count(table, field, query, labels, None)
+    }
+
+    /// Evaluate the same query model used by search, including all zero-score documents.
+    pub fn calibration_report_with_count(
+        &self,
+        table: &str,
+        field: &str,
+        query: &str,
+        labels: &[u8],
+        expected_relevant: Option<f64>,
+    ) -> Result<CalibrationReport, SQLError> {
+        self.with_direct_table_read(table, |engine, name, _| {
+            engine.calibration_report_in_transaction(
+                name,
+                table,
+                field,
+                query,
+                labels,
+                expected_relevant,
+            )
         })
     }
 
@@ -86,9 +126,9 @@ impl Engine {
         field: &str,
         query: &str,
         labels: &[u8],
+        expected_relevant: Option<f64>,
     ) -> Result<CalibrationReport, SQLError> {
-        let table_state = self.require_query_table(table)?;
-        let doc_ids = self.query_table_doc_ids(table)?;
+        let doc_ids = self.calibration_doc_ids(table)?;
         if labels.len() != doc_ids.len() {
             return Err(SQLError::TypeMismatch(format!(
                 "labels length ({}) must match document count ({})",
@@ -102,38 +142,9 @@ impl Engine {
             ));
         }
 
-        let params = self.bayesian_params_for_signal(table, signal_table, field)?;
-        let (query_term_count, stats) = {
-            let index = table_state.inverted_index.read();
-            let index = uqa_execution::serializable::text::ObservedTextIndex::new(
-                index.as_ref(),
-                self.serializable_table_read(table)?,
-                table_state.columns.snapshot(),
-            );
-            let query_term_count = index
-                .search_analyzer_revision(field)
-                .map_err(|error| storage_sql_error("resolve calibration analyzer revision", error))?
-                .analyze_tokens(query)
-                .map_err(|error| storage_sql_error("analyze calibration query", error))?
-                .tokens()
-                .len();
-            let stats = Arc::new(
-                index
-                    .field_stats(field)
-                    .map_err(|error| storage_sql_error("read calibration field stats", error))?,
-            );
-            (query_term_count, stats)
-        };
-        let scaled_params = params.scaled_for_query_terms(query_term_count);
-        let non_match_probability = BayesianBM25Scorer::new(scaled_params, stats)
-            .map_err(|error| {
-                SQLError::Internal(format!("build calibration-report scorer: {error}"))
-            })?
-            .calibrate_raw_score(
-                RawBm25Score::new(0.0).expect("the raw BM25 score for a non-match is finite"),
-            )
-            .value();
-
+        let params =
+            self.query_bm25_params(table, signal_table, field, query, expected_relevant)?;
+        let non_match_probability = params.calibrate_raw_value(0.0);
         let mode = ScoringMode::BayesianBM25(params);
         let score_map: std::collections::BTreeMap<DocId, f64> = self
             .search(table, field, query, &mode, usize::MAX)?

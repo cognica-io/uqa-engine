@@ -18,13 +18,22 @@ impl Engine {
     /// enters exactly once. Returns the top-`top_k` entries by descending
     /// posterior score.
     pub fn hybrid_search(&self, params: &HybridSearchParams) -> Result<Vec<ScoredEntry>, SQLError> {
-        self.with_direct_table_query(params.table, false, |engine, name, _| {
+        self.hybrid_search_with_count(params, None)
+    }
+
+    /// Supply the expected number of relevant documents for the lexical signal.
+    pub fn hybrid_search_with_count(
+        &self,
+        params: &HybridSearchParams,
+        expected_relevant: Option<f64>,
+    ) -> Result<Vec<ScoredEntry>, SQLError> {
+        self.with_direct_table_read(params.table, |engine, name, _| {
             let signals = engine.build_hybrid_signals(
                 name,
                 params.text_field,
                 params.text_query,
-                params.vector_field,
-                &params.query_vector,
+                expected_relevant,
+                (params.vector_field, &params.query_vector),
                 params.knn_pool,
             )?;
             let tree = uqa_operators::OperatorTree::BayesianEvidenceFusion {
@@ -53,13 +62,22 @@ impl Engine {
         &self,
         params: &RobustHybridSearchParams,
     ) -> Result<Vec<ScoredEntry>, SQLError> {
-        self.with_direct_table_query(params.table, false, |engine, name, _| {
+        self.robust_hybrid_search_with_count(params, None)
+    }
+
+    /// Use a query-local lexical count for robust positive-evidence pooling.
+    pub fn robust_hybrid_search_with_count(
+        &self,
+        params: &RobustHybridSearchParams,
+        expected_relevant: Option<f64>,
+    ) -> Result<Vec<ScoredEntry>, SQLError> {
+        self.with_direct_table_read(params.table, |engine, name, _| {
             let signals = engine.build_hybrid_signals(
                 name,
                 params.text_field,
                 params.text_query,
-                params.vector_field,
-                &params.query_vector,
+                expected_relevant,
+                (params.vector_field, &params.query_vector),
                 params.knn_pool,
             )?;
             let tree = uqa_operators::OperatorTree::RobustPositiveEvidencePool {
@@ -90,8 +108,8 @@ impl Engine {
         table_name: &str,
         text_field: &str,
         text_query: &str,
-        vector_field: &str,
-        query_vector: &[f32],
+        expected_relevant: Option<f64>,
+        (vector_field, query_vector): (&str, &[f32]),
         knn_pool: usize,
     ) -> Result<Vec<uqa_operators::OperatorTree>, SQLError> {
         let Some(table) = self
@@ -110,11 +128,14 @@ impl Engine {
             .analyze_tokens(text_query)
             .map_err(|error| storage_sql_error("analyze hybrid text query", error))?;
         let mut signals = Vec::new();
-        if !analyzed_terms.tokens().is_empty() {
+        if expected_relevant.is_some() || !analyzed_terms.tokens().is_empty() {
+            let mode = uqa_sql::retrieval::TextScoringMode::BayesianBM25
+                .with_expected_relevant(expected_relevant)
+                .map_err(SQLError::TypeMismatch)?;
             signals.push(uqa_operators::OperatorTree::Term {
                 query: text_query.to_string(),
                 field: Some(text_field.to_string()),
-                scoring: Some(uqa_operators::TextScoringMode::BayesianBM25),
+                scoring: Some(uqa_execution::operator_tree::instantiate::bind_text_scoring(mode)),
                 top_k: None,
             });
         }

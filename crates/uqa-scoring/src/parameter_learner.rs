@@ -9,9 +9,8 @@
 //! The fitted posterior is the same transform used by
 //! `BayesianBM25Scorer`: `sigmoid(alpha * (raw_bm25_score - beta))`.
 //! Any intercept the labels call for is absorbed into `beta`. The
-//! `base_rate` is not a model term: it tracks the observed positive
-//! label rate as an exponential moving average, estimating the corpus
-//! relevance prior that fusion applies exactly once.
+//! `base_rate` is not a model term: batch fitting uses the observed label fraction, while online updates
+//! track changes using the supplied learning rate. Fusion applies this prior once.
 
 use std::collections::BTreeMap;
 
@@ -96,8 +95,15 @@ impl ParameterLearner {
         let error = self.probability(raw_score)? - label;
         let alpha_before = self.alpha;
         let beta_before = self.beta;
-        let next_alpha = self.alpha - learning_rate * error * (raw_score - beta_before);
-        let next_beta = self.beta - learning_rate * error * -alpha_before;
+        let gradient = error * (raw_score - beta_before);
+        // Shorten a descending step before it crosses the positive-slope boundary.
+        let step = if gradient > 0.0 {
+            learning_rate.min(0.5 * alpha_before / gradient)
+        } else {
+            learning_rate
+        };
+        let next_alpha = self.alpha - step * gradient;
+        let next_beta = self.beta + step * error * alpha_before;
         if !next_alpha.is_finite() || next_alpha <= 0.0 || !next_beta.is_finite() {
             return Err(ScoringError::ArithmeticOverflow(format!(
                 "gradient update produced invalid parameters alpha={next_alpha}, beta={next_beta}"
@@ -149,13 +155,35 @@ impl ParameterLearner {
             require_probability(label, &format!("labels[{index}]"))?;
         }
 
-        let mut candidate = self.clone();
-        for _ in 0..epochs {
-            for (&raw_score, &label) in raw_scores.iter().zip(labels) {
-                candidate.update(raw_score, label, learning_rate)?;
-            }
+        if epochs == 0 {
+            return Ok(self.params());
         }
-        *self = candidate;
+        let n = raw_scores.len() as f64;
+        let rate = labels.iter().sum::<f64>() / n;
+        if !(rate > 0.0 && rate < 1.0) {
+            return Err(invalid_input(
+                "a finite supervised calibration requires positive and negative labels",
+            ));
+        }
+        let mean = raw_scores.iter().sum::<f64>() / n;
+        let spread = (raw_scores.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / n).sqrt();
+        let log_odds = rate.ln() - (-rate).ln_1p();
+        let (alpha, beta) = if spread == 0.0 {
+            (self.alpha, mean - log_odds / self.alpha)
+        } else {
+            let (slope, intercept) = fit_standardized(
+                raw_scores,
+                labels,
+                mean,
+                spread,
+                log_odds,
+                learning_rate,
+                epochs,
+            )?;
+            let alpha = slope / spread;
+            (alpha, mean - intercept / alpha)
+        };
+        *self = Self::new(alpha, beta, self.base_rate.map(|_| rate))?;
         Ok(self.params())
     }
 
@@ -164,8 +192,82 @@ impl ParameterLearner {
         raw_scores: &[f64],
         labels: &[f64],
     ) -> ScoringResult<BTreeMap<String, f64>> {
-        self.fit(raw_scores, labels, 0.1, 50)
+        self.fit(raw_scores, labels, 1.0, 50)
     }
+}
+
+/// Penalize extreme standardized slopes on both sides of the unit-slope convention.
+/// The strictly convex penalty keeps the fit finite for separable and reversed labels.
+/// The unpenalized intercept makes the fitted probability mass match the label count.
+fn fit_standardized(
+    scores: &[f64],
+    labels: &[f64],
+    mean: f64,
+    spread: f64,
+    mut intercept: f64,
+    learning_rate: f64,
+    epochs: usize,
+) -> ScoringResult<(f64, f64)> {
+    const RIDGE: f64 = 1e-3;
+    let mut slope = 1.0_f64;
+    let objective = |a: f64, b: f64| {
+        let mut loss = RIDGE * (0.5 * a * a - a.ln());
+        for (&score, &label) in scores.iter().zip(labels) {
+            let t = a.mul_add((score - mean) / spread, b);
+            loss += t.max(0.0) - label * t + (-t.abs()).exp().ln_1p();
+        }
+        loss
+    };
+    for _ in 0..epochs {
+        let (mut ga, mut gb) = (RIDGE * (slope - 1.0 / slope), 0.0);
+        let (mut haa, mut hab, mut hbb) = (RIDGE * (1.0 + 1.0 / (slope * slope)), 0.0, 0.0);
+        for (&score, &label) in scores.iter().zip(labels) {
+            let z = (score - mean) / spread;
+            let t = slope.mul_add(z, intercept);
+            let p = sigmoid(t);
+            let w = p * sigmoid(-t);
+            ga += (p - label) * z;
+            gb += p - label;
+            haa += w * z * z;
+            hab += w * z;
+            hbb += w;
+        }
+        if ga.abs().max(gb.abs()) <= 1e-11 {
+            break;
+        }
+        let det = haa * hbb - hab * hab;
+        if !det.is_finite() || det <= 0.0 {
+            return Err(invalid_input(
+                "supervised calibration Hessian is not representable",
+            ));
+        }
+        let da = (hbb * ga - hab * gb) / det;
+        let db = (haa * gb - hab * ga) / det;
+        if !da.is_finite() || !db.is_finite() {
+            return Err(invalid_input(
+                "supervised calibration step is not representable",
+            ));
+        }
+        let current = objective(slope, intercept);
+        let mut step = learning_rate.min(1.0);
+        if da > 0.0 {
+            step = step.min(0.5 * slope / da);
+        }
+        loop {
+            let a = slope - step * da;
+            let b = intercept - step * db;
+            if a == slope && b == intercept {
+                return Ok((slope, intercept));
+            }
+            if a > 0.0 && objective(a, b) <= current {
+                slope = a;
+                intercept = b;
+                break;
+            }
+            step *= 0.5;
+        }
+    }
+    Ok((slope, intercept))
 }
 
 impl Default for ParameterLearner {
@@ -199,6 +301,32 @@ mod tests {
             alpha_before,
             learner.alpha()
         );
+    }
+
+    #[test]
+    fn batch_fit_keeps_unmatched_positives_and_their_observed_prevalence() {
+        let scores = [12.0, 3.0, 2.0, 1.0, 0.0, 0.0, 0.0];
+        let labels = [0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0];
+        let mut fit = ParameterLearner::default();
+        let a = fit.fit_with_options(&scores, &labels).unwrap();
+        let mass: f64 = scores.iter().map(|s| fit.probability(*s).unwrap()).sum();
+        assert!((mass - 3.0).abs() < 1e-7);
+        assert_eq!(a["base_rate"], 3.0 / 7.0);
+        let b = ParameterLearner::default()
+            .fit_with_options(
+                &scores.into_iter().rev().collect::<Vec<_>>(),
+                &labels.into_iter().rev().collect::<Vec<_>>(),
+            )
+            .unwrap();
+        for key in a.keys() {
+            assert!(
+                (a[key] - b[key]).abs() <= 1e-7 * (1.0 + a[key].abs()),
+                "{key}"
+            );
+        }
+        assert!(fit.fit_with_options(&scores, &[0.0; 7]).is_err());
+        assert_eq!(fit.params(), a);
+        ParameterLearner::default().update(12.0, 0.0, 0.1).unwrap();
     }
 
     #[test]

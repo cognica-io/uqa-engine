@@ -40,6 +40,7 @@ impl RelationMetadataProjection {
 pub struct SourceProjection {
     columns: BTreeSet<String>,
     retain_all: bool,
+    membership_only: bool,
     metadata: RelationMetadataProjection,
 }
 
@@ -74,6 +75,16 @@ impl SourceProjection {
     /// Named field demands remain available when other expressions require the source's complete declared row.
     pub fn requested_columns(&self) -> impl Iterator<Item = &str> {
         self.columns.iter().map(String::as_str)
+    }
+
+    /// The enclosing consumer requests the matching rows and does not retain
+    /// their scores as hidden provenance for a later projection.
+    pub fn omit_retrieval_scores(&mut self) {
+        self.membership_only = true;
+    }
+
+    pub fn membership_only(&self) -> bool {
+        self.membership_only
     }
 
     pub fn metadata(&self) -> RelationMetadataProjection {

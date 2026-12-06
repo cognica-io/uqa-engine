@@ -37,7 +37,7 @@ pub fn execute_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<OperatorOutput> {
-    if context.transaction.transaction_depth() == 0 && tree_may_persist_calibration(tree) {
+    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
         return Err(SQLError::Internal(
             "calibrating operator execution requires an active statement transaction".into(),
         ));
@@ -64,7 +64,7 @@ pub fn execute_preoptimized_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<OperatorOutput> {
-    if context.transaction.transaction_depth() == 0 && tree_may_persist_calibration(tree) {
+    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
         return Err(SQLError::Internal(
             "calibrating operator execution requires an active statement transaction".into(),
         ));
@@ -79,7 +79,7 @@ pub(super) fn execute_captured_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
-    if context.transaction.transaction_depth() == 0 && tree_may_persist_calibration(tree) {
+    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
         return Err(SQLError::Internal(
             "calibrating operator execution requires an active statement transaction".into(),
         ));
@@ -98,7 +98,7 @@ pub(super) fn execute_preoptimized_scored_entries(
     tree: &OperatorTree,
     capture_complete_scores: bool,
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
-    if context.transaction.transaction_depth() == 0 && tree_may_persist_calibration(tree) {
+    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
         return Err(SQLError::Internal(
             "calibrating operator execution requires an active statement transaction".into(),
         ));
@@ -165,25 +165,29 @@ fn validate_text_top_k_placement(tree: &OperatorTree) -> DriverResult<()> {
     }
 }
 
-pub fn tree_may_persist_calibration(tree: &OperatorTree) -> bool {
-    let mut may_persist = false;
+pub fn tree_requires_calibration_snapshot(tree: &OperatorTree) -> bool {
+    let mut requires_snapshot = false;
     tree.visit(&mut |node| {
-        may_persist |= matches!(
+        requires_snapshot |= matches!(
             node,
             OperatorTree::BayesianScore { .. }
                 | OperatorTree::Term {
-                    scoring: Some(TextScoringMode::BayesianBM25),
+                    scoring: Some(
+                        TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_)
+                    ),
                     ..
                 }
                 | OperatorTree::Phrase {
-                    scoring: Some(TextScoringMode::BayesianBM25),
+                    scoring: Some(
+                        TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_)
+                    ),
                     ..
                 }
                 | OperatorTree::BayesianMatchWithPrior { .. }
                 | OperatorTree::MultiFieldSearch { .. }
         );
     });
-    may_persist
+    requires_snapshot
 }
 
 pub fn expect_posting_output(output: OperatorOutput, context: &str) -> DriverResult<PostingList> {

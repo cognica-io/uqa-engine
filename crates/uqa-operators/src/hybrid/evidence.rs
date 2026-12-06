@@ -107,29 +107,79 @@ pub(crate) fn visit_sparse_scores<E>(
     visit_ordered_union(postings.len(), replay, std::convert::identity, visit)
 }
 
+/// A complete lexical source observes zero BM25 on every absent row. Other
+/// sparse inputs expose only the probability-like evidence they returned.
+#[derive(Debug, Clone, Copy)]
+pub enum EvidenceInput {
+    Probability,
+    Lexical(uqa_scoring::BayesianBM25Params),
+}
+
+impl EvidenceInput {
+    fn evidence(self, score: Option<f64>) -> Result<EvidenceLogit, StorageBackendError> {
+        match self {
+            Self::Probability => match score {
+                Some(p) => EvidenceLogit::from_prior_free_probability(p),
+                None => Ok(EvidenceLogit::neutral()),
+            },
+            Self::Lexical(model) => {
+                EvidenceLogit::new(model.alpha * (score.unwrap_or(0.0) - model.beta))
+            }
+        }
+        .map_err(|error| StorageBackendError::Other(error.to_string()))
+    }
+}
+
 /// Validate every probability before emitting output, then fuse the union in ascending identity order. Each replay must return the same ascending input; repeated identities retain their last score, as in the materialized score map. Memory is proportional to the number of signals, not their populations.
 pub fn visit_exact_evidence<I, E>(
     fusion: &BayesianEvidenceFusion,
     signal_count: usize,
+    replay: impl FnMut(usize) -> Result<I, E>,
+    visit: impl FnMut(ScoredEntry) -> Result<(), E>,
+) -> Result<(), EvidenceVisitError<E>>
+where
+    I: Iterator<Item = Result<ScoredEntry, E>>,
+{
+    visit_exact_inputs(
+        fusion,
+        signal_count,
+        |_| EvidenceInput::Probability,
+        replay,
+        visit,
+    )
+}
+
+/// Fuse already-bound score domains while preserving the ordered union and read-error precedence.
+pub fn visit_exact_inputs<I, E>(
+    fusion: &BayesianEvidenceFusion,
+    signal_count: usize,
+    domain: impl Fn(usize) -> EvidenceInput,
     mut replay: impl FnMut(usize) -> Result<I, E>,
     mut visit: impl FnMut(ScoredEntry) -> Result<(), E>,
 ) -> Result<(), EvidenceVisitError<E>>
 where
     I: Iterator<Item = Result<ScoredEntry, E>>,
 {
-    validate_probabilities(signal_count, &mut replay, "Bayesian evidence fusion")?;
+    for index in 0..signal_count {
+        let source = domain(index);
+        for entry in replay(index).map_err(EvidenceVisitError::Input)? {
+            source
+                .evidence(Some(entry.map_err(EvidenceVisitError::Input)?.score))
+                .map_err(EvidenceVisitError::Fusion)?;
+        }
+    }
     let mut evidence = Vec::with_capacity(signal_count);
     visit_ordered_union(
         signal_count,
         replay,
         EvidenceVisitError::Input,
-        |doc_id, probabilities| {
+        |doc_id, scores| {
             evidence.clear();
-            for probability in probabilities.iter().flatten() {
+            for (index, score) in scores.iter().enumerate() {
                 evidence.push(
-                    EvidenceLogit::from_prior_free_probability(*probability).map_err(|error| {
-                        EvidenceVisitError::Fusion(StorageBackendError::Other(error.to_string()))
-                    })?,
+                    domain(index)
+                        .evidence(*score)
+                        .map_err(EvidenceVisitError::Fusion)?,
                 );
             }
             let posterior = fusion.fuse(&evidence).map_err(|error| {
