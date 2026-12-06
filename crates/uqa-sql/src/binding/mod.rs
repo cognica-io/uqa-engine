@@ -244,12 +244,7 @@ impl SchemaScope {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
-        let lookup_mode = if plan.relations_bound {
-            crate::catalog::resolution::RelationLookupMode::Bound
-        } else {
-            crate::catalog::resolution::RelationLookupMode::Dynamic
-        };
-        let previous = self.resolution.set_lookup_mode(lookup_mode);
+        let previous = self.resolution.set_lookup_mode(plan.relation_lookup_mode());
         let result = self
             .bind_query_inner_with_work(routines, plan, params, outer, work)
             .await;

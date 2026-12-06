@@ -8,7 +8,6 @@
 
 use super::{BindingContext, QueryPlan, RowSchema, SQLError, SQLParam, ScalarExpr, SchemaScope};
 use crate::ast::{ColumnType, InternalRelationId};
-use crate::catalog::resolution::RelationLookupMode;
 use crate::plan::{CommandPlan, ExpressionPlan, ProjectionPlan, UnifiedPlan};
 use crate::routines::RoutineResolution;
 use std::sync::LazyLock;
@@ -213,11 +212,9 @@ impl SchemaScope {
         params: &[SQLParam],
         outer: Option<&RowSchema>,
     ) -> Result<(), SQLError> {
-        let previous = self.resolution.set_lookup_mode(if query.relations_bound {
-            RelationLookupMode::Bound
-        } else {
-            RelationLookupMode::Dynamic
-        });
+        let previous = self
+            .resolution
+            .set_lookup_mode(query.relation_lookup_mode());
         let result = self
             .bind_query_routines_for_storage(routines, query, params, outer)
             .map(|_| ());

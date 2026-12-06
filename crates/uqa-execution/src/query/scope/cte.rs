@@ -137,12 +137,7 @@ impl<S: Clone> CTEScope<S> {
                 "query execution scope has no statement name-resolution snapshot".into(),
             )
         })?;
-        let lookup_mode = if relations_bound {
-            RelationLookupMode::Bound
-        } else {
-            RelationLookupMode::Dynamic
-        };
-        let previous = resolution.set_lookup_mode(lookup_mode);
+        let previous = resolution.set_lookup_mode(RelationLookupMode::from_bound(relations_bound));
         Ok(RelationLookupScope {
             ctes: self,
             previous,

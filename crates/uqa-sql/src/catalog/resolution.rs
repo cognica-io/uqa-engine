@@ -37,6 +37,16 @@ pub enum RelationLookupMode {
     Bound,
 }
 
+impl RelationLookupMode {
+    pub fn from_bound(relations_bound: bool) -> Self {
+        if relations_bound {
+            Self::Bound
+        } else {
+            Self::Dynamic
+        }
+    }
+}
+
 impl RelationNameResolution {
     pub fn search_path(&self) -> &[String] {
         &self.search_path

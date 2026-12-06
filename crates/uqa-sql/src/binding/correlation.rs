@@ -59,6 +59,15 @@ pub fn decorrelate_exists(
         context,
         control: ProductionControl::uncontrolled(),
     };
+    context.in_lookup_mode(plan.relation_lookup_mode(), |context| {
+        decorrelate_in_scope(context, plan)
+    })
+}
+
+fn decorrelate_in_scope(
+    context: Analysis<'_, '_>,
+    plan: &QueryPlan,
+) -> Result<Option<DecorrelatedExistsPlan>, SQLError> {
     if !plan.ctes.is_empty() {
         return Ok(None);
     }
@@ -339,11 +348,22 @@ fn query_has_external_reference(
     query_references_outer(context, plan, scopes, &CTEs::new())
 }
 
+fn query_references_outer(
+    context: Analysis<'_, '_>,
+    plan: &QueryPlan,
+    scopes: &mut Buffer<QueryScope>,
+    parent_ctes: &CTEs,
+) -> Result<bool, SQLError> {
+    context.in_lookup_mode(plan.relation_lookup_mode(), |context| {
+        query_references_outer_in_scope(context, plan, scopes, parent_ctes)
+    })
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "preserves scope and subquery identity"
 )]
-fn query_references_outer(
+fn query_references_outer_in_scope(
     context: Analysis<'_, '_>,
     plan: &QueryPlan,
     scopes: &mut Buffer<QueryScope>,
