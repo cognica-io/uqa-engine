@@ -536,10 +536,7 @@ impl Deparser<'_> {
             }
         }
         let name = self.function_name(name, binding)?;
-        if matches!(
-            binding.and_then(|binding| binding.dispatch),
-            Some(FunctionDispatch::JsonPath { .. })
-        ) {
+        if binding.is_some_and(FunctionBinding::has_packed_json_path) {
             return self.json_path_call(&name, args, scope, subqueries);
         }
         let arguments = args

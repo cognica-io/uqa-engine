@@ -6,6 +6,8 @@
 
 //! Interpreter activation state, expression binding, and routine lifecycle.
 
+use uqa_sql::plpgsql::{PLpgSQLDatum, PLpgSQLPromise};
+
 use super::{
     cast_value_from, coercion_type_name, BTreeSet, ColumnType, CreateFunction, DatumResolver, Flow,
     HashMap, Interpreter, PLpgSQLBlock, PLpgSQLExpression, PLpgSQLFunction, PLpgSQLStatement,
@@ -76,6 +78,7 @@ impl<'a> Interpreter<'a> {
             def,
             datums,
             values: vec![Value::Null; datums.len()],
+            case_operand: None,
             record_descriptors: HashMap::new(),
             bindings,
             cursor_arguments,
@@ -99,9 +102,7 @@ impl<'a> Interpreter<'a> {
         });
         interpreter.bind_arguments(bound)?;
         // Each block initializes its own declared variables when reached.
-        if let Some(found) = interpreter.found {
-            interpreter.values[found] = Value::Bool(false);
-        }
+        interpreter.set_found(false);
         Ok(interpreter)
     }
 
@@ -118,7 +119,7 @@ impl<'a> Interpreter<'a> {
                 uqa_sql::ast::FunctionParamMode::Out => self.def.is_procedure,
                 uqa_sql::ast::FunctionParamMode::Table => false,
             };
-            if takes_argument {
+            let value = if takes_argument {
                 let value = bound.next().ok_or_else(|| {
                     SQLError::Internal(format!(
                         "PL/pgSQL routine `{}` ran out of validated arguments while binding parameter {}",
@@ -126,9 +127,18 @@ impl<'a> Interpreter<'a> {
                         idx + 1
                     ))
                 })?;
-                if !matches!(param.mode, uqa_sql::ast::FunctionParamMode::Out) {
-                    self.values[idx] = value;
+                if matches!(param.mode, uqa_sql::ast::FunctionParamMode::Out) {
+                    Value::Null
+                } else {
+                    value
                 }
+            } else {
+                Value::Null
+            };
+            if matches!(self.datums[idx], uqa_sql::plpgsql::PLpgSQLDatum::Rec { .. }) {
+                self.assign_datum(idx, value)?;
+            } else {
+                self.values[idx] = value;
             }
         }
         if bound.next().is_some() {
@@ -170,41 +180,48 @@ impl<'a> Interpreter<'a> {
             self.record_descriptors
                 .insert(index, context.row_schema.clone().into());
         }
-        let argument_values = context
-            .arguments
-            .iter()
-            .cloned()
-            .map(Value::Str)
-            .collect::<Vec<_>>();
-        let arguments = if argument_values.is_empty() {
-            uqa_core::ArrayValue::try_new(argument_values)
-        } else {
-            uqa_core::ArrayValue::with_lower_bounds(argument_values, vec![0])
-        }
-        .ok_or_else(|| SQLError::Internal("trigger arguments are not a valid text array".into()))?;
-        for (index, datum) in self.datums.iter().enumerate() {
-            let Some(name) = datum.name() else {
+        for (index, datum) in parsed.datums.iter().enumerate() {
+            let PLpgSQLDatum::Var(variable) = datum else {
                 continue;
             };
-            let value = match name.to_ascii_lowercase().as_str() {
-                "new" => Some(context.new.clone()),
-                "old" => Some(context.old.clone()),
-                "tg_name" => Some(Value::Str(context.name.clone())),
-                "tg_when" => Some(Value::Str(context.when.clone())),
-                "tg_level" => Some(Value::Str(context.level.clone())),
-                "tg_op" => Some(Value::Str(context.operation.clone())),
-                "tg_relid" => Some(Value::Int(context.relation_oid)),
-                "tg_relname" | "tg_table_name" => Some(Value::Str(context.table_name.clone())),
-                "tg_table_schema" => Some(Value::Str(context.table_schema.clone())),
-                "tg_nargs" => Some(Value::Int(i64::try_from(context.arguments.len()).map_err(
-                    |_| SQLError::Internal("trigger argument count exceeds i64".into()),
-                )?)),
-                "tg_argv" => Some(Value::Array(arguments.clone())),
-                _ => None,
+            let Some(promise) = variable.promise else {
+                continue;
             };
-            if let Some(value) = value {
-                self.values[index] = value;
-            }
+            self.values[index] = match promise {
+                PLpgSQLPromise::TriggerName => Value::Str(context.name.clone()),
+                PLpgSQLPromise::Timing => Value::Str(context.when.clone()),
+                PLpgSQLPromise::Level => Value::Str(context.level.clone()),
+                PLpgSQLPromise::Operation => Value::Str(context.operation.clone()),
+                PLpgSQLPromise::RelationOID => Value::Int(context.relation_oid),
+                PLpgSQLPromise::TableName => Value::Str(context.table_name.clone()),
+                PLpgSQLPromise::TableSchema => Value::Str(context.table_schema.clone()),
+                PLpgSQLPromise::ArgumentCount => {
+                    Value::Int(i64::try_from(context.arguments.len()).map_err(|_| {
+                        SQLError::Internal("trigger argument count exceeds i64".into())
+                    })?)
+                }
+                PLpgSQLPromise::Arguments => {
+                    let values = context
+                        .arguments
+                        .iter()
+                        .cloned()
+                        .map(Value::Str)
+                        .collect::<Vec<_>>();
+                    let arguments = if values.is_empty() {
+                        uqa_core::ArrayValue::try_new(values)
+                    } else {
+                        uqa_core::ArrayValue::with_lower_bounds(values, vec![0])
+                    };
+                    Value::Array(arguments.ok_or_else(|| {
+                        SQLError::Internal("invalid trigger argument array".into())
+                    })?)
+                }
+                PLpgSQLPromise::Event | PLpgSQLPromise::CommandTag => {
+                    return Err(SQLError::Internal(
+                        "event trigger promise in a DML trigger".into(),
+                    ));
+                }
+            };
         }
         Ok(())
     }
@@ -230,9 +247,9 @@ impl<'a> Interpreter<'a> {
             types: self.services.expressions,
             datums: self.datums,
             values: &self.values,
+            case_operand: self.case_operand.as_ref(),
             record_descriptors: &self.record_descriptors,
             bindings: &self.bindings,
-            error: self.err_stack.last().map(|error| &error.diagnostics),
             param_count: self.def.params.len(),
         }
     }
@@ -282,9 +299,7 @@ impl<'a> Interpreter<'a> {
     }
 
     pub(super) fn set_found(&mut self, value: bool) {
-        if let Some(idx) = self.found {
-            self.values[idx] = Value::Bool(value);
-        }
+        self.values[self.found] = Value::Bool(value);
     }
 
     pub(super) fn push_binding(&mut self, name: &str, idx: usize) {

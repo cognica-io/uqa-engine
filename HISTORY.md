@@ -59,6 +59,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- PL/pgSQL simple `CASE` uses the evaluated operand type, and row triggers can return named composite values with dropped attributes. `UPDATE`, `DELETE` and text-search filters compare fields extracted from composite values using SQL operators.
+
+- PL/pgSQL preserves the field types of an absent trigger row. Returning that row from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
+
+- `format`, `concat` and `concat_ws` use the SQL output function of each argument, including catalog identifiers and elements supplied by `VARIADIC`.
+
+- Named PL/pgSQL record variables retain their field types on block entry and after assignment of NULL. Exception and trigger variables follow lexical scope when a nested block declares a variable with the same name.
+
 - Fixed the choice of input for merged columns in `INNER JOIN ... USING`. When an integer matches a numeric value such as `1.00`, the merged numeric value retains its scale.
 
 - Exposed the PostgreSQL 18 built-in aggregate signatures in `pg_proc` so that every `pg_aggregate.aggfnoid` resolves to its declared overload.

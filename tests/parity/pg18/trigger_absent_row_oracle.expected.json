@@ -1,0 +1,564 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE image_rows (id integer, label text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE FUNCTION interpret_absent() RETURNS trigger LANGUAGE plpgsql AS $$\nDECLARE copied record;\nBEGIN\n    IF TG_OP = 'DELETE' THEN\n        RAISE NOTICE 'new id null=%, type=%', NEW.id IS NULL, pg_typeof(NEW.id);\n        RETURN NEW;\n    END IF;\n    RAISE NOTICE 'old null=%, id null=%, type=%', OLD IS NOT DISTINCT FROM NULL::image_rows, OLD.id IS NULL, pg_typeof(OLD.id);\n    CASE TG_ARGV[0]\n        WHEN 'skip' THEN RETURN OLD;\n        WHEN 'copy' THEN copied := OLD; RETURN copied;\n        WHEN 'fill' THEN OLD.id := NEW.id + 10; RETURN OLD;\n        WHEN 'write_null' THEN OLD.label := NULL; RETURN OLD;\n        WHEN 'unknown' THEN RETURN OLD.missing;\n    END CASE;\nEND $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fn"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('skip')",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "skip_trigger"
+    },
+    {
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "old null=t, id null=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "skip_insert"
+    },
+    {
+      "sql": "DROP TRIGGER inspect ON image_rows",
+      "command_tags": [
+        "DROP TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "skip_remove"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('copy')",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "copy_trigger"
+    },
+    {
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "old null=t, id null=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "copy_insert"
+    },
+    {
+      "sql": "DROP TRIGGER inspect ON image_rows",
+      "command_tags": [
+        "DROP TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "copy_remove"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('fill')",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fill_trigger"
+    },
+    {
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "15",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "old null=t, id null=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "fill_insert"
+    },
+    {
+      "sql": "DROP TRIGGER inspect ON image_rows",
+      "command_tags": [
+        "DROP TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fill_remove"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('write_null')",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "write_null_trigger"
+    },
+    {
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "old null=t, id null=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "write_null_insert"
+    },
+    {
+      "sql": "DROP TRIGGER inspect ON image_rows",
+      "command_tags": [
+        "DROP TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "write_null_remove"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('unknown')",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unknown_trigger"
+    },
+    {
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "record \"old\" has no field \"missing\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "old null=t, id null=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unknown_insert"
+    },
+    {
+      "sql": "DROP TRIGGER inspect ON image_rows",
+      "command_tags": [
+        "DROP TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unknown_remove"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect BEFORE DELETE ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delete_trigger"
+    },
+    {
+      "sql": "DELETE FROM image_rows WHERE id=15 RETURNING id,label",
+      "command_tags": [
+        "DELETE 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "new id null=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "delete"
+    },
+    {
+      "sql": "SELECT id,label FROM image_rows ORDER BY id NULLS LAST",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "15",
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "contents"
+    },
+    {
+      "sql": "CREATE VIEW viewed AS SELECT id,label FROM image_rows",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE FUNCTION inspect_view() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE 'old id null=%', OLD.id IS NULL; RETURN OLD; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view_fn"
+    },
+    {
+      "sql": "CREATE TRIGGER inspect INSTEAD OF INSERT ON viewed FOR EACH ROW EXECUTE FUNCTION inspect_view()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view_trigger"
+    },
+    {
+      "sql": "INSERT INTO viewed VALUES (1,'hidden') RETURNING id,label",
+      "command_tags": [
+        "INSERT 0 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "label"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "old id null=t",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "view_insert"
+    },
+    {
+      "sql": "DO $$DECLARE r record; BEGIN PERFORM r.id; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "record \"r\" is not assigned yet",
+        "detail": "The tuple structure of a not-yet-assigned record is indeterminate.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "record_no_type"
+    },
+    {
+      "sql": "DO $$DECLARE r image_rows; BEGIN RAISE NOTICE 'named=%, type=%', r.id IS NULL, pg_typeof(r.id); END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "named=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "record_named_null"
+    }
+  ]
+}

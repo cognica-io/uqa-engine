@@ -35,6 +35,11 @@ pub trait RetrievalIndexState: Send + Sync {
 }
 
 pub trait RetrievalRelations: Sync {
+    /// Type descriptors visible to predicates on the selected relation.
+    fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        None
+    }
+
     fn serializable_read(
         &self,
         table: &str,

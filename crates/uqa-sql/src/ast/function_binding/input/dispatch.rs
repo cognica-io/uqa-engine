@@ -20,6 +20,7 @@ impl<'a> Input<'a, '_> {
         let value = if matches!(
             tag.as_str(),
             "NumericOperator"
+                | "TextOutput"
                 | "ObjectPrivilege"
                 | "LockObservation"
                 | "BooleanTest"
@@ -61,6 +62,7 @@ impl<'a> Input<'a, '_> {
     ) -> Result<FunctionDispatch, InputError> {
         use FunctionDispatch as D;
         match tag {
+            "TextOutput" => Ok(D::TextOutput(unit(&self.unit_tag(token)?)?)),
             "NumericOperator" => Ok(D::NumericOperator(unit(&self.unit_tag(token)?)?)),
             "ObjectPrivilege" => Ok(D::ObjectPrivilege(unit(&self.unit_tag(token)?)?)),
             "LockObservation" => Ok(D::LockObservation(unit(&self.unit_tag(token)?)?)),

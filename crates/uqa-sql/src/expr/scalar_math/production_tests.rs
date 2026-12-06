@@ -217,6 +217,36 @@ fn format_reads_width_from_borrowed_text_with_a_small_output_allowance() {
 }
 
 #[test]
+fn format_only_requests_type_output_for_consumed_arguments() {
+    use crate::ast::{FunctionBinding, FunctionValueBinding};
+    use crate::catalog::builtin_routines::TextOutputFunction;
+
+    let control = ProductionControl::uncontrolled();
+    let text_oid = u32::try_from(crate::catalog::type_metadata::pg_type_oid(
+        &crate::ColumnType::Text,
+    ))
+    .unwrap();
+    let mut binding = FunctionBinding::builtin_by_name(TextOutputFunction::Format.name(), None);
+    binding.value_binding = Some(Box::new(FunctionValueBinding::OutputTypes(vec![
+        text_oid,
+        u32::MAX,
+        text_oid,
+    ])));
+    let evaluate = |pattern: &str| {
+        super::super::text_output::evaluate(
+            TextOutputFunction::Format,
+            &binding,
+            &[text(pattern), Value::Int(7), text("visible")],
+            None,
+            &control,
+        )
+    };
+    assert_eq!(*evaluate("%2$s").unwrap(), text("visible"));
+    let error = evaluate("%1$s").unwrap_err();
+    assert_eq!(error.sqlstate(), Some("XX000"));
+}
+
+#[test]
 fn quota_failures_never_become_numeric_fallbacks_or_base64_syntax_errors() {
     for limit in [0, 1, 8, 24, 64, 128] {
         let budget = MemoryBudget::new(limit);

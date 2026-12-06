@@ -145,6 +145,11 @@ fn native_binding_images_retain_invocation_value_and_deferred_failure_metadata()
             for value_binding in [
                 None,
                 original.value_binding.clone(),
+                Some(Box::new(FunctionValueBinding::OutputTypes(vec![
+                    25,
+                    2206,
+                    u32::MAX,
+                ]))),
                 Some(Box::new(FunctionValueBinding::Assignment(
                     AssignmentBinding {
                         path: vec![

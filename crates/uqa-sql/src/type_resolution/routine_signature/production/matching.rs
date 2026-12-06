@@ -196,8 +196,9 @@ pub(crate) fn match_routine_candidate_with_control(
                 let raw = canonical(actual, control)?;
                 let base = canonical(base_type(actual), control)?;
                 if *raw == *target.name {
+                    // A domain identity wins a fully exact call. Later candidate ranking uses the input's base type.
                     raw_exact_matches += 1;
-                    exact_matches += 1;
+                    exact_matches += usize::from(*base == *target.name);
                 } else if *base == *target.name {
                     exact_matches += 1;
                 } else {

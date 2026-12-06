@@ -27,6 +27,21 @@ impl<'a> SQLRecordView<'a> {
         catalog: Option<&dyn SQLValueCatalog>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::with_composite_catalog(
+            value,
+            declared,
+            Some(&ValueCompositeCatalog(catalog)),
+            control,
+        )
+    }
+
+    /// Select a row using its declared or physical tuple type in the supplied composite catalog.
+    pub fn with_composite_catalog(
+        value: &'a Value,
+        declared: Option<&crate::ColumnType>,
+        catalog: Option<&dyn crate::expr::composites::CompositeTypeCatalog>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         control.check()?;
         let mut declared = declared;
         while let Some(crate::ColumnType::Domain { base, .. }) = declared {
@@ -48,9 +63,7 @@ impl<'a> SQLRecordView<'a> {
             }
         };
         let descriptor = oid
-            .map(|oid| {
-                crate::expr::composites::descriptor(Some(&ValueCompositeCatalog(catalog)), oid)
-            })
+            .map(|oid| crate::expr::composites::descriptor(catalog, oid))
             .transpose()?;
         Ok(Self { value, descriptor })
     }
@@ -103,7 +116,7 @@ impl<'a> SQLRecordView<'a> {
         } else if let Value::Row(row) = self.value {
             row.field_types()
                 .map(|fields| fields[index])
-                .filter(|field| field.oid != 705)
+                .filter(|field| field.oid != crate::ast::ExpressionPseudoType::Unknown as u32)
                 .map(|field| {
                     super::types::field_type_with_control(
                         field.oid,

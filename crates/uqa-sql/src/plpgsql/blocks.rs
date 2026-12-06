@@ -17,8 +17,11 @@ impl PLpgSQLFunction {
 fn visit_block(block: &PLpgSQLBlock, output: &mut BTreeSet<usize>) {
     output.extend(&block.initvarnos);
     visit_statements(&block.body, output);
-    for arm in &block.exceptions {
-        visit_statements(&arm.body, output);
+    if let Some(handler) = &block.exceptions {
+        output.extend([handler.sqlstate_datum, handler.sqlerrm_datum]);
+        for arm in &handler.arms {
+            visit_statements(&arm.body, output);
+        }
     }
 }
 fn visit_statements(statements: &[PLpgSQLStmt], output: &mut BTreeSet<usize>) {

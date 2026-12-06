@@ -7,6 +7,7 @@
 //! Capture raw projected inputs before generated evaluation and retain persisted/private phase order.
 
 use crate::{
+    catalog::index::value::FieldPredicate,
     physical::physical_exec_error,
     query::{
         document_changes::DocumentChanges,
@@ -33,6 +34,27 @@ pub struct FilterProjection<'a> {
 struct Diagnostics {
     missing: Option<DocId>,
     malformed: Option<(DocId, usize)>,
+    comparison: Option<(DocId, SQLError)>,
+}
+
+impl Diagnostics {
+    fn matches(&mut self, id: DocId, value: &Value, predicate: FieldPredicate<'_>) -> bool {
+        if self.missing.is_some_and(|missing| missing <= id)
+            || self
+                .comparison
+                .as_ref()
+                .is_some_and(|(failed, _)| *failed <= id)
+        {
+            return false;
+        }
+        match predicate.matches(Some(value)) {
+            Ok(result) => result,
+            Err(error) => {
+                self.comparison = Some((id, error));
+                false
+            }
+        }
+    }
 }
 
 impl FilterProjection<'_> {
@@ -61,6 +83,28 @@ impl FilterProjection<'_> {
         ids: &SelectedIds,
         field: &str,
         predicate: &Predicate,
+        bytes: usize,
+        resources: (&CancellationToken, super::TupleHeaders<'_>),
+    ) -> Result<CapturedScoredEntries, SQLError> {
+        self.capture_bound_projection(
+            table,
+            ids,
+            field,
+            FieldPredicate {
+                predicate,
+                catalog: None,
+            },
+            bytes,
+            resources,
+        )
+    }
+
+    pub fn capture_bound_projection(
+        &self,
+        table: &str,
+        ids: &SelectedIds,
+        field: &str,
+        predicate: FieldPredicate<'_>,
         bytes: usize,
         resources: (&CancellationToken, super::TupleHeaders<'_>),
     ) -> Result<CapturedScoredEntries, SQLError> {
@@ -118,6 +162,12 @@ impl FilterProjection<'_> {
                 "read document field returned {width} projected values for document {id}; expected 1"
             )));
         }
+        // Source and projection failures precede qualification. After both physical sources have been read, observe predicates and missing rows in candidate identity order.
+        if let Some((id, error)) = diagnostics.comparison {
+            if diagnostics.missing.is_none_or(|missing| id < missing) {
+                return Err(error);
+            }
+        }
         if let Some(id) = diagnostics.missing {
             return Err(SQLError::Internal(format!(
                 "Filter consistency error: candidate {id} is missing from the document-field snapshot for table `{table}`"
@@ -146,7 +196,7 @@ impl Projection<'_> {
     fn capture(
         &self,
         ids: impl Iterator<Item = Result<DocId, SQLError>>,
-        predicate: &Predicate,
+        predicate: FieldPredicate<'_>,
         bytes: usize,
         diagnostics: &mut Diagnostics,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
@@ -158,7 +208,7 @@ impl Projection<'_> {
         );
         let tuple = super::tuple_field(self.field, self.definitions);
         if !generated && tuple.is_none() {
-            // Stored-value predicates are pure and infallible. Consume each value directly while retaining all output until both source phases finish.
+            // Retain matches and the first qualification error until both source phases finish.
             for id in ids {
                 let id = id?;
                 let Some(raw) = self.read_raw(id, false)? else {
@@ -166,7 +216,7 @@ impl Projection<'_> {
                     continue;
                 };
                 if let Some(value) = self.stored_value(id, raw, None, diagnostics)? {
-                    if predicate.evaluate(Some(&value)) {
+                    if diagnostics.matches(id, &value, predicate) {
                         visit(id)?;
                     }
                 }
@@ -203,7 +253,7 @@ impl Projection<'_> {
                 };
                 value
             };
-            if predicate.evaluate(Some(&value)) {
+            if diagnostics.matches(id, &value, predicate) {
                 visit(id)?;
             }
         }

@@ -14,6 +14,10 @@ fn routine_names_preserve_alias_array_quote_and_modifier_normalization() {
     let control = ProductionControl::new(&budget, &token, &token);
     for (source, expected) in [
         ("PG_CATALOG.INTEGER", "int4"),
+        (r#""any""#, "any"),
+        (r#"pg_catalog."any""#, "any"),
+        (r#""pg_catalog"."any""#, "any"),
+        (r#"app."any""#, r#"app."any""#),
         (" TIMESTAMP ( 3 )  WITH TIME ZONE [] ", "timestamptz[]"),
         ("numeric(10, -2)[][]", "numeric[]"),
         ("integer [] []", "int4[]"),

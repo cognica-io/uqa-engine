@@ -165,17 +165,8 @@ pub fn shape_trigger_outcome(
     context: &TriggerRoutineContext,
     catalog: &dyn uqa_sql::routines::declaration::RoutineTypeCatalog,
 ) -> Result<Value, SQLError> {
-    let values = match outcome.value {
-        Value::Null => return Ok(Value::Null),
-        Value::Record(fields) => fields.into_values(),
-        Value::Row(values) => values.into_values(),
-        _ => return Err(trigger_shape_error()),
-    };
-    let types = outcome
-        .anonymous_record_column_types
-        .unwrap_or_else(|| values.iter().map(runtime_record_column_type).collect());
-    if values.len() != types.len() {
-        return Err(trigger_shape_error());
+    if matches!(outcome.value, Value::Null) {
+        return Ok(Value::Null);
     }
     let fields = match (&context.new, &context.old) {
         (Value::Record(fields), _) | (_, Value::Record(fields)) => fields,
@@ -194,15 +185,47 @@ pub fn shape_trigger_outcome(
             })
         })
         .collect::<Result<Vec<_>, SQLError>>()?;
-    uqa_sql::routines::result_check::validate_trigger_record_result(catalog, &types, &target)?;
-    Ok(Value::Record(uqa_core::RecordValue::from_parts(
-        fields
-            .iter()
-            .map(|(name, _)| name.clone())
-            .zip(values)
-            .collect(),
-        fields.type_oid(),
-    )))
+    let validate = |types: &[Option<ColumnType>]| {
+        uqa_sql::routines::result_check::validate_trigger_record_result(catalog, types, &target)
+    };
+    let values = if let Some(values) = read_physical_record_fields(
+        &outcome.value,
+        catalog.composite_types(),
+        |datum| {
+            uqa_sql::expr::composites::datum_is_composite_with_lookup(datum, |oid| {
+                Ok(uqa_sql::catalog::type_metadata::builtin_scalar_type(oid)
+                    .map(std::borrow::Cow::Borrowed)
+                    .or_else(|| {
+                        catalog
+                            .resolve_catalog_user_type_by_oid(oid)
+                            .map(std::borrow::Cow::Owned)
+                    }))
+            })
+        },
+        validate,
+    )? {
+        values
+    } else {
+        let values = match outcome.value {
+            Value::Record(fields) => fields.into_values(),
+            Value::Row(row) => row.into_values(),
+            _ => return Err(trigger_shape_error()),
+        };
+        let types = outcome.anonymous_record_column_types.unwrap_or_else(|| {
+            values
+                .iter()
+                .map(uqa_sql::routines::invocation::runtime_record_column_type)
+                .collect()
+        });
+        if values.len() != types.len() {
+            return Err(trigger_shape_error());
+        }
+        validate(&types)?;
+        values
+    };
+    let record = uqa_core::RecordValue::from_shared_parts(values, fields.descriptor().clone())
+        .map_err(|_| trigger_shape_error())?;
+    Ok(Value::Record(record))
 }
 
 fn trigger_shape_error() -> SQLError {
@@ -213,10 +236,43 @@ fn trigger_shape_error() -> SQLError {
     }
 }
 
-fn runtime_record_column_type(value: &Value) -> Option<ColumnType> {
-    if matches!(value, Value::Null) {
-        None
-    } else {
-        ColumnType::from_sql_name(uqa_sql::expr::value_type_name(value)).ok()
+pub(super) fn read_physical_record_fields(
+    value: &Value,
+    catalog: Option<&dyn uqa_sql::expr::composites::CompositeTypeCatalog>,
+    is_composite: impl FnOnce(&uqa_core::DatumValue) -> Result<bool, SQLError>,
+    validate: impl FnOnce(&[Option<ColumnType>]) -> Result<(), SQLError>,
+) -> Result<Option<Vec<Value>>, SQLError> {
+    let Value::Datum(datum) = value else {
+        return Ok(None);
+    };
+    if !is_composite(datum)? {
+        return Ok(None);
     }
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let view =
+        uqa_sql::expr::SQLRecordView::with_composite_catalog(value, None, catalog, &control)?;
+    let descriptor = view.descriptor().expect("physical record descriptor");
+    validate(
+        &descriptor
+            .attributes
+            .iter()
+            .map(|attribute| Some(attribute.ty.clone()))
+            .collect::<Vec<_>>(),
+    )?;
+    (0..view.len())
+        .map(|index| {
+            let field = view
+                .field_with_control(index, None, &control)?
+                .expect("record field index")
+                .into_uncontrolled()
+                .expect("routine field");
+            match field {
+                uqa_sql::SQLParam::Scalar(value) | uqa_sql::SQLParam::TypedScalar { value, .. } => {
+                    Ok(value)
+                }
+                _ => unreachable!("record fields are scalar"),
+            }
+        })
+        .collect::<Result<Vec<_>, SQLError>>()
+        .map(Some)
 }

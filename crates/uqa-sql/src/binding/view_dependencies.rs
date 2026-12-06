@@ -460,6 +460,11 @@ pub fn query_plan_has_legacy_routine_identity_with_types(
                 .is_some_and(function_binding_needs_object_identity);
             legacy |=
                 crate::type_resolution::json_path::requires_binding(name, binding.as_ref(), types);
+            legacy |= crate::type_resolution::text_output::requires_binding(
+                name,
+                binding.as_ref(),
+                types,
+            );
             legacy |= crate::type_resolution::concatenation::requires_binding(
                 name,
                 binding.as_ref(),

@@ -115,6 +115,7 @@ mod session_settings;
 mod session_sleep;
 mod statement_cancellation;
 mod temporal_input;
+mod text_output;
 mod value_catalog;
 pub mod variadic_any;
 pub(crate) use value_catalog::{type_by_oid_with_control, ValueCompositeCatalog};

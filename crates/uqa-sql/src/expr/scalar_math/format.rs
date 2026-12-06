@@ -145,34 +145,19 @@ impl Parser<'_> {
     }
 }
 
-/// The value's output-function text; `bool` prints `t` and `f`.
-fn output_text<'a>(
-    value: &'a Value,
+/// A NULL width is zero. The type's output is interpreted with `PostgreSQL` integer input.
+fn width_value(
+    arguments: &crate::expr::text_output::Arguments<'_>,
+    index: usize,
+    value: &Value,
     control: &ProductionControl<'_>,
-) -> Result<Produced<std::borrow::Cow<'a, str>>> {
-    if let Value::Bool(value) = value {
-        return Ok(control.finish(
-            std::borrow::Cow::Borrowed(if *value { "t" } else { "f" }),
-            control.empty_reservation(),
-        )?);
+) -> Result<i32> {
+    if matches!(value, Value::Null) {
+        return Ok(0);
     }
-    crate::expr::conversion::argument_text(value, control)
-}
-
-/// A width argument: `int2` and `int4` values directly, NULL as zero, and any other type through its text as an `int4` input.
-fn width_value(value: &Value, control: &ProductionControl<'_>) -> Result<i32> {
-    match value {
-        Value::Null => Ok(0),
-        Value::Int(width) => i32::try_from(*width).map_err(|_| SQLError::Routine {
-            sqlstate: "22003".into(),
-            message: format!("value \"{width}\" is out of range for type integer"),
-        }),
-        other => {
-            let text = output_text(other, control)?;
-            let width = crate::expr::casting::integer_from_text(&text, "integer")?;
-            i32::try_from(width).map_err(|_| out_of_range())
-        }
-    }
+    let text = arguments.text(index, value, control)?;
+    let width = crate::expr::casting::integer_from_text(&text, "integer")?;
+    i32::try_from(width).map_err(|_| out_of_range())
 }
 
 fn append_padded(
@@ -203,11 +188,11 @@ fn append_padded(
 }
 
 /// Evaluate `format`. `arguments[0]` is the format string; a NULL format string yields NULL.
-pub(super) fn format(
-    arguments: &[Value],
+pub(in crate::expr) fn format(
+    arguments: &crate::expr::text_output::Arguments<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    let Some(format) = arguments.first() else {
+    let Some(format) = arguments.get(0, control)? else {
         return Err(SQLError::TypeMismatch(
             "format needs a format string".into(),
         ));
@@ -215,7 +200,7 @@ pub(super) fn format(
     if matches!(format, Value::Null) {
         return Ok(control.finish(Value::Null, control.empty_reservation())?);
     }
-    let characters = output_text(format, control)?;
+    let characters = arguments.text(0, format, control)?;
     let mut output = TextBuffer::new(control);
     let mut next = 1_usize;
     let mut parser = Parser {
@@ -249,17 +234,18 @@ pub(super) fn format(
                 next = position;
             }
             let value = arguments
-                .get(next)
+                .get(next, control)?
                 .ok_or_else(|| invalid_parameter("too few arguments for format()"))?;
-            width = width_value(value, control)?;
+            width = width_value(arguments, next, value, control)?;
             next += 1;
         }
         if let Some(position) = specifier.argument {
             next = position;
         }
         let value = arguments
-            .get(next)
+            .get(next, control)?
             .ok_or_else(|| invalid_parameter("too few arguments for format()"))?;
+        let position = next;
         next += 1;
         let text = match (specifier.conversion, value) {
             ('I', Value::Null) => {
@@ -276,7 +262,7 @@ pub(super) fn format(
                 }),
                 control.empty_reservation(),
             )?,
-            _ => output_text(value, control)?,
+            _ => arguments.text(position, value, control)?,
         };
         let quoted;
         let text: &str = match specifier.conversion {

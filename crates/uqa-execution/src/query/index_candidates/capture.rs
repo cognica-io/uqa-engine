@@ -7,6 +7,7 @@
 //! Preserve index selection before command-mask reads and all row evaluation.
 
 use super::{ids::IdentityBuilder, IndexCandidates, QueryIndexRead, SelectedIds};
+use crate::catalog::index::value::FieldPredicate;
 use crate::query::document_changes::DocumentChanges;
 use crate::storage_errors::storage_error;
 use uqa_core::{CancellationToken, Predicate, Value};
@@ -64,6 +65,10 @@ pub(crate) fn capture_predicate(
         return Ok(Some(indexed));
     };
     let mut output = IdentityBuilder::new(bytes, cancellation);
+    let field_predicate = FieldPredicate {
+        predicate,
+        catalog: reads.field_value_catalog(),
+    };
     let error = |error| storage_error("read indexed query changes", &error);
     if let Predicate::Equals(value) = predicate {
         if crate::catalog::index::value::field_is_index_safe(value) {
@@ -88,7 +93,8 @@ pub(crate) fn capture_predicate(
                 let (id, present) = change.map_err(error)?;
                 if present
                     && !mask.contains_change(id).map_err(error)?
-                    && predicate.evaluate(fixed.get_field(id, field).map_err(error)?.as_ref())
+                    && field_predicate
+                        .matches(fixed.get_field(id, field).map_err(error)?.as_ref())?
                 {
                     output.push(id)?;
                 }
@@ -114,7 +120,9 @@ pub(crate) fn capture_predicate(
         if matches!(candidates.peek(), Some(Ok(next)) if *next == id) {
             candidates.next().expect("peeked candidate")?;
         }
-        if present && predicate.evaluate(changes.get_field(id, field).map_err(error)?.as_ref()) {
+        if present
+            && field_predicate.matches(changes.get_field(id, field).map_err(error)?.as_ref())?
+        {
             output.push(id)?;
         }
     }

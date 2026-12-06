@@ -10,12 +10,14 @@ use crate::ast::{
     NumericOperator, OperatorResolutionError, RangeFunctionOperation, RoutineInvocationBinding,
     RoutineVariadicMode,
 };
+use crate::catalog::builtin_routines::TextOutputFunction;
 use crate::catalog::lock_observation::LockObservation;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
 projected_enum!(FunctionValueBinding {
     CompositeField as "composite_field"(value),
-    Assignment as "assignment"(value)
+    Assignment as "assignment"(value),
+    OutputTypes as "output_types"(value)
 });
 
 projected_struct!(CompositeFieldBinding {
@@ -43,6 +45,7 @@ projected_enum!(FunctionDispatch {
     TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
     LockObservation(value),
+    TextOutput(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
     BooleanTest(value),
@@ -106,6 +109,12 @@ projected_enum!(TypeSupportOperation {
     Larger,
     Hash,
     ExtendedHash
+});
+
+projected_enum!(TextOutputFunction {
+    Concat,
+    ConcatWithSeparator,
+    Format
 });
 
 projected_enum!(LockObservation {

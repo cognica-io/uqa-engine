@@ -68,13 +68,14 @@ impl JsonPathFunction {
 
     #[must_use]
     pub fn lookup(name: &str) -> Option<Self> {
-        JSON_PATH_FUNCTIONS.into_iter().find(|entry| {
-            name.eq_ignore_ascii_case(entry.name)
-                || name
-                    .get(..11)
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("pg_catalog."))
-                    && name[11..].eq_ignore_ascii_case(entry.name)
-        })
+        let local = match name.split_once('.') {
+            Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
+            Some(_) => return None,
+            None => name,
+        };
+        JSON_PATH_FUNCTIONS
+            .into_iter()
+            .find(|entry| local.eq_ignore_ascii_case(entry.name))
     }
 
     #[must_use]

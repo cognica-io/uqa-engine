@@ -8,6 +8,22 @@
 
 use super::{ColumnType, Interpreter, IntoTarget, PLpgSQLDatum, SQLError, Value};
 
+fn record_from_row(schema: &uqa_sql::RowSchema, values: Option<&[Value]>) -> uqa_core::RecordValue {
+    schema
+        .columns()
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            let value = values
+                .and_then(|row| row.get(index))
+                .cloned()
+                .unwrap_or(Value::Null);
+            (column.clone(), value)
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
 impl Interpreter<'_> {
     pub(super) fn datum_name(&self, idx: usize) -> Result<String, SQLError> {
         let datum = self.datums.get(idx).ok_or_else(|| {
@@ -53,10 +69,14 @@ impl Interpreter<'_> {
                 self.values[idx] = value;
                 Ok(())
             }
-            PLpgSQLDatum::Rec { .. } => {
+            PLpgSQLDatum::Rec {
+                declared_type_oid, ..
+            } => {
                 let (value, descriptor) = super::records::RecordVariableDescriptor::bind(
                     value,
+                    source,
                     record_schema,
+                    *declared_type_oid,
                     self.services.expressions,
                 )?;
                 self.values[idx] = value;
@@ -79,15 +99,14 @@ impl Interpreter<'_> {
                     None => value,
                 };
                 let parent_name = self.datum_name(*parent)?;
+                let missing_field =
+                    || super::diagnostics::missing_record_field(&parent_name, field);
                 if matches!(self.values[*parent], Value::Datum(_)) {
                     let descriptor = self.record_descriptors.get(parent).ok_or_else(|| {
                         SQLError::Internal("physical record has no assignment descriptor".into())
                     })?;
                     if descriptor.field_index(field).is_none() {
-                        return Err(SQLError::Routine {
-                            sqlstate: "42703".into(),
-                            message: format!("record \"{parent_name}\" has no field \"{field}\""),
-                        });
+                        return Err(missing_field());
                     }
                     self.values[*parent] = descriptor.replace_field(
                         &self.values[*parent],
@@ -103,13 +122,20 @@ impl Interpreter<'_> {
                             .iter_mut()
                             .find(|(name, _)| name.as_str() == field)
                             .map(|(_, value)| value)
-                            .ok_or_else(|| SQLError::Routine {
-                                sqlstate: "42703".into(),
-                                message: format!(
-                                    "record \"{parent_name}\" has no field \"{field}\""
-                                ),
-                            })?;
+                            .ok_or_else(missing_field)?;
                         *field_value = value;
+                        Ok(())
+                    }
+                    Value::Null => {
+                        let descriptor = self
+                            .record_descriptors
+                            .get(parent)
+                            .ok_or_else(|| super::diagnostics::unassigned_record(&parent_name))?;
+                        let index = descriptor.field_index(field).ok_or_else(missing_field)?;
+                        let mut fields = record_from_row(&descriptor.schema, None);
+                        fields.values_mut()[index] = value;
+                        self.values[*parent] =
+                            Value::Record(fields.with_type_oid(descriptor.type_oid()));
                         Ok(())
                     }
                     _ => Err(super::diagnostics::unassigned_record(&parent_name)),
@@ -174,28 +200,12 @@ impl Interpreter<'_> {
         values: Option<&[Value]>,
     ) -> Result<(), SQLError> {
         match target {
-            IntoTarget::Rec(dno) => {
-                let value = Value::Record(
-                    schema
-                        .columns()
-                        .iter()
-                        .enumerate()
-                        .map(|(index, column)| {
-                            (
-                                column.clone(),
-                                values
-                                    .and_then(|values| values.get(index))
-                                    .cloned()
-                                    .unwrap_or(Value::Null),
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .into(),
-                );
-                self.values[*dno] = value;
-                self.record_descriptors.insert(*dno, schema.clone().into());
-                Ok(())
-            }
+            IntoTarget::Rec(dno) => self.assign_datum_typed(
+                *dno,
+                Value::Record(record_from_row(schema, values)),
+                None,
+                Some(schema.clone()),
+            ),
             IntoTarget::Row(fields) => {
                 for (idx, field) in fields.iter().enumerate() {
                     let value = values

@@ -68,6 +68,57 @@ fn record_schema() -> RowSchema {
     RowSchema::with_column_definitions(None, &columns)
 }
 
+fn assert_record_field(
+    resolver: &mut DatumResolver<'_>,
+    variable: &serde_json::Value,
+    names: &[&str],
+    null: bool,
+    control: &ProductionControl<'_>,
+) {
+    let relation = if variable["relation"] == 1 {
+        "old"
+    } else {
+        "new"
+    };
+    let position = usize::try_from(variable["attribute"].as_u64().unwrap()).unwrap() - 1;
+    let resolved = resolver
+        .resolve_qualified(relation, names[position])
+        .unwrap()
+        .unwrap();
+    let ty = ColumnType::from_sql_name(resolved.declared_type.as_deref().unwrap()).unwrap();
+    let owned = resolver
+        .resolve_input_with_control(
+            &PLpgSQLVariableReference::Qualified {
+                qualifier: relation.into(),
+                column: names[position].into(),
+            },
+            control,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(owned.parameter.declared_scalar_type(), Some(&ty));
+    assert_eq!(owned.parameter.scalar_value(), Some(&resolved.value));
+    assert_eq!(owned.collation_oid, resolved.collation_oid);
+    assert_eq!(
+        uqa_sql::catalog::type_metadata::pg_type_oid(&ty),
+        variable["type"].as_i64().unwrap()
+    );
+    assert_eq!(
+        resolved.collation_oid.map(u64::from),
+        variable["collation"].as_u64()
+    );
+    assert_eq!(
+        resolved.value,
+        if null {
+            Value::Null
+        } else if position == 3 {
+            Value::Int(7)
+        } else {
+            Value::Str(names[position].into())
+        }
+    );
+}
+
 #[test]
 fn routine_record_fields_preserve_postgresql_declared_collations() {
     let types = Types::default();
@@ -75,8 +126,14 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
     let schema = record_schema();
     let schemas = HashMap::from([(0, schema.clone().into()), (1, schema.into())]);
     let datums = [
-        PLpgSQLDatum::Rec { name: "old".into() },
-        PLpgSQLDatum::Rec { name: "new".into() },
+        PLpgSQLDatum::Rec {
+            name: "old".into(),
+            declared_type_oid: None,
+        },
+        PLpgSQLDatum::Rec {
+            name: "new".into(),
+            declared_type_oid: None,
+        },
         PLpgSQLDatum::RecField {
             parent: 1,
             field: "c".into(),
@@ -87,7 +144,10 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
         "../../mutation/triggers/tests/collations.json"
     ))
     .unwrap();
-    for null in [false, true] {
+    let budget = uqa_core::memory::MemoryBudget::new(8192);
+    let token = uqa_core::CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    for (null, absent) in [(false, false), (true, false), (true, true)] {
         let fields = names
             .iter()
             .enumerate()
@@ -104,52 +164,26 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
                 )
             })
             .collect::<Vec<_>>();
-        let record = Value::Record(fields.into());
+        let record = if absent {
+            Value::Null
+        } else {
+            Value::Record(fields.into())
+        };
         let values = [record.clone(), record, Value::Null];
         let mut resolver = DatumResolver {
             descriptions: None,
             types: &types,
             datums: &datums,
             values: &values,
+            case_operand: None,
             record_descriptors: &schemas,
             bindings: &bindings,
-            error: None,
             param_count: 0,
         };
         let mut observed = 0;
         for case in reference.as_array().unwrap() {
             for variable in case["variables"].as_array().unwrap() {
-                let relation = if variable["relation"] == 1 {
-                    "old"
-                } else {
-                    "new"
-                };
-                let position =
-                    usize::try_from(variable["attribute"].as_u64().unwrap()).unwrap() - 1;
-                let resolved = resolver
-                    .resolve_qualified(relation, names[position])
-                    .unwrap()
-                    .unwrap();
-                let ty =
-                    ColumnType::from_sql_name(resolved.declared_type.as_deref().unwrap()).unwrap();
-                assert_eq!(
-                    uqa_sql::catalog::type_metadata::pg_type_oid(&ty),
-                    variable["type"].as_i64().unwrap()
-                );
-                assert_eq!(
-                    resolved.collation_oid.map(u64::from),
-                    variable["collation"].as_u64()
-                );
-                assert_eq!(
-                    resolved.value,
-                    if null {
-                        Value::Null
-                    } else if position == 3 {
-                        Value::Int(7)
-                    } else {
-                        Value::Str(names[position].into())
-                    }
-                );
+                assert_record_field(&mut resolver, variable, &names, null, &control);
                 observed += 1;
             }
         }
@@ -168,7 +202,10 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
 #[test]
 fn prepared_record_parameters_preserve_selected_types_without_text_resolution() {
     let types = Types::default();
-    let datums = [PLpgSQLDatum::Rec { name: "row".into() }];
+    let datums = [PLpgSQLDatum::Rec {
+        name: "row".into(),
+        declared_type_oid: None,
+    }];
     let bindings = HashMap::from([("row".into(), vec![0])]);
     let reference = uqa_sql::plpgsql::PLpgSQLVariableReference::Qualified {
         qualifier: "row".into(),
@@ -192,9 +229,9 @@ fn prepared_record_parameters_preserve_selected_types_without_text_resolution() 
                 types: &types,
                 datums: &datums,
                 values: &values,
+                case_operand: None,
                 record_descriptors: &schemas,
                 bindings: &bindings,
-                error: None,
                 param_count: 0,
             };
             let parameter = reference.read(&mut resolver).unwrap();
@@ -213,6 +250,7 @@ fn prepared_record_parameters_preserve_selected_types_without_text_resolution() 
 fn prepared_scalar_parameters_do_not_resolve_the_selected_type_twice() {
     let types = Types::default();
     let datums = [PLpgSQLDatum::Var(Box::new(uqa_sql::plpgsql::PLpgSQLVar {
+        promise: None,
         name: "value".into(),
         type_oid: Some(21),
         type_name: "smallint".into(),
@@ -237,9 +275,9 @@ fn prepared_scalar_parameters_do_not_resolve_the_selected_type_twice() {
             types: &types,
             datums: &datums,
             values: &values,
+            case_operand: None,
             record_descriptors: &schemas,
             bindings: &bindings,
-            error: None,
             param_count: 1,
         };
         let parameter = uqa_sql::plpgsql::PLpgSQLVariableReference::Parameter(1)
@@ -263,6 +301,7 @@ fn native_parameter_reads_admit_before_copying_and_keep_selected_field_ownership
     let types = Types::default();
     let datums = [PLpgSQLDatum::Rec {
         name: "record".into(),
+        declared_type_oid: None,
     }];
     let bindings = HashMap::from([("record".into(), vec![0])]);
     let schema =
@@ -281,9 +320,9 @@ fn native_parameter_reads_admit_before_copying_and_keep_selected_field_ownership
         types: &types,
         datums: &datums,
         values: &values,
+        case_operand: None,
         record_descriptors: &schemas,
         bindings: &bindings,
-        error: None,
         param_count: 0,
     };
     for cancelled in 0..3 {

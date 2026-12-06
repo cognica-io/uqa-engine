@@ -7,6 +7,7 @@
 //! Bind physical filter leaves to the shared query index reconciliation.
 
 use super::context::RetrievalRelations;
+use crate::catalog::index::value::FieldPredicate;
 use uqa_core::{
     CancellationToken, DocId, Payload, PostingEntry, PostingList, Predicate, ScoredEntry,
 };
@@ -34,6 +35,10 @@ pub(super) fn evaluate(
         Candidates::Intersection(ids) => (ids, false),
     };
     let values = relations.get_document_fields(table, ids, field)?;
+    let predicate = FieldPredicate {
+        predicate,
+        catalog: relations.field_value_catalog(),
+    };
     let mut entries = Vec::with_capacity(ids.len());
     for &doc_id in ids {
         check_cancelled()?;
@@ -45,7 +50,7 @@ pub(super) fn evaluate(
             // Restricting its work to another operand's support must preserve that absence.
             continue;
         };
-        if predicate.evaluate(Some(value)) {
+        if predicate.matches(Some(value))? {
             entries.push(PostingEntry::new(doc_id, Payload::default()));
         }
     }
@@ -64,29 +69,38 @@ pub(super) fn capture(
 ) -> Result<crate::query::scored_input::CapturedScoredEntries, SQLError> {
     let mut output =
         crate::query::scored_input::ScoredEntryCapture::new(bytes, cancellation.clone())?;
-    let mut missing = None;
+    let mut failure = None;
+    let predicate = FieldPredicate {
+        predicate,
+        catalog: relations.field_value_catalog(),
+    };
     for id in candidates.cursor() {
         cancellation.check()?;
         uqa_sql::expr::check_statement_cancellation()?;
         let id = id?;
         // A projected value can be arbitrarily wide. Retain one value instead of a row-count-only batch or the complete population.
         let values = relations.get_document_fields(table, &[id], field)?;
-        match values.get(&id) {
-            Some(value) if missing.is_none() && predicate.evaluate(Some(value)) => {
+        if failure.is_some() {
+            continue;
+        }
+        let result = values
+            .get(&id)
+            .ok_or_else(|| missing_document(table, id))
+            .and_then(|value| predicate.matches(Some(value)));
+        match result {
+            Ok(true) => {
                 output.push(ScoredEntry {
                     doc_id: id,
                     score: 0.0,
                 })?;
             }
-            Some(_) => {}
-            None => {
-                missing.get_or_insert(id);
-            }
+            Ok(false) => {}
+            Err(error) => failure = Some(error),
         }
     }
-    // The ordinary filter reads all projected fields before diagnosing a missing promised row. A later source error must still take precedence.
-    if let Some(id) = missing {
-        return Err(missing_document(table, id));
+    // The ordinary filter reads all projected fields before checking candidates.
+    if let Some(error) = failure {
+        return Err(error);
     }
     output.finish()
 }

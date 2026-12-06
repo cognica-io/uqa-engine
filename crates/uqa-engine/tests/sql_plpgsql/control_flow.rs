@@ -78,6 +78,54 @@ fn if_elsif_else_and_case() {
 }
 
 #[test]
+fn simple_case_uses_the_operand_type_in_each_reached_arm() {
+    let eng = engine();
+    exec(
+        &eng,
+        "CREATE TYPE switch_state AS ENUM ('on', 'enabled', 'off')",
+    );
+    exec(
+        &eng,
+        "CREATE FUNCTION switch_code(state switch_state, flags boolean[]) RETURNS integer
+         LANGUAGE plpgsql AS $$
+         BEGIN
+           CASE state
+             WHEN 'on', 'enabled' THEN
+               CASE flags[1]
+                 WHEN true THEN RETURN 1;
+                 WHEN false THEN RETURN 2;
+                 ELSE RETURN 3;
+               END CASE;
+             WHEN 'off' THEN RETURN 4;
+             ELSE RETURN 5;
+           END CASE;
+         END $$",
+    );
+    for (arguments, expected) in [
+        ("'on', ARRAY[true]", 1),
+        ("'enabled', ARRAY[false]", 2),
+        ("'on', NULL", 3),
+        ("'off', ARRAY[true]", 4),
+        ("NULL, NULL", 5),
+    ] {
+        assert_eq!(
+            scalar(&eng, &format!("SELECT switch_code({arguments}) AS v")),
+            Value::Int(expected)
+        );
+    }
+    exec(&eng, "CREATE FUNCTION text_choice(words text[]) RETURNS text LANGUAGE plpgsql AS $$
+        BEGIN CASE words[1] WHEN 'first', 'second' THEN RETURN 'selected'; ELSE RETURN 'other'; END CASE; END $$");
+    assert_eq!(
+        scalar(&eng, "SELECT text_choice(ARRAY['second']) AS v"),
+        Value::Str("selected".into())
+    );
+    assert_eq!(
+        scalar(&eng, "SELECT text_choice(NULL) AS v"),
+        Value::Str("other".into())
+    );
+}
+
+#[test]
 fn loops_with_exit_and_continue() {
     let eng = engine();
     exec(
