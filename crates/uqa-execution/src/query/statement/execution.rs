@@ -74,7 +74,7 @@ pub fn execute_query_plan_output<S: Clone + Send + Sync + 'static>(
     let prepared =
         crate::query::sources::prepared_queries::prepare(&context.source, plan, params, ctes)?;
     let plan = prepared.as_ref();
-    crate::query::privileges::routine_calls::query(&context.source, plan, params, ctes)?;
+    crate::query::initialization::query(&context.source, plan, params, ctes)?;
     let modifies_with = plan.ctes.iter().any(|cte| cte.body.modifies_data());
     if modifies_with {
         analyze_query_plan_schema(context.source.ctes.routines, plan, params, ctes, None)?;

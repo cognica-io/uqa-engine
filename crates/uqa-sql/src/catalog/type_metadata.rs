@@ -638,7 +638,7 @@ pub fn pg_type_collation_oid(ty: &ColumnType) -> i64 {
 }
 
 /// Metadata for a ROW expression or bound record parameter. An unresolved literal has the catalog's unknown type. A field can override its type's default collation, including with an indeterminate selection.
-pub(crate) fn record_field_type(
+pub fn record_field_type(
     ty: Option<&ColumnType>,
     collation_oid: Option<u32>,
 ) -> uqa_core::RecordFieldType {

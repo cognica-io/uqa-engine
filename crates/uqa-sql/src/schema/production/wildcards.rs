@@ -54,6 +54,48 @@ impl<'q, 's, W: Work + Send> MapKeyInput<(&'q ColumnIdentity, usize), (&'s Colum
 }
 
 impl RowSchema {
+    /// User fields of a complete relation row, in tuple order. A USING join can keep a qualified attribute as an alias of a visible physical value.
+    pub fn whole_row_fields_with_control<'a>(
+        &'a self,
+        qualifier: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Vec<crate::schema::WholeRowField<'a>>>, SQLError> {
+        let mut work = ReferenceWork {
+            control,
+            work: &mut (),
+        };
+        let mut fields = ProductionVec::new(*control);
+        inline(self.visit_qualified_star_metadata(
+            qualifier,
+            &mut work,
+            |column, logical, ty, collation, _| {
+                let visible = if let Some(position) = logical {
+                    self.wildcard_position_visible(position)
+                } else if crate::schema::columns::POSTGRES_SYSTEM_COLUMNS.contains(&column) {
+                    false
+                } else {
+                    let mut matching = self
+                        .identities()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, identity)| identity.column() == column)
+                        .peekable();
+                    matching.peek().is_none()
+                        || matching.any(|(position, _)| self.wildcard_position_visible(position))
+                };
+                if visible {
+                    fields.push_copy(crate::schema::WholeRowField {
+                        name: column,
+                        position: logical,
+                        ty: crate::catalog::type_metadata::record_field_type(ty, collation),
+                    })?;
+                }
+                Ok(())
+            },
+        ))?;
+        Ok(fields.finish()?)
+    }
+
     /// Visit a relation's wildcard positions in the same physical order as `qualified_star_position_layout`, retaining visible logical positions and hidden aliases without copying their names or types.
     pub fn visit_qualified_star_positions<'a>(
         &'a self,

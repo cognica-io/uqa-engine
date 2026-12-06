@@ -15,6 +15,14 @@ mod ownership_tests;
 mod retirement;
 pub use ownership::RecordFields;
 
+/// One visible user attribute of a complete relation row, borrowed from its bound namespace.
+#[derive(Clone, Copy)]
+pub struct WholeRowField<'a> {
+    pub name: &'a str,
+    pub position: Option<usize>,
+    pub ty: uqa_core::RecordFieldType,
+}
+
 /// Comparison field types and a selectable tuple descriptor are independent. A set operation can select fields through its left input even when its rows do not share field types.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RecordMetadata {

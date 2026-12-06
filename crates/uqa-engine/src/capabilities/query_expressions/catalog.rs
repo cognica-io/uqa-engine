@@ -120,6 +120,10 @@ impl uqa_sql::expr::CatalogInputFunctions for ScopedEngineHook<'_> {
 }
 
 impl uqa_sql::expr::composites::CompositeTypeCatalog for ScopedEngineHook<'_> {
+    fn anonymous_record_types(&self) -> Option<&uqa_sql::expr::composites::AnonymousRecordTypes> {
+        self.engine.anonymous_record_types()
+    }
+
     fn composite_type_with_control(
         &self,
         oid: u32,

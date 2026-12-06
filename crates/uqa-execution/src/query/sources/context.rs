@@ -25,6 +25,15 @@ use uqa_sql::{
 
 /// Planner decisions needed when a parameterized source is assembled for execution.
 pub trait SourcePlanning<S: Clone>: Sync {
+    /// Whether an anonymous whole-row reference expands into a constructor in the consuming expression.
+    fn constructs_whole_row(
+        &self,
+        _source: &SourcePlan,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        control.check()?;
+        Ok(false)
+    }
     /// Whether the planner removes this source's physical scan. The default keeps initialization for planners without this proof.
     fn source_is_empty(&self, _source: &SourcePlan) -> bool {
         false

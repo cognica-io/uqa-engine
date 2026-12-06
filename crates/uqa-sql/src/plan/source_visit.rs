@@ -10,8 +10,8 @@ use super::{
     CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 
-impl super::PlanRef<'_> {
-    pub fn visit_sources(&self, visit: &mut dyn FnMut(&SourcePlan)) {
+impl<'a> super::PlanRef<'a> {
+    pub fn visit_sources(&self, visit: &mut dyn FnMut(&'a SourcePlan)) {
         match self {
             Self::Query(query) => query.visit_sources(visit),
             Self::Command(command) => visit_command(command, visit),
@@ -20,7 +20,7 @@ impl super::PlanRef<'_> {
 }
 
 impl UnifiedPlan {
-    pub fn visit_sources(&self, visit: &mut dyn FnMut(&SourcePlan)) {
+    pub fn visit_sources<'a>(&'a self, visit: &mut dyn FnMut(&'a SourcePlan)) {
         match self {
             Self::Query(query) => query.visit_sources(visit),
             Self::Command(command) => visit_command(command, visit),
@@ -28,7 +28,7 @@ impl UnifiedPlan {
     }
 }
 
-fn visit_ctes(ctes: &[CTEPlan], visit: &mut dyn FnMut(&SourcePlan)) {
+fn visit_ctes<'a>(ctes: &'a [CTEPlan], visit: &mut dyn FnMut(&'a SourcePlan)) {
     for cte in ctes {
         match &cte.body {
             CTEPlanBody::Query(query) => query.visit_sources(visit),
@@ -37,7 +37,7 @@ fn visit_ctes(ctes: &[CTEPlan], visit: &mut dyn FnMut(&SourcePlan)) {
     }
 }
 
-fn visit_command(command: &CommandPlan, visit: &mut dyn FnMut(&SourcePlan)) {
+fn visit_command<'a>(command: &'a CommandPlan, visit: &mut dyn FnMut(&'a SourcePlan)) {
     match command {
         CommandPlan::CreateView { query, .. }
         | CommandPlan::CreateTableAs { query, .. }
@@ -60,17 +60,32 @@ fn visit_command(command: &CommandPlan, visit: &mut dyn FnMut(&SourcePlan)) {
         }
         _ => {}
     }
-    visit_ctes(command.ctes(), visit);
-    for query in command.query_inputs() {
+    visit_mutation_sources(
+        command.ctes(),
+        command.query_inputs(),
+        command.source_input(),
+        visit,
+    );
+}
+
+/// Visit the ranges owned by a mutation and its query-valued inputs.
+pub fn visit_mutation_sources<'a>(
+    ctes: &'a [CTEPlan],
+    queries: impl IntoIterator<Item = &'a QueryPlan>,
+    source: Option<&'a SourcePlan>,
+    visit: &mut dyn FnMut(&'a SourcePlan),
+) {
+    visit_ctes(ctes, visit);
+    for query in queries {
         query.visit_sources(visit);
     }
-    if let Some(source) = command.source_input() {
+    if let Some(source) = source {
         visit_source(source, visit);
     }
 }
 
 impl QueryPlan {
-    pub fn visit_sources(&self, visit: &mut dyn FnMut(&SourcePlan)) {
+    pub fn visit_sources<'a>(&'a self, visit: &mut dyn FnMut(&'a SourcePlan)) {
         visit_ctes(&self.ctes, visit);
         let subqueries = match &self.root {
             RelationalPlan::QueryBlock(block) => {
@@ -97,7 +112,7 @@ impl QueryPlan {
     }
 }
 
-fn visit_source(source: &SourcePlan, visit: &mut dyn FnMut(&SourcePlan)) {
+fn visit_source<'a>(source: &'a SourcePlan, visit: &mut dyn FnMut(&'a SourcePlan)) {
     visit(source);
     match source {
         SourcePlan::Subquery { body, .. } => body.visit_sources(visit),

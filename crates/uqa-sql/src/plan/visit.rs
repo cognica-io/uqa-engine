@@ -188,5 +188,6 @@ impl SourcePlan {
 }
 
 mod command;
+pub use command::try_visit_mutation_expressions;
 mod input;
 pub(crate) use input::{visit_scalar_nodes_with_work, visit_stored_definition_scalars};

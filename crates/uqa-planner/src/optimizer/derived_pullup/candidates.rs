@@ -12,7 +12,7 @@ use super::{
 };
 use uqa_core::memory::{Produced, ProductionMap, ProductionVec};
 use uqa_sql::{
-    plan::{AnalyzedSource, ComputePlan, OwnedProjection},
+    plan::{AnalyzedSource, OwnedProjection},
     ColumnIdentity, RowSchema,
 };
 
@@ -189,17 +189,7 @@ fn projectable_source<'a>(
         || block.from.is_none()
         || input.schema.columns_are_open(None)
         || !block.subqueries.is_empty()
-        || !matches!(block.compute, ComputePlan::Project)
-        || block.distinct
-        || !block.distinct_on.is_empty()
-        || !block.group_by.is_empty()
-        || !block.grouping_sets.is_empty()
-        || block.having.is_some()
-        || !block.windows.is_empty()
-        || !block.order_by.is_empty()
-        || block.limit.is_some()
-        || block.offset.is_some()
-        || !block.locking.is_empty()
+        || !crate::empty_sources::result::plain_projection(block)
     {
         return None;
     }

@@ -8,7 +8,12 @@
 
 use super::statement::context::MutationStatementContext;
 use crate::{
-    query::{binding::bind_source_plan_schema, privileges::routine_calls, CTEScope},
+    query::{
+        binding::bind_source_plan_schema,
+        initialization::{self, ExpressionStartup},
+        privileges::routine_calls,
+        CTEScope,
+    },
     RowSchema,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
@@ -54,6 +59,15 @@ pub fn insert<S: Clone + Send + Sync + 'static>(
     initialize(
         context,
         |control| {
+            initialization::records::mutation_needs_records(
+                &statement.ctes,
+                statement.expressions(),
+                || statement.query_inputs(),
+                None,
+                control,
+            )
+        },
+        |control| {
             Ok(Inputs {
                 table: &statement.table,
                 qualifier: &statement.target_qualifier,
@@ -81,6 +95,15 @@ pub fn update<S: Clone + Send + Sync + 'static>(
 ) -> Result<(), SQLError> {
     initialize(
         context,
+        |control| {
+            initialization::records::mutation_needs_records(
+                &statement.ctes,
+                statement.expressions(),
+                || statement.query_inputs(),
+                statement.source_input(),
+                control,
+            )
+        },
         |control| {
             Ok(Inputs {
                 table: &statement.table,
@@ -114,6 +137,15 @@ pub fn delete<S: Clone + Send + Sync + 'static>(
     initialize(
         context,
         |control| {
+            initialization::records::mutation_needs_records(
+                &statement.ctes,
+                statement.expressions(),
+                || statement.query_inputs(),
+                statement.source_input(),
+                control,
+            )
+        },
+        |control| {
             Ok(Inputs {
                 table: &statement.table,
                 qualifier: &statement.target_qualifier,
@@ -145,6 +177,15 @@ pub fn merge<S: Clone + Send + Sync + 'static>(
 ) -> Result<(), SQLError> {
     initialize(
         context,
+        |control| {
+            initialization::records::mutation_needs_records(
+                &statement.ctes,
+                statement.expressions(),
+                || statement.query_inputs(),
+                statement.source_input(),
+                control,
+            )
+        },
         |control| {
             Ok(Inputs {
                 table: &statement.target,
@@ -188,11 +229,15 @@ fn retained_expressions<'a>(
 
 fn initialize<'a, S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
+    has_rows: impl FnOnce(&ProductionControl<'_>) -> Result<bool, SQLError>,
     inputs: impl FnOnce(ProductionControl<'_>) -> Result<Inputs<'a>, SQLError>,
     params: &[SQLParam],
     inherited: Option<&CTEScope<S>>,
 ) -> Result<(), SQLError> {
-    let Some(permissions) = routine_calls::required_checks(&context.query.source.catalog) else {
+    let permissions = routine_calls::required_checks(&context.query.source.catalog);
+    let Some(startup) =
+        ExpressionStartup::select(&context.query.source, permissions.as_ref(), has_rows)?
+    else {
         return Ok(());
     };
     let retained = context.query.source.ctes.queries.read_control()?;
@@ -202,54 +247,62 @@ fn initialize<'a, S: Clone + Send + Sync + 'static>(
         context.query.source.ctes.runtime.cancellation,
     );
     let inputs = inputs(control)?;
+    startup.in_source(inputs.source, |startup| {
+        initialize_inputs(context, startup, &inputs, params, inherited, &control)
+    })
+}
+
+fn initialize_inputs<S: Clone + Send + Sync + 'static>(
+    context: &MutationStatementContext<'_, S>,
+    startup: ExpressionStartup<'_>,
+    inputs: &Inputs<'_>,
+    params: &[SQLParam],
+    inherited: Option<&CTEScope<S>>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
     let mut scope = context
         .mutation
         .scopes
         .command_scope(inputs.subject, inputs.relations_bound)?;
     if let Some(parent) = inherited {
-        scope.inherit_cte_bindings_with_control(parent, &control)?;
+        scope.inherit_cte_bindings_with_control(parent, control)?;
     }
     for cte in inputs.ctes {
         scope.insert_deferred_with_control(
-            uqa_sql::plan::RetainedCTEPlan::capture(cte, &control)?,
-            &control,
+            uqa_sql::plan::RetainedCTEPlan::capture(cte, control)?,
+            control,
         )?;
     }
     scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
         inputs.subqueries,
-        &control,
+        control,
     )?);
     let mut visible = scope.enter_visible_ctes_with_control(
         inputs.ctes.iter().map(|cte| cte.name.as_str()),
-        &control,
+        control,
     )?;
     let scope = &mut *visible;
-    if let Some(source) = inputs.source {
+    if let Some(source) = inputs.source.filter(|_| startup.permissions.is_some()) {
         crate::query::privileges::ensure_select_privileges_for_source_expressions(
             source,
             &inputs.expressions,
             scope,
         )?;
     }
-    let (schema, conflict_schema) = expression_schemas(context, &inputs, params, scope)?;
+    let (schema, conflict_schema) = expression_schemas(context, inputs, params, scope)?;
     if let Some(input) = inputs.input {
-        routine_calls::initialize(
+        initialization::initialize(&context.query.source, startup, input, params, scope, None)?;
+    }
+    if startup.permissions.is_some() {
+        let required = generated_columns(inputs, scope)?;
+        initialization::generated_relation_calls(
             &context.query.source,
-            &permissions,
-            input,
+            startup,
+            required,
             params,
             scope,
-            None,
         )?;
     }
-    let required = generated_columns(&inputs, scope)?;
-    routine_calls::generated_relation_calls(
-        &context.query.source,
-        &permissions,
-        required,
-        params,
-        scope,
-    )?;
     for expression in inputs.expressions.iter() {
         let expression_schema = if inputs
             .conflict_update_expressions()
@@ -259,9 +312,9 @@ fn initialize<'a, S: Clone + Send + Sync + 'static>(
         } else {
             &schema
         };
-        routine_calls::expression_calls(
+        initialization::expression_calls(
             &context.query.source,
-            &permissions,
+            startup,
             expression,
             expression_schema,
             inputs.subqueries,
@@ -270,9 +323,9 @@ fn initialize<'a, S: Clone + Send + Sync + 'static>(
         )?;
     }
     if let Some(source) = inputs.source {
-        routine_calls::source_calls(
+        initialization::source_calls(
             &context.query.source,
-            &permissions,
+            startup,
             source,
             params,
             scope,

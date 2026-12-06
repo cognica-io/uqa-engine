@@ -9,6 +9,7 @@
 use super::{
     array_scalar_type, column_type_name, validate_vector_dimensions, ColumnType, SQLError,
 };
+use crate::expr::composites::AnonymousFieldName;
 use crate::expr::{
     cast_value_from_with_control, parse_pg_array_literal_with_control,
     value_to_tensor_with_control, value_to_text_with_control, value_to_vector_with_control,
@@ -503,7 +504,9 @@ fn record_value(
     let mut records = ProductionVec::new(*control);
     records.reserve(source.len())?;
     for index in 0..source.len() {
-        let (name, memory) = control.format(format_args!("f{}", index + 1))?.into_parts();
+        let (name, memory) = control
+            .format(format_args!("{}", AnonymousFieldName(index)))?
+            .into_parts();
         records.push_produced(control.finish((name, Value::Null), memory)?)?;
     }
     let (records, records_memory) = records.finish()?.into_parts();

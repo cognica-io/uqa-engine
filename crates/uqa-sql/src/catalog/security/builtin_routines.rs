@@ -7,7 +7,7 @@
 //! EXECUTE ACLs of immutable catalog routines. Their owner and routine identity
 //! stay pinned; ACL endpoints retain role incarnations like user routine ACLs.
 
-pub mod initialization;
+pub use crate::expr::initialization;
 pub mod selection;
 
 #[derive(Clone, Copy, Debug)]

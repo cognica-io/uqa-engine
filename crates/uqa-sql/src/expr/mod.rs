@@ -89,6 +89,7 @@ mod conversion;
 mod current_time;
 pub mod enums;
 pub(crate) mod hashing;
+pub mod initialization;
 pub use hashing::hash_bytes;
 pub(crate) mod internal_char;
 pub use internal_char::{
