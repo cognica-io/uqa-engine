@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Enabled row security for table reads, row locks, inserts, updates, deletes and merges. Policy checks use the row selected by the command, including changes made by a `BEFORE` trigger.
+
+- Added table-owned row policy declarations and the `pg_policy` and `pg_policies` catalogs. Full and incremental backups preserve policy identities, role references and predicates.
+
 - Anonymous SQL records now receive a session-local type modifier based on their field names, types, modifiers and collations. Repeated layouts reuse their modifier across statements and transaction rollback.
 
 - Row locks record their owners and modes in tuple headers. When several transactions share a row lock, `pg_get_multixact_members(xid)` returns each member's transaction ID and mode. Full and incremental backups preserve the recorded membership.
