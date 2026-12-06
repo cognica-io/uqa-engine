@@ -473,3 +473,47 @@ fn nested_array_bounds_anonymous_metadata_and_rejected_retention_are_preserved()
         }
     }
 }
+
+#[test]
+fn scalar_evaluation_keeps_the_procedural_record_until_materialization() {
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(16 * 1024);
+    let control = ProductionControl::new(&budget, &token, &token);
+    let catalog = Catalog::new();
+    let record = RecordValue::from_parts(
+        vec![
+            ("a".into(), Value::Int(1)),
+            ("b".into(), Value::Int(2)),
+            ("c".into(), Value::Int(3)),
+        ],
+        Some(20_001),
+    )
+    .into_expanded_record();
+    let binding = record.expanded_binding().unwrap().clone();
+    let value = Value::Record(record);
+    let result =
+        retain_expression_value_with_control(control.copy_value(&value).unwrap(), None, &control)
+            .unwrap();
+    let Value::Record(read) = &*result else {
+        panic!("decoded procedural input")
+    };
+    assert!(binding.is_same_record(read.expanded_binding().unwrap()));
+    let retained = retain_value_with_control(result, Some(&catalog), &control).unwrap();
+    assert!(matches!(&*retained, Value::Datum(datum) if datum.type_oid() == 20_001));
+
+    let nested =
+        Value::Record(RecordValue::new(vec![("child".into(), value)]).into_expanded_record());
+    let stored =
+        flatten_value_with_control(control.copy_value(&nested).unwrap(), &control).unwrap();
+    let Value::Record(outer) = &*stored else {
+        panic!("outer record")
+    };
+    let Value::Record(child) = &outer.values()[0] else {
+        panic!("child record")
+    };
+    assert!(outer.expanded_binding().is_none());
+    assert!(child.expanded_binding().is_none());
+    assert_eq!(nested, *stored);
+    drop((stored, retained));
+    assert_eq!(budget.used(), 0);
+}

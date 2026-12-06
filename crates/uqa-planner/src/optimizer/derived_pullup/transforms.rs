@@ -14,6 +14,22 @@ use uqa_sql::plan::{QueryScalarSlot as Slot, SourceScalarSlot};
 
 type Rewrite<'a> = dyn FnMut(OwnedScalarExpr) -> Result<OwnedScalarExpr, SQLError> + 'a;
 
+pub(super) fn column_identity<'s>(
+    node: &ScalarExpr,
+    schema: &'s RowSchema,
+) -> Option<&'s uqa_sql::ColumnIdentity> {
+    uqa_sql::type_resolution::relation_field_column_ref(node, schema).or_else(|| {
+        let position = match node {
+            ScalarExpr::Column(column) => schema.unqualified_position(column),
+            ScalarExpr::QualifiedColumn { qualifier, column } => {
+                schema.qualified_position(qualifier, column)
+            }
+            _ => None,
+        }?;
+        schema.identity(position)
+    })
+}
+
 pub(super) fn qualify(
     query: MutableQueryPlan,
     schema: &RowSchema,
@@ -22,16 +38,7 @@ pub(super) fn qualify(
     let mut valid = true;
     let query = local(query, control, &mut |expression| {
         expression.replace_nodes(control, &mut |node| {
-            let identity = uqa_sql::type_resolution::relation_field_column_ref(node, schema)
-                .or_else(|| match node {
-                    ScalarExpr::Column(column) => schema
-                        .unqualified_position(column)
-                        .and_then(|position| schema.identity(position)),
-                    ScalarExpr::QualifiedColumn { qualifier, column } => schema
-                        .qualified_position(qualifier, column)
-                        .and_then(|position| schema.identity(position)),
-                    _ => None,
-                });
+            let identity = column_identity(node, schema);
             if let Some(identity) = identity.filter(|identity| identity.qualifier().is_some()) {
                 return Ok(Some(super::identity_expression(identity, control)?));
             }

@@ -71,7 +71,7 @@ pub(super) fn eval_scalar_inner(
             | ScalarExpr::ScalarSubquery(_)
     ) {
         if let Some(engine) = context.function_hook() {
-            return uqa_sql::expr::composites::retain_value_with_control(
+            return uqa_sql::expr::composites::retain_expression_value_with_control(
                 value,
                 engine.composite_types(),
                 control,

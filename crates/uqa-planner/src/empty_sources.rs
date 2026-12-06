@@ -45,8 +45,7 @@ pub fn work_table_projection(
         return Ok(false);
     }
     let foldable = |expression: &ScalarExpr| {
-        Ok(!uqa_sql::semantics::volatility::expr_contains_volatile_function_with_control(volatility, expression, control)?
-            && !uqa_sql::semantics::sets::static_setness::expression_may_return_set_statically_with_control(routines, expression, control)?)
+        result::scalar_projection(expression, routines, volatility, control)
     };
     match &block.from {
         Some(source) => work_table_scan(source, name, &foldable),
@@ -80,52 +79,13 @@ fn work_table_scan(
     })
 }
 
-/// A one-row Result can disappear into the other join input only if pulling up its projection preserves the number of rows and every volatile evaluation.
+pub(crate) mod result;
+
 fn removable_result(
     source: &SourcePlan,
     foldable: &impl Fn(&ScalarExpr) -> Result<bool, uqa_sql::SQLError>,
 ) -> Result<bool, uqa_sql::SQLError> {
-    let rows = match source {
-        SourcePlan::Values { rows, .. } => rows,
-        SourcePlan::Subquery { body, .. } if body.ctes.is_empty() => match &body.root {
-            RelationalPlan::Values { rows, .. } => rows,
-            RelationalPlan::QueryBlock(block) => {
-                if !matches!(block.compute, ComputePlan::Project)
-                    || block.from.is_some()
-                    || rejects_rows(block.r#where.as_ref())
-                    || block.having.is_some()
-                    || block.limit.is_some()
-                    || block.offset.is_some()
-                    || block.distinct
-                    || !block.distinct_on.is_empty()
-                    || !block.group_by.is_empty()
-                    || !block.grouping_sets.is_empty()
-                    || !block.windows.is_empty()
-                    || !block.order_by.is_empty()
-                    || !block.locking.is_empty()
-                {
-                    return Ok(false);
-                }
-                for projection in &block.projections {
-                    if !foldable(&projection.expr)? {
-                        return Ok(false);
-                    }
-                }
-                return Ok(true);
-            }
-            RelationalPlan::SetOp { .. } => return Ok(false),
-        },
-        _ => return Ok(false),
-    };
-    let [row] = rows.as_slice() else {
-        return Ok(false);
-    };
-    for value in row {
-        if !foldable(value)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    Ok(result::ResultProjection::inspect(source, foldable)?.is_some())
 }
 
 fn passive_output(expression: &ScalarExpr) -> bool {

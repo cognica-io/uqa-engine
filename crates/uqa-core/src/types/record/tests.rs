@@ -215,3 +215,58 @@ fn exclusive_record_owned_conversion_moves_names_without_copying_payloads() {
     assert_eq!(fields[0].0.as_ptr(), pointer);
     assert!(allocated.bytes_total < 1024, "{allocated:?}");
 }
+
+#[test]
+fn expanded_input_bindings_survive_reads_and_end_at_materialization_or_write() {
+    let base = RecordValue::new(vec![("entry".into(), Value::Int(7))]);
+    let input = base.clone().into_expanded_record();
+    let other = base.into_expanded_record();
+    let original = input.expanded_binding().unwrap();
+    assert!(!original.shares_tuple_with(other.expanded_binding().unwrap()));
+
+    let mut copied = input.clone().into_assigned_record().into_assigned_record();
+    let assigned = copied.expanded_binding().unwrap();
+    assert!(original.shares_tuple_with(assigned));
+    assert!(!original.is_same_record(assigned));
+    assert!(copied.get_mut(1).is_none());
+    assert!(copied.expanded_binding().is_some());
+    *copied.get_mut(0).unwrap().1 = Value::Int(7);
+    assert_eq!(input, copied);
+    assert!(copied.expanded_binding().is_none());
+
+    let value = Value::Record(input.clone().into_assigned_record());
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(4096);
+    let bytes = value.retained_payload_bytes(&budget, &token).unwrap();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let retained = control.copy_value(&value).unwrap();
+    assert_eq!(retained.reserved_bytes(), bytes);
+    let Value::Record(retained) = &*retained else {
+        panic!("record")
+    };
+    let binding = retained.expanded_binding().unwrap();
+    assert!(original.shares_tuple_with(binding));
+    assert!(!original.is_same_record(binding));
+
+    let changed = value
+        .transform_with_control(&control, |field| {
+            if matches!(field, Value::Int(_)) {
+                return control.copy_value(&Value::Int(7)).map(Some);
+            }
+            Ok::<_, ValueRetentionError>(None)
+        })
+        .unwrap();
+    let Value::Record(changed) = &*changed else {
+        panic!("record")
+    };
+    assert_eq!(changed, retained);
+    assert!(changed.expanded_binding().is_none());
+
+    let restored: RecordValue =
+        serde_json::from_slice(&serde_json::to_vec(&input).unwrap()).unwrap();
+    assert_eq!(restored, input);
+    assert!(restored.expanded_binding().is_none());
+    assert!(value
+        .clone_budgeted(&MemoryBudget::new(bytes - 1), &token)
+        .is_err());
+}
