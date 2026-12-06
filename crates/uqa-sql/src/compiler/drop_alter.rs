@@ -69,10 +69,13 @@ fn trigger_enable_action(command: &pg_query::protobuf::AlterTableCmd) -> Option<
 
 pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statement> {
     use crate::ast::TextSearchObjectKind::{Configuration, Dictionary};
-    use pg_query::protobuf::{DropBehavior, ObjectType};
+    use pg_query::protobuf::ObjectType;
     let text_search =
         |kind| super::text_search::drop_objects(kind, stmt).map(Statement::TextSearch);
     let kind = match stmt.remove_type() {
+        ObjectType::ObjectPolicy => {
+            return super::row_policy::drop_policy(stmt).map(Statement::RowPolicy)
+        }
         ObjectType::ObjectTrigger => {
             return super::events::compile_drop_trigger(stmt).map(Statement::DropTrigger)
         }
@@ -106,6 +109,11 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
             )));
         }
     };
+    compile_named_drop(kind, stmt)
+}
+
+fn compile_named_drop(kind: DropKind, stmt: &pg_query::protobuf::DropStmt) -> Result<Statement> {
+    use pg_query::protobuf::DropBehavior;
     let mut names = Vec::new();
     for object in &stmt.objects {
         let inner = object
@@ -871,6 +879,13 @@ fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Stat
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("RENAME without relation".into()))?;
+    if stmt.rename_type() == ObjectType::ObjectPolicy {
+        return Ok(Statement::RowPolicy(crate::ast::RowPolicyStmt {
+            table: crate::ast::CatalogObjectName::from(relation),
+            name: stmt.subname.clone(),
+            action: crate::ast::RowPolicyAction::Rename(stmt.newname.clone()),
+        }));
+    }
     let table = range_var_name(relation)?;
     let action = match stmt.rename_type() {
         ObjectType::ObjectAttribute => {

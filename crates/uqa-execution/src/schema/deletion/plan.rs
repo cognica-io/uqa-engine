@@ -95,6 +95,7 @@ impl DeletionPlan {
                 | CatalogObject::RelationConstraint { relation, .. }
                 | CatalogObject::ColumnDefault { relation, .. }
                 | CatalogObject::Rule { relation, .. }
+                | CatalogObject::Policy { relation, .. }
                 | CatalogObject::Trigger { relation, .. } => Some(relation.clone()),
                 CatalogObject::Type(_)
                 | CatalogObject::RangeCast
@@ -279,7 +280,9 @@ fn removed_with_another_target(
                                     && removed.columns.contains(&edge.referenced)
                             })))
         }
-        CatalogObject::Column { relation, .. } => removed.relations.contains(relation),
+        CatalogObject::Column { relation, .. } | CatalogObject::Policy { relation, .. } => {
+            removed.relations.contains(relation)
+        }
         CatalogObject::DomainConstraint { domain, .. } => removed.types.contains(domain),
         CatalogObject::Relation { .. }
         | CatalogObject::Type(_)

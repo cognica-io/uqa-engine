@@ -90,16 +90,11 @@ impl Engine {
         hierarchy: &uqa_sql::ast::TableHierarchy,
     ) -> StorageBackendResult<()> {
         let constraints = uqa_sql::ast::TableConstraintSet {
-            columns_declared: Some(*table.columns_declared.read()),
-            persistence: table.persistence,
-            on_commit: table.on_commit,
             checks: checks.to_vec(),
             foreign_keys: foreign_keys.to_vec(),
             key_constraints: key_constraints.to_vec(),
             hierarchy: hierarchy.clone(),
-            catalog_oids: table.recorded_catalog_oids(),
-            row_type_array_name: table.row_type_array_name.read().clone(),
-            dropped_attributes: table.dropped_attributes.read().clone(),
+            ..table.declaration_header(Some(*table.columns_declared.read()))
         };
         self.try_save_table_schema_with_components(name, table, columns, &constraints)
     }

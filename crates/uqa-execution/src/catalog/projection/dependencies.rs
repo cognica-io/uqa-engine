@@ -20,6 +20,7 @@ mod extensions;
 mod foreign;
 mod indexes;
 mod objects;
+mod policies;
 mod queries;
 mod recorder;
 mod references;

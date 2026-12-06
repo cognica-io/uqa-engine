@@ -76,6 +76,13 @@ impl DeletionPlan {
                     })?;
                 }
                 CatalogObject::Collation(oid) => remove_collation(context, *oid)?,
+                CatalogObject::Policy { relation, oid } => {
+                    crate::schema::table_alteration::row_security::remove_dependent(
+                        &context.tables.sequences.dependencies.schema,
+                        relation,
+                        *oid,
+                    )?;
+                }
                 CatalogObject::TextSearch(address) => {
                     crate::catalog::text_search::remove(context.text_search, *address)?;
                 }

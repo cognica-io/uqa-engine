@@ -500,6 +500,23 @@ REVOKE SELECT ON pg_catalog.pg_authid FROM catalog_acl_reader;
 DROP ROLE catalog_acl_reader;
 ```
 
+## Row policy definitions
+
+A table owner can create, alter, rename and drop policies on an ordinary table. A policy name is local to its table. `USING` declares a condition on existing rows and `WITH CHECK` declares a condition on proposed rows. A new table starts with row security disabled. Creating a policy records its definition independently of the table's activation setting.
+
+```sql execute
+CREATE ROLE project_editor;
+CREATE TABLE projects (project_id integer, archived boolean);
+CREATE POLICY editable ON projects FOR UPDATE TO project_editor
+    USING (archived = false) WITH CHECK (project_id > 0);
+SELECT policyname, roles, cmd, qual, with_check
+FROM pg_catalog.pg_policies
+WHERE schemaname = 'public' AND tablename = 'projects';
+ALTER POLICY editable ON projects RENAME TO active_projects;
+```
+
+`pg_catalog.pg_policy` exposes the policy OID, owning relation, recipients and stored expression trees. `pg_catalog.pg_policies` displays role names and SQL expressions. Renaming a policy preserves its OID. Renaming a referenced column updates the displayed expression. Full and incremental backups preserve policy identities, role references and predicates.
+
 ## Inheritance and partitioning
 
 Ordinary `INHERITS` tables and declarative `LIST`, `RANGE`, and `HASH` partitioning retain independent physical rows while a parent scan includes descendants; `ONLY parent` scans only the parent's own storage. Partition inserts, updates, COPY streams, and hierarchy mutations route to the matching leaf, and bounds, local-versus-inherited column provenance, partition keys, default partitions, partitioned indexes, and inheritance edges are durable catalog state.

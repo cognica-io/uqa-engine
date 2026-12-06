@@ -85,6 +85,14 @@ pub fn build_pg_class(
             true,
             &[],
         );
+        row.insert(
+            "relrowsecurity".into(),
+            bool_value(table_snapshot.row_security.enabled),
+        );
+        row.insert(
+            "relforcerowsecurity".into(),
+            bool_value(table_snapshot.row_security.forced),
+        );
         if let Some(method) = hierarchy.partition_access_method {
             row.insert("relam".into(), int_value(i64::from(method)));
         }

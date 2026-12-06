@@ -297,7 +297,7 @@ impl<'a> Catalog<'a> {
         while let Some(node) = nodes.next(input.control, input.work).await? {
             match node {
                 Expr::Column(name) | Expr::QualifiedColumn { column: name, .. }
-                    if name != "tableoid" =>
+                    if crate::schema::columns::SystemAttribute::check_attribute(name).is_none() =>
                 {
                     self.column(table, name, input).await?;
                 }

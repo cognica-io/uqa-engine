@@ -28,8 +28,10 @@ pub use table::{
 
 /// High bit of a catalog slot marking an optional/advisory component that older readers may skip.
 pub const OPTIONAL_CATALOG_SLOT_BIT: u16 = 0x8000;
+/// Critical companion for configured table policies and enable/force flags.
+pub const MEMORY_IMAGE_ROW_SECURITY_SLOT: u8 = 10;
 /// Table metadata component slots emitted by the current engine (`0` is always core table properties).
-pub const MEMORY_IMAGE_TABLE_METADATA_COUNT: u8 = 10;
+pub const MEMORY_IMAGE_TABLE_METADATA_COUNT: u8 = MEMORY_IMAGE_ROW_SECURITY_SLOT + 1;
 /// High bit of a table metadata slot marking an optional/advisory component that older readers may skip.
 pub const OPTIONAL_TABLE_METADATA_SLOT_BIT: u8 = 0x80;
 /// Named graph, model, path-index and analyzer resource families.

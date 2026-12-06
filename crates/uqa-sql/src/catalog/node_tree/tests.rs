@@ -144,7 +144,7 @@ fn rejects_truncated_ambiguous_and_excessively_nested_node_trees() {
     assert_eq!(parse(&deep).unwrap_err().sqlstate(), Some("54001"));
 }
 
-struct Routines;
+pub(in crate::catalog) struct Routines;
 
 struct StringSettings<'a>(&'a dyn deparse::ExpressionNames, bool);
 

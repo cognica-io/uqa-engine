@@ -346,6 +346,10 @@ macro_rules! stored_enum {
     };
 }
 macro_rules! stored_struct {
+    ($ty:ident fields($names:ident) { $($field:ident : $mode:ident),* $(,)? }) => {
+        const $names: &[&str] = &[$(stringify!($field)),*];
+        stored_struct!($ty { $($field: $mode),* });
+    };
     ($owner:ident aliases [$($alias:ident),+] $fields:tt) => {
         stored_struct!($owner $fields);
         $(stored_struct!($alias as $owner $fields);)+

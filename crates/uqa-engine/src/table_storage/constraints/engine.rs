@@ -189,25 +189,8 @@ impl Engine {
         let t = self
             .try_table(table)?
             .ok_or_else(|| table_not_found(table))?;
-        let checks = t.table_checks.read().clone();
-        let foreign_keys = t.foreign_keys.read().clone();
-        let key_constraints = t.key_constraints.read().clone();
-        let hierarchy = t.hierarchy.read().clone();
         let columns_declared = *t.columns_declared.read();
-        let row_type_array_name = t.row_type_array_name.read().clone();
-        let dropped_attributes = t.dropped_attributes.read().clone();
-        Ok(uqa_sql::ast::TableConstraintSet {
-            columns_declared: Some(columns_declared),
-            persistence: t.persistence,
-            on_commit: t.on_commit,
-            checks,
-            foreign_keys,
-            key_constraints,
-            hierarchy,
-            catalog_oids: t.recorded_catalog_oids(),
-            row_type_array_name,
-            dropped_attributes,
-        })
+        Ok(t.declared_constraints(Some(columns_declared)))
     }
 
     /// Snapshot of every FOREIGN KEY constraint that applies to

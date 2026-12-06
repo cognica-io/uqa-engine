@@ -170,6 +170,16 @@ pub fn bind_rule_condition_relation_dependencies(
     expression: &mut Expr,
     lookup_mode: RelationLookupMode,
 ) -> Result<RuleDependencies, SQLError> {
+    bind_predicate_relation_dependencies(catalog, expression, lookup_mode, "CREATE RULE")
+}
+
+/// Bind the relations inside a stored predicate's nested queries in their own CTE namespaces.
+pub fn bind_predicate_relation_dependencies(
+    catalog: &dyn StoredRelationCatalog,
+    expression: &mut Expr,
+    lookup_mode: RelationLookupMode,
+    command: &str,
+) -> Result<RuleDependencies, SQLError> {
     let mut dependencies = BTreeSet::new();
     let mut bind = |reference: &mut String| {
         bind_catalog_relation_reference(
@@ -177,7 +187,7 @@ pub fn bind_rule_condition_relation_dependencies(
             reference,
             lookup_mode,
             false,
-            "CREATE RULE",
+            command,
             &mut dependencies,
         )
     };

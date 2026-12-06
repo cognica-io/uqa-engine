@@ -13,6 +13,49 @@ use crate::{
     ColumnType, SQLError, Statement,
 };
 
+#[test]
+fn stored_system_attributes_follow_the_declaring_namespace() {
+    use crate::schema::columns::SystemAttribute;
+    use expressions::ExpressionSchema;
+
+    let row = ColumnType::Composite(CompositeTypeReference {
+        schema: "inventory".into(),
+        name: "items".into(),
+        oid: 20_001,
+        array_oid: 20_002,
+        relation_oid: 20_000,
+    });
+    let check = ColumnTypeSchema::with_relation(&[], "inventory.items", &row).unwrap();
+    let policy = ColumnTypeSchema::with_relation_attributes(
+        &[],
+        "inventory.items",
+        &row,
+        &SystemAttribute::ROW_ATTRIBUTES,
+    )
+    .unwrap();
+    for attribute in SystemAttribute::ROW_ATTRIBUTES {
+        let name = attribute.name();
+        for qualifier in [None, Some("items"), Some("inventory.items")] {
+            let reference = policy.column_reference(name, qualifier).unwrap();
+            assert_eq!(reference.attribute_number, i64::from(attribute as i16));
+            assert_eq!(reference.ty, attribute.column_type());
+            assert_eq!(policy.type_of(name), Some(reference.ty));
+            assert_eq!(
+                check.column_reference(name, qualifier).is_ok(),
+                SystemAttribute::CHECK_ATTRIBUTES.contains(&attribute),
+            );
+        }
+        assert!(policy.column_reference(name, Some("other")).is_err());
+    }
+
+    let output = [ColumnDef::nullable("xmin", ColumnType::Text)];
+    let derived = ColumnTypeSchema::new(&output);
+    let reference = derived.column_reference("xmin", None).unwrap();
+    assert_eq!(reference.attribute_number, 1);
+    assert_eq!(reference.ty, &ColumnType::Text);
+    assert!(derived.column_reference("ctid", None).is_err());
+}
+
 pub(super) struct Names<'a> {
     pub(super) relation: &'a str,
     pub(super) columns: &'a [ColumnDef],

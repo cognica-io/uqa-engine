@@ -7,13 +7,14 @@
 use crate::catalog::type_records::marker::protocol;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{JsonDocument, JsonInputError, JsonValueKind},
+    json::{JsonDocument, JsonInputError},
     memory::ProductionControl,
     CancellationToken,
 };
 use uqa_sql::{
-    ast::{ColumnDef, TableCheck},
+    ast::{ColumnDef, TableCheck, TableConstraintSet},
     binding::view_dependencies::StoredFunctionSite,
+    catalog::row_security::StoredRowPolicy,
     SQLError,
 };
 use uqa_storage::{
@@ -24,6 +25,18 @@ use uqa_storage::{
 pub async fn visit_table_functions(
     columns: &[ColumnDef],
     checks: &[TableCheck],
+    original: &CancellationToken,
+    work: &mut AsyncImageInput<'_>,
+    visit: &mut (impl FnMut(&str, StoredFunctionSite) -> Result<(), SQLError> + Send),
+) -> Result<(), SQLError> {
+    visit_table_functions_with_policies(columns, checks, &[], original, work, visit).await
+}
+
+/// Visit defaults, generated columns, checks and both stored predicates of every row policy.
+pub async fn visit_table_functions_with_policies(
+    columns: &[ColumnDef],
+    checks: &[TableCheck],
+    policies: &[StoredRowPolicy],
     original: &CancellationToken,
     work: &mut AsyncImageInput<'_>,
     visit: &mut (impl FnMut(&str, StoredFunctionSite) -> Result<(), SQLError> + Send),
@@ -45,7 +58,23 @@ pub async fn visit_table_functions(
             .visit_runtime_scalar_calls(original, work, visit)
             .await?;
     }
+    for policy in policies {
+        original.check()?;
+        work.checkpoint().await?;
+        for expression in policy.using.iter().chain(&policy.with_check) {
+            expression
+                .expression
+                .visit_runtime_scalar_calls(original, work, visit)
+                .await?;
+        }
+    }
     Ok(())
+}
+
+enum StoredDeclarations {
+    Columns,
+    Checks,
+    Policies,
 }
 
 /// Use the existing SQL declaration decoder for each stored element before visiting its calls.
@@ -63,19 +92,21 @@ pub async fn visit_stored_table_functions(
     let protocol = protocol::keys(&control)?;
     let document = JsonDocument::read_with_work(bytes, &control, work, protocol).await?;
     let root = document.root();
-    let items = match field {
-        BackupTableField::Columns => Some(root),
-        BackupTableField::Constraints => match root.kind() {
-            JsonValueKind::Object => root.get("checks"),
-            JsonValueKind::Array => root.elements().and_then(|mut fields| fields.nth(2)),
-            _ => return Err(JsonInputError::Invalid.into()),
-        },
+    let lists = match field {
+        BackupTableField::Columns => [Some((StoredDeclarations::Columns, root)), None],
+        BackupTableField::Constraints => {
+            let (checks, policies) = TableConstraintSet::projected_checks_and_policies(root)?;
+            [
+                checks.map(|items| (StoredDeclarations::Checks, items)),
+                policies.map(|items| (StoredDeclarations::Policies, items)),
+            ]
+        }
     };
-    if let Some(items) = items {
+    for (declarations, items) in lists.into_iter().flatten() {
         for item in items.elements().ok_or(JsonInputError::Invalid)? {
             work.checkpoint().await?;
-            let observed = match field {
-                BackupTableField::Columns => {
+            let observed = match declarations {
+                StoredDeclarations::Columns => {
                     let column =
                         ColumnDef::from_projected_json_with_work(item, &control, work, protocol)
                             .await?;
@@ -88,13 +119,28 @@ pub async fn visit_stored_table_functions(
                     )
                     .await
                 }
-                BackupTableField::Constraints => {
+                StoredDeclarations::Checks => {
                     let check =
                         TableCheck::from_projected_json_with_work(item, &control, work, protocol)
                             .await?;
                     visit_table_functions(
                         &[],
                         std::slice::from_ref(&*check),
+                        source.cancellation(),
+                        work,
+                        visit,
+                    )
+                    .await
+                }
+                StoredDeclarations::Policies => {
+                    let policy = StoredRowPolicy::from_projected_json_with_work(
+                        item, &control, work, protocol,
+                    )
+                    .await?;
+                    visit_table_functions_with_policies(
+                        &[],
+                        &[],
+                        std::slice::from_ref(&*policy),
                         source.cancellation(),
                         work,
                         visit,

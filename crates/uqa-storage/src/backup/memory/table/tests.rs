@@ -29,6 +29,7 @@ fn properties() -> MemoryTableProperties {
         },
         next_id: 1_u128 << 64,
         last_tuple_location: None,
+        has_row_security: false,
     }
 }
 
@@ -133,6 +134,24 @@ fn memory_table_metadata_preserves_independent_wire_and_native_optional_values()
         drop(decoded);
         assert_eq!(control.memory().used(), 0);
     }
+}
+
+#[test]
+fn row_security_presence_is_an_ordered_critical_table_field() {
+    let fields = vec!["body".into(), "한글".into()];
+    let mut value = metadata(&fields, &[0, 1, 255]);
+    value.properties.has_row_security = true;
+    let mut reference = wire();
+    reference[8..16].copy_from_slice(&14u64.to_le_bytes());
+    push_bytes(&mut reference, 15, true, &[1]);
+    assert_eq!(encode(value, 1), reference);
+    let control = StorageReadControl::with_limit(4096);
+    let restored = read_memory_table_metadata(&mut reference.as_slice(), &control).unwrap();
+    assert!(restored.properties.has_row_security);
+    drop(restored);
+    *reference.last_mut().unwrap() = 2;
+    assert!(read_memory_table_metadata(&mut reference.as_slice(), &control).is_err());
+    assert_eq!(control.memory().used(), 0);
 }
 
 #[test]

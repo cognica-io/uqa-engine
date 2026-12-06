@@ -168,6 +168,7 @@ table_sources! {
     column_stats_dirty: CapturedMemoryValue<bool>,
     statistics_maintenance: CapturedMemoryValue<crate::statistics::MaintenanceState>,
     table_checks: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::TableCheck>>>,
+    row_security: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<uqa_sql::catalog::row_security::TableRowSecurity>>,
     foreign_keys: CapturedMemoryValue<uqa_sql::catalog::table_metadata::TableMetadata<Vec<uqa_sql::ast::ForeignKey>>>,
     key_constraints: CapturedMemoryValue<uqa_sql::catalog::table_metadata::TableMetadata<Vec<uqa_sql::ast::TableKeyConstraint>>>,
     hierarchy: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<uqa_sql::ast::TableHierarchy>>,

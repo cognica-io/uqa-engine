@@ -70,13 +70,15 @@ pub enum CatalogOidClass {
     AttributeDefault,
     /// `pg_trigger` rows.
     Trigger,
+    /// `pg_policy` rows.
+    Policy,
 }
 
 impl CatalogOidClass {
     pub const fn class_id(self) -> u32 {
         use crate::catalog::dependencies::{
-            ATTRIBUTE_DEFAULT_CLASS, CAST_CLASS, CONSTRAINT_CLASS, ENUM_CLASS, PROCEDURE_CLASS,
-            RELATION_CLASS, REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS,
+            ATTRIBUTE_DEFAULT_CLASS, CAST_CLASS, CONSTRAINT_CLASS, ENUM_CLASS, POLICY_CLASS,
+            PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS,
         };
         match self {
             Self::Constraint => CONSTRAINT_CLASS,
@@ -88,6 +90,7 @@ impl CatalogOidClass {
             Self::Procedure => PROCEDURE_CLASS,
             Self::AttributeDefault => ATTRIBUTE_DEFAULT_CLASS,
             Self::Trigger => TRIGGER_CLASS,
+            Self::Policy => POLICY_CLASS,
         }
     }
 
@@ -102,6 +105,7 @@ impl CatalogOidClass {
             Self::Procedure => "function",
             Self::AttributeDefault => "default",
             Self::Trigger => "trigger",
+            Self::Policy => "policy",
         }
     }
 }

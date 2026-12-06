@@ -61,7 +61,10 @@ pub fn build_pg_tables(
                 "hastriggers",
                 bool_value(catalog.relation_has_triggers(resolution, &name)?),
             ),
-            ("rowsecurity", bool_value(false)),
+            (
+                "rowsecurity",
+                bool_value(table_snapshot.row_security.enabled),
+            ),
             ("table_catalog", catalog_name()),
             ("table_schema", str_value(schema)),
             ("table_type", str_value("BASE TABLE")),
