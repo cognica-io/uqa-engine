@@ -130,7 +130,7 @@ impl MemoryImageKey {
         key.0.extend_from_slice(&generation)?;
         match unit {
             MemoryTableUnit::Metadata(slot) => {
-                key.0.extend_from_slice(&[table_tag::METADATA, slot])?
+                key.0.extend_from_slice(&[table_tag::METADATA, slot])?;
             }
             MemoryTableUnit::Document(id) | MemoryTableUnit::Text(id) => {
                 key.0

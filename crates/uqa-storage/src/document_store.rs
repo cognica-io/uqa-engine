@@ -70,7 +70,7 @@ impl DocumentMetadata {
         self.xmin
     }
 
-    /// The locker, writer or MultiXact observed on this version.
+    /// The locker, writer or `MultiXact` observed on this version.
     #[must_use]
     pub const fn tuple_xmax(self) -> Option<crate::mvcc::TupleXmax> {
         self.xmax
