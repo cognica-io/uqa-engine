@@ -168,13 +168,13 @@ impl DocumentStore for PortalSnapshotProbeStore {
     }
 
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {
-        if let Some(error) = self.presence_error {
-            return Err(error());
-        }
-        Ok(self.docs.contains_key(&doc_id))
+        Ok(self.get_metadata(doc_id)?.is_some())
     }
 
     fn get_metadata(&self, doc_id: DocId) -> StorageBackendResult<Option<DocumentMetadata>> {
+        if let Some(error) = self.presence_error {
+            return Err(error());
+        }
         Ok(self.docs.get(&doc_id).map(StoredDocument::metadata))
     }
 
@@ -767,19 +767,35 @@ fn prepared_document_presence_failure_does_not_publish_a_write() {
         .unwrap();
     let mut probe = PortalSnapshotProbeStore::from_table(&engine, "presence_failure");
     let id = *probe.docs.keys().next().unwrap();
+    let replacement = StoredDocument::with_metadata(
+        BTreeMap::from([("body".into(), Value::Str("new".into()))]),
+        probe.docs[&id].metadata(),
+    );
     probe.presence_error = Some(|| StorageBackendError::Other("injected presence failure".into()));
     let row_reads = probe.row_reads.clone();
     let table = engine.table("presence_failure").unwrap().unwrap();
     *table.document_store.write() = uqa_storage::StorageHandle::new(Box::new(probe));
-    let error = engine
-        .add_prepared_document_without_fts_impl(
+    let identity = uqa_execution::mutation::publication::InsertedIdentity::Unknown;
+    for result in [
+        engine.add_prepared_document_without_fts_impl(
             "presence_failure",
             id,
-            BTreeMap::from([("body".into(), Value::Str("new".into()))]),
-            uqa_execution::mutation::publication::InsertedIdentity::Unknown,
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("injected presence failure"));
+            replacement.fields().clone(),
+            identity,
+        ),
+        engine.add_prepared_stored_document_impl(
+            "presence_failure",
+            id,
+            replacement,
+            identity,
+            false,
+        ),
+    ] {
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("injected presence failure"));
+    }
     assert_eq!(row_reads.load(Ordering::Relaxed), 0);
     assert_eq!(
         table.document_store.read().get(id).unwrap().unwrap()["body"],
