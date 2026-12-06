@@ -1,0 +1,393 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT pg_catalog.format('%2$L|%1$I|%3$s|%2$s', pg_typeof(1::double precision), pg_typeof(1), true), format('literal %%')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "'integer'|\"double precision\"|t|integer",
+              "literal %"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_bound_outputs"
+    },
+    {
+      "sql": "SELECT format('%s', ARRAY['integer'::regtype,'text'::regtype]), format('%s', ROW('integer'::regtype, true))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{integer,text}",
+              "(integer,t)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_array_operand"
+    },
+    {
+      "sql": "SELECT format('%4$s %2$I %1$L %3$s', VARIADIC ARRAY[['integer'::regtype,'double precision'::regtype],['text'::regtype,'boolean'::regtype]]), format('%s/%s', VARIADIC '[0:1]={integer,text}'::regtype[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "boolean \"double precision\" 'integer' text",
+              "integer/text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_explicit_array"
+    },
+    {
+      "sql": "SELECT format('%2$*1$s', 5::smallint, true), format('%*s', '-4', pg_typeof(true)), format('%*s', NULL::int, 'x')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "    t",
+              "boolean",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_width"
+    },
+    {
+      "sql": "SELECT format('%*s', pg_typeof(1), 'x')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type integer: \"integer\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_typed_width_error"
+    },
+    {
+      "sql": "SELECT format('literal', VARIADIC NULL::regtype[]), format(NULL::text, VARIADIC ARRAY['integer'::regtype]), format('%L|%s', NULL::regtype, NULL::regtype)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "literal",
+              null,
+              "NULL|"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_null_variadic"
+    },
+    {
+      "sql": "SELECT format('%s', VARIADIC NULL::regtype[])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "too few arguments for format()",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_null_empty"
+    },
+    {
+      "sql": "SELECT concat(true, ':', pg_typeof(1)), concat_ws('/', pg_typeof(1), NULL::regtype, pg_typeof(true)), concat_ws('|', VARIADIC ARRAY['integer'::regtype,'text'::regtype]), concat(VARIADIC NULL::regtype[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "concat",
+            "concat_ws",
+            "concat_ws",
+            "concat"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "t:integer",
+              "integer/boolean",
+              "integer|text",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "concat_typed_outputs"
+    },
+    {
+      "sql": "CREATE SCHEMA format_shadow",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_shadow_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION format_shadow.format(text, integer) RETURNS text LANGUAGE SQL IMMUTABLE AS 'SELECT $1 || ''/local'''",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_shadow_overload"
+    },
+    {
+      "sql": "SET search_path TO format_shadow, pg_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_search_path"
+    },
+    {
+      "sql": "SELECT format('x', 1), pg_catalog.format('%s', pg_typeof(1)), format('%s', pg_typeof(true)), format_shadow.format('qualified', 2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format",
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "x/local",
+              "integer",
+              "boolean",
+              "qualified/local"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_overload_resolution"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_restore_path"
+    },
+    {
+      "sql": "SELECT format('%s/%s', VARIADIC '2 3'::int2vector)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "2/3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "variadic_vector"
+    },
+    {
+      "sql": "SELECT oid::integer, prosrc::text, proargtypes::text, provariadic::integer, proisstrict FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND proname = 'format' ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prosrc",
+            "proargtypes",
+            "provariadic",
+            "proisstrict"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "3539",
+              "text_format",
+              "25 2276",
+              "2276",
+              "f"
+            ],
+            [
+              "3540",
+              "text_format_nv",
+              "25",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "output_catalog"
+    }
+  ]
+}

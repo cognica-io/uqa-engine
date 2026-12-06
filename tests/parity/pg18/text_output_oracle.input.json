@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "format_bound_outputs",
+      "sql": "SELECT pg_catalog.format('%2$L|%1$I|%3$s|%2$s', pg_typeof(1::double precision), pg_typeof(1), true), format('literal %%')"
+    },
+    {
+      "id": "format_array_operand",
+      "sql": "SELECT format('%s', ARRAY['integer'::regtype,'text'::regtype]), format('%s', ROW('integer'::regtype, true))"
+    },
+    {
+      "id": "format_explicit_array",
+      "sql": "SELECT format('%4$s %2$I %1$L %3$s', VARIADIC ARRAY[['integer'::regtype,'double precision'::regtype],['text'::regtype,'boolean'::regtype]]), format('%s/%s', VARIADIC '[0:1]={integer,text}'::regtype[])"
+    },
+    {
+      "id": "format_width",
+      "sql": "SELECT format('%2$*1$s', 5::smallint, true), format('%*s', '-4', pg_typeof(true)), format('%*s', NULL::int, 'x')"
+    },
+    {
+      "id": "format_typed_width_error",
+      "sql": "SELECT format('%*s', pg_typeof(1), 'x')"
+    },
+    {
+      "id": "format_null_variadic",
+      "sql": "SELECT format('literal', VARIADIC NULL::regtype[]), format(NULL::text, VARIADIC ARRAY['integer'::regtype]), format('%L|%s', NULL::regtype, NULL::regtype)"
+    },
+    {
+      "id": "format_null_empty",
+      "sql": "SELECT format('%s', VARIADIC NULL::regtype[])"
+    },
+    {
+      "id": "concat_typed_outputs",
+      "sql": "SELECT concat(true, ':', pg_typeof(1)), concat_ws('/', pg_typeof(1), NULL::regtype, pg_typeof(true)), concat_ws('|', VARIADIC ARRAY['integer'::regtype,'text'::regtype]), concat(VARIADIC NULL::regtype[])"
+    },
+    {
+      "id": "format_shadow_schema",
+      "sql": "CREATE SCHEMA format_shadow"
+    },
+    {
+      "id": "format_shadow_overload",
+      "sql": "CREATE FUNCTION format_shadow.format(text, integer) RETURNS text LANGUAGE SQL IMMUTABLE AS 'SELECT $1 || ''/local'''"
+    },
+    {
+      "id": "format_search_path",
+      "sql": "SET search_path TO format_shadow, pg_catalog, public"
+    },
+    {
+      "id": "format_overload_resolution",
+      "sql": "SELECT format('x', 1), pg_catalog.format('%s', pg_typeof(1)), format('%s', pg_typeof(true)), format_shadow.format('qualified', 2)"
+    },
+    {
+      "id": "format_restore_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "variadic_vector",
+      "sql": "SELECT format('%s/%s', VARIADIC '2 3'::int2vector)"
+    },
+    {
+      "id": "output_catalog",
+      "sql": "SELECT oid::integer, prosrc::text, proargtypes::text, provariadic::integer, proisstrict FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND proname = 'format' ORDER BY oid"
+    }
+  ]
+}

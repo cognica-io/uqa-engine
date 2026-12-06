@@ -39,6 +39,7 @@ impl<'a> Fields<'a> {
                 self.scalar(collation_oid.to_le_bytes());
                 self.optional_u32(noncollatable_type_oid);
             }
+            D::TextOutput(operation) => self.scalar([operation.image_tag()]),
             D::TypeOf { type_oid } => self.scalar(type_oid.to_le_bytes()),
             D::ArraySlicesWithBounds(bounds) => self.scalar(bounds.stored_masks()),
             D::ValueNullTest { negated } => self.flag(negated),

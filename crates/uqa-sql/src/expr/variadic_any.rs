@@ -58,13 +58,17 @@ pub(crate) fn not_an_array() -> SQLError {
     }
 }
 
-fn flatten(values: &[Value], output: &mut Vec<(Option<String>, Value)>) {
+pub(super) fn visit_elements<'a, E>(
+    values: &'a [Value],
+    visit: &mut impl FnMut(&'a Value) -> std::result::Result<(), E>,
+) -> std::result::Result<(), E> {
     for value in values {
         match value {
-            Value::List(values) => flatten(values, output),
-            value => output.push((None, value.clone())),
+            Value::List(values) => visit_elements(values, visit)?,
+            value => visit(value)?,
         }
     }
+    Ok(())
 }
 
 /// Expand the final explicit `VARIADIC` argument of a `VARIADIC "any"` built-in. Other calls keep their arguments.
@@ -87,12 +91,16 @@ pub fn expand_variadic_any(
             Ok(VariadicAnyArguments::Arguments(arguments))
         }
         Value::Null => Ok(VariadicAnyArguments::NullResult),
-        Value::Array(array) => {
-            flatten(array.elements(), &mut arguments);
-            Ok(VariadicAnyArguments::Arguments(arguments))
-        }
-        Value::List(values) => {
-            flatten(&values, &mut arguments);
+        Value::Array(_) | Value::List(_) => {
+            let elements = match &variadic {
+                Value::Array(array) => array.elements(),
+                Value::List(values) => values.as_slice(),
+                _ => unreachable!(),
+            };
+            visit_elements(elements, &mut |value| {
+                arguments.push((None, value.clone()));
+                Ok::<(), SQLError>(())
+            })?;
             Ok(VariadicAnyArguments::Arguments(arguments))
         }
         _ => Err(not_an_array()),

@@ -528,6 +528,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     };
     if let Some(dispatch) = dispatch {
         match dispatch {
+            FunctionDispatch::TextOutput(_) => return inline(ColumnType::Text, control),
             FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
             FunctionDispatch::TypeSupport {
                 operation,

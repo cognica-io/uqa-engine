@@ -112,6 +112,11 @@ impl BuiltinRoutineCatalogEntry {
         Some(body)
     }
 
+    const fn has_variadic_any(self) -> bool {
+        matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
+            && TextOutputFunction::by_oid(self.oid).is_some()
+    }
+
     pub const fn variadic_type(self) -> i64 {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.variadic_type;
@@ -119,8 +124,10 @@ impl BuiltinRoutineCatalogEntry {
         if JsonPathFunction::by_oid(self.oid).is_some() {
             return 25;
         }
+        if self.has_variadic_any() {
+            return crate::ast::ExpressionPseudoType::Any as i64;
+        }
         match self.oid {
-            3058 | 3059 => 2276,
             3343 => 25,
             4282 => 3904,
             4285 => 3906,
@@ -142,13 +149,14 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(entry) = JsonPathFunction::by_oid(self.oid) {
             return Some(entry.argument_oids);
         }
+        if self.has_variadic_any() {
+            return Some(self.argument_types);
+        }
         match self.oid {
             3713 => Some(&[26, 23, 25, 25]),
             3714 => Some(&[25, 23, 25, 25]),
             3343 => Some(self.argument_types),
             3322 => Some(&[3614, 25, 1005, 1009]),
-            3058 => Some(&[2276]),
-            3059 => Some(&[25, 2276]),
             3078 => Some(&[26, 20, 20, 20, 20, 16, 20, 26]),
             6427 => Some(&[2205, 20, 16]),
             1689 => Some(&[1034, 26, 26, 25, 16]),
@@ -166,10 +174,16 @@ impl BuiltinRoutineCatalogEntry {
         if JsonPathFunction::by_oid(self.oid).is_some() {
             return Some(&["i", "v"]);
         }
+        if self.has_variadic_any() {
+            return Some(if self.argument_types.len() == 1 {
+                &["v"]
+            } else {
+                &["i", "v"]
+            });
+        }
         match self.oid {
             3322 | 3713 | 3714 => Some(&["i", "o", "o", "o"]),
-            3058 => Some(&["v"]),
-            3059 | 3343 => Some(&["i", "v"]),
+            3343 => Some(&["i", "v"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
             6427 => Some(&["i", "o", "o"]),
             1689 => Some(&["i", "o", "o", "o", "o"]),
@@ -314,6 +328,7 @@ mod substrings;
 mod support;
 mod temporal;
 mod text;
+pub use text::TextOutputFunction;
 mod text_search;
 mod type_io;
 pub(crate) use operator_support::{

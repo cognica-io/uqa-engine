@@ -111,7 +111,10 @@ fn evaluate_function(
     } else {
         eval_call_arguments_with_control(args, context, control)?
     };
-    let arguments = if !call.positional && binding.is_none_or(|binding| binding.builtin) {
+    let arguments = if !call.positional
+        && binding.is_none_or(|binding| {
+            binding.builtin && !matches!(binding.dispatch, Some(FunctionDispatch::TextOutput(_)))
+        }) {
         match super::super::call_arguments::expand_variadic_any_arguments(
             binding.map_or(name, |binding| binding.name.as_ref()),
             args,

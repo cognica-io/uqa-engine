@@ -115,6 +115,12 @@ impl Fields<'_> {
                     value_argument,
                 })
             }
+            3 => {
+                let count = self.binary.count().await?;
+                let (types, reservation) = self.image_values::<u32>(count).await?.into_parts();
+                memory.absorb(reservation);
+                FunctionValueBinding::OutputTypes(types)
+            }
             _ => return Err(invalid("function value binding tag")),
         };
         Ok(Budgeted::new(Some(Box::new(value)), memory))

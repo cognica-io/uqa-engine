@@ -242,6 +242,9 @@ impl<'a> Walker<'a> {
                         self.ty(ty)?;
                     }
                 }
+                crate::ast::FunctionValueBinding::OutputTypes(types) => {
+                    self.buffer::<u32>(types.capacity())?;
+                }
                 crate::ast::FunctionValueBinding::Assignment(assignment) => {
                     self.buffer::<crate::ast::AssignmentPathStep>(assignment.path.capacity())?;
                 }

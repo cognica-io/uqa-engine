@@ -270,6 +270,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             || binding.is_some_and(FunctionBinding::is_polymorphic_builtin_syntax)
         {
             (None, None)
+        } else if let Some(selected) = crate::type_resolution::text_output::resolve_call(
+            name,
+            binding,
+            crate::type_resolution::RoutineCallDescriptor {
+                argument_names: &arguments.names,
+                argument_types: &types,
+                explicit_variadic: arguments.variadic,
+            },
+            Some(self.routines),
+            &self.scope.control(),
+        )? {
+            (Some(selected), None)
         } else if let Some(selected) = crate::type_resolution::json_path::resolve_call(
             name,
             binding,

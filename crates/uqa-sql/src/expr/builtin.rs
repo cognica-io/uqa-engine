@@ -262,7 +262,7 @@ pub fn bound_scalar_function_strictness(
             | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
-            FunctionDispatch::MergeAction => Some(false),
+            FunctionDispatch::TextOutput(_) | FunctionDispatch::MergeAction => Some(false),
             FunctionDispatch::Conditional(kind) => {
                 kind.accepts_arity(argument_count).then_some(false)
             }
@@ -364,6 +364,9 @@ pub(super) fn eval_dispatched_builtin_with_control(
             context.engine,
             control,
         ),
+        FunctionDispatch::TextOutput(operation) => {
+            super::text_output::evaluate(operation, binding, evaluated, context.engine, control)
+        }
         FunctionDispatch::TypeOf { type_oid } => {
             Ok(control.finish(Value::Int(i64::from(type_oid)), control.empty_reservation())?)
         }

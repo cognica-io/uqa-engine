@@ -51,9 +51,17 @@ impl<'de> Deserialize<'de> for FunctionBinding {
 pub enum FunctionValueBinding {
     CompositeField(CompositeFieldBinding),
     Assignment(super::AssignmentBinding),
+    /// Actual argument type OIDs for routines that invoke PostgreSQL type output functions.
+    OutputTypes(Vec<u32>),
 }
 
 impl FunctionBinding {
+    pub fn output_types(&self) -> Option<&[u32]> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::OutputTypes(types)) => Some(types),
+            _ => None,
+        }
+    }
     pub fn composite_field(&self) -> Option<&CompositeFieldBinding> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::CompositeField(field)) => Some(field),
@@ -200,6 +208,8 @@ pub enum FunctionDispatch {
     TypeOf {
         type_oid: u32,
     },
+    /// A catalog-selected text routine that reads its operands through their declared output functions.
+    TextOutput(crate::catalog::builtin_routines::TextOutputFunction),
     NamedArgument,
     VariadicArgument,
     ArraySubscripts,
@@ -440,6 +450,7 @@ impl FunctionDispatch {
             Self::Collate { .. } => "COLLATE",
             Self::CollationFor { .. } => "pg_catalog.pg_collation_for",
             Self::TypeOf { .. } => "pg_catalog.pg_typeof",
+            Self::TextOutput(operation) => operation.name(),
             Self::NamedArgument => "named argument",
             Self::VariadicArgument => "VARIADIC argument",
             Self::ArraySubscripts | Self::Subscript => "subscript",

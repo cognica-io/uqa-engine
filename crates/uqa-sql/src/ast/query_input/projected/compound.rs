@@ -48,7 +48,7 @@ async fn read_cte_body<'a>(
     finish(parts, value)
 }
 
-const BINDING_KEYS: &[&str; 2] = &["composite_field", "assignment"];
+const BINDING_KEYS: &[&str; 3] = &["composite_field", "assignment", "output_types"];
 projected_struct!(FunctionBinding {
     object_id: default(None), name: required, argument_types: required,
     builtin: defaulted, dispatch: default(None), invocation: default(None),
@@ -57,7 +57,7 @@ projected_struct!(FunctionBinding {
 
 async fn read_value_binding<'a>(
     input: Input<'a>,
-    fields: &FlatFields<'a, 2>,
+    fields: &FlatFields<'a, 3>,
     work: &mut super::Work<'a>,
 ) -> Result<Native<Option<Box<FunctionValueBinding>>>> {
     let Some((index, child)) = fields.values(input).next() else {
@@ -68,6 +68,7 @@ async fn read_value_binding<'a>(
         let value = match index {
             0 => FunctionValueBinding::CompositeField(parts.take(child.read(work).await?)),
             1 => FunctionValueBinding::Assignment(parts.take(child.read(work).await?)),
+            2 => FunctionValueBinding::OutputTypes(parts.take(child.read(work).await?)),
             _ => unreachable!("declared value binding"),
         };
         finish(parts, value)

@@ -250,6 +250,8 @@ pub(crate) fn builtin_routine_type_with_control(
 ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
     let ty = if let Some(ty) = builtin_scalar_type(oid) {
         ty.clone_with_control(control)?
+    } else if let Some(pseudo) = crate::ast::ExpressionPseudoType::from_oid(oid) {
+        control.finish(ColumnType::Pseudo(pseudo), control.empty_reservation())?
     } else if let Some(element) = builtin_array_element(oid) {
         ColumnType::array_with_control(element.clone_with_control(control)?, control)?
     } else {

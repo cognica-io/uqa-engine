@@ -91,6 +91,9 @@ impl Lowering<'_> {
         use crate::ast::{AssignmentBinding, CompositeFieldBinding, FunctionValueBinding};
         self.checkpoint(work).await?;
         Ok(match binding {
+            FunctionValueBinding::OutputTypes(types) => {
+                FunctionValueBinding::OutputTypes(map_from!(self, types.iter(), work, |oid| *oid))
+            }
             FunctionValueBinding::Assignment(assignment) => {
                 FunctionValueBinding::Assignment(AssignmentBinding {
                     path: map_from!(self, assignment.path.iter(), work, |step| *step),

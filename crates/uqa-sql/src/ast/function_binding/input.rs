@@ -88,6 +88,7 @@ impl<'a> Input<'a, '_> {
                 let content = input.content(token)?;
                 if flattened.is_none() {
                     match key {
+                        "output_types" => flattened = Some(("output_types", content)),
                         "composite_field" => flattened = Some(("composite_field", content)),
                         "assignment" => flattened = Some(("assignment", content)),
                         _ => (),

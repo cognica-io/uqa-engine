@@ -37,13 +37,14 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                            RAISE EXCEPTION 'caught message';
                          EXCEPTION WHEN OTHERS THEN
                            DECLARE sqlerrm text := NEW.label;
-                           BEGIN result.description := sqlerrm; END;
+                           BEGIN result.description := format('%s/%s', sqlerrm, pg_typeof(result.number)); END;
                          END;
                          RETURN result;
                        WHEN 'changed' THEN RETURN ROW(NEW.id + 2, upper(NEW.label))::entries;
                      END CASE;
                    END $$;
                  CREATE TRIGGER build_entry BEFORE INSERT ON entries FOR EACH ROW EXECUTE FUNCTION build_entry('initial');
+                 CREATE VIEW entry_types AS SELECT format('%s/%s', VARIADIC ARRAY[pg_typeof(id), pg_typeof(label)]) AS types FROM entries;
                  INSERT INTO entries VALUES (1, 'parent'), (5, 'keep')",
                 &[],
             ).unwrap();
@@ -65,6 +66,13 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                     &[],
                 )
                 .unwrap();
+            let types = db
+                .sql("SELECT DISTINCT types FROM entry_types", &[])
+                .unwrap();
+            assert_eq!(
+                types.value_at(0, 0),
+                Some(&Value::Str("integer/text".into()))
+            );
             db.sql("BEGIN", &[]).unwrap();
             let inserted = db.sql("INSERT INTO entries VALUES (20, 'probe'), (30, 'suppressed'), (40, 'formed') RETURNING id::text || ':' || label AS entry", &[]).unwrap();
             assert_eq!(inserted.affected_rows, 2);
@@ -81,7 +89,15 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                 .collect::<Vec<_>>()
         },
     );
-    assert_eq!(initial, ["2:parent", "6:keep", "21:probe", "40:initial"]);
+    assert_eq!(
+        initial,
+        [
+            "2:parent/integer",
+            "6:keep/integer",
+            "21:probe/integer",
+            "40:initial"
+        ]
+    );
     assert_eq!(changed, ["6:updated", "9:CHILD", "22:PROBE", "40:changed"]);
 }
 

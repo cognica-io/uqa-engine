@@ -23,6 +23,7 @@ enum BindingStep {
     Sources(usize),
     Parameters(usize),
     Value,
+    OutputTypes(usize),
     ChangedType,
     Assignment(usize),
     Dispatch,
@@ -60,6 +61,11 @@ impl<'a> Binding<'a> {
                 fields.composite_field(value);
                 *column_type = Some(&value.result_type);
                 BindingStep::ChangedType
+            }
+            Some(FunctionValueBinding::OutputTypes(types)) => {
+                fields.scalar([3]);
+                fields.count(types.len());
+                BindingStep::OutputTypes(0)
             }
             Some(FunctionValueBinding::Assignment(value)) => {
                 fields.scalar([2]);
@@ -153,6 +159,14 @@ impl<'a> Binding<'a> {
                 BindingStep::Value => {
                     self.value_binding(fields, column_type);
                     return Ok(true);
+                }
+                BindingStep::OutputTypes(index) => {
+                    if let Some(oid) = binding.output_types().and_then(|types| types.get(index)) {
+                        fields.scalar(oid.to_le_bytes());
+                        self.step = BindingStep::OutputTypes(index + 1);
+                        return Ok(true);
+                    }
+                    self.step = BindingStep::Dispatch;
                 }
                 BindingStep::ChangedType => {
                     let value = binding.composite_field().expect("composite field payload");

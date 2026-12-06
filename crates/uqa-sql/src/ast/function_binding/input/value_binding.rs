@@ -19,6 +19,9 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<FunctionValueBinding>, InputError> {
         let mut parts = Parts::new(self.control);
         let value = match tag {
+            "output_types" => FunctionValueBinding::OutputTypes(
+                parts.take(self.array(token, |input, token| input.scalar(number::<u32>(token)?))?),
+            ),
             "composite_field" => {
                 FunctionValueBinding::CompositeField(parts.take(self.composite_field(token)?))
             }

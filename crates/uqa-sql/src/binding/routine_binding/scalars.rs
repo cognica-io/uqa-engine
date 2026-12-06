@@ -326,6 +326,14 @@ fn select_overload(
             control,
         )?
         .map(|resolved| resolved.selected)
+    } else if let Some(selected) = crate::type_resolution::text_output::resolve_call(
+        name,
+        binding,
+        signature,
+        Some(resolver),
+        control,
+    )? {
+        Some(selected)
     } else if crate::catalog::json_path::JsonPathFunction::lookup(name).is_some() {
         crate::type_resolution::json_path::resolve_call(
             name,
