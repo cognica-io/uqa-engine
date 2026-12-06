@@ -66,7 +66,8 @@ class OwnershipTests(unittest.TestCase):
                      "crates/uqa-storage/src/test_support/tests/fixtures.rs",
                      "scripts/verify-c-clients.py", "scripts/verify-c-configurations.py",
                      "scripts/tests/test_c_consumer_execution.py",
-                     "scripts/tests/test_c_configurations.py", ".github/scripts/c-sanitizer-cc.sh"):
+                     "scripts/tests/test_c_configurations.py", ".github/scripts/c-sanitizer-cc.sh",
+                     ".github/scripts/prepare-linux-sanitizer-memory.sh"):
             with self.subTest(path=path):
                 self.assertTrue(SCOPE.affected("bindings", path))
                 self.assertFalse(SCOPE.affected("packages", path))

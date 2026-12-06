@@ -165,6 +165,7 @@ jobs:
         shell: bash
         run: |
           bash .github/scripts/free-linux-runner-disk.sh
+          bash .github/scripts/prepare-linux-sanitizer-memory.sh
           # Instrument the large SQL and Engine crates in small, serial LLVM units.
           printf '%s\n' 'CARGO_BUILD_JOBS=1' 'CARGO_PROFILE_TEST_CODEGEN_UNITS=256' \
             "RUSTFLAGS=$RUSTFLAGS -Zunstable-options --jobs-backend=1" >> "$GITHUB_ENV"
