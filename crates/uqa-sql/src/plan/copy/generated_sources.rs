@@ -90,9 +90,10 @@ impl Copying<'_> {
         left: MutableSourcePlan,
         right: MutableSourcePlan,
         lateral: bool,
+        comma: bool,
     ) -> Result<SourcePlan> {
         Ok(SourcePlan::Join {
-            comma: false,
+            comma,
             left: self.field("left", |copying| {
                 copying.boxed(|copying| copying.take_source(left))
             })?,
