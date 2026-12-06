@@ -35,7 +35,37 @@ pub(super) struct RestoreAdmission(Admission);
 
 /// Holds physical admission through initialization or conversion of an owned file.
 pub(crate) struct DatabaseAdmission {
-    _admission: Admission,
+    _admission: Box<dyn Send + Sync>,
+}
+
+fn share(active: &mut std::sync::Weak<()>) -> Arc<()> {
+    active.upgrade().unwrap_or_else(|| {
+        let guard = Arc::new(());
+        *active = Arc::downgrade(&guard);
+        guard
+    })
+}
+
+#[derive(Default)]
+pub(super) struct MemoryCatalogAdmission {
+    physical: std::sync::Weak<()>,
+    conversion: std::sync::Weak<()>,
+}
+
+impl MemoryCatalogAdmission {
+    fn enter_physical(&mut self) -> Result<Arc<()>> {
+        if self.conversion.strong_count() != 0 {
+            return Err(SQLiteError::DatabaseRestoreBusy);
+        }
+        Ok(share(&mut self.physical))
+    }
+
+    fn enter_conversion(&mut self) -> Result<Arc<()>> {
+        if self.physical.strong_count() != 0 || self.conversion.strong_count() != 0 {
+            return Err(SQLiteError::DatabaseRestoreBusy);
+        }
+        Ok(share(&mut self.conversion))
+    }
 }
 
 impl DatabaseOwner {
@@ -49,29 +79,35 @@ impl DatabaseOwner {
             .lease
             .sole_owner_admission(control)?
             .map(|admission| DatabaseAdmission {
-                _admission: admission,
+                _admission: Box::new(admission),
             }))
     }
 }
 
 impl super::ManagedConnection {
+    pub(super) fn retain_physical_catalog(
+        &self,
+        control: &StorageReadControl,
+    ) -> Result<Box<dyn Send + Sync>> {
+        control.check()?;
+        match &self.pool.owner {
+            Some(owner) => owner.lease.retain_physical_catalog(control),
+            None => Ok(Box::new(self.pool.memory_catalog.lock().enter_physical()?)),
+        }
+    }
+
     pub(crate) fn admit_record_initialization(
         &self,
         control: &StorageReadControl,
-    ) -> Result<Option<DatabaseAdmission>> {
+    ) -> Result<DatabaseAdmission> {
         control.check()?;
-        self.pool
-            .owner
-            .as_ref()
-            .map(|owner| {
-                owner
-                    .lease
-                    .admit_records(control)
-                    .map(|admission| DatabaseAdmission {
-                        _admission: admission,
-                    })
-            })
-            .transpose()
+        let admission: Box<dyn Send + Sync> = match &self.pool.owner {
+            Some(owner) => Box::new(owner.lease.admit_records(control)?),
+            None => Box::new(self.pool.memory_catalog.lock().enter_conversion()?),
+        };
+        Ok(DatabaseAdmission {
+            _admission: admission,
+        })
     }
 }
 
@@ -107,10 +143,12 @@ pub(super) fn admit_file_header(
     let held = admission(path, false, control)?;
     match path.metadata() {
         Ok(metadata) if metadata.len() > 0 => Ok(None),
-        Ok(_) => Ok(Some(DatabaseAdmission { _admission: held })),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok(Some(DatabaseAdmission { _admission: held }))
-        }
+        Ok(_) => Ok(Some(DatabaseAdmission {
+            _admission: Box::new(held),
+        })),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Some(DatabaseAdmission {
+            _admission: Box::new(held),
+        })),
         Err(error) => Err(error.into()),
     }
 }

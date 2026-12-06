@@ -24,6 +24,7 @@ mod ordered;
 mod points;
 mod receipts;
 mod reclamation;
+pub(super) use reclamation::open as file_connection;
 mod runs;
 mod sequence_durability;
 mod unused;

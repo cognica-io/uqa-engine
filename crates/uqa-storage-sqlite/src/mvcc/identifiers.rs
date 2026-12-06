@@ -73,6 +73,21 @@ pub(super) fn watermark(connection: &Connection, namespace: &[u8]) -> PhysicalRe
         .transpose()
 }
 
+pub(super) fn apply_request(
+    connection: &Connection,
+    namespace: &[u8],
+    request: IdentifierRequest,
+) -> PhysicalResult<IdentifierAllocation> {
+    let previous = watermark(connection, namespace)?;
+    let allocation = request.prepare(previous)?;
+    if previous != Some(allocation.watermark()) {
+        super::backup_metadata::retain_previous(connection, namespace, previous)?;
+        connection.prepare_cached("INSERT INTO _uqa_mvcc_identifiers VALUES (?1, ?2) ON CONFLICT(namespace) DO UPDATE SET watermark = excluded.watermark")?
+            .execute(params![namespace, allocation.watermark().to_be_bytes().as_slice()])?;
+    }
+    Ok(allocation)
+}
+
 pub(super) fn read(
     connection: &Connection,
     database: DatabaseId,
@@ -108,14 +123,7 @@ pub(super) fn allocate(
     let transaction = admission::begin(connection, control)?;
     native::check_mapping(&transaction, native)?;
     codec::header(&transaction, database)?;
-    let previous = watermark(&transaction, namespace)?;
-    let allocation = request.prepare(previous)?;
-    if previous != Some(allocation.watermark()) {
-        super::backup_metadata::retain_previous(&transaction, namespace, previous)?;
-        transaction
-            .prepare_cached("INSERT INTO _uqa_mvcc_identifiers VALUES (?1, ?2) ON CONFLICT(namespace) DO UPDATE SET watermark = excluded.watermark")?
-            .execute(params![namespace, allocation.watermark().to_be_bytes().as_slice()])?;
-    }
+    let allocation = apply_request(&transaction, namespace, request)?;
     control
         .cancellation()
         .check()

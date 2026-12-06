@@ -4,6 +4,8 @@ This page covers unreleased changes alongside UQA Engine 0.7.0 and earlier relea
 
 ## Unreleased
 
+Applications that construct a physical SQLite catalog with `Catalog::open` and `SQLiteStorageBackend::new` keep row-lock headers and MultiXact members in a companion database named `<database>.uqa-tuple-headers-<id>`. Keep its files with the physical catalog when moving a closed database. An encrypted catalog derives a separate key for the companion. Finish active transactions before opening the database with `Engine::open`. Conversion imports row-lock headers, MultiXact membership and the allocation positions of table and system catalog rows in the same transaction. Subsequent full and incremental backups preserve these positions, including addresses covered by a retained lock.
+
 Rust callers that name privilege catalog types or enum variants must preserve `ACL` in compound identifiers. Stored catalogs and backups retain their serialized names.
 
 Opening an existing database assigns missing physical positions to stored namespace, relation and column declarations, including dropped columns. Opening it again preserves those positions and their existing grants. A schema change that replaces its `pg_namespace` row receives a new position. SQLite native stores the position in its namespace identity record. SQLite key/value and redb use schema security record version 3. Full and incremental memory backups preserve the live positions and each catalog’s allocation cursor. Upgrade all processes that access the same database together.

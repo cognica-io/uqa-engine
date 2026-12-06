@@ -306,6 +306,37 @@ impl KeyValueReadRevision {
         }
     }
 
+    /// Whether the committed inputs to the logical catalog and row caches are unchanged. Physical tuple headers are observed independently of these caches.
+    pub fn same_committed_catalog_state(
+        &self,
+        earlier: &Self,
+        marks: Option<&dyn crate::mvcc::TupleVersionMarks>,
+    ) -> bool {
+        let (Some((database, through, _)), Some((previous_database, after, _))) =
+            (self.committed_state(), earlier.committed_state())
+        else {
+            return false;
+        };
+        if database != previous_database || through < after {
+            return false;
+        }
+        through == after
+            || marks
+                .and_then(|marks| marks.committed_tuple_metadata(database))
+                .is_some_and(|known| {
+                    after.successor().is_ok_and(|first| known.contains(&first))
+                        && known.contains(&through)
+                })
+    }
+
+    pub(crate) fn preceding_committed_view(&self) -> Option<Self> {
+        let (database, committed, false) = self.committed_state()? else {
+            return None;
+        };
+        let previous = CommitSequence::from_u64(committed.as_u64().checked_sub(1)?);
+        Some(Self::records(database, previous, None))
+    }
+
     /// Whether a record-set view includes this commit from the same database.
     /// Individual-record and unversioned identities cannot certify a snapshot.
     pub fn includes_commit(&self, database: DatabaseId, sequence: CommitSequence) -> bool {

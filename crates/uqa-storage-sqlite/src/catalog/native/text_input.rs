@@ -4,11 +4,13 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Native catalog text uses the same row-key validation as ordinary reads.
+//! Catalog text reads use the connection's record representation and retain the caller's memory allowance.
 
 use super::{string_ref, text, Catalog, Family, NativeRecordOwner};
 use crate::mvcc::native::{decode_record, NativeRecordIdentity};
+use crate::read_control::{payload_length, read_snapshot, reserve_bindings};
 use rusqlite::types::ValueRef;
+use rusqlite::OptionalExtension;
 use uqa_core::memory::{Budgeted, BudgetedString};
 use uqa_storage::{
     catalog::text_input::{
@@ -43,7 +45,7 @@ impl Catalog {
         CatalogTextInput::new(read, &prefix, decode, limits, control)
     }
 
-    pub(in crate::catalog) fn native_text_point_with_control(
+    pub(in crate::catalog) fn text_point_with_control(
         &self,
         family: Family,
         name: &str,
@@ -53,9 +55,13 @@ impl Catalog {
         control.check()?;
         limits.validate()?;
         control.check_value_size(name.len(), limits.maximum_key_bytes)?;
-        let snapshot = self.conn.native_snapshot()?.ok_or_else(|| {
-            StorageBackendError::Other("controlled metadata reads require native records".into())
-        })?;
+        let Some(snapshot) = self.conn.native_snapshot()? else {
+            return Ok(self.conn.with(|connection| {
+                read_snapshot(connection, |connection| {
+                    read_serialized_text(connection, family, name, limits, control)
+                })
+            })?);
+        };
         let identity =
             NativeRecordIdentity::new(family, NativeRecordOwner::Database(snapshot.database))
                 .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
@@ -69,10 +75,7 @@ impl Catalog {
             if let Some(value) = value {
                 let (_, row) = decode_record(&key, value, control)
                     .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-                let mut owned = BudgetedString::new(control.memory());
-                owned.push_str(string_ref(row[1])?)?;
-                let (text, memory) = owned.into_parts();
-                result = Some(Budgeted::new(text, memory));
+                result = Some(retain_text(row[1], control)?);
             }
             Ok(())
         })?;
@@ -110,6 +113,48 @@ impl Catalog {
         };
         self.native_row_input(family, decoder, limits, control)
     }
+}
+
+fn read_serialized_text(
+    connection: &rusqlite::Connection,
+    family: Family,
+    name: &str,
+    limits: CatalogTextLimits,
+    control: &StorageReadControl,
+) -> crate::Result<Option<Budgeted<String>>> {
+    let layout = family.layout();
+    let key = layout.columns[layout.primary_key[0]];
+    let value = layout.columns[1];
+    let source = format!("FROM {} WHERE {key} = ?1", layout.table);
+    let _binding = reserve_bindings(control, &[name.as_bytes()])?;
+    let size: Option<i64> = connection
+        .query_row(
+            &format!("SELECT octet_length({value}) {source}"),
+            [name],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(size) = size else { return Ok(None) };
+    let size = payload_length(size)?;
+    control.check_value_size(size, limits.maximum_value_bytes)?;
+    let _provider_buffer = control.memory().reserve(size)?;
+    let mut statement = connection.prepare_cached(&format!("SELECT {value} {source}"))?;
+    let mut rows = statement.query([name])?;
+    let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+    let text = retain_text(row.get_ref(0)?, control)?;
+    Ok(Some(text))
+}
+
+fn retain_text(
+    value: ValueRef<'_>,
+    control: &StorageReadControl,
+) -> crate::Result<Budgeted<String>> {
+    control.check()?;
+    let mut owned = BudgetedString::new(control.memory());
+    owned.push_str(string_ref(value)?)?;
+    control.check()?;
+    let (text, memory) = owned.into_parts();
+    Ok(Budgeted::new(text, memory))
 }
 
 fn decode(

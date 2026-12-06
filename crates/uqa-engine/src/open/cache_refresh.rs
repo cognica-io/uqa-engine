@@ -59,10 +59,9 @@ impl Engine {
             return;
         };
         let mut seen = self.epochs.seen_storage_read_view.lock();
-        if seen
-            .as_ref()
-            .is_some_and(|previous| current.same_committed_state(previous))
-        {
+        if seen.as_ref().is_some_and(|previous| {
+            current.same_committed_catalog_state(previous, backend.tuple_version_marks())
+        }) {
             *seen = Some(current);
         }
     }
@@ -101,7 +100,7 @@ impl Engine {
             .load(Ordering::Acquire);
         if !retain_definitions {
             if let Ok(Some(committed)) = backend.committed_data_revision() {
-                if committed.revision.follows_by_one_commit(&previous_view) {
+                if committed.follows_catalog_view(&previous_view, backend.tuple_version_marks()) {
                     // The provider certified that this exact commit preserved definitions. Retain the older data-generation baseline: a later foreign commit can then cause an extra refresh, but cannot hide a changed table. The receipt is this session's view, never a claim to have observed a later writer.
                     self.adopt_committed_view(
                         committed.revision,

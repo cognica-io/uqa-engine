@@ -407,6 +407,13 @@ impl Engine {
             None => store.put_stored(doc_id, stored),
         }
         .map_err(|err| crate::table_storage::document_store_write_error(&err))?;
+        if let (Some(catalog), Some(location)) =
+            (self.serialized_tuple_catalog(&t), metadata.tuple_location())
+        {
+            t.document_id_namespace()
+                .publish_tuple_location(catalog, location, &self.query_retention_control()?)
+                .map_err(|error| crate::table_storage::document_store_write_error(&error))?;
+        }
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
         }

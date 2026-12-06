@@ -22,7 +22,7 @@ mod memory;
 mod multixact;
 pub use multixact::{
     CapturedMultiXacts, MemoryMultiXactStore, MultiXactLookup, MultiXactMember, MultiXactMembers,
-    MultiXactRecordLayout, MultiXactStatus, MultiXactStore,
+    MultiXactRecordLayout, MultiXactStatus, MultiXactStore, MULTIXACT_IDENTIFIER_NAMESPACE,
 };
 mod notifications;
 mod occurrence;

@@ -30,12 +30,8 @@ use uqa_core::Value;
 
 use crate::{scalar_call_arguments, schema::ScalarTypeSchema, ScalarExpr};
 
-use super::common::base_type;
 use super::functions::{named_argument, named_argument_value};
-use super::{
-    canonical_column_type_name, canonical_routine_type_name, scalar_type_inner,
-    FunctionTypeResolver, ResolvedFunctionOverload,
-};
+use super::{scalar_type_inner, FunctionTypeResolver, ResolvedFunctionOverload};
 
 #[doc(hidden)]
 #[must_use]
@@ -335,7 +331,14 @@ fn coerce_arguments(
         let actual = scalar_type_inner(argument, schema, params, resolver)
             .ok()
             .flatten();
-        if requires_cast(argument, actual.as_ref(), declared) {
+        if selected::requires_cast(
+            argument,
+            actual.as_ref(),
+            declared,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary argument coercion")
+        {
             *argument = ScalarExpr::Cast {
                 implicit: true,
                 expr: Box::new(std::mem::replace(
@@ -346,28 +349,6 @@ fn coerce_arguments(
             };
         }
     }
-}
-
-fn requires_cast(
-    argument: &ScalarExpr,
-    actual: Option<&ColumnType>,
-    declared: &ColumnType,
-) -> bool {
-    if *declared == ColumnType::AnyArray
-        || matches!(declared, ColumnType::Named(name) if name == "any")
-    {
-        return false;
-    }
-    if matches!(
-        argument,
-        ScalarExpr::Literal(Value::Str(_) | Value::Null) | ScalarExpr::Param(_)
-    ) {
-        return true;
-    }
-    actual.is_none_or(|actual| {
-        canonical_column_type_name(base_type(actual))
-            != canonical_routine_type_name(&declared.sql_name())
-    })
 }
 
 /// Return the operation retained by binding or declared by its selected catalog signature.

@@ -11,26 +11,39 @@ use uqa_core::DocId;
 use uqa_sql::SQLError;
 
 /// Keep an unused identity reserved until transaction completion. Candidate reservations must skip conflicting holders: an allocator must never wait for an unrelated INSERT before evaluating its remaining row-locking expressions. The occupancy read follows the grant and includes the latest committed state, since a previous reservation may have committed and been released after the caller's statement snapshot was pinned.
-pub fn reserve_document_id(
-    mut next_candidate: impl FnMut() -> Result<DocId, SQLError>,
-    mut try_reserve: impl FnMut(DocId) -> Result<LockAcquire, SQLError>,
-    mut occupied: impl FnMut(DocId) -> Result<bool, SQLError>,
+pub fn reserve_identity<T: Copy>(
+    mut next_candidate: impl FnMut() -> Result<T, SQLError>,
+    mut try_reserve: impl FnMut(T) -> Result<LockAcquire, SQLError>,
+    mut occupied: impl FnMut(T) -> Result<bool, SQLError>,
     mut release: impl FnMut(RowLockAcquisition),
-) -> Result<DocId, SQLError> {
+) -> Result<T, SQLError> {
     loop {
         let candidate = next_candidate()?;
-        let LockAcquire::Granted { acquisition, .. } = try_reserve(candidate)? else {
+        // A reentrant grant belongs to an identity already staged by this transaction.
+        let LockAcquire::Granted {
+            acquisition: Some(acquisition),
+            ..
+        } = try_reserve(candidate)?
+        else {
             continue;
         };
         let exists = occupied(candidate);
         if matches!(exists, Ok(false)) {
             return Ok(candidate);
         }
-        if let Some(acquisition) = acquisition {
-            release(acquisition);
-        }
+        release(acquisition);
         exists?;
     }
+}
+
+/// Reserve an unused document ID through the same acquisition and occupancy protocol as physical row addresses.
+pub fn reserve_document_id(
+    next_candidate: impl FnMut() -> Result<DocId, SQLError>,
+    try_reserve: impl FnMut(DocId) -> Result<LockAcquire, SQLError>,
+    occupied: impl FnMut(DocId) -> Result<bool, SQLError>,
+    release: impl FnMut(RowLockAcquisition),
+) -> Result<DocId, SQLError> {
+    reserve_identity(next_candidate, try_reserve, occupied, release)
 }
 
 #[cfg(test)]
@@ -115,7 +128,11 @@ mod tests {
             acquire(1, 1).unwrap(),
             LockAcquire::Granted { .. }
         ));
-        let mut candidates = 1..=3;
+        assert!(matches!(
+            acquire(2, 0).unwrap(),
+            LockAcquire::Granted { .. }
+        ));
+        let mut candidates = 0..=3;
         let mut checked = Vec::new();
         let selected = reserve_document_id(
             || Ok(candidates.next().expect("available candidate")),
@@ -129,6 +146,7 @@ mod tests {
         .unwrap();
         assert_eq!(selected, 3);
         assert_eq!(checked, vec![2, 3]);
+        assert!(matches!(acquire(3, 0).unwrap(), LockAcquire::Skipped));
         assert!(matches!(acquire(3, 1).unwrap(), LockAcquire::Skipped));
         assert!(matches!(
             acquire(3, 2).unwrap(),

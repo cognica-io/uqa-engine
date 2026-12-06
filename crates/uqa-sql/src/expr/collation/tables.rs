@@ -7,7 +7,7 @@
 //! Load the immutable ICU 76.1 collation tables with Unihan primary weights.
 
 use super::elements::{CollationElement32, FALLBACK_CE32, JAMO_COUNT};
-use super::profiles::CollationProfile;
+use super::profiles::{CollationProfile, CollationProperty};
 use crate::catalog::collations::ICUOrdering;
 use crate::SQLError;
 use icu_collator::{
@@ -99,7 +99,7 @@ struct Profile {
 
 static PROFILES: LazyLock<Vec<Profile>> = LazyLock::new(|| {
     CollationProfile::all()
-        .map(|source| Profile {
+        .map(|(source, _)| Profile {
             source,
             tables: OnceLock::new(),
         })
@@ -131,13 +131,8 @@ impl LocaleTables {
             id: id.as_borrowed(),
             ..Default::default()
         };
-        let has = |name| {
-            profile
-                .properties
-                .split_ascii_whitespace()
-                .any(|prop| prop == name)
-        };
-        let variable_limit = if has("shift-punctuation") {
+        let properties = profile.properties()?;
+        let variable_limit = if properties.contains(CollationProperty::ShiftPunctuation) {
             let last = root
                 .special
                 .get()
@@ -148,7 +143,8 @@ impl LocaleTables {
         } else {
             0
         };
-        let reordering: Option<DataPayload<CollationReorderingV1>> = has("reordering")
+        let reordering: Option<DataPayload<CollationReorderingV1>> = properties
+            .contains(CollationProperty::Reordering)
             .then(|| provider.load(request).map(|data| data.payload))
             .transpose()?;
         if reordering
@@ -159,21 +155,23 @@ impl LocaleTables {
         }
         Ok(Self {
             tailored_jamo: tailored_jamo(profile.locale),
-            tailoring: has("tailoring")
+            tailoring: properties
+                .contains(CollationProperty::Tailoring)
                 .then(|| provider.load(request).map(|data| data.payload))
                 .transpose()?,
-            diacritics: has("diacritics")
+            diacritics: properties
+                .contains(CollationProperty::Diacritics)
                 .then(|| provider.load(request).map(|data| data.payload))
                 .transpose()?,
             reordering,
-            secondary: if has("backward-secondary") {
+            secondary: if properties.contains(CollationProperty::BackwardSecondary) {
                 SecondaryOrder::Backward
             } else {
                 SecondaryOrder::Forward
             },
-            upper_first: has("upper-first"),
-            normalize: has("normalization"),
-            lithuanian_dot: has("lithuanian-dot"),
+            upper_first: properties.contains(CollationProperty::UpperFirst),
+            normalize: properties.contains(CollationProperty::Normalization),
+            lithuanian_dot: properties.contains(CollationProperty::LithuanianDot),
             variable_limit,
         })
     }

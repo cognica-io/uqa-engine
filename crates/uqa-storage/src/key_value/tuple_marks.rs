@@ -8,12 +8,69 @@
 
 use crate::{
     document_store::identifiers::DocumentIdNamespace,
-    mvcc::{TupleMarkRecordLayout, TupleVersionMark, VersionResult},
+    mvcc::{TupleMarkRecordLayout, TupleVersionMark, VersionError, VersionResult},
     read_control::StorageReadControl,
 };
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 
 pub struct KeyValueTupleMarkRecords;
+
+impl KeyValueTupleMarkRecords {
+    pub const PREFIX: &[u8] = b"\0uqa-tuple-marks-v1\0";
+
+    fn table_prefix(
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        control.check()?;
+        let mut key = BudgetedVec::new(control.memory());
+        key.extend_from_slice(Self::PREFIX)?;
+        key.extend_from_slice(&table.object)?;
+        key.extend_from_slice(&table.generation)?;
+        Ok(key)
+    }
+
+    /// A tuple mark can outlive the row transaction that allocated its address. Addresses sort in physical order within a generation, including after reopening the database.
+    pub fn last_location(
+        snapshot: &crate::mvcc::MergedRecordSnapshot,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<TupleLocation>> {
+        let prefix = Self::table_prefix(table, control)?;
+        let mut location = None;
+        snapshot.visit_last_key(&prefix, None, control, &mut |key, _| {
+            location = Some(Self::address(key)?.1);
+            Ok(false)
+        })?;
+        Ok(location)
+    }
+
+    pub fn address(key: &[u8]) -> VersionResult<(DocumentIdNamespace, TupleLocation)> {
+        let invalid = VersionError::InvalidEncoding("invalid tuple mark key");
+        let Some((object, rest)) = key
+            .strip_prefix(Self::PREFIX)
+            .and_then(<[_]>::split_first_chunk)
+        else {
+            return Err(invalid);
+        };
+        let Some((generation, location)) = rest.split_first_chunk() else {
+            return Err(invalid);
+        };
+        let address = uqa_core::TupleIdentifier::from_be_bytes(
+            location
+                .try_into()
+                .map_err(|_| VersionError::InvalidEncoding("invalid tuple mark address width"))?,
+        );
+        let location = TupleLocation::new(address.block, address.offset).ok_or(invalid)?;
+        Ok((
+            DocumentIdNamespace {
+                object: *object,
+                generation: *generation,
+            },
+            location,
+        ))
+    }
+}
 
 impl TupleMarkRecordLayout for KeyValueTupleMarkRecords {
     fn key(
@@ -22,11 +79,7 @@ impl TupleMarkRecordLayout for KeyValueTupleMarkRecords {
         location: TupleLocation,
         control: &StorageReadControl,
     ) -> VersionResult<BudgetedVec<u8>> {
-        control.check()?;
-        let mut key = BudgetedVec::new(control.memory());
-        key.extend_from_slice(b"\0uqa-tuple-marks-v1\0")?;
-        key.extend_from_slice(&table.object)?;
-        key.extend_from_slice(&table.generation)?;
+        let mut key = Self::table_prefix(table, control)?;
         key.extend_from_slice(&location.identifier().to_be_bytes())?;
         Ok(key)
     }

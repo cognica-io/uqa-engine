@@ -19,6 +19,14 @@ fn into_storage_result<T>(result: Result<T>) -> StorageBackendResult<T> {
 }
 
 impl CatalogFacade for Catalog {
+    fn retained_tuple_mark_end(
+        &self,
+        table: uqa_storage::document_store::identifiers::DocumentIdNamespace,
+        control: Option<&uqa_storage::read_control::StorageReadControl>,
+    ) -> StorageBackendResult<Option<uqa_core::TupleLocation>> {
+        self.conn.retained_tuple_mark_end(table, control)
+    }
+
     fn begin_analyzer_input(
         &self,
         limits: uqa_storage::catalog::input::CatalogInputLimits,
@@ -132,7 +140,7 @@ impl CatalogFacade for Catalog {
         limits: uqa_storage::catalog::input::CatalogInputLimits,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
-        self.native_text_point_with_control(Family::GraphPathIndexState, index, limits, control)
+        self.text_point_with_control(Family::GraphPathIndexState, index, limits, control)
     }
 
     fn drop_graph_path_indexes(&self, graph: &str) -> StorageBackendResult<()> {
@@ -285,7 +293,7 @@ impl CatalogFacade for Catalog {
         limits: uqa_storage::catalog::input::CatalogInputLimits,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
-        self.native_text_point_with_control(Family::Metadata, key, limits, control)
+        self.text_point_with_control(Family::Metadata, key, limits, control)
     }
 
     fn metadata_has_private_changes(&self, key: &str) -> StorageBackendResult<bool> {

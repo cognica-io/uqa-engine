@@ -502,20 +502,41 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
     let root = full.publish().unwrap();
     drop(full);
     assert_eq!(control.memory().used(), 0);
+    let incremental = BackupOptions {
+        parent: Some(root.backup()),
+        ..options
+    };
+    let (unchanged, unchanged_report) = capture_report(
+        engine
+            .begin_backup(&repository, incremental, &control)
+            .unwrap(),
+    );
+    assert_eq!(unchanged.summary(), root.summary());
+    assert_eq!(unchanged_report.image.written_units, 0);
+    assert_eq!(
+        unchanged_report.image.reused_units,
+        full_report.image.written_units
+    );
     if committed_change {
         sql(&engine, "UPDATE saved SET body='committed' WHERE id=1");
     }
-    sql(&engine, "BEGIN; UPDATE saved SET body='private'");
+    let mut retired: std::collections::BTreeMap<_, _> = sql(
+        &engine,
+        "BEGIN; UPDATE saved SET body='private' RETURNING old.ctid, old.xmax",
+    )
+    .into_iter()
+    .map(|row| {
+        let Value::TupleIdentifier(location) = row["ctid"] else {
+            panic!("expected a physical address")
+        };
+        (location, row["xmax"].clone())
+    })
+    .collect();
+    assert_eq!(retired.len(), 2);
     let mut child = engine
-        .begin_backup(
-            &repository,
-            BackupOptions {
-                parent: Some(root.backup()),
-                ..options
-            },
-            &control,
-        )
+        .begin_backup(&repository, incremental, &control)
         .unwrap();
+    let independent = engine.begin_backup(&repository, options, &control).unwrap();
     assert_eq!(child.cut().format.provider(), ImageProvider::Memory);
     assert_eq!(engine.transaction_depth(), 1);
     sql(
@@ -525,21 +546,22 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
     drop(engine);
     while child.advance(1, 113).unwrap() == BackupCaptureStep::Pending {}
     let report = child.report().unwrap();
-    if committed_change {
-        assert!(report.image.written_units > 0);
-        assert!(report.image.reused_units > 0);
-        assert_eq!(
-            report.image.written_units + report.image.reused_units,
-            full_report.image.written_units
-        );
-    } else {
-        assert_eq!(report.image.written_units, 0);
-        assert_eq!(report.image.reused_units, full_report.image.written_units);
-    }
     let child_root = child.publish().unwrap();
     assert_eq!(child.publish().unwrap(), child_root);
     drop(child);
-    repository.remove_backup(root.backup(), &control).unwrap();
+    let (reference, reference_report) = capture_report(independent);
+    assert_eq!(child_root.summary(), reference.summary());
+    assert!(report.image.reused_units > 0);
+    assert!(report.image.written_units > 0);
+    assert_eq!(
+        report.image.written_units + report.image.reused_units,
+        reference_report.image.written_units
+    );
+    for comparison in [unchanged, reference, root] {
+        repository
+            .remove_backup(comparison.backup(), &control)
+            .unwrap();
+    }
     let lease = repository
         .open_backup(child_root.backup(), &control)
         .unwrap();
@@ -552,23 +574,6 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
             BackupSourceStep::Pending => continue,
             BackupSourceStep::Unit => (),
         }
-        let document = match input.current_unit().unwrap().address {
-            DecodedMemoryImageAddress::Catalog(slot) => {
-                catalogs.push(*slot);
-                false
-            }
-            DecodedMemoryImageAddress::Table {
-                schema,
-                relation,
-                unit: DecodedMemoryTableUnit::Document(_),
-                ..
-            } => {
-                assert_eq!(&**schema, "public");
-                assert_eq!(&**relation, "saved");
-                true
-            }
-            _ => false,
-        };
         let mut bytes = Vec::new();
         let mut buffer = [0; 127];
         loop {
@@ -578,16 +583,38 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
             }
             bytes.extend_from_slice(&buffer[..read]);
         }
-        if document {
-            let decoded =
-                uqa_storage::document_store::image::decode_document_image(&bytes, &control)
-                    .unwrap();
-            let Value::Int(id) = &decoded.fields()["id"] else {
-                panic!("restored integer identity")
-            };
-            assert!(documents
-                .insert(*id, decoded.fields()["body"].clone())
-                .is_none());
+        match input.current_unit().unwrap().address {
+            DecodedMemoryImageAddress::Catalog(slot) => {
+                catalogs.push(*slot);
+            }
+            DecodedMemoryImageAddress::Table {
+                schema,
+                relation,
+                unit: DecodedMemoryTableUnit::Document(_),
+                ..
+            } => {
+                assert_eq!(&**schema, "public");
+                assert_eq!(&**relation, "saved");
+                let decoded =
+                    uqa_storage::document_store::image::decode_document_image(&bytes, &control)
+                        .unwrap();
+                let Value::Int(id) = &decoded.fields()["id"] else {
+                    panic!("restored integer identity")
+                };
+                assert!(documents
+                    .insert(*id, decoded.fields()["body"].clone())
+                    .is_none());
+            }
+            DecodedMemoryImageAddress::Table {
+                unit: DecodedMemoryTableUnit::TupleMark(location),
+                ..
+            } => {
+                if let Some(expected) = retired.remove(&location.identifier()) {
+                    let mark = uqa_storage::mvcc::TupleVersionMark::decode(&bytes).unwrap();
+                    assert_eq!(Value::Int(i64::from(mark.xmax.raw().get())), expected);
+                }
+            }
+            _ => {}
         }
     }
     assert_eq!(
@@ -608,6 +635,7 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
         )
     );
     assert_eq!(documents[&2], Value::Str("retained".into()));
+    assert!(retired.is_empty());
     drop(input);
     assert_eq!(control.memory().used(), 0);
 }

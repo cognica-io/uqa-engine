@@ -21,6 +21,8 @@ struct PoolState {
 }
 
 pub(super) struct ConnectionPool {
+    pub(super) memory_catalog: Mutex<super::ownership::MemoryCatalogAdmission>,
+    pub(super) tuple_headers: Mutex<super::tuple_headers::PhysicalTupleDirectory>,
     pub(super) memory_identity: Mutex<Option<String>>,
     pub(super) serializable_leases: Mutex<Option<Arc<uqa_storage::mvcc::LocalSerializableLeases>>>,
     pub(super) receipt_state: Arc<uqa_storage::mvcc::LocalSerializableState>,
@@ -110,6 +112,8 @@ impl ConnectionPool {
             (vec![PhysicalConnection::new(initial)], None)
         };
         Ok(Arc::new(Self {
+            memory_catalog: Mutex::default(),
+            tuple_headers: Mutex::default(),
             memory_identity: Mutex::new(None),
             serializable_leases: Mutex::new(None),
             receipt_state: Arc::default(),
@@ -173,6 +177,7 @@ impl ConnectionPool {
                 return Ok(PooledConnection {
                     pool: Arc::clone(self),
                     connection: Some(connection),
+                    physical_catalog: None,
                 });
             }
             if state.open < self.max_connections {
@@ -182,6 +187,7 @@ impl ConnectionPool {
                     Ok(connection) => Ok(PooledConnection {
                         pool: Arc::clone(self),
                         connection: Some(PhysicalConnection::new(connection)),
+                        physical_catalog: None,
                     }),
                     Err(error) => {
                         let mut state = self.state.lock();
@@ -215,6 +221,7 @@ impl ConnectionPool {
 pub(crate) struct PooledConnection {
     pool: Arc<ConnectionPool>,
     connection: Option<PhysicalConnection>,
+    pub(super) physical_catalog: Option<Box<dyn Send + Sync>>,
 }
 
 impl PooledConnection {

@@ -95,6 +95,28 @@ fn commits_of_another_session_after_a_rollback_reach_the_next_statement() {
             "{provider}"
         );
         engine.sql("ROLLBACK", &[]).unwrap();
+        // Undo rewinds to before both locks and the peer's DDL. The next command must discover the table committed between the two header writes.
+        engine
+            .sql(
+                "BEGIN; SAVEPOINT before_locks; SELECT id FROM items WHERE id = 1 FOR SHARE",
+                &[],
+            )
+            .unwrap();
+        other
+            .sql("CREATE TABLE between_locks (id INTEGER PRIMARY KEY, v INTEGER); INSERT INTO between_locks VALUES (1, 17)", &[])
+            .unwrap();
+        engine
+            .sql(
+                "SELECT id FROM items WHERE id = 1 FOR UPDATE; ROLLBACK TO before_locks",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            value(&engine, "between_locks"),
+            Value::Int(17),
+            "{provider}"
+        );
+        engine.sql("ROLLBACK", &[]).unwrap();
         // A rolled-back definition is gone, and a restored one is back.
         engine
             .sql(

@@ -44,6 +44,14 @@ impl TupleIdentifier {
         let offset = self.offset.to_be_bytes();
         [block[0], block[1], block[2], block[3], offset[0], offset[1]]
     }
+
+    #[must_use]
+    pub const fn from_be_bytes(bytes: TupleIdentifierBytes) -> Self {
+        Self {
+            block: u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+            offset: u16::from_be_bytes([bytes[4], bytes[5]]),
+        }
+    }
 }
 
 impl std::fmt::Display for TupleIdentifier {
@@ -141,6 +149,7 @@ mod tests {
         assert_eq!(stored.identifier(), first);
         assert_eq!(stored.to_le_bytes(), [0x78, 0x56, 0x34, 0x12, 0x34, 0x12]);
         assert_eq!(first.to_be_bytes(), [0x12, 0x34, 0x56, 0x78, 0x12, 0x34]);
+        assert_eq!(TupleIdentifier::from_be_bytes(first.to_be_bytes()), first);
         assert_eq!(
             TupleLocation::from_le_bytes(first.to_le_bytes()),
             Some(stored)

@@ -50,6 +50,27 @@ pub enum RoutinePolymorphicType {
 }
 
 impl RoutinePolymorphicType {
+    pub(crate) const fn from_column_type(ty: &ColumnType) -> Option<Self> {
+        use crate::ast::ExpressionPseudoType as P;
+        Some(match ty {
+            ColumnType::AnyArray => Self::AnyArray,
+            ColumnType::Pseudo(pseudo) => match pseudo {
+                P::AnyElement => Self::AnyElement,
+                P::AnyNonArray => Self::AnyNonArray,
+                P::AnyEnum => Self::AnyEnum,
+                P::AnyRange => Self::AnyRange,
+                P::AnyMultiRange => Self::AnyMultirange,
+                P::AnyCompatible => Self::AnyCompatible,
+                P::AnyCompatibleArray => Self::AnyCompatibleArray,
+                P::AnyCompatibleNonArray => Self::AnyCompatibleNonArray,
+                P::AnyCompatibleRange => Self::AnyCompatibleRange,
+                P::AnyCompatibleMultiRange => Self::AnyCompatibleMultirange,
+                P::Unknown | P::CString | P::Any => return None,
+            },
+            _ => return None,
+        })
+    }
+
     const fn family(self) -> RoutinePolymorphicFamily {
         match self {
             Self::AnyElement
@@ -108,20 +129,9 @@ pub(crate) async fn routine_polymorphic_type_with_work<W: crate::catalog::work::
 }
 
 pub(crate) fn polymorphic_type_from_canonical(name: &str) -> Option<RoutinePolymorphicType> {
-    Some(match name {
-        "anyelement" => RoutinePolymorphicType::AnyElement,
-        "anyarray" => RoutinePolymorphicType::AnyArray,
-        "anynonarray" => RoutinePolymorphicType::AnyNonArray,
-        "anyenum" => RoutinePolymorphicType::AnyEnum,
-        "anyrange" => RoutinePolymorphicType::AnyRange,
-        "anymultirange" => RoutinePolymorphicType::AnyMultirange,
-        "anycompatible" => RoutinePolymorphicType::AnyCompatible,
-        "anycompatiblearray" => RoutinePolymorphicType::AnyCompatibleArray,
-        "anycompatiblenonarray" => RoutinePolymorphicType::AnyCompatibleNonArray,
-        "anycompatiblerange" => RoutinePolymorphicType::AnyCompatibleRange,
-        "anycompatiblemultirange" => RoutinePolymorphicType::AnyCompatibleMultirange,
-        _ => return None,
-    })
+    ColumnType::expression_pseudo_type_by_name(name)
+        .as_ref()
+        .and_then(RoutinePolymorphicType::from_column_type)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
