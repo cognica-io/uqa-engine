@@ -184,8 +184,9 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         table: &str,
         doc_id: DocId,
     ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
+        let state = self.require_query_table(table)?;
         let metadata = self
-            .get_query_document_metadata(table, doc_id)?
+            .raw_command_visible_metadata(table, &state, doc_id)?
             .ok_or_else(|| {
                 SQLError::Internal(format!(
                     "document `{table}` row {doc_id} has no tuple metadata"
@@ -210,7 +211,24 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         } else {
             deletion
         };
-        Ok(metadata.with_tuple_command_id(raw))
+        let location = metadata.tuple_location().ok_or_else(|| {
+            SQLError::Internal(format!(
+                "document `{table}` row {doc_id} has no physical location"
+            ))
+        })?;
+        let xid = self
+            .tuple_version_xid()?
+            .try_into()
+            .map_err(|_| SQLError::Internal("zero retiring transaction ID".into()))?;
+        let mark = self.change_tuple_mark(
+            &state,
+            location,
+            uqa_storage::mvcc::TupleMarkChange::Retire {
+                xmax: uqa_storage::mvcc::TupleXmax::Transaction(xid),
+                command: raw,
+            },
+        )?;
+        Ok(metadata.with_tuple_mark(mark))
     }
 
     fn stage_shared_command_document(

@@ -182,6 +182,64 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
     metadata(db, id).unwrap().tuple_location().unwrap()
 }
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
+    #[case] provider: Provider,
+) {
+    let mut returning = None;
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); INSERT INTO located VALUES (1,10),(2,20),(3,30)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("BEGIN; UPDATE located SET n=0 WHERE FALSE", &[])
+                .unwrap();
+            let updated = db.sql("UPDATE located SET n=n+1 WHERE id=1 RETURNING old.xmax AS retired, new.xmin AS writer, new.xmax AS fresh, old.cmax AS cmd", &[]).unwrap().rows.remove(0);
+            let deleted = db
+                .sql(
+                    "DELETE FROM located WHERE id=2 RETURNING old.xmax AS retired, old.cmax AS cmd",
+                    &[],
+                )
+                .unwrap()
+                .rows
+                .remove(0);
+            assert_eq!(updated["retired"], updated["writer"]);
+            assert_ne!(updated["writer"], Value::Int(0));
+            assert_eq!(updated["fresh"], Value::Int(0));
+            assert_eq!(deleted["retired"], updated["writer"]);
+            assert_ne!(updated["cmd"], deleted["cmd"]);
+            returning = Some((updated, deleted));
+            db.sql("ROLLBACK", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT id,n,ctid,xmin,xmax,cmin,cmax FROM located ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+        },
+    );
+    let (updated, deleted) = returning.unwrap();
+    assert_eq!(initial.len(), 3);
+    assert_eq!(changed.len(), initial.len());
+    assert!(initial.iter().all(|row| row["xmax"] == Value::Int(0)));
+    for (index, observed) in [updated, deleted].iter().enumerate() {
+        for field in ["id", "n", "ctid", "xmin"] {
+            assert_eq!(changed[index][field], initial[index][field]);
+        }
+        assert_eq!(changed[index]["xmax"], observed["retired"]);
+        assert_eq!(changed[index]["cmin"], observed["cmd"]);
+        assert_eq!(changed[index]["cmax"], observed["cmd"]);
+    }
+    assert_eq!(changed[2], initial[2]);
+}
+
 #[test]
 fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     use super::{begin, finish_capture, BackupOptions};

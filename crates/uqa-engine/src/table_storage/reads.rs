@@ -7,7 +7,9 @@
 //! Bind public table queries to their transaction and retain unscoped execution and mutation views.
 
 use uqa_execution::query::document_changes::DocumentChanges;
-use uqa_execution::query::document_projection::materialize_tuple_fields;
+use uqa_execution::query::document_projection::{
+    materialize_tuple_fields_with_headers, TupleHeaders,
+};
 
 use crate::{Engine, TableState};
 use std::sync::Arc;
@@ -138,7 +140,12 @@ impl Engine {
                 &columns,
                 document.fields_mut(),
             )?;
-            materialize_tuple_fields(document, &columns, attributes);
+            materialize_tuple_fields_with_headers(
+                document,
+                &columns,
+                attributes,
+                TupleHeaders::Live(table, &self.query_retention_control()?),
+            )?;
         }
         Ok(document.map(uqa_storage::StoredDocument::into_fields))
     }

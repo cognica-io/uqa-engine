@@ -24,6 +24,7 @@ pub struct LocalTableRowSource {
     batch_layout: crate::spill::EncodedBatchLayout,
     shared_page_rows: usize,
     cancellation: uqa_core::CancellationToken,
+    read_control: Option<uqa_storage::read_control::StorageReadControl>,
     serializable: crate::serializable::SerializableScan,
     table_name: String,
     table: Arc<dyn super::table_read::TableRead>,
@@ -165,6 +166,7 @@ impl LocalTableRowSource {
             batch_layout: crate::spill::EncodedBatchLayout::default(),
             shared_page_rows: 1,
             cancellation: config.cancellation,
+            read_control: None,
             serializable: crate::serializable::SerializableScan::new(config.serializable),
             table_name: config.table_name,
             table: config.table,
@@ -196,6 +198,21 @@ impl LocalTableRowSource {
     pub fn with_scan_batch_bytes(mut self, bytes: usize) -> Self {
         self.scan_batch_bytes = bytes;
         self
+    }
+
+    pub fn with_read_control(
+        mut self,
+        control: uqa_storage::read_control::StorageReadControl,
+    ) -> Self {
+        self.read_control = Some(control);
+        self
+    }
+
+    fn tuple_headers(&self) -> super::document_projection::TupleHeaders<'_> {
+        self.read_control.as_ref().map_or(
+            super::document_projection::TupleHeaders::Stored,
+            |control| super::document_projection::TupleHeaders::Live(&*self.table, control),
+        )
     }
 }
 

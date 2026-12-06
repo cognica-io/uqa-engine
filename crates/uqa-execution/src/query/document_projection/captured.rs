@@ -45,6 +45,26 @@ impl FilterProjection<'_> {
         bytes: usize,
         cancellation: &CancellationToken,
     ) -> Result<CapturedScoredEntries, SQLError> {
+        self.capture_projection(
+            table,
+            ids,
+            field,
+            predicate,
+            bytes,
+            (cancellation, super::TupleHeaders::Stored),
+        )
+    }
+
+    pub fn capture_projection(
+        &self,
+        table: &str,
+        ids: &SelectedIds,
+        field: &str,
+        predicate: &Predicate,
+        bytes: usize,
+        resources: (&CancellationToken, super::TupleHeaders<'_>),
+    ) -> Result<CapturedScoredEntries, SQLError> {
+        let (cancellation, headers) = resources;
         cancellation.check()?;
         let mut diagnostics = Diagnostics::default();
         // The ordinary projection classifies every identity before reading either source.
@@ -81,6 +101,7 @@ impl FilterProjection<'_> {
                     definitions: self.definitions,
                     field,
                     cancellation,
+                    headers,
                 };
                 projected.capture(
                     selected.cursor(),
@@ -118,6 +139,7 @@ struct Projection<'a> {
     definitions: &'a [ColumnDef],
     field: &'a str,
     cancellation: &'a CancellationToken,
+    headers: super::TupleHeaders<'a>,
 }
 
 impl Projection<'_> {
@@ -253,7 +275,7 @@ impl Projection<'_> {
         &self,
         id: DocId,
         raw: Value,
-        tuple: Option<super::TupleField>,
+        tuple: Option<uqa_sql::schema::columns::SystemAttribute>,
         diagnostics: &mut Diagnostics,
     ) -> Result<Option<Value>, SQLError> {
         let Value::List(mut values) = raw else {
@@ -279,6 +301,11 @@ impl Projection<'_> {
                 read,
                 self.definitions.is_empty(),
                 &mut None,
+                if super::reads_mark(read) {
+                    self.headers
+                } else {
+                    super::TupleHeaders::Stored
+                },
             )
             .map(Some)
         } else {

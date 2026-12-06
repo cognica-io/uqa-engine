@@ -98,7 +98,20 @@ impl RetrievalRelations for Engine {
             changes: changes.as_ref(),
             definitions: &columns,
         }
-        .capture(table, ids, field, predicate, bytes, cancellation)
+        .capture_projection(
+            table,
+            ids,
+            field,
+            predicate,
+            bytes,
+            (
+                cancellation,
+                uqa_execution::query::document_projection::TupleHeaders::Live(
+                    &*state,
+                    &self.query_retention_control()?,
+                ),
+            ),
+        )
     }
 }
 

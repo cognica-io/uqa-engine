@@ -11,7 +11,7 @@ use super::{
     FieldName, SQLError, TableState, Value,
 };
 use uqa_execution::query::document_projection::{
-    materialize_tuple_fields, TableDocumentProjection,
+    materialize_tuple_fields_with_headers, TableDocumentProjection, TupleHeaders,
 };
 use uqa_sql::schema::columns::SystemAttribute;
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
@@ -35,7 +35,7 @@ impl Engine {
         )
     }
 
-    fn raw_command_visible_metadata(
+    pub(crate) fn raw_command_visible_metadata(
         &self,
         table: &str,
         state: &TableState,
@@ -116,6 +116,24 @@ impl Engine {
     ) -> Result<Option<DocumentMetadata>, SQLError> {
         let table_state = self.require_query_table(table)?;
         self.raw_command_visible_metadata(table, &table_state, doc_id)
+    }
+
+    pub(crate) fn change_tuple_mark(
+        &self,
+        table: &TableState,
+        location: uqa_storage::TupleLocation,
+        change: uqa_storage::mvcc::TupleMarkChange,
+    ) -> Result<uqa_storage::mvcc::TupleVersionMark, SQLError> {
+        let control = self.query_retention_control()?;
+        table
+            .tuple_versions
+            .owner()
+            .and_then(|owner| {
+                owner.change_mark(table.document_id_namespace(), location, change, &control)
+            })
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error("update physical tuple header", &error)
+            })
     }
 
     pub(crate) fn row_wait_target(
@@ -289,13 +307,19 @@ impl Engine {
                 .any(|name| name == attribute.name())
                 .then_some(attribute)
         });
+        let control = self.query_retention_control()?;
         for document in documents.values_mut() {
             crate::generated::materialize_projected_virtual_generated_columns(
                 &columns,
                 document.fields_mut(),
                 projection,
             )?;
-            materialize_tuple_fields(document, &columns, attributes.into_iter().flatten());
+            materialize_tuple_fields_with_headers(
+                document,
+                &columns,
+                attributes.into_iter().flatten(),
+                TupleHeaders::Live(&*t, &control),
+            )?;
         }
         Ok(documents
             .into_iter()
@@ -310,7 +334,8 @@ impl Engine {
         let table_state = self.require_query_table(table)?;
         let columns = table_state.columns.snapshot();
         let changes = self.command_overlay_changes(table)?;
-        Ok(TableDocumentProjection::new(table_state, columns, changes))
+        Ok(TableDocumentProjection::new(table_state, columns, changes)
+            .with_read_control(self.query_retention_control()?))
     }
 
     pub(crate) fn get_query_document_fields_multi(

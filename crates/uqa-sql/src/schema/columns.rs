@@ -32,13 +32,7 @@ impl SystemAttribute {
     ];
 
     /// Attributes supplied by a physical table generation and its stored row versions.
-    pub const ROW_ATTRIBUTES: [Self; 5] = [
-        Self::TableOID,
-        Self::InsertingTransaction,
-        Self::InsertingCommand,
-        Self::DeletingCommand,
-        Self::TupleLocation,
-    ];
+    pub const ROW_ATTRIBUTES: [Self; Self::ALL.len()] = Self::ALL;
 
     const fn declaration(self) -> (&'static str, OperandType) {
         match self {
@@ -69,9 +63,7 @@ impl SystemAttribute {
     }
 
     pub fn row_attribute(name: &str) -> Option<Self> {
-        Self::ROW_ATTRIBUTES
-            .into_iter()
-            .find(|attribute| attribute.name() == name)
+        Self::from_name(name)
     }
 }
 
