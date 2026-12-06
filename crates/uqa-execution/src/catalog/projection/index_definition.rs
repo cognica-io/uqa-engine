@@ -9,6 +9,7 @@
 use super::helpers::index_definitions::indexdef;
 use crate::catalog::context::CatalogContext;
 use uqa_core::Value;
+use uqa_sql::catalog::resolution::CatalogRelationKind;
 use uqa_sql::{expr::quote_ident, SQLError};
 
 pub fn pg_get_indexdef_value(
@@ -81,7 +82,7 @@ pub fn pg_get_indexdef_value(
         };
         format!("{}.{}", quote_ident(schema), quote_ident(&relation.name))
     };
-    if index.relkind == "I" {
+    if index.relkind == CatalogRelationKind::PartitionedIndex {
         target = format!("ONLY {target}");
     }
     indexdef(

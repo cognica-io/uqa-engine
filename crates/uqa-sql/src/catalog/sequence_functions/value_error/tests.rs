@@ -67,16 +67,16 @@ fn sequence_value_errors_keep_sqlstate_and_direct_api_diagnostics() {
 #[test]
 fn wrong_relation_kinds_use_the_postgresql_message_and_detail() {
     for (kind, plural) in [
-        ("table", "tables"),
-        ("view", "views"),
-        ("index", "indexes"),
-        ("partitioned index", "partitioned indexes"),
+        (CatalogRelationKind::Table, "tables"),
+        (CatalogRelationKind::View, "views"),
+        (CatalogRelationKind::Index, "indexes"),
+        (CatalogRelationKind::PartitionedIndex, "partitioned indexes"),
     ] {
         let error = SequenceValueError::WrongKind {
             name: "items".into(),
             kind,
         };
-        if kind == "table" {
+        if kind == CatalogRelationKind::Table {
             assert_eq!(
                 error.to_string(),
                 "cannot open relation \"items\": this operation is not supported for tables"

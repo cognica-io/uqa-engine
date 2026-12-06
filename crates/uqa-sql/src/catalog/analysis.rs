@@ -6,7 +6,7 @@
 
 //! Catalog descriptions required by static SQL binding.
 
-use super::resolution::RelationNameResolution;
+use super::resolution::{CatalogRelationKind, RelationNameResolution};
 use crate::ast::ColumnDef;
 use crate::plan::QueryPlan;
 use crate::{ColumnType, SQLError};
@@ -327,7 +327,7 @@ pub trait AnalysisCatalog: Send + Sync {
                 Ok(control.finish(
                     UnopenableRelation {
                         name,
-                        kinds: relation.kinds,
+                        kind: relation.kind,
                     },
                     memory,
                 )?)
@@ -345,29 +345,11 @@ pub trait AnalysisCatalog: Send + Sync {
     }
 }
 
-/// `errdetail_relkind_not_supported`: the detail naming a relation kind that an operation refuses.
-#[must_use]
-pub fn relkind_not_supported_detail(kind: &str) -> Option<String> {
-    let plural = match kind {
-        "table" => "tables",
-        "index" => "indexes",
-        "sequence" => "sequences",
-        "view" => "views",
-        "materialized view" => "materialized views",
-        "composite type" => "composite types",
-        "foreign table" => "foreign tables",
-        "partitioned table" => "partitioned tables",
-        _ => return None,
-    };
-    Some(format!("This operation is not supported for {plural}."))
-}
-
 /// A relation that holds no rows a query or command can read or change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnopenableRelation {
     pub name: String,
-    /// The relation kind in the plural, as `errdetail_relkind_not_supported` names it.
-    pub kinds: &'static str,
+    pub kind: CatalogRelationKind,
 }
 
 impl UnopenableRelation {
@@ -377,10 +359,7 @@ impl UnopenableRelation {
     ) -> SQLError {
         let output = (|| {
             let message = control.format(format_args!("cannot open relation \"{}\"", self.name))?;
-            let detail = control.format(format_args!(
-                "This operation is not supported for {}.",
-                self.kinds
-            ))?;
+            let detail = control.copy_text(self.kind.unsupported_detail())?;
             Ok::<_, uqa_core::ValueRetentionError>(SQLError::Diagnostic {
                 sqlstate: "42809".into(),
                 message: message.into_parts().0,
@@ -397,10 +376,7 @@ impl UnopenableRelation {
         SQLError::Diagnostic {
             sqlstate: "42809".into(),
             message: format!("cannot open relation \"{}\"", self.name),
-            detail: Some(format!(
-                "This operation is not supported for {}.",
-                self.kinds
-            )),
+            detail: Some(self.kind.unsupported_detail().into()),
             hint: None,
         }
     }

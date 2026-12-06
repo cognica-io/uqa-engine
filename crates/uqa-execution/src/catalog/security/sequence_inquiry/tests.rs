@@ -276,7 +276,12 @@ fn removed_sequence_authority_does_not_reappear_from_a_retained_statement_catalo
     for kind in [None, Some("S"), Some("r")] {
         let result = sequence_privilege_value(&inquiry, &catalog, &arguments, |requested| {
             assert_eq!(requested, oid);
-            Ok(kind.map(|kind| ("ids".into(), kind.into())))
+            Ok(kind.map(|code| {
+                (
+                    "ids".into(),
+                    CatalogRelationKind::from_catalog_code(code).unwrap(),
+                )
+            }))
         });
         if kind == Some("r") {
             assert_eq!(result.unwrap_err().sqlstate(), Some("42809"));

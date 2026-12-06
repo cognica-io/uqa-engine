@@ -6,6 +6,7 @@
 
 use super::*;
 use uqa_sql::ast::{ColumnDef, ColumnType, Expr, IndexKey};
+use uqa_sql::catalog::resolution::CatalogRelationKind;
 
 fn index(keys: Vec<IndexKey>, definition: IndexDefinition) -> CatalogIndexRelation {
     CatalogIndexRelation {
@@ -15,7 +16,7 @@ fn index(keys: Vec<IndexKey>, definition: IndexDefinition) -> CatalogIndexRelati
         columns: keys,
         definition,
         primary: false,
-        relkind: "i",
+        relkind: CatalogRelationKind::Index,
         is_partition: false,
         has_children: false,
         parent_index_oid: None,

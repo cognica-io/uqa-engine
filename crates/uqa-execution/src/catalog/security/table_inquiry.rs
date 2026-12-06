@@ -395,11 +395,12 @@ impl TablePrivilegeCatalog for InquiryRead<'_, '_> {
             return Ok(Some(ResolvedTablePrivilegeTarget::Sequence(relation)));
         }
         if let Some((name, kind)) = resolve_regclass_kind_by_oid(&self.context.catalog, oid)? {
-            if kind == "S" {
+            if kind == uqa_sql::catalog::resolution::CatalogRelationKind::Sequence {
                 return Ok(None);
             }
             return Err(SQLError::Unsupported(format!(
-                "has_table_privilege for {kind} `{name}` is not supported"
+                "has_table_privilege for {} `{name}` is not supported",
+                kind.catalog_code()
             )));
         }
         Ok(None)

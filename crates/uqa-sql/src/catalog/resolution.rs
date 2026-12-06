@@ -10,6 +10,8 @@ use crate::catalog::roles::RoleReference;
 use crate::SQLError;
 
 mod production;
+mod relkind;
+pub use relkind::CatalogRelationKind;
 
 /// The usable namespace order and creation target of one analysis. An explicitly placed `pg_catalog` can leave the lookup order unchanged while changing the creation namespace, which `SearchPathMatchesCurrentEnvironment` also compares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,16 +120,20 @@ impl RelationKind {
 
     /// The physical kind `pg_class` records for this relation. Partitioned tables and their indexes have distinct catalog codes.
     pub const fn catalog_code(self, partitioned: bool) -> &'static str {
+        self.catalog_kind(partitioned).catalog_code()
+    }
+
+    pub const fn catalog_kind(self, partitioned: bool) -> CatalogRelationKind {
         match self {
-            Self::Table if partitioned => "p",
-            Self::Index if partitioned => "I",
-            Self::Table => "r",
-            Self::Index => "i",
-            Self::Sequence => "S",
-            Self::View => "v",
-            Self::MaterializedView => "m",
-            Self::ForeignTable => "f",
-            Self::CompositeType => "c",
+            Self::Table if partitioned => CatalogRelationKind::PartitionedTable,
+            Self::Index if partitioned => CatalogRelationKind::PartitionedIndex,
+            Self::Table => CatalogRelationKind::Table,
+            Self::Index => CatalogRelationKind::Index,
+            Self::Sequence => CatalogRelationKind::Sequence,
+            Self::View => CatalogRelationKind::View,
+            Self::MaterializedView => CatalogRelationKind::MaterializedView,
+            Self::ForeignTable => CatalogRelationKind::ForeignTable,
+            Self::CompositeType => CatalogRelationKind::CompositeType,
         }
     }
 

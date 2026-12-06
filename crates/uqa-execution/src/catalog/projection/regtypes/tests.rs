@@ -96,7 +96,7 @@ fn relation_name_projection_uses_immutable_metadata_without_row_readers() {
             .find(|entry| entry.oid == i64::from(oids.relation))
             .unwrap();
         assert_eq!(table.relation, expected);
-        assert_eq!(table.kind, "r");
+        assert_eq!(table.kind, CatalogRelationKind::Table);
     }
 }
 
