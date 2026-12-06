@@ -345,7 +345,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             SQLError::Internal("INSERT SELECT conflict locks are unavailable".into())
         })?;
         let Some(staged) = prepare_insert_row(
-            services.rows,
+            &services.rows,
             stmt,
             statement,
             policies,

@@ -11,14 +11,18 @@ use uqa_sql::ast::ColumnDef;
 
 impl super::ScoredDocumentSource {
     /// Read the stored header with its row when a downstream consumer observes the complete tuple.
-    pub(in crate::query) fn with_tuple_header(mut self, requested: bool) -> Self {
-        self.retain_tuple_header = requested
-            && crate::query::document_projection::projects_complete_row(
-                self.schema.columns(),
-                &self.column_definitions,
-            );
-        self.projection_properties.requires_materialization |= self.retain_tuple_header;
+    pub(in crate::query) fn with_tuple_header_projection(
+        mut self,
+        projection: crate::query::document_projection::TupleHeaderProjection,
+    ) -> Self {
+        self.tuple_header_projection =
+            projection.for_columns(self.schema.columns(), &self.column_definitions);
         self
+    }
+
+    pub(super) fn requires_materialization(&self) -> bool {
+        self.projection_properties.requires_materialization
+            || self.tuple_header_projection.retains_header()
     }
 }
 

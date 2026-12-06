@@ -72,7 +72,7 @@ impl LocalTableRowSource {
         if self.command_changes.is_some() {
             return self.next_command_physical_rows_batch(max_rows);
         }
-        if self.retain_tuple_header
+        if self.tuple_header_projection.retains_header()
             || crate::query::generated::projection_contains_virtual_generated_column(
                 &self.column_definitions,
                 &self.columns,
@@ -299,12 +299,12 @@ impl LocalTableRowSource {
             &self.columns,
             &self.column_definitions,
             self.tuple_headers(),
-            self.retain_tuple_header,
+            self.tuple_header_projection,
         )?;
         let mut row = crate::PhysicalRow::from_values(values);
-        if self.retain_tuple_header {
-            row.tuple_slot = crate::batch::TupleSlot::heap(metadata, self.column_definitions.len());
-        }
+        row.tuple_slot = self
+            .tuple_header_projection
+            .stored_slot(metadata, self.column_definitions.len());
         Ok(row)
     }
 

@@ -19,7 +19,7 @@ use crate::mutation::statement::context::MutationStatementContext;
 use crate::mutation::{candidate_ids::CandidateIds, row_membership::PhysicalRowBuffer};
 use crate::{
     mutation::{
-        assignment::{refresh_stored_generated_columns, validate_view_checks, ViewCheckContext},
+        assignment::{validate_view_checks, ViewCheckContext},
         command_scope::MutationOverlayScope,
         constraints::{
             lock_document_key_dependencies, partition_insert_target, validate_document_constraints,
@@ -29,8 +29,7 @@ use crate::{
         expressions::eval_mutation_expr,
         identity::{
             insert_identity_columns, persist_auto_increment_identity,
-            prepare_auto_increment_identity, prepare_insert_identity,
-            refresh_insert_identity_after_trigger, IdentityAllocationContext,
+            prepare_auto_increment_identity, prepare_insert_identity, IdentityAllocationContext,
         },
         prepared::{
             decode_prepared_mutation_action_row, prepared_mutation_action_schema,
@@ -687,61 +686,30 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                 "prepare MERGE INSERT identity",
                             )?,
                         };
-                        let doc_id = insert_identity.0;
-                        let Some(triggered) = crate::mutation::triggers::fire_before_row(
-                            &triggers,
-                            &storage_table,
-                            uqa_sql::ast::TriggerEvent::Insert,
-                            doc_id,
-                            None,
-                            Some(&document),
-                            &[],
-                        )?
-                        else {
-                            continue;
+                        let target = crate::mutation::insert::before_row::BeforeInsertRow {
+                            statement,
+                            target: target_table,
+                            storage: &storage_table,
+                            include_descendants: true,
+                            params,
+                            id_column: &id_column,
+                            identity_source,
                         };
-                        document = triggered.document;
-                        refresh_stored_generated_columns(
-                            assignment,
-                            &storage_table,
-                            &mut document,
-                        )?;
-                        refresh_insert_identity_after_trigger(
+                        let Some(document) = target.prepare(
+                            referential,
                             IdentityAllocationContext {
                                 identifiers: mutation.identities.identifiers,
                                 partitions: mutation.identities.partitions,
                             },
-                            &storage_table,
-                            &id_column,
-                            identity_source,
-                            &document,
-                            &mut insert_identity,
-                        )?;
-                        let doc_id = insert_identity.0;
-                        let trigger_target = partition_insert_target(
-                            constraints,
-                            statement,
-                            target_table,
-                            &document,
-                            params,
-                            true,
-                        )?;
-                        if trigger_target != storage_table {
-                            return Err(SQLError::Routine {
-                        sqlstate: "0A000".into(),
-                        message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
-                    });
-                        }
-                        policies.check_document_in_slot(
-                            super::super::policies::Check::Insert,
-                            assignment.rows,
-                            target_table,
-                            &storage_table,
-                            doc_id,
-                            &document,
+                            &policies,
+                            document,
                             &crate::batch::TupleSlot::Virtual,
-                            triggered.tuple,
-                        )?;
+                            &mut insert_identity,
+                        )?
+                        else {
+                            continue;
+                        };
+                        let doc_id = insert_identity.0;
                         let _key_locks = lock_document_key_dependencies(
                             constraints,
                             &storage_table,

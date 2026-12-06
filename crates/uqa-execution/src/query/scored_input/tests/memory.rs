@@ -150,7 +150,8 @@ fn source(table: Arc<dyn TableRead>, local: bool) -> Box<dyn RowSource> {
         use crate::query::local_table::{LocalTableRowSource, LocalTableScanConfig};
         Box::new(
             LocalTableRowSource::new(LocalTableScanConfig {
-                retain_tuple_header: false,
+                tuple_header_projection:
+                    crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
                 cancellation: uqa_core::CancellationToken::new(),
                 serializable: None,
                 table_name: "t".into(),
@@ -294,7 +295,8 @@ fn ordered_typed_scan_batches_do_not_reencode_the_complete_schema() {
         let mut scan: Box<dyn RowSource> = if local {
             Box::new(
                 LocalTableRowSource::new(LocalTableScanConfig {
-                    retain_tuple_header: false,
+                    tuple_header_projection:
+                        crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
                     cancellation: uqa_core::CancellationToken::new(),
                     serializable: None,
                     table_name: "typed_scan".into(),

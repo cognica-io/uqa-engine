@@ -7,8 +7,13 @@
 //! Evaluate row security on proposed tuple images before constraints and publication.
 
 use crate::{
-    mutation::rows::{self, context::MutationRowContext},
-    query::{row_security, sources::SourceContext, CTEScope},
+    mutation::{
+        rows::{self, context::MutationRowContext},
+        triggers::TriggeredDocument,
+    },
+    query::{
+        document_projection::TupleHeaderProjection, row_security, sources::SourceContext, CTEScope,
+    },
     routines::{TriggerInput, TriggerTuple},
     OwnedPhysicalRow, PhysicalRow, RowSchema,
 };
@@ -89,6 +94,15 @@ impl Command {
             ],
         }
     }
+}
+
+/// An existing row reads its stored header. A proposed row carries the tuple selected by its BEFORE triggers.
+pub(crate) enum PolicyRow<'a> {
+    Stored(&'a Document),
+    Proposed {
+        row: &'a TriggeredDocument,
+        input: &'a crate::batch::TupleSlot,
+    },
 }
 
 /// Prepared for the effective privilege subject once per statement, including streaming inputs.
@@ -200,13 +214,17 @@ impl<'a> MutationPolicies<'a> {
         })))
     }
 
-    pub(crate) fn reads_tuple_header(&self, kind: Check) -> bool {
-        self.0.as_ref().is_some_and(|checks| {
+    pub(crate) fn tuple_header_projection(&self, kind: Check) -> TupleHeaderProjection {
+        if self.0.as_ref().is_some_and(|checks| {
             checks
                 .clauses
                 .iter()
                 .any(|clause| clause.kind == kind && clause.reads_tuple_header)
-        })
+        }) {
+            TupleHeaderProjection::PreserveHeader
+        } else {
+            TupleHeaderProjection::ValuesOnly
+        }
     }
 
     pub(crate) fn filters_target(&self) -> bool {
@@ -230,44 +248,28 @@ impl<'a> MutationPolicies<'a> {
         target: &str,
         storage: &str,
         id: DocId,
-        document: &Document,
-    ) -> Result<(), SQLError> {
-        self.check_document_in_slot(
-            kind,
-            context,
-            target,
-            storage,
-            id,
-            document,
-            &crate::batch::TupleSlot::Virtual,
-            TriggerTuple::Original(TriggerInput::New),
-        )
-    }
-
-    pub(crate) fn check_document_in_slot(
-        &self,
-        kind: Check,
-        context: MutationRowContext<'_>,
-        target: &str,
-        storage: &str,
-        id: DocId,
-        document: &Document,
-        slot: &crate::batch::TupleSlot,
-        returned: TriggerTuple,
+        row: PolicyRow<'_>,
     ) -> Result<(), SQLError> {
         let Some(checks) = &self.0 else {
             return Ok(());
         };
-        let metadata = match kind {
-            Check::Conflict | Check::MergeUpdate | Check::MergeDelete => context
-                .tuples
-                .document_metadata(storage, id)?
-                .unwrap_or_default()
-                .into(),
-            Check::Insert | Check::Update if self.reads_tuple_header(kind) => {
-                checks.proposed_metadata(kind, context, storage, id, document, slot, returned)?
+        let (document, metadata) = match row {
+            PolicyRow::Stored(document) => (
+                document,
+                context
+                    .tuples
+                    .document_metadata(storage, id)?
+                    .unwrap_or_default()
+                    .into(),
+            ),
+            PolicyRow::Proposed { row, input } => {
+                let metadata = if self.tuple_header_projection(kind).retains_header() {
+                    checks.proposed_metadata(kind, context, storage, id, row, input)?
+                } else {
+                    uqa_storage::DocumentMetadata::default().into()
+                };
+                (&row.document, metadata)
             }
-            Check::Insert | Check::Update => uqa_storage::DocumentMetadata::default().into(),
         };
         let row = rows::target_row_for_storage_optional_with_metadata(
             context,
@@ -301,15 +303,16 @@ impl<'a> MutationPolicies<'a> {
             row, destination, ..
         } = route
         {
-            self.check_document_in_slot(
+            self.check_document(
                 Check::Update,
                 context,
                 target,
                 destination.as_deref().unwrap_or(storage),
                 id,
-                &row.document,
-                &crate::batch::TupleSlot::Virtual,
-                row.tuple,
+                PolicyRow::Proposed {
+                    row,
+                    input: &crate::batch::TupleSlot::Virtual,
+                },
             )?;
         }
         Ok(())
@@ -323,19 +326,18 @@ impl TableChecks<'_> {
         context: MutationRowContext<'_>,
         storage: &str,
         id: DocId,
-        document: &Document,
+        row: &TriggeredDocument,
         slot: &crate::batch::TupleSlot,
-        returned: TriggerTuple,
     ) -> Result<crate::query::document_projection::TupleProjectionMetadata, SQLError> {
         use crate::batch::TupleSlot;
         use crate::query::document_projection::TupleProjectionMetadata;
         use uqa_sql::catalog::node_tree::expressions::ExpressionRelations;
         use uqa_sql::expr::composites;
-        let stored = |metadata| match returned {
+        let stored = |metadata| match row.tuple {
             TriggerTuple::Copied(_) => TupleProjectionMetadata::Copied(metadata),
             _ => TupleProjectionMetadata::Stored(metadata),
         };
-        let record_type = match returned {
+        let record_type = match row.tuple {
             TriggerTuple::Original(TriggerInput::Old) | TriggerTuple::Copied(TriggerInput::Old) => {
                 return Ok(stored(
                     context
@@ -372,7 +374,7 @@ impl TableChecks<'_> {
                     .unwrap_or_else(|| composites::TupleType::unmodified(layout.row_type.oid)),
                 context.catalog.routines.composite_types(),
                 &self.resources.control(),
-                |name| document.get(name),
+                |name| row.document.get(name),
             )?,
         ))
     }

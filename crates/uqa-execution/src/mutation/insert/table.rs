@@ -528,7 +528,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                     )?,
                 };
                 if let Some(staged) = prepare_insert_row(
-                    preparation,
+                    &preparation,
                     stmt,
                     statement,
                     &policies,

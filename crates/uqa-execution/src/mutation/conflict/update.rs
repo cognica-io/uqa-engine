@@ -111,7 +111,7 @@ fn build_conflict_update<S: Clone + 'static>(
         preparation.target_table,
         table,
         existing_id,
-        &existing_doc,
+        crate::mutation::policies::PolicyRow::Stored(&existing_doc),
     )?;
     let mut updated_doc = existing_doc.clone();
     for (position, assignment) in assignments.iter().enumerate() {
@@ -356,14 +356,14 @@ impl InsertConflictLocks {
             BuiltConflictUpdate::Skip => Ok(PreparedInsertConflict::Skip),
             BuiltConflictUpdate::Update {
                 old_document,
-                mut new_document,
+                new_document,
             } => {
                 let updated_columns = assignments
                     .iter()
                     .flat_map(|assignment| assignment.target.column_names())
                     .map(str::to_owned)
                     .collect::<Vec<_>>();
-                let Some(triggered) = crate::mutation::triggers::fire_before_row(
+                let Some(mut triggered) = crate::mutation::triggers::fire_before_row(
                     &context.triggers,
                     &existing.table,
                     uqa_sql::ast::TriggerEvent::Update,
@@ -375,22 +375,22 @@ impl InsertConflictLocks {
                 else {
                     return Ok(PreparedInsertConflict::Skip);
                 };
-                new_document = triggered.document;
                 refresh_updated_generated_columns(
                     context,
                     &existing.table,
-                    &mut new_document,
+                    &mut triggered.document,
                     &updated_columns,
                 )?;
-                preparation.policies.check_document_in_slot(
+                preparation.policies.check_document(
                     crate::mutation::policies::Check::Update,
                     context.assignment.rows,
                     preparation.target_table,
                     &existing.table,
                     existing.doc_id,
-                    &new_document,
-                    &crate::batch::TupleSlot::Virtual,
-                    triggered.tuple,
+                    crate::mutation::policies::PolicyRow::Proposed {
+                        row: &triggered,
+                        input: &crate::batch::TupleSlot::Virtual,
+                    },
                 )?;
                 let prepared = prepare_document_rewrite(
                     context,
@@ -398,7 +398,7 @@ impl InsertConflictLocks {
                     &existing.table,
                     existing.doc_id,
                     old_document,
-                    new_document,
+                    triggered.document,
                     None,
                 )?;
                 reject_partition_rewrite(context, &prepared, params)?;

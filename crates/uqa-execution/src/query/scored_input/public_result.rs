@@ -16,7 +16,7 @@ impl ScoredDocumentSource {
     ) -> ExecResult<bool> {
         if self.lock_origin.is_some()
             || self.recheck_pinned
-            || self.projection_properties.requires_materialization
+            || self.requires_materialization()
             || !self.projection_properties.identity
             || self.appended_doc_id_attribute.is_some()
             || self.appended_score_attribute.is_some()

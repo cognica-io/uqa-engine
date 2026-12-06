@@ -25,10 +25,7 @@ impl ScoredDocumentSource {
         max_rows: usize,
         executor: &mut dyn crate::AggregateExecutor,
     ) -> ExecResult<Option<bool>> {
-        if self.lock_origin.is_some()
-            || self.recheck_pinned
-            || self.projection_properties.requires_materialization
-        {
+        if self.lock_origin.is_some() || self.recheck_pinned || self.requires_materialization() {
             return Ok(None);
         }
         let after = match &self.input {
@@ -125,10 +122,7 @@ impl ScoredDocumentSource {
         &mut self,
         max_rows: usize,
     ) -> ExecResult<Option<crate::spill::SpillBatchRows>> {
-        if self.lock_origin.is_some()
-            || self.recheck_pinned
-            || self.projection_properties.requires_materialization
-        {
+        if self.lock_origin.is_some() || self.recheck_pinned || self.requires_materialization() {
             return Ok(None);
         }
         let mut after = match &self.input {
@@ -354,7 +348,7 @@ impl ScoredDocumentSource {
         }
         let doc_ids = entries.iter().map(|entry| entry.doc_id).collect::<Vec<_>>();
         let store = self.table.read_documents();
-        if self.projection_properties.requires_materialization {
+        if self.requires_materialization() {
             let mut documents =
                 store
                     .get_stored_many(&doc_ids)
@@ -532,7 +526,7 @@ impl ScoredDocumentSource {
                 &*self.table,
                 &self.index_read_control,
             ),
-            self.retain_tuple_header,
+            self.tuple_header_projection,
         )?;
         let values = values.iter().collect::<Vec<_>>();
         if let Some(predicate) = self.predicate.as_ref() {
@@ -540,11 +534,9 @@ impl ScoredDocumentSource {
                 return Ok(());
             }
         }
-        let slot = if self.retain_tuple_header {
-            TupleSlot::heap(metadata, self.column_definitions.len())
-        } else {
-            TupleSlot::Virtual
-        };
+        let slot = self
+            .tuple_header_projection
+            .stored_slot(metadata, self.column_definitions.len());
         visitor(entry.doc_id, entry, fields, &values, slot)
     }
 

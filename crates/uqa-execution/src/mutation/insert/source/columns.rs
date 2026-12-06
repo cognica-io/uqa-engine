@@ -133,20 +133,24 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             supplied_columns.push_produced(control.copy_text(name)?)?;
         }
         let supplied_columns = supplied_columns.finish()?;
-        let tuple_input_columns =
-            if state.snapshot_scope.retain_tuple_headers && discarded_identities.is_empty() {
-                use uqa_sql::catalog::node_tree::expressions::ExpressionRelations;
-                let relation = services
-                    .rows
-                    .referential
-                    .assignment
-                    .rows
-                    .catalog
-                    .range_relation(&state.stmt.table)?;
-                tuple_input_columns(&relation.descriptor, columns, schema, &control)?
-            } else {
-                None
-            };
+        let tuple_input_columns = if state
+            .snapshot_scope
+            .tuple_header_projection
+            .retains_header()
+            && discarded_identities.is_empty()
+        {
+            use uqa_sql::catalog::node_tree::expressions::ExpressionRelations;
+            let relation = services
+                .rows
+                .referential
+                .assignment
+                .rows
+                .catalog
+                .range_relation(&state.stmt.table)?;
+            tuple_input_columns(&relation.descriptor, columns, schema, &control)?
+        } else {
+            None
+        };
         state.discarded_identities = discarded_identities;
         state.statement_relation = statement_relation;
         state.supplied_columns = supplied_columns;

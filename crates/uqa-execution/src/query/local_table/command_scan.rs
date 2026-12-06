@@ -220,7 +220,7 @@ impl LocalTableRowSource {
         if ids.is_empty() {
             return Ok(BTreeMap::new());
         }
-        if self.retain_tuple_header {
+        if self.tuple_header_projection.retains_header() {
             return source
                 .get_stored_many(ids)
                 .map_err(|error| storage_error("read command-visible tuple headers", &error))?

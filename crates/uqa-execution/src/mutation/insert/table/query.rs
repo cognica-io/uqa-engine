@@ -49,8 +49,8 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
     let mutation = &context.mutation;
     let preparation = mutation.preparation;
     let mut snapshot_scope = scope.returning_statement_snapshot_scope_with_control(control)?;
-    snapshot_scope.retain_tuple_headers =
-        policies.reads_tuple_header(crate::mutation::policies::Check::Insert);
+    snapshot_scope.tuple_header_projection =
+        policies.tuple_header_projection(crate::mutation::policies::Check::Insert);
     let mut source_scope = snapshot_scope.copy_with_control(control)?;
     source_scope.enable_command_progress_streaming();
     let consumer = Rc::new(InsertSelectConsumer::new(

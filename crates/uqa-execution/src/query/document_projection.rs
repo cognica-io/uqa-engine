@@ -21,12 +21,43 @@ mod captured;
 pub use captured::FilterProjection;
 
 /// Physical metadata describes the whole declared row in storage order. A scan may append executor-only columns after it.
-pub(super) fn projects_complete_row(columns: &[String], definitions: &[ColumnDef]) -> bool {
-    !definitions.is_empty()
-        && columns
-            .iter()
-            .take(definitions.len())
-            .eq(definitions.iter().map(|column| &column.name))
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum TupleHeaderProjection {
+    #[default]
+    ValuesOnly,
+    PreserveHeader,
+}
+
+impl TupleHeaderProjection {
+    /// A projection can carry its source tuple only if it preserves every table column in order.
+    pub(super) fn for_columns(self, columns: &[String], definitions: &[ColumnDef]) -> Self {
+        if self == Self::PreserveHeader
+            && !definitions.is_empty()
+            && columns
+                .iter()
+                .take(definitions.len())
+                .eq(definitions.iter().map(|column| &column.name))
+        {
+            Self::PreserveHeader
+        } else {
+            Self::ValuesOnly
+        }
+    }
+
+    pub(crate) fn retains_header(self) -> bool {
+        self == Self::PreserveHeader
+    }
+
+    pub(super) fn stored_slot(
+        self,
+        metadata: DocumentMetadata,
+        width: usize,
+    ) -> crate::batch::TupleSlot {
+        match self {
+            Self::ValuesOnly => crate::batch::TupleSlot::Virtual,
+            Self::PreserveHeader => crate::batch::TupleSlot::heap(metadata, width),
+        }
+    }
 }
 
 /// A stored row image keeps the header observed when it was formed. A table scan reads the current physical mark even when its row values come from an older snapshot.
@@ -374,8 +405,14 @@ pub(crate) fn project_stored_row(
     definitions: &[ColumnDef],
     headers: TupleHeaders<'_>,
 ) -> Result<Vec<Value>, SQLError> {
-    project_stored_row_image(document, columns, definitions, headers, false)
-        .map(|(values, _)| values)
+    project_stored_row_image(
+        document,
+        columns,
+        definitions,
+        headers,
+        TupleHeaderProjection::ValuesOnly,
+    )
+    .map(|(values, _)| values)
 }
 
 pub(super) fn project_stored_row_image(
@@ -383,7 +420,7 @@ pub(super) fn project_stored_row_image(
     columns: &[String],
     definitions: &[ColumnDef],
     headers: TupleHeaders<'_>,
-    retain_header: bool,
+    projection: TupleHeaderProjection,
 ) -> Result<(Vec<Value>, DocumentMetadata), SQLError> {
     super::generated::materialize_projected_virtual_generated_columns(
         definitions,
@@ -394,7 +431,7 @@ pub(super) fn project_stored_row_image(
         tuple_field(column, definitions).is_some_and(reads_mark)
             && !(definitions.is_empty() && document.fields().contains_key(column.as_str()))
     });
-    let metadata = if retain_header || needs_mark {
+    let metadata = if projection.retains_header() || needs_mark {
         headers.observe(document.metadata())?
     } else {
         document.metadata()

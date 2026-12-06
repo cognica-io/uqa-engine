@@ -11,11 +11,10 @@ use crate::{
         assignment::{validate_view_checks, ViewCheckContext},
         conflict::update::{InsertConflictLocks, InsertConflictPreparation},
         constraints::{
-            lock_document_key_dependencies, partition_insert_target,
-            validate_document_non_key_constraints, validate_key_constraints,
-            validate_key_constraints_with_previous, ConstraintStatement,
+            lock_document_key_dependencies, validate_document_non_key_constraints,
+            validate_key_constraints, validate_key_constraints_with_previous, ConstraintStatement,
         },
-        identity::refresh_insert_identity_after_trigger,
+        identity::IdentityAllocationContext,
         prepared::PreparedInsertConflict,
         returning::{build_returning_row, ReturningProjectionRow},
         row_images::{MutationRowImage, MutationRowImages},
@@ -23,7 +22,7 @@ use crate::{
     },
     query::CTEScope,
 };
-use std::sync::Arc;
+use std::{borrow::Borrow, sync::Arc};
 use uqa_core::DocId;
 use uqa_sql::{plan::InsertPlan, SQLError, SQLParam};
 use uqa_storage::document_store::Document;
@@ -41,7 +40,7 @@ pub struct StagedInsertRow {
     reason = "keeps DML row-image inputs aligned"
 )]
 pub(super) fn prepare_insert_row<S: Clone + 'static>(
-    services: MutationPreparationContext<'_, S>,
+    services: &MutationPreparationContext<'_, S>,
     stmt: &InsertPlan,
     statement: ConstraintStatement<'_>,
     policies: &crate::mutation::policies::MutationPolicies<'_>,
@@ -51,64 +50,34 @@ pub(super) fn prepare_insert_row<S: Clone + 'static>(
     id_column: &str,
     identity_source: crate::mutation::identity::IdentitySource,
     target_table: String,
-    mut document: Document,
+    document: Document,
     input_slot: &crate::batch::TupleSlot,
     mut insert_identity: (DocId, bool),
     conflict_locks: &mut InsertConflictLocks,
 ) -> Result<Option<StagedInsertRow>, SQLError> {
-    let Some(triggered) = crate::mutation::triggers::fire_before_row(
-        &services.referential.triggers,
-        &target_table,
-        uqa_sql::ast::TriggerEvent::Insert,
-        insert_identity.0,
-        None,
-        Some(&document),
-        &[],
+    let target = super::before_row::BeforeInsertRow {
+        statement,
+        target: &stmt.table,
+        storage: &target_table,
+        include_descendants: stmt.include_descendants,
+        params,
+        id_column,
+        identity_source,
+    };
+    let Some(document) = target.prepare(
+        &services.referential,
+        IdentityAllocationContext {
+            identifiers: services.referential.identifiers,
+            partitions: services.referential.constraints.partitions.catalog,
+        },
+        policies,
+        document,
+        input_slot,
+        &mut insert_identity,
     )?
     else {
         return Ok(None);
     };
-    document = triggered.document;
-    crate::mutation::assignment::refresh_stored_generated_columns(
-        services.referential.assignment,
-        &target_table,
-        &mut document,
-    )?;
-    refresh_insert_identity_after_trigger(
-        crate::mutation::identity::IdentityAllocationContext {
-            identifiers: services.referential.identifiers,
-            partitions: services.referential.constraints.partitions.catalog,
-        },
-        &target_table,
-        id_column,
-        identity_source,
-        &document,
-        &mut insert_identity,
-    )?;
-    let trigger_target = partition_insert_target(
-        services.referential.constraints,
-        statement,
-        &stmt.table,
-        &document,
-        params,
-        stmt.include_descendants,
-    )?;
-    if trigger_target != target_table {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
-        });
-    }
-    policies.check_document_in_slot(
-        crate::mutation::policies::Check::Insert,
-        services.referential.assignment.rows,
-        &stmt.table,
-        &target_table,
-        insert_identity.0,
-        &document,
-        input_slot,
-        triggered.tuple,
-    )?;
     let prepared = if let Some(on_conflict) = stmt.on_conflict.as_ref() {
         conflict_locks.prepare_document(InsertConflictPreparation {
             context: services.referential,
@@ -179,8 +148,8 @@ pub fn attach_prepared_insert_identity(
 }
 
 #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
-pub fn stage_prepared_insert_row<S: Clone + 'static>(
-    context: PreparedInsertRowContext<'_, S>,
+pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
+    context: PreparedInsertRowContext<'a, S, impl Borrow<MutationPreparationContext<'a, S>>>,
     prepared: &mut PreparedInsertConflict,
 ) -> Result<
     (
@@ -200,6 +169,7 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
         params,
         scope,
     } = context;
+    let services = services.borrow();
     validate_document_non_key_constraints(
         services.referential.constraints,
         Some(statement),
@@ -371,8 +341,13 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
     Ok((returning, after_row_events))
 }
 
-pub struct PreparedInsertRowContext<'a, S: Clone + 'static> {
-    pub services: MutationPreparationContext<'a, S>,
+/// A batch can borrow the same preparation services when staging each row.
+pub struct PreparedInsertRowContext<
+    'a,
+    S: Clone + 'static,
+    Services = MutationPreparationContext<'a, S>,
+> {
+    pub services: Services,
     pub stmt: &'a InsertPlan,
     /// The statement as the row's constraint violations describe it.
     pub statement: ConstraintStatement<'a>,
