@@ -13,6 +13,19 @@ use uqa_core::{
     DatumValue, Value,
 };
 
+/// A scalar expression can return the expanded record that its caller owns. Materializing a value outside that expression still takes independent physical ownership.
+pub fn retain_expression_value_with_control(
+    value: Produced<Value>,
+    catalog: Option<&dyn CompositeTypeCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    if matches!(&*value, Value::Record(record) if record.expanded_binding().is_some()) {
+        control.check()?;
+        return Ok(value);
+    }
+    retain_value_with_control(value, catalog, control)
+}
+
 /// Transfer an admitted value into independent physical retention. Named composites use their producer's current descriptor exactly once; existing Datums remain unread, including deferred invalid field addresses. Array bounds and anonymous producer metadata survive recursive retention. The caller must still own the producing statement's catalog scope.
 pub fn retain_value_with_control(
     value: Produced<Value>,
@@ -57,11 +70,11 @@ pub fn flatten_value_with_control(
     value: Produced<Value>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    if !needs_transformation(
-        &value,
-        control,
-        |value| matches!(value, Value::Datum(datum) if datum.record_fields().is_some()),
-    )? {
+    if !needs_transformation(&value, control, |value| match value {
+        Value::Record(record) => record.expanded_binding().is_some(),
+        Value::Datum(datum) => datum.record_fields().is_some(),
+        _ => false,
+    })? {
         return Ok(value);
     }
     value.transform_with_control(control, |value| {

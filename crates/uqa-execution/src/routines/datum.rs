@@ -72,6 +72,19 @@ impl Interpreter<'_> {
             PLpgSQLDatum::Rec {
                 declared_type_oid, ..
             } => {
+                let same_record = match (&self.values[idx], &value) {
+                    (Value::Datum(previous), Value::Datum(next)) => {
+                        previous.shares_expanded_record_with(next)
+                    }
+                    (Value::Record(previous), Value::Record(next)) => previous
+                        .expanded_binding()
+                        .zip(next.expanded_binding())
+                        .is_some_and(|(previous, next)| previous.is_same_record(next)),
+                    _ => false,
+                };
+                if same_record {
+                    return Ok(());
+                }
                 let (value, descriptor) = super::records::RecordVariableDescriptor::bind(
                     value,
                     source,

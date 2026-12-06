@@ -82,6 +82,22 @@ impl DatumValue {
         self.record_fields.as_deref().map(Vec::as_slice)
     }
 
+    /// Whether both views address the same tuple in the same retained allocation.
+    #[must_use]
+    pub fn shares_tuple_with(&self, other: &Self) -> bool {
+        self.type_oid == other.type_oid
+            && self.offset == other.offset
+            && Arc::ptr_eq(&self.bytes, &other.bytes)
+    }
+
+    /// An expanded record has its own binding even when another record copies its tuple.
+    #[must_use]
+    pub fn shares_expanded_record_with(&self, other: &Self) -> bool {
+        self.shares_tuple_with(other)
+            && matches!((&self.record_fields, &other.record_fields),
+                (Some(left), Some(right)) if Arc::ptr_eq(left, right))
+    }
+
     pub(in crate::types) fn retirement_fields(&mut self) -> Option<Vec<RecordDatumField>> {
         self.record_fields.take().and_then(Arc::into_inner)
     }
@@ -269,6 +285,20 @@ mod tests {
         assert_eq!(restored.offset(), 4);
         drop(retained);
         assert_eq!(memory.used(), 0);
+    }
+
+    #[test]
+    fn expanded_physical_records_compare_the_binding_and_tuple_address() {
+        let tuple = DatumValue::new(25, 8, vec![0; 12]);
+        let record = tuple.clone().with_record_fields(vec![]);
+        let other = tuple.clone().with_record_fields(vec![]);
+        assert!(record.shares_expanded_record_with(&record.clone()));
+        assert!(!record.shares_expanded_record_with(&other));
+        assert!(record.shares_tuple_with(&other));
+        assert!(!tuple.shares_expanded_record_with(&tuple));
+        assert!(!record.shares_tuple_with(&tuple.field(25, 0)));
+        assert!(!record.shares_tuple_with(&tuple.field(23, 8)));
+        assert!(!record.shares_tuple_with(&DatumValue::new(25, 8, vec![0; 12])));
     }
 
     #[test]

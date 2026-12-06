@@ -32,7 +32,7 @@ pub fn eval(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
     ) {
         if let Some(engine) = ctx.engine {
             let control = uqa_core::memory::ProductionControl::uncontrolled();
-            return super::composites::retain_value_with_control(
+            return super::composites::retain_expression_value_with_control(
                 control.finish(value, None)?,
                 engine.composite_types(),
                 &control,

@@ -160,9 +160,7 @@ impl<'a> ProductionControl<'a> {
 
     pub fn copy_value(&self, value: &Value) -> Result<Produced<Value>, ValueRetentionError> {
         self.check()?;
-        let result = value
-            .transform_with_control(self, |_| Ok::<_, ValueRetentionError>(None))?
-            .into_owned_value();
+        let result = value.copy_with_control(self)?.into_owned_value();
         self.check()?;
         Ok(result.into_value())
     }

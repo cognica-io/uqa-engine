@@ -177,9 +177,12 @@ impl<'a> Interpreter<'a> {
         ] {
             if let Some(index) = datum {
                 self.values[index] = match row {
-                    Value::Record(fields) => {
-                        Value::Record(fields.clone().with_type_oid(descriptor.type_oid()))
-                    }
+                    Value::Record(fields) => Value::Record(
+                        fields
+                            .clone()
+                            .with_type_oid(descriptor.type_oid())
+                            .into_expanded_record(),
+                    ),
                     value => value.clone(),
                 };
                 self.record_descriptors.insert(index, descriptor.clone());
@@ -284,10 +287,20 @@ impl<'a> Interpreter<'a> {
                 "PL/pgSQL expression returned multiple columns".into(),
             ));
         }
-        Ok((
-            result.value_at(0, 0).cloned().unwrap_or(Value::Null),
-            result.column_types.first().cloned().flatten(),
-        ))
+        let value = result.value_at(0, 0).cloned().unwrap_or(Value::Null);
+        // SPI materializes the result of a query. A simple expression can return the expanded input itself.
+        let value = if prepared.simple_expression {
+            value
+        } else {
+            let control = uqa_core::memory::ProductionControl::uncontrolled();
+            uqa_sql::expr::composites::flatten_value_with_control(
+                control.finish(value, None)?,
+                &control,
+            )?
+            .into_uncontrolled()
+            .expect("ordinary procedural query result")
+        };
+        Ok((value, result.column_types.first().cloned().flatten()))
     }
 
     pub(super) fn eval_boolean(&self, expr: &PLpgSQLExpression) -> Result<Option<bool>, SQLError> {
