@@ -8,13 +8,11 @@
 
 use super::super::{
     assignment::refresh_stored_generated_columns,
-    constraints::{
-        validate_document_non_key_constraints, validate_partition_constraint, ConstraintStatement,
-    },
+    constraints::{validate_insert_row, ConstraintStatement},
     identity::{refresh_insert_identity_after_trigger, IdentityAllocationContext, IdentitySource},
     policies::{Check, MutationPolicies, PolicyRow},
     referential::ReferentialContext,
-    triggers::{fire_before_row, has_before_insert_row_trigger},
+    triggers::fire_before_row,
 };
 use crate::batch::TupleSlot;
 use uqa_core::DocId;
@@ -71,7 +69,8 @@ impl BeforeInsertRow<'_> {
             PolicyRow::Proposed { row: &row, input },
         )?;
         validate_insert_row(
-            context,
+            context.constraints,
+            &context.triggers,
             self.statement,
             self.storage,
             &row.document,
@@ -79,26 +78,4 @@ impl BeforeInsertRow<'_> {
         )?;
         Ok(Some(row.document))
     }
-}
-
-/// Check the proposed row after its policies and before resolving a conflict or writing an index entry.
-pub(super) fn validate_insert_row<S: Clone + 'static>(
-    context: &ReferentialContext<'_, S>,
-    statement: ConstraintStatement<'_>,
-    table: &str,
-    document: &Document,
-    params: &[SQLParam],
-) -> Result<(), SQLError> {
-    validate_document_non_key_constraints(
-        context.constraints,
-        Some(statement),
-        table,
-        document,
-        params,
-    )?;
-    // The ordinary row checks include a directly named partition. A routed row also needs its bound checked if its leaf has BEFORE ROW INSERT triggers (ExecInsert).
-    if statement.relation != table && has_before_insert_row_trigger(&context.triggers, table)? {
-        validate_partition_constraint(context.constraints, statement, table, document, params)?;
-    }
-    Ok(())
 }

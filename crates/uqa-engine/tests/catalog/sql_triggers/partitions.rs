@@ -12,6 +12,8 @@ use uqa_core::Value;
 #[rstest::rstest]
 #[case::insert("INSERT INTO ingress VALUES (8, 4)")]
 #[case::merge("MERGE INTO ingress USING (VALUES (8, 4)) s(k, d) ON false WHEN NOT MATCHED THEN INSERT VALUES (s.k, s.d)")]
+#[case::update("UPDATE ingress SET k=8, d=4 WHERE k=14")]
+#[case::merge_update("MERGE INTO ingress USING (VALUES (14, 8, 4)) s(old_k, k, d) ON ingress.k=s.old_k WHEN MATCHED THEN UPDATE SET k=s.k, d=s.d")]
 fn partition_checks_follow_the_trigger_that_returned_the_row(
     #[case] write: &str,
     #[values(0, 1, 2, 3)] provider: usize,
@@ -24,6 +26,7 @@ fn partition_checks_follow_the_trigger_that_returned_the_row(
         CREATE TABLE ingress(k integer, d integer) PARTITION BY RANGE(k);
         CREATE TABLE ingress_low PARTITION OF ingress FOR VALUES FROM (0) TO (10);
         CREATE TABLE ingress_high PARTITION OF ingress FOR VALUES FROM (10) TO (20);
+        INSERT INTO ingress VALUES (14, 0);
         CREATE FUNCTION shift_ingress() RETURNS trigger LANGUAGE plpgsql AS
             $$ BEGIN NEW.k := NEW.k + NEW.d; RETURN NEW; END $$;
         CREATE FUNCTION restore_ingress() RETURNS trigger LANGUAGE plpgsql AS

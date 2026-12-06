@@ -65,6 +65,25 @@ pub fn validate_document_constraints(
     validate_key_constraints(context, table, document, ignored_doc_id)
 }
 
+/// Check the proposed row after its policies and before resolving a conflict or writing an index entry.
+pub(crate) fn validate_insert_row(
+    context: ConstraintContext<'_>,
+    triggers: &super::triggers::context::TriggerContext<'_>,
+    statement: ConstraintStatement<'_>,
+    table: &str,
+    document: &Document,
+    params: &[SQLParam],
+) -> Result<(), SQLError> {
+    validate_document_non_key_constraints(context, Some(statement), table, document, params)?;
+    // The ordinary row checks include a directly named partition. A routed row also needs its bound checked if its leaf has BEFORE ROW INSERT triggers (ExecInsert).
+    if statement.relation != table
+        && super::triggers::has_before_insert_row_trigger(triggers, table)?
+    {
+        validate_partition_constraint(context, statement, table, document, params)?;
+    }
+    Ok(())
+}
+
 /// Check the constraints of the row that `statement` writes in place of `old_document`.
 pub fn validate_document_rewrite_constraints(
     context: ConstraintContext<'_>,

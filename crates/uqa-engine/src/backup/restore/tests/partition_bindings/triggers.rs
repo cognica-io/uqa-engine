@@ -13,7 +13,7 @@ fn setup(engine: &Engine) {
             "CREATE TABLE ledger(k integer, delta integer) PARTITION BY RANGE(k);
          CREATE TABLE ledger_left PARTITION OF ledger FOR VALUES FROM (0) TO (10);
          CREATE TABLE ledger_right PARTITION OF ledger FOR VALUES FROM (10) TO (20);
-         INSERT INTO ledger VALUES (1, 0);
+         INSERT INTO ledger VALUES (1, 0), (14, 0);
          CREATE FUNCTION shift_key() RETURNS trigger LANGUAGE plpgsql AS
              $$ BEGIN NEW.k := NEW.k + NEW.delta; RETURN NEW; END $$;
          CREATE TRIGGER shift BEFORE INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION shift_key()",
@@ -30,11 +30,14 @@ fn move_trigger_to_partition(engine: &Engine) {
     ).unwrap();
 }
 
-fn observe(engine: &Engine) -> [(String, String); 2] {
+fn observe(engine: &Engine) -> [(String, String); 4] {
     [
         "INSERT INTO ledger VALUES (8, 4)",
         "MERGE INTO ledger USING (VALUES (8, 4)) s(k, d) ON false
          WHEN NOT MATCHED THEN INSERT VALUES (s.k, s.d)",
+        "UPDATE ledger SET k=8, delta=4 WHERE k=14",
+        "MERGE INTO ledger USING (VALUES (14, 8, 4)) s(old_k, k, d) ON ledger.k=s.old_k
+         WHEN MATCHED THEN UPDATE SET k=s.k, delta=s.d",
     ]
     .map(|write| {
         let error = engine.sql(write, &[]).unwrap_err();

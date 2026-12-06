@@ -155,8 +155,10 @@ pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
     context: PreparedInsertRowContext<'a, S, impl Borrow<MutationPreparationContext<'a, S>>>,
     prepared: &mut PreparedInsertConflict,
 ) -> Result<InsertEffects, SQLError> {
-    super::before_row::validate_insert_row(
-        &context.services.borrow().referential,
+    let referential = &context.services.borrow().referential;
+    crate::mutation::constraints::validate_insert_row(
+        referential.constraints,
+        &referential.triggers,
         context.statement,
         context.storage_table,
         context.document,

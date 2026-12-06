@@ -277,13 +277,6 @@ pub fn prepare_partition_update_route<S: Clone + 'static>(
     };
     // A partition move inserts into the destination, whose generated expressions run after its BEFORE INSERT triggers.
     refresh_stored_generated_columns(context.assignment, &destination, &mut arriving.document)?;
-    validate_partition_constraint(
-        context.constraints,
-        statement,
-        &destination,
-        &arriving.document,
-        params,
-    )?;
     Ok(Some(PartitionUpdateRoute::Rewrite {
         row: arriving,
         destination: Some(destination),
