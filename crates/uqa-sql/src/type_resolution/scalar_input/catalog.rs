@@ -14,7 +14,7 @@ use crate::{
 };
 use std::cell::RefCell;
 use uqa_core::{
-    memory::{Produced, ProductionControl},
+    memory::{Produced, ProductionControl, ProductionVec},
     RecordFieldType,
 };
 
@@ -82,6 +82,28 @@ impl<'a> ScalarTypeObservation<'a> {
             record_field(expression, schema, params, self.catalog(), control)?
                 .map(|field| field.field_type),
         )
+    }
+
+    /// Resolve the producer descriptor before evaluating any field. An unresolved field leaves the row untyped.
+    pub fn record_fields(
+        &self,
+        items: &[ScalarExpr],
+        schema: &dyn ScalarTypeSchema,
+        params: &[SQLParam],
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Vec<RecordFieldType>>>, SQLError> {
+        let mut fields = ProductionVec::new(*control);
+        fields.reserve(items.len())?;
+        for item in items {
+            if let Some(field) = self.record_field(item, schema, params, control)? {
+                fields.push_copy(field)?;
+            }
+        }
+        if fields.len() == items.len() {
+            Ok(Some(fields.finish()?))
+        } else {
+            Ok(None)
+        }
     }
 
     pub fn array_input(

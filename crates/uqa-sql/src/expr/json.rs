@@ -6,6 +6,7 @@
 
 //! JSON scalar-function helpers for the expression evaluator.
 
+use crate::expr::composites::AnonymousFieldName;
 use uqa_core::{DecimalValue, TemporalValue, Value};
 
 use crate::error::{Result, SQLError};
@@ -172,7 +173,7 @@ pub fn value_to_json_text_with_catalog(
         Value::Row(values) => record_json_text(
             values.iter().enumerate().map(|(index, value)| {
                 (
-                    format!("f{}", index + 1),
+                    AnonymousFieldName(index).to_string(),
                     value,
                     values
                         .field_types()
@@ -481,7 +482,7 @@ pub(super) fn value_to_json(v: &Value) -> serde_json::Value {
             values
                 .iter()
                 .enumerate()
-                .map(|(index, value)| (format!("f{}", index + 1), value_to_json(value)))
+                .map(|(index, value)| (AnonymousFieldName(index).to_string(), value_to_json(value)))
                 .collect(),
         ),
         Value::Record(fields) => serde_json::Value::Object(

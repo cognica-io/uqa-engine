@@ -6,6 +6,7 @@
 
 //! Convert SQL values into the JSON carrier used by table and aggregate execution.
 
+use crate::expr::composites::AnonymousFieldName;
 use uqa_core::Value;
 
 /// Enum carriers need catalog label output and are rejected rather than rendered from their storage key.
@@ -72,7 +73,12 @@ pub fn core_value_to_json(value: &Value) -> crate::error::Result<serde_json::Val
             values
                 .iter()
                 .enumerate()
-                .map(|(index, value)| Ok((format!("f{}", index + 1), core_value_to_json(value)?)))
+                .map(|(index, value)| {
+                    Ok((
+                        AnonymousFieldName(index).to_string(),
+                        core_value_to_json(value)?,
+                    ))
+                })
                 .collect::<crate::error::Result<_>>()?,
         ),
         Value::Record(fields) => serde_json::Value::Object(

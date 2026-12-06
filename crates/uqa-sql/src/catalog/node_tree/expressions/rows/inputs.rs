@@ -10,6 +10,7 @@ use super::{
     node_list, pg_type_oid, values, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode,
     Value,
 };
+use crate::expr::composites::AnonymousFieldName;
 use pg_query::protobuf::CoercionForm;
 
 pub(super) enum RowInput<'a> {
@@ -93,8 +94,8 @@ impl Encoder<'_> {
 }
 
 pub(super) fn anonymous_row(fields: Vec<RowInput<'_>>) -> Result<TypedNode, SQLError> {
-    let names = (1..=fields.len())
-        .map(|position| Field::StringValue(format!("f{position}")))
+    let names = (0..fields.len())
+        .map(|index| Field::StringValue(AnonymousFieldName(index).to_string()))
         .collect();
     let arguments = fields
         .into_iter()

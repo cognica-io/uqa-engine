@@ -67,9 +67,11 @@ mod scoped_visit;
 pub use scoped_visit::ScopedPlanVisitor;
 mod source_metadata;
 mod source_visit;
+pub use source_visit::visit_mutation_sources;
 mod statement;
 pub mod subqueries;
 mod visit;
+pub use visit::try_visit_mutation_expressions;
 pub(crate) use visit::{visit_scalar_nodes_with_work, visit_stored_definition_scalars};
 pub mod windows;
 
