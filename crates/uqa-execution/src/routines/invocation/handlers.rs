@@ -205,11 +205,19 @@ pub(super) fn execute_resolved_scalar_function(
         }
         None => execute_routine(context, &function, bound, &invocation, false, None)?,
     };
-    let output_count = function.def.output_arity();
+    scalar_result(&function.def, outcome)
+}
+
+/// Shape OUT parameters after the routine returns, so recursive execution only retains its input frame.
+fn scalar_result(
+    definition: &uqa_sql::ast::CreateFunction,
+    outcome: crate::routines::RoutineOutcome,
+) -> Result<Value, SQLError> {
+    let output_count = definition.output_arity();
     if outcome.out_values.len() != output_count {
         return Err(SQLError::Internal(format!(
             "routine `{}` produced {} OUT values for {} OUT parameters",
-            function.def.name,
+            definition.name,
             outcome.out_values.len(),
             output_count
         )));
@@ -221,12 +229,12 @@ pub(super) fn execute_resolved_scalar_function(
             None => {
                 return Err(SQLError::Internal(format!(
                     "routine `{}` lost its validated OUT value",
-                    function.def.name
+                    definition.name
                 )));
             }
         },
         _ => Value::Record(
-            output_column_names(&function.def)
+            output_column_names(definition)
                 .into_iter()
                 .zip(outcome.out_values)
                 .collect::<Vec<_>>()
