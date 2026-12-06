@@ -103,6 +103,10 @@
     {
       "id": "record_no_type",
       "sql": "DO $$DECLARE r record; BEGIN PERFORM r.id; END$$"
+    },
+    {
+      "id": "record_named_null",
+      "sql": "DO $$DECLARE r image_rows; BEGIN RAISE NOTICE 'named=%, type=%', r.id IS NULL, pg_typeof(r.id); END$$"
     }
   ]
 }

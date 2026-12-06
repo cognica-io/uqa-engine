@@ -311,22 +311,6 @@ impl Interpreter<'_> {
         match value {
             PLpgSQLReturnValue::Expr(expr) => self.eval_expr(expr),
             PLpgSQLReturnValue::Datum(index) => match self.datums.get(*index) {
-                Some(uqa_sql::plpgsql::PLpgSQLDatum::Var(variable))
-                    if variable.name.eq_ignore_ascii_case("sqlstate") =>
-                {
-                    Ok(self.err_stack.last().map_or_else(
-                        || self.values[*index].clone(),
-                        |error| Value::Str(error.diagnostics.0.clone()),
-                    ))
-                }
-                Some(uqa_sql::plpgsql::PLpgSQLDatum::Var(variable))
-                    if variable.name.eq_ignore_ascii_case("sqlerrm") =>
-                {
-                    Ok(self.err_stack.last().map_or_else(
-                        || self.values[*index].clone(),
-                        |error| Value::Str(error.diagnostics.1.clone()),
-                    ))
-                }
                 Some(
                     uqa_sql::plpgsql::PLpgSQLDatum::Var(_)
                     | uqa_sql::plpgsql::PLpgSQLDatum::Rec { .. },

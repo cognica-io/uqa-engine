@@ -50,7 +50,7 @@ pub struct PLpgSQLFunction {
     /// Datum holding the implicit `OLD` record for a trigger function.
     pub old_datum: Option<usize>,
     /// Index of the implicit `FOUND` variable in [`Self::datums`].
-    pub found_datum: Option<usize>,
+    pub found_datum: usize,
     /// The options the body declares before its first block.
     pub options: CompileOptions,
     /// How a name that is both a variable and a column resolves in this compilation of the body: the body's own option, or the setting of the session that compiled it.
@@ -92,7 +92,7 @@ fn collect_loop_local_vars_block(
     out: &mut std::collections::BTreeSet<usize>,
 ) {
     collect_loop_local_vars_stmts(&block.body, out);
-    for arm in &block.exceptions {
+    for arm in block.exception_arms() {
         collect_loop_local_vars_stmts(&arm.body, out);
     }
 }
@@ -157,6 +157,8 @@ pub enum PLpgSQLDatum {
     /// `RECORD` variable (also `FOR rec IN ...` loop targets).
     Rec {
         name: String,
+        /// The compiled declaration type. A generic RECORD obtains its layout on assignment.
+        declared_type_oid: Option<u32>,
     },
     /// `rec.field` assignment target.
     RecField {
@@ -173,7 +175,7 @@ impl PLpgSQLDatum {
     pub fn name(&self) -> Option<&str> {
         match self {
             PLpgSQLDatum::Var(v) => Some(&v.name),
-            PLpgSQLDatum::Rec { name } => Some(name),
+            PLpgSQLDatum::Rec { name, .. } => Some(name),
             PLpgSQLDatum::RecField { .. } | PLpgSQLDatum::Row { .. } => None,
         }
     }
@@ -184,6 +186,7 @@ impl PLpgSQLDatum {
 #[derive(Debug, Clone)]
 pub struct PLpgSQLVar {
     pub name: String,
+    pub promise: Option<PLpgSQLPromise>,
     /// Resolved identity from a catalog-aware parse; absent in catalog-free JSON.
     pub type_oid: Option<u32>,
     /// Normalized type name (`integer`, `text`, ...). The engine resolves
@@ -199,6 +202,33 @@ pub struct PLpgSQLVar {
     /// Source line of the declaration; used to disambiguate loop
     /// variables that shadow outer names.
     pub lineno: Option<i64>,
+}
+
+/// The compiler operation that supplies an implicit trigger variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+pub enum PLpgSQLPromise {
+    #[serde(rename = "TG_NAME")]
+    TriggerName,
+    #[serde(rename = "TG_WHEN")]
+    Timing,
+    #[serde(rename = "TG_LEVEL")]
+    Level,
+    #[serde(rename = "TG_OP")]
+    Operation,
+    #[serde(rename = "TG_RELID")]
+    RelationOID,
+    #[serde(rename = "TG_TABLE_NAME")]
+    TableName,
+    #[serde(rename = "TG_TABLE_SCHEMA")]
+    TableSchema,
+    #[serde(rename = "TG_NARGS")]
+    ArgumentCount,
+    #[serde(rename = "TG_ARGV")]
+    Arguments,
+    #[serde(rename = "TG_EVENT")]
+    Event,
+    #[serde(rename = "TG_TAG")]
+    CommandTag,
 }
 
 #[derive(Debug, Clone)]
@@ -254,7 +284,22 @@ pub struct PLpgSQLBlock {
     pub initvarnos: Vec<usize>,
     pub label: Option<String>,
     pub body: Vec<PLpgSQLStmt>,
-    pub exceptions: Vec<PLpgSQLExceptionArm>,
+    pub exceptions: Option<PLpgSQLExceptionBlock>,
+}
+
+impl PLpgSQLBlock {
+    pub fn exception_arms(&self) -> &[PLpgSQLExceptionArm] {
+        self.exceptions
+            .as_ref()
+            .map_or(&[], |handler| &handler.arms)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PLpgSQLExceptionBlock {
+    pub sqlstate_datum: usize,
+    pub sqlerrm_datum: usize,
+    pub arms: Vec<PLpgSQLExceptionArm>,
 }
 
 /// One `WHEN cond [OR cond ...] THEN stmts` arm of an exception

@@ -43,29 +43,10 @@ impl DatumResolver<'_> {
     ) -> Result<Option<Produced<PLpgSQLInput>>, SQLError> {
         control.check()?;
         match reference {
-            PLpgSQLVariableReference::Name(name) => {
-                if let Some((state, message)) = self.error {
-                    let text = if name.eq_ignore_ascii_case("sqlstate") {
-                        Some(state)
-                    } else if name.eq_ignore_ascii_case("sqlerrm") {
-                        Some(message)
-                    } else {
-                        None
-                    };
-                    if let Some(text) = text {
-                        let (text, memory) = control.copy_text(text)?.into_parts();
-                        return Ok(Some(PLpgSQLInput::from_parts(
-                            control.finish(Value::Str(text), memory)?,
-                            Some(ColumnType::Text.clone_with_control(control)?),
-                            None,
-                            control,
-                        )?));
-                    }
-                }
-                self.lookup_with_control(name, control)?
-                    .map(|index| self.datum_input(index, control))
-                    .transpose()
-            }
+            PLpgSQLVariableReference::Name(name) => self
+                .lookup_with_control(name, control)?
+                .map(|index| self.datum_input(index, control))
+                .transpose(),
             PLpgSQLVariableReference::Parameter(index) => {
                 if *index >= 1 && *index <= self.param_count {
                     self.datum_input(index - 1, control).map(Some)
@@ -119,12 +100,13 @@ impl DatumResolver<'_> {
                     .catalog_column_type_with_control(&variable.type_name, control)?,
             }
             .filter(|ty| !matches!(&**ty, ColumnType::AnyArray | ColumnType::Record)),
-            PLpgSQLDatum::Rec { .. } => match &self.values[index] {
-                Value::Datum(datum) => self
-                    .types
-                    .resolve_type_oid_with_control(datum.type_oid(), control)?,
-                _ => None,
-            },
+            PLpgSQLDatum::Rec {
+                declared_type_oid, ..
+            } => self
+                .record_type_oid(index, *declared_type_oid)
+                .map(|oid| self.types.resolve_type_oid_with_control(oid, control))
+                .transpose()?
+                .flatten(),
             PLpgSQLDatum::Row { .. } => None,
             PLpgSQLDatum::RecField { .. } => unreachable!("record field selected above"),
         };
@@ -137,7 +119,7 @@ impl DatumResolver<'_> {
         field: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Option<RecordField<'_>>, SQLError> {
-        let PLpgSQLDatum::Rec { name } = &self.datums[parent] else {
+        let PLpgSQLDatum::Rec { name, .. } = &self.datums[parent] else {
             return Ok(None);
         };
         match &self.values[parent] {

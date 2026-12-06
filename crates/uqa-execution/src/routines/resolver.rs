@@ -60,14 +60,22 @@ impl DatumResolver<'_> {
             }
             .filter(|ty| !matches!(ty, ColumnType::AnyArray | ColumnType::Record)),
             PLpgSQLDatum::RecField { parent, field } => self.record_field_type(*parent, field),
-            PLpgSQLDatum::Rec { .. } => match &self.values[index] {
-                Value::Datum(datum) => self
-                    .types
-                    .resolve_type_oid(datum.type_oid())
-                    .map_err(SQLError::Internal)?,
-                _ => None,
-            },
+            PLpgSQLDatum::Rec {
+                declared_type_oid, ..
+            } => self
+                .record_type_oid(index, *declared_type_oid)
+                .map(|oid| self.types.resolve_type_oid(oid).map_err(SQLError::Internal))
+                .transpose()?
+                .flatten(),
             PLpgSQLDatum::Row { .. } => None,
+        })
+    }
+
+    fn record_type_oid(&self, index: usize, declared: Option<u32>) -> Option<u32> {
+        declared.or_else(|| match &self.values[index] {
+            Value::Datum(datum) => Some(datum.type_oid()),
+            Value::Record(record) => record.type_oid(),
+            _ => None,
         })
     }
 
@@ -113,22 +121,6 @@ impl DatumResolver<'_> {
     }
 
     fn resolve_typed_name(&self, name: &str) -> Result<Option<TypedVariable>, SQLError> {
-        if let Some((state, message)) = self.error {
-            if name.eq_ignore_ascii_case("sqlstate") {
-                return Ok(Some(TypedVariable {
-                    collation_oid: None,
-                    value: Value::Str(state.clone()),
-                    ty: Some(ColumnType::Text),
-                }));
-            }
-            if name.eq_ignore_ascii_case("sqlerrm") {
-                return Ok(Some(TypedVariable {
-                    collation_oid: None,
-                    value: Value::Str(message.clone()),
-                    ty: Some(ColumnType::Text),
-                }));
-            }
-        }
         self.lookup(name)
             .map(|index| self.resolved_datum(index))
             .transpose()

@@ -256,41 +256,16 @@ pub(super) fn lower_function(
         datums.push(lower_datum(raw, mode)?);
     }
     validate_datums(&datums)?;
-    let trigger_datum = |field: &str, name: &str| -> Result<Option<usize>> {
-        let explicit = match json_optional_i64(function, field)? {
-            Some(index) if index >= 0 => {
-                let index = usize::try_from(index).map_err(|_| {
-                    SQLError::Internal(format!(
-                        "PL/pgSQL {field} {index} does not fit this platform"
-                    ))
-                })?;
-                if index >= datums.len() {
-                    return Err(SQLError::Internal(format!(
-                        "PL/pgSQL {field} has out-of-range datum index {index}"
-                    )));
-                }
-                Some(index)
-            }
-            Some(index) => {
-                return Err(SQLError::Internal(format!(
-                    "PL/pgSQL {field} has invalid datum index {index}"
-                )))
-            }
-            None => None,
-        };
-        Ok(explicit.or_else(|| {
-            datums.iter().position(|datum| {
-                datum
-                    .name()
-                    .is_some_and(|datum_name| datum_name.eq_ignore_ascii_case(name))
-            })
-        }))
+    let trigger_datum = |field| -> Result<Option<usize>> {
+        let index = super::json_optional_usize(function, field)?;
+        if let Some(index) = index {
+            super::validate_record_datum(&datums, index, field)?;
+        }
+        Ok(index)
     };
-    let new_datum = trigger_datum("new_varno", "new")?;
-    let old_datum = trigger_datum("old_varno", "old")?;
-    let found_datum = datums
-        .iter()
-        .position(|d| matches!(d, PLpgSQLDatum::Var(v) if v.name.eq_ignore_ascii_case("found")));
+    let new_datum = trigger_datum("new_varno")?;
+    let old_datum = trigger_datum("old_varno")?;
+    let found_datum = super::json_validation::variable_slot(function, "found_varno", &datums)?;
     let raw_action = require(function, "action")?;
     let action = expect_tag(raw_action, "PLpgSQL_stmt_block", "function body")?;
     let action = lower_block(action, &datums, mode)?;
@@ -425,6 +400,13 @@ pub(super) fn lower_datum(raw: &JSONValue, mode: PLpgSQLCompileMode) -> Result<P
         };
         return Ok(PLpgSQLDatum::Var(Box::new(PLpgSQLVar {
             name,
+            promise: var
+                .get("promise_kind")
+                .map(serde::Deserialize::deserialize)
+                .transpose()
+                .map_err(|error| {
+                    SQLError::Internal(format!("invalid PL/pgSQL trigger promise: {error}"))
+                })?,
             type_oid: json_optional_i64(datatype, "typoid")?
                 .map(|oid| {
                     u32::try_from(oid).map_err(|_| {
@@ -442,7 +424,13 @@ pub(super) fn lower_datum(raw: &JSONValue, mode: PLpgSQLCompileMode) -> Result<P
         })));
     }
     if let Some(rec) = raw.get("PLpgSQL_rec") {
+        let oid = super::require_i64(rec, "rectypeid", "record datum")?;
+        let declared_type_oid = u32::try_from(oid)
+            .map_err(|_| SQLError::Internal("PL/pgSQL record has an invalid type OID".into()))?;
         return Ok(PLpgSQLDatum::Rec {
+            declared_type_oid: (oid
+                != crate::catalog::type_metadata::pg_type_oid(&crate::ColumnType::Record))
+            .then_some(declared_type_oid),
             name: require_nonempty_str(rec, "refname", "record datum")?,
         });
     }

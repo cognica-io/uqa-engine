@@ -6,6 +6,18 @@
 
 use super::*;
 
+#[rstest::rstest]
+fn compiled_record_types_and_exception_variables_follow_their_declarations(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/plpgsql_compiled_datum_oracle.expected.json"),
+    );
+}
+
 fn assert_exception_block_rollback(engine: &Engine) {
     exec(engine, "CREATE TABLE exception_log (v INTEGER)");
     exec(

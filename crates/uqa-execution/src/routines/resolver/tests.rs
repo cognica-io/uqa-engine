@@ -75,8 +75,14 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
     let schema = record_schema();
     let schemas = HashMap::from([(0, schema.clone().into()), (1, schema.into())]);
     let datums = [
-        PLpgSQLDatum::Rec { name: "old".into() },
-        PLpgSQLDatum::Rec { name: "new".into() },
+        PLpgSQLDatum::Rec {
+            name: "old".into(),
+            declared_type_oid: None,
+        },
+        PLpgSQLDatum::Rec {
+            name: "new".into(),
+            declared_type_oid: None,
+        },
         PLpgSQLDatum::RecField {
             parent: 1,
             field: "c".into(),
@@ -121,7 +127,6 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
             case_operand: None,
             record_descriptors: &schemas,
             bindings: &bindings,
-            error: None,
             param_count: 0,
         };
         let mut observed = 0;
@@ -189,7 +194,10 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
 #[test]
 fn prepared_record_parameters_preserve_selected_types_without_text_resolution() {
     let types = Types::default();
-    let datums = [PLpgSQLDatum::Rec { name: "row".into() }];
+    let datums = [PLpgSQLDatum::Rec {
+        name: "row".into(),
+        declared_type_oid: None,
+    }];
     let bindings = HashMap::from([("row".into(), vec![0])]);
     let reference = uqa_sql::plpgsql::PLpgSQLVariableReference::Qualified {
         qualifier: "row".into(),
@@ -216,7 +224,6 @@ fn prepared_record_parameters_preserve_selected_types_without_text_resolution() 
                 case_operand: None,
                 record_descriptors: &schemas,
                 bindings: &bindings,
-                error: None,
                 param_count: 0,
             };
             let parameter = reference.read(&mut resolver).unwrap();
@@ -235,6 +242,7 @@ fn prepared_record_parameters_preserve_selected_types_without_text_resolution() 
 fn prepared_scalar_parameters_do_not_resolve_the_selected_type_twice() {
     let types = Types::default();
     let datums = [PLpgSQLDatum::Var(Box::new(uqa_sql::plpgsql::PLpgSQLVar {
+        promise: None,
         name: "value".into(),
         type_oid: Some(21),
         type_name: "smallint".into(),
@@ -262,7 +270,6 @@ fn prepared_scalar_parameters_do_not_resolve_the_selected_type_twice() {
             case_operand: None,
             record_descriptors: &schemas,
             bindings: &bindings,
-            error: None,
             param_count: 1,
         };
         let parameter = uqa_sql::plpgsql::PLpgSQLVariableReference::Parameter(1)
@@ -286,6 +293,7 @@ fn native_parameter_reads_admit_before_copying_and_keep_selected_field_ownership
     let types = Types::default();
     let datums = [PLpgSQLDatum::Rec {
         name: "record".into(),
+        declared_type_oid: None,
     }];
     let bindings = HashMap::from([("record".into(), vec![0])]);
     let schema =
@@ -307,7 +315,6 @@ fn native_parameter_reads_admit_before_copying_and_keep_selected_field_ownership
         case_operand: None,
         record_descriptors: &schemas,
         bindings: &bindings,
-        error: None,
         param_count: 0,
     };
     for cancelled in 0..3 {

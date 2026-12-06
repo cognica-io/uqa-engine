@@ -109,25 +109,20 @@ pub struct Interpreter<'a> {
     record_descriptors: HashMap<usize, records::RecordVariableDescriptor>,
     bindings: HashMap<String, Vec<usize>>,
     cursor_arguments: BTreeSet<usize>,
-    err_stack: Vec<CaughtError>,
+    /// Original causes in active exception handlers for bare RAISE.
+    err_stack: Vec<SQLError>,
     error_context_attached: bool,
     record_target: Option<RecordReturnTarget<'a>>,
     set_rows: Vec<Vec<Value>>,
     ret: Value,
     ret_record_types: Option<Vec<Option<ColumnType>>>,
     out_datums: Vec<usize>,
-    found: Option<usize>,
+    found: usize,
     last_row_count: i64,
     is_set: bool,
     returns_void: bool,
     /// How a name that is both a variable and a column of an embedded statement resolves in this compilation of the body.
     variable_conflict: VariableConflict,
-}
-
-/// Preserve the original typed cause for bare RAISE while exposing SQLSTATE/SQLERRM to the handler.
-struct CaughtError {
-    diagnostics: (String, String),
-    cause: SQLError,
 }
 
 struct RecordReturnTarget<'a> {
@@ -144,7 +139,6 @@ struct DatumResolver<'a> {
     case_operand: Option<&'a (usize, Option<ColumnType>)>,
     record_descriptors: &'a HashMap<usize, records::RecordVariableDescriptor>,
     bindings: &'a HashMap<String, Vec<usize>>,
-    error: Option<&'a (String, String)>,
     param_count: usize,
 }
 

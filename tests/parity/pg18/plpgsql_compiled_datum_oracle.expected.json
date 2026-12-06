@@ -1,0 +1,436 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "DO $$DECLARE oldmessage text;\nBEGIN\n    BEGIN RAISE SQLSTATE 'P1001' USING MESSAGE='outer failure';\n    EXCEPTION WHEN OTHERS THEN\n        RAISE NOTICE 'before %, %', SQLSTATE, SQLERRM;\n        DECLARE sqlstate text := 'local state'; sqlerrm text := 'local message';\n        BEGIN RAISE NOTICE 'locals %, %', sqlstate, sqlerrm; END;\n        RAISE NOTICE 'after %, %', SQLSTATE, SQLERRM;\n        BEGIN RAISE exception 'inner failure';\n        EXCEPTION WHEN OTHERS THEN oldmessage := SQLERRM; END;\n        RAISE NOTICE 'nested %, outer %', oldmessage, SQLERRM;\n    END;\nEND$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "before P1001, outer failure",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "locals local state, local message",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "after P1001, outer failure",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "nested inner failure, outer outer failure",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "handler"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_value() RETURNS text LANGUAGE plpgsql AS $$\nBEGIN\n    RAISE EXCEPTION 'stored diagnostic';\nEXCEPTION WHEN OTHERS THEN\n    DECLARE sqlerrm text := 'shadowed return'; BEGIN RETURN sqlerrm; END;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function"
+    },
+    {
+      "sql": "SELECT handler_value() AS message",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "message"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "shadowed return"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "result"
+    },
+    {
+      "sql": "CREATE TABLE special_fields (id integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE FUNCTION trigger_slots() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    RAISE NOTICE 'before % %', TG_OP, TG_TABLE_NAME;\n    DECLARE tg_op text := 'inner operation'; tg_table_name text := 'inner relation';\n    BEGIN RAISE NOTICE 'locals % %', tg_op, tg_table_name; END;\n    RAISE NOTICE 'after % %', TG_OP, TG_TABLE_NAME;\n    RETURN NEW;\nEND$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trigger_function"
+    },
+    {
+      "sql": "CREATE TRIGGER observe BEFORE INSERT ON special_fields FOR EACH ROW EXECUTE FUNCTION trigger_slots()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trigger"
+    },
+    {
+      "sql": "INSERT INTO special_fields VALUES (19) RETURNING id",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "19"
+            ]
+          ]
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "before INSERT special_fields",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "locals inner operation inner relation",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "after INSERT special_fields",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE TYPE app_integer_record AS (id integer, payload text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "integer_type"
+    },
+    {
+      "sql": "CREATE TYPE app_text_record AS (id text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "text_type"
+    },
+    {
+      "sql": "DO $$DECLARE a app_integer_record; b app_text_record; BEGIN\n        RAISE NOTICE 'initial %, %; %, %', pg_typeof(a), pg_typeof(a.id), pg_typeof(b), pg_typeof(b.id);\n        a.id := 7; b.id := 'separate';\n        RAISE NOTICE 'assigned %, %', a.id, b.id;\n        a := NULL; b := NULL;\n        RAISE NOTICE 'null %, %; %, %', a.id IS NULL, pg_typeof(a.id), b.id IS NULL, pg_typeof(b.id);\n        FOR n IN 1..2 LOOP\n            DECLARE a app_text_record; BEGIN\n                RAISE NOTICE 'entry %: %, %', n, a.id IS NULL, pg_typeof(a.id);\n                a.id := 'set';\n            END;\n        END LOOP;\n    END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "initial app_integer_record, integer; app_text_record, text",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "assigned 7, separate",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "null t, integer; t, text",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "entry 1: t, text",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "entry 2: t, text",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "declared_types"
+    },
+    {
+      "sql": "DO $$DECLARE a app_integer_record; b app_text_record; BEGIN\n        b.id := '23'; a := b;\n        RAISE NOTICE 'converted %, %, %, %', a.id, pg_typeof(a.id), a.payload IS NULL, pg_typeof(a);\n        SELECT '41'::text, 'from query'::text INTO a;\n        RAISE NOTICE 'selected %, %, %', a.id, a.payload, pg_typeof(a.id);\n        SELECT 'unused'::text INTO a WHERE false;\n        RAISE NOTICE 'empty %, %, %', a.id IS NULL, a.payload IS NULL, pg_typeof(a.id);\n    END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "converted 23, integer, t, app_integer_record",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "selected 41, from query, integer",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "empty t, t, integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "record_assignment"
+    },
+    {
+      "sql": "DO $$DECLARE a app_integer_record; BEGIN a := NULL; a.id := 17; RAISE NOTICE 'field %, %', a.id, pg_typeof(a); END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "field 17, app_integer_record",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "field_after_null"
+    },
+    {
+      "sql": "CREATE FUNCTION parameter_fields(a app_integer_record) RETURNS text LANGUAGE plpgsql AS $$BEGIN RETURN format('%s,%s,%s', pg_typeof(a), pg_typeof(a.id), a.id IS NULL); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "input_parameter"
+    },
+    {
+      "sql": "SELECT parameter_fields(NULL::app_integer_record), parameter_fields(ROW(21, 'input')::app_integer_record)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parameter_fields",
+            "parameter_fields"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "app_integer_record,integer,t",
+              "app_integer_record,integer,f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "parameter_result"
+    },
+    {
+      "sql": "DO $$DECLARE a app_integer_record; BEGIN a := 3; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "malformed record literal: \"3\"",
+        "detail": "Missing left parenthesis.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "scalar_assignment"
+    },
+    {
+      "sql": "DO $$DECLARE a app_integer_record; BEGIN PERFORM a.missing; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "record \"a\" has no field \"missing\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_field"
+    },
+    {
+      "sql": "DO $$DECLARE a record; BEGIN PERFORM a.id; END$$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "record \"a\" is not assigned yet",
+        "detail": "The tuple structure of a not-yet-assigned record is indeterminate.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown_fields"
+    }
+  ]
+}

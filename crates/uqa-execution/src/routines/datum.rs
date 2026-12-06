@@ -69,10 +69,14 @@ impl Interpreter<'_> {
                 self.values[idx] = value;
                 Ok(())
             }
-            PLpgSQLDatum::Rec { .. } => {
+            PLpgSQLDatum::Rec {
+                declared_type_oid, ..
+            } => {
                 let (value, descriptor) = super::records::RecordVariableDescriptor::bind(
                     value,
+                    source,
                     record_schema,
+                    *declared_type_oid,
                     self.services.expressions,
                 )?;
                 self.values[idx] = value;
@@ -130,7 +134,8 @@ impl Interpreter<'_> {
                         let index = descriptor.field_index(field).ok_or_else(missing_field)?;
                         let mut fields = record_from_row(&descriptor.schema, None);
                         fields.values_mut()[index] = value;
-                        self.values[*parent] = Value::Record(fields);
+                        self.values[*parent] =
+                            Value::Record(fields.with_type_oid(descriptor.type_oid()));
                         Ok(())
                     }
                     _ => Err(super::diagnostics::unassigned_record(&parent_name)),
@@ -195,11 +200,12 @@ impl Interpreter<'_> {
         values: Option<&[Value]>,
     ) -> Result<(), SQLError> {
         match target {
-            IntoTarget::Rec(dno) => {
-                self.values[*dno] = Value::Record(record_from_row(schema, values));
-                self.record_descriptors.insert(*dno, schema.clone().into());
-                Ok(())
-            }
+            IntoTarget::Rec(dno) => self.assign_datum_typed(
+                *dno,
+                Value::Record(record_from_row(schema, values)),
+                None,
+                Some(schema.clone()),
+            ),
             IntoTarget::Row(fields) => {
                 for (idx, field) in fields.iter().enumerate() {
                     let value = values

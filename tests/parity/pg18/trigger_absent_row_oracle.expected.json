@@ -535,6 +535,30 @@
       "results": [],
       "notices": [],
       "id": "record_no_type"
+    },
+    {
+      "sql": "DO $$DECLARE r image_rows; BEGIN RAISE NOTICE 'named=%, type=%', r.id IS NULL, pg_typeof(r.id); END$$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "named=t, type=integer",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "record_named_null"
     }
   ]
 }

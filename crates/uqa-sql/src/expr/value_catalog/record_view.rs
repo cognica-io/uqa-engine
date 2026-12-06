@@ -116,7 +116,7 @@ impl<'a> SQLRecordView<'a> {
         } else if let Value::Row(row) = self.value {
             row.field_types()
                 .map(|fields| fields[index])
-                .filter(|field| field.oid != 705)
+                .filter(|field| field.oid != crate::ast::ExpressionPseudoType::Unknown as u32)
                 .map(|field| {
                     super::types::field_type_with_control(
                         field.oid,

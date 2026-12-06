@@ -72,7 +72,7 @@ impl Interpreter<'_> {
             return match self.err_stack.last() {
                 Some(error) => {
                     self.error_context_attached = true;
-                    Err(error.cause.clone())
+                    Err(error.clone())
                 }
                 None => Err(SQLError::Routine {
                     sqlstate: "0Z002".into(),

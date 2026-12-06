@@ -22,6 +22,7 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                  CREATE TYPE result_row AS (removed boolean, number integer, description text);
                  ALTER TYPE result_row DROP ATTRIBUTE removed;
                  CREATE FUNCTION build_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+                   DECLARE result result_row;
                    BEGIN
                      IF NEW.label = 'suppressed' THEN RETURN OLD; END IF;
                      IF NEW.label = 'formed' THEN
@@ -30,7 +31,15 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                        RETURN OLD;
                      END IF;
                      CASE TG_ARGV[0]
-                       WHEN 'initial' THEN RETURN ROW(NEW.id + 1, NEW.label)::result_row;
+                       WHEN 'initial' THEN
+                         result.number := NEW.id + 1;
+                         BEGIN
+                           RAISE EXCEPTION 'caught message';
+                         EXCEPTION WHEN OTHERS THEN
+                           DECLARE sqlerrm text := NEW.label;
+                           BEGIN result.description := sqlerrm; END;
+                         END;
+                         RETURN result;
                        WHEN 'changed' THEN RETURN ROW(NEW.id + 2, upper(NEW.label))::entries;
                      END CASE;
                    END $$;
