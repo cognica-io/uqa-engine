@@ -6,6 +6,8 @@
 
 //! Interpreter activation state, expression binding, and routine lifecycle.
 
+use uqa_sql::plpgsql::{PLpgSQLDatum, PLpgSQLPromise};
+
 use super::{
     cast_value_from, coercion_type_name, BTreeSet, ColumnType, CreateFunction, DatumResolver, Flow,
     HashMap, Interpreter, PLpgSQLBlock, PLpgSQLExpression, PLpgSQLFunction, PLpgSQLStatement,
@@ -178,7 +180,6 @@ impl<'a> Interpreter<'a> {
             self.record_descriptors
                 .insert(index, context.row_schema.clone().into());
         }
-        use uqa_sql::plpgsql::{PLpgSQLDatum, PLpgSQLPromise};
         for (index, datum) in parsed.datums.iter().enumerate() {
             let PLpgSQLDatum::Var(variable) = datum else {
                 continue;

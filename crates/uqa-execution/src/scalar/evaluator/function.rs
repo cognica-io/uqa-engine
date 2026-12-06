@@ -7,8 +7,8 @@
 //! Physical call scheduling shares SQL-owned argument, numeric and built-in semantics.
 
 use super::{
-    eval_call_arguments_with_control, eval_scalar_inner, evaluate_items, ordinary_output, plain,
-    Produced, ProductionControl, ProductionVec, SQLError, ScalarEvalContext, ScalarExpr, Value,
+    eval_scalar_inner, evaluate_items, ordinary_output, plain, Produced, ProductionControl,
+    ProductionVec, SQLError, ScalarEvalContext, ScalarExpr, Value,
 };
 use uqa_sql::ast::{FunctionBinding, FunctionDispatch, NumericOperator};
 
@@ -106,26 +106,16 @@ fn evaluate_function(
     if let Some(result) = array_access(binding, args, context, control) {
         return result;
     }
-    let arguments = if call.positional {
-        super::super::call_arguments::eval_positional_arguments(args, context, control)?
-    } else {
-        eval_call_arguments_with_control(args, context, control)?
-    };
-    let arguments = if !call.positional
-        && binding.is_none_or(|binding| {
-            binding.builtin && !matches!(binding.dispatch, Some(FunctionDispatch::TextOutput(_)))
-        }) {
-        match super::super::call_arguments::expand_variadic_any_arguments(
-            binding.map_or(name, |binding| binding.name.as_ref()),
-            args,
-            arguments,
-            control,
-        )? {
-            Some(arguments) => arguments,
-            None => return plain(Value::Null, control),
-        }
-    } else {
-        arguments
+    let Some(arguments) = super::super::call_arguments::eval_function_arguments(
+        name,
+        binding,
+        args,
+        call.positional,
+        context,
+        control,
+    )?
+    else {
+        return plain(Value::Null, control);
     };
     if control.budget().is_some() {
         if let (Some(binding), Some(hook)) = (binding, context.function_hook()) {
