@@ -22,8 +22,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEST = ROOT / "crates" / "uqa-pg-query"
 CHECKSUMS = DEST / "SHA256SUMS"
-PG_QUERY_REV = "a82f68c87da2e3d67664400a0e958cbc28b58670"
-LIBPG_QUERY_REV = "19b07f4bf8c9e44839025692888ac5207ea9a8ad"
+PG_QUERY_REV = "d234ee3656cae5d9197639c12c36f32b77381926"
+LIBPG_QUERY_REV = "0ee87c8a6fd730eff4f5dbfdc1fe5a9a72ad1575"
 PG_QUERY_REPO = "https://github.com/jaepil/pg_query.rs"
 LIBPG_QUERY_REPO = "https://github.com/jaepil/libpg_query"
 

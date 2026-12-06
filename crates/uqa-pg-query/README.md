@@ -79,6 +79,8 @@ Copyright (c) 2021-2023, Duboce Labs, Inc. (pganalyze) <team@pganalyze.com>
 
 ## PL/pgSQL catalog types
 
+The compiled JSON identifies each record declaration by its `rectypeid`, including before assignment. Function-level `found_varno` and trigger-only `new_varno` and `old_varno` identify their exact datum slots, including slot zero. Each exception block carries its own `sqlstate_varno` and `sqlerrm_varno`. A trigger or event-trigger promise carries the native `promise` code and a symbolic `promise_kind`. Local declarations that shadow a special variable have their own slots. The JSON contains the same identities in validation and execution compilation modes.
+
 `parse_plpgsql_with_catalog` accepts an immutable `PlpgsqlCatalog` snapshot containing namespace OIDs, the effective type search path, and `PlpgsqlType` metadata. It distinguishes domain and other scalar declarations from composite records, preserving variable defaults and constraints. Catalog-aware `PLpgSQL_type` nodes include the resolved `typoid`, so callers can bind quoted types and domain arrays without re-resolving display names. The ordinary `parse_plpgsql` entry point retains its catalog-free behavior. Catalog pointers remain local to the synchronous parse; independent snapshots can be used concurrently.
 
 ## Protobuf decode frames

@@ -14,6 +14,56 @@ fn compile(source: &str, mode: PlpgsqlCompileMode) -> crate::ParseOutcome<serde_
 }
 
 #[test]
+fn trigger_and_handler_variables_keep_the_compilers_datum_indices() {
+    let source = "CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ \
+                  DECLARE tg_op text := 'local'; BEGIN RETURN NEW; \
+                  EXCEPTION WHEN OTHERS THEN DECLARE sqlerrm text := 'local error'; \
+                  BEGIN RAISE NOTICE '%', sqlerrm; END; RETURN OLD; END$$";
+    for mode in [PlpgsqlCompileMode::Validate, PlpgsqlCompileMode::Runtime] {
+        let parsed = compile(source, mode).result.unwrap();
+        let function = &parsed[0]["PLpgSQL_function"];
+        let datums = function["datums"].as_array().unwrap();
+        let datum =
+            |index: &serde_json::Value| &datums[usize::try_from(index.as_u64().unwrap()).unwrap()];
+        assert_eq!(
+            datum(&function["new_varno"])["PLpgSQL_rec"]["refname"],
+            "new"
+        );
+        assert_eq!(
+            datum(&function["old_varno"])["PLpgSQL_rec"]["refname"],
+            "old"
+        );
+        assert_eq!(
+            datum(&function["found_varno"])["PLpgSQL_var"]["refname"],
+            "found"
+        );
+        let block = &function["action"]["PLpgSQL_stmt_block"];
+        let handler = &block["exceptions"]["PLpgSQL_exception_block"];
+        assert_eq!(
+            datum(&handler["sqlstate_varno"])["PLpgSQL_var"]["refname"],
+            "sqlstate"
+        );
+        assert_eq!(
+            datum(&handler["sqlerrm_varno"])["PLpgSQL_var"]["refname"],
+            "sqlerrm"
+        );
+        let nested =
+            &handler["exc_list"][0]["PLpgSQL_exception"]["action"][0]["PLpgSQL_stmt_block"];
+        let local = &nested["initvarnos"][0];
+        assert_eq!(datum(local)["PLpgSQL_var"]["refname"], "sqlerrm");
+        assert_ne!(local, &handler["sqlerrm_varno"]);
+        let operations: Vec<_> = datums
+            .iter()
+            .filter_map(|d| d.get("PLpgSQL_var"))
+            .filter(|v| v["refname"] == "tg_op")
+            .collect();
+        assert_eq!(operations.len(), 2);
+        assert_eq!(operations[0]["promise_kind"], "TG_OP");
+        assert!(operations[1].get("promise_kind").is_none());
+    }
+}
+
+#[test]
 fn validator_and_runtime_compile_use_postgresqls_distinct_syntax_checks() {
     let source =
         r"CREATE FUNCTION f() RETURNS text LANGUAGE plpgsql AS $$BEGIN RETURN 'a\nb'; END$$";
