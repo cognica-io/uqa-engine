@@ -10,6 +10,7 @@ use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
     FieldName, SQLError, TableState, Value,
 };
+use uqa_execution::mutation::staging::TupleRetirement;
 use uqa_execution::query::document_projection::{
     materialize_tuple_fields_with_headers, TableDocumentProjection, TupleHeaders,
 };
@@ -147,15 +148,41 @@ impl Engine {
             .with_tuple_command_id(command))
     }
 
+    pub(crate) fn prepare_document_write_version(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        source: Option<DocumentMetadata>,
+        document: &Document,
+    ) -> Result<DocumentMetadata, SQLError> {
+        let mut header = self.allocate_document_version(state)?;
+        if let Some(source) = source {
+            let update = TupleRetirement::Update {
+                old: None,
+                new: document,
+                header: &mut header,
+            };
+            self.retire_document_version(table, state, doc_id, source, update)?;
+        }
+        Ok(header)
+    }
+
     pub(crate) fn retire_document_version(
         &self,
         table: &str,
         state: &TableState,
         doc_id: DocId,
         source: DocumentMetadata,
-        status: MultiXactStatus,
-        destination: Option<&mut DocumentMetadata>,
+        operation: TupleRetirement<'_>,
     ) -> Result<DocumentMetadata, SQLError> {
+        let (status, destination) = match operation {
+            TupleRetirement::Delete => (MultiXactStatus::Update, None),
+            TupleRetirement::Update { old, new, header } => (
+                self.tuple_update_status(table, state, doc_id, old, new)?,
+                Some(header),
+            ),
+        };
         let xid = match &destination {
             Some(header) => header.tuple_xmin().ok_or_else(|| {
                 SQLError::Internal("replacement tuple has no creating XID".into())

@@ -388,25 +388,10 @@ impl Engine {
         }
         let columns = t.columns.read().clone();
         crate::generated::strip_virtual_generated_columns(&columns, &mut document);
-        let metadata = match metadata {
-            Some(metadata) => metadata,
-            None => {
-                let mut destination = self.allocate_document_version(&t)?;
-                if let Some(previous) = source {
-                    let status =
-                        self.tuple_update_status(&table_name, &t, doc_id, None, &document)?;
-                    self.retire_document_version(
-                        &table_name,
-                        &t,
-                        doc_id,
-                        previous,
-                        status,
-                        Some(&mut destination),
-                    )?;
-                }
-                destination
-            }
-        };
+        let metadata = metadata.map_or_else(
+            || self.prepare_document_write_version(&table_name, &t, doc_id, source, &document),
+            Ok,
+        )?;
         self.advance_next_id(&table_name, doc_id).map_err(|error| {
             uqa_execution::mutation::errors::identifier_storage_error(
                 "observe inserted document identity",

@@ -22,7 +22,7 @@ use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument};
 pub enum TupleRetirement<'a> {
     Delete,
     Update {
-        old: &'a Document,
+        old: Option<&'a Document>,
         new: &'a Document,
         header: &'a mut DocumentMetadata,
     },
@@ -162,7 +162,7 @@ pub(crate) fn stage_rewrite_with_header(
         };
     let operation = if destination_table == &prepared.table {
         TupleRetirement::Update {
-            old: &prepared.old_document,
+            old: Some(&prepared.old_document),
             new: &prepared.new_document,
             header: &mut prepared.new_metadata,
         }

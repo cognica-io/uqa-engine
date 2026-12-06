@@ -65,7 +65,7 @@ impl FixedRecordOutput {
     }
 }
 
-pub(crate) fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
+fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
     use ColumnType::{BigInteger, Boolean, Json, JsonB, Oid, Text};
     let (names, types): (&[&str], &[ColumnType]) = match name {
         "ts_token_type" => {

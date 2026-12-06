@@ -7,6 +7,10 @@
 //! Native binding reconstruction retains dispatch and deferred errors without reevaluation.
 
 use super::super::function_dispatch::OperationTag;
+use super::super::function_dispatch::{
+    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, LOCK_OBSERVATION_TAG, OBJECT_PRIVILEGE_TAG,
+    TYPE_SUPPORT_TAG,
+};
 use super::{invalid, Fields, Input};
 use crate::{
     ast::{
@@ -27,19 +31,21 @@ impl Fields<'_> {
         T::from_image_tag(self.binary.array::<1>().await?[0])
     }
 
+    async fn lock_observation(
+        &mut self,
+    ) -> Result<crate::catalog::lock_observation::LockObservation, SQLError> {
+        let oid = u32::from_le_bytes(self.binary.array().await?);
+        crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))
+            .ok_or_else(|| invalid("lock observation procedure OID"))
+    }
+
     async fn dispatch_payload(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
         use FunctionDispatch as D;
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
-            super::super::function_dispatch::CATALOG_BINARY_TAG => D::CatalogBinary,
-            super::super::function_dispatch::LOCK_OBSERVATION_TAG => {
-                let oid = u32::from_le_bytes(self.binary.array().await?);
-                D::LockObservation(
-                    crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))
-                        .ok_or_else(|| invalid("lock observation procedure OID"))?,
-                )
-            }
-            super::super::function_dispatch::TYPE_SUPPORT_TAG => D::TypeSupport {
+            CATALOG_BINARY_TAG => D::CatalogBinary,
+            LOCK_OBSERVATION_TAG => D::LockObservation(self.lock_observation().await?),
+            TYPE_SUPPORT_TAG => D::TypeSupport {
                 operation: self.operation().await?,
                 type_oid: u32::from_le_bytes(self.binary.array().await?),
             },
@@ -125,12 +131,8 @@ impl Fields<'_> {
                 type_oid: u32::from_le_bytes(self.binary.array().await?),
             },
             44 => D::MergeAction,
-            super::super::function_dispatch::CONDITIONAL_EXPRESSION_TAG => {
-                D::Conditional(self.operation().await?)
-            }
-            super::super::function_dispatch::OBJECT_PRIVILEGE_TAG => {
-                D::ObjectPrivilege(self.operation().await?)
-            }
+            CONDITIONAL_EXPRESSION_TAG => D::Conditional(self.operation().await?),
+            OBJECT_PRIVILEGE_TAG => D::ObjectPrivilege(self.operation().await?),
             _ => return Err(invalid("function dispatch tag")),
         })
     }

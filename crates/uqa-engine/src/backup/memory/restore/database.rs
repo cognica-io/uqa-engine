@@ -221,38 +221,8 @@ impl Candidate {
         decode: TableDecode,
         control: &StorageReadControl,
     ) -> StorageBackendResult<(Self, bool)> {
-        let registry = self
-            .storage
-            .memory_capture
-            .as_ref()
-            .expect("private memory destination");
         if let DecodedMemoryImageAddress::Catalog(slot) = address {
-            if *slot == MemoryCatalogSlot::Schemas.number() && self.namespace_heap.is_none() {
-                let heap = uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap::new(
-                    uqa_sql::catalog::SystemRelation::Projected(
-                        uqa_sql::catalog::VirtualRelation::PgNamespace,
-                    ),
-                    decode.namespace_end,
-                );
-                self.namespace_heap = Some(uqa_core::memory::RetainedValue::with_budget(
-                    heap,
-                    control.memory(),
-                )?);
-            }
-            let (catalogs, complete) = self.catalogs.take().ok_or_else(invalid)?.read_step(
-                &mut self.durable,
-                *slot,
-                reader,
-                &Destination {
-                    namespace_heap: self.namespace_heap.as_ref(),
-                    namespace_end: decode.namespace_end,
-                    registry,
-                    mutations: &self.mutations,
-                    control,
-                    window: decode.window,
-                },
-            )?;
-            self.catalogs = Some(catalogs);
+            let complete = self.read_catalog(*slot, reader, decode, control)?;
             return Ok((self, complete));
         }
         if let Some(catalogs) = self.catalogs.take() {
@@ -337,6 +307,47 @@ impl Candidate {
             }
             _ => Err(invalid()),
         }
+    }
+
+    fn read_catalog(
+        &mut self,
+        slot: u16,
+        reader: &mut dyn Read,
+        decode: TableDecode,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        let registry = self
+            .storage
+            .memory_capture
+            .as_ref()
+            .expect("private memory destination");
+        if slot == MemoryCatalogSlot::Schemas.number() && self.namespace_heap.is_none() {
+            let heap = uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap::new(
+                uqa_sql::catalog::SystemRelation::Projected(
+                    uqa_sql::catalog::VirtualRelation::PgNamespace,
+                ),
+                decode.namespace_end,
+            );
+            self.namespace_heap = Some(uqa_core::memory::RetainedValue::with_budget(
+                heap,
+                control.memory(),
+            )?);
+        }
+        let (catalogs, complete) = self.catalogs.take().ok_or_else(invalid)?.read_step(
+            &mut self.durable,
+            slot,
+            reader,
+            &Destination {
+                namespace_heap: self.namespace_heap.as_ref(),
+                namespace_end: decode.namespace_end,
+                registry,
+                mutations: &self.mutations,
+                control,
+                window: decode.window,
+            },
+        )?;
+        self.catalogs = Some(catalogs);
+        Ok(complete)
     }
 
     fn needs_table_finish(&self) -> bool {
