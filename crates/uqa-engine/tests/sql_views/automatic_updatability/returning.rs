@@ -6,6 +6,27 @@
 
 use super::*;
 
+#[test]
+fn joined_returning_uses_source_slots_when_the_table_declares_its_document_id() {
+    let engine = Engine::new();
+    exec(
+        &engine,
+        "CREATE TABLE items (_doc_id bigint PRIMARY KEY, label text);
+         CREATE VIEW visible_items AS SELECT _doc_id AS item, label FROM items;
+         CREATE TABLE edits (item_id bigint, replacement text);
+         INSERT INTO items VALUES (17, 'before');
+         INSERT INTO edits VALUES (17, 'after')",
+    );
+    let updated = exec(
+        &engine,
+        "UPDATE visible_items v SET label = e.replacement
+         FROM edits e WHERE v.item = e.item_id RETURNING v.item, e.*",
+    );
+    assert_eq!(updated.columns, ["item", "item_id", "replacement"]);
+    assert_eq!(updated.value_at(0, 1), Some(&Value::Int(17)));
+    assert_eq!(updated.value_at(0, 2), Some(&Value::Str("after".into())));
+}
+
 pub(super) fn assert_rule_projection_defaults_returning_and_command_tags() {
     let engine = Engine::new();
     exec(
