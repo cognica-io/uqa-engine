@@ -271,9 +271,8 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let address = location(&db, 1);
     let control = StorageReadControl::with_limit(32 << 20);
     let change = |location, update| {
-        table
-            .tuple_versions
-            .owner()
+        db.storage
+            .tuple_mark_writer(&table.tuple_versions)
             .unwrap()
             .change_mark(namespace, location, update, &control)
             .unwrap()
@@ -314,8 +313,6 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let read = |table: &crate::TableState, location| {
         table
             .tuple_versions
-            .owner()
-            .unwrap()
             .read_mark(table.document_id_namespace(), location, &control)
             .unwrap()
     };
@@ -397,7 +394,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
     };
     let write = |db: &Engine, id, change| {
         let table = db.require_table("located").unwrap();
-        let marks = table.tuple_versions.owner().unwrap();
+        let marks = db.storage.tuple_mark_writer(&table.tuple_versions).unwrap();
         marks
             .change_mark(
                 table.document_id_namespace(),
@@ -444,7 +441,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         },
         |db| {
             let table = db.require_table("located").unwrap();
-            let marks = table.tuple_versions.owner().unwrap();
+            let marks = &table.tuple_versions;
             let rows = (1..=4)
                 .map(|id| {
                     metadata(db, id).map(|metadata| {
@@ -623,7 +620,7 @@ fn tuple_updater_modes_follow_key_images_through_incremental_restore(#[case] pro
         },
         |db| {
             let table = db.require_table("located").unwrap();
-            let marks = table.tuple_versions.owner().unwrap();
+            let marks = &table.tuple_versions;
             let control = StorageReadControl::with_limit(4 << 20);
             [1, 2, 3, 4].map(|id| {
                 marks

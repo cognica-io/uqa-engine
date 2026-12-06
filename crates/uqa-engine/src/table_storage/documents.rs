@@ -128,18 +128,12 @@ impl Engine {
         table: &crate::TableState,
     ) -> Result<DocumentMetadata, SQLError> {
         let xid = self.tuple_version_xid()?;
-        let location = table
-            .tuple_versions
-            .allocate(
-                table.document_id_namespace(),
-                self.serialized_tuple_catalog(table),
+        let location = self.allocate_tuple_location(table).map_err(|error| {
+            uqa_execution::mutation::errors::identifier_storage_error(
+                "allocate tuple location",
+                &error,
             )
-            .map_err(|error| {
-                uqa_execution::mutation::errors::identifier_storage_error(
-                    "allocate tuple location",
-                    &error,
-                )
-            })?;
+        })?;
         let command = uqa_execution::mutation::statement_end::tuple_write_command(
             &self.transaction_command_counter(),
         )?;
@@ -251,9 +245,9 @@ impl Engine {
         })?;
         let control = self.query_retention_control()?;
         let target = TupleHeaderTarget {
-            marks: state
-                .tuple_versions
-                .owner()
+            marks: self
+                .storage
+                .tuple_mark_writer(&state.tuple_versions)
                 .map_err(|error| storage_error("open tuple headers", &error))?,
             groups: self
                 .storage
