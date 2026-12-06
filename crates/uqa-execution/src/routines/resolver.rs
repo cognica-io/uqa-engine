@@ -45,6 +45,9 @@ impl DatumResolver<'_> {
     }
 
     pub(super) fn datum_type(&self, index: usize) -> Result<Option<ColumnType>, SQLError> {
+        if let Some(ty) = self.case_operand_type(index) {
+            return Ok(ty.clone());
+        }
         Ok(match &self.datums[index] {
             PLpgSQLDatum::Var(variable) => match self.descriptions {
                 Some(descriptions) => descriptions.description.datum_type(
@@ -65,6 +68,12 @@ impl DatumResolver<'_> {
             },
             PLpgSQLDatum::Row { .. } => None,
         })
+    }
+
+    fn case_operand_type(&self, index: usize) -> Option<&Option<ColumnType>> {
+        self.case_operand
+            .filter(|(operand, _)| *operand == index)
+            .map(|(_, ty)| ty)
     }
 
     fn record_field_type(&self, parent: usize, field: &str) -> Option<ColumnType> {

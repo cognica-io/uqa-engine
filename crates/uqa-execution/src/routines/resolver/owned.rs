@@ -108,6 +108,13 @@ impl DatumResolver<'_> {
         }
         // Preserve value-before-type lookup, including lazy record decoding and declaration callbacks.
         let value = control.copy_value(&self.values[index])?;
+        if let Some(ty) = self.case_operand_type(index) {
+            let ty = ty
+                .as_ref()
+                .map(|ty| ty.clone_with_control(control))
+                .transpose()?;
+            return PLpgSQLInput::from_parts(value, ty, None, control);
+        }
         let ty = match &self.datums[index] {
             PLpgSQLDatum::Var(variable) => match self.descriptions {
                 Some(descriptions) => descriptions.description.datum_type_with_control(
