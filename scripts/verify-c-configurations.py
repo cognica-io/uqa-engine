@@ -58,7 +58,8 @@ def commands(configuration: str, *, target: str | None = None) -> list[list[str]
     if configuration not in ("minimal", "default"):
         features += ["--features", configuration]
     cargo = ["cargo", "+nightly"] if target else ["cargo"]
-    if target == "x86_64-unknown-linux-gnu" and configuration == "arrow-export":
+    linux_sanitizer = target == "x86_64-unknown-linux-gnu"
+    if linux_sanitizer:
         # Keep the instrumented SQL compilation within the Linux runner's memory budget.
         cargo += ["--config", "profile.test.package.uqa-sql.opt-level=0"]
     common = ["--locked", "-p", "uqa-ffi", *features]
@@ -66,7 +67,7 @@ def commands(configuration: str, *, target: str | None = None) -> list[list[str]
         common += ["-Zbuild-std", "--target", target]
     # With build-std, selecting the test target up front shares instrumented libtest
     # and its dependency graph between the native library and the Rust unit tests.
-    build_targets = ["--lib", "--tests"] if target == "x86_64-unknown-linux-gnu" else []
+    build_targets = ["--lib", "--tests"] if linux_sanitizer else []
     result = [
         [*cargo, "build", *common, "--profile", "test", *build_targets],
         [*cargo, "test", *common, "--lib"],
