@@ -8,7 +8,7 @@
 
 use crate::{
     mutation::returning::{
-        build_returning_value_row, DmlReturningShape, ReturningDestination,
+        build_returning_value_row, DMLReturningShape, ReturningDestination,
         ReturningExecutionContext, ReturningValueProjectionRow,
     },
     OwnedPhysicalRow,
@@ -29,7 +29,7 @@ pub trait RuleReturningProjection {
 
 pub struct RuleOutputProjection<'a, S: Clone + 'static> {
     pub context: ReturningExecutionContext<'a, S>,
-    pub shape: DmlReturningShape<'a, S>,
+    pub shape: DMLReturningShape<'a, S>,
 }
 
 impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
@@ -41,7 +41,7 @@ impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
     ) -> Self {
         Self {
             context,
-            shape: DmlReturningShape {
+            shape: DMLReturningShape {
                 table: &plan.table,
                 target_qualifier: &plan.target_qualifier,
                 aliases: &plan.returning_aliases,
@@ -61,7 +61,7 @@ impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
     ) -> Self {
         Self {
             context,
-            shape: DmlReturningShape {
+            shape: DMLReturningShape {
                 table: &plan.table,
                 target_qualifier: &plan.target_qualifier,
                 aliases: &plan.returning_aliases,
@@ -81,7 +81,7 @@ impl<'a, S: Clone + 'static> RuleOutputProjection<'a, S> {
     ) -> Self {
         Self {
             context,
-            shape: DmlReturningShape {
+            shape: DMLReturningShape {
                 table: &plan.table,
                 target_qualifier: &plan.target_qualifier,
                 aliases: &plan.returning_aliases,

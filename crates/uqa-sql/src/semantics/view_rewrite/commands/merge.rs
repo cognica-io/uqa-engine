@@ -7,7 +7,7 @@
 //! MERGE keeps its action and scalar-query owners through automatic view translation.
 
 use super::super::{
-    correlation::{self, CorrelatedDmlContext},
+    correlation::{self, CorrelatedDMLContext},
     layer_privileges::LayerPrivileges,
     returning::owned,
     validation::production as validation,
@@ -130,7 +130,7 @@ pub fn rewrite_merge_owned(
         input = input.map_mutation_arena(control, |command, arena| {
             let plan = merge(command);
             let ids = correlation::ids::merge_matched(plan, control)?;
-            let context = CorrelatedDmlContext {
+            let context = CorrelatedDMLContext {
                 services,
                 layer: &layer,
                 target_qualifier: &qualifier,
@@ -145,7 +145,7 @@ pub fn rewrite_merge_owned(
             correlation::rewrite(context, arena, control)?;
             let ids = correlation::ids::merge_target_only(plan, control)?;
             correlation::rewrite(
-                CorrelatedDmlContext {
+                CorrelatedDMLContext {
                     source: None,
                     ids: &ids,
                     ..context
@@ -155,7 +155,7 @@ pub fn rewrite_merge_owned(
             )?;
             let ids = correlation::ids::returning(&plan.returning, control)?;
             correlation::rewrite(
-                CorrelatedDmlContext {
+                CorrelatedDMLContext {
                     returning_aliases: Some(&plan.returning_aliases),
                     ids: &ids,
                     ..context

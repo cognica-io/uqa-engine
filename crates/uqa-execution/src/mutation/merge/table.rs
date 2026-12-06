@@ -41,7 +41,7 @@ use crate::{
             prepare_document_delete_excluding, prepare_partition_update_route,
             prepare_routed_document_rewrite,
         },
-        returning::{dml_returning_result_with_projections, DmlReturningShape},
+        returning::{dml_returning_result_with_projections, DMLReturningShape},
         row_images::{MutationRowImage, MutationRowImages},
         rows::{
             join_rows as dml_join_rows, null_target_row as dml_null_target_row,
@@ -878,7 +878,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 );
                 return dml_returning_result_with_projections(
                     preparation.returning,
-                    DmlReturningShape {
+                    DMLReturningShape {
                         table: target_table,
                         target_qualifier: &target_qual,
                         aliases: &stmt.returning_aliases,
