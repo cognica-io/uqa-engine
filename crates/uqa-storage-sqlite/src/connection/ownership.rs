@@ -111,13 +111,12 @@ impl super::ManagedConnection {
         match &self.pool.owner {
             Some(owner) => {
                 let transaction_control;
-                let control = match request {
-                    Some(control) => control,
-                    None => {
-                        transaction_control =
-                            StorageReadControl::new(owner.memory.budget(), cancellation);
-                        &transaction_control
-                    }
+                let control = if let Some(control) = request {
+                    control
+                } else {
+                    transaction_control =
+                        StorageReadControl::new(owner.memory.budget(), cancellation);
+                    &transaction_control
                 };
                 owner.lease.retain_physical_catalog(control)
             }
