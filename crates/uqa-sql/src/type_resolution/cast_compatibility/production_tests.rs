@@ -26,6 +26,8 @@ fn controlled_cast_compatibility_preserves_catalog_array_and_text_rules() {
             true,
         ),
         (ColumnType::Date, ColumnType::Integer, false),
+        (ColumnType::Regprocedure, ColumnType::Integer, true),
+        (ColumnType::Boolean, ColumnType::Integer, true),
     ] {
         assert_eq!(
             explicit_type_compatible_with_control(&source, &target, &control).unwrap(),
@@ -106,6 +108,8 @@ fn assignment_coercion_reuses_catalog_selection_and_releases_type_scratch() {
         (ColumnType::Integer, ColumnType::SmallInteger, true),
         (ColumnType::TimestampTz, ColumnType::Time, true),
         (ColumnType::JsonB, ColumnType::Json, true),
+        (ColumnType::Regprocedure, ColumnType::Integer, true),
+        (ColumnType::Boolean, ColumnType::Integer, false),
         (ColumnType::Date, ColumnType::Integer, false),
         (
             ColumnType::Array(Box::new(ColumnType::Integer)),

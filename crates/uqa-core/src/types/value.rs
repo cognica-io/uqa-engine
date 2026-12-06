@@ -81,6 +81,8 @@ pub enum Value {
     Datum(DatumValue),
     /// A finite packed bit sequence. SQL's declaration descriptor distinguishes fixed and varying length constraints.
     BitString(BitStringValue),
+    /// A SQL tuple identifier with unsigned block and offset components.
+    TupleIdentifier(crate::TupleIdentifier),
 }
 
 impl Value {
@@ -112,6 +114,16 @@ struct TaggedBytes<'a> {
     #[serde(rename = "$uqa_type")]
     kind: &'static str,
     hex: &'a str,
+}
+
+const TUPLE_IDENTIFIER_TAG: &str = "tuple_identifier";
+
+#[derive(Serialize)]
+struct TaggedTupleIdentifier {
+    #[serde(rename = "$uqa_type")]
+    kind: &'static str,
+    block: u32,
+    offset: u16,
 }
 
 #[derive(Serialize)]
@@ -163,6 +175,12 @@ impl Serialize for Value {
             Self::Void => TaggedUnit { kind: "void" }.serialize(serializer),
             Self::Bool(value) => serializer.serialize_bool(*value),
             Self::Int(value) => serializer.serialize_i64(*value),
+            Self::TupleIdentifier(value) => TaggedTupleIdentifier {
+                kind: TUPLE_IDENTIFIER_TAG,
+                block: value.block,
+                offset: value.offset,
+            }
+            .serialize(serializer),
             Self::Float(value) => nonfinite::serialize(*value, serializer),
             Self::Str(value) => serializer.serialize_str(value),
             Self::FixedChar(value) => TaggedText {
@@ -501,6 +519,7 @@ impl Ord for Value {
             }
             (Value::Bytes(a), Value::Bytes(b)) => a.cmp(b),
             (Value::BitString(a), Value::BitString(b)) => a.cmp(b),
+            (Value::TupleIdentifier(a), Value::TupleIdentifier(b)) => a.cmp(b),
             (Value::Temporal(a), Value::Temporal(b)) => a.cmp(b),
             (Value::Array(a), Value::Array(b)) => compare_postgres_arrays(a, b),
             (Value::LegacyVector(a), Value::LegacyVector(b)) => a.cmp(b),
@@ -535,6 +554,7 @@ fn discriminant(v: &Value) -> u8 {
         Value::Enum(_) => 15,
         Value::Datum(_) => 16,
         Value::BitString(_) => 17,
+        Value::TupleIdentifier(_) => 18,
     }
 }
 

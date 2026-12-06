@@ -15,6 +15,158 @@ fn document(value: i64) -> Document {
     Document::from([("value".into(), Value::Int(value))])
 }
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn declared_command_identifiers_survive_full_and_incremental_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE TABLE commands(id integer PRIMARY KEY, c cid DEFAULT pg_catalog.cidin('010'), a cid[]);
+                 INSERT INTO commands VALUES (1,DEFAULT,ARRAY['-1'::cid]),(2,'2',NULL),(3,'3',NULL);
+                 CREATE VIEW command_projection AS
+                   SELECT id,c,a,pg_catalog.cidout(c)::text AS printed,
+                          encode(pg_catalog.cidsend(c),'hex') AS encoded,
+                          pg_catalog.cideq(c,pg_catalog.cidin(pg_catalog.cidout(c))) AS equal
+                   FROM commands",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE commands SET c='0x100', a=ARRAY['0'::cid] WHERE id=2;
+                 DELETE FROM commands WHERE id=3;
+                 INSERT INTO commands(id) VALUES (4)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let result = engine
+                .sql("SELECT * FROM command_projection ORDER BY id", &[])
+                .unwrap();
+            assert_eq!(result.column_types[1], Some(uqa_sql::ColumnType::CommandId));
+            assert_eq!(
+                result.column_types[2],
+                Some(uqa_sql::ColumnType::Array(Box::new(
+                    uqa_sql::ColumnType::CommandId
+                )))
+            );
+            result.rows
+        },
+    );
+    assert_eq!(original[0], changed[0]);
+    assert_eq!(
+        changed
+            .iter()
+            .map(|row| (&row["id"], &row["c"]))
+            .collect::<Vec<_>>(),
+        [
+            (&Value::Int(1), &Value::Int(8)),
+            (&Value::Int(2), &Value::Int(256)),
+            (&Value::Int(4), &Value::Int(8)),
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn declared_tuple_identifiers_survive_full_and_incremental_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE TABLE addresses(id integer PRIMARY KEY, location tid DEFAULT '(0,0)'::tid, copies tid[]);
+                 CREATE INDEX addresses_location ON addresses(location);
+                 INSERT INTO addresses VALUES (1,'(305419896,39612)',ARRAY['(2,0)'::tid,NULL]),(2,'(0,10)',NULL),(3,DEFAULT,NULL);
+                 CREATE FUNCTION move_address(k integer, next_location tid, next_copies tid[]) RETURNS void
+                 LANGUAGE SQL BEGIN ATOMIC
+                   MERGE INTO addresses a USING (SELECT k, next_location, next_copies) s ON a.id=s.k
+                   WHEN MATCHED THEN UPDATE SET (location,copies)=(SELECT s.next_location,s.next_copies);
+                 END;
+                 CREATE VIEW address_output AS SELECT id,location,copies,pg_catalog.tidout(location)::text AS printed,
+                   encode(pg_catalog.tidsend(location),'hex') AS encoded FROM addresses",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "SELECT move_address(2,'(4294967295,65535)'::tid,ARRAY['(0,0)'::tid]);
+                 DELETE FROM addresses WHERE id=3;
+                 INSERT INTO addresses(id) VALUES (4)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "BEGIN; SELECT move_address(2,'(7,3)'::tid,ARRAY['(2,9)'::tid])",
+                    &[],
+                )
+                .unwrap();
+            let moved = engine.sql(
+                "SELECT location='(7,3)'::tid AND copies[1]='(2,9)'::tid AS applied FROM addresses WHERE id=2",
+                &[],
+            ).unwrap();
+            assert_eq!(moved.rows[0]["applied"], Value::Bool(true));
+            engine.sql("ROLLBACK", &[]).unwrap();
+            let result = engine
+                .sql(
+                    "SELECT * FROM address_output WHERE location >= '(0,0)'::tid ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(
+                result.column_types[1],
+                Some(uqa_sql::ColumnType::TupleIdentifier)
+            );
+            assert_eq!(
+                result.column_types[2],
+                Some(uqa_sql::ColumnType::Array(Box::new(
+                    uqa_sql::ColumnType::TupleIdentifier
+                )))
+            );
+            result.rows
+        },
+    );
+    assert_eq!(original[0], changed[0]);
+    let observed: Vec<_> = changed
+        .iter()
+        .map(|row| (&row["id"], &row["location"], &row["encoded"]))
+        .collect();
+    let location =
+        |block, offset| Value::TupleIdentifier(uqa_core::TupleIdentifier { block, offset });
+    assert_eq!(
+        observed,
+        [
+            (
+                &Value::Int(1),
+                &location(0x1234_5678, 0x9abc),
+                &Value::Str("123456789abc".into())
+            ),
+            (
+                &Value::Int(2),
+                &location(u32::MAX, u16::MAX),
+                &Value::Str("ffffffffffff".into())
+            ),
+            (
+                &Value::Int(4),
+                &location(0, 0),
+                &Value::Str("000000000000".into())
+            ),
+        ]
+    );
+}
+
 fn greatest_id(provider: Provider) -> DocId {
     match provider {
         Provider::SQLiteNative => i64::MAX as u64,
@@ -28,6 +180,360 @@ fn metadata(db: &Engine, id: DocId) -> Option<DocumentMetadata> {
 
 fn location(db: &Engine, id: DocId) -> TupleLocation {
     metadata(db, id).unwrap().tuple_location().unwrap()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn tuple_output_commands_follow_sql_statement_lifetimes_through_restore(
+    #[case] provider: Provider,
+) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer)",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN;
+                    SELECT count(*) FROM located;
+                    INSERT INTO located VALUES(1,10),(2,20);
+                    UPDATE located SET n=99 WHERE id=8;
+                    SELECT id FROM located;
+                    INSERT INTO located VALUES(3,30);
+                    SAVEPOINT before_changes;
+                    INSERT INTO located VALUES(7,70);
+                    UPDATE located SET n=n+1 WHERE id=7;
+                    ROLLBACK TO before_changes;
+                    SELECT id FROM located WHERE id=1 FOR KEY SHARE;
+                    INSERT INTO located VALUES(4,40);
+                    COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                    UPDATE located SET n=30 WHERE id=3;
+                    DELETE FROM located WHERE id=2;
+                    WITH first_write AS (INSERT INTO located VALUES(5,50) RETURNING id)
+                    INSERT INTO located SELECT id+1,60 FROM first_write;
+                    COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        located_commands,
+    );
+    assert_eq!(original, [(1, 0), (2, 0), (3, 2), (4, 6)]);
+    assert_eq!(changed, [(1, 0), (3, 0), (4, 6), (5, 2), (6, 2)]);
+}
+
+fn located_commands(db: &Engine) -> Vec<(i64, u32)> {
+    let rows = db
+        .sql(
+            "SELECT id, cmin, located.cmax FROM located ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        &rows.column_types[1..],
+        &[
+            Some(uqa_sql::ColumnType::CommandId),
+            Some(uqa_sql::ColumnType::CommandId)
+        ]
+    );
+    rows.rows
+        .into_iter()
+        .map(|row| {
+            let Value::Int(id) = row["id"] else {
+                panic!("expected an integer row key")
+            };
+            let header = metadata(db, DocId::try_from(id).unwrap()).unwrap();
+            let command = header.tuple_command_id().expect("tuple insertion command");
+            assert_eq!(row["cmin"], Value::Int(i64::from(command)));
+            assert_eq!(row["cmax"], row["cmin"]);
+            (id, command)
+        })
+        .collect()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn retiring_versions_supply_the_stored_old_and_new_commands(#[case] provider: Provider) {
+    use Value::{Int, Null};
+
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer);
+                 CREATE TABLE recorded(id integer PRIMARY KEY, before_min cid, before_max cid, after_min cid)",
+                &[],
+            ).unwrap();
+            db.sql(
+                "BEGIN;
+                 UPDATE located SET n=0 WHERE FALSE;
+                 INSERT INTO located VALUES (1,10),(2,20);
+                 SAVEPOINT child;
+                 INSERT INTO located VALUES (3,30);
+                 RELEASE child;
+                 WITH changed AS (UPDATE located SET n=n+1 WHERE id IN (1,2)
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM changed;
+                 WITH removed AS (DELETE FROM located WHERE id=3
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM removed;
+                 COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                 DELETE FROM recorded WHERE id=2;
+                 WITH removed AS (DELETE FROM located WHERE id=1
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM removed
+                   ON CONFLICT (id) DO UPDATE SET before_min=excluded.before_min,
+                   before_max=excluded.before_max, after_min=excluded.after_min;
+                 INSERT INTO located VALUES (7,70);
+                 WITH removed AS (DELETE FROM located WHERE id=7
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM removed;
+                 COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT id,before_min,before_max,after_min FROM recorded ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| {
+                ["id", "before_min", "before_max", "after_min"].map(|field| row[field].clone())
+            })
+            .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        original,
+        [
+            [Int(1), Int(0), Int(0), Int(3)],
+            [Int(2), Int(0), Int(0), Int(3)],
+            [Int(3), Int(1), Int(1), Null],
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            [Int(1), Int(1), Int(1), Null],
+            [Int(3), Int(1), Int(1), Null],
+            [Int(7), Int(0), Int(0), Null],
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn catalog_writes_share_the_tuple_command_sequence_through_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY)", &[])
+                .unwrap();
+            db.sql(
+                "BEGIN;
+                INSERT INTO located VALUES (1);
+                SET LOCAL work_mem = '8MB';
+                INSERT INTO located VALUES (2);
+                SAVEPOINT before_catalog;
+                CREATE TABLE sample(a integer);
+                INSERT INTO located VALUES (3);
+                CREATE INDEX sample_ix ON sample(a);
+                INSERT INTO located VALUES (4);
+                ALTER TABLE sample ADD COLUMN b integer;
+                INSERT INTO located VALUES (5);
+                ROLLBACK TO before_catalog;
+                INSERT INTO located VALUES (6);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("DELETE FROM located WHERE id = 2", &[]).unwrap();
+            db.sql(
+                "BEGIN;
+                SELECT 1;
+                INSERT INTO located VALUES (100);
+                CREATE TABLE IF NOT EXISTS sample(a integer);
+                INSERT INTO located VALUES (101);
+                CREATE TABLE IF NOT EXISTS sample(a integer);
+                INSERT INTO located VALUES (102);
+                ALTER TABLE sample ADD COLUMN IF NOT EXISTS b integer;
+                INSERT INTO located VALUES (103);
+                ALTER TABLE sample ADD COLUMN IF NOT EXISTS b integer;
+                INSERT INTO located VALUES (104);
+                CREATE INDEX IF NOT EXISTS sample_ix ON sample(a);
+                INSERT INTO located VALUES (105);
+                CREATE INDEX IF NOT EXISTS sample_ix ON sample(a);
+                INSERT INTO located VALUES (106);
+                CREATE INDEX sample_second_ix ON sample(b);
+                INSERT INTO located VALUES (107);
+                INSERT INTO sample VALUES (2,5);
+                INSERT INTO located VALUES (108);
+                SELECT a FROM sample;
+                INSERT INTO located VALUES (109);
+                DROP INDEX IF EXISTS absent_ix;
+                INSERT INTO located VALUES (110);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        located_commands,
+    );
+    assert_eq!(original, [(1, 0), (2, 1), (6, 9)]);
+    assert_eq!(
+        changed,
+        [
+            (1, 0),
+            (6, 9),
+            (100, 0),
+            (101, 2),
+            (102, 3),
+            (103, 5),
+            (104, 6),
+            (105, 9),
+            (106, 10),
+            (107, 13),
+            (108, 15),
+            (109, 16),
+            (110, 17),
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn catalog_registry_commands_and_comments_survive_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY); CREATE ROLE observed_owner",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN;
+                INSERT INTO located VALUES (1);
+                CREATE SCHEMA IF NOT EXISTS command_space;
+                INSERT INTO located VALUES (2);
+                CREATE SCHEMA IF NOT EXISTS command_space;
+                INSERT INTO located VALUES (3);
+                COMMENT ON ROLE observed_owner IS 'original';
+                INSERT INTO located VALUES (4);
+                COMMENT ON ROLE observed_owner IS 'original';
+                INSERT INTO located VALUES (5);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                COMMENT ON ROLE observed_owner IS NULL;
+                INSERT INTO located VALUES (6);
+                COMMENT ON ROLE observed_owner IS NULL;
+                INSERT INTO located VALUES (7);
+                DELETE FROM located WHERE id = 2;
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let comment = db.sql(
+                "SELECT shobj_description('observed_owner'::regrole, 'pg_authid') AS description",
+                &[],
+            ).unwrap().rows[0]["description"].clone();
+            (located_commands(db), comment)
+        },
+    );
+    assert_eq!(original.0, [(1, 0), (2, 2), (3, 3), (4, 5), (5, 7)]);
+    assert_eq!(original.1, Value::Str("original".into()));
+    assert_eq!(changed.0, [(1, 0), (3, 3), (4, 5), (5, 7), (6, 1), (7, 2)]);
+    assert_eq!(changed.1, Value::Null);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn returning_observes_the_version_that_the_statement_publishes(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = std::sync::Arc::new(provider.open(&directory.path().join("source")));
+    db.sql(
+        "CREATE TABLE located(id integer PRIMARY KEY, value integer)",
+        &[],
+    )
+    .unwrap();
+    let session = std::sync::Arc::downgrade(&db);
+    db.register_scalar_function("staged_location", move |args: &[Value]| {
+        let [Value::Int(key)] = args else {
+            panic!("expected a row key")
+        };
+        let session = session.upgrade().unwrap();
+        let metadata =
+            session.get_query_document_metadata("located", DocId::try_from(*key).unwrap())?;
+        Ok(metadata
+            .and_then(DocumentMetadata::tuple_location)
+            .map_or(Value::Null, |location| {
+                Value::TupleIdentifier(location.identifier())
+            }))
+    })
+    .unwrap();
+    let mut versions = std::collections::BTreeSet::new();
+    for (statement, affected) in [
+        ("INSERT INTO located VALUES (1,10),(2,20)", 2),
+        ("INSERT INTO located SELECT 3,30", 1),
+        ("UPDATE located SET value=value+1 WHERE id IN (1,2)", 2),
+        ("INSERT INTO located VALUES(2,40) ON CONFLICT(id) DO UPDATE SET value=excluded.value", 1),
+        ("UPDATE located SET id=4 WHERE id=3", 1),
+        ("MERGE INTO located USING (VALUES(1,90),(5,50)) AS s(k,v) ON located.id=s.k WHEN MATCHED THEN UPDATE SET value=s.v WHEN NOT MATCHED THEN INSERT VALUES(s.k,s.v)", 2),
+    ] {
+        let result = db.sql(&format!("{statement} RETURNING located.id, staged_location(located.id) AS address"), &[]).unwrap();
+        assert_eq!(result.rows.len(), affected, "{statement}");
+        for row in result.rows {
+            let Value::Int(id) = row["id"] else { panic!("expected a row key") };
+            let published = location(&db, DocId::try_from(id).unwrap());
+            assert_eq!(row["address"], Value::TupleIdentifier(published.identifier()), "{statement}");
+            assert!(versions.insert(published), "{statement} reused a tuple version");
+        }
+    }
 }
 
 #[rstest::rstest]
@@ -130,7 +636,30 @@ fn stored_tuple_versions_survive_full_and_incremental_restore(#[case] provider: 
             db.add_document("located", maximum - 1, document(6))
                 .unwrap();
         },
-        |db| ids.map(|id| metadata(db, id)),
+        |db| {
+            let headers = ids.map(|id| metadata(db, id));
+            let rows = db
+                .sql("SELECT value,ctid FROM located ORDER BY value", &[])
+                .unwrap();
+            assert_eq!(
+                rows.column_types[1],
+                Some(uqa_sql::ColumnType::TupleIdentifier)
+            );
+            assert_eq!(rows.rows.len(), headers.iter().flatten().count());
+            for (id, header) in ids.iter().zip(&headers) {
+                if let Some(location) = header.and_then(DocumentMetadata::tuple_location) {
+                    let fields = db.get_document("located", *id).unwrap().unwrap();
+                    assert!(!fields.contains_key("ctid"));
+                    let row = rows
+                        .rows
+                        .iter()
+                        .find(|row| row["value"] == fields["value"])
+                        .unwrap();
+                    assert_eq!(row["ctid"], Value::TupleIdentifier(location.identifier()));
+                }
+            }
+            headers
+        },
     );
     assert!(changed[0].is_none());
     assert_ne!(

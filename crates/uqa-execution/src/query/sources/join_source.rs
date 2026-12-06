@@ -38,6 +38,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
     let control = resources.control();
     match from {
         SourcePlan::Join {
+            comma,
             left,
             right,
             kind,
@@ -358,7 +359,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     })?;
                 }
                 left_operator.attach(|input| {
-                    alias_join_operator(input, alias.as_deref(), column_aliases, &control)
+                    alias_join_operator(input, *comma, alias.as_deref(), column_aliases, &control)
                 })
             })
         }

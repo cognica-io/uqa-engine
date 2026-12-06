@@ -430,8 +430,7 @@ fn cast_with_resolved_types(
         .map(|ty| coercion_type_name_with_control(ty, control))
         .transpose()?;
     let source_ty = resolved_source.as_deref().map(String::as_str).or(source_ty);
-    let target_name = resolved_target
-        .as_ref()
+    let target_name = target_column_type
         .map(|ty| coercion_type_name_with_control(ty, control))
         .transpose()?;
     let target_ty = target_name.as_ref().map_or(target_ty, |name| name.as_str());

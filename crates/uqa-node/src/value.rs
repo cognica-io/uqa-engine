@@ -76,7 +76,7 @@ pub(super) unsafe fn value_to_napi(env: sys::napi_env, value: Value) -> Result<s
                 JSONValue::to_napi_value(env, JSONValue(parsed))
             }
             Value::Bytes(value) => Buffer::to_napi_value(env, Buffer::from(value)),
-            value @ Value::BitString(_) => String::to_napi_value(
+            value @ (Value::BitString(_) | Value::TupleIdentifier(_)) => String::to_napi_value(
                 env,
                 uqa_sql::expr::value_to_string(&value)
                     .map_err(|error| Error::from_reason(error.to_string()))?,

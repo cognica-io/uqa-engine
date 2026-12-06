@@ -268,8 +268,71 @@ pub enum FunctionDispatch {
     /// The current MERGE action, read from the executor-owned row attribute.
     MergeAction,
     Conditional(ConditionalExpression),
+    /// The input, output, wire encoding or comparison selected by the type's catalog signature.
+    TypeSupport {
+        operation: TypeSupportOperation,
+        type_oid: u32,
+    },
     /// A binary operator awaiting its operand types. Its token is in the call's name until the catalog selects the typed implementation.
     CatalogBinary,
+}
+
+/// Operations provided by built-in scalar types to ordinary SQL callers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TypeSupportOperation {
+    Input,
+    Output,
+    Send,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Compare,
+    Smaller,
+    Larger,
+    Hash,
+    ExtendedHash,
+}
+
+impl TypeSupportOperation {
+    pub(crate) const fn predicate(self) -> Option<super::ComparisonOperator> {
+        use super::ComparisonOperator as C;
+        match self {
+            Self::Equal => Some(C::Equal),
+            Self::NotEqual => Some(C::NotEqual),
+            Self::Less => Some(C::Less),
+            Self::LessEqual => Some(C::LessEqual),
+            Self::Greater => Some(C::Greater),
+            Self::GreaterEqual => Some(C::GreaterEqual),
+            _ => None,
+        }
+    }
+
+    /// Return the SQL result type of the operation bound to this catalog type.
+    pub(crate) fn result_type(
+        self,
+        type_oid: u32,
+    ) -> Result<&'static super::ColumnType, crate::SQLError> {
+        use crate::catalog::{operators::OperandType, type_metadata::builtin_scalar_type};
+        let result_oid = match self {
+            Self::Input | Self::Smaller | Self::Larger => type_oid,
+            Self::Output => super::ExpressionPseudoType::CString as u32,
+            Self::Send => OperandType::Bytea as u32,
+            Self::Equal
+            | Self::NotEqual
+            | Self::Less
+            | Self::LessEqual
+            | Self::Greater
+            | Self::GreaterEqual => OperandType::Bool as u32,
+            Self::Compare | Self::Hash => OperandType::Int4 as u32,
+            Self::ExtendedHash => OperandType::Int8 as u32,
+        };
+        builtin_scalar_type(result_oid).ok_or_else(|| {
+            crate::SQLError::Internal(format!("unknown type support OID {result_oid}"))
+        })
+    }
 }
 
 /// The six predicates over SQL's true, false and NULL Boolean inputs.
@@ -367,6 +430,7 @@ impl FunctionDispatch {
             Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
             Self::CatalogBinary => "binary operator",
+            Self::TypeSupport { .. } => "type support function",
             Self::Pattern { operator, .. } => operator.syntax(),
             Self::PatternEscape { similar: false } => "pg_catalog.like_escape",
             Self::PatternEscape { similar: true } => "pg_catalog.similar_to_escape",

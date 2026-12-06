@@ -163,7 +163,7 @@ impl PhysicalRetrievalDriver<'_> {
         if !crate::query::generated::projection_contains_virtual_generated_column(
             &columns,
             &projection,
-        ) && !crate::query::document_projection::projections_use_tuple_xmin(
+        ) && !crate::query::document_projection::projections_use_tuple_metadata(
             &projection,
             &columns,
         ) {

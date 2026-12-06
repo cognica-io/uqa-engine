@@ -7,6 +7,7 @@
 //! A pending predecessor native mapping upgrades through the restore owner without admitting ordinary access.
 
 use super::*;
+use crate::mvcc::native::use_original_document_columns;
 
 const NATIVE_PREDECESSOR: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 12), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
 
@@ -51,7 +52,8 @@ fn interrupted_native_population_upgrade_preserves_restore_intent_and_original_h
                     );
                     transaction.execute_batch(&format!("DROP TABLE {table}"))?;
                 }
-                transaction.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")?;
+                use_original_document_columns(&transaction)?;
+                transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
                 transaction.execute_batch(NATIVE_PREDECESSOR)?;
                 transaction.execute(
                     "INSERT INTO _uqa_mvcc_native_format VALUES(1,12,49,?1)",

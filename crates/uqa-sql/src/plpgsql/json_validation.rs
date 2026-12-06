@@ -17,8 +17,9 @@ pub(super) fn normalize_plpgsql_type(raw: &str) -> String {
     if let Some(rest) = t.strip_prefix("pg_catalog.") {
         t = rest.to_string();
     }
-    if let Some(element) = crate::ast::builtin_array_element_name(&t) {
-        return format!("{element}[]");
+    if let Some(element) = crate::catalog::type_metadata::builtin_array_element_by_name(&t) {
+        let name = crate::catalog::type_metadata::pg_type_name(element);
+        return format!("{}[]", crate::expr::quote_ident(&name));
     }
     t.replace('"', "")
 }

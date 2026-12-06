@@ -70,6 +70,13 @@ impl Retirement {
         self.node(Node::Query(query));
     }
 
+    pub(in crate::plan) fn statement(&mut self, statement: crate::plan::UnifiedPlan) {
+        self.node(match statement {
+            crate::plan::UnifiedPlan::Query(query) => Node::Query(*query),
+            crate::plan::UnifiedPlan::Command(command) => Node::Command(*command),
+        });
+    }
+
     pub(in crate::plan) fn expression(&mut self, expression: crate::plan::ExpressionPlan) {
         self.node(Node::Expression(expression));
     }

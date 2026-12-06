@@ -31,8 +31,17 @@ pub fn builtin_casts() -> impl Iterator<Item = CastCatalogRow> {
 }
 
 pub(super) fn entry(source: &str, target: &str) -> Option<(u8, u8, i64, usize)> {
+    // Canonical routine signatures quote keyword identifiers. pg_cast uses their pg_type names.
+    fn catalog_name(name: &str) -> &str {
+        name.strip_prefix('"')
+            .and_then(|quoted| quoted.strip_suffix('"'))
+            .unwrap_or(name)
+    }
     let index = CASTS
-        .binary_search_by_key(&(source, target), |&(names, ..)| names)
+        .binary_search_by_key(
+            &(catalog_name(source), catalog_name(target)),
+            |&(names, ..)| names,
+        )
         .ok()?;
     let (context, method, function, arity) = CASTS[index].2;
     Some((context, method, i64::from(function), arity))
@@ -765,3 +774,15 @@ const CASTS: &[CastDefinition] = &[
     (("xml", "text"), (10198, 142, 25), (b'a', b'b', 0, 0)),
     (("xml", "varchar"), (10203, 142, 1043), (b'a', b'b', 0, 0)),
 ];
+
+#[test]
+fn routine_coercion_respects_each_catalog_cast_context() {
+    use crate::type_resolution::overload_resolution::routine_type_accepts_implicit_cast;
+    for &((source, target), _, (context, ..)) in CASTS {
+        assert_eq!(
+            routine_type_accepts_implicit_cast(source, target),
+            source == target || context == b'i',
+            "{source} to {target}"
+        );
+    }
+}

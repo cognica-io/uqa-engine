@@ -10,10 +10,12 @@ use crate::ast::{
     ColumnDef, ColumnType, GeneratedColumnKind, PartitionSpec, TableKeyConstraint,
     TableKeyConstraintKind,
 };
+use crate::catalog::access_methods::{resolve_index_method, AccessMethod, BTREE, GIST};
 use crate::catalog::index::operator_classes::{
-    missing_operator_class, require_default_btree_operator_class,
+    builtin_operator_classes, missing_operator_class, require_default_btree_operator_class,
 };
 pub use crate::schema::columns::is_system_column;
+use crate::schema::columns::SystemAttribute;
 use crate::SQLError;
 
 /// `column "c" named in key does not exist`, for a key or included column that the relation lacks.
@@ -75,32 +77,25 @@ pub enum IndexOwner {
     Index,
 }
 
-/// A system column that is a key attribute needs an operator class of the index's access method for its type. The transaction and command identifiers of `xmin`, `xmax`, `cmin` and `cmax` have one only for a hash index, and the tuple identifier of `ctid` has one for a btree and a hash index; the object identifier of `tableoid` is ordered wherever integers are.
+/// A system column's declared type must have a default operator class for the selected index method.
 pub fn resolve_system_key_attribute(name: &str, access_method: &str) -> Result<(), SQLError> {
-    use crate::catalog::operators::OperandType;
-    let Some((_, ty)) = crate::schema::columns::system_attribute(name) else {
+    let Some(attribute) = SystemAttribute::from_name(name) else {
         return Ok(());
     };
-    if ty == OperandType::Oid {
-        return Ok(());
-    }
-    let type_name = ty.catalog_name();
-    let ordered = match access_method {
-        "hash" => true,
-        "" | "btree" => ty == OperandType::Tid,
-        _ => false,
-    };
-    if ordered {
+    require_system_key_class(attribute, resolve_index_method(access_method)?)
+}
+
+pub(crate) fn require_system_key_class(
+    attribute: SystemAttribute,
+    method: AccessMethod,
+) -> Result<(), SQLError> {
+    let ty = attribute.operand_type();
+    if builtin_operator_classes()
+        .any(|class| class.default && class.method == method.oid.0 && class.input == ty as u32)
+    {
         Ok(())
     } else {
-        Err(missing_operator_class(
-            type_name,
-            if access_method.is_empty() {
-                "btree"
-            } else {
-                access_method
-            },
-        ))
+        Err(missing_operator_class(ty.catalog_name(), method.name))
     }
 }
 
@@ -181,22 +176,16 @@ fn validate_definition(
     require_not_null: bool,
 ) -> Result<(), SQLError> {
     let declared = |name: &str| relation.columns.iter().any(|column| column.name == name);
-    let access_method = if key.without_overlaps {
-        "gist"
-    } else {
-        "btree"
-    };
+    let access_method = if key.without_overlaps { GIST } else { BTREE };
     for name in &key.columns {
         if let Some(column) = relation.columns.iter().find(|column| column.name == *name) {
-            if access_method == "btree" {
+            if access_method == BTREE {
                 require_default_btree_operator_class(&column.ty)?;
             }
             continue;
         }
-        if !is_system_column(name) {
-            return Err(missing_key_column(name));
-        }
-        resolve_system_key_attribute(name, access_method)?;
+        let attribute = SystemAttribute::from_name(name).ok_or_else(|| missing_key_column(name))?;
+        require_system_key_class(attribute, access_method)?;
     }
     if let Some(name) = key
         .included_columns

@@ -34,6 +34,8 @@ fn captured_system_attributes_bind_bare_qualified_and_correlated_names() {
         ("SELECT items.tableoid", 1),
         ("SELECT xmin", 1),
         ("SELECT (SELECT items.xmin)", 1),
+        ("SELECT ctid", 1),
+        ("SELECT (SELECT items.ctid)", 1),
         (
             "SELECT (SELECT tableoid FROM (VALUES (7)) local(tableoid))",
             0,
@@ -121,30 +123,31 @@ fn captured_system_attributes_bind_bare_qualified_and_correlated_names() {
 }
 
 fn captured_source_schema() -> RowSchema {
-    let source = RowSchema::with_qualified_types(
-        "items",
-        vec!["id".into()],
-        vec![Some(ColumnType::Integer)],
-    );
-    RowSchema::with_typed_virtual_identities(
-        &source,
-        &[
-            (
-                ColumnIdentity::qualified("items", "_doc_id"),
-                Some(ColumnType::BigInteger),
-            ),
-            (
-                ColumnIdentity::qualified("items", "_score"),
-                Some(ColumnType::DoublePrecision),
-            ),
-            (
-                ColumnIdentity::qualified("items", "tableoid"),
-                Some(ColumnType::Oid),
-            ),
-            (
-                ColumnIdentity::qualified("items", "xmin"),
-                Some(ColumnType::Xid),
-            ),
-        ],
+    let crate::Statement::CreateTable(table) = crate::compile("CREATE TABLE items(id integer)")
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("table")
+    };
+    let mut context = crate::binding::fixture::empty_binding_context();
+    context.catalog = crate::binding::fixture::catalog(BTreeMap::from([(
+        crate::RelationIdentity::new("public", "items"),
+        crate::binding::fixture::table_definition(table.columns),
+    )]));
+    let crate::plan::UnifiedPlan::Query(query) =
+        crate::plan::UnifiedPlan::lower(crate::compile("SELECT * FROM items").unwrap().remove(0))
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = query.root else {
+        panic!("block")
+    };
+    crate::binding::analyze_source_plan_schema(
+        &Routines,
+        block.from.as_ref().unwrap(),
+        &[],
+        &context,
+        None,
     )
+    .unwrap()
 }

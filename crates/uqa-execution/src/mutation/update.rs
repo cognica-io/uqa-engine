@@ -13,8 +13,7 @@ use super::{
     referential::{prepare_partition_update_route, prepare_routed_document_rewrite},
     returning::{build_returning_row, ReturningProjectionRow},
     row_images::{MutationRowImage, MutationRowImages},
-    rows::{existing_tuple_metadata, new_tuple_metadata},
-    staging::stage_prepared_document_rewrite,
+    staging::stage_rewrite_with_header,
     triggers::{fire_before_row_triggers, AfterRowTriggerEvent},
 };
 use crate::query::CTEScope;
@@ -106,20 +105,15 @@ pub fn prepare_update_row<S: Clone + 'static>(
         target_qualifier: &stmt.target_qualifier,
         doc_id: rewritten_doc_id,
         document: &rewrite.new_document,
+        metadata: rewrite.new_metadata,
         checks: &stmt.view_checks,
         params,
         scope: snapshot_ctes,
     })?;
     let affected = !rewrite.is_partition_move_delete();
-    let old_metadata = existing_tuple_metadata(
-        context.referential.assignment.rows,
-        &rewrite.table,
-        rewrite.doc_id,
-    )?;
-    let new_metadata = new_tuple_metadata(context.referential.assignment.rows)?;
     let mut after_row_events = Vec::new();
-    let rewritten_doc_id = stage_prepared_document_rewrite(
-        context.staging,
+    let (rewritten_doc_id, old_metadata) = stage_rewrite_with_header(
+        &context.staging,
         &mut rewrite,
         params,
         statement,
@@ -145,7 +139,7 @@ pub fn prepare_update_row<S: Clone + 'static>(
                         storage_table: rewritten_storage_table,
                         doc_id: rewritten_doc_id,
                         document: &rewrite.new_document,
-                        metadata: new_metadata,
+                        metadata: rewrite.new_metadata,
                     }),
                 },
                 aliases: &stmt.returning_aliases,

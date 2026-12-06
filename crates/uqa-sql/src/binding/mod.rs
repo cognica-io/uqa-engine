@@ -27,8 +27,9 @@ pub mod legacy_patterns;
 mod merge_scopes;
 pub(crate) mod ordered_calls;
 mod preparation;
-pub(crate) use preparation::analyze_stored_routine_statement;
+pub(crate) use preparation::analyze_merge_action_scopes;
 pub(crate) use preparation::analyze_stored_scalar_with_work;
+pub(crate) use preparation::analyze_stored_statement_output;
 pub(crate) use preparation::validate_stored_rule_condition_with_work;
 pub mod production;
 pub use production::{
@@ -609,6 +610,7 @@ impl SchemaScope {
             SourcePlan::Join {
                 left,
                 right,
+                comma,
                 kind,
                 on,
                 using,
@@ -660,6 +662,7 @@ impl SchemaScope {
                 let condition = scope.condition_with_control(&self.control())?;
                 self.bind_join_output_schema(JoinSchemaBinding {
                     routines,
+                    comma: *comma,
                     kind: *kind,
                     on: on.as_ref(),
                     using: using.as_ref(),

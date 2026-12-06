@@ -6,7 +6,31 @@
 
 //! Native physical family IDs are durable format assignments. Append new IDs; never reorder or reuse an existing assignment.
 
-use super::layout::{NativeRecordLayout, LAYOUTS};
+use super::layout::NativeRecordLayout;
+
+const LAYOUT_GROUPS: &[&[NativeRecordLayout]] = &[
+    super::layout::LAYOUTS,
+    super::standalone_graph::schema::LAYOUTS,
+    &[
+        super::diskann::LAYOUT,
+        super::diskann::ORIGINS_LAYOUT,
+        super::diskann::CHANGES_LAYOUT,
+        super::populations::schema::HEADER,
+        super::populations::schema::WITNESS,
+        super::sequence_values::LAYOUT,
+        super::foreign_servers::LAYOUT,
+    ],
+];
+
+fn layout_at(mut index: usize) -> Option<&'static NativeRecordLayout> {
+    for &layouts in LAYOUT_GROUPS {
+        if let Some(layout) = layouts.get(index) {
+            return Some(layout);
+        }
+        index -= layouts.len();
+    }
+    None
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
@@ -77,80 +101,44 @@ pub enum NativeRecordFamily {
 }
 
 impl NativeRecordFamily {
+    /// The durable format assigns consecutive IDs starting at one. Validate every registration at compile time.
+    pub(super) const COUNT: usize = {
+        let mut count = 0;
+        let mut group = 0;
+        while group < LAYOUT_GROUPS.len() {
+            let layouts = LAYOUT_GROUPS[group];
+            let mut index = 0;
+            while index < layouts.len() {
+                count += 1;
+                assert!(layouts[index].family.id() as usize == count);
+                index += 1;
+            }
+            group += 1;
+        }
+        count
+    };
+
     pub const fn id(self) -> u16 {
         self as u16
     }
 
     pub fn from_id(id: u16) -> Option<Self> {
-        if id == Self::ForeignServerMetadata.id() {
-            return Some(Self::ForeignServerMetadata);
-        }
-        if id == Self::SequenceValues.id() {
-            return Some(Self::SequenceValues);
-        }
-        if id == Self::VectorPopulationWitnesses.id() {
-            return Some(Self::VectorPopulationWitnesses);
-        }
-        if id == Self::VectorPopulations.id() {
-            return Some(Self::VectorPopulations);
-        }
-        if id == Self::VectorChanges.id() {
-            return Some(Self::VectorChanges);
-        }
-        if id == Self::VectorOrigins.id() {
-            return Some(Self::VectorOrigins);
-        }
-        if id == Self::DiskANNRecords.id() {
-            return Some(Self::DiskANNRecords);
-        }
-        usize::from(id)
-            .checked_sub(1)
-            .and_then(|index| {
-                LAYOUTS.get(index).or_else(|| {
-                    index
-                        .checked_sub(LAYOUTS.len())
-                        .and_then(|index| super::standalone_graph::schema::LAYOUTS.get(index))
-                })
-            })
-            .map(|layout| layout.family)
+        layout_at(usize::from(id).checked_sub(1)?).map(|layout| layout.family)
     }
 
     pub fn layout(self) -> &'static NativeRecordLayout {
-        if self == Self::ForeignServerMetadata {
-            return &super::foreign_servers::LAYOUT;
-        }
-        if self == Self::SequenceValues {
-            return &super::sequence_values::LAYOUT;
-        }
-        if self == Self::VectorPopulationWitnesses {
-            return &super::populations::schema::WITNESS;
-        }
-        if self == Self::VectorPopulations {
-            return &super::populations::schema::HEADER;
-        }
-        if self == Self::VectorChanges {
-            return &super::diskann::CHANGES_LAYOUT;
-        }
-        if self == Self::VectorOrigins {
-            return &super::diskann::ORIGINS_LAYOUT;
-        }
-        if self == Self::DiskANNRecords {
-            return &super::diskann::LAYOUT;
-        }
-        let index = usize::from(self.id()) - 1;
-        if index < LAYOUTS.len() {
-            &LAYOUTS[index]
-        } else {
-            &super::standalone_graph::schema::LAYOUTS[index - LAYOUTS.len()]
-        }
+        layout_at(usize::from(self.id()) - 1).expect("registered native record family")
     }
 
     pub(crate) fn is_standalone_graph(self) -> bool {
         (Self::StandaloneGraphScopes.id()..=Self::StandaloneGraphLookups.id()).contains(&self.id())
     }
 
-    pub fn all() -> impl ExactSizeIterator<Item = Self> {
-        (1..=Self::ForeignServerMetadata.id())
-            .map(|id| Self::from_id(id).expect("assigned native family"))
+    pub fn all() -> impl ExactSizeIterator<Item = Self> + DoubleEndedIterator {
+        (0..Self::COUNT).map(|index| {
+            layout_at(index)
+                .expect("registered native record family")
+                .family
+        })
     }
 }

@@ -54,11 +54,11 @@ pub fn qualification_references_target(
         .try_query_table_columns(table)
         .map_err(|error| SQLError::Internal(format!("read {operation} target columns: {error}")))?
         .into_iter()
-        .chain([
-            super::DOC_ID_COLUMN.to_string(),
-            super::TABLE_OID_COLUMN.to_string(),
-            super::XMIN_COLUMN.to_string(),
-        ])
+        .chain(std::iter::once(super::DOC_ID_COLUMN.to_owned()))
+        .chain(
+            crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES
+                .map(|attribute| attribute.name().into()),
+        )
         .collect::<std::collections::BTreeSet<_>>();
     Ok(!columns.is_disjoint(&target_columns))
 }

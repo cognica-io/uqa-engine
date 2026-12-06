@@ -209,9 +209,10 @@ impl StoredForeignTable {
 
 pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
     match column_type {
-        ColumnType::Named(name) => {
-            unreachable!("unresolved declaration type {name} reached foreign-table projection")
-        }
+        ColumnType::Named(_) | ColumnType::Pseudo(_) => unreachable!(
+            "non-column type {} reached foreign-table projection",
+            column_type.sql_name()
+        ),
         ColumnType::Boolean => ForeignColumnType::Bool,
         ColumnType::Void => ForeignColumnType::Void,
         ColumnType::SmallInteger => ForeignColumnType::SmallInteger,
@@ -219,6 +220,8 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
         ColumnType::BigInteger => ForeignColumnType::BigInteger,
         ColumnType::Oid => ForeignColumnType::Oid,
         ColumnType::Xid => ForeignColumnType::Xid,
+        ColumnType::CommandId => ForeignColumnType::CommandId,
+        ColumnType::TupleIdentifier => ForeignColumnType::TupleIdentifier,
         ColumnType::Real => ForeignColumnType::Real,
         ColumnType::DoublePrecision => ForeignColumnType::DoublePrecision,
         ColumnType::Numeric { precision, scale } => ForeignColumnType::Numeric {
@@ -274,10 +277,6 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
         ColumnType::Int2Vector => ForeignColumnType::Int2Vector,
         ColumnType::OidVector => ForeignColumnType::OidVector,
         ColumnType::AnyArray => ForeignColumnType::AnyArray,
-        ColumnType::Pseudo(pseudo) => unreachable!(
-            "expression pseudo-type {} reached foreign-table projection",
-            pseudo.name()
-        ),
         ColumnType::Record => ForeignColumnType::Record,
         ColumnType::Vector(dimension) => ForeignColumnType::Vector(*dimension),
         ColumnType::Tensor(dimension) => ForeignColumnType::Tensor(*dimension),

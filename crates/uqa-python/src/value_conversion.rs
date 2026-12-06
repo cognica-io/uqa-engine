@@ -78,7 +78,7 @@ pub(super) fn value_to_py(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> 
             .call1((value,))?
             .unbind()),
         Value::Bytes(value) => Ok(PyBytes::new(py, value).into_any().unbind()),
-        Value::BitString(_) => uqa_sql::expr::value_to_string(value)
+        Value::BitString(_) | Value::TupleIdentifier(_) => uqa_sql::expr::value_to_string(value)
             .map_err(super::errors::runtime_error)?
             .into_py_any(py),
         Value::Temporal(value) => temporal_to_string(value).into_py_any(py),

@@ -26,6 +26,12 @@ impl Engine {
     }
 }
 impl CTEBodyExecutor<StatementReadSnapshot> for Engine {
+    fn allocate_tuple_command(
+        &self,
+    ) -> Result<uqa_execution::query::scope::TupleOutputCommand, SQLError> {
+        self.transaction_command_counter().allocate()
+    }
+
     fn read_control(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError> {
         self.query_retention_control()
     }

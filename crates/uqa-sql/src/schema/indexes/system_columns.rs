@@ -7,10 +7,11 @@
 //! CREATE INDEX over a system column, which `PostgreSQL` resolves like any attribute and then refuses to index.
 
 use crate::ast::{ColumnDef, ColumnType, CreateIndex, Expr, IndexKey, PartitionSpec};
+use crate::catalog::access_methods::{resolve_index_method, BTREE};
 use crate::catalog::index::operator_classes::require_default_btree_operator_class;
-use crate::schema::columns::POSTGRES_SYSTEM_COLUMNS;
+use crate::schema::columns::{SystemAttribute, POSTGRES_SYSTEM_COLUMNS};
 use crate::schema::keys::definition::{
-    is_system_column, resolve_system_key_attribute, system_column_index,
+    is_system_column, require_system_key_class, system_column_index,
 };
 use crate::SQLError;
 
@@ -41,7 +42,7 @@ pub fn reject_system_column_index(
     if !system {
         return Ok(());
     }
-    let access_method = super::options::index_access_method(statement)?;
+    let access_method = resolve_index_method(&statement.access_method)?;
     if statement.unique {
         super::unique::validate_unique_index_method(statement)?;
     }
@@ -51,17 +52,17 @@ pub fn reject_system_column_index(
             if let IndexKey::Expression(expression) = key {
                 if !reads_system_column(expression) {
                     let ty = expression_type(expression)?;
-                    if matches!(access_method.as_str(), "" | "btree") {
+                    if access_method == BTREE {
                         require_default_btree_operator_class(&ty)?;
                     }
                 }
             }
             continue;
         };
-        if is_system_column(name) {
-            resolve_system_key_attribute(name, &access_method)?;
+        if let Some(attribute) = SystemAttribute::from_name(name) {
+            require_system_key_class(attribute, access_method)?;
         } else if let Some(column) = columns.iter().find(|column| column.name == *name) {
-            if matches!(access_method.as_str(), "" | "btree") {
+            if access_method == BTREE {
                 require_default_btree_operator_class(&column.ty)?;
             }
         } else {

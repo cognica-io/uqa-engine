@@ -21,6 +21,15 @@ use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
 #[cfg(test)]
 mod production_tests;
 
+pub(super) fn join_condition_input(
+    left: &RowSchema,
+    right: &RowSchema,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
+    let joined = RowSchema::join_with_control(left, right, std::iter::empty::<String>(), control)?;
+    joined.with_join_system_columns_with_control(left, right, true, control)
+}
+
 impl SchemaScope {
     pub(super) fn bind_values_types(
         &mut self,
@@ -78,6 +87,7 @@ impl SchemaScope {
     ) -> Result<RowSchema, SQLError> {
         let JoinSchemaBinding {
             routines,
+            comma,
             kind,
             on,
             using,
@@ -91,12 +101,7 @@ impl SchemaScope {
             outer,
         } = binding;
         if let Some(on) = on {
-            let input = RowSchema::join_with_control(
-                left,
-                right,
-                std::iter::empty::<String>(),
-                &self.control(),
-            )?;
+            let input = join_condition_input(left, right, &self.control())?;
             let input = query_expression_schema_with_control(&input, outer, &self.control())?;
             if self.validate_references {
                 self.bind_expression_type_with_control(routines, on, &input, subqueries, params)?;
@@ -126,6 +131,8 @@ impl SchemaScope {
                 join_using_output_schema_with_control(kind, left, right, &using, &self.control())
             },
         )?;
+        let schema =
+            schema.with_join_system_columns_with_control(left, right, comma, &self.control())?;
         alias_join_schema_with_control(&schema, alias, column_aliases, &self.control())
     }
 }

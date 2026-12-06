@@ -57,25 +57,31 @@ use typed_value::{
 fn stored_metadata(
     xmin: rusqlite::types::ValueRef<'_>,
     location: rusqlite::types::ValueRef<'_>,
+    command: rusqlite::types::ValueRef<'_>,
     table: &str,
     id: DocId,
 ) -> SQLiteResult<DocumentMetadata> {
     use rusqlite::types::ValueRef;
     use uqa_storage::TupleLocation;
 
-    let metadata = match xmin {
-        ValueRef::Null => DocumentMetadata::default(),
-        _ => xmin
+    let header_number = |value: ValueRef<'_>, label: &str| {
+        value
             .as_i64()
             .ok()
             .and_then(|value| u32::try_from(value).ok())
-            .map(DocumentMetadata::with_tuple_xmin)
             .ok_or_else(|| {
                 SQLiteError::StorageBackend(format!(
-                    "document `{table}` row {id} has an out-of-range tuple xmin"
+                    "document `{table}` row {id} has an out-of-range tuple {label}"
                 ))
-            })?,
+            })
     };
+    let mut metadata = DocumentMetadata::default();
+    if xmin != ValueRef::Null {
+        metadata = DocumentMetadata::with_tuple_xmin(header_number(xmin, "xmin")?);
+    }
+    if command != ValueRef::Null {
+        metadata = metadata.with_tuple_command_id(header_number(command, "command ID")?);
+    }
     if location == ValueRef::Null {
         return Ok(metadata);
     }

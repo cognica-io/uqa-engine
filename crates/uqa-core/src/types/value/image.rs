@@ -22,6 +22,7 @@ mod write;
 pub use stream::ValueImageReader;
 
 const MAGIC: &[u8; 8] = b"UQAVAL01";
+const TUPLE_IDENTIFIER_TAG: u8 = 21;
 const MAX_DEPTH: usize = 128;
 const WINDOW: usize = 16 * 1024;
 

@@ -15,6 +15,7 @@ impl Value {
             (Self::Null, Self::Null) | (Self::Void, Self::Void) => true,
             (Self::Bool(left), Self::Bool(right)) => left == right,
             (Self::Int(left), Self::Int(right)) => left == right,
+            (Self::TupleIdentifier(left), Self::TupleIdentifier(right)) => left == right,
             (Self::Float(left), Self::Float(right)) => left.to_bits() == right.to_bits(),
             (Self::Decimal(left), Self::Decimal(right)) => left.has_same_representation(right),
             (Self::Str(left), Self::Str(right))

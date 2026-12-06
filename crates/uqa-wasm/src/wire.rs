@@ -58,7 +58,7 @@ impl Serialize for WireValue<'_> {
                 map.serialize_entry("$bytes", &BASE64.encode(value))?;
                 map.end()
             }
-            value @ Value::BitString(_) => serializer
+            value @ (Value::BitString(_) | Value::TupleIdentifier(_)) => serializer
                 .serialize_str(&uqa_sql::expr::value_to_string(value).map_err(S::Error::custom)?),
             Value::Temporal(value) => serializer.serialize_str(&value.to_sql_string()),
             Value::Enum(value) => Err(S::Error::custom(uqa_sql::expr::catalog_output_required(

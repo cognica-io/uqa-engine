@@ -16,6 +16,7 @@ use super::{scalar_array, scalar_postgres, scalar_range};
 use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
 mod metadata;
+mod type_support;
 pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
 
 #[expect(
@@ -256,6 +257,7 @@ pub fn bound_scalar_function_strictness(
             }),
             FunctionDispatch::NumericOperator(_)
             | FunctionDispatch::CatalogBinary
+            | FunctionDispatch::TypeSupport { .. }
             | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
@@ -367,6 +369,10 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
             super::numeric_operator::eval_bound_operator_with_control(binding, evaluated, control)
         }
+        FunctionDispatch::TypeSupport {
+            operation,
+            type_oid,
+        } => type_support::evaluate(operation, type_oid, evaluated, catalog, control),
         FunctionDispatch::JsonPath { as_text, jsonb } => {
             super::json::json_path_function_with_control(evaluated, as_text, jsonb, control)
         }

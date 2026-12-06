@@ -12,7 +12,7 @@ use context::MutationRowContext;
 use std::collections::BTreeSet;
 use uqa_core::{DocId, Value};
 use uqa_sql::{
-    semantics::{doc_id_value, DOC_ID_COLUMN, TABLE_OID_COLUMN, XMIN_COLUMN},
+    semantics::{doc_id_value, DOC_ID_COLUMN, TABLE_OID_COLUMN},
     ColumnType, SQLError,
 };
 use uqa_storage::document_store::Document;
@@ -101,29 +101,6 @@ pub fn target_row_for_storage_optional(
     )
 }
 
-pub fn existing_tuple_metadata(
-    context: MutationRowContext<'_>,
-    table: &str,
-    doc_id: DocId,
-) -> Result<uqa_storage::DocumentMetadata, SQLError> {
-    context
-        .tuples
-        .document_metadata(table, doc_id)?
-        .ok_or_else(|| {
-            SQLError::Internal(format!(
-                "document `{table}` row {doc_id} has no tuple metadata"
-            ))
-        })
-}
-
-pub fn new_tuple_metadata(
-    context: MutationRowContext<'_>,
-) -> Result<uqa_storage::DocumentMetadata, SQLError> {
-    Ok(uqa_storage::DocumentMetadata::with_tuple_xmin(
-        context.tuples.tuple_version_xid()?,
-    ))
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "keeps mutation identity and tuple metadata explicit"
@@ -159,7 +136,9 @@ pub fn target_row_for_storage_optional_with_metadata(
     let mut columns = if definitions.is_empty() {
         materialized
             .keys()
-            .filter(|column| column.as_str() != XMIN_COLUMN)
+            .filter(|column| {
+                uqa_sql::schema::columns::SystemAttribute::row_attribute(column).is_none()
+            })
             .cloned()
             .collect::<Vec<_>>()
     } else {
@@ -177,14 +156,7 @@ pub fn target_row_for_storage_optional_with_metadata(
                 .map(|definition| definition.ty.clone())
         })
         .collect::<Vec<_>>();
-    if !columns.iter().any(|column| column == DOC_ID_COLUMN) {
-        columns.push(DOC_ID_COLUMN.into());
-        types.push(Some(ColumnType::BigInteger));
-    }
-    columns.push(TABLE_OID_COLUMN.into());
-    types.push(Some(ColumnType::Oid));
-    columns.push(XMIN_COLUMN.into());
-    types.push(Some(ColumnType::Xid));
+    uqa_sql::semantics::append_mutation_metadata(&mut columns, &mut types);
     let values = columns
         .iter()
         .map(|column| {
@@ -200,15 +172,13 @@ pub fn target_row_for_storage_optional_with_metadata(
                         context.tuples.table_relation_oid(storage_table)?,
                     ))
                 })
-            } else if column == XMIN_COLUMN {
+            } else {
                 Ok(crate::query::document_projection::project_document_column(
                     &materialized,
                     metadata,
                     column,
                     &definitions,
                 ))
-            } else {
-                Ok(materialized.get(column).cloned().unwrap_or(Value::Null))
             }
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -216,26 +186,6 @@ pub fn target_row_for_storage_optional_with_metadata(
         RowSchema::with_qualified_types(qualifier, columns, types),
         PhysicalRow::from_values(values),
     ))
-}
-
-pub fn new_target_row_for_storage(
-    context: MutationRowContext<'_>,
-    table: &str,
-    storage_table: &str,
-    qualifier: &str,
-    doc_id: DocId,
-    document: &Document,
-) -> Result<OwnedPhysicalRow, SQLError> {
-    target_row_for_storage_optional_with_metadata(
-        context,
-        table,
-        Some(storage_table),
-        qualifier,
-        Some(doc_id),
-        document,
-        None,
-        uqa_storage::DocumentMetadata::with_tuple_xmin(context.tuples.tuple_version_xid()?),
-    )
 }
 
 pub fn null_target_row(

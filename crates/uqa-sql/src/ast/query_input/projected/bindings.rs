@@ -39,6 +39,7 @@ projected_struct!(OperatorResolutionError {
 projected_enum!(FunctionDispatch {
     NumericOperator(value),
     CatalogBinary,
+    TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
@@ -85,6 +86,24 @@ projected_enum!(FunctionDispatch {
     Enum { operation: required, type_oid: required },
     MergeAction,
     Conditional(value)
+});
+
+use crate::ast::TypeSupportOperation;
+projected_enum!(TypeSupportOperation {
+    Input,
+    Output,
+    Send,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Compare,
+    Smaller,
+    Larger,
+    Hash,
+    ExtendedHash
 });
 
 projected_enum!(ObjectPrivilegeFunction {

@@ -27,7 +27,7 @@ use uqa_sql::{
     },
     semantics::{
         source_filters::{has_filters_for_qualifier, qualifier_filter_with_control},
-        TABLE_OID_COLUMN, XMIN_COLUMN,
+        TABLE_OID_COLUMN,
     },
     SQLError, SQLParam,
 };
@@ -172,19 +172,21 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             schema.push_produced(control.copy_text(visible)?)?;
         }
     }
-    let include_table_oid = wanted.as_ref().is_some_and(|wanted| {
-        wanted
-            .requested_columns()
-            .any(|column| column == TABLE_OID_COLUMN)
-    });
-    let include_xmin = wanted.as_ref().is_some_and(|wanted| {
-        wanted
-            .requested_columns()
-            .any(|column| column == XMIN_COLUMN)
-    });
-    if include_xmin {
-        columns.push_produced(control.copy_text(XMIN_COLUMN)?)?;
-        schema.push_produced(control.copy_text(XMIN_COLUMN)?)?;
+    let include_table_oid = !schema.iter().any(|visible| visible == TABLE_OID_COLUMN)
+        && wanted.as_ref().is_some_and(|wanted| {
+            wanted
+                .requested_columns()
+                .any(|column| column == TABLE_OID_COLUMN)
+        });
+    for attribute in uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES {
+        let name = attribute.name();
+        if name != TABLE_OID_COLUMN
+            && !schema.iter().any(|visible| visible == name)
+            && wanted.is_some_and(|wanted| wanted.requested_columns().any(|field| field == name))
+        {
+            columns.push_produced(control.copy_text(name)?)?;
+            schema.push_produced(control.copy_text(name)?)?;
+        }
     }
     if include_table_oid {
         schema.push_produced(control.copy_text(TABLE_OID_COLUMN)?)?;
@@ -431,7 +433,7 @@ fn requested_document_fields(projection: &SourceProjection) -> impl Iterator<Ite
     projection
         .requested_columns()
         .filter(move |column| match *column {
-            XMIN_COLUMN | TABLE_OID_COLUMN => false,
+            name if uqa_sql::schema::columns::SystemAttribute::from_name(name).is_some() => false,
             uqa_sql::semantics::DOC_ID_COLUMN => !metadata.includes_doc_id(),
             uqa_sql::semantics::SCORE_COLUMN => !metadata.includes_score(),
             _ => true,

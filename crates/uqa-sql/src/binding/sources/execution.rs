@@ -180,6 +180,7 @@ impl SchemaScope {
         let right_schema = right_schema.expect("bound join right input");
         let condition = scope.condition_with_control(&control)?;
         let SourcePlan::Join {
+            comma,
             kind,
             on,
             using,
@@ -193,6 +194,7 @@ impl SchemaScope {
         };
         let schema = self.bind_join_output_schema(super::JoinSchemaBinding {
             routines,
+            comma: *comma,
             kind: *kind,
             on: on.as_ref(),
             using: using.as_ref(),

@@ -10,13 +10,11 @@ use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
     FieldName, SQLError, TableState, Value,
 };
-use uqa_execution::query::document_projection::TableDocumentProjection;
+use uqa_execution::query::document_projection::{
+    materialize_tuple_fields, TableDocumentProjection,
+};
+use uqa_sql::schema::columns::SystemAttribute;
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
-
-enum CommandOverlayDocument {
-    Present(uqa_storage::StoredDocument),
-    Deleted,
-}
 
 mod exact_lookup;
 mod overlay;
@@ -28,41 +26,31 @@ impl Engine {
         state: &TableState,
         doc_id: DocId,
     ) -> Result<Option<StoredDocument>, SQLError> {
-        match self.command_overlay_document(table, doc_id)? {
-            Some(CommandOverlayDocument::Present(document)) => Ok(Some(document)),
-            Some(CommandOverlayDocument::Deleted) => Ok(None),
-            None => state
-                .document_store
-                .read()
-                .get_stored(doc_id)
-                .map_err(|error| document_store_read_error("read document", &error)),
-        }
+        self.read_command_row(
+            table,
+            state,
+            doc_id,
+            |row| StoredDocument::with_metadata(row.fields.into_document(), row.metadata),
+            |store| store.get_stored(doc_id),
+        )
     }
 
-    pub(super) fn materialize_query_document(
-        columns: &[uqa_sql::ast::ColumnDef],
-        document: &mut StoredDocument,
-    ) -> Result<(), SQLError> {
-        crate::generated::materialize_virtual_generated_columns(columns, document.fields_mut())?;
-        if uqa_execution::query::document_projection::projection_uses_tuple_xmin(
-            uqa_sql::semantics::XMIN_COLUMN,
-            columns,
-        ) && !document
-            .fields()
-            .contains_key(uqa_sql::semantics::XMIN_COLUMN)
-        {
-            let xmin = document
-                .metadata()
-                .tuple_xmin()
-                .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)));
-            document
-                .fields_mut()
-                .insert(uqa_sql::semantics::XMIN_COLUMN.into(), xmin);
-        }
-        Ok(())
+    fn raw_command_visible_metadata(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+    ) -> Result<Option<DocumentMetadata>, SQLError> {
+        self.read_command_row(
+            table,
+            state,
+            doc_id,
+            |row| row.metadata,
+            |store| store.get_metadata(doc_id),
+        )
     }
 
-    /// Read only user fields for a tuple rewrite. A successful rewrite receives fresh tuple metadata at the storage publication boundary.
+    /// Read user fields for a rewrite. The replacement receives its own metadata from the destination table.
     pub(crate) fn get_document_for_mutation(
         &self,
         table: &str,
@@ -115,7 +103,12 @@ impl Engine {
                     &error,
                 )
             })?;
-        Ok(DocumentMetadata::with_tuple_xmin(xid).with_tuple_location(location))
+        let command = uqa_execution::mutation::statement_end::tuple_write_command(
+            &self.transaction_command_counter(),
+        )?;
+        Ok(DocumentMetadata::with_tuple_xmin(xid)
+            .with_tuple_location(location)
+            .with_tuple_command_id(command))
     }
 
     pub(crate) fn get_query_document_metadata(
@@ -124,9 +117,7 @@ impl Engine {
         doc_id: DocId,
     ) -> Result<Option<DocumentMetadata>, SQLError> {
         let table_state = self.require_query_table(table)?;
-        Ok(self
-            .raw_command_visible_document(table, &table_state, doc_id)?
-            .map(|document| document.metadata()))
+        self.raw_command_visible_metadata(table, &table_state, doc_id)
     }
 
     pub(crate) fn row_wait_target(
@@ -137,11 +128,11 @@ impl Engine {
         use uqa_execution::row_locks::{TupleLockTag, TupleWaitTarget};
         use uqa_sql::catalog::VirtualRelation::{PgAttribute, PgClass, PgNamespace};
         if let Some(state) = self.query_table_for_read(table)? {
-            let document = self.raw_command_visible_document(table, &state, doc_id)?;
-            return Ok(document.and_then(|document| {
+            let metadata = self.raw_command_visible_metadata(table, &state, doc_id)?;
+            return Ok(metadata.and_then(|metadata| {
                 Some(TupleWaitTarget::Stored(TupleLockTag {
                     relation: state.relation_oids().relation,
-                    location: document.metadata().tuple_location()?,
+                    location: metadata.tuple_location()?,
                 }))
             }));
         }
@@ -294,26 +285,19 @@ impl Engine {
                 }
             }
         }
+        let attributes = SystemAttribute::ROW_ATTRIBUTES.map(|attribute| {
+            projection
+                .iter()
+                .any(|name| name == attribute.name())
+                .then_some(attribute)
+        });
         for document in documents.values_mut() {
             crate::generated::materialize_projected_virtual_generated_columns(
                 &columns,
                 document.fields_mut(),
                 projection,
             )?;
-            if uqa_execution::query::document_projection::projections_use_tuple_xmin(
-                projection, &columns,
-            ) && !document
-                .fields()
-                .contains_key(uqa_sql::semantics::XMIN_COLUMN)
-            {
-                let xmin = document
-                    .metadata()
-                    .tuple_xmin()
-                    .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)));
-                document
-                    .fields_mut()
-                    .insert(uqa_sql::semantics::XMIN_COLUMN.into(), xmin);
-            }
+            materialize_tuple_fields(document, &columns, attributes.into_iter().flatten());
         }
         Ok(documents
             .into_iter()
@@ -537,25 +521,7 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
-    ) -> Result<(), SQLError> {
-        self.rewrite_prepared_document_with_fts(table, doc_id, document, true)
-    }
-
-    pub(crate) fn rewrite_prepared_document_deferred_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
-    ) -> Result<(), SQLError> {
-        self.rewrite_prepared_document_with_fts(table, doc_id, document, false)
-    }
-
-    fn rewrite_prepared_document_with_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
+        document: StoredDocument,
         index_fts: bool,
     ) -> Result<(), SQLError> {
         let table_name = self
@@ -566,7 +532,7 @@ impl Engine {
             .try_table(&table_name)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
-        let mut vectors = Self::document_vector_values(&table_state, &document)?;
+        let mut vectors = Self::document_vector_values(&table_state, document.fields())?;
         // The SQL row and its tuple metadata are still rewritten. Retain an
         // index only when its actual canonical values match the replacement;
         // comparing document fields alone would miss direct index API writes.
@@ -594,23 +560,14 @@ impl Engine {
             }
         }
         self.with_prepared_row_write_transaction(&table_name, |engine| {
-            if index_fts {
-                engine.add_prepared_document_with_vector_values_inner(
-                    &table_name,
-                    doc_id,
-                    document,
-                    vectors,
-                    uqa_execution::mutation::publication::InsertedIdentity::Unknown,
-                )
-            } else {
-                engine.add_prepared_document_with_vector_values_deferred_fts_inner(
-                    &table_name,
-                    doc_id,
-                    document,
-                    vectors,
-                    uqa_execution::mutation::publication::InsertedIdentity::Unknown,
-                )
-            }
+            engine.add_prepared_stored_document_with_vector_values_inner(
+                &table_name,
+                doc_id,
+                document,
+                vectors,
+                uqa_execution::mutation::publication::InsertedIdentity::Unknown,
+                index_fts,
+            )
         })
     }
 

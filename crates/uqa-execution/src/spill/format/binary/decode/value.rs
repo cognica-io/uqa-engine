@@ -105,6 +105,9 @@ impl BinaryReader<'_> {
                 return Ok(control.finish(Value::Datum(datum), memory)?);
             }
             16 => Value::Void,
+            super::super::TUPLE_IDENTIFIER_TAG => Value::TupleIdentifier(
+                uqa_core::TupleIdentifier::from_le_bytes(self.read_exact("tuple identifier")?),
+            ),
             24 => {
                 let length = self.read_oid("bit length")?;
                 let bytes = self.read_bytes("packed bit data")?;

@@ -6,6 +6,8 @@
 
 //! Generated recursive names own static lookup metadata independently of visible row slots.
 
+use crate::schema::columns::SystemAttribute;
+use crate::schema::identity_lookup::ColumnKey;
 use crate::{
     schema::{ColumnIdentity, RowSchema, SchemaMap, SchemaSet},
     ColumnType, SQLError,
@@ -23,6 +25,9 @@ impl RowSchema {
             if generated.get(&name).is_none() {
                 generated.insert_copy(name, ty)?;
             }
+        }
+        if generated.is_empty() {
+            return Ok(input.clone());
         }
         let mut metadata = super::copy::metadata(input, control)?;
         metadata.binding_only = SchemaMap::from_produced(
@@ -81,6 +86,60 @@ impl RowSchema {
 }
 
 impl RowSchema {
+    /// Comma-separated entries and a JOIN condition expose both input namespaces. An explicit JOIN publishes its composite row, whose unnamed system attributes belong only to the qualified inputs.
+    pub(crate) fn with_join_system_columns_with_control(
+        &self,
+        left: &Self,
+        right: &Self,
+        expose_inputs: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        let virtual_column = |schema: &Self, name: &str| {
+            schema
+                .index
+                .cold
+                .binding_only
+                .contains_key(&(None, name) as &dyn ColumnKey)
+        };
+        if expose_inputs {
+            let conflicts = SystemAttribute::ROW_ATTRIBUTES
+                .into_iter()
+                .filter(|attribute| {
+                    let name = attribute.name();
+                    (virtual_column(left, name)
+                        && (right.has_unqualified_column(name) || left.column_is_ambiguous(name)))
+                        || (virtual_column(right, name)
+                            && (left.has_unqualified_column(name)
+                                || right.column_is_ambiguous(name)))
+                })
+                .map(|attribute| (attribute.name(), Some(attribute.column_type())));
+            return Self::with_conflicting_virtual_columns_with_control(self, conflicts, control);
+        }
+        if !SystemAttribute::ROW_ATTRIBUTES
+            .iter()
+            .any(|attribute| virtual_column(self, attribute.name()))
+        {
+            return Ok(self.clone());
+        }
+        let mut metadata = super::copy::metadata(self, control)?;
+        metadata.binding_only = SchemaMap::from_produced(
+            self.typed_virtual_identities()
+                .filter(|(identity, _)| {
+                    identity.qualifier().is_some()
+                        || SystemAttribute::row_attribute(identity.column()).is_none()
+                })
+                .map(|(identity, ty)| {
+                    Ok((
+                        identity.clone_with_control(control)?,
+                        super::optional_type(ty, control)?,
+                    ))
+                }),
+            control,
+        )?;
+        super::copy::with_metadata(self, metadata, control)
+    }
+
     pub fn with_virtual_columns_with_control<'a>(
         input: &'a Self,
         columns: impl IntoIterator<Item = (Option<&'a str>, &'a str, Option<&'a ColumnType>)>,

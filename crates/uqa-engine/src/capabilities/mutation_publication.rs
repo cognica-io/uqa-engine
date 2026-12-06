@@ -99,39 +99,41 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: uqa_storage::StoredDocument,
         vectors: DocumentVectors,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
-        self.add_prepared_document_with_vector_values(table, doc_id, document, vectors, inserted)
+        self.add_prepared_document_with_vector_values(
+            table, doc_id, document, vectors, inserted, true,
+        )
     }
     fn insert_document_deferred_text(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: uqa_storage::StoredDocument,
         vectors: DocumentVectors,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
-        self.add_prepared_document_with_vector_values_deferred_fts(
-            table, doc_id, document, vectors, inserted,
+        self.add_prepared_document_with_vector_values(
+            table, doc_id, document, vectors, inserted, false,
         )
     }
     fn rewrite_document(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: uqa_storage::StoredDocument,
     ) -> Result<(), SQLError> {
-        self.rewrite_prepared_document(table, doc_id, document)
+        self.rewrite_prepared_document(table, doc_id, document, true)
     }
     fn rewrite_document_deferred_text(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: uqa_storage::StoredDocument,
     ) -> Result<(), SQLError> {
-        self.rewrite_prepared_document_deferred_fts(table, doc_id, document)
+        self.rewrite_prepared_document(table, doc_id, document, false)
     }
 }
 impl MutationTextIndex for Engine {
@@ -177,21 +179,47 @@ impl MutationConstraintDeferrals for Engine {
 }
 
 impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
+    fn retire_tuple(
+        &self,
+        table: &str,
+        doc_id: DocId,
+    ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
+        let metadata = self
+            .get_query_document_metadata(table, doc_id)?
+            .ok_or_else(|| {
+                SQLError::Internal(format!(
+                    "document `{table}` row {doc_id} has no tuple metadata"
+                ))
+            })?;
+        let transaction = self.transaction_command_counter();
+        let deletion = uqa_execution::mutation::statement_end::tuple_write_command(&transaction)?;
+        let raw = if metadata.tuple_xmin().is_some_and(|xmin| {
+            self.row_locks
+                .owns_visible_tuple_xmin(self.session_id, xmin)
+        }) {
+            let insertion = metadata.tuple_command_id().ok_or_else(|| {
+                SQLError::Internal(
+                    "tuple created in the current transaction has no insertion command".into(),
+                )
+            })?;
+            transaction.combined_command_id(
+                insertion,
+                deletion,
+                self.query_retention_control()?.memory(),
+            )?
+        } else {
+            deletion
+        };
+        Ok(metadata.with_tuple_command_id(raw))
+    }
+
     fn stage_shared_command_document(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<std::sync::Arc<Document>>,
+        document: Option<(std::sync::Arc<Document>, uqa_storage::DocumentMetadata)>,
     ) -> Result<(), SQLError> {
         Engine::stage_shared_command_document(self, table, doc_id, document)
-    }
-    fn stage_command_document(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Option<Document>,
-    ) -> Result<(), SQLError> {
-        Engine::stage_command_document(self, table, doc_id, document)
     }
 }
 impl Engine {

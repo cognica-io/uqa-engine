@@ -38,7 +38,7 @@ impl NativeDocumentRead<'_> {
         let decoded = decode_legacy_document_text_slots_budgeted(body, fields, self.control)?;
         // Projection does not expose tuple metadata, but malformed metadata
         // retains the same validation point as an ordinary decoded document.
-        crate::document_store::stored_metadata(row[3], row[4], self.table, id)?;
+        crate::document_store::stored_metadata(row[3], row[4], row[5], self.table, id)?;
         Ok(decoded)
     }
 

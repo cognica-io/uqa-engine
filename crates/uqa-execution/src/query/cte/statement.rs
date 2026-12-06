@@ -94,7 +94,7 @@ pub(crate) fn install_statement_ctes<'a, S: Clone>(
     )?;
     let commands = match scope.statement_commands() {
         Some(commands) => std::sync::Arc::clone(commands),
-        None => crate::query::scope::StatementCommands::with_control(&control)?,
+        None => context.start_statement()?,
     };
     let is_folded = |plan: &CTEPlan| {
         folded

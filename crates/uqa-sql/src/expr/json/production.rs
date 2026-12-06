@@ -172,6 +172,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
         },
         Value::Str(value) => Node::String(control.copy_text(value)?),
         Value::FixedChar(value) => Node::String(control.copy_text(value.trim_end_matches(' '))?),
+        Value::TupleIdentifier(value) => Node::String(control.format(format_args!("{value}"))?),
         Value::BitString(value) => Node::String(crate::expr::bit_string::output_with_control(
             value, control,
         )?),

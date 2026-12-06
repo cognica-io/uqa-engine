@@ -8,14 +8,25 @@
 
 use super::{corrupt, DatumValue, Produced, ProductionControl, SQLError, Value};
 use crate::catalog::type_metadata::{builtin_scalar_type, pg_type_by_value, pg_type_len};
+use crate::ColumnType;
 
 pub(super) fn read(
     datum: &DatumValue,
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>, SQLError>> {
-    (matches!(datum.type_oid(), 19 | 1186 | 1266 | 2950)
-        || builtin_scalar_type(datum.type_oid()).is_some_and(pg_type_by_value))
-    .then(|| decode(datum, control))
+    builtin_scalar_type(datum.type_oid())
+        .is_some_and(|ty| {
+            pg_type_by_value(ty)
+                || matches!(
+                    ty,
+                    ColumnType::TupleIdentifier
+                        | ColumnType::Name
+                        | ColumnType::Interval
+                        | ColumnType::TimeTz
+                        | ColumnType::Uuid
+                )
+        })
+        .then(|| decode(datum, control))
 }
 
 fn decode(
@@ -34,7 +45,8 @@ pub(super) fn read_bytes(
     bytes: &[u8],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    if let Some(ty) = builtin_scalar_type(oid).filter(|ty| pg_type_by_value(ty)) {
+    let ty = builtin_scalar_type(oid);
+    if let Some(ty) = ty.filter(|ty| pg_type_by_value(ty)) {
         let length = usize::try_from(pg_type_len(ty))
             .ok()
             .filter(|length| *length <= 8)
@@ -42,7 +54,7 @@ pub(super) fn read_bytes(
         let bytes = bytes
             .get(..length)
             .ok_or_else(|| corrupt("invalid datum length"))?;
-        if oid == 18 {
+        if *ty == ColumnType::InternalChar {
             return Ok(crate::expr::internal_char::carrier_with_control(
                 bytes[0], control,
             )?);
@@ -55,7 +67,14 @@ pub(super) fn read_bytes(
             })?;
         return Ok(control.copy_value(&value)?);
     }
-    if oid == 19 {
+    if ty == Some(&ColumnType::TupleIdentifier) {
+        let bytes = bytes
+            .first_chunk()
+            .ok_or_else(|| corrupt("invalid tid datum length"))?;
+        let value = Value::TupleIdentifier(crate::expr::tuple_identifier::from_datum_bytes(*bytes));
+        return Ok(control.finish(value, control.empty_reservation())?);
+    }
+    if ty == Some(&ColumnType::Name) {
         let end = bytes
             .iter()
             .position(|byte| *byte == 0)
@@ -65,8 +84,8 @@ pub(super) fn read_bytes(
         let (text, memory) = control.copy_text(text)?.into_parts();
         return Ok(control.finish(Value::Str(text), memory)?);
     }
-    if matches!(oid, 1186 | 1266) {
-        let length = if oid == 1186 { 16 } else { 12 };
+    if let Some(ty @ (ColumnType::Interval | ColumnType::TimeTz)) = ty {
+        let length = pg_type_len(ty) as usize;
         let bytes = bytes
             .get(..length)
             .ok_or_else(|| corrupt("invalid datum length"))?;
@@ -77,7 +96,7 @@ pub(super) fn read_bytes(
         .get(..16)
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or_else(|| corrupt("invalid datum length"))?;
-    if oid == 2950 {
+    if ty == Some(&ColumnType::Uuid) {
         let (text, memory) =
             crate::expr::uuid::format_uuid_with_control(bytes, control)?.into_parts();
         Ok(control.finish(Value::Str(text), memory)?)

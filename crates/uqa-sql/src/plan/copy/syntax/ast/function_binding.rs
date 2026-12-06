@@ -41,9 +41,17 @@ syntax_struct!(crate::ast::FunctionBinding {
     input_collation
 });
 
+impl SyntaxCopy for crate::ast::TypeSupportOperation {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        copying.check()?;
+        Ok(*self)
+    }
+}
+
 syntax_enum!(crate::ast::FunctionDispatch {
     NumericOperator(value0),
     CatalogBinary,
+    TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
     Pattern { operator, oid },
     PatternEscape { similar },

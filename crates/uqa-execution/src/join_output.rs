@@ -29,6 +29,31 @@ pub struct JoinOutput<'a> {
 }
 
 impl<'a> JoinOutput<'a> {
+    pub(crate) fn qualify_system_columns(
+        child: Box<dyn PhysicalOperator + 'a>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, uqa_sql::SQLError> {
+        crate::physical::construction::OperatorBuild::build(child, |owner| {
+            if let Some(schema) = owner
+                .row_schema()
+                .qualified_join_system_columns_with_control(control)?
+            {
+                let computed = control.finish(Vec::new(), control.empty_reservation())?;
+                let memory = control.reserve(size_of::<Self>())?;
+                owner.wrap(|child| {
+                    Box::new(Self {
+                        child,
+                        input_pending: crate::physical::demand::PendingRows::default(),
+                        schema,
+                        computed,
+                        _memory: memory,
+                    })
+                });
+            }
+            Ok(())
+        })
+    }
+
     /// Compile the positional schema of a qualified join without constructing or executing an operator. Binders use this to expose the exact same merged-column identities and hidden qualified aliases as execution.
     pub fn try_schema(
         input: &RowSchema,

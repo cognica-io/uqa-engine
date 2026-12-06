@@ -200,6 +200,7 @@ impl<'a, I: ExactSizeIterator<Item = (&'a str, &'a Value)>> ValueImageReader<'a,
                 self.push(Frame::DatumFields(value.record_fields()))?;
                 self.blob(value.bytes(), header)?;
             }
+            Value::TupleIdentifier(value) => header.bytes(&value.to_le_bytes()),
             Value::BitString(value) => {
                 header.bytes(&value.bit_len().to_le_bytes());
                 self.blob(value.as_bytes(), header)?;
@@ -232,5 +233,6 @@ fn value_tag(value: &Value) -> u8 {
         Value::Enum(_) => 18,
         Value::Datum(_) => 19,
         Value::BitString(_) => 20,
+        Value::TupleIdentifier(_) => super::super::TUPLE_IDENTIFIER_TAG,
     }
 }

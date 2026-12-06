@@ -21,6 +21,21 @@ impl TransactionFrame {
     }
 }
 
+impl crate::state::SessionContext {
+    /// Record a catalog tuple write under the outer transaction, which also owns deferred publication.
+    pub(crate) fn record_catalog_tuple_write(&self) -> bool {
+        let mut stack = self.transactions.lock();
+        let Some(outer) = stack.first_mut() else {
+            return false;
+        };
+        outer
+            .tuple_commands
+            .get_or_insert_default()
+            .record_catalog_write();
+        true
+    }
+}
+
 impl Engine {
     pub(super) fn transaction_dirty_state(&self) -> TransactionDirtyState {
         TransactionDirtyState {
@@ -297,6 +312,7 @@ impl Engine {
             fixed_catalog_records: None,
             fixed_catalog_baseline: None,
             xid_levels: vec![None],
+            tuple_commands: None,
             virtual_transaction,
             savepoints: Vec::new(),
             session_snapshot,
@@ -359,6 +375,29 @@ impl Engine {
             return Ok(xid);
         }
         self.row_locks.allocate_transaction_xid()
+    }
+
+    pub(crate) fn transaction_command_counter(
+        &self,
+    ) -> std::sync::Arc<uqa_execution::query::scope::TransactionCommandCounter> {
+        self.session
+            .transactions
+            .lock()
+            .first_mut()
+            .map_or_else(std::sync::Arc::default, |outer| {
+                std::sync::Arc::clone(outer.tuple_commands.get_or_insert_default())
+            })
+    }
+
+    pub(crate) fn advance_command_visibility(&self) -> Result<(), SQLError> {
+        let stack = self.session.transactions.lock();
+        if let Some(counter) = stack
+            .first()
+            .and_then(|outer| outer.tuple_commands.as_ref())
+        {
+            counter.advance()?;
+        }
+        Ok(())
     }
 
     /// Successful row marks and writes share the XID of the active frame. Direct operations with no frame have no transaction-level lock to retain.

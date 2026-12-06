@@ -153,6 +153,7 @@ impl RuntimeType {
             }
             Value::Bytes(_) => Some(ColumnType::Bytea),
             Value::BitString(_) => Some(ColumnType::Bit(None)),
+            Value::TupleIdentifier(_) => Some(ColumnType::TupleIdentifier),
             Value::Temporal(value) => Some(match value {
                 uqa_core::TemporalValue::Date { .. } => ColumnType::Date,
                 uqa_core::TemporalValue::Time { .. } => ColumnType::Time,

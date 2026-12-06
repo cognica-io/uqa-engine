@@ -280,6 +280,7 @@ fn row_key(row: &OwnedPhysicalRow, positions: &[usize]) -> Result<RowKey, SQLErr
                             | ColumnType::BigInteger
                             | ColumnType::Oid
                             | ColumnType::Xid
+                            | ColumnType::CommandId
                     ),
                     Some(Value::Int(_))
                 )

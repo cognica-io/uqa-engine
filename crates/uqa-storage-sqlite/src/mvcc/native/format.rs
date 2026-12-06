@@ -23,44 +23,22 @@ mod graph_lookup_upgrade;
 pub(super) mod image;
 mod occurrence_accelerators;
 
-const LEGACY_FORMAT: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 1), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
+const FORMAT_TABLE: &str = "_uqa_mvcc_native_format";
+pub(super) const NATIVE_CATALOG_VERSION: u16 = 49;
+const RECORD_NAMESPACE_VERSION: u32 = 9;
 
-const FORMAT_TWO: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 2), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-const FORMAT_THREE: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 3), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-
-const FORMAT_FOUR: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 4), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-
-const FORMAT_FIVE: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 5), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-
-const FORMAT_SIX: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 6), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-
-const FORMAT_SEVEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 7), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-
-const FORMAT_EIGHT: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 8), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
-
-const FORMAT_NINE: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 9), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_TEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 10), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_ELEVEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 11), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_TWELVE: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 12), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_THIRTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 13), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_FOURTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 14), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_FIFTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 15), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_SIXTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 16), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-const FORMAT_SEVENTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 17), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_EIGHTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 18), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
-
-const FORMAT_NINETEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 19), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
+fn format_definition(version: u32) -> String {
+    let namespace = if version >= RECORD_NAMESPACE_VERSION {
+        ", record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16)"
+    } else {
+        ""
+    };
+    format!("CREATE TABLE {FORMAT_TABLE} (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = {version}), catalog_version INTEGER NOT NULL CHECK(catalog_version = {NATIVE_CATALOG_VERSION}){namespace})")
+}
 
 const TUPLE_LOCATION_VERSION: u32 = 20;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = TUPLE_LOCATION_VERSION;
+const TUPLE_COMMAND_VERSION: u32 = 21;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = TUPLE_COMMAND_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -77,8 +55,7 @@ const SEQUENCE_VALUES_VERSION: u32 = 14;
 #[cfg(test)]
 mod tests;
 
-const TABLES: [(&str, &str); 4] = [
-    ("_uqa_mvcc_native_format", "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 20), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))"),
+const TABLES: [(&str, &str); 3] = [
     ("_uqa_mvcc_native_owners", "CREATE TABLE _uqa_mvcc_native_owners (name TEXT PRIMARY KEY NOT NULL, object_id BLOB NOT NULL CHECK(typeof(object_id) = 'blob' AND length(object_id) = 16 AND object_id != zeroblob(16)), generation BLOB NOT NULL CHECK(typeof(generation) = 'blob' AND length(generation) = 16 AND generation != zeroblob(16)), catalog_owned INTEGER NOT NULL CHECK(catalog_owned IN (0, 1))) WITHOUT ROWID"),
     ("_uqa_mvcc_native_expected", "CREATE TABLE _uqa_mvcc_native_expected (family INTEGER NOT NULL, physical_key BLOB NOT NULL, old_key BLOB, new_key BLOB, new_value BLOB, PRIMARY KEY(family, physical_key), CHECK((new_key IS NULL) = (new_value IS NULL))) WITHOUT ROWID"),
     ("_uqa_mvcc_native_changes", "CREATE TABLE _uqa_mvcc_native_changes (family INTEGER NOT NULL, physical_key BLOB NOT NULL, PRIMARY KEY(family, physical_key)) WITHOUT ROWID"),
@@ -156,14 +133,18 @@ pub(in crate::mvcc) fn validate_restoration(connection: &Connection) -> Physical
 
 fn insert_format(connection: &Connection, namespace: DatabaseId) -> PhysicalResult<()> {
     connection.execute(
-        "INSERT INTO _uqa_mvcc_native_format VALUES (1, ?1, 49, ?2)",
-        params![CURRENT_VERSION, namespace.as_bytes().as_slice()],
+        "INSERT INTO _uqa_mvcc_native_format VALUES (1, ?1, ?2, ?3)",
+        params![
+            CURRENT_VERSION,
+            NATIVE_CATALOG_VERSION,
+            namespace.as_bytes().as_slice()
+        ],
     )?;
     Ok(())
 }
 
 fn check_mapping_version(connection: &Connection, version: u32) -> PhysicalResult<()> {
-    let valid: bool = connection.prepare_cached("SELECT (SELECT count(*) = 1 FROM _uqa_mvcc_native_format WHERE singleton = 1 AND format = ?1 AND catalog_version = 49) AND (SELECT value = '49' FROM _metadata WHERE key = 'schema_version') AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_expected) AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_changes)")?.query_row([version], |row| row.get(0))?;
+    let valid: bool = connection.prepare_cached("SELECT (SELECT count(*) = 1 FROM _uqa_mvcc_native_format WHERE singleton = 1 AND format = ?1 AND catalog_version = ?2) AND (SELECT value = CAST(?2 AS TEXT) FROM _metadata WHERE key = 'schema_version') AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_expected) AND NOT EXISTS(SELECT 1 FROM _uqa_mvcc_native_changes)")?.query_row([version, u32::from(NATIVE_CATALOG_VERSION)], |row| row.get(0))?;
     if !valid {
         return Err(
             invalid("incomplete native record format or unfinished materialization").into(),
@@ -255,8 +236,8 @@ pub(in crate::mvcc) fn initialize_in(
     super::sequence_values::seed(transaction)?;
     graph_lookup::seed(transaction, control)?;
     transaction.execute(
-        "UPDATE _metadata SET value = '49' WHERE key = 'schema_version'",
-        [],
+        "UPDATE _metadata SET value = ?1 WHERE key = 'schema_version'",
+        [NATIVE_CATALOG_VERSION.to_string()],
     )?;
     let baseline = CommitSequence::from_u64(1);
     for family in Family::all() {
@@ -303,6 +284,7 @@ pub(in crate::mvcc) fn initialize_in(
 
 /// Create the provider-owned tables of the current format, which hold no catalog rows of their own when a catalog is converted.
 fn create_provider_tables(transaction: &Connection) -> PhysicalResult<()> {
+    transaction.execute_batch(&format_definition(CURRENT_VERSION))?;
     for (_, sql) in TABLES {
         transaction.execute_batch(sql)?;
     }
@@ -334,42 +316,17 @@ pub(in crate::mvcc) fn initialize_restoration(
     Ok(mapping)
 }
 
-// Index n - 1 is the schema for mapping version n. The same table drives recognition and validation.
-const FORMAT_DEFINITIONS: [&str; CURRENT_VERSION as usize] = [
-    LEGACY_FORMAT,
-    FORMAT_TWO,
-    FORMAT_THREE,
-    FORMAT_FOUR,
-    FORMAT_FIVE,
-    FORMAT_SIX,
-    FORMAT_SEVEN,
-    FORMAT_EIGHT,
-    FORMAT_NINE,
-    FORMAT_TEN,
-    FORMAT_ELEVEN,
-    FORMAT_TWELVE,
-    FORMAT_THIRTEEN,
-    FORMAT_FOURTEEN,
-    FORMAT_FIFTEEN,
-    FORMAT_SIXTEEN,
-    FORMAT_SEVENTEEN,
-    FORMAT_EIGHTEEN,
-    FORMAT_NINETEEN,
-    TABLES[0].1,
-];
-
 fn stored_version(connection: &Connection) -> PhysicalResult<u32> {
-    let definition: Option<String> = connection
+    let version: Option<u32> = connection
         .query_row(
-            "SELECT sql FROM sqlite_schema WHERE name=?1",
-            [TABLES[0].0],
+            "SELECT format FROM _uqa_mvcc_native_format WHERE singleton = 1",
+            [],
             |row| row.get(0),
         )
         .optional()?;
-    (1..=CURRENT_VERSION)
-        .zip(FORMAT_DEFINITIONS)
-        .find_map(|(version, sql)| (definition.as_deref() == Some(sql)).then_some(version))
-        .ok_or_else(|| invalid("missing or changed native materialization schema or guard").into())
+    version
+        .filter(|version| (1..=CURRENT_VERSION).contains(version))
+        .ok_or_else(|| invalid("missing or unsupported native materialization format").into())
 }
 
 fn record_history(connection: &Connection, restoring: bool) -> PhysicalResult<DatabaseId> {
@@ -403,6 +360,9 @@ fn reopen(
     check_mapping_version(connection, version)?;
     if version < TUPLE_LOCATION_VERSION {
         crate::Catalog::add_document_tuple_location(connection)?;
+    }
+    if version < TUPLE_COMMAND_VERSION {
+        crate::Catalog::add_document_tuple_command(connection)?;
     }
     if version < 8
         && connection.query_row("SELECT EXISTS(SELECT 1 FROM _uqa_mvcc_runs)", [], |row| {
@@ -488,23 +448,23 @@ fn upgrade_format(
     version: u32,
     identity: DatabaseId,
 ) -> PhysicalResult<()> {
-    let data_namespace = if version >= 9 {
+    let data_namespace = if version >= RECORD_NAMESPACE_VERSION {
         namespace(connection)?.0
     } else {
         identity
     };
     connection.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
-    connection.execute_batch(TABLES[0].1)?;
+    connection.execute_batch(&format_definition(CURRENT_VERSION))?;
     insert_format(connection, data_namespace)?;
     for action in ["INSERT", "UPDATE", "DELETE"] {
-        connection.execute_batch(&schema::trigger(TABLES[0].0, action).1)?;
+        connection.execute_batch(&schema::trigger(FORMAT_TABLE, action).1)?;
     }
     validate_format(connection, CURRENT_VERSION)?;
     check_mapping_version(connection, CURRENT_VERSION)
 }
 
 fn install_guards(transaction: &Connection) -> PhysicalResult<()> {
-    for (name, _) in TABLES {
+    for name in std::iter::once(FORMAT_TABLE).chain(TABLES.map(|(name, _)| name)) {
         for action in ["INSERT", "UPDATE", "DELETE"] {
             transaction.execute_batch(&schema::trigger(name, action).1)?;
         }
@@ -530,12 +490,8 @@ fn install_family_guards(transaction: &Connection, family: Family) -> PhysicalRe
 
 fn validate_format(connection: &Connection, version: u32) -> PhysicalResult<()> {
     let legacy = version == 1;
-    for (name, sql) in TABLES {
-        let sql = if name == TABLES[0].0 {
-            FORMAT_DEFINITIONS[(version - 1) as usize]
-        } else {
-            sql
-        };
+    let format_sql = format_definition(version);
+    for (name, sql) in std::iter::once((FORMAT_TABLE, format_sql.as_str())).chain(TABLES) {
         require_definition(connection, name, sql)?;
         for action in ["INSERT", "UPDATE", "DELETE"] {
             let (name, sql) = schema::trigger(name, action);
@@ -745,7 +701,16 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
     })
 }
 
-fn families(version: u32) -> impl Iterator<Item = Family> {
+/// The greatest family present in this image's declared native format.
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub(super) fn image_family_ceiling(version: u32) -> Option<Family> {
+    if !(RECORD_IMAGE_VERSION..=CURRENT_VERSION).contains(&version) {
+        return None;
+    }
+    families(version).next_back()
+}
+
+fn families(version: u32) -> impl DoubleEndedIterator<Item = Family> {
     Family::all().filter(move |family| match family {
         family if family.is_standalone_graph() => version >= 8,
         Family::GraphLookups => version >= 2,
@@ -762,12 +727,18 @@ fn families(version: u32) -> impl Iterator<Item = Family> {
     })
 }
 
+fn document_columns(version: u32) -> usize {
+    super::NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS
+        + usize::from(version >= TUPLE_LOCATION_VERSION)
+        + usize::from(version >= TUPLE_COMMAND_VERSION)
+}
+
 fn validate_layouts(connection: &Connection, version: u32) -> PhysicalResult<()> {
     schema::image_binding::validate(connection)?;
     for family in families(version) {
         let layout = family.layout();
-        let width = if family == Family::Documents && version < TUPLE_LOCATION_VERSION {
-            layout.columns.len() - 1
+        let width = if family == Family::Documents {
+            document_columns(version)
         } else {
             layout.columns.len()
         };
@@ -819,6 +790,7 @@ fn validate_layouts(connection: &Connection, version: u32) -> PhysicalResult<()>
             .as_str()
             .map_err(|_| invalid("native table name is not UTF-8"))?;
         if !families(version).any(|family| family.layout().table == name)
+            && name != FORMAT_TABLE
             && !TABLES.iter().any(|(table, _)| *table == name)
             && name != crate::btree_index::equality::TABLE_NAME
             && !crate::btree_index::coverage::TABLES

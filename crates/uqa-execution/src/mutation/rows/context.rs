@@ -25,7 +25,7 @@ pub trait MutationTupleMetadata: Sync {
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<DocumentMetadata>, SQLError>;
-    fn tuple_version_xid(&self) -> Result<u32, SQLError>;
+    fn allocate_tuple_version(&self, storage_table: &str) -> Result<DocumentMetadata, SQLError>;
 }
 
 #[derive(Clone, Copy)]

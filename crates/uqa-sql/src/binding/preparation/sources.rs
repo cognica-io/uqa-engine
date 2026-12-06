@@ -17,15 +17,6 @@ use crate::catalog::work::{inline, Work};
 use crate::semantics::sets::placement::SetPlacement;
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
-    pub(super) fn source(
-        &mut self,
-        source: &SourcePlan,
-        subqueries: &[QueryPlan],
-        outer: Option<&RowSchema>,
-    ) -> Result<RowSchema, SQLError> {
-        self.source_in_scope(source, subqueries, SourceScope::new(outer))
-    }
-
     pub(super) fn source_in_scope(
         &mut self,
         source: &SourcePlan,
@@ -245,6 +236,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         scope: SourceScope<'_>,
     ) -> Result<RowSchema, SQLError> {
         let SourcePlan::Join {
+            comma,
             kind,
             on,
             using,
@@ -259,10 +251,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let condition = scope.condition_with_control(&self.scope.control())?;
         let outer = condition.as_ref();
         if let Some(on) = on {
-            let joined = RowSchema::join_with_control(
+            let joined = crate::binding::source_schemas::join_condition_input(
                 left,
                 right,
-                std::iter::empty::<String>(),
                 &self.scope.control(),
             )?;
             let input =
@@ -273,6 +264,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         self.scope.bind_join_output_schema(JoinSchemaBinding {
             routines: self.routines,
+            comma: *comma,
             kind: *kind,
             on: None,
             using: using.as_ref(),

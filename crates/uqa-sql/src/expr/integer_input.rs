@@ -4,11 +4,11 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Integer text input as `PostgreSQL`'s `int8in` reads it.
+//! Signed integer and unsigned identifier text input.
 
 use crate::lexical::is_c_space;
 
-/// Why a text is not a 64-bit integer.
+/// Why text cannot be read as the requested integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IntegerInputError {
     /// The text writes an integer outside the type's range.
@@ -87,6 +87,69 @@ pub(crate) fn parse_int8(text: &str) -> Result<i64, IntegerInputError> {
         Ok(0_i64.wrapping_sub_unsigned(magnitude))
     } else {
         i64::try_from(magnitude).map_err(|_| IntegerInputError::OutOfRange)
+    }
+}
+
+/// Read an unsigned identifier as `PostgreSQL`'s `uint32in_subr` does. Conversion overflow precedes trailing syntax, which precedes narrowing to the declared width.
+pub(crate) fn parse_uint32(text: &str) -> Result<u32, IntegerInputError> {
+    let (value, tail) = parse_unsigned_prefix(text, UnsignedBase::Automatic)?;
+    if tail.len() == text.len() || !tail.bytes().all(is_c_space) {
+        return Err(IntegerInputError::InvalidSyntax);
+    }
+    narrow_uint32(value)
+}
+
+/// Base selection of the unsigned C conversion used by catalog identifiers.
+#[derive(Clone, Copy)]
+pub(super) enum UnsignedBase {
+    Automatic,
+    Decimal,
+}
+
+/// Read the same prefix as `strtoul`. An empty conversion leaves the original input, including any whitespace, at the end pointer.
+pub(super) fn parse_unsigned_prefix(
+    text: &str,
+    base: UnsignedBase,
+) -> Result<(u64, &str), IntegerInputError> {
+    let input = text.trim_start_matches(is_c_space);
+    let (negative, unsigned) = match input.as_bytes().first() {
+        Some(b'-') => (true, &input[1..]),
+        Some(b'+') => (false, &input[1..]),
+        _ => (false, input),
+    };
+    let (radix, digits) = match (base, unsigned.as_bytes()) {
+        (UnsignedBase::Automatic, [b'0', b'x' | b'X', first, ..]) if first.is_ascii_hexdigit() => {
+            (16, &unsigned[2..])
+        }
+        (UnsignedBase::Automatic, [b'0', ..]) => (8, unsigned),
+        _ => (10, unsigned),
+    };
+    let count = digits
+        .bytes()
+        .take_while(|&byte| char::from(byte).is_digit(radix))
+        .count();
+    if count == 0 {
+        return Ok((0, text));
+    }
+    let magnitude =
+        u64::from_str_radix(&digits[..count], radix).map_err(|_| IntegerInputError::OutOfRange)?;
+    Ok((
+        if negative {
+            magnitude.wrapping_neg()
+        } else {
+            magnitude
+        },
+        &digits[count..],
+    ))
+}
+
+/// Accept an unsigned or sign-extended 32-bit value from the platform-width unsigned conversion.
+pub(super) fn narrow_uint32(value: u64) -> Result<u32, IntegerInputError> {
+    let narrowed = value as u32;
+    if u64::from(narrowed) == value || i64::from(narrowed.cast_signed()).cast_unsigned() == value {
+        Ok(narrowed)
+    } else {
+        Err(IntegerInputError::OutOfRange)
     }
 }
 

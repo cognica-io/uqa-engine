@@ -65,6 +65,8 @@ pub enum ColumnType {
     BigInteger,
     Oid,
     Xid,
+    CommandId,
+    TupleIdentifier,
     Real,
     DoublePrecision,
     Numeric {

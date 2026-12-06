@@ -99,6 +99,7 @@ impl IndexRegistryPublication for Engine {
             .ok_or_else(|| {
                 StorageBackendError::Other(format!("index table `{}` disappeared", row.table_name))
             })?;
+        self.session.record_catalog_tuple_write();
         if table.persistence != uqa_sql::ast::RelationPersistence::Temporary {
             if let Some(catalog) = &self.storage.catalog {
                 catalog.save_catalog_index_row(row)?;
@@ -124,6 +125,7 @@ impl IndexRegistryPublication for Engine {
             .read()
             .get(&relation)
             .is_some_and(|table| table.persistence == uqa_sql::ast::RelationPersistence::Temporary);
+        self.session.record_catalog_tuple_write();
         if !temporary {
             if let Some(catalog) = &self.storage.catalog {
                 catalog.drop_catalog_index(&row.relation)?;
@@ -293,11 +295,14 @@ impl IndexCreationPublication for Engine {
     ) -> Result<(), SQLError> {
         self.register_catalog_index_definition(name, method, table, keys, options, definition)
             .map_err(|error| storage_error("CREATE INDEX", &error))?;
+        // Population statistics describe the published index and are written under the next visible command.
+        self.advance_command_visibility()?;
         let state = self
             .try_table(table)
             .map_err(|error| storage_error("CREATE INDEX", &error))?
             .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
         let rows = self.table_doc_count(table)?;
+        self.session.record_catalog_tuple_write();
         if let Some(catalog) = self
             .storage
             .catalog

@@ -492,6 +492,7 @@ impl<C: FnMut() -> Result<(), ValueRetentionError>, W: Work> Copier<'_, C, W> {
             Value::Void => Value::Void,
             Value::Bool(value) => Value::Bool(*value),
             Value::Int(value) => Value::Int(*value),
+            Value::TupleIdentifier(value) => Value::TupleIdentifier(*value),
             Value::Float(value) => Value::Float(*value),
             Value::Temporal(value) => Value::Temporal(value.clone()),
             Value::Str(text) | Value::FixedChar(text) | Value::Json(text) | Value::JsonB(text) => {

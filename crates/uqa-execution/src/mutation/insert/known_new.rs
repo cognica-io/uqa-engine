@@ -54,7 +54,10 @@ impl<'a> KnownNewInserts<'a> {
         if !self.contains(target_table, prepared)? {
             return Ok(InsertedIdentity::Unknown);
         }
-        let PreparedInsertConflict::Insert { doc_id, supplied } = prepared else {
+        let PreparedInsertConflict::Insert {
+            doc_id, supplied, ..
+        } = prepared
+        else {
             return Ok(InsertedIdentity::Vacant);
         };
         if observed.unused(target_table, *doc_id) {

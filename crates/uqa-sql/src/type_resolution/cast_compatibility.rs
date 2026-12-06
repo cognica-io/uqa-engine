@@ -19,6 +19,11 @@ use crate::SQLError;
 use uqa_core::memory::{Produced, ProductionControl};
 
 use super::common::base_type;
+use super::overload_resolution::canonical_column_type_name_with_control;
+
+pub(super) fn implicit_catalog_cast(actual: &str, declared: &str) -> bool {
+    catalog::context(actual, declared) == Some(b'i')
+}
 
 /// A `PostgreSQL` cast's implementation, separate from its value conversion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,8 +53,8 @@ pub(crate) fn cast_catalog_entry_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Option<CastCatalogEntry>, SQLError> {
     let Some((context, method, oid, arguments)) = catalog::entry(
-        &cast_catalog_name_with_control(source, control)?,
-        &cast_catalog_name_with_control(target, control)?,
+        &canonical_column_type_name_with_control(source, control)?,
+        &canonical_column_type_name_with_control(target, control)?,
     ) else {
         return Ok(None);
     };
@@ -140,8 +145,8 @@ fn explicit_type_compatible_in_catalog(
             }));
     }
     if catalog::context(
-        &cast_catalog_name_with_control(&source, control)?,
-        &cast_catalog_name_with_control(&target, control)?,
+        &canonical_column_type_name_with_control(&source, control)?,
+        &canonical_column_type_name_with_control(&target, control)?,
     )
     .is_some()
     {
@@ -164,17 +169,6 @@ fn explicit_type_compatible_in_catalog(
         }
     }
     Ok(is_string_io_type(&source) || is_string_io_type(&target))
-}
-
-fn cast_catalog_name_with_control(
-    ty: &ColumnType,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<String>, SQLError> {
-    match ty {
-        ColumnType::InternalChar => control.copy_text("char").map_err(Into::into),
-        _ => super::overload_resolution::canonical_column_type_name_with_control(ty, control)
-            .map_err(Into::into),
-    }
 }
 
 pub(crate) fn validate_explicit_cast_with_control(
@@ -228,36 +222,10 @@ pub fn assignment_type_compatible_with_control(
         super::overload_resolution::canonical_column_type_name_with_control(&source, control)?;
     let target =
         super::overload_resolution::canonical_column_type_name_with_control(&target, control)?;
-    if super::routine_type_accepts_implicit_cast(&source, &target) {
-        return Ok(true);
-    }
-    let numeric = |name: &str| {
-        matches!(
-            name,
-            "int2" | "int4" | "int8" | "float4" | "float8" | "numeric"
-        )
-    };
-    Ok((numeric(&source) && numeric(&target))
-        || matches!(
-            (source.as_str(), target.as_str()),
-            ("timestamp", "date" | "time")
-                | ("timestamptz", "date" | "time" | "timetz" | "timestamp")
-                | ("timetz" | "interval", "time")
-                | ("json", "jsonb")
-                | ("jsonb", "json")
-                | ("bit", "varbit")
-                | ("varbit", "bit")
-                | (
-                    "oid"
-                        | "regclass"
-                        | "regcollation"
-                        | "regnamespace"
-                        | "regproc"
-                        | "regrole"
-                        | "regtype",
-                    "int4" | "int8"
-                )
-        ))
+    Ok(
+        matches!(catalog::context(&source, &target), Some(b'i' | b'a'))
+            || super::routine_type_accepts_implicit_cast(&source, &target),
+    )
 }
 
 /// `can_coerce_type` coerces an anonymous record to any composite type attribute by attribute, and any composite value is a record.
@@ -301,7 +269,7 @@ fn embedding_input_compatible(source: &ColumnType, target: &ColumnType) -> bool 
     )
 }
 
-pub(super) fn is_string_io_type(ty: &ColumnType) -> bool {
+pub(crate) fn is_string_io_type(ty: &ColumnType) -> bool {
     matches!(
         ty,
         ColumnType::Text

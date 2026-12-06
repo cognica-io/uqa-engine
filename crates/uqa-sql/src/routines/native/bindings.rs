@@ -80,7 +80,7 @@ pub async fn validate_captured_bindings_with_work<'a, W: crate::catalog::Catalog
     let params = routine_parameter_values_with_control(types(), definition, control)?;
     let parameters = sql_body_parameter_scope_with_control(definition, &params, control)?;
     let inspect = async |plan: PlanRef<'_>, original: bool, work: &mut W| {
-        crate::binding::analyze_stored_routine_statement(
+        crate::binding::analyze_stored_statement_output(
             context.routines,
             plan,
             &params,
@@ -90,6 +90,12 @@ pub async fn validate_captured_bindings_with_work<'a, W: crate::catalog::Catalog
             work,
         )
         .await
+        .map(|schema| {
+            schema.map_or(
+                crate::binding::statements::AnalyzedResult::Command,
+                crate::binding::statements::AnalyzedResult::Schema,
+            )
+        })
     };
     let mut last = None;
     for statement in statements {

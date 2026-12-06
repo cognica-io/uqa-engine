@@ -98,16 +98,12 @@ impl QueryOutput {
             return error;
         };
         let multiple = matches.next().is_some();
-        SQLError::Diagnostic {
-            sqlstate: "42703".into(),
-            message: error.to_string(),
-            detail: Some(if multiple {
-                format!("There are columns named \"{column}\", but they are in tables that cannot be referenced from this part of the query.")
-            } else {
-                format!("There is a column named \"{column}\" in table \"*SELECT* {}\", but it cannot be referenced from this part of the query.", position + 1)
-            }),
-            hint: multiple.then(|| "Try using a table-qualified name.".into()),
-        }
+        crate::RowSchema::inaccessible_column_error(
+            column,
+            &format!("*SELECT* {}", position + 1),
+            multiple,
+            None,
+        )
         .at_position(error.position())
     }
 }

@@ -371,9 +371,11 @@ pub fn aggregate_json_key_with_catalog(
         Value::Enum(value) => uqa_sql::expr::enums::enum_label_text(catalog, value)?,
         Value::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         Value::Json(text) | Value::JsonB(text) => text.clone(),
-        Value::Temporal(_) | Value::Array(_) | Value::LegacyVector(_) | Value::BitString(_) => {
-            uqa_sql::expr::value_to_string(value)?
-        }
+        Value::Temporal(_)
+        | Value::Array(_)
+        | Value::LegacyVector(_)
+        | Value::BitString(_)
+        | Value::TupleIdentifier(_) => uqa_sql::expr::value_to_string(value)?,
         Value::List(_) | Value::Row(_) | Value::Record(_) | Value::Map(_) => {
             serde_json::to_string(&core_value_to_json(value)?).map_err(|error| {
                 SQLError::Internal(format!("cannot render JSON object aggregate key: {error}"))

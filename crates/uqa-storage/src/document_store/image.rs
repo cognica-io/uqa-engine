@@ -19,7 +19,10 @@ use uqa_core::{
 
 const MAGIC: &[u8; 8] = b"UQADOC01";
 const LOCATED_MAGIC: &[u8; 8] = b"UQADOC02";
+const HEADER_MAGIC: &[u8; 8] = b"UQADOC03";
 
+mod header;
+pub use header::DocumentImageHeader;
 mod stream;
 pub(super) use stream::DocumentImageCursor;
 
@@ -74,22 +77,7 @@ pub fn document_image_input(
 pub async fn read_document_image_from(
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<Budgeted<StoredDocument>> {
-    let header = input.array::<9>().await?;
-    let located = &header[..8] == LOCATED_MAGIC;
-    if (!located && &header[..8] != MAGIC) || header[8] > 1 {
-        return Err(invalid("document image version or metadata flag"));
-    }
-    let mut metadata = if header[8] == 1 {
-        let xmin = input.array().await?;
-        DocumentMetadata::with_tuple_xmin(u32::from_le_bytes(xmin))
-    } else {
-        DocumentMetadata::default()
-    };
-    if located {
-        let location = TupleLocation::from_le_bytes(input.array().await?)
-            .ok_or_else(|| invalid("invalid document tuple location"))?;
-        metadata = metadata.with_tuple_location(location);
-    }
+    let metadata = DocumentImageHeader::read(input).await?;
     let value = ValueImageInput::read_from(input)
         .await
         .map_err(value_error)?;

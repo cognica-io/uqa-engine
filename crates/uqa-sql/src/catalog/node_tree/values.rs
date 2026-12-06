@@ -122,7 +122,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
     while let ColumnType::Domain { base, .. } = representation {
         representation = base;
     }
-    let mut bytes = match (value, representation) {
+    let bytes = match (value, representation) {
         (Value::Bool(value), ColumnType::Boolean) => vec![u8::from(*value)],
         (
             Value::Int(value),
@@ -131,6 +131,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::BigInteger
             | ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
             | ColumnType::Regclass
             | ColumnType::Regtype
             | ColumnType::Regcollation
@@ -152,10 +153,10 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
         }
         (Value::Str(value) | Value::FixedChar(value), ColumnType::Name) => {
             let mut bytes = value.as_bytes().to_vec();
-            if bytes.len() >= 64 {
+            if bytes.len() > crate::catalog::name::MAX_BYTES {
                 return Err(SQLError::Internal("unclipped name Datum".into()));
             }
-            bytes.resize(64, 0);
+            bytes.resize(crate::catalog::name::STORAGE_BYTES, 0);
             bytes
         }
         (
@@ -172,6 +173,9 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             varlena(&crate::expr::range_datum::encode(text, representation)?)?
         }
         (Value::Str(value), ColumnType::Uuid) => crate::expr::parse_uuid_bytes(value)?.to_vec(),
+        (Value::TupleIdentifier(value), ColumnType::TupleIdentifier) => {
+            crate::expr::tuple_identifier::datum_bytes(*value).to_vec()
+        }
         (Value::Json(value), ColumnType::Json) => varlena(value.as_bytes())?,
         (Value::JsonB(value), ColumnType::JsonB) => {
             varlena(&crate::expr::encode_jsonb_datum(value)?)?
@@ -209,8 +213,12 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             )))
         }
     };
+    datum_field(ty, bytes)
+}
+
+fn datum_field(ty: &ColumnType, mut bytes: Vec<u8>) -> Result<Field, SQLError> {
     let length = if pg_type_by_value(ty) {
-        bytes.resize(8, 0);
+        bytes.resize(std::mem::size_of::<u64>(), 0);
         usize::try_from(pg_type_len(ty))
             .map_err(|_| SQLError::Internal("invalid by-value Datum length".into()))?
     } else {
@@ -239,6 +247,16 @@ pub(super) fn scalar_text(node: &Node) -> Result<String, SQLError> {
     let Field::Datum { length, bytes } = node.field("constvalue")? else {
         return Err(invalid("constant has no Datum"));
     };
+    if *ty == ColumnType::TupleIdentifier {
+        if *length != bytes.len() {
+            return Err(invalid("invalid tid Datum length"));
+        }
+        let bytes = bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| invalid("invalid tid Datum length"))?;
+        return Ok(crate::expr::tuple_identifier::from_datum_bytes(bytes).to_string());
+    }
     if *ty == ColumnType::Uuid {
         if *length != 16 {
             return Err(invalid("invalid UUID Datum length"));

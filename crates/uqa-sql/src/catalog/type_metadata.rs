@@ -10,10 +10,11 @@ use crate::ast::{ColumnType, RangeSubtype};
 use crate::canonical_routine_type_name;
 use crate::SQLError;
 
-use super::oids::stable_oid;
+use super::{oids::stable_oid, operators::OperandType};
 
 mod builtins;
 mod production;
+pub(crate) use builtins::builtin_array_element_by_name;
 pub use builtins::{
     builtin_array_element, builtin_scalar_type, builtin_scalar_type_by_name, builtin_type_name,
     pg_type_name,
@@ -22,8 +23,7 @@ pub use production::routine_type_oid_with_control;
 
 /// Whether an exact identifier occupies the built-in `pg_catalog` type namespace, including generated array names. Modifier validation remains separate from name occupancy.
 pub fn builtin_catalog_type_name_exists(name: &str) -> bool {
-    builtin_scalar_type_by_name(name).is_some()
-        || crate::ast::builtin_array_element_name(name).is_some()
+    builtin_scalar_type_by_name(name).is_some() || builtin_array_element_by_name(name).is_some()
 }
 
 /// Polymorphic catalog input for operators on an already resolved, non-domain type.
@@ -51,7 +51,8 @@ pub fn catalog_type_name(oid: i64) -> &'static str {
         21 => "smallint",
         23 => "integer",
         25 => "text",
-        28 => "xid",
+        id if id == OperandType::Xid as i64 => OperandType::Xid.catalog_name(),
+        id if id == OperandType::Cid as i64 => OperandType::Cid.catalog_name(),
         114 => "json",
         142 => "xml",
         701 => "double precision",
@@ -103,7 +104,9 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Integer => 23,
         ColumnType::BigInteger => 20,
         ColumnType::Oid => 26,
-        ColumnType::Xid => 28,
+        ColumnType::Xid => OperandType::Xid as i64,
+        ColumnType::CommandId => OperandType::Cid as i64,
+        ColumnType::TupleIdentifier => OperandType::Tid as i64,
         ColumnType::Boolean => 16,
         ColumnType::Void => 2278,
         ColumnType::Text => 25,
@@ -181,7 +184,7 @@ use crate::ast::ExpressionPseudoType as P;
 
 const ROUTINE_PSEUDO_TYPES: &[(&str, i64)] = &[
     ("record", 2249),
-    ("cstring", 2275),
+    (P::CString.name(), P::CString as i64),
     (P::Any.name(), P::Any as i64),
     ("anyarray", 2277),
     ("void", 2278),
@@ -356,7 +359,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
-        ColumnType::Pseudo(P::Unknown) => -2,
+        ColumnType::Pseudo(P::Unknown | P::CString) => -2,
         ColumnType::Pseudo(
             P::AnyRange
             | P::AnyMultiRange
@@ -366,10 +369,15 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ) => -1,
         ColumnType::Pseudo(_) => 4,
         ColumnType::SmallInteger => 2,
+        ColumnType::TupleIdentifier => {
+            i64::try_from(std::mem::size_of::<uqa_core::TupleIdentifierBytes>())
+                .expect("tuple identifier storage width fits pg_type.typlen")
+        }
         ColumnType::Void
         | ColumnType::Integer
         | ColumnType::Oid
         | ColumnType::Xid
+        | ColumnType::CommandId
         | ColumnType::Regproc
         | ColumnType::Regprocedure
         | ColumnType::Regclass
@@ -380,7 +388,8 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Enum(_) => 4,
         ColumnType::BigInteger => 8,
         ColumnType::Boolean | ColumnType::InternalChar => 1,
-        ColumnType::Name => 64,
+        ColumnType::Name => i64::try_from(crate::catalog::name::STORAGE_BYTES)
+            .expect("name storage width fits pg_type.typlen"),
         ColumnType::Uuid
         | ColumnType::Interval
         | ColumnType::IntervalWithFields { .. }
@@ -410,6 +419,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
             | ColumnType::BigInteger
             | ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
             | ColumnType::Boolean
             | ColumnType::InternalChar
             | ColumnType::Regproc
@@ -434,7 +444,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
 
 pub fn pg_type_align(ty: &ColumnType) -> &'static str {
     match ty {
-        ColumnType::Pseudo(P::Unknown) => "c",
+        ColumnType::Pseudo(P::Unknown | P::CString) => "c",
         ColumnType::Pseudo(_) if pg_type_len(ty) == -1 => "d",
 
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
@@ -444,7 +454,7 @@ pub fn pg_type_align(ty: &ColumnType) -> &'static str {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Boolean | ColumnType::InternalChar | ColumnType::Name | ColumnType::Uuid => "c",
-        ColumnType::SmallInteger => "s",
+        ColumnType::SmallInteger | ColumnType::TupleIdentifier => "s",
         ColumnType::BigInteger
         | ColumnType::DoublePrecision
         | ColumnType::ACLItem
@@ -528,6 +538,8 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::BigInteger => 1016,
         ColumnType::Oid => 1028,
         ColumnType::Xid => 1011,
+        ColumnType::CommandId => 1012,
+        ColumnType::TupleIdentifier => 1010,
         ColumnType::Boolean => 1000,
         ColumnType::Void => 0,
         ColumnType::Text => 1009,
@@ -558,6 +570,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::ACLItem => 1034,
         ColumnType::Int2Vector => 1006,
         ColumnType::OidVector => 1013,
+        ColumnType::Pseudo(P::CString) => 1263,
         ColumnType::AnyArray | ColumnType::Pseudo(_) => 0,
         ColumnType::Record => 2287,
         ColumnType::Date => 1182,
@@ -638,6 +651,7 @@ pub(crate) fn record_field_type(
 fn pseudo_routine_oids(pseudo: P) -> PgTypeRoutineOids {
     match pseudo {
         P::Unknown => PgTypeRoutineOids::new(109, 110, 2416, 2417),
+        P::CString => PgTypeRoutineOids::new(2292, 2293, 2500, 2501),
         P::Any => PgTypeRoutineOids::new(2294, 2295, 0, 0),
         P::AnyElement => PgTypeRoutineOids::new(2312, 2313, 0, 0),
         P::AnyNonArray => PgTypeRoutineOids::new(2777, 2778, 0, 0),
@@ -804,6 +818,8 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
+        ColumnType::TupleIdentifier => super::builtin_routines::TID_IO,
+        ColumnType::CommandId => super::builtin_routines::CID_IO,
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
@@ -876,6 +892,8 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::BigInteger => "bigint",
         ColumnType::Oid => "oid",
         ColumnType::Xid => "xid",
+        ColumnType::CommandId => OperandType::Cid.catalog_name(),
+        ColumnType::TupleIdentifier => OperandType::Tid.catalog_name(),
         ColumnType::Boolean => "boolean",
         ColumnType::Void => "void",
         ColumnType::Text => "text",

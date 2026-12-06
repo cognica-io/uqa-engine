@@ -176,6 +176,24 @@ The first write marks the logical session written. `transaction_has_written` mus
 
 Savepoints store ordered positions in the mutation/undo log, command state, lock acquisition marks, pending events and session-owned registries. Rollback restores the previous overlay and releases only eligible later locks; duplicate names and `RELEASE` retain the existing [PostgreSQL savepoint semantics](https://www.postgresql.org/docs/18/sql-savepoint.html). Read-dependency evidence needed for serialization safety can outlive a rolled-back subtransaction. Neither statement failure nor `ROLLBACK TO` opens, commits or partially persists a native writer.
 
+### Command identifier values
+
+A PostgreSQL command identifier belongs to the domain $C=\{0,\ldots,2^{32}-1\}$. SQL retains its declared type in the column or expression descriptor and its value in the engine's signed 64-bit integer carrier. The embedding $e(c)=c$ is injective because every element of $C$ lies in the carrier's positive or zero range. Thus two non-NULL command identifiers compare equal exactly when their carriers compare equal. SQL's existing NULL rule supplies the third comparison result. Grouping and duplicate elimination preserve the same equivalence classes, including the group for NULL.
+
+Text output writes the base-ten expansion of $c$. Reading that expansion in the identifier input function gives $c$ for every $c\in C$, including zero. The four bytes of binary output are the base-256 digits of $c$ in decreasing significance. The sum of those digits weighted by their place values recovers $c$. In a stored array, record or table, the type descriptor selects the same input and output functions after reconstruction. A full image and an incremental image reconstructed at the same snapshot recover the same descriptor and integer for each surviving field, so projection and equality give the same results after either restore.
+
+Both `cmin` and `cmax` read one command word from a row image. In `RETURNING`, a newly inserted version exposes its insertion command. An updated or deleted source version exposes the deleting command if an earlier transaction created the row. When the current transaction created the row, its first use of an insertion and deletion command pair assigns the next combined ID starting at zero. Rows with the same pair reuse that ID. The outer transaction owns these assignments across savepoint release and rollback. The next transaction starts its own sequence.
+
+### Tuple identifiers
+
+A SQL `tid` holds a block number and an item offset. Its domain is the Cartesian product of all unsigned 32-bit blocks and unsigned 16-bit offsets. A stored row location maps to the SQL value by copying both coordinates. An offset of zero and the all-ones block number are valid SQL inputs. The storage allocator validates addresses when assigning a physical row location.
+
+Equality compares both coordinates, and ordering compares the block first and the offset second. The six-byte wire representation writes each coordinate in network byte order. The native PostgreSQL Datum stores the high and low 16-bit words of the block followed by the offset. Each encoding recovers the original coordinates, so nested values, table rows and indexes preserve the same equality and ordering after a full or incremental restore.
+
+For each live document in a physical table generation, let $F$ be its stored fields and $p$ the location in its version header. A scan projects `ctid` to the SQL `tid` with coordinates $p$. Routing chooses the destination generation before allocating a replacement. Preparation, command-local reads, spill and publication all carry the same pair $(F,p)$. A successful update exposes the source location to `OLD` and the replacement location to both `NEW` and subsequent reads. A cross-partition update identifies each image together with its own relation. An absent image contributes NULL. Rolling back the replacement selects the prior location and fields.
+
+Projecting just the declared columns discards the header at every boundary. This recovers the original row and multiplicity, so predicates, joins and wildcard projections over declared columns retain their original inputs. For a snapshot, the full image contains each live pair. Applying an incremental image preserves unchanged pairs, replaces each changed pair as a unit and removes each deleted pair. Both restores consequently project the same `ctid` for every surviving row.
+
 ## Conflict handling and isolation
 
 | SQL mode | Required snapshot and conflict behavior |

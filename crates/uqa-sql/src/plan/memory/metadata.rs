@@ -196,6 +196,7 @@ impl ObserveAllocations for ColumnType {
             Self::BigInteger => {}
             Self::Oid => {}
             Self::Xid => {}
+            Self::CommandId | Self::TupleIdentifier => {}
             Self::Boolean => {}
             Self::Void => {}
             Self::Text => {}

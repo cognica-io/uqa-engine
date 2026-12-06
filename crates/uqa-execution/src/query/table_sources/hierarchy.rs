@@ -29,7 +29,7 @@ use uqa_sql::{
         source_projection::{ColumnPrune, SourceProjection},
         SourcePlan,
     },
-    semantics::{TABLE_OID_COLUMN, XMIN_COLUMN},
+    schema::columns::SystemAttribute,
     SQLError, SQLParam, ScalarExpr,
 };
 
@@ -122,17 +122,12 @@ pub fn build_hierarchy_retrieval_operator<'a, S: Clone>(
     }
 
     let mut columns = physical_columns;
-    if prune
-        .and_then(|prune| prune.get(qualifier))
-        .is_some_and(|wanted| wanted.contains(TABLE_OID_COLUMN))
-    {
-        columns.push(TABLE_OID_COLUMN.into());
-    }
-    if prune
-        .and_then(|prune| prune.get(qualifier))
-        .is_some_and(|wanted| wanted.contains(XMIN_COLUMN))
-    {
-        columns.push(XMIN_COLUMN.into());
+    if let Some(wanted) = prune.and_then(|prune| prune.get(qualifier)) {
+        for attr in SystemAttribute::ROW_ATTRIBUTES {
+            if wanted.requested_columns().any(|field| field == attr.name()) {
+                columns.push(attr.name().into());
+            }
+        }
     }
     let metadata = prune
         .and_then(|prune| prune.get(qualifier))

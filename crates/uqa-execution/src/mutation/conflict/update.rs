@@ -381,6 +381,7 @@ impl InsertConflictLocks {
                     existing.doc_id,
                     old_document,
                     new_document,
+                    None,
                 )?;
                 reject_partition_rewrite(context, &prepared, params)?;
                 self.overlay

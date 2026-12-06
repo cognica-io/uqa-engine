@@ -9,47 +9,94 @@
 use crate::catalog::operators::OperandType;
 use crate::{ColumnType, SQLError};
 
-/// Physical attribute numbers from `PostgreSQL`'s sysattr.h.
-pub const TABLE_OID_ATTRIBUTE_NUMBER: i16 = -6;
+/// A physical attribute of a table row, numbered as in `PostgreSQL`'s `sysattr.h`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i16)]
+pub enum SystemAttribute {
+    TupleLocation = -1,
+    InsertingTransaction = -2,
+    InsertingCommand = -3,
+    DeletingTransaction = -4,
+    DeletingCommand = -5,
+    TableOID = -6,
+}
 
-pub(crate) const SYSTEM_ATTRIBUTES: [(i16, &str, OperandType); 6] = [
-    (
-        TABLE_OID_ATTRIBUTE_NUMBER,
-        crate::semantics::TABLE_OID_COLUMN,
-        OperandType::Oid,
-    ),
-    (-2, crate::semantics::XMIN_COLUMN, OperandType::Xid),
-    (-3, "cmin", OperandType::Cid),
-    (-4, "xmax", OperandType::Xid),
-    (-5, "cmax", OperandType::Cid),
-    (-1, "ctid", OperandType::Tid),
-];
+impl SystemAttribute {
+    pub const ALL: [Self; 6] = [
+        Self::TableOID,
+        Self::InsertingTransaction,
+        Self::InsertingCommand,
+        Self::DeletingTransaction,
+        Self::DeletingCommand,
+        Self::TupleLocation,
+    ];
+
+    /// Attributes supplied by a physical table generation and its stored row versions.
+    pub const ROW_ATTRIBUTES: [Self; 5] = [
+        Self::TableOID,
+        Self::InsertingTransaction,
+        Self::InsertingCommand,
+        Self::DeletingCommand,
+        Self::TupleLocation,
+    ];
+
+    const fn declaration(self) -> (&'static str, OperandType) {
+        match self {
+            Self::TupleLocation => ("ctid", OperandType::Tid),
+            Self::InsertingTransaction => ("xmin", OperandType::Xid),
+            Self::InsertingCommand => ("cmin", OperandType::Cid),
+            Self::DeletingTransaction => ("xmax", OperandType::Xid),
+            Self::DeletingCommand => ("cmax", OperandType::Cid),
+            Self::TableOID => ("tableoid", OperandType::Oid),
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        self.declaration().0
+    }
+
+    pub(crate) const fn operand_type(self) -> OperandType {
+        self.declaration().1
+    }
+
+    pub fn column_type(self) -> &'static ColumnType {
+        crate::catalog::type_metadata::builtin_scalar_type(self.operand_type() as u32)
+            .expect("every system attribute has a declared scalar type")
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|attr| attr.name() == name)
+    }
+
+    pub fn row_attribute(name: &str) -> Option<Self> {
+        Self::ROW_ATTRIBUTES
+            .into_iter()
+            .find(|attribute| attribute.name() == name)
+    }
+}
+
+pub const TABLE_OID_ATTRIBUTE_NUMBER: i16 = SystemAttribute::TableOID as i16;
 
 /// Bitmapsets offset every attribute by one more than the number of negative system attributes.
 pub(crate) fn permission_bit(attribute: i64) -> i64 {
-    attribute + i64::try_from(SYSTEM_ATTRIBUTES.len()).expect("system attribute count") + 1
+    attribute + i64::try_from(SystemAttribute::ALL.len()).expect("system attribute count") + 1
 }
 
-pub(crate) fn system_attribute(name: &str) -> Option<(i16, OperandType)> {
-    SYSTEM_ATTRIBUTES
-        .iter()
-        .find_map(|&(number, column, ty)| (name == column).then_some((number, ty)))
-}
-
-pub const POSTGRES_SYSTEM_COLUMNS: [&str; SYSTEM_ATTRIBUTES.len()] = {
-    let mut names = [""; SYSTEM_ATTRIBUTES.len()];
+pub const POSTGRES_SYSTEM_COLUMNS: [&str; SystemAttribute::ALL.len()] = {
+    let mut names = [""; SystemAttribute::ALL.len()];
     let mut position = 0;
     while position < names.len() {
-        names[position] = SYSTEM_ATTRIBUTES[position].1;
+        names[position] = SystemAttribute::ALL[position].name();
         position += 1;
     }
     names
 };
 
 pub fn system_attribute_name(number: i64) -> Option<&'static str> {
-    SYSTEM_ATTRIBUTES
-        .iter()
-        .find_map(|&(attribute, name, _)| (i64::from(attribute) == number).then_some(name))
+    SystemAttribute::ALL
+        .into_iter()
+        .find(|attr| i64::from(*attr as i16) == number)
+        .map(SystemAttribute::name)
 }
 
 pub fn is_system_column(name: &str) -> bool {
@@ -128,13 +175,13 @@ pub fn validate_postgres_relation_column_type(name: &str, ty: &ColumnType) -> Re
         ColumnType::Void | ColumnType::AnyArray | ColumnType::Record | ColumnType::Pseudo(_) => {
             Some(ty.sql_name())
         }
+        ColumnType::Array(element) if matches!(element.as_ref(), ColumnType::Pseudo(_)) => {
+            return validate_postgres_relation_column_type(name, element);
+        }
         ColumnType::Array(element)
             if matches!(
                 element.as_ref(),
-                ColumnType::Void
-                    | ColumnType::AnyArray
-                    | ColumnType::Record
-                    | ColumnType::Pseudo(_)
+                ColumnType::Void | ColumnType::AnyArray | ColumnType::Record
             ) =>
         {
             Some(ty.sql_name())

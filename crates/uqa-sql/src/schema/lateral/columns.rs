@@ -44,6 +44,49 @@ pub(super) fn namespaces(schema: &RowSchema) -> Vec<Arc<DiagnosticNamespace>> {
 }
 
 impl RowSchema {
+    pub(crate) fn inaccessible_column_error(
+        column: &str,
+        first: &str,
+        multiple: bool,
+        single_hint: Option<String>,
+    ) -> SQLError {
+        let (detail, hint) = if multiple {
+            (format!("There are columns named \"{column}\", but they are in tables that cannot be referenced from this part of the query."), Some("Try using a table-qualified name.".into()))
+        } else {
+            (format!("There is a column named \"{column}\" in table \"{first}\", but it cannot be referenced from this part of the query."), single_hint)
+        };
+        SQLError::Diagnostic {
+            sqlstate: "42703".into(),
+            message: format!("column \"{column}\" does not exist"),
+            detail: Some(detail),
+            hint,
+        }
+    }
+
+    pub(crate) fn qualified_only_column_error(&self, column: &str) -> Option<SQLError> {
+        let mut ranges = self
+            .typed_virtual_identities()
+            .filter(|(identity, _)| identity.column() == column)
+            .filter_map(|(identity, _)| identity.qualifier());
+        let first = ranges.next()?;
+        Some(Self::inaccessible_column_error(
+            column,
+            first,
+            ranges.next().is_some(),
+            Some("To reference that column, you must use a table-qualified name.".into()),
+        ))
+    }
+
+    pub(crate) fn unqualified_column_hint(&self, column: &str) -> Option<String> {
+        let mut matches = Matches::default();
+        for namespace in namespaces(self) {
+            for name in &namespace.columns {
+                matches.compare(0, column, &namespace.name, name);
+            }
+        }
+        matches.hint()
+    }
+
     pub(crate) fn missing_qualified_column(&self, qualifier: &str, column: &str) -> SQLError {
         let mut matches = Matches::default();
         for namespace in namespaces(self) {
@@ -61,10 +104,7 @@ impl RowSchema {
                 if name.as_ref() == column && relation_distance == 0 {
                     matches.exact += 1;
                 }
-                let column_distance = distance(column, name);
-                if column_distance <= column.len() / 2 {
-                    matches.candidate(relation_distance + column_distance, &namespace.name, name);
-                }
+                matches.compare(relation_distance, column, &namespace.name, name);
             }
         }
         let detail = match matches.exact {
@@ -107,6 +147,19 @@ impl Default for Matches {
 }
 
 impl Matches {
+    fn compare(
+        &mut self,
+        relation_distance: usize,
+        requested: &str,
+        qualifier: &str,
+        candidate: &str,
+    ) {
+        let column_distance = distance(requested, candidate);
+        if column_distance <= requested.len() / 2 {
+            self.candidate(relation_distance + column_distance, qualifier, candidate);
+        }
+    }
+
     fn candidate(&mut self, distance: usize, qualifier: &str, column: &str) {
         if distance < self.distance {
             self.distance = distance;

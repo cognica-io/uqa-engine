@@ -109,6 +109,44 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
 }
 
 #[test]
+fn native_type_support_images_preserve_operation_tags_and_type_identity() {
+    use crate::ast::TypeSupportOperation as S;
+    let operations = [
+        S::Input,
+        S::Output,
+        S::Send,
+        S::Equal,
+        S::NotEqual,
+        S::Less,
+        S::LessEqual,
+        S::Greater,
+        S::GreaterEqual,
+        S::Compare,
+        S::Smaller,
+        S::Larger,
+        S::Hash,
+        S::ExtendedHash,
+    ];
+    for (tag, operation) in operations.into_iter().enumerate() {
+        for ty in [
+            crate::catalog::operators::OperandType::Cid,
+            crate::catalog::operators::OperandType::Tid,
+        ] {
+            let type_oid = ty as u32;
+            let mut payload = vec![48, tag as u8];
+            payload.extend_from_slice(&type_oid.to_le_bytes());
+            assert_dispatch(
+                FunctionDispatch::TypeSupport {
+                    operation,
+                    type_oid,
+                },
+                &payload,
+            );
+        }
+    }
+}
+
+#[test]
 fn native_dispatch_images_keep_distinct_absent_zero_and_maximum_identifiers() {
     use FunctionDispatch as D;
     for oid in [None, Some(0), Some(950), Some(u32::MAX)] {

@@ -31,6 +31,8 @@ pub(super) struct RelationColumns {
     pub names: OwnedSet<Produced<String>>,
     pub ordered: Produced<Vec<String>>,
     pub complete: bool,
+    /// A physical range also resolves its row metadata outside its positional output.
+    pub table_metadata: bool,
 }
 
 impl RelationColumns {
@@ -46,6 +48,7 @@ impl RelationColumns {
             names,
             ordered,
             complete: true,
+            table_metadata: false,
         })
     }
 
@@ -54,7 +57,13 @@ impl RelationColumns {
             names: OwnedSet::new(),
             ordered: control.finish(Vec::new(), control.empty_reservation())?,
             complete,
+            table_metadata: false,
         })
+    }
+
+    pub fn resolves(&self, name: &str) -> bool {
+        self.names.contains(name)
+            || (self.table_metadata && crate::semantics::is_engine_pseudo_column(name))
     }
 
     pub fn apply_positional_aliases(
@@ -75,6 +84,7 @@ impl RelationColumns {
         )?;
         let mut columns = Self::known(names, control)?;
         columns.complete = self.complete;
+        columns.table_metadata = self.table_metadata;
         Ok(columns)
     }
 
@@ -93,6 +103,7 @@ impl RelationColumns {
             names,
             ordered: copy_names(self.ordered.iter().map(String::as_str), control)?,
             complete: self.complete,
+            table_metadata: self.table_metadata,
         })
     }
 }

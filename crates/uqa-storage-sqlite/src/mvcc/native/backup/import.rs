@@ -43,14 +43,15 @@ impl BackupRecordImportMapping for Mapping {
         cut: BackupCut,
         control: &StorageReadControl,
     ) -> BackupResult<()> {
+        let version = u32::from_be_bytes(bytes[48..52].try_into().unwrap());
+        let last_family = u16::from_be_bytes(bytes[52..54].try_into().unwrap());
         if &bytes[..8] != b"UQANVI01"
             || bytes[8..24] != cut.source.as_bytes()
             || bytes[24..32] != cut.sequence.unwrap().as_u64().to_be_bytes()
             || bytes[32..48] == [0; 16]
-            || !(super::super::format::RECORD_IMAGE_VERSION..=super::super::format::CURRENT_VERSION)
-                .contains(&u32::from_be_bytes(bytes[48..52].try_into().unwrap()))
-            || bytes[52..54] != NativeRecordFamily::ForeignServerMetadata.id().to_be_bytes()
-            || bytes[54..] != 49u16.to_be_bytes()
+            || super::super::format::image_family_ceiling(version).map(NativeRecordFamily::id)
+                != Some(last_family)
+            || bytes[54..] != super::super::format::NATIVE_CATALOG_VERSION.to_be_bytes()
         {
             return Err(BackupError::Invalid("native image header or mapping"));
         }

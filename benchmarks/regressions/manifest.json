@@ -72702,12 +72702,12 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
-      "test": "builtin_name_occupancy_matches_original_qualified_type_projection",
+      "test": "builtin_name_occupancy_matches_declared_scalar_and_array_oids",
       "cases": 1,
       "source": "crates/uqa-sql/src/catalog/type_metadata/builtins.rs",
-      "capability": "Retained native catalog type selection",
-      "workload": "Original range, multirange, domain, enum, composite and table/view/foreign row-type selection, spelling collisions, namespace and shell shadows, wide borrowed fields and every pending boundary.",
-      "invariant": "Identity selection preserves family/order/array semantics without descriptor copying, propagates cancellation and memory failure and releases each private candidate.",
+      "capability": "Builtin catalog type name occupancy",
+      "workload": "Look up every declared builtin scalar name and its array spelling, SQL aliases, case variants, trailing spaces and unknown names.",
+      "invariant": "A scalar name occupies its declared catalog spelling. An array name is occupied exactly when its scalar declaration has an array OID.",
       "case_names": [
         ""
       ]

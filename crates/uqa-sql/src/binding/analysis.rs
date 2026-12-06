@@ -379,15 +379,26 @@ pub(super) fn with_table_pseudo_columns_with_control(
     RowSchema::with_virtual_columns_with_control(
         schema,
         [
-            (Some(qualifier), "_doc_id", Some(&ColumnType::BigInteger)),
             (
                 Some(qualifier),
-                "_score",
+                crate::semantics::DOC_ID_COLUMN,
+                Some(&ColumnType::BigInteger),
+            ),
+            (
+                Some(qualifier),
+                crate::semantics::SCORE_COLUMN,
                 Some(&ColumnType::DoublePrecision),
             ),
-            (Some(qualifier), "tableoid", Some(&ColumnType::Oid)),
-            (Some(qualifier), "xmin", Some(&ColumnType::Xid)),
-        ],
+        ]
+        .into_iter()
+        .chain(
+            crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES
+                .into_iter()
+                .flat_map(|attribute| {
+                    [None, Some(qualifier)]
+                        .map(|range| (range, attribute.name(), Some(attribute.column_type())))
+                }),
+        ),
         control,
     )
 }

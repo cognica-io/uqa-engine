@@ -103,10 +103,12 @@ impl ConstraintCatalog for Catalog {
 const SUPPLIED: PreparedInsertConflict = PreparedInsertConflict::Insert {
     doc_id: 7,
     supplied: true,
+    metadata: uqa_storage::DocumentMetadata::with_tuple_xmin(3),
 };
 const GENERATED: PreparedInsertConflict = PreparedInsertConflict::Insert {
     doc_id: 7,
     supplied: false,
+    metadata: uqa_storage::DocumentMetadata::with_tuple_xmin(3),
 };
 
 #[test]

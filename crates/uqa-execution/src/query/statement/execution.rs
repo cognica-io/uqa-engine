@@ -75,25 +75,29 @@ pub fn execute_query_plan_output<S: Clone + Send + Sync + 'static>(
         crate::query::sources::prepared_queries::prepare(&context.source, plan, params, ctes)?;
     let plan = prepared.as_ref();
     crate::query::privileges::routine_calls::query(&context.source, plan, params, ctes)?;
-    let mut running_statement = None;
-    if plan.ctes.iter().any(|cte| cte.body.modifies_data()) {
+    let modifies_with = plan.ctes.iter().any(|cte| cte.body.modifies_data());
+    if modifies_with {
         analyze_query_plan_schema(context.source.ctes.routines, plan, params, ctes, None)?;
-        if ctes.command_cte_snapshot().is_none() {
-            ctes.set_command_cte_snapshot(Some(std::sync::Arc::new(context.snapshots.capture()?)));
-        }
-        if ctes.statement_commands().is_none() {
-            let statement = std::sync::Arc::<crate::query::scope::StatementCommands>::default();
-            ctes.set_statement_commands(std::sync::Arc::clone(&statement));
-            running_statement = Some(crate::mutation::statement_end::enter_statement(statement));
-        }
     }
-    let result = ctes.with_cte_producers_with_control(
-        !plan.ctes.is_empty(),
-        &context.source.ctes.production_resources()?.control(),
-        |ctes| execute_prepared_query_output(context, plan, params, ctes, output_mode),
-    );
-    drop(running_statement);
-    result
+    let resources = context.source.ctes.production_resources()?;
+    let control = resources.control();
+    let mut scope = ctes.enter_query_plan_scope_with_control(plan, &control)?;
+    if modifies_with && scope.command_cte_snapshot().is_none() {
+        scope.set_command_cte_snapshot(Some(std::sync::Arc::new(context.snapshots.capture()?)));
+    }
+    let _running_statement = if scope.statement_commands().is_none()
+        && (modifies_with || crate::query::locking::query_has_row_locks(plan))
+    {
+        let (statement, running) =
+            crate::mutation::statement_end::statement_commands(context.source.ctes, None)?;
+        scope.set_statement_commands(statement);
+        running
+    } else {
+        None
+    };
+    scope.with_cte_producers_with_control(!plan.ctes.is_empty(), &control, |ctes| {
+        execute_prepared_query_output(context, plan, params, ctes, output_mode, &control)
+    })
 }
 
 fn execute_prepared_query_output<S: Clone + Send + Sync + 'static>(
@@ -102,14 +106,10 @@ fn execute_prepared_query_output<S: Clone + Send + Sync + 'static>(
     params: &[SQLParam],
     ctes: &mut CTEScope<S>,
     output_mode: QueryOutputMode<S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<QueryOutput, SQLError> {
-    let resources = context.source.ctes.production_resources()?;
-    let mut relation_lookup =
-        ctes.enter_query_plan_scope_with_control(plan, &resources.control())?;
-    let mut visible_ctes = relation_lookup.enter_visible_ctes_with_control(
-        plan.ctes.iter().map(|cte| cte.name.as_str()),
-        &resources.control(),
-    )?;
+    let mut visible_ctes = ctes
+        .enter_visible_ctes_with_control(plan.ctes.iter().map(|cte| cte.name.as_str()), control)?;
     let ctes = &mut *visible_ctes;
     install_query_ctes(context, plan, params, ctes)?;
     let output = match ctes.command_cte_snapshot() {

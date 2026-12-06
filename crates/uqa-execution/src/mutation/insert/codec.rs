@@ -130,6 +130,9 @@ mod tests {
             conflict: PreparedInsertConflict::Insert {
                 doc_id: 7,
                 supplied: true,
+                metadata: uqa_storage::DocumentMetadata::with_tuple_xmin(29)
+                    .with_tuple_location(uqa_core::TupleLocation::new(4, 8).unwrap())
+                    .with_tuple_command_id(11),
             },
         }
     }

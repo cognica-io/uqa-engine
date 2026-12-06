@@ -318,6 +318,11 @@ fn uqa_value_to_duck_value(value: &Value) -> Result<::duckdb::types::Value, FDWE
                 "enum values need catalog label output before binding to DuckDB parameters".into(),
             ));
         }
+        Value::TupleIdentifier(_) => {
+            return Err(FDWError::UnsupportedValue(
+                "PostgreSQL tuple identifiers have no typed DuckDB parameter carrier".into(),
+            ));
+        }
         Value::BitString(_) => {
             return Err(FDWError::UnsupportedValue(
                 "bit strings have no typed DuckDB parameter carrier".into(),

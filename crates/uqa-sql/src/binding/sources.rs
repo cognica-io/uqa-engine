@@ -71,6 +71,7 @@ impl SchemaScope {
 
 pub(super) struct JoinSchemaBinding<'a> {
     pub(super) routines: &'a dyn RoutineResolution,
+    pub(super) comma: bool,
     pub(super) kind: JoinKind,
     pub(super) on: Option<&'a ScalarExpr>,
     pub(super) using: Option<&'a JoinUsing>,
@@ -234,6 +235,7 @@ impl SchemaScope {
             return self.bind_source_in_scope(routines, input.source(), subqueries, params, scope);
         };
         let SourcePlan::Join {
+            comma,
             kind,
             on,
             using,
@@ -248,6 +250,7 @@ impl SchemaScope {
         let condition = scope.condition_with_control(&self.control())?;
         let schema = self.bind_join_output_schema(JoinSchemaBinding {
             routines,
+            comma: *comma,
             kind: *kind,
             on: on.as_ref(),
             using: using.as_ref(),
@@ -480,6 +483,7 @@ impl SchemaScope {
         let SourcePlan::Join {
             left,
             right,
+            comma,
             kind,
             on,
             using,
@@ -530,6 +534,7 @@ impl SchemaScope {
         let condition = scope.condition_with_control(&self.control())?;
         self.bind_join_output_schema(JoinSchemaBinding {
             routines,
+            comma: *comma,
             kind: *kind,
             on: on.as_ref(),
             using: using.as_ref(),

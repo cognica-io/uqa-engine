@@ -87,8 +87,13 @@ impl DocumentStore for SQLiteDocumentStore {
          -> SQLiteResult<(DocId, StoredDocument)> {
             let doc_id = read_doc_id(row, 0)?;
             let body = row.get::<_, String>(1)?;
-            let metadata =
-                super::stored_metadata(row.get_ref(2)?, row.get_ref(3)?, &self.table, doc_id)?;
+            let metadata = super::stored_metadata(
+                row.get_ref(2)?,
+                row.get_ref(3)?,
+                row.get_ref(4)?,
+                &self.table,
+                doc_id,
+            )?;
             let mut fields = decode_legacy_document_body(&body)?;
             hydrate_document_blobs(connection, &self.table, doc_id, &mut fields)?;
             Ok((doc_id, StoredDocument::with_metadata(fields, metadata)))
@@ -99,7 +104,7 @@ impl DocumentStore for SQLiteDocumentStore {
         if should_probe {
             let leading = [rusqlite::types::Value::Text(self.table.as_str().to_owned())];
             let sql = format!(
-                "SELECT doc_id, body, tuple_xmin, tuple_location FROM _documents
+                "SELECT doc_id, body, tuple_xmin, tuple_location, tuple_command_id FROM _documents
                  WHERE table_name = ?1 AND doc_id IN ({})",
                 doc_id_in_placeholders(2, DOC_ID_IN_CHUNK)?
             );
@@ -121,7 +126,7 @@ impl DocumentStore for SQLiteDocumentStore {
         let requested = sorted_unique_doc_ids(doc_ids)?;
         self.conn.with(|connection| {
             let mut statement = connection.prepare_cached(
-                "SELECT doc_id, body, tuple_xmin, tuple_location FROM _documents
+                "SELECT doc_id, body, tuple_xmin, tuple_location, tuple_command_id FROM _documents
                  WHERE table_name = ?1
                  ORDER BY doc_id",
             )?;
@@ -146,13 +151,19 @@ impl DocumentStore for SQLiteDocumentStore {
         let sqlite_doc_id = sqlite_doc_id(doc_id)?;
         Ok(self.conn.with(|connection| {
             let mut statement = connection.prepare_cached(
-                "SELECT tuple_xmin, tuple_location FROM _documents
+                "SELECT tuple_xmin, tuple_location, tuple_command_id FROM _documents
                  WHERE table_name = ?1 AND doc_id = ?2",
             )?;
             let mut rows = statement.query(params![self.table.as_str(), sqlite_doc_id])?;
             rows.next()?
                 .map(|row| {
-                    super::stored_metadata(row.get_ref(0)?, row.get_ref(1)?, &self.table, doc_id)
+                    super::stored_metadata(
+                        row.get_ref(0)?,
+                        row.get_ref(1)?,
+                        row.get_ref(2)?,
+                        &self.table,
+                        doc_id,
+                    )
                 })
                 .transpose()
         })?)

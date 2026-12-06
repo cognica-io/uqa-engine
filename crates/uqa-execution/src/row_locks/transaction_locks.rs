@@ -121,6 +121,16 @@ pub(super) fn wait_claim(xid: u32) -> super::ByteClaim {
 }
 
 impl RowLockManager {
+    /// Whether the creator of a visible tuple belongs to this session's running transaction, including a released savepoint.
+    pub fn owns_visible_tuple_xmin(&self, session: u64, xmin: u32) -> bool {
+        self.state
+            .lock()
+            .backends
+            .get(&session)
+            .and_then(|backend| backend.active_ancestor(xmin))
+            .is_some()
+    }
+
     fn own_transaction_lock(
         self: &Arc<Self>,
         session: u64,

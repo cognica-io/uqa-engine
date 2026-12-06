@@ -9,7 +9,7 @@
 use crate::{
     abi::{
         UQAStringView, UQA_DONE, UQA_ERROR_RANGE, UQA_OK, UQA_TYPE_ACL_ITEM, UQA_TYPE_ANYARRAY,
-        UQA_TYPE_ARRAY, UQA_TYPE_BIT, UQA_TYPE_BOOL, UQA_TYPE_BYTEA, UQA_TYPE_CHAR,
+        UQA_TYPE_ARRAY, UQA_TYPE_BIT, UQA_TYPE_BOOL, UQA_TYPE_BYTEA, UQA_TYPE_CHAR, UQA_TYPE_CID,
         UQA_TYPE_COMPOSITE, UQA_TYPE_DATE, UQA_TYPE_DOMAIN, UQA_TYPE_ENUM, UQA_TYPE_FLOAT32,
         UQA_TYPE_FLOAT64, UQA_TYPE_INT16, UQA_TYPE_INT2VECTOR, UQA_TYPE_INT32, UQA_TYPE_INT64,
         UQA_TYPE_INTERNAL_CHAR, UQA_TYPE_INTERVAL, UQA_TYPE_JSON, UQA_TYPE_JSONB,
@@ -102,6 +102,8 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::Void => UQA_TYPE_VOID,
         ColumnType::Oid => UQA_TYPE_OID,
         ColumnType::Xid => UQA_TYPE_XID,
+        ColumnType::CommandId => UQA_TYPE_CID,
+        ColumnType::TupleIdentifier => crate::abi::UQA_TYPE_TID,
         ColumnType::Name => UQA_TYPE_NAME,
         ColumnType::InternalChar => UQA_TYPE_INTERNAL_CHAR,
         ColumnType::RefCursor => UQA_TYPE_REFCURSOR,

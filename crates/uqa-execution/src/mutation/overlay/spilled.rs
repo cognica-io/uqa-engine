@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use uqa_core::{memory::BudgetedVec, DocId};
-use uqa_storage::document_store::DocumentMetadata;
+use uqa_storage::document_store::image::DocumentImageHeader;
 use uqa_storage::mvcc::{PrivateRecordChanges, PrivateRecordSnapshot, RecordWrite, VersionError};
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::{StorageBackendError, StorageBackendResult, StorageSavepointId};
@@ -22,6 +22,8 @@ use uqa_sql::SQLError;
 const ROW: u8 = 0;
 const INDEX: u8 = 1;
 const KEY: u8 = 2;
+const PUBLISHED: u8 = 1;
+const HAS_INDEX_VALUES: u8 = 2;
 /// The bytes of a row record's key.
 const ROW_KEY_BYTES: usize = 1 + size_of::<u64>();
 /// The records a page of a scan keeps at most.
@@ -142,35 +144,28 @@ pub(super) fn index_value(complete: bool) -> Vec<u8> {
 /// The tuple metadata, fields and optional comparison keys of a staged row.
 pub(super) fn encode_row(row: &CommandStoredDocument) -> StorageBackendResult<Vec<u8>> {
     let fields = row.fields.as_ref();
-    let location = row
-        .metadata
-        .tuple_location()
-        .map(uqa_storage::TupleLocation::to_le_bytes);
+    let header = DocumentImageHeader::from(row.metadata);
     let bytes = crate::spill::encoded_document_size(fields)
         .map_err(exec_error)?
         .checked_add(row.index_values.as_ref().map_or(Ok(0), |values| {
             crate::spill::encoded_document_size(values.as_ref()).map_err(exec_error)
         })?)
         .ok_or_else(|| invalid("spilled command key size overflow"))?
-        .checked_add(1 + size_of::<u32>() + location.as_ref().map_or(0, |address| address.len()))
+        .checked_add(1 + header.as_ref().len())
         .ok_or_else(|| invalid("spilled command row size overflow"))?;
     let mut value = Vec::new();
     value.try_reserve_exact(bytes).map_err(|error| {
         StorageBackendError::Other(format!("allocate a spilled command row: {error}"))
     })?;
-    match row.metadata.tuple_xmin() {
-        Some(xmin) => {
-            value.push(1);
-            value.extend_from_slice(&xmin.to_le_bytes());
-        }
-        None => value.extend_from_slice(&[0; 1 + size_of::<u32>()]),
+    let mut flags = 0;
+    if row.published {
+        flags |= PUBLISHED;
     }
-    value[0] |= u8::from(row.published) << 1;
-    value[0] |= u8::from(row.index_values.is_some()) << 2;
-    if let Some(address) = location {
-        value[0] |= 8;
-        value.extend_from_slice(&address);
+    if row.index_values.is_some() {
+        flags |= HAS_INDEX_VALUES;
     }
+    value.push(flags);
+    value.extend_from_slice(header.as_ref());
     crate::spill::encode_document(&mut value, fields).map_err(exec_error)?;
     if let Some(keys) = &row.index_values {
         crate::spill::encode_document(&mut value, keys.as_ref()).map_err(exec_error)?;
@@ -183,31 +178,15 @@ fn decode_row(
     value: &[u8],
     control: &StorageReadControl,
 ) -> StorageBackendResult<CommandStoredDocument> {
-    let (header, document) = value
-        .split_at_checked(1 + size_of::<u32>())
+    let (&flags, record) = value
+        .split_first()
         .ok_or_else(|| invalid("a spilled command row lacks its header"))?;
-    if header[0] > 15 {
+    if flags & !(PUBLISHED | HAS_INDEX_VALUES) != 0 {
         return Err(invalid("a spilled command row has invalid flags"));
     }
-    let metadata = match header[0] & 1 {
-        0 => DocumentMetadata::default(),
-        1 => DocumentMetadata::with_tuple_xmin(u32::from_le_bytes(
-            header[1..].try_into().expect("four xmin bytes"),
-        )),
-        _ => return Err(invalid("a spilled command row has an invalid xmin flag")),
-    };
-    let (metadata, document) = if header[0] & 8 == 0 {
-        (metadata, document)
-    } else {
-        let (bytes, document) = document
-            .split_first_chunk::<6>()
-            .ok_or_else(|| invalid("a spilled command row lacks its tuple location"))?;
-        let location = uqa_storage::TupleLocation::from_le_bytes(*bytes)
-            .ok_or_else(|| invalid("a spilled command row has an invalid tuple location"))?;
-        (metadata.with_tuple_location(location), document)
-    };
+    let (metadata, document) = DocumentImageHeader::split(record)?;
     let (fields, rest) = crate::spill::decode_document(document).map_err(exec_error)?;
-    let (keys, rest) = if header[0] & 4 == 0 {
+    let (keys, rest) = if flags & HAS_INDEX_VALUES == 0 {
         (None, rest)
     } else {
         let (keys, rest) = crate::spill::decode_document(rest).map_err(exec_error)?;
@@ -220,7 +199,7 @@ fn decode_row(
     if let Some(keys) = keys {
         row = row.with_index_values(keys, control)?;
     }
-    row.published = header[0] & 2 != 0;
+    row.published = flags & PUBLISHED != 0;
     Ok(row)
 }
 

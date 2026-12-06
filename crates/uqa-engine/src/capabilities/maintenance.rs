@@ -283,6 +283,7 @@ impl VacuumRows for Engine {
             document,
             vectors,
             uqa_execution::mutation::publication::InsertedIdentity::Vacant,
+            true,
         )
     }
     fn refresh_indexes(&self, table: &str) -> StorageBackendResult<()> {

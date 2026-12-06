@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use uqa_core::{DocId, Value};
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
-use uqa_sql::semantics::XMIN_COLUMN;
+use uqa_sql::schema::columns::SystemAttribute;
 use uqa_sql::{ast::ColumnDef, SQLError};
 use uqa_storage::{document_store::Document, DocumentMetadata, DocumentStore, StoredDocument};
 
@@ -107,7 +107,12 @@ pub fn read_document_projection(
     let mut rows = source.get_fields_multi(ids, fields).map_err(|error| {
         crate::storage_errors::storage_error("read document projection", &error)
     })?;
-    if !projections_use_tuple_xmin(&requested, definitions) {
+    let tuple_fields: SmallVec<[_; 2]> = fields
+        .iter()
+        .enumerate()
+        .filter_map(|(index, field)| tuple_field(field, definitions).map(|read| (index, read)))
+        .collect();
+    if tuple_fields.is_empty() {
         return Ok(rows);
     }
     for (id, values) in &mut rows {
@@ -118,47 +123,110 @@ pub fn read_document_projection(
                 fields.len(),
             )));
         }
-        let explicit = if definitions.is_empty() {
-            source.get_field(*id, XMIN_COLUMN).map_err(|error| {
-                crate::storage_errors::storage_error("read dynamic xmin field", &error)
-            })?
-        } else {
-            None
-        };
-        let xmin = if let Some(value) = explicit {
-            value
-        } else {
-            source
-                .get_metadata(*id)
-                .map_err(|error| {
-                    crate::storage_errors::storage_error("read projected tuple metadata", &error)
-                })?
-                .and_then(DocumentMetadata::tuple_xmin)
-                .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)))
-        };
-        for (field, value) in fields.iter().zip(values) {
-            if *field == XMIN_COLUMN {
-                *value = xmin.clone();
-            }
+        let mut metadata = None;
+        for &(index, read) in &tuple_fields {
+            values[index] = read_tuple_field(
+                source,
+                *id,
+                fields[index],
+                read,
+                definitions.is_empty(),
+                &mut metadata,
+            )?;
         }
     }
     Ok(rows)
 }
 
-pub fn projection_uses_tuple_xmin(column: &str, definitions: &[uqa_sql::ast::ColumnDef]) -> bool {
-    column == XMIN_COLUMN
-        && !definitions
-            .iter()
-            .any(|definition| definition.name == XMIN_COLUMN)
+type TupleField = fn(DocumentMetadata) -> Value;
+
+fn tuple_field(column: &str, definitions: &[ColumnDef]) -> Option<TupleField> {
+    tuple_attribute_field(SystemAttribute::from_name(column)?, definitions)
 }
 
-pub fn projections_use_tuple_xmin(
+fn tuple_attribute_field(
+    attribute: SystemAttribute,
+    definitions: &[ColumnDef],
+) -> Option<TupleField> {
+    let read: TupleField = match attribute {
+        SystemAttribute::InsertingTransaction => |metadata| {
+            metadata
+                .tuple_xmin()
+                .map_or(Value::Null, |xid| Value::Int(i64::from(xid)))
+        },
+        SystemAttribute::InsertingCommand | SystemAttribute::DeletingCommand => |metadata| {
+            metadata
+                .tuple_command_id()
+                .map_or(Value::Null, |command| Value::Int(i64::from(command)))
+        },
+        SystemAttribute::TupleLocation => |metadata| {
+            metadata.tuple_location().map_or(Value::Null, |location| {
+                Value::TupleIdentifier(location.identifier())
+            })
+        },
+        SystemAttribute::DeletingTransaction | SystemAttribute::TableOID => return None,
+    };
+    (!definitions
+        .iter()
+        .any(|definition| definition.name == attribute.name()))
+    .then_some(read)
+}
+
+fn read_tuple_field(
+    source: &dyn DocumentStore,
+    id: DocId,
+    column: &str,
+    read: TupleField,
+    dynamic: bool,
+    cached: &mut Option<DocumentMetadata>,
+) -> Result<Value, SQLError> {
+    if dynamic {
+        if let Some(value) = source.get_field(id, column).map_err(|error| {
+            crate::storage_errors::storage_error(&format!("read dynamic {column} field"), &error)
+        })? {
+            return Ok(value);
+        }
+    }
+    let metadata = match *cached {
+        Some(metadata) => metadata,
+        None => {
+            let metadata = source
+                .get_metadata(id)
+                .map_err(|error| {
+                    crate::storage_errors::storage_error("read projected tuple metadata", &error)
+                })?
+                .unwrap_or_default();
+            *cached = Some(metadata);
+            metadata
+        }
+    };
+    Ok(read(metadata))
+}
+
+pub fn projections_use_tuple_metadata(
     columns: &[String],
     definitions: &[uqa_sql::ast::ColumnDef],
 ) -> bool {
     columns
         .iter()
-        .any(|column| projection_uses_tuple_xmin(column, definitions))
+        .any(|column| tuple_field(column, definitions).is_some())
+}
+
+pub fn materialize_tuple_fields(
+    document: &mut StoredDocument,
+    definitions: &[ColumnDef],
+    attributes: impl IntoIterator<Item = SystemAttribute>,
+) {
+    for attribute in attributes {
+        let name = attribute.name();
+        if document.fields().contains_key(name) {
+            continue;
+        }
+        if let Some(read) = tuple_attribute_field(attribute, definitions) {
+            let value = read(document.metadata());
+            document.fields_mut().insert(name.into(), value);
+        }
+    }
 }
 
 pub fn project_document_column(
@@ -167,17 +235,15 @@ pub fn project_document_column(
     column: &str,
     definitions: &[uqa_sql::ast::ColumnDef],
 ) -> Value {
-    if !projection_uses_tuple_xmin(column, definitions) {
+    let Some(read) = tuple_field(column, definitions) else {
         return document.get(column).cloned().unwrap_or(Value::Null);
-    }
+    };
     if definitions.is_empty() {
         if let Some(value) = document.get(column) {
             return value.clone();
         }
     }
-    metadata
-        .tuple_xmin()
-        .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin)))
+    read(metadata)
 }
 
 pub fn project_stored_document_column(

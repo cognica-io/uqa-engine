@@ -405,14 +405,16 @@ fn table_lookup_with_system_columns(
     public: &RowSchema,
     addresses: &mut Vec<Address>,
 ) -> RowSchema {
-    let metadata =
-        crate::schema::columns::SYSTEM_ATTRIBUTES
-            .iter()
-            .filter_map(|&(number, field, kind)| {
-                let ty = crate::catalog::type_metadata::builtin_scalar_type(kind as u32)?;
-                addresses.push(Address::new(index, i64::from(number)));
-                Some((field.to_owned(), Some(ty.clone()), None))
-            });
+    let metadata = crate::schema::columns::SystemAttribute::ALL
+        .into_iter()
+        .map(|attr| {
+            addresses.push(Address::new(index, i64::from(attr as i16)));
+            (
+                attr.name().to_owned(),
+                Some(attr.column_type().clone()),
+                None,
+            )
+        });
     RowSchema::join(
         public,
         &RowSchema::with_column_metadata(Some(name), metadata),
