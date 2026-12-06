@@ -474,6 +474,7 @@ impl Engine {
         query_vector: Either<Float32Array, Vec<f64>>,
         top_k: Option<u32>,
         knn_pool: Option<u32>,
+        expected_relevant: Option<f64>,
     ) -> Result<AsyncTask<HybridSearchTask>> {
         let top_k = usize_from_u32(top_k.unwrap_or(10), "topK")?;
         let knn_pool = match knn_pool {
@@ -491,6 +492,7 @@ impl Engine {
             query_vector: vector_from_input(query_vector, "hybrid query vector")?,
             top_k,
             knn_pool,
+            expected_relevant,
         }))
     }
 
@@ -507,6 +509,7 @@ impl Engine {
         top_k: Option<u32>,
         knn_pool: Option<u32>,
         alpha: Option<f64>,
+        expected_relevant: Option<f64>,
     ) -> Result<AsyncTask<RobustHybridSearchTask>> {
         let top_k = usize_from_u32(top_k.unwrap_or(10), "topK")?;
         let knn_pool = match knn_pool {
@@ -529,6 +532,7 @@ impl Engine {
             top_k,
             knn_pool,
             alpha,
+            expected_relevant,
         }))
     }
 

@@ -310,6 +310,7 @@ class Engine:
         query_vector: Sequence[float],
         top_k: int = 10,
         knn_pool: int | None = None,
+        expected_relevant: float | None = None,
     ) -> list[dict[str, float | int]]: ...
     def robust_hybrid_search(
         self,
@@ -321,6 +322,7 @@ class Engine:
         top_k: int = 10,
         knn_pool: int | None = None,
         alpha: float = 0.5,
+        expected_relevant: float | None = None,
     ) -> list[dict[str, float | int]]: ...
     def estimate_scoring_params(
         self,

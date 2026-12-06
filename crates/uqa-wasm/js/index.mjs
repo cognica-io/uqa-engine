@@ -1439,7 +1439,7 @@ export class Engine {
     });
   }
 
-  async hybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool) {
+  async hybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool, expectedRelevant) {
     return this.call("hybridSearch", {
       table,
       textField,
@@ -1448,10 +1448,11 @@ export class Engine {
       queryVector: Array.from(queryVector),
       topK,
       knnPool,
+      expectedRelevant,
     });
   }
 
-  async robustHybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool, alpha) {
+  async robustHybridSearch(table, textField, textQuery, vectorField, queryVector, topK, knnPool, alpha, expectedRelevant) {
     return this.call("robustHybridSearch", {
       table,
       textField,
@@ -1461,6 +1462,7 @@ export class Engine {
       topK,
       knnPool,
       alpha,
+      expectedRelevant,
     });
   }
 

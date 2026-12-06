@@ -590,6 +590,20 @@ def test_open_auto_and_format_detection(tmp_path) -> None:
     reopened.close()
 
 
+def test_hybrid_search_with_fractional_count() -> None:
+    engine = uqa.Engine()
+    engine.create_default_table("docs", ["body"])
+    engine.create_vector_field("docs", "embedding", 3)
+    engine.add_document_with_vectors("docs", 42, {"body": "rust"}, {"embedding": [1.0, 0.0, 0.0]})
+    args = ("docs", "body", "rust", "embedding", [1.0, 0.0, 0.0])
+    for search in (engine.hybrid_search, engine.robust_hybrid_search):
+        with pytest.raises(RuntimeError, match="expected_relevant"):
+            search(*args)
+        hits = search(*args, expected_relevant=0.5)
+        assert [hit["doc_id"] for hit in hits] == [42]
+        assert 0.0 <= hits[0]["score"] <= 1.0
+
+
 def test_scoring_params_calibration_workflow() -> None:
     engine = uqa.Engine()
     engine.create_default_table("docs", ["body"])

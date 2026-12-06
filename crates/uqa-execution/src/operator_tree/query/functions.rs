@@ -6,7 +6,7 @@
 
 //! Registry dispatch, retrieval execution and final ranked row limits.
 
-use super::RetrievalQueryContext;
+use super::{tree_for_output, RetrievalOutput, RetrievalQueryContext};
 use crate::operator_tree::runtime::{execute_tree, expect_posting_output};
 use crate::query::graph_lifecycle::{run_graph_create, run_graph_drop};
 use uqa_core::ScoredEntry;
@@ -23,7 +23,7 @@ impl RetrievalQueryContext<'_> {
         name: &str,
         args: &[ScalarExpr],
         params: &[SQLParam],
-        top_k: Option<usize>,
+        output: RetrievalOutput,
     ) -> Result<Vec<ScoredEntry>, SQLError> {
         let kind = lookup(name).ok_or_else(|| SQLError::UnknownFunction(name.to_string()))?;
         match kind {
@@ -73,7 +73,9 @@ impl RetrievalQueryContext<'_> {
             | FunctionKind::GraphEdges
             | FunctionKind::AttentionFusion
             | FunctionKind::LearnedFusion => {
-                let tree = self.binding.lower_function(name, args, params)?;
+                let tree =
+                    tree_for_output(self.binding.lower_function(name, args, params)?, output);
+                let top_k = output.top_k();
                 let tree = match top_k {
                     Some(k) => self.planner.text_top_k(table, tree, k)?,
                     None => tree,

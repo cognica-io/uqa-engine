@@ -516,6 +516,14 @@ test("hybrid search fuses text and vector signals", async () => {
   const hits = await engine.hybridSearch("docs", "body", "rust", "embedding", [1, 0, 0], 2);
   assert.ok(hits.length > 0);
   assert.equal(hits[0].docId, 1);
+
+  await engine.deleteDocument("docs", 2);
+  const [lexical] = await engine.search("docs", "body", "rust", 1, "bayesian", 0.25);
+  assert.ok(Math.abs(lexical.score - 0.25) < 1e-12);
+  const args = ["docs", "body", "rust", "embedding", [1, 0, 0], 2, 5];
+  await assert.rejects(engine.hybridSearch(...args), /expected_relevant/);
+  assert.equal((await engine.hybridSearch(...args, 0.25))[0].docId, 1);
+  assert.equal((await engine.robustHybridSearch(...args, 0.5, 0.25))[0].docId, 1);
 });
 
 test("sql notices, depth limit, and encryption rejection", async () => {

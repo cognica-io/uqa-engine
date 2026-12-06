@@ -20,38 +20,20 @@ use super::{
     TABLE_OID_COLUMN,
 };
 
-fn retrieval_output(block: &QueryBlockPlan, ranked: bool) -> RetrievalOutput {
-    if ranked {
-        return RetrievalOutput::RankedScores;
+pub(super) fn retrieval_output(
+    block: &QueryBlockPlan,
+    stored_score: bool,
+    mode: &QueryOutputMode<'_>,
+) -> RetrievalOutput {
+    if (mode.retains_unprojected_scores()
+        && !matches!(block.compute, uqa_sql::plan::ComputePlan::Aggregate))
+        || uqa_sql::binding::scoped_references::query_inputs(block)
+            .any(|e| super::context::observes_score(e, &block.subqueries, stored_score))
+    {
+        RetrievalOutput::CompleteScores
+    } else {
+        RetrievalOutput::Membership
     }
-    if matches!(block.compute, uqa_sql::plan::ComputePlan::Aggregate) {
-        // COUNT(*) consumes only row identities. Its FILTER or ORDER BY, grouping,
-        // and other projected expressions can still observe a calibrated score.
-        let expressions = block
-            .projections
-            .iter()
-            .map(|p| &p.expr)
-            .chain(&block.group_by)
-            .chain(block.grouping_sets.iter().flatten())
-            .chain(&block.having)
-            .chain(block.order_by.iter().map(|order| &order.expr))
-            .chain(&block.distinct_on)
-            .chain(
-                block
-                    .windows
-                    .iter()
-                    .flat_map(|window| window.spec.expressions()),
-            );
-        let mut observes_values = false;
-        for expression in expressions {
-            uqa_sql::semantics::visit_input_values(expression, &mut |_| observes_values = true);
-            if observes_values {
-                return RetrievalOutput::CompleteScores;
-            }
-        }
-        return RetrievalOutput::RowCount;
-    }
-    RetrievalOutput::CompleteScores
 }
 
 #[expect(
@@ -67,15 +49,12 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     ctes: &'a CTEScope<S>,
     output_mode: QueryOutputMode<'a>,
 ) -> Result<QueryOutput, SQLError> {
-    let BoundSingleRelation {
-        relation:
-            SingleRelation {
-                reference_name,
-                relation_name: table,
-                qualifier,
-            },
-        schema,
-    } = bound_relation;
+    let BoundSingleRelation { relation, schema } = bound_relation;
+    let SingleRelation {
+        reference_name,
+        relation_name: table,
+        qualifier,
+    } = relation;
     let catalog = ctes.catalog_read_view()?;
     let resolution = ctes.relation_name_resolution()?;
     let table_snapshot = catalog
@@ -127,6 +106,18 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     // (arithmetic across columns, subqueries, window calls, ...); those
     // remain scalar predicates in this relational filter node.
     let retrieval = context.relation_retrieval;
+    let score_bearing_filter = stmt
+        .r#where
+        .as_ref()
+        .is_some_and(uqa_sql::semantics::contains_retrieval);
+    let output = if score_bearing_filter {
+        post_retrieval_top_k.map_or_else(
+            || retrieval_output(stmt, has_stored_score_column, &output_mode),
+            RetrievalOutput::RankedScores,
+        )
+    } else {
+        RetrievalOutput::CompleteScores
+    };
     let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> =
         if has_jsonpath_fts_filter || !matches!(block.access, AccessPathPlan::OperatorTree { .. }) {
             None
@@ -135,7 +126,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         {
             Some(Box::new(move || {
                 retrieval
-                    .function(table, reference_name, name, args, params, Some(top_k))
+                    .function(
+                        table,
+                        reference_name,
+                        name,
+                        args,
+                        params,
+                        RetrievalOutput::RankedScores(top_k),
+                    )
                     .map(Into::into)
             }))
         } else {
@@ -144,13 +142,9 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 reference_name,
                 predicate.as_ref(),
                 params,
-                retrieval_output(stmt, post_retrieval_top_k.is_some()),
+                output,
             )?
         };
-    let score_bearing_filter = stmt
-        .r#where
-        .as_ref()
-        .is_some_and(uqa_sql::semantics::contains_retrieval);
     let mut pending = optimised;
     let (mut scored, mut physical_filter) = if pending.is_some() {
         (ScoredInput::entries(Vec::new(), score_bearing_filter), None)
@@ -168,12 +162,11 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                         pending = Some(Box::new(move || {
                             execute_mixed_where(
                                 context,
-                                table,
-                                reference_name,
-                                qualifier,
+                                relation,
                                 filter,
                                 params,
                                 ctes,
+                                output.exhaustive(),
                             )
                             .map(Into::into)
                         }));
@@ -194,7 +187,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                     {
                         pending = Some(Box::new(move || {
                             retrieval
-                                .function(table, reference_name, name, args, params, None)
+                                .function(
+                                    table,
+                                    reference_name,
+                                    name,
+                                    args,
+                                    params,
+                                    output.exhaustive(),
+                                )
                                 .map(Into::into)
                         }));
                         ScoredInput::entries(

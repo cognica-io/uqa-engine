@@ -216,6 +216,7 @@ impl RetrievalAccess for Engine {
         predicate: &ScalarExpr,
         params: &[SQLParam],
         committed: bool,
+        output: uqa_execution::query::block::context::RetrievalOutput,
     ) -> Result<Option<uqa_execution::query::scored_input::ProducedScoredEntries>, SQLError> {
         let read = |session: &Engine| {
             uqa_execution::query::block::where_filter::capture_typed_retrieval(
@@ -224,6 +225,7 @@ impl RetrievalAccess for Engine {
                 Some(predicate),
                 params,
                 &crate::capabilities::query_scope::new_for_current_routine(session)?,
+                output,
             )
         };
         if committed {

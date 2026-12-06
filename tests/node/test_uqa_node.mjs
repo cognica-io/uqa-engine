@@ -595,6 +595,15 @@ test("hybrid search fuses text and vector signals", async () => {
   const hits = await engine.hybridSearch("docs", "body", "rust", "embedding", [1, 0, 0], 2);
   assert.ok(hits.length > 0);
   assert.equal(hits[0].docId, 1);
+  engine.deleteDocument("docs", 2);
+  const args = ["docs", "body", "rust", "embedding", [1, 0, 0], 2, 5];
+  await assert.rejects(engine.hybridSearch(...args), /expected_relevant/);
+  const exact = await engine.hybridSearch(...args, 0.5);
+  const robust = await engine.robustHybridSearch(...args, 0.5, 0.5);
+  for (const [hit] of [exact, robust]) {
+    assert.equal(hit.docId, 1);
+    assert.ok(Number.isFinite(hit.score));
+  }
 });
 
 test("sql notices and function depth limit", async () => {

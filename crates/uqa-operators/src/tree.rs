@@ -339,10 +339,11 @@ pub enum OperatorTree {
     },
     /// Lucene-style `BayesianScoreQuery(source)`. The source produces one
     /// complete raw BM25 query score per matching document, and the wrapper
-    /// applies the persisted field calibration exactly once.
+    /// calibrates that score once over the reference population.
     BayesianScore {
         source: Box<OperatorTree>,
         field: Option<String>,
+        expected_relevant: Option<f64>,
     },
     /// Bayesian text retrieval combined with a document authority or recency
     /// prior stored in another field.

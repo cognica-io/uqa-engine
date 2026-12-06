@@ -57,9 +57,14 @@ pub(super) fn map_operator_children(
             query_terms,
             field,
         },
-        OperatorTree::BayesianScore { source, field } => OperatorTree::BayesianScore {
+        OperatorTree::BayesianScore {
+            source,
+            field,
+            expected_relevant,
+        } => OperatorTree::BayesianScore {
             source: Box::new(map(*source)),
             field,
+            expected_relevant,
         },
         OperatorTree::Intersect(children) => {
             OperatorTree::Intersect(children.into_iter().map(&mut map).collect())

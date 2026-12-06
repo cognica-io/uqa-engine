@@ -91,6 +91,7 @@ pub enum RetrievalExpr {
     BayesianScore {
         source: Box<Self>,
         field: Option<String>,
+        expected_relevant: Option<f64>,
     },
     BayesianMatchWithPrior {
         field: String,

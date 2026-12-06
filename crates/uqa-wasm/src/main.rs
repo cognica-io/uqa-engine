@@ -414,7 +414,7 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             };
             wire::success(wire::retrieval::SearchHits(
                 &engine
-                    .hybrid_search(&params)
+                    .hybrid_search_with_count(&params, opt_f64(args, "expectedRelevant")?)
                     .map_err(|err| err.to_string())?,
             ))
         }
@@ -442,7 +442,7 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             };
             wire::success(wire::retrieval::SearchHits(
                 &engine
-                    .robust_hybrid_search(&params)
+                    .robust_hybrid_search_with_count(&params, opt_f64(args, "expectedRelevant")?)
                     .map_err(|err| err.to_string())?,
             ))
         }

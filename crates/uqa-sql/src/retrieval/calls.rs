@@ -137,8 +137,8 @@ pub(super) fn bind_operator_argument(
 pub(super) fn validate_operator_function_arity(name: &str, actual: usize) -> BindingResult<()> {
     let lower = name.to_ascii_lowercase();
     let expected = match lower.as_str() {
-        "bayesian_match" => (!(2..=3).contains(&actual)).then_some("2 or 3"),
-        "text_match" | "fts_match" | "sparse_threshold" => (actual != 2).then_some("2"),
+        "bayesian_match" | "fts_match" => (!(2..=3).contains(&actual)).then_some("2 or 3"),
+        "text_match" | "sparse_threshold" => (actual != 2).then_some("2"),
         "bayesian_match_with_prior" | "graph_traverse" | "traverse_match" | "graph_neighbors" => {
             (actual != 4).then_some("4")
         }
@@ -210,41 +210,52 @@ pub(super) fn bad_operator_arity(name: &str, expected: &str, actual: usize) -> S
     }
 }
 
+fn lexical_scoring(
+    function_name: &str,
+    args: &[ScalarExpr],
+    constants: &RetrievalConstants<'_>,
+    scoring: TextScoringMode,
+) -> BindingResult<TextScoringMode> {
+    Ok(
+        if scoring == TextScoringMode::BayesianBM25 && args.len() == 3 {
+            let argument = match named_arg_expr(&args[2]) {
+                Some((name, value)) if name.eq_ignore_ascii_case("expected_relevant") => value,
+                Some((name, _)) => {
+                    return Err(SQLError::TypeMismatch(format!(
+                        "unknown {function_name} option {name}"
+                    )))
+                }
+                None => &args[2],
+            };
+            let count = const_f64(argument, constants).ok_or_else(|| {
+                SQLError::TypeMismatch(format!("{function_name}.expected_relevant must be numeric"))
+            })?;
+            scoring
+                .with_expected_relevant(Some(count))
+                .map_err(SQLError::TypeMismatch)?
+        } else if args.len() != 2 {
+            return Err(bad_operator_arity(
+                function_name,
+                if scoring == TextScoringMode::BayesianBM25 {
+                    "2 or 3"
+                } else {
+                    "2"
+                },
+                args.len(),
+            ));
+        } else {
+            scoring
+        },
+    )
+}
+
 pub(super) fn try_lower_text_match(
     function_name: &str,
     args: &[ScalarExpr],
     constants: &RetrievalConstants<'_>,
     scoring: TextScoringMode,
 ) -> BindingResult<RetrievalExpr> {
-    let scoring = if scoring == TextScoringMode::BayesianBM25 && args.len() == 3 {
-        let argument = match named_arg_expr(&args[2]) {
-            Some((name, value)) if name.eq_ignore_ascii_case("expected_relevant") => value,
-            Some((name, _)) => {
-                return Err(SQLError::TypeMismatch(format!(
-                    "unknown {function_name} option {name}"
-                )))
-            }
-            None => &args[2],
-        };
-        let count = const_f64(argument, constants).ok_or_else(|| {
-            SQLError::TypeMismatch(format!("{function_name}.expected_relevant must be numeric"))
-        })?;
-        scoring
-            .with_expected_relevant(Some(count))
-            .map_err(SQLError::TypeMismatch)?
-    } else if args.len() != 2 {
-        return Err(bad_operator_arity(
-            function_name,
-            if scoring == TextScoringMode::BayesianBM25 {
-                "2 or 3"
-            } else {
-                "2"
-            },
-            args.len(),
-        ));
-    } else {
-        scoring
-    };
+    let scoring = lexical_scoring(function_name, args, constants, scoring)?;
     let field = match &args[0] {
         ScalarExpr::Column(name) | ScalarExpr::QualifiedColumn { column: name, .. }
             if name.is_empty() || name == "_all" =>
@@ -275,10 +286,11 @@ pub(super) fn try_lower_fts_match(
     args: &[ScalarExpr],
     constants: &RetrievalConstants<'_>,
 ) -> BindingResult<RetrievalExpr> {
-    const FUNCTION_NAME: &str = "fts_match";
-    if args.len() != 2 {
-        return Err(bad_operator_arity(FUNCTION_NAME, "2", args.len()));
-    }
+    let expected_relevant =
+        match lexical_scoring("fts_match", args, constants, TextScoringMode::BayesianBM25)? {
+            TextScoringMode::BayesianBM25WithCount(count) => Some(count),
+            _ => None,
+        };
     let default_field = fts_default_field(&args[0]).ok_or_else(|| {
         SQLError::TypeMismatch(
             "fts_match.field must be a column reference, '_all', or an empty string".into(),
@@ -289,7 +301,7 @@ pub(super) fn try_lower_fts_match(
     })?;
     let tree = fts::compile_query_string(&query, default_field.as_deref())
         .map_err(|error| SQLError::TypeMismatch(format!("fts_match.query: {error}")))?;
-    Ok(prepare_fts_probability_tree(tree))
+    Ok(prepare_fts_probability_tree(tree, expected_relevant))
 }
 
 pub(super) fn try_lower_bayesian_match_with_prior(
@@ -537,12 +549,16 @@ fn fts_default_field(expr: &ScalarExpr) -> Option<FtsDefaultField> {
     }
 }
 
-pub(super) fn prepare_fts_probability_tree(tree: RetrievalExpr) -> RetrievalExpr {
+fn prepare_fts_probability_tree(
+    tree: RetrievalExpr,
+    expected_relevant: Option<f64>,
+) -> RetrievalExpr {
     if is_text_query_tree(&tree) {
         let field = common_text_field(&tree);
         return RetrievalExpr::BayesianScore {
             source: Box::new(bind_fts_bm25_tree(tree)),
             field,
+            expected_relevant,
         };
     }
 
@@ -559,23 +575,23 @@ pub(super) fn prepare_fts_probability_tree(tree: RetrievalExpr) -> RetrievalExpr
         RetrievalExpr::Intersect(children) => RetrievalExpr::Intersect(
             children
                 .into_iter()
-                .map(prepare_fts_probability_tree)
+                .map(|child| prepare_fts_probability_tree(child, expected_relevant))
                 .collect(),
         ),
         RetrievalExpr::Union(children) => RetrievalExpr::Union(
             children
                 .into_iter()
-                .map(prepare_fts_probability_tree)
+                .map(|child| prepare_fts_probability_tree(child, expected_relevant))
                 .collect(),
         ),
-        RetrievalExpr::Complement(child) => {
-            RetrievalExpr::Complement(Box::new(prepare_fts_probability_tree(*child)))
-        }
+        RetrievalExpr::Complement(child) => RetrievalExpr::Complement(Box::new(
+            prepare_fts_probability_tree(*child, expected_relevant),
+        )),
         RetrievalExpr::BayesianEvidenceFusion { signals, base_rate } => {
             RetrievalExpr::BayesianEvidenceFusion {
                 signals: signals
                     .into_iter()
-                    .map(prepare_fts_probability_tree)
+                    .map(|child| prepare_fts_probability_tree(child, expected_relevant))
                     .collect(),
                 base_rate,
             }
@@ -591,7 +607,7 @@ pub(super) fn prepare_fts_probability_tree(tree: RetrievalExpr) -> RetrievalExpr
         } => RetrievalExpr::RobustPositiveEvidencePool {
             signals: signals
                 .into_iter()
-                .map(prepare_fts_probability_tree)
+                .map(|child| prepare_fts_probability_tree(child, expected_relevant))
                 .collect(),
             alpha,
             gating,

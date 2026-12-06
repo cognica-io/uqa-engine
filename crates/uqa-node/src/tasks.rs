@@ -152,6 +152,7 @@ pub struct HybridSearchTask {
     pub(super) query_vector: Vec<f32>,
     pub(super) top_k: usize,
     pub(super) knn_pool: usize,
+    pub(super) expected_relevant: Option<f64>,
 }
 
 impl Task for HybridSearchTask {
@@ -168,7 +169,9 @@ impl Task for HybridSearchTask {
             knn_pool: self.knn_pool,
             top_k: self.top_k,
         };
-        self.engine.hybrid_search(&params).map_err(runtime_error)
+        self.engine
+            .hybrid_search_with_count(&params, self.expected_relevant)
+            .map_err(runtime_error)
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -186,6 +189,7 @@ pub struct RobustHybridSearchTask {
     pub(super) top_k: usize,
     pub(super) knn_pool: usize,
     pub(super) alpha: f64,
+    pub(super) expected_relevant: Option<f64>,
 }
 
 impl Task for RobustHybridSearchTask {
@@ -204,7 +208,7 @@ impl Task for RobustHybridSearchTask {
             top_k: self.top_k,
         };
         self.engine
-            .robust_hybrid_search(&params)
+            .robust_hybrid_search_with_count(&params, self.expected_relevant)
             .map_err(runtime_error)
     }
 

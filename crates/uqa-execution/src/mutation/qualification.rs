@@ -13,7 +13,7 @@ use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 use uqa_storage::read_control::StorageReadControl;
 
 use super::statement::context::MutationStatementContext;
-use crate::{query::CTEScope, OwnedPhysicalRow};
+use crate::{query::block::context::RetrievalOutput, query::CTEScope, OwnedPhysicalRow};
 
 mod support;
 use support::{contains, retain_support, DocumentSupport};
@@ -76,11 +76,14 @@ impl<S: Clone + Send + Sync + 'static> RowQualification<S> {
                 }
             }
             let execute = |selected: &MutationStatementContext<'_, S>| {
-                selected
-                    .query
-                    .source
-                    .relation_retrieval
-                    .function(table, table, name, args, params, None)
+                selected.query.source.relation_retrieval.function(
+                    table,
+                    table,
+                    name,
+                    args,
+                    params,
+                    RetrievalOutput::Membership,
+                )
             };
             let entries = match &self.snapshot {
                 Some(snapshot) => context.with_snapshot(snapshot, execute)?,

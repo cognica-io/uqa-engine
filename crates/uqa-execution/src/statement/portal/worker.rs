@@ -201,6 +201,10 @@ impl<R, Request: Into<ResumableQueryRequest>, Response: WorkerReply<R>>
 impl<R, Request: Into<ResumableQueryRequest>, Response: WorkerReply<R>> QueryRowConsumer
     for WorkerRowConsumer<R, Request, Response>
 {
+    fn retains_unprojected_scores(&self) -> bool {
+        matches!(self.output, WorkerOutput::SetBranch { .. })
+    }
+
     fn begin(&self, columns: &[String], schema: &RowSchema) -> Result<(), SQLError> {
         self.public_width.set(columns.len());
         match self.output {

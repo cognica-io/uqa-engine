@@ -12,6 +12,12 @@ use uqa_sql::SQLError;
 pub trait QueryRowConsumer {
     fn begin(&self, columns: &[String], schema: &RowSchema) -> Result<(), SQLError>;
 
+    /// Physical consumers may forward a retrieval score to a later projection.
+    /// Consumers that publish only the selected columns can discard it.
+    fn retains_unprojected_scores(&self) -> bool {
+        true
+    }
+
     /// Let a complete native result consumer collect borrowed values after `begin` and input `open`. The default declines without consuming input; arbitrary callbacks retain their ordinary row-delivery boundary.
     fn collect_native_materialized(
         &self,
@@ -80,4 +86,14 @@ pub enum QueryOutputMode<'a> {
     SharedSpill,
     ExistsKeySet(Option<&'a dyn uqa_sql::expr::SQLValueCatalog>),
     RowConsumer(std::rc::Rc<dyn QueryRowConsumer + 'a>),
+}
+
+impl QueryOutputMode<'_> {
+    pub(crate) fn retains_unprojected_scores(&self) -> bool {
+        match self {
+            Self::Rows | Self::SharedSpill => true,
+            Self::ExistsKeySet(_) => false,
+            Self::RowConsumer(consumer) => consumer.retains_unprojected_scores(),
+        }
+    }
 }

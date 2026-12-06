@@ -45,6 +45,7 @@ pub trait RetrievalAccess: Sync {
         predicate: &ScalarExpr,
         params: &[SQLParam],
         committed: bool,
+        _output: crate::query::block::context::RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
         self.retrieval_entries(table, predicate, params, committed)
             .map(|entries| entries.map(Into::into))

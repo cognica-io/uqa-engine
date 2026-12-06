@@ -74,11 +74,16 @@ impl PhysicalRetrievalDriver<'_> {
                 }
                 self.capture_lexical_model(query, field.as_deref(), count, bytes)?
             }
-            OperatorTree::BayesianScore { source, field } => {
+            OperatorTree::BayesianScore {
+                source,
+                field,
+                expected_relevant,
+            } => {
                 let (raw, units) = self.execute_counted_text_query(source)?;
-                let model = self.scored_query_params(field.as_deref(), None, units, || {
-                    raw.iter().map(|entry| entry.payload.score)
-                })?;
+                let model =
+                    self.scored_query_params(field.as_deref(), *expected_relevant, units, || {
+                        raw.iter().map(|entry| entry.payload.score)
+                    })?;
                 (self.capture_vector_postings(raw, bytes)?, model)
             }
             OperatorTree::CosineProbability(source) => {

@@ -217,9 +217,14 @@ pub fn instantiate(expression: RetrievalExpr) -> Result<OperatorTree, SQLError> 
         RetrievalExpr::CosineProbability(child) => {
             OperatorTree::CosineProbability(Box::new(instantiate(*child)?))
         }
-        RetrievalExpr::BayesianScore { source, field } => OperatorTree::BayesianScore {
+        RetrievalExpr::BayesianScore {
+            source,
+            field,
+            expected_relevant,
+        } => OperatorTree::BayesianScore {
             source: Box::new(instantiate(*source)?),
             field,
+            expected_relevant,
         },
         RetrievalExpr::SparseThreshold { source, threshold } => OperatorTree::SparseThreshold {
             source: Box::new(instantiate(*source)?),

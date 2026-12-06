@@ -56,6 +56,7 @@ fn evaluate(
                         &predicate,
                         params,
                         target.recheck_pins.is_some(),
+                        target.output,
                     )?
                     .ok_or_else(unrepresentable_predicate)
             })

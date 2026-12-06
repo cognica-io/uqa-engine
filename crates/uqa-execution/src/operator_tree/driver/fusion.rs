@@ -391,11 +391,16 @@ impl PhysicalRetrievalDriver<'_> {
         signal: &OperatorTree,
     ) -> DriverResult<(PostingList, Option<f64>)> {
         match signal {
-            OperatorTree::BayesianScore { source, field } => {
+            OperatorTree::BayesianScore {
+                source,
+                field,
+                expected_relevant,
+            } => {
                 let (raw, units) = self.execute_counted_text_query(source)?;
-                let params = self.scored_query_params(field.as_deref(), None, units, || {
-                    raw.iter().map(|entry| entry.payload.score)
-                })?;
+                let params =
+                    self.scored_query_params(field.as_deref(), *expected_relevant, units, || {
+                        raw.iter().map(|entry| entry.payload.score)
+                    })?;
                 let prior = (params.base_rate > 0.0).then_some(params.base_rate);
                 let evidence_params = params.evidence_params();
                 let evidence = raw.with_scores(|entry| {
@@ -504,9 +509,10 @@ impl PhysicalRetrievalDriver<'_> {
         &self,
         source: &OperatorTree,
         field: Option<&str>,
+        expected_relevant: Option<f64>,
     ) -> DriverResult<PostingList> {
         let (raw, units) = self.execute_counted_text_query(source)?;
-        let params = self.scored_query_params(field, None, units, || {
+        let params = self.scored_query_params(field, expected_relevant, units, || {
             raw.iter().map(|entry| entry.payload.score)
         })?;
         Ok(raw.with_scores(|entry| {

@@ -74,6 +74,10 @@ fn not_begun() -> SQLError {
 }
 
 impl QueryRowConsumer for PublicRows<'_> {
+    fn retains_unprojected_scores(&self) -> bool {
+        false
+    }
+
     fn begin(&self, columns: &[String], schema: &RowSchema) -> Result<(), SQLError> {
         self.receive(0, || {
             let mut state = self.state.borrow_mut();

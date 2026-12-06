@@ -306,6 +306,17 @@ fn score_provenance_survives_derived_tables_and_joins() {
     );
     assert_scores_match(&derived, &expected);
 
+    let posterior = sql_score_map(&eng, "bayesian_match(body, 'rust')");
+    for source in [
+        "SELECT id, body FROM docs WHERE bayesian_match(body, 'rust')",
+        "WITH hits AS MATERIALIZED (SELECT id, body FROM docs WHERE bayesian_match(body, 'rust')) SELECT id, body FROM hits",
+    ] {
+        let sql = format!(
+            "SELECT hit.id AS id, score_bayesian_bm25(hit.body, 'rust') AS score FROM ({source}) AS hit"
+        );
+        assert_scores_match(&projected_score_map(&eng, &sql), &posterior);
+    }
+
     let joined = projected_score_map(
         &eng,
         "SELECT d.id AS id, score_bm25(d.body, 'rust') AS score \
@@ -521,6 +532,18 @@ fn query_calibration_count_is_over_all_rows_and_independent_of_limit_and_filters
     for r in [1.0, 2.25] {
         let sql = format!("bayesian_match(body, 'rust', {r})");
         let hits = sql_score_map(&eng, &sql);
+        assert_scores_match(
+            &hits,
+            &sql_score_map(
+                &eng,
+                &format!("fts_match(body, 'rust', expected_relevant => {r})"),
+            ),
+        );
+        let joint = sql_score_map(&eng, &format!("fts_match(body, 'rust AND language', {r})"));
+        assert_eq!(joint.len(), 1);
+        let matched = joint[&2];
+        let nonmatch = matched / (matched + std::f64::consts::E * (1.0 - matched));
+        assert!((matched + 3.0 * nonmatch - r).abs() < 1e-11);
         let filtered = sql_score_map(&eng, &format!("{sql} AND id = 2"));
         assert_eq!(filtered[&2], hits[&2]);
         let limited = projected_score_map(
@@ -603,6 +626,24 @@ fn query_calibration_population_and_assumptions_survive_reopen() {
             )
             .is_err());
         for predicate in ["fts_match(body,'abc')", "bayesian_match(body,'abc')"] {
+            for projection in ["id", "*", "(SELECT 1)"] {
+                let sql =
+                    format!("SELECT {projection} FROM docs WHERE {predicate} AND length(body) > 0");
+                assert_eq!(db.sql(&sql, &[]).unwrap().rows.len(), 1);
+            }
+            for projection in [
+                "_score",
+                "_meta.score",
+                "(SELECT docs._score)",
+                "score_bayesian_bm25(body,'abc')",
+            ] {
+                let sql = format!("SELECT {projection} FROM docs WHERE {predicate}");
+                assert!(db
+                    .sql(&sql, &[])
+                    .unwrap_err()
+                    .to_string()
+                    .contains("expected_relevant"));
+            }
             let counts = db
                 .sql(
                     &format!("SELECT count(*) AS n FROM docs WHERE {predicate}"),
@@ -620,6 +661,10 @@ fn query_calibration_population_and_assumptions_survive_reopen() {
                 .is_err());
         }
         assert!((sql_score_map(&db, "bayesian_match(body,'abc',0.25)")[&1] - 0.25).abs() < 1e-13);
+        assert!((sql_score_map(&db, "fts_match(body,'abc',0.25)")[&1] - 0.25).abs() < 1e-13);
+        assert!(db
+            .sql("SELECT id FROM docs WHERE fts_match(body,'abc',2)", &[])
+            .is_err());
         assert!(db
             .sql(
                 "SELECT count(*) FROM docs WHERE bayesian_match(body,'abc',2)",

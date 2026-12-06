@@ -7,8 +7,8 @@ Retrieval functions create document support, scores, or transformations in the u
 | Function | Purpose |
 | --- | --- |
 | `text_match(field, query)` | BM25 full-text retrieval |
-| `fts_match(field, query)` | Full-text retrieval with explicit query grammar |
-| `bayesian_match(field, query)` | Bayesian-calibrated BM25 retrieval |
+| `fts_match(field, query [, expected_relevant])` | Full-text retrieval with explicit query grammar |
+| `bayesian_match(field, query [, expected_relevant])` | Bayesian-calibrated BM25 retrieval |
 | `bayesian_match_with_prior(field, query, prior)` | Bayesian BM25 with an explicit prior contract |
 | `knn_match(field, vector, k)` | Cosine KNN candidate retrieval |
 | `calibrated_vector_match(...)` | Vector retrieval with pool-based calibration |
@@ -77,7 +77,7 @@ WHERE bayesian_match(body, 'embedded query engine')
 ORDER BY _score DESC, id ASC;
 ```
 
-By default, `bayesian_match(field, query)` assumes one expected relevant document in the reference table. To supply a different count, use `bayesian_match(body, $1, expected_relevant => 3)` or pass it as the third positional argument. Fractional counts are supported. For a nonempty table the count must be strictly between zero and its visible row count. A one-row table therefore requires an explicit fractional count. Empty tables return no hits.
+By default, Bayesian lexical scoring assumes one expected relevant document in the reference table. Both `bayesian_match` and `fts_match` accept a third argument, for example `fts_match(body, 'rust AND language', expected_relevant => 3)`. A text-only Boolean query fits one model to its complete raw score. When the grammar combines text with other retrieval signals, the count applies to each lexical component. Fractional counts are supported. For a nonempty table the count must be strictly between zero and its visible row count. A one-row table accepts membership queries and requires an explicit fractional count for a finite posterior. Empty tables return no hits.
 
 The query model measures the population standard deviation of positive raw BM25 scores and solves for an intercept such that probabilities across all table rows sum to the requested count. Nonmatching rows contribute the probability at raw score zero. The search predicate returns matching rows. Filters, ordering and `LIMIT` act on those results. A deliberately saved or learned field model takes precedence when the count is omitted. Passing a count explicitly selects the query model for that call.
 

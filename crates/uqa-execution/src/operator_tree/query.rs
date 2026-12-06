@@ -76,6 +76,7 @@ impl<'a> RetrievalQueryContext<'a> {
         table: &str,
         where_expr: Option<&ScalarExpr>,
         params: &[SQLParam],
+        output: RetrievalOutput,
     ) -> Result<Option<Vec<ScoredEntry>>, SQLError> {
         let Some(expr) = where_expr else {
             return Ok(None);
@@ -83,6 +84,7 @@ impl<'a> RetrievalQueryContext<'a> {
         let Some(tree) = self.lower_relation_where(table, expr, params)? else {
             return Ok(None);
         };
+        let tree = tree_for_output(tree, output);
         let pl = expect_posting_output(
             execute_tree(&self.trees, table, table, params, &tree)?,
             "SQL WHERE",
@@ -107,26 +109,7 @@ impl<'a> RetrievalQueryContext<'a> {
         let Some(tree) = self.lower_relation_where(table, expression, params)? else {
             return Ok(None);
         };
-        // A final lexical calibration changes payloads only. Preserve the source
-        // predicate and every child that can use scores to decide membership.
-        let tree = match (output, tree) {
-            (RetrievalOutput::RowCount, OperatorTree::BayesianScore { source, .. }) => *source,
-            (
-                RetrievalOutput::RowCount,
-                OperatorTree::Term {
-                    query,
-                    field,
-                    scoring: Some(uqa_operators::TextScoringMode::BayesianBM25),
-                    top_k: None,
-                },
-            ) => OperatorTree::Term {
-                query,
-                field,
-                scoring: Some(uqa_operators::TextScoringMode::BM25),
-                top_k: None,
-            },
-            (_, tree) => tree,
-        };
+        let tree = tree_for_output(tree, output);
         let Some(optimized) = self.planner.accelerated_tree(table, expression, tree)? else {
             return Ok(None);
         };
@@ -138,7 +121,7 @@ impl<'a> RetrievalQueryContext<'a> {
                 signal_table,
                 params,
                 &optimized,
-                output != RetrievalOutput::RankedScores,
+                output.top_k().is_none(),
             )
         })))
     }
@@ -149,6 +132,7 @@ impl<'a> RetrievalQueryContext<'a> {
         table: &str,
         where_expr: Option<&ScalarExpr>,
         params: &[SQLParam],
+        output: RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
         let Some(expr) = where_expr else {
             return Ok(None);
@@ -156,6 +140,49 @@ impl<'a> RetrievalQueryContext<'a> {
         let Some(tree) = self.lower_relation_where(table, expr, params)? else {
             return Ok(None);
         };
+        let tree = tree_for_output(tree, output);
         super::runtime::execute_captured_tree(&self.trees, table, params, &tree).map(Some)
+    }
+}
+
+fn tree_for_output(tree: OperatorTree, output: RetrievalOutput) -> OperatorTree {
+    if output == RetrievalOutput::Membership {
+        membership_tree(tree)
+    } else {
+        tree
+    }
+}
+
+/// Set operations consume document identities. A threshold, fusion, ranked
+/// leaf or explicit count keeps its score model and its validation.
+fn membership_tree(tree: OperatorTree) -> OperatorTree {
+    use uqa_operators::TextScoringMode;
+    match tree {
+        OperatorTree::BayesianScore {
+            source,
+            expected_relevant: None,
+            ..
+        } => *source,
+        OperatorTree::Term {
+            query,
+            field,
+            scoring: Some(TextScoringMode::BayesianBM25),
+            top_k: None,
+        } => OperatorTree::Term {
+            query,
+            field,
+            scoring: Some(TextScoringMode::BM25),
+            top_k: None,
+        },
+        OperatorTree::Intersect(children) => {
+            OperatorTree::Intersect(children.into_iter().map(membership_tree).collect())
+        }
+        OperatorTree::Union(children) => {
+            OperatorTree::Union(children.into_iter().map(membership_tree).collect())
+        }
+        OperatorTree::Complement(child) => {
+            OperatorTree::Complement(Box::new(membership_tree(*child)))
+        }
+        other => other,
     }
 }

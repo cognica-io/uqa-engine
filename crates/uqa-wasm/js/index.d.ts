@@ -222,7 +222,8 @@ export declare class Engine {
     vectorField: string,
     queryVector: Float32Array | number[],
     topK?: number,
-    knnPool?: number
+    knnPool?: number,
+    expectedRelevant?: number
   ): Promise<SearchHit[]>;
   robustHybridSearch(
     table: string,
@@ -232,7 +233,8 @@ export declare class Engine {
     queryVector: Float32Array | number[],
     topK?: number,
     knnPool?: number,
-    alpha?: number
+    alpha?: number,
+    expectedRelevant?: number
   ): Promise<SearchHit[]>;
   estimateScoringParams(
     table: string,
