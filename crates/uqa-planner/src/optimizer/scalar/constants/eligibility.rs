@@ -122,6 +122,18 @@ pub(super) fn evaluation(
     Ok(constant.then_some(evaluation))
 }
 
+fn all_constant(
+    operands: &[ScalarExpr],
+    mut check: impl FnMut(&ScalarExpr) -> Result<bool, SQLError>,
+) -> Result<bool, SQLError> {
+    for operand in operands {
+        if !check(operand)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn analyze(
     expression: &ScalarExpr,
     types: Option<&dyn RoutineTypeCatalog>,
@@ -153,9 +165,7 @@ fn analyze(
         ScalarExpr::Array(items)
         | ScalarExpr::Row(items)
         | ScalarExpr::And(items)
-        | ScalarExpr::Or(items) => items
-            .iter()
-            .try_fold(true, |all, item| Ok::<_, SQLError>(all && constant(item)?))?,
+        | ScalarExpr::Or(items) => all_constant(items, constant)?,
         ScalarExpr::Cast { expr, ty, .. } => {
             constant(expr)? && immutable_cast(expr, ty, types, resolver, control, evaluation)?
         }
@@ -175,11 +185,9 @@ fn analyze(
         }
         ScalarExpr::InList { expr, list, .. } => {
             constant(expr)?
-                && list.iter().try_fold(true, |all, item| {
-                    Ok::<_, SQLError>(
-                        all && constant(item)?
-                            && immutable_binary(BinaryOp::Equal, expr, item, resolver, control)?,
-                    )
+                && all_constant(list, |item| {
+                    Ok(constant(item)?
+                        && immutable_binary(BinaryOp::Equal, expr, item, resolver, control)?)
                 })?
         }
         ScalarExpr::Case {
@@ -205,9 +213,7 @@ fn analyze(
             binding,
             args,
             ..
-        } if super::is_coalesce(name, binding.as_ref()) => args
-            .iter()
-            .try_fold(true, |all, item| Ok::<_, SQLError>(all && constant(item)?))?,
+        } if super::is_coalesce(name, binding.as_ref()) => all_constant(args, constant)?,
         ScalarExpr::Func {
             name,
             binding: Some(binding),
@@ -229,9 +235,7 @@ fn analyze(
                     Some(binding),
                     args.len(),
                 ) == FunctionVolatility::Immutable
-                && args
-                    .iter()
-                    .try_fold(true, |all, item| Ok::<_, SQLError>(all && constant(item)?))?
+                && all_constant(args, constant)?
         }
         _ => false,
     })
