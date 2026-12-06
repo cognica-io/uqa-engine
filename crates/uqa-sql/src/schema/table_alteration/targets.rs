@@ -9,7 +9,7 @@ use super::syntax::{
     alter_foreign_table_from_table_syntax, alter_sequence_from_table_syntax,
     alter_view_from_table_syntax,
 };
-use crate::catalog::resolution::RelationKind;
+use crate::catalog::resolution::CatalogRelationKind;
 use crate::{
     ast::{AlterForeignTableStmt, AlterSequence, AlterTableAction, AlterTableStmt, AlterViewStmt},
     catalog::resolution::RelationResolution,
@@ -44,8 +44,8 @@ pub fn table_alter_target(
     RelationAlterTarget::resolve(resolution, &statement.table, statement.if_exists, notice)
 }
 
-pub fn bind_table_alteration(
-    target: RelationAlterTarget,
+pub fn bind_table_alteration<K: Into<CatalogRelationKind>>(
+    target: RelationAlterTarget<K>,
     mut statement: AlterTableStmt,
 ) -> Result<BoundTableAlteration, SQLError> {
     let RelationAlterTarget {
@@ -53,8 +53,18 @@ pub fn bind_table_alteration(
         relation,
         kind,
     } = target;
+    let kind = kind.into();
+    if matches!(
+        kind,
+        CatalogRelationKind::Index
+            | CatalogRelationKind::PartitionedIndex
+            | CatalogRelationKind::Sequence
+            | CatalogRelationKind::ForeignTable
+    ) {
+        super::syntax::validate_relation_actions(&relation.name, kind, &statement.actions)?;
+    }
     let bound = match kind {
-        RelationKind::Index
+        CatalogRelationKind::Index | CatalogRelationKind::PartitionedIndex
             if matches!(
                 statement.actions.as_slice(),
                 [AlterTableAction::RenameTable { .. }]
@@ -68,14 +78,14 @@ pub fn bind_table_alteration(
                 new_name: to.clone(),
             }
         }
-        RelationKind::Table => {
+        CatalogRelationKind::Table | CatalogRelationKind::PartitionedTable => {
             statement.table = canonical;
             BoundTableAlteration::Table(statement)
         }
-        RelationKind::Sequence => BoundTableAlteration::Sequence(alter_sequence_from_table_syntax(
-            &canonical, &statement,
-        )?),
-        RelationKind::ForeignTable => {
+        CatalogRelationKind::Sequence => BoundTableAlteration::Sequence(
+            alter_sequence_from_table_syntax(&canonical, &statement)?,
+        ),
+        CatalogRelationKind::ForeignTable => {
             match alter_foreign_table_from_table_syntax(&canonical, &statement)? {
                 Some(change) => BoundTableAlteration::ForeignTable(change),
                 None => BoundTableAlteration::ForeignTableEvents {
@@ -84,8 +94,8 @@ pub fn bind_table_alteration(
                 },
             }
         }
-        RelationKind::View | RelationKind::MaterializedView => {
-            let view_kind = if kind == RelationKind::View {
+        CatalogRelationKind::View | CatalogRelationKind::MaterializedView => {
+            let view_kind = if kind == CatalogRelationKind::View {
                 crate::ast::AlterViewKind::View
             } else {
                 crate::ast::AlterViewKind::MaterializedView
@@ -99,12 +109,10 @@ pub fn bind_table_alteration(
             }
         }
         // `RangeVarCallbackForAlterRelation` wants composite types altered through ALTER TYPE.
-        RelationKind::CompositeType => {
-            let local = uqa_core::RelationIdentity::from_legacy_name(&canonical)
-                .map_or_else(|_| canonical.clone(), |relation| relation.name);
+        CatalogRelationKind::CompositeType => {
             return Err(SQLError::Diagnostic {
                 sqlstate: "42809".into(),
-                message: format!("\"{local}\" is a composite type"),
+                message: format!("\"{}\" is a composite type", relation.name),
                 detail: None,
                 hint: Some("Use ALTER TYPE instead.".into()),
             });
@@ -112,7 +120,9 @@ pub fn bind_table_alteration(
         _ => {
             return Err(SQLError::Routine {
                 sqlstate: "42809".into(),
-                message: format!("ALTER TABLE: relation `{canonical}` is a {kind}, not a table"),
+                message: format!(
+                    "ALTER TABLE: relation `{canonical}` cannot be altered as a table"
+                ),
             });
         }
     };

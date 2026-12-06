@@ -44,10 +44,10 @@ pub enum RowSecuritySetting {
 impl RowSecuritySetting {
     pub const fn command_label(self) -> &'static str {
         match self {
-            Self::Enabled(true) => "ENABLE ROW LEVEL SECURITY",
-            Self::Enabled(false) => "DISABLE ROW LEVEL SECURITY",
-            Self::Forced(true) => "FORCE ROW LEVEL SECURITY",
-            Self::Forced(false) => "NO FORCE ROW LEVEL SECURITY",
+            Self::Enabled(true) => "ENABLE ROW SECURITY",
+            Self::Enabled(false) => "DISABLE ROW SECURITY",
+            Self::Forced(true) => "FORCE ROW SECURITY",
+            Self::Forced(false) => "NO FORCE ROW SECURITY",
         }
     }
 }

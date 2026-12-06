@@ -10,7 +10,8 @@ use crate::{
     SQLError,
 };
 
-mod views;
+mod permissions;
+pub(super) use permissions::validate_relation_actions;
 
 pub fn table_alter_lock_mode(statement: &AlterTableStmt) -> TableLockMode {
     let mut mode = TableLockMode::ShareUpdateExclusive;
@@ -72,7 +73,11 @@ pub fn alter_sequence_from_table_syntax(
             return Err(SQLError::Diagnostic {
                 sqlstate: "42809".into(),
                 message: format!("cannot rename columns of relation \"{}\"", relation.name),
-                detail: Some("This operation is not supported for sequences.".into()),
+                detail: Some(
+                    crate::catalog::resolution::CatalogRelationKind::Sequence
+                        .unsupported_detail()
+                        .into(),
+                ),
                 hint: None,
             });
         }
@@ -107,7 +112,11 @@ pub fn alter_view_from_table_syntax(
     kind: crate::ast::AlterViewKind,
     stmt: &AlterTableStmt,
 ) -> Result<Option<crate::ast::AlterViewStmt>, SQLError> {
-    views::validate_actions(local_name, kind, &stmt.actions)?;
+    validate_relation_actions(
+        local_name,
+        crate::catalog::resolution::RelationKind::from(kind).catalog_kind(false),
+        &stmt.actions,
+    )?;
     let action = match stmt.actions.as_slice() {
         [AlterTableAction::RenameColumn { from, to, .. }] => {
             Some(crate::ast::AlterViewAction::RenameColumn {
