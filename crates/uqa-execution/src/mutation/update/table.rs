@@ -171,10 +171,10 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
 
             if let Some(source) = stmt.source.as_deref() {
                 crate::query::privileges::ensure_select_privileges_for_source_expressions(
@@ -228,7 +228,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 .map_err(|error| SQLError::Internal(format!("read UPDATE hierarchy: {error}")))?;
             let target_is_partitioned = target_hierarchy.partition_spec.is_some()
                 || target_hierarchy.partition_bound.is_some();
-            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries.is_empty();
+            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries().is_empty();
             if !has_runtime_scope
                 && target_tables.len() == 1
                 && !target_is_partitioned

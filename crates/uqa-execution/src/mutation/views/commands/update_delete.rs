@@ -223,10 +223,10 @@ pub fn run_view_update_inner<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
             let mut source_scope = ctes.returning_statement_snapshot_scope_with_control(
                 &context.query.source.ctes.production_resources()?.control(),
             )?;

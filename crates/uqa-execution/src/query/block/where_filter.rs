@@ -436,7 +436,7 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
         reference_name: table,
         qualifier,
     };
-    let output = if observes_score(filter, &ctes.scalar_subqueries, false) {
+    let output = if observes_score(filter, ctes.scalar_subqueries(), false) {
         RetrievalOutput::CompleteScores
     } else {
         RetrievalOutput::Membership

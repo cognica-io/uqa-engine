@@ -79,7 +79,7 @@ impl<'a, S: Clone + 'static> MutationPredicate<'a, S> {
             .expect("predicate prepared for this schema");
         eval_bound_mutation_expr(
             &prepared.expression,
-            &self.ctes.scalar_subqueries,
+            self.ctes.scalar_subqueries(),
             prepared.hook.as_ref(),
             Some(row),
             self.params,

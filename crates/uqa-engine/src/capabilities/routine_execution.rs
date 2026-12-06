@@ -108,8 +108,10 @@ impl RoutineExpressions for Engine {
         let mut scope = super::query_scope::new_for_current_routine(self)?;
         let resources =
             uqa_execution::query::relational::QueryExpressionFactory::production_resources(self)?;
-        scope.scalar_subqueries =
-            uqa_sql::plan::RetainedQueryArena::capture(&plan.subqueries, &resources.control())?;
+        scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+            &plan.subqueries,
+            &resources.control(),
+        )?);
         let hook = uqa_execution::query::relational::context::QueryExpressionFactory::bind_scope(
             self, &scope,
         )?;

@@ -69,10 +69,10 @@ fn native_mutation_query_arenas_admit_before_copying_and_retain_their_original_a
     );
     let sibling = sibling.unwrap();
     assert_eq!(
-        scope.scalar_subqueries.as_ptr(),
-        sibling.scalar_subqueries.as_ptr()
+        scope.scalar_subqueries().as_ptr(),
+        sibling.scalar_subqueries().as_ptr()
     );
-    let arena = sibling.scalar_subqueries.clone();
+    let arena = sibling.scalar_subqueries().clone();
     drop(scope);
     drop(sibling);
     assert_eq!(memory.used(), before + arena.reserved_bytes());

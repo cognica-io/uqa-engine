@@ -129,10 +129,10 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 ctes,
             )?;
             let arena_resources = context.query.source.ctes.production_resources()?;
-            ctes.scalar_subqueries = uqa_sql::plan::RetainedQueryArena::capture(
+            ctes.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
                 &stmt.subqueries,
                 &arena_resources.control(),
-            )?;
+            )?);
             if let Some(source) = stmt.source.as_deref() {
                 crate::query::privileges::ensure_select_privileges_for_source_expressions(
                     source,
@@ -161,7 +161,7 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 &stmt.returning_aliases,
                 using_rows.as_ref().map(crate::SharedSpill::row_schema),
             )?;
-            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries.is_empty();
+            let has_runtime_scope = !ctes.rows.is_empty() || !ctes.scalar_subqueries().is_empty();
             // A non-volatile plain predicate can use the accelerated candidate set. A VOLATILE predicate must qualify rows in command order so each prior logical deletion is visible to the next callback.
             let predicate_is_volatile = stmt.predicate.as_ref().is_some_and(|predicate| {
                 uqa_sql::semantics::volatility::expr_contains_volatile_function(

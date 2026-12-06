@@ -80,7 +80,7 @@ fn correlated_exists_matches<S: Clone>(
                 .with_subquery_runner(subquery_runner);
             let mut key = smallvec::SmallVec::<[Value; 4]>::with_capacity(expressions.len());
             for expression in expressions {
-                let value = eval_physical_scalar(expression, &ctes.scalar_subqueries, &context)?;
+                let value = eval_physical_scalar(expression, ctes.scalar_subqueries(), &context)?;
                 if matches!(value, Value::Null) {
                     return Ok(false);
                 }
@@ -149,7 +149,7 @@ pub fn prepare_correlated_exists_predicate<'a, S: Clone + Send + Sync + 'static>
     let ScalarExpr::Exists { subquery, negated } = expression else {
         return Ok(None);
     };
-    let Some(plan) = ctes.scalar_subqueries.get(*subquery) else {
+    let Some(plan) = ctes.scalar_subqueries().get(*subquery) else {
         return Err(SQLError::Internal(format!(
             "physical scalar subquery slot {subquery} is out of bounds"
         )));

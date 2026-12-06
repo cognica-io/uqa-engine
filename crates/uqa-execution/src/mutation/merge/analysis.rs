@@ -44,8 +44,10 @@ pub fn merge_analysis_scope<S: Clone>(
             &control,
         )?;
     }
-    scope.scalar_subqueries =
-        uqa_sql::plan::RetainedQueryArena::capture(&stmt.subqueries, &control)?;
+    scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+        &stmt.subqueries,
+        &control,
+    )?);
     Ok(scope)
 }
 
