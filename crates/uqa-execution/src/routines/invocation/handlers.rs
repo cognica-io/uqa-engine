@@ -516,7 +516,13 @@ fn shape_anonymous_record_outcome(
             continue;
         }
         let physical_fields = if let [value] = row.as_slice() {
-            read_physical_record_fields(context.runtime.expressions, value, validate_types)?
+            let engine = context.runtime.expressions;
+            crate::routines::records::read_physical_record_fields(
+                value,
+                engine.composite_types(),
+                |datum| uqa_sql::expr::composites::datum_is_composite(datum, engine),
+                validate_types,
+            )?
         } else {
             None
         };
@@ -592,39 +598,4 @@ fn anonymous_record_target(
             })
         })
         .collect()
-}
-
-fn read_physical_record_fields(
-    engine: &dyn uqa_sql::expr::EngineHook,
-    value: &Value,
-    validate: impl FnOnce(&[Option<uqa_sql::ColumnType>]) -> Result<(), SQLError>,
-) -> Result<Option<Vec<Value>>, SQLError> {
-    let Value::Datum(datum) = value else {
-        return Ok(None);
-    };
-    if !uqa_sql::expr::composites::datum_is_composite(datum, engine)? {
-        return Ok(None);
-    }
-    let catalog = uqa_sql::expr::EngineValueCatalog(engine);
-    let control = uqa_core::memory::ProductionControl::uncontrolled();
-    let view = uqa_sql::expr::SQLRecordView::new(value, None, Some(&catalog), &control)?;
-    let descriptor = view.descriptor().expect("physical record descriptor");
-    validate(
-        &descriptor
-            .attributes
-            .iter()
-            .map(|attribute| Some(attribute.ty.clone()))
-            .collect::<Vec<_>>(),
-    )?;
-    (0..view.len())
-        .map(|index| {
-            let field = view
-                .field_with_control(index, Some(&catalog), &control)?
-                .expect("record field index")
-                .into_uncontrolled()
-                .expect("routine field");
-            Ok(field.scalar_value().expect("record scalar field").clone())
-        })
-        .collect::<Result<Vec<_>, SQLError>>()
-        .map(Some)
 }

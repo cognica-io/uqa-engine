@@ -1,0 +1,237 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE target (id integer, value text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "target"
+    },
+    {
+      "sql": "CREATE TYPE source_row AS (removed boolean, number integer, label text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "source"
+    },
+    {
+      "sql": "ALTER TYPE source_row DROP ATTRIBUTE removed",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_source_attribute"
+    },
+    {
+      "sql": "CREATE TYPE wrong_row AS (number integer, label bigint)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "wrong_type"
+    },
+    {
+      "sql": "CREATE TYPE narrow_row AS (number integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "narrow_type"
+    },
+    {
+      "sql": "CREATE FUNCTION make_row() RETURNS trigger LANGUAGE plpgsql AS $$\n        BEGIN\n            IF NEW.id = -2 THEN RETURN ROW(NEW.id)::narrow_row; END IF;\n            IF NEW.id < 0 THEN RETURN ROW(NEW.id, NULL)::wrong_row; END IF;\n            IF NEW.id = 0 THEN RETURN ROW(NEW.id, NEW.value)::target; END IF;\n            RETURN ROW(NEW.id + 1, NEW.value || '!')::source_row;\n        END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function"
+    },
+    {
+      "sql": "CREATE TRIGGER make_row BEFORE INSERT ON target FOR EACH ROW EXECUTE FUNCTION make_row()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trigger"
+    },
+    {
+      "sql": "INSERT INTO target VALUES (0, 'original'), (7, 'changed'), (12, NULL) RETURNING id, value",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "original"
+            ],
+            [
+              "8",
+              "changed!"
+            ],
+            [
+              "13",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "INSERT INTO target VALUES (-1, NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "returned row structure does not match the structure of the triggering table",
+        "detail": "Returned type bigint does not match expected type text in column \"value\" (position 2).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mismatch"
+    },
+    {
+      "sql": "INSERT INTO target VALUES (-2, 'too short')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "returned row structure does not match the structure of the triggering table",
+        "detail": "Number of returned columns (1) does not match expected column count (2).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_width"
+    },
+    {
+      "sql": "SELECT id, value FROM target ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "original"
+            ],
+            [
+              "8",
+              "changed!"
+            ],
+            [
+              "13",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "contents"
+    }
+  ]
+}

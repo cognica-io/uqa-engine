@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "target",
+      "sql": "CREATE TABLE target (id integer, value text)"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TYPE source_row AS (removed boolean, number integer, label text)"
+    },
+    {
+      "id": "drop_source_attribute",
+      "sql": "ALTER TYPE source_row DROP ATTRIBUTE removed"
+    },
+    {
+      "id": "wrong_type",
+      "sql": "CREATE TYPE wrong_row AS (number integer, label bigint)"
+    },
+    {
+      "id": "narrow_type",
+      "sql": "CREATE TYPE narrow_row AS (number integer)"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION make_row() RETURNS trigger LANGUAGE plpgsql AS $$\n        BEGIN\n            IF NEW.id = -2 THEN RETURN ROW(NEW.id)::narrow_row; END IF;\n            IF NEW.id < 0 THEN RETURN ROW(NEW.id, NULL)::wrong_row; END IF;\n            IF NEW.id = 0 THEN RETURN ROW(NEW.id, NEW.value)::target; END IF;\n            RETURN ROW(NEW.id + 1, NEW.value || '!')::source_row;\n        END $$"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE TRIGGER make_row BEFORE INSERT ON target FOR EACH ROW EXECUTE FUNCTION make_row()"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO target VALUES (0, 'original'), (7, 'changed'), (12, NULL) RETURNING id, value"
+    },
+    {
+      "id": "mismatch",
+      "sql": "INSERT INTO target VALUES (-1, NULL)"
+    },
+    {
+      "id": "bad_width",
+      "sql": "INSERT INTO target VALUES (-2, 'too short')"
+    },
+    {
+      "id": "contents",
+      "sql": "SELECT id, value FROM target ORDER BY id"
+    }
+  ]
+}
