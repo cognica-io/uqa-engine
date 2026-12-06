@@ -34,8 +34,8 @@ RUSTDOC_NAME = re.compile(r"`([A-Z][a-zA-Z0-9]+)`")
 RUST_ACCESSOR = re.compile(r"^[ \t]*(?:pub(?:\([^()\n]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*"
                            r"fn\s+([a-z]+)\s*\(", re.MULTILINE)
 CLIENT_FUNCTION = re.compile(r"^[ \t]*(?:(?:export|default|async|declare)\s+)*(?:function\b\s*\*?\s*|func\s+)"
-                             r"([a-z][a-zA-Z0-9_$]*)\s*(?=[(<\[])", re.MULTILINE)
-CLIENT_NAME = re.compile(r"((?<!\.)\.(?!\.)\s*)?(?<![\w$])([a-z][a-zA-Z0-9_$]*)(?![\w$])")
+                             r"([A-Za-z_$][a-zA-Z0-9_$]*)\s*(?=[(<\[])", re.MULTILINE)
+CLIENT_NAME = re.compile(r"((?<!\.)\.(?!\.)\s*)?(?<![\w$])([A-Za-z_$][a-zA-Z0-9_$]*)(?![\w$])")
 CLIENT_TEXT = r"""//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'"""
 JS_TEXT = re.compile(CLIENT_TEXT + r"|`(?:\\[\s\S]|[^`\\])*`")
 GO_TEXT = re.compile(CLIENT_TEXT + r"|`[^`]*`")

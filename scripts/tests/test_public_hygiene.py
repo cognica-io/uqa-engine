@@ -123,18 +123,21 @@ class PublicHygieneTest(unittest.TestCase):
                 "external.testQsf();\nconst literal = `function exampleQsf() {}`;\n"
                 "function qsf() {}\nfunction readQSFRecord() {}\n"
                 "function cacheRecord() {}\n// function encodeQsf() {}\n"
+                "export function $parseQsf() {}\n$parseQsf();\n"
             )
             (root / "client.go").write_text(
                 "package client\nfunc readUVMODE() {}\nfunc run() { readUVMode() }\n"
                 "func readQsfRecord() {}\n"
+                "func ParseQsfData() {}\nfunc another() { ParseQsfData() }\n"
                 "var sample = `function exampleQsf() {}`\n"
             )
             (root / ".gitattributes").write_text("third.mjs linguist-vendored\n")
             (root / "third.mjs").write_text("function thirdPartyQsf() {}\n")
             self.assertEqual(
                 [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
-                [["client.go", "3"], ["client.go", "4"], ["client.mjs", "1"],
-                 ["client.mjs", "2"], ["client.mjs", "4"]],
+                [["client.go", "3"], ["client.go", "4"], ["client.go", "5"], ["client.go", "6"],
+                 ["client.mjs", "1"], ["client.mjs", "2"], ["client.mjs", "4"],
+                 ["client.mjs", "11"], ["client.mjs", "12"]],
             )
 
     def test_expansions_come_from_prose_and_preserve_compound_word_initials(self):
