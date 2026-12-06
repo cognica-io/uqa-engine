@@ -57,7 +57,11 @@ impl<'a> DocumentIdAllocator<'a> {
         if let Some(catalog) = serialized_catalog {
             return owner.allocate_serialized_tuple(cursor, catalog);
         }
-        cursor.allocate(owner.generation, self.durable, &tuple_namespace(owner))
+        cursor.allocate(
+            owner.generation,
+            self.durable,
+            &owner.tuple_block_namespace(),
+        )
     }
 
     /// Greatest address covered by this allocator. A durable reservation covers an entire block, while serialized and memory writers record the last individual slot.
@@ -77,7 +81,7 @@ impl<'a> DocumentIdAllocator<'a> {
                 .flatten());
         };
         durable
-            .identifier_watermark(&tuple_namespace(self.namespace))?
+            .identifier_watermark(&self.namespace.tuple_block_namespace())?
             .map(|block| {
                 u32::try_from(block)
                     .ok()
@@ -211,7 +215,10 @@ pub fn inherit_document_ids(
     let source = document_namespace(from.0, from.1);
     let target = document_namespace(to.0, to.1);
     batch.inherit_identifiers(&source, &target)?;
-    batch.inherit_identifiers(&tuple_namespace(from.into()), &tuple_namespace(to.into()))
+    batch.inherit_identifiers(
+        &DocumentIdNamespace::from(from).tuple_block_namespace(),
+        &DocumentIdNamespace::from(to).tuple_block_namespace(),
+    )
 }
 
 /// Publishing a supplied version address retains its block when the data moves to a new owner or originates outside an engine reservation.
@@ -223,7 +230,7 @@ pub fn observe_tuple_location(
 ) -> StorageBackendResult<()> {
     validate_identity(object, generation)?;
     batch.observe_identifier(
-        &tuple_namespace(DocumentIdNamespace { object, generation }),
+        &DocumentIdNamespace { object, generation }.tuple_block_namespace(),
         u64::from(location.block()),
     )
 }
@@ -232,10 +239,6 @@ impl From<([u8; 16], [u8; 16])> for DocumentIdNamespace {
     fn from((object, generation): ([u8; 16], [u8; 16])) -> Self {
         Self { object, generation }
     }
-}
-
-fn tuple_namespace(owner: DocumentIdNamespace) -> [u8; 41] {
-    owner.encoded(b"tuplepos\x01")
 }
 
 fn validate_identity(object: [u8; 16], generation: [u8; 16]) -> StorageBackendResult<()> {
@@ -248,6 +251,11 @@ fn validate_identity(object: [u8; 16], generation: [u8; 16]) -> StorageBackendRe
 }
 
 impl DocumentIdNamespace {
+    /// Durable identifier namespace for this generation's physical tuple blocks.
+    pub fn tuple_block_namespace(self) -> [u8; 41] {
+        self.encoded(b"tuplepos\x01")
+    }
+
     fn encoded(self, domain: &[u8; 9]) -> [u8; 41] {
         let mut namespace = [0; 41];
         namespace[..9].copy_from_slice(domain);

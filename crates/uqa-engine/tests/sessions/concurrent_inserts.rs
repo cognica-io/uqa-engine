@@ -383,3 +383,38 @@ fn failed_and_rolled_back_inserts_preserve_rows_and_durable_identity_progress() 
         assert_eq!(read_rows(&open_backend(&path, backend)), replacement.rows);
     }
 }
+
+#[test]
+fn reopened_serialized_rows_have_fresh_headers_after_an_aborted_private_update() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("aborted-physical-address.db");
+    let engine = open_backend(&path, "serialized");
+    engine
+        .sql(
+            "CREATE TABLE items (id integer PRIMARY KEY, n integer)",
+            &[],
+        )
+        .unwrap();
+    engine.sql("BEGIN", &[]).unwrap();
+    let abandoned = engine
+        .sql("INSERT INTO items VALUES (1, 1) RETURNING ctid", &[])
+        .unwrap()
+        .rows
+        .remove(0);
+    engine
+        .sql("UPDATE items SET n=2 WHERE id=1; ROLLBACK", &[])
+        .unwrap();
+    drop(engine);
+    let reopened = open_backend(&path, "serialized");
+    reopened
+        .sql("INSERT INTO items VALUES (2, 2)", &[])
+        .unwrap();
+    let row = reopened
+        .sql("SELECT id, ctid, xmax FROM items", &[])
+        .unwrap()
+        .rows
+        .remove(0);
+    assert_eq!(row["id"], Value::Int(2));
+    assert_ne!(row["ctid"], abandoned["ctid"]);
+    assert_eq!(row["xmax"], Value::Int(0));
+}

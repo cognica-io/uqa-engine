@@ -140,11 +140,56 @@ impl ManagedConnection {
         control: &StorageReadControl,
         operation: impl FnOnce(&VersionedKeyValueStore) -> StorageBackendResult<R>,
     ) -> StorageBackendResult<R> {
+        self.visit_tuple_header_store(control, true, |store| {
+            operation(store.ok_or(SQLiteError::SessionMappingMismatch)?)
+        })
+    }
+
+    pub(crate) fn retained_tuple_mark_end(
+        &self,
+        table: uqa_storage::document_store::identifiers::DocumentIdNamespace,
+        control: Option<&StorageReadControl>,
+    ) -> StorageBackendResult<Option<uqa_core::TupleLocation>> {
+        let session_control;
+        let control = if let Some(control) = control {
+            control
+        } else {
+            session_control = StorageReadControl::new(
+                &uqa_core::memory::MemoryBudget::new(
+                    VersionedSessionOptions::default().retained_bytes,
+                ),
+                &self.session.write_cancellation,
+            );
+            &session_control
+        };
+        self.visit_tuple_header_store(control, false, |store| {
+            let Some(store) = store else { return Ok(None) };
+            // Native record sessions reserve their tuple blocks through their durable identifier allocator.
+            if self.session.logical.get().is_some() {
+                return Ok(None);
+            }
+            store
+                .record_snapshot()
+                .and_then(|view| {
+                    uqa_storage::key_value::KeyValueTupleMarkRecords::last_location(
+                        &view, table, control,
+                    )
+                })
+                .map_err(VersionError::into_storage_error)
+        })
+    }
+
+    fn visit_tuple_header_store<R>(
+        &self,
+        control: &StorageReadControl,
+        initialize_during_restore: bool,
+        operation: impl FnOnce(Option<&VersionedKeyValueStore>) -> StorageBackendResult<R>,
+    ) -> StorageBackendResult<R> {
         control.check()?;
         self.surface_cleanup_failure()?;
         let _gate = self.session.gate.read();
         if let Some(logical) = self.session.logical.get() {
-            return operation(logical);
+            return operation(Some(logical));
         }
         // BEGIN retains the catalog format until its pinned physical connection is returned.
         let active = self.session.transaction.lock().is_some();
@@ -155,18 +200,25 @@ impl ManagedConnection {
             return Err(SQLiteError::TransactionAborted(error.clone()).into());
         }
         let memory_owner = self.pool.tuple_headers.lock().memory_owner;
-        let owner = if let Some(owner) = memory_owner {
-            owner
+        let owner = if memory_owner.is_some() {
+            memory_owner
         } else {
             self.with_native(|sqlite| match Self::tuple_directory_owner(sqlite)? {
-                Some(owner) => Ok(owner),
-                None if self.session.native_restore.lock().is_some() => {
-                    self.create_tuple_directory(sqlite, control)
-                }
+                Some(owner) => Ok(Some(owner)),
+                None if self.session.native_restore.lock().is_some() => initialize_during_restore
+                    .then(|| self.create_tuple_directory(sqlite, control))
+                    .transpose(),
                 None => Err(SQLiteError::SessionMappingMismatch),
             })?
         };
+        let Some(owner) = owner else {
+            return operation(None);
+        };
         let store = self.physical_tuple_directory(RecordBinding::Open(owner), control)?;
-        operation(&store.new_session_with_cancellation(&self.session.write_cancellation))
+        let session = store.new_controlled_session(&StorageReadControl::new(
+            control.memory(),
+            &self.session.write_cancellation,
+        ));
+        operation(Some(&session))
     }
 }

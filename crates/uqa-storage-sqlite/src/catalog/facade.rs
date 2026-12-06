@@ -19,6 +19,14 @@ fn into_storage_result<T>(result: Result<T>) -> StorageBackendResult<T> {
 }
 
 impl CatalogFacade for Catalog {
+    fn retained_tuple_mark_end(
+        &self,
+        table: uqa_storage::document_store::identifiers::DocumentIdNamespace,
+        control: Option<&uqa_storage::read_control::StorageReadControl>,
+    ) -> StorageBackendResult<Option<uqa_core::TupleLocation>> {
+        self.conn.retained_tuple_mark_end(table, control)
+    }
+
     fn begin_analyzer_input(
         &self,
         limits: uqa_storage::catalog::input::CatalogInputLimits,

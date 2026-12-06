@@ -261,6 +261,9 @@ pub(in crate::mvcc) fn initialize_from_catalog(
     let baseline = CommitSequence::from_u64(1);
     for family in Family::all() {
         physical::visit(transaction, family.layout(), control, |values| {
+            if family == Family::Metadata {
+                physical_tuple_directory::import_allocation_record(transaction, values)?;
+            }
             let owner = owners::for_row(transaction, identity, family, values, control)?;
             let record = NativeRecord::encode(family, owner, values, control)?;
             owners::validate(

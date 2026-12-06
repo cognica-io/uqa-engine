@@ -18,6 +18,33 @@ pub struct KeyValueTupleMarkRecords;
 impl KeyValueTupleMarkRecords {
     pub const PREFIX: &[u8] = b"\0uqa-tuple-marks-v1\0";
 
+    fn table_prefix(
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        control.check()?;
+        let mut key = BudgetedVec::new(control.memory());
+        key.extend_from_slice(Self::PREFIX)?;
+        key.extend_from_slice(&table.object)?;
+        key.extend_from_slice(&table.generation)?;
+        Ok(key)
+    }
+
+    /// A tuple mark can outlive the row transaction that allocated its address. Addresses sort in physical order within a generation, including after reopening the database.
+    pub fn last_location(
+        snapshot: &crate::mvcc::MergedRecordSnapshot,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<TupleLocation>> {
+        let prefix = Self::table_prefix(table, control)?;
+        let mut location = None;
+        snapshot.visit_last_key(&prefix, None, control, &mut |key, _| {
+            location = Some(Self::address(key)?.1);
+            Ok(false)
+        })?;
+        Ok(location)
+    }
+
     pub fn address(key: &[u8]) -> VersionResult<(DocumentIdNamespace, TupleLocation)> {
         let invalid = VersionError::InvalidEncoding("invalid tuple mark key");
         let Some((object, rest)) = key
@@ -52,11 +79,7 @@ impl TupleMarkRecordLayout for KeyValueTupleMarkRecords {
         location: TupleLocation,
         control: &StorageReadControl,
     ) -> VersionResult<BudgetedVec<u8>> {
-        control.check()?;
-        let mut key = BudgetedVec::new(control.memory());
-        key.extend_from_slice(Self::PREFIX)?;
-        key.extend_from_slice(&table.object)?;
-        key.extend_from_slice(&table.generation)?;
+        let mut key = Self::table_prefix(table, control)?;
         key.extend_from_slice(&location.identifier().to_be_bytes())?;
         Ok(key)
     }

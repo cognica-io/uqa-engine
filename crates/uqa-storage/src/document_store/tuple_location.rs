@@ -13,6 +13,9 @@ use super::identifiers::DocumentIdNamespace;
 use crate::mvcc::{IdentifierAllocator, IdentifierRequest};
 use crate::{CatalogFacade, StorageBackendError, StorageBackendResult};
 
+const SERIALIZED_TUPLE_PREFIX: &str = "uqa.storage.tuple_end.v1:";
+const ID_HEX_DIGITS: usize = std::mem::size_of::<u128>() * 2;
+
 /// A table generation's current tuple block. Durable sessions reserve different blocks, so allocating another slot in an owned block needs no storage transaction.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TupleLocationCursor {
@@ -93,13 +96,24 @@ impl TupleLocationCursor {
 impl DocumentIdNamespace {
     fn serialized_tuple_key(self) -> String {
         format!(
-            "uqa.storage.tuple_end.v1:{:032x}:{:032x}",
+            "{SERIALIZED_TUPLE_PREFIX}{:0width$x}:{:0width$x}",
             u128::from_be_bytes(self.object),
-            u128::from_be_bytes(self.generation)
+            u128::from_be_bytes(self.generation),
+            width = ID_HEX_DIGITS,
         )
     }
 
     pub fn serialized_tuple_end(
+        self,
+        catalog: &dyn CatalogFacade,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleLocation>> {
+        Ok(self
+            .stored_tuple_end(catalog, control)?
+            .max(catalog.retained_tuple_mark_end(self, Some(control))?))
+    }
+
+    fn stored_tuple_end(
         self,
         catalog: &dyn CatalogFacade,
         control: &crate::read_control::StorageReadControl,
@@ -128,6 +142,37 @@ impl DocumentIdNamespace {
             })
     }
 
+    /// Decode an allocation record while importing a serialized catalog. Projected catalog rows and user rows use the same namespace encoding.
+    pub fn decode_serialized_tuple_end(
+        key: &[u8],
+        value: &[u8],
+    ) -> StorageBackendResult<Option<(Self, TupleLocation)>> {
+        let Some(identity) = key.strip_prefix(SERIALIZED_TUPLE_PREFIX.as_bytes()) else {
+            return Ok(None);
+        };
+        let parse_id = |text: &str| {
+            if text.len() != ID_HEX_DIGITS || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return None;
+            }
+            u128::from_str_radix(text, 16).ok().map(u128::to_be_bytes)
+        };
+        let namespace = std::str::from_utf8(identity)
+            .ok()
+            .and_then(|text| text.split_once(':'))
+            .and_then(|(object, generation)| {
+                Some(Self {
+                    object: parse_id(object)?,
+                    generation: parse_id(generation)?,
+                })
+            })
+            .ok_or_else(|| {
+                StorageBackendError::Other("invalid serialized tuple allocation namespace".into())
+            })?;
+        let value = std::str::from_utf8(value)
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        Ok(Some((namespace, Self::parse_tuple_end(value)?)))
+    }
+
     pub(super) fn allocate_serialized_tuple(
         self,
         cursor: &mut TupleLocationCursor,
@@ -139,7 +184,8 @@ impl DocumentIdNamespace {
             .map(|text| Self::parse_tuple_end(&text))
             .transpose()?;
         let mut next = *cursor;
-        let location = self.next_tuple_candidate(&mut next, persisted)?;
+        let floor = persisted.max(catalog.retained_tuple_mark_end(self, None)?);
+        let location = self.next_tuple_candidate(&mut next, floor)?;
         Self::write_tuple_end(catalog, &key, location)?;
         *cursor = next;
         Ok(location)
@@ -168,7 +214,7 @@ impl DocumentIdNamespace {
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<()> {
         if self
-            .serialized_tuple_end(catalog, control)?
+            .stored_tuple_end(catalog, control)?
             .is_none_or(|end| end < location)
         {
             Self::write_tuple_end(catalog, &self.serialized_tuple_key(), location)?;
@@ -206,6 +252,33 @@ impl DocumentIdNamespace {
 mod tests {
     use super::*;
     use crate::document_store::identifiers::DocumentIdAllocator;
+
+    #[test]
+    fn serialized_watermark_import_uses_both_storage_identities() {
+        let owner = DocumentIdNamespace {
+            object: 1u128.to_be_bytes(),
+            generation: u128::MAX.to_be_bytes(),
+        };
+        let key = owner.serialized_tuple_key();
+        let location = TupleLocation::new(u32::MAX - 1, TupleLocation::MAX_OFFSET).unwrap();
+        let value = format!("{},{}", location.block(), location.offset());
+        assert_eq!(
+            DocumentIdNamespace::decode_serialized_tuple_end(key.as_bytes(), value.as_bytes())
+                .unwrap(),
+            Some((owner, location))
+        );
+        assert_eq!(
+            DocumentIdNamespace::decode_serialized_tuple_end(b"unrelated", &[0xff]).unwrap(),
+            None
+        );
+        let malformed = format!("{SERIALIZED_TUPLE_PREFIX}+{:031x}:{:032x}", 1, 2);
+        assert!(DocumentIdNamespace::decode_serialized_tuple_end(
+            malformed.as_bytes(),
+            value.as_bytes()
+        )
+        .is_err());
+        assert!(DocumentIdNamespace::decode_serialized_tuple_end(key.as_bytes(), b"0,0").is_err());
+    }
 
     #[test]
     fn tuple_blocks_keep_their_last_usable_offset_and_never_wrap() {

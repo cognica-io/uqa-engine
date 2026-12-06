@@ -31,11 +31,12 @@ fn converted_physical_sqlite_headers_survive_full_and_incremental_restore() {
             let raw = crate::tests::native_storage::legacy_engine(path);
             raw.sql(
                 "CREATE TABLE located(id integer PRIMARY KEY, n integer);
-                     INSERT INTO located VALUES (1,10),(2,20),(3,30);
-                     BEGIN; UPDATE located SET n=11 WHERE id=1; ROLLBACK",
+                     INSERT INTO located VALUES (1,10),(2,20),(3,30)",
                 &[],
             )
             .unwrap();
+            raw.sql("BEGIN; UPDATE located SET n=11 WHERE id=1; ROLLBACK", &[])
+                .unwrap();
             let before = read(&raw);
             assert_eq!(before[0]["n"], Value::Int(10));
             assert_ne!(before[0]["xmax"], Value::Int(0));
@@ -57,8 +58,12 @@ fn converted_physical_sqlite_headers_survive_full_and_incremental_restore() {
     );
     assert_eq!(initial[2], changed[1]);
     assert_eq!(changed[0]["n"], Value::Int(12));
-    assert_ne!(initial[0]["ctid"], changed[0]["ctid"]);
     assert_eq!(changed[2]["id"], Value::Int(4));
+    for new in [&changed[0], &changed[2]] {
+        assert!(initial.iter().all(|old| old["ctid"] != new["ctid"]));
+        assert_eq!(new["xmax"], Value::Int(0));
+    }
+    assert_ne!(changed[0]["ctid"], changed[2]["ctid"]);
 }
 
 #[rstest::rstest]
