@@ -8,7 +8,7 @@ use crate::Engine;
 use uqa_core::{memory::ProductionControl, Value};
 use uqa_sql::expr::composites::TupleType;
 
-/// PostgreSQL 18.4 exposes the assigned modifier in the header of the anonymous row returned by a BEFORE trigger. Each case starts in its own connection.
+/// `PostgreSQL` 18.4 exposes the assigned modifier in the header of the anonymous row returned by a `BEFORE` trigger. Each case starts in its own connection.
 #[rstest::rstest]
 #[case::fresh("SELECT 1", 0)]
 #[case::matching("SELECT ROW(0::integer, ''::text)", 0)]
