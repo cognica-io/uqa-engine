@@ -7,8 +7,8 @@
 //! Normalize selected JSON path calls to their declared array argument while retaining every input lease.
 
 use super::{
-    resolve_call, ColumnType, FunctionBinding, FunctionDispatch, FunctionTypeResolver,
-    JsonPathFunction, Produced, ProductionControl, RoutineCallDescriptor, SQLError,
+    is_candidate, resolve_call, ColumnType, FunctionBinding, FunctionTypeResolver, Produced,
+    ProductionControl, RoutineCallDescriptor, SQLError,
 };
 use crate::type_resolution::call::{self, BindingCall, InferType};
 use crate::{SQLParam, ScalarExpr};
@@ -29,11 +29,11 @@ pub(in crate::type_resolution) fn bind_call(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     call::check_memory(memory.as_ref(), control)?;
-    if JsonPathFunction::lookup(&call.name).is_none()
-        || matches!(
-            call.binding.as_ref().and_then(|binding| binding.dispatch),
-            Some(FunctionDispatch::JsonPath { .. })
-        )
+    if !is_candidate(&call.name, call.binding.as_ref())
+        || call
+            .binding
+            .as_ref()
+            .is_some_and(FunctionBinding::has_packed_json_path)
         || call.binding.is_none()
             && resolver.is_some_and(|resolver| resolver.has_untyped_function(&call.name))
     {
@@ -45,6 +45,20 @@ pub(in crate::type_resolution) fn bind_call(
         effective,
         explicit_variadic,
     } = signature(&call.arguments, params, infer, control)?;
+    if let Some(binding) = call
+        .binding
+        .as_mut()
+        .filter(|binding| binding.dispatch.is_some())
+    {
+        return normalize(
+            binding,
+            &mut call.arguments,
+            &original,
+            explicit_variadic,
+            memory,
+            control,
+        );
+    }
     let selected = match resolve_call(
         &call.name,
         call.binding.as_ref(),
@@ -212,7 +226,6 @@ fn normalize(
     memory: &mut Option<MemoryReservation>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    let entry = JsonPathFunction::lookup(&binding.name).expect("selected JSON path declaration");
     let invocation = invocation(
         binding,
         arguments.len(),
@@ -279,7 +292,6 @@ fn normalize(
     *memory = control.combine(memory.take(), extra);
     *arguments = output;
     binding.invocation = None;
-    binding.dispatch = Some(entry.dispatch());
     control.check()?;
     Ok(())
 }

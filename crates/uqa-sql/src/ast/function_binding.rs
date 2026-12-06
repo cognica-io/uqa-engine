@@ -56,6 +56,13 @@ pub enum FunctionValueBinding {
 }
 
 impl FunctionBinding {
+    /// A selected JSON path call has a document and one path array once its variadic invocation has been consumed.
+    #[must_use]
+    pub fn has_packed_json_path(&self) -> bool {
+        matches!(self.dispatch, Some(FunctionDispatch::JsonPath { .. }))
+            && self.invocation.is_none()
+    }
+
     pub fn output_types(&self) -> Option<&[u32]> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::OutputTypes(types)) => Some(types),

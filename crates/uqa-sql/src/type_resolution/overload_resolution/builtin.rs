@@ -55,6 +55,10 @@ impl BuiltinFunctionOverload {
             crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid)
                 .map(crate::ast::FunctionDispatch::TextOutput)
                 .or_else(|| {
+                    crate::catalog::json_path::JsonPathFunction::by_oid(entry.oid)
+                        .map(crate::catalog::json_path::JsonPathFunction::dispatch)
+                })
+                .or_else(|| {
                     crate::catalog::lock_observation::LockObservation::by_oid(entry.oid)
                         .map(crate::ast::FunctionDispatch::LockObservation)
                 }),

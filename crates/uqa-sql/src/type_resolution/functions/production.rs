@@ -479,7 +479,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             control,
         );
     }
-    if crate::catalog::json_path::JsonPathFunction::lookup(original_name).is_some() {
+    if super::super::json_path::is_candidate(original_name, binding) {
         return super::super::json_path::resolve_type(
             FunctionTypeCall {
                 name: original_name,
