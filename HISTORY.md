@@ -59,6 +59,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Physical SQLite transactions retain their catalog lease in the checked-out connection and share the database owner's memory budget across index writes.
+
 - Storage providers that serialize identifier allocation now reserve physical tuple addresses during statement preparation and publish them with the row. Concurrent inserts keep distinct addresses when they commit in reverse order, including after deletion and reopen.
 
 - Directly constructed SQLite storage supports row locks, updates and deletes. The physical lock owner and MultiXact members survive rollback, reopen and conversion to native SQLite storage. New rows cannot inherit an aborted row's lock. Conversion preserves the allocated positions of table and system catalog rows through full and incremental backups.

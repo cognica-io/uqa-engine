@@ -148,6 +148,33 @@ fn local_file_owners_exclude_restore_and_handoff_without_losing_admission() {
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod protocol;
 
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+#[test]
+fn physical_transactions_retain_the_database_owners_memory_until_completion() {
+    let directory = tempfile::tempdir().unwrap();
+    let connection = ManagedConnection::open(&directory.path().join("owner.db")).unwrap();
+    let owner = connection.database_owner().unwrap();
+    let memory = owner.memory.budget();
+    let initial = memory.used();
+
+    for finish in [
+        ManagedConnection::commit_transaction,
+        ManagedConnection::rollback_transaction,
+    ] {
+        connection.begin_transaction().unwrap();
+        assert!(memory.used() > initial);
+        finish(&connection).unwrap();
+        assert_eq!(memory.used(), initial);
+    }
+
+    let request = StorageReadControl::with_limit(memory.limit());
+    let read = connection.retain_physical_catalog(Some(&request)).unwrap();
+    assert!(request.memory().used() > 0);
+    assert_eq!(memory.used(), initial);
+    drop(read);
+    assert_eq!(request.memory().used(), 0);
+}
+
 #[test]
 fn local_record_admission_keeps_current_owners_and_releases_its_guard() {
     let directory = tempfile::tempdir().unwrap();

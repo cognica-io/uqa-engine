@@ -698,18 +698,12 @@ impl ManagedConnection {
         if transaction.is_some() {
             return Err(SQLiteError::TransactionAlreadyActive);
         }
-        let control = uqa_storage::read_control::StorageReadControl::new(
-            &uqa_core::memory::MemoryBudget::new(
-                uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
-            ),
-            &self.session.write_cancellation,
-        );
         let catalog = (!self.record_access)
-            .then(|| self.retain_physical_catalog(&control))
+            .then(|| self.retain_physical_catalog(None))
             .transpose()?;
         let mut connection = self
             .pool
-            .checkout_with_cancellation(Some(control.cancellation()))?;
+            .checkout_with_cancellation(Some(&self.session.write_cancellation))?;
         self.check_native_access(connection.connection()?)?;
         connection.connection()?.execute_batch(statement)?;
         connection.physical_catalog = catalog;

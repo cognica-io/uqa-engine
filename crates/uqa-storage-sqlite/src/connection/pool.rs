@@ -221,7 +221,7 @@ impl ConnectionPool {
 pub(crate) struct PooledConnection {
     pool: Arc<ConnectionPool>,
     connection: Option<PhysicalConnection>,
-    pub(super) physical_catalog: Option<Box<dyn Send + Sync>>,
+    pub(super) physical_catalog: Option<super::ownership::PhysicalCatalogLease>,
 }
 
 impl PooledConnection {
