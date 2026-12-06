@@ -11,6 +11,47 @@ use uqa_core::{
 };
 
 #[test]
+fn analyzed_records_map_to_producer_slots_and_keep_hidden_descriptors() {
+    let hidden: RecordFields = vec![Some(ColumnType::BigInteger)].into();
+    let analyzed_fields: RecordFields =
+        vec![Some(ColumnType::SmallInteger), Some(ColumnType::Text)].into();
+    let input = RowSchema::with_types(
+        vec!["hidden".into(), "computed".into()],
+        vec![Some(ColumnType::Record); 2],
+    )
+    .with_record_fields([(0, hidden.clone())]);
+    let physical = RowSchema::select(&input, &[("row".into(), "computed".into())]);
+    let analyzed = RowSchema::with_types(vec!["row".into()], vec![Some(ColumnType::Record)])
+        .with_record_fields([(0, analyzed_fields.clone())]);
+    let budget = MemoryBudget::new(1 << 20);
+    let cancel = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &cancel, &cancel);
+    let result = physical
+        .with_record_fields_from_with_control(&analyzed, &control)
+        .unwrap();
+    assert_eq!(result.slot(0), Some(1));
+    assert_eq!(result.physical_width(), 2);
+    assert!(hidden.shares_storage(result.physical_record_fields(0).unwrap()));
+    assert!(analyzed_fields.shares_storage(result.record_fields(0).unwrap()));
+    assert!(physical.record_fields(0).is_none());
+    assert!(budget.used() > 0);
+    drop(result);
+    assert_eq!(budget.used(), 0);
+    assert!(physical
+        .with_record_fields_from_with_control(&RowSchema::default(), &control)
+        .unwrap()
+        .shares_index(&physical));
+    cancel.cancel();
+    assert_eq!(
+        physical
+            .with_record_fields_from_with_control(&analyzed, &control)
+            .unwrap_err()
+            .sqlstate(),
+        Some("57014")
+    );
+}
+
+#[test]
 fn field_and_descriptor_leases_follow_their_last_independent_reader() {
     let budget = MemoryBudget::new(1 << 20);
     let cancel = CancellationToken::new();

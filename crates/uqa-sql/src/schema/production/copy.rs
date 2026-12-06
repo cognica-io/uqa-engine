@@ -11,7 +11,10 @@ use super::{
     optional_type,
 };
 use crate::{
-    schema::{ColumnIdentity, RowSchema, SchemaBuildMetadata, SchemaMap, SchemaSet, ScoreSource},
+    schema::{
+        record_fields::RecordMetadata, ColumnIdentity, RowSchema, SchemaBuildMetadata, SchemaMap,
+        SchemaSet, ScoreSource,
+    },
     SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
@@ -20,12 +23,13 @@ pub(in crate::schema) fn metadata(
     input: &RowSchema,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
-    metadata_excluding(input, None, control)
+    metadata_for_layout(input, None, None, control)
 }
 
-pub(in crate::schema) fn metadata_excluding(
+pub(in crate::schema) fn metadata_for_layout(
     input: &RowSchema,
     removed: Option<&[crate::ast::InternalColumnRef]>,
+    record_fields: Option<SchemaMap<usize, RecordMetadata>>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
     let aliases = SchemaMap::from_produced(
@@ -43,6 +47,7 @@ pub(in crate::schema) fn metadata_excluding(
         aliases,
         identity_types(&input.index.cold.aliases, control)?,
         removed,
+        record_fields,
         control,
     )
 }
@@ -54,7 +59,7 @@ pub(super) fn metadata_with_identity_maps(
     alias_types: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
-    build_metadata(input, collations, aliases, alias_types, None, control)
+    build_metadata(input, collations, aliases, alias_types, None, None, control)
 }
 
 fn build_metadata(
@@ -63,6 +68,7 @@ fn build_metadata(
     aliases: SchemaMap<ColumnIdentity, usize>,
     alias_types: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
     removed: Option<&[crate::ast::InternalColumnRef]>,
+    record_fields: Option<SchemaMap<usize, RecordMetadata>>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
     control.check()?;
@@ -84,12 +90,15 @@ fn build_metadata(
         } else {
             cold.row_presence.clone()
         },
-        record_fields: SchemaMap::from_produced(
-            cold.record_fields.iter().map(|(slot, record)| {
-                Ok((inline(*slot, control)?, inline(record.clone(), control)?))
-            }),
-            control,
-        )?,
+        record_fields: match record_fields {
+            Some(fields) => fields,
+            None => SchemaMap::from_produced(
+                cold.record_fields.iter().map(|(slot, record)| {
+                    Ok((inline(*slot, control)?, inline(record.clone(), control)?))
+                }),
+                control,
+            )?,
+        },
         aliases,
         alias_types,
         internal: SchemaMap::from_produced(

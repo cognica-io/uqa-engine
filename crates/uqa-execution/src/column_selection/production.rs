@@ -28,13 +28,41 @@ impl<'a> ColumnSelection<'a> {
         columns: &[uqa_sql::ast::InternalColumnRef],
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        let (child, (schema, ordering, memory)) =
+        let (child, schema) = crate::physical::construction::OperatorBuild::run(child, |child| {
+            crate::RowSchema::without_internal_attributes_with_control(
+                child.row_schema(),
+                columns,
+                control,
+            )
+        })?;
+        Self::with_same_layout(child, schema, control)
+    }
+
+    pub(crate) fn with_analyzed_records(
+        child: Box<dyn PhysicalOperator + 'a>,
+        analyzed: &crate::RowSchema,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        crate::physical::construction::OperatorBuild::build(child, |owner| {
+            let schema = owner
+                .row_schema()
+                .with_record_fields_from_with_control(analyzed, control)?;
+            if !schema.shares_index(owner.row_schema()) {
+                owner.attach(|child| {
+                    Ok(Box::new(Self::with_same_layout(child, schema, control)?))
+                })?;
+            }
+            Ok(())
+        })
+    }
+
+    fn with_same_layout(
+        child: Box<dyn PhysicalOperator + 'a>,
+        schema: crate::RowSchema,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let (child, (ordering, memory)) =
             crate::physical::construction::OperatorBuild::run(child, |child| {
-                let schema = crate::RowSchema::without_internal_attributes_with_control(
-                    child.row_schema(),
-                    columns,
-                    control,
-                )?;
                 let mut ordering = ProductionVec::new(*control);
                 for order in child.output_ordering() {
                     ordering.push_produced(
@@ -43,7 +71,6 @@ impl<'a> ColumnSelection<'a> {
                 }
                 let (ordering, memory) = ordering.finish()?.into_parts();
                 Ok((
-                    schema,
                     ordering,
                     control.combine(memory, control.reserve(size_of::<Self>())?),
                 ))

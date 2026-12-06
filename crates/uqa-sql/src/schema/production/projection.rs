@@ -27,6 +27,44 @@ struct Column<'a> {
 }
 
 impl RowSchema {
+    /// Associate the analyzed descriptors of public columns with the slots of the physical producer. Hidden slots and the producer's physical layout remain available to enclosing operators.
+    pub fn with_record_fields_from_with_control(
+        &self,
+        analyzed: &Self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        if analyzed.index.cold.record_fields.is_empty() {
+            return Ok(self.clone());
+        }
+        let mut selected = uqa_core::memory::ProductionMap::new(*control);
+        for position in 0..self.len().min(analyzed.len()) {
+            control.check()?;
+            if let (Some(slot), Some(record)) =
+                (self.slot(position), analyzed.record_metadata(position))
+            {
+                selected.insert_copy(slot, record)?;
+            }
+        }
+        if selected.is_empty() {
+            return Ok(self.clone());
+        }
+        let record_fields = SchemaMap::from_produced(
+            self.index
+                .cold
+                .record_fields
+                .iter()
+                .filter(|(slot, _)| selected.get(*slot).is_none())
+                .chain(selected.iter().map(|(slot, record)| (slot, *record)))
+                .map(|(slot, record)| {
+                    Ok((inline(*slot, control)?, inline(record.clone(), control)?))
+                }),
+            control,
+        )?;
+        let metadata = copy::metadata_for_layout(self, None, Some(record_fields), control)?;
+        copy::with_metadata(self, metadata, control)
+    }
+
     /// Build a physical output from borrowed selected fields. Replacement releases no unrelated metadata and copies no discarded column payload.
     pub fn project_with_sources_with_control<'a>(
         input: &'a Self,
