@@ -180,6 +180,18 @@ impl Engine {
         wait: uqa_sql::ast::LockWait,
         display_name: &str,
     ) -> Result<crate::row_locks::LockAcquire, SQLError> {
+        self.acquire_row_lock(table, doc_id, strength, wait, display_name)
+            .map(|(_, outcome)| outcome)
+    }
+
+    pub(super) fn acquire_row_lock(
+        &self,
+        table: &str,
+        doc_id: uqa_core::DocId,
+        strength: uqa_sql::ast::LockStrength,
+        wait: uqa_sql::ast::LockWait,
+        display_name: &str,
+    ) -> Result<(crate::row_locks::RowLockKey, crate::row_locks::LockAcquire), SQLError> {
         let canonical = self.row_lock_table_name(table)?;
         let key = crate::row_locks::RowLockKey {
             table: self.row_locks.table_key(&canonical),
@@ -200,12 +212,13 @@ impl Engine {
             cancel: &self.runtime.cancellation,
             relation: display_name,
         };
-        self.row_locks.acquire_transaction_row(
+        let outcome = self.row_locks.acquire_transaction_row(
             &request,
             xid,
             || self.row_wait_target(&canonical, doc_id),
             || self.assign_tuple_xid_in_frame(),
-        )
+        )?;
+        Ok((key, outcome))
     }
 
     /// Refresh a named parameter after obtaining its transaction-retained logical lock. Execution workers already belong to the parent command, so this adapter must not reenter its thread-owned statement gate.
