@@ -287,7 +287,7 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let locker = TupleXmax::Transaction(NonZeroU32::new(811).unwrap());
     let group = TupleXmax::MultiXact(NonZeroU32::new(31).unwrap());
     let private = location(&db, 3);
-    let locked = change(address, TupleMarkChange::Lock(locker));
+    let initial_mark = change(address, TupleMarkChange::Lock(locker));
     change(private, TupleMarkChange::Lock(locker));
     let first = capture(&db, &store, Some(parent.backup()));
     db.sql("INSERT INTO located VALUES (4)", &[]).unwrap();
@@ -308,15 +308,15 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let complete = db.begin_backup(&store, full, &control).unwrap();
     let later = change(address, TupleMarkChange::Lock(locker));
     db.sql("ROLLBACK", &[]).unwrap();
-    assert_eq!(
+    let read = |table: &crate::TableState, location| {
         table
             .tuple_versions
             .owner()
             .unwrap()
-            .read_mark(namespace, address, &control)
-            .unwrap(),
-        Some(later)
-    );
+            .read_mark(table.document_id_namespace(), location, &control)
+            .unwrap()
+    };
+    assert_eq!(read(&table, address), Some(later));
     db.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
     let next = location(&db, 9);
     assert!(next > last);
@@ -325,7 +325,7 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let complete = finish_capture(complete);
     for (root, expected, next_address) in [
         (parent, None, private),
-        (first, Some(locked), last),
+        (first, Some(initial_mark), last),
         (child, Some(retired), next),
         (complete, Some(retired), next),
     ] {
@@ -343,23 +343,10 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
         let restored_table = restored.require_table("located").unwrap();
         assert_eq!(restored_table.document_id_namespace(), namespace);
         assert_eq!(location(&restored, 1), address);
+        assert_eq!(read(&restored_table, address), expected);
         assert_eq!(
-            restored_table
-                .tuple_versions
-                .owner()
-                .unwrap()
-                .read_mark(namespace, address, &control)
-                .unwrap(),
-            expected
-        );
-        assert_eq!(
-            restored_table
-                .tuple_versions
-                .owner()
-                .unwrap()
-                .read_mark(namespace, private, &control)
-                .unwrap(),
-            expected.map(|_| locked)
+            read(&restored_table, private),
+            expected.map(|_| initial_mark)
         );
         restored.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
         assert_eq!(location(&restored, 9), next_address);

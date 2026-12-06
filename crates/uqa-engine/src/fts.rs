@@ -343,29 +343,8 @@ impl Engine {
         };
         let (existed, source) = if known_new {
             (false, None)
-        } else if metadata.is_some() {
-            // A prepared rewrite retired its source while staging OLD and NEW.
-            let present = t
-                .document_store
-                .read()
-                .contains_doc_id(doc_id)
-                .map_err(|error| SQLError::Internal(format!("read existing document: {error}")))?;
-            (present, None)
         } else {
-            let stored = t
-                .document_store
-                .read()
-                .get_metadata(doc_id)
-                .map_err(|error| {
-                    crate::table_storage::document_store_read_error(
-                        "read existing tuple header",
-                        &error,
-                    )
-                })?;
-            let source = self
-                .command_overlay_document(&table_name, doc_id)?
-                .map_or(stored, |row| row.map(|row| row.metadata));
-            (stored.is_some(), source)
+            self.document_replacement_source(&table_name, &t, doc_id, metadata.is_some())?
         };
         // Value-index maintenance: unindex the previous field values
         // (put may replace an existing document), index the new ones.

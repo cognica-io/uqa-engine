@@ -50,6 +50,32 @@ impl Engine {
         )
     }
 
+    /// Count physical presence for indexes and select the command-visible version to retire when allocating a replacement header.
+    pub(crate) fn document_replacement_source(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        header_prepared: bool,
+    ) -> Result<(bool, Option<DocumentMetadata>), SQLError> {
+        if header_prepared {
+            // SQL staging already retired the source before forming OLD and NEW.
+            let present = state
+                .document_store
+                .read()
+                .contains_doc_id(doc_id)
+                .map_err(|error| document_store_read_error("read existing document", &error))?;
+            return Ok((present, None));
+        }
+        let stored = state
+            .document_store
+            .read()
+            .get_metadata(doc_id)
+            .map_err(|error| document_store_read_error("read existing tuple header", &error))?;
+        let source = self.command_row_or_else(table, doc_id, |row| row.metadata, || Ok(stored))?;
+        Ok((stored.is_some(), source))
+    }
+
     /// Read user fields for a rewrite. The replacement receives its own metadata from the destination table.
     pub(crate) fn get_document_for_mutation(
         &self,

@@ -166,18 +166,11 @@ impl SnapshotTableCut {
         Ok(())
     }
 
-    pub(crate) fn stored_expressions(
-        &self,
-    ) -> StorageBackendResult<impl Iterator<Item = StorageBackendResult<StoredTableExpressions>> + '_>
-    {
-        self.cut.check()?;
-        let (membership, identity) = self.membership.get()?;
-        assert!(identity.matches(&self.cut));
-        Ok(membership.sources.iter().map(|(_, table)| {
-            let columns = table.columns.captured(&self.cut)?;
-            let checks = table.table_checks.captured(&self.cut)?;
-            Ok((columns.get()?.clone(), checks.get()?.clone()))
-        }))
+    pub(crate) fn expressions(&self) -> SnapshotTableExpressions {
+        SnapshotTableExpressions {
+            cut: self.cut.clone(),
+            membership: std::sync::Arc::clone(&self.membership),
+        }
     }
 
     #[cfg(test)]
@@ -228,6 +221,29 @@ impl SnapshotTableCut {
                 uqa_storage::StorageBackendError::Other("table is absent from snapshot".into())
             })?
             .capture(&self.cut, self.physical.as_ref())
+    }
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub(crate) struct SnapshotTableExpressions {
+    cut: uqa_storage::memory_capture::MemoryCapture,
+    membership: std::sync::Arc<uqa_core::memory::Budgeted<CapturedTableMembership>>,
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+impl SnapshotTableExpressions {
+    pub(crate) fn stored_expressions(
+        &self,
+    ) -> StorageBackendResult<impl Iterator<Item = StorageBackendResult<StoredTableExpressions>> + '_>
+    {
+        self.cut.check()?;
+        let (membership, identity) = self.membership.get()?;
+        assert!(identity.matches(&self.cut));
+        Ok(membership.sources.iter().map(|(_, table)| {
+            let columns = table.columns.captured(&self.cut)?;
+            let checks = table.table_checks.captured(&self.cut)?;
+            Ok((columns.get()?.clone(), checks.get()?.clone()))
+        }))
     }
 }
 

@@ -56,10 +56,10 @@ pub(crate) type MemoryGraphCatalog =
 pub(crate) use table_membership::CapturedTable;
 pub(crate) use table_membership::PersistentTableRegistrySnapshot;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-pub(crate) use table_membership::SnapshotTableCut;
-#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) use table_membership::TableRegistryInput;
 pub(crate) use table_membership::{MembershipSnapshot, SnapshotTableSources, TableRegistry};
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub(crate) use table_membership::{SnapshotTableCut, SnapshotTableExpressions};
 pub(crate) use table_membership::{TableCatalogRevision, TableRegistryMap};
 pub(crate) use uqa_core::memory::RetainedValue as CatalogGeneration;
 mod session_state_lock;
