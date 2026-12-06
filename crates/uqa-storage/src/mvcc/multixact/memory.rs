@@ -14,7 +14,7 @@ use crate::{
     read_control::StorageReadControl,
     StorageBackendError, StorageBackendResult,
 };
-use std::{io::Cursor, num::NonZeroU32, ops::Bound, sync::Arc};
+use std::{num::NonZeroU32, ops::Bound, sync::Arc};
 use uqa_core::{
     image_io::ImageDecoder,
     memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryError, RetainedMap, RetainedMapSnapshot},
@@ -82,7 +82,7 @@ impl CapturedMultiXacts {
             bytes: bytes.clone(),
             _directory: groups.clone(),
         };
-        let reader = ImageReader::new(Cursor::new(group), control)?
+        let reader = ImageReader::from_bytes(group, control)?
             .with_source_control(Some(&self.control), control)?;
         Ok(Some((id, reader)))
     }
