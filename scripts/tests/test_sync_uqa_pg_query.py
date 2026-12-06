@@ -25,6 +25,24 @@ SPEC.loader.exec_module(SYNC)
 
 
 class SyncUQAPGQueryTest(unittest.TestCase):
+    def test_wrong_wrapper_or_library_stops_before_replacing_the_import(self) -> None:
+        source = pathlib.Path("wrapper")
+        for wrapper, library in (
+            ("different", SYNC.PARSER_CHAIN["library_revision"]),
+            (SYNC.PARSER_CHAIN["wrapper_revision"], "different"),
+        ):
+            with (
+                self.subTest(wrapper=wrapper, library=library),
+                mock.patch.object(
+                    SYNC, "parse_args", return_value=argparse.Namespace(check=False, source=source)
+                ),
+                mock.patch.object(SYNC, "run", side_effect=[wrapper, library]),
+                mock.patch.object(SYNC, "clear_imported_files") as clear,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "HEAD is different"):
+                    SYNC.main()
+                clear.assert_not_called()
+
     def test_build_adaptation_removes_only_the_obsolete_plugin_attributes(self) -> None:
         body = '\nfn main() { println!("cargo:rerun-if-changed=libpg_query"); }\n'
         with tempfile.TemporaryDirectory() as directory:
