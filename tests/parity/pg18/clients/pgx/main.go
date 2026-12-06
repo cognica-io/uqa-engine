@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func requireSQLState(err error, expected string) {
+func requireSQLSTATE(err error, expected string) {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != expected {
 		panic(fmt.Sprintf("expected SQLSTATE %s, got %T: %v", expected, err, err))
@@ -77,9 +77,9 @@ func main() {
 	}
 	var ignored int
 	err = conn.QueryRow(ctx, "SELECT 1 / 0").Scan(&ignored)
-	requireSQLState(err, "22012")
+	requireSQLSTATE(err, "22012")
 	err = conn.QueryRow(ctx, "SELECT 1").Scan(&ignored)
-	requireSQLState(err, "25P02")
+	requireSQLSTATE(err, "25P02")
 	if _, err = conn.Exec(ctx, "ROLLBACK"); err != nil {
 		panic(err)
 	}

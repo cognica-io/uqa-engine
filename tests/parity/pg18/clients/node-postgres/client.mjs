@@ -18,7 +18,7 @@ types.setTypeParser(23, "binary", (value) => {
   );
 });
 
-function requireSqlstate(error, expected) {
+function requireSQLSTATE(error, expected) {
   if (error.code !== expected) {
     throw new Error(`expected SQLSTATE ${expected}, got ${error.code}: ${error}`);
   }
@@ -50,13 +50,13 @@ try {
     await client.query("SELECT 1 / 0");
     throw new Error("division by zero unexpectedly succeeded");
   } catch (error) {
-    requireSqlstate(error, "22012");
+    requireSQLSTATE(error, "22012");
   }
   try {
     await client.query("SELECT 1");
     throw new Error("failed transaction unexpectedly accepted a query");
   } catch (error) {
-    requireSqlstate(error, "25P02");
+    requireSQLSTATE(error, "25P02");
   }
   await client.query("ROLLBACK");
 

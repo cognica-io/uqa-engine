@@ -31,6 +31,15 @@ PREVIOUS_WORD = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z]+)[ \t-]+\Z")
 MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 MARKDOWN_CODE = re.compile(r"(`+)(.*?)\1")
 RUSTDOC_NAME = re.compile(r"`([A-Z][a-zA-Z0-9]+)`")
+RUST_ACCESSOR = re.compile(r"^[ \t]*(?:pub(?:\([^()\n]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*"
+                           r"fn\s+([a-z]+)\s*\(", re.MULTILINE)
+CLIENT_FUNCTION = re.compile(r"^[ \t]*(?:(?:export|default|async|declare)\s+)*(?:function\b\s*\*?\s*|func\s+)"
+                             r"([a-z][a-zA-Z0-9_$]*)\s*(?=[(<\[])", re.MULTILINE)
+CLIENT_NAME = re.compile(r"((?<!\.)\.(?!\.)\s*)?(?<![\w$])([a-z][a-zA-Z0-9_$]*)(?![\w$])")
+CLIENT_TEXT = r"""//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'"""
+JS_TEXT = re.compile(CLIENT_TEXT + r"|`(?:\\[\s\S]|[^`\\])*`")
+GO_TEXT = re.compile(CLIENT_TEXT + r"|`[^`]*`")
+JS_FILES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx")
 NAME = re.compile(r"\b[A-Z][a-zA-Z0-9_]*\b")
 RUST_NAME_LITERAL = re.compile(r'(?:r(?P<fence>#{0,255}))?"(?P<name>[A-Z][a-zA-Z0-9_]*)"(?(fence)(?P=fence))')
 SERDE_ATTRIBUTE = re.compile(r"#\s*\[\s*serde\s*\(([^]]*)\)\s*\]")
@@ -81,7 +90,7 @@ def rust_text_ranges(source: str) -> list[tuple[int, int]]:
     return spans
 
 
-def rust_code(source, spans):
+def code_without_text(source, spans):
     """Mask non-code tokens while preserving lines and offsets into the original source."""
     pieces = []
     cursor = 0
@@ -207,6 +216,7 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     spellings = collections.defaultdict(set)
     terms, public_words, documented, mentions = set(), set(), set(), set()
     defined = set()
+    accessor_terms = set()
     public_types = collections.defaultdict(set)
     external_names = collections.defaultdict(set)
     owned_types = set()
@@ -228,11 +238,16 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
         owned = name not in imported and PROJECT_HEADER in source[:200]
         scopes = collections.defaultdict(lambda: collections.defaultdict(list))
         spans = rust_text_ranges(source)
-        code = rust_code(source, spans)
-        if owned:
-            wire_names.update(serialized_names(source, code, spans))
+        code = code_without_text(source, spans)
         line_breaks = [match.start() for match in re.finditer("\n", code)]
         lines = source.split("\n") if owned else ()
+        if owned:
+            wire_names.update(serialized_names(source, code, spans))
+            for method in RUST_ACCESSOR.finditer(code):
+                term = method[1].upper()
+                line = bisect.bisect_left(line_breaks, method.start(1))
+                if term in documented_types(lines, line):
+                    accessor_terms.add(term)
         used_terms = set(DOCUMENTED_TERM.findall(code)) if owned else set()
         for spelling, public, position in rust_names(code):
             spellings[spelling.lower()].add(spelling)
@@ -295,12 +310,36 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
                 checked.setdefault(key, set()).update(spellings[key])
     alternatives = "|".join(re.escape(term.title()) for term in sorted(unambiguous))
     components = re.compile(r"(?:" + alternatives + r")(?=[A-Z0-9_]|$)") if alternatives else None
-    return checked, components, wire_names, inconsistent_declarations
+    # A host-language accessor can be all lowercase while its documentation names the exact field.
+    client_terms = unambiguous | ((accessor_terms & documented) - public_words - documented_words)
+    alternatives = "|".join(sorted(client_terms, key=lambda term: (-len(term), term)))
+    client_components = (re.compile(r"(?=[A-Z])(?i:" + alternatives + r")(?=[A-Z0-9_]|$)", re.ASCII)
+                         if alternatives else None)
+    return checked, components, wire_names, inconsistent_declarations, client_components
 
 
-def violating_lines(name: str, source: str, names=None, components=None, wire_names=()) -> list[int]:
+def client_function_positions(source, text_tokens, components):
+    """Check project-declared functions and direct references within the same source file."""
+    code = code_without_text(source, (match.span() for match in text_tokens.finditer(source)))
+    names = collections.defaultdict(set)
+    for match in CLIENT_FUNCTION.finditer(code):
+        name = match[1]
+        if components.search(name):
+            names[name.lower()].add(components.sub(lambda word: word[0].upper(), name))
+    if names:
+        for match in CLIENT_NAME.finditer(code):
+            selector, name = match.groups()
+            expected = names.get(name.lower())
+            if not selector and expected and name not in expected:
+                yield match.start(2)
+
+
+def violating_lines(name: str, source: str, names=None, components=None, wire_names=(), client_components=None) -> list[int]:
     positions = {match.start() for pattern in (MACHINE_PATH, CREDENTIAL)
                  for match in pattern.finditer(source)}
+    if client_components and name.endswith((*JS_FILES, ".go")):
+        tokens = GO_TEXT if name.endswith(".go") else JS_TEXT
+        positions.update(client_function_positions(source, tokens, client_components))
     if names or components:
         names = names or {}
         literal_starts = None
@@ -351,7 +390,7 @@ def check_repository(root: pathlib.Path) -> list[str]:
 
     files = sorted(paths())
     imported = paths(":(attr:linguist-vendored)", ":(attr:linguist-generated)")
-    names, components, wire_names, declarations = canonical_names(root, files, imported)
+    names, components, wire_names, declarations, client_components = canonical_names(root, files, imported)
     violations = []
     for name in files:
         path = root / name
@@ -377,7 +416,7 @@ def check_repository(root: pathlib.Path) -> list[str]:
         identifiers = name.endswith((".rs", ".md")) or PROJECT_HEADER in source[:200]
         findings = violating_lines(source_name, source, names if authored else None,
                                    components if authored and identifiers else None,
-                                   wire_names if authored else ())
+                                   wire_names if authored else (), client_components if authored else None)
         violations.extend(f"{name}:{line}:{lines[line - 1]}"
                           for line in sorted(set(findings).union(declarations.get(name, ()))))
     return violations
