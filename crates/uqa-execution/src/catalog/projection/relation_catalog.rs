@@ -289,7 +289,7 @@ pub fn build_pg_class(
             catalog,
             &index.relation.schema,
             &index.relation.name,
-            index.relkind,
+            index.relkind.catalog_code(),
             catalog_usize(
                 index.columns.len() + index.definition.included_columns.len(),
                 "pg_class index column count",

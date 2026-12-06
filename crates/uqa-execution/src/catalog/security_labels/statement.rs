@@ -60,7 +60,7 @@ impl SecurityLabelContext<'_> {
             return Err(SQLError::Diagnostic {
                 sqlstate: "42809".into(),
                 message: format!("cannot set security label on relation \"{}\"", object.name),
-                detail: uqa_sql::catalog::analysis::relkind_not_supported_detail(kind),
+                detail: Some(kind.unsupported_detail().into()),
                 hint: None,
             });
         }

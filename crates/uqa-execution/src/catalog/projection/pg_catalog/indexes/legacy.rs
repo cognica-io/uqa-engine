@@ -10,6 +10,7 @@ use super::{
     index_columns, index_definition, split_schema_name, CatalogIndexRelation, CatalogReadView,
     IndexDefinition, RelationIdentity, RelationNameResolution, SQLError,
 };
+use uqa_sql::catalog::resolution::{CatalogRelationKind, RelationKind};
 
 pub(crate) fn catalog_index_relations(
     catalog: &CatalogReadView,
@@ -25,7 +26,7 @@ pub(crate) fn catalog_index_relations(
             definition: index_definition(index)
                 .map_err(|error| SQLError::Internal(error.to_string()))?,
             primary: false,
-            relkind: "i",
+            relkind: CatalogRelationKind::Index,
             is_partition: false,
             has_children: false,
             parent_index_oid: None,
@@ -63,7 +64,7 @@ pub(crate) fn catalog_index_relations(
                     ..IndexDefinition::default()
                 },
                 primary: key.kind == uqa_sql::ast::TableKeyConstraintKind::PrimaryKey,
-                relkind: "i",
+                relkind: CatalogRelationKind::Index,
                 is_partition: false,
                 has_children: false,
                 parent_index_oid: None,
@@ -113,12 +114,8 @@ fn append_index_tree(
     let snapshot = catalog
         .table(resolution, &index.table_name)?
         .ok_or_else(|| SQLError::UnknownTable(index.table_name.clone()))?;
-    index.relkind = if snapshot.hierarchy.partition_spec.is_some() {
-        "I"
-    } else {
-        "i"
-    };
-    let children = if index.relkind == "I" {
+    index.relkind = RelationKind::Index.catalog_kind(snapshot.hierarchy.partition_spec.is_some());
+    let children = if index.relkind == CatalogRelationKind::PartitionedIndex {
         catalog.direct_hierarchy_children(resolution, &index.table_name)?
     } else {
         Vec::new()

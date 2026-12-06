@@ -95,7 +95,7 @@ pub fn bind_sequence_owner(
         return Err(SQLError::Diagnostic {
             sqlstate: "42809".into(),
             message: format!("sequence cannot be owned by relation \"{}\"", relation.name),
-            detail: crate::catalog::analysis::relkind_not_supported_detail(kind.description()),
+            detail: Some(kind.catalog_kind(false).unsupported_detail().into()),
             hint: None,
         });
     };

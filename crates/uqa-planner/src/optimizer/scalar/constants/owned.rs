@@ -123,36 +123,7 @@ pub(super) fn fold_selected(
             false,
         )
     } else {
-        let empty = RowSchema::new_with_control(
-            control.finish(Vec::new(), control.empty_reservation())?,
-            control,
-        )?;
-        let expression = uqa_sql::bind_type_introspection_owned(
-            expression,
-            &empty,
-            &[],
-            resolver,
-            &production.storage,
-        )?;
-        if let (
-            Some(permissions),
-            ScalarExpr::Func {
-                binding: Some(binding),
-                ..
-            },
-        ) = (permissions, &*expression)
-        {
-            permissions.require_execute_with_control(binding, control)?;
-        }
-        let value = evaluate(&expression, control)?;
-        if let (ScalarExpr::Row(_), Value::Row(row)) = (&*expression, &*value) {
-            uqa_sql::expr::composites::TupleType::from_row(
-                row,
-                resolver.and_then(uqa_sql::FunctionTypeResolver::composite_types),
-                control,
-            )?;
-        }
-        (value, matches!(&*expression, ScalarExpr::Cast { .. }))
+        evaluate_constant(expression, production, permissions, resolver, evaluate)?
     };
     let literal = OwnedScalarExpr::literal(value, control)?;
     let untyped = !matches!(
@@ -162,6 +133,42 @@ pub(super) fn fold_selected(
         && eligibility::scalar_type(&literal, resolver, control)?.as_deref() == ty.as_deref();
     let value = literal.into_literal_value(control)?;
     production.adopt(retained_result(value, ty, !untyped, config)?)
+}
+
+fn evaluate_constant(
+    expression: OwnedScalarExpr,
+    production: ScalarProduction<'_, '_>,
+    permissions: Option<&dyn uqa_sql::catalog::security::builtin_routines::BuiltinRoutineExecution>,
+    resolver: Option<&dyn uqa_sql::FunctionTypeResolver>,
+    evaluate: impl FnOnce(&ScalarExpr, &ProductionControl<'_>) -> Result<Produced<Value>, SQLError>,
+) -> Result<(Produced<Value>, bool), SQLError> {
+    let control = &production.config.production;
+    let expression = uqa_sql::bind_type_introspection_owned(
+        expression,
+        &RowSchema::empty_with_control(control)?,
+        &[],
+        resolver,
+        &production.storage,
+    )?;
+    if let (
+        Some(permissions),
+        ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        },
+    ) = (permissions, &*expression)
+    {
+        permissions.require_execute_with_control(binding, control)?;
+    }
+    let value = evaluate(&expression, control)?;
+    if let (ScalarExpr::Row(_), Value::Row(row)) = (&*expression, &*value) {
+        uqa_sql::expr::composites::TupleType::from_row(
+            row,
+            resolver.and_then(uqa_sql::FunctionTypeResolver::composite_types),
+            control,
+        )?;
+    }
+    Ok((value, matches!(&*expression, ScalarExpr::Cast { .. })))
 }
 
 fn retained_result(

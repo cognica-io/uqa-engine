@@ -59,7 +59,7 @@ pub(crate) struct AnnotatedObject {
     owner: i64,
     pub(crate) persistence: RelationPersistence,
     incarnation: Option<[u8; 16]>,
-    pub(crate) unsupported_column_kind: Option<&'static str>,
+    pub(crate) unsupported_column_kind: Option<uqa_sql::catalog::resolution::CatalogRelationKind>,
 }
 
 impl AnnotatedObject {

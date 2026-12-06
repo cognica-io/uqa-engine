@@ -5,6 +5,7 @@
 //
 
 //! Stable diagnostics and SQLSTATEs for sequence value functions.
+use crate::catalog::resolution::CatalogRelationKind;
 use crate::SQLError;
 #[derive(Debug, thiserror::Error)]
 pub enum SequenceValueError {
@@ -12,8 +13,11 @@ pub enum SequenceValueError {
     Undefined(String),
     #[error("could not open relation with OID {0}")]
     MissingOid(i64),
-    #[error("cannot open relation \"{name}\": this operation is not supported for {kind}s")]
-    WrongKind { name: String, kind: &'static str },
+    #[error("cannot open relation \"{name}\": this operation is not supported for {}", kind.plural())]
+    WrongKind {
+        name: String,
+        kind: CatalogRelationKind,
+    },
     #[error("currval of sequence \"{0}\" is not yet defined in this session")]
     CurrvalUndefined(String),
     #[error("lastval is not yet defined in this session")]
@@ -47,17 +51,7 @@ impl SequenceValueError {
             Self::Undefined(_) => "42P01",
             Self::MissingOid(_) => "XX000",
             Self::WrongKind { name, kind } => {
-                let kinds = match kind {
-                    "index" => "indexes".into(),
-                    "partitioned index" => "partitioned indexes".into(),
-                    kind => format!("{kind}s"),
-                };
-                return SQLError::Diagnostic {
-                    sqlstate: "42809".into(),
-                    message: format!("cannot open relation \"{name}\""),
-                    detail: Some(format!("This operation is not supported for {kinds}.")),
-                    hint: None,
-                };
+                return crate::catalog::analysis::UnopenableRelation { name, kind }.error();
             }
             Self::CurrvalUndefined(_) | Self::LastvalUndefined => "55000",
             Self::SetvalOutOfBounds { .. } => "22003",

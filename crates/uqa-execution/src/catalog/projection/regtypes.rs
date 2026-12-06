@@ -33,6 +33,7 @@ use std::sync::Arc;
 use uqa_core::Value;
 use uqa_sql::ast::ColumnType;
 use uqa_sql::catalog::regobject::{numeric_regobject_oid, NumericRegobjectOid};
+use uqa_sql::catalog::resolution::{CatalogRelationKind, RelationKind};
 use uqa_sql::{ResultRow, SQLError};
 
 use crate::catalog::context::CatalogContext;
@@ -94,17 +95,45 @@ pub fn resolve_regclass_oid(
     relation_oid::regclass_input_oid(context, name).map(Some)
 }
 
+impl CatalogContext<'_> {
+    /// Read the physical kind of the already bound identity from the statement's catalog.
+    pub(crate) fn bound_relation_catalog_kind(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+        kind: RelationKind,
+    ) -> Result<CatalogRelationKind, SQLError> {
+        match kind {
+            RelationKind::Index => {
+                let catalog = self.catalog_read_view();
+                super::pg_catalog::catalog_index_by_name(&catalog, relation)?
+                    .map(|index| index.relkind)
+                    .ok_or_else(|| SQLError::UnknownTable(relation.qualified_name()))
+            }
+            RelationKind::Table => {
+                let catalog = self.catalog_read_view();
+                let partitioned = catalog
+                    .snapshot()
+                    .tables
+                    .get(relation)
+                    .is_some_and(|table| table.hierarchy.partition_spec.is_some());
+                Ok(kind.catalog_kind(partitioned))
+            }
+            other => Ok(other.catalog_kind(false)),
+        }
+    }
+}
+
 pub fn resolve_regclass_kind_by_oid(
     context: &CatalogContext<'_>,
     oid: i64,
-) -> Result<Option<(String, String)>, SQLError> {
+) -> Result<Option<(String, CatalogRelationKind)>, SQLError> {
     let catalog = context.catalog_read_view();
     let catalog = catalog.metadata_view();
     let resolution = context.session_execution_view().relation_name_resolution();
     Ok(relation_catalog_identities(&catalog, &resolution)?
         .into_iter()
         .find(|entry| entry.oid == oid)
-        .map(|entry| (entry.relation.name, entry.kind.to_string())))
+        .map(|entry| (entry.relation.name, entry.kind)))
 }
 
 fn object_name(names: &[String]) -> Result<(Option<&str>, &str), SQLError> {

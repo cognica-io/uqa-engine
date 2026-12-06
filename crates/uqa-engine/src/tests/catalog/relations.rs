@@ -88,3 +88,61 @@ fn temporary_namespace_allocation_follows_validation_and_stays_session_local() {
         sibling.temporary_schema_name()
     );
 }
+
+#[test]
+fn policy_drop_uses_the_bound_relation_kind_before_if_exists() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE SCHEMA local_data;
+         CREATE SCHEMA partition_data;
+         CREATE TABLE local_data.entries (n integer);
+         CREATE TABLE partition_data.entries (n integer) PARTITION BY RANGE (n);
+         CREATE INDEX entry_key ON local_data.entries(n);
+         CREATE INDEX entry_key ON partition_data.entries(n);
+         CREATE TYPE local_data.entry_value AS (n integer);
+         CREATE VIEW local_data.entry_view AS SELECT n FROM local_data.entries;
+         CREATE POLICY visible ON local_data.entries USING (n > 0);
+         SET search_path = partition_data, local_data",
+        &[],
+    )
+    .unwrap();
+    for (target, name, plural) in [
+        ("entry_key", "entry_key", "partitioned indexes"),
+        ("local_data.entry_key", "entry_key", "indexes"),
+        ("local_data.entry_value", "entry_value", "composite types"),
+    ] {
+        for modifier in ["", "IF EXISTS "] {
+            let sql = format!("DROP POLICY {modifier}visible ON {target}");
+            let error = db.sql(&sql, &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42809"), "{sql}");
+            assert_eq!(
+                error.primary().to_string(),
+                format!("cannot open relation \"{name}\""),
+                "{sql}"
+            );
+            assert_eq!(
+                error.detail(),
+                Some(format!("This operation is not supported for {plural}.").as_str()),
+                "{sql}"
+            );
+            assert_eq!(error.hint(), None);
+        }
+    }
+    db.sql(
+        "DROP POLICY IF EXISTS visible ON local_data.entry_view",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        db.sql(
+            "SELECT policyname FROM pg_policies WHERE schemaname = 'local_data'",
+            &[]
+        )
+        .unwrap()
+        .rows
+        .len(),
+        1
+    );
+    db.sql("DROP POLICY visible ON local_data.entries", &[])
+        .unwrap();
+}

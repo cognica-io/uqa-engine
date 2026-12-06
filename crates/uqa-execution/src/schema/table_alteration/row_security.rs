@@ -56,6 +56,18 @@ pub fn run<S: Clone + 'static>(
             || uqa_sql::catalog::SystemRelation::at(&target.relation.schema, &target.relation.name)
                 .is_some()
         {
+            let kind = entry
+                .binding
+                .authority
+                .catalog
+                .bound_relation_catalog_kind(&target.relation, target.kind)?;
+            if kind.cannot_open_as_table() {
+                return Err(uqa_sql::catalog::analysis::UnopenableRelation {
+                    name: target.relation.name,
+                    kind,
+                }
+                .error());
+            }
             missing_drop_policy(&target.relation.name, &statement.name, if_exists, notice)?;
             return Ok(SQLResult::empty());
         }

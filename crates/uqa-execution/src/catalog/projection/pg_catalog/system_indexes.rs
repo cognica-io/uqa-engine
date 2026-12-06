@@ -8,6 +8,7 @@
 
 use std::sync::LazyLock;
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
+use uqa_sql::catalog::resolution::CatalogRelationKind;
 use uqa_sql::{
     ast::{ColumnDef, IndexKey},
     catalog::{
@@ -107,7 +108,7 @@ impl SystemIndex {
                     ..IndexDefinition::default()
                 },
                 primary: key.primary,
-                relkind: "i",
+                relkind: CatalogRelationKind::Index,
                 is_partition: false,
                 has_children: false,
                 parent_index_oid: None,
