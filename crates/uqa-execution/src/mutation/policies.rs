@@ -346,11 +346,13 @@ impl TableChecks<'_> {
             }
             TriggerTuple::Original(TriggerInput::New) | TriggerTuple::Copied(TriggerInput::New) => {
                 match slot {
-                    TupleSlot::Heap(heap) => return Ok(stored(heap.metadata)),
-                    TupleSlot::Minimal(_) => {
-                        return Ok(TupleProjectionMetadata::Formed(
-                            composites::FormedTupleHeader::from_minimal_tuple(),
-                        ))
+                    TupleSlot::Physical(tuple) => {
+                        return Ok(match tuple.heap {
+                            Some(metadata) => stored(metadata),
+                            None => TupleProjectionMetadata::Formed(
+                                composites::FormedTupleHeader::from_minimal_tuple(),
+                            ),
+                        })
                     }
                     TupleSlot::Virtual => match (kind, self.command) {
                         (Check::Insert, Command::Insert { .. }) => {

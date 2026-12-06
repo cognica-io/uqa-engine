@@ -41,6 +41,7 @@ impl CTERows {
             Self::Prefix(rows) => {
                 let memory = control.reserve(size_of::<PrefixScan>())?;
                 Ok(Box::new(PrefixScan {
+                    output_slot: crate::batch::TupleSlot::minimal(rows.schema.len()),
                     rows,
                     position: 0,
                     _memory: memory,
@@ -149,6 +150,7 @@ impl Drop for PrefixState {
 
 struct PrefixScan {
     rows: SharedPrefix,
+    output_slot: crate::batch::TupleSlot,
     position: u64,
     _memory: Option<MemoryReservation>,
 }
@@ -170,7 +172,7 @@ impl PrefixScan {
                 state
                     .rows
                     .get(self.position)?
-                    .into_minimal_tuple(self.rows.schema.len()),
+                    .with_tuple_slot(&self.output_slot),
             );
             self.position += 1;
         }

@@ -80,7 +80,10 @@ fn only_a_complete_positional_projection_preserves_the_tuple_header() {
     ));
     row.tuple_slot = TupleSlot::heap(uqa_storage::DocumentMetadata::with_tuple_xmin(47), width);
     let slots = (0..width).collect::<Vec<_>>();
-    for original in [row.clone(), row.clone().into_minimal_tuple(width)] {
+    for original in [
+        row.clone(),
+        row.clone().with_tuple_slot(&TupleSlot::minimal(width)),
+    ] {
         let identity = original.project_with_values(slots.iter().copied().map(InputSlot));
         assert_eq!(identity.tuple_slot, original.tuple_slot);
         let extended = original.clone().append_values(vec![Value::Null]);

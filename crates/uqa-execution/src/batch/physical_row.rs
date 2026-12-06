@@ -479,8 +479,8 @@ impl PhysicalRow {
         }
     }
 
-    pub(crate) fn into_minimal_tuple(mut self, width: usize) -> Self {
-        self.tuple_slot = super::TupleSlot::Minimal(width);
+    pub(crate) fn with_tuple_slot(mut self, slot: &super::TupleSlot) -> Self {
+        self.tuple_slot = slot.clone();
         self
     }
 

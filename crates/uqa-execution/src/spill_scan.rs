@@ -10,7 +10,7 @@
 //! `open`, so disk batches are decoded one at a time and the file is removed
 //! even when execution stops early.
 
-use crate::batch::{Batch, RowSchema};
+use crate::batch::{Batch, RowSchema, TupleSlot};
 use crate::physical::{BackwardScanSupport, ExecResult, PhysicalOperator};
 use crate::spill::{SharedSpill, SharedSpillReader, SpillBuffer, SpillDrain};
 
@@ -27,7 +27,7 @@ pub struct SharedSpillScan {
     source: SharedSpill,
     schema: RowSchema,
     reader: Option<SharedSpillReader>,
-    read_minimal_tuples: bool,
+    cte_slot: Option<TupleSlot>,
     _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
@@ -39,10 +39,10 @@ impl SharedSpillScan {
         let memory = control.reserve(size_of::<Self>())?;
         let schema = source.row_schema().clone();
         Ok(Box::new(Self {
+            cte_slot: Some(TupleSlot::minimal(schema.len())),
             source,
             schema,
             reader: None,
-            read_minimal_tuples: true,
             _memory: memory,
         }))
     }
@@ -50,7 +50,7 @@ impl SharedSpillScan {
         let schema = source.row_schema().clone();
         Self {
             _memory: None,
-            read_minimal_tuples: false,
+            cte_slot: None,
             source,
             schema,
             reader: None,
@@ -84,9 +84,9 @@ impl PhysicalOperator for SharedSpillScan {
         else {
             return Ok(None);
         };
-        if self.read_minimal_tuples {
+        if let Some(slot) = &self.cte_slot {
             for row in &mut batch.rows {
-                row.tuple_slot = crate::batch::TupleSlot::Minimal(batch.schema.len());
+                row.tuple_slot = slot.clone();
             }
         }
         Ok(Some(batch))

@@ -13,26 +13,33 @@ use uqa_storage::DocumentMetadata;
 pub(crate) enum TupleSlot {
     #[default]
     Virtual,
-    Heap(Arc<HeapSlot>),
-    Minimal(usize),
+    Physical(Arc<PhysicalSlot>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct HeapSlot {
-    pub(crate) metadata: DocumentMetadata,
+pub(crate) struct PhysicalSlot {
     width: usize,
+    /// A minimal tuple has a descriptor but no stored heap header.
+    pub(crate) heap: Option<DocumentMetadata>,
 }
 
 impl TupleSlot {
     pub(crate) fn heap(metadata: DocumentMetadata, width: usize) -> Self {
-        Self::Heap(Arc::new(HeapSlot { metadata, width }))
+        Self::Physical(Arc::new(PhysicalSlot {
+            width,
+            heap: Some(metadata),
+        }))
+    }
+
+    /// A sort or CTE reader shares one minimal descriptor across its output rows.
+    pub(crate) fn minimal(width: usize) -> Self {
+        Self::Physical(Arc::new(PhysicalSlot { width, heap: None }))
     }
 
     fn width(&self) -> Option<usize> {
         match self {
             Self::Virtual => None,
-            Self::Heap(slot) => Some(slot.width),
-            Self::Minimal(width) => Some(*width),
+            Self::Physical(slot) => Some(slot.width),
         }
     }
 
