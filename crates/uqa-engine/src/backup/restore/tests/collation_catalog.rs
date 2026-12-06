@@ -626,9 +626,15 @@ fn restored_views_keep_the_selected_argument_observers(#[case] provider: Provide
                 INSERT INTO observations VALUES (1,'a'),(2,'b'),(4,'same');
                 CREATE VIEW observed AS SELECT id, value,
                     observers.pg_typeof(id) AS custom, pg_catalog.pg_typeof(id)::text AS kind,
-                    pg_catalog.pg_collation_for(value) AS locale, COALESCE(value,'absent') AS picked,
+                    pg_catalog.pg_collation_for(value) AS locale,
+                    pg_catalog.pg_collation_for(value COLLATE "POSIX") AS explicit_locale,
+                    COALESCE(value,'absent') AS picked,
                     observers."coalesce"(id,2) AS added, GREATEST(id,2) AS greatest,
-                    LEAST(id,2) AS least, NULLIF(id,2) AS unequal FROM observations"#, &[]).unwrap();
+                    LEAST(id,2) AS least, NULLIF(id,2) AS unequal FROM observations;
+                CREATE VIEW ordered_observations AS SELECT
+                    mode() WITHIN GROUP (ORDER BY id) = min(id) AS first_mode,
+                    percentile_disc(0.5) WITHIN GROUP (ORDER BY id) AS median
+                    FROM observations"#, &[]).unwrap();
         },
         |engine| {
             engine
@@ -643,22 +649,32 @@ fn restored_views_keep_the_selected_argument_observers(#[case] provider: Provide
                 .unwrap();
         },
         |engine| {
-            engine
+            let rows = engine
                 .sql("SELECT * FROM observed ORDER BY id", &[])
                 .unwrap()
-                .rows
+                .rows;
+            let ordered = engine
+                .sql("SELECT first_mode, median FROM ordered_observations", &[])
+                .unwrap()
+                .rows;
+            (rows, ordered)
         },
     );
-    for (rows, values) in [
+    for ((rows, ordered), values, median) in [
         (
             &initial,
             [(1, Some("a")), (2, Some("b")), (4, Some("same"))],
+            2,
         ),
         (
             &changed,
             [(2, Some("changed")), (3, None), (4, Some("same"))],
+            3,
         ),
     ] {
+        assert_eq!(ordered.len(), 1);
+        assert_eq!(ordered[0]["first_mode"], Value::Bool(true));
+        assert_eq!(ordered[0]["median"], Value::Int(median));
         assert_eq!(rows.len(), values.len());
         for (row, (id, value)) in rows.iter().zip(values) {
             assert_eq!(row["id"], Value::Int(id));
@@ -677,6 +693,7 @@ fn restored_views_keep_the_selected_argument_observers(#[case] provider: Provide
             assert_eq!(row["kind"], Value::Str("integer".into()));
             assert_eq!(row["custom"], Value::Str("user".into()));
             assert_eq!(row["locale"], Value::Str(r#""C""#.into()));
+            assert_eq!(row["explicit_locale"], Value::Str(r#""POSIX""#.into()));
         }
     }
 }

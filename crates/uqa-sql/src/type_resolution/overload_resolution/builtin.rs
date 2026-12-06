@@ -466,12 +466,7 @@ fn resolved(
     let (invocation, invocation_memory) = invocation.into_parts();
     let name = control.copy_text(&matched.builtin.name)?;
     let return_type = matched.builtin.return_type.clone_with_control(control)?;
-    let mut types = ProductionVec::new(*control);
-    types.reserve(matched.builtin.argument_types.len())?;
-    for ty in &matched.builtin.argument_types {
-        types.push_produced(ty.sql_name_with_control(control)?)?;
-    }
-    let types = types.finish()?;
+    let types = super::declared_argument_type_names(&matched.builtin.argument_types, control)?;
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();
