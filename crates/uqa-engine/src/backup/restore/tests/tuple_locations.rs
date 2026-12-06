@@ -190,11 +190,11 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
     #[case] provider: Provider,
 ) {
-    let mut returning = None;
+    let mut written = None;
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
         |db| {
-            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); INSERT INTO located VALUES (1,10),(2,20),(3,30)", &[]).unwrap();
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); INSERT INTO located VALUES (1,10),(2,20),(3,30),(4,40)", &[]).unwrap();
         },
         |db| {
             db.sql("BEGIN; UPDATE located SET n=0 WHERE FALSE", &[])
@@ -213,7 +213,20 @@ fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_back
             assert_eq!(updated["fresh"], Value::Int(0));
             assert_eq!(deleted["retired"], updated["writer"]);
             assert_ne!(updated["cmd"], deleted["cmd"]);
-            returning = Some((updated, deleted));
+            db.sql("UPDATE located SET n=301 WHERE id=3", &[]).unwrap();
+            let replacement = db
+                .sql("SELECT n,xmin,cmin FROM located WHERE id=3", &[])
+                .unwrap()
+                .rows
+                .remove(0);
+            assert_eq!(replacement["n"], Value::Int(301));
+            assert_eq!(replacement["xmin"], updated["writer"]);
+            assert_ne!(replacement["cmin"], deleted["cmd"]);
+            written = Some([
+                (updated["retired"].clone(), updated["cmd"].clone()),
+                (deleted["retired"].clone(), deleted["cmd"].clone()),
+                (replacement["xmin"].clone(), replacement["cmin"].clone()),
+            ]);
             db.sql("ROLLBACK", &[]).unwrap();
         },
         |db| {
@@ -225,19 +238,18 @@ fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_back
             .rows
         },
     );
-    let (updated, deleted) = returning.unwrap();
-    assert_eq!(initial.len(), 3);
+    assert_eq!(initial.len(), 4);
     assert_eq!(changed.len(), initial.len());
     assert!(initial.iter().all(|row| row["xmax"] == Value::Int(0)));
-    for (index, observed) in [updated, deleted].iter().enumerate() {
+    for (index, (writer, command)) in written.unwrap().into_iter().enumerate() {
         for field in ["id", "n", "ctid", "xmin"] {
             assert_eq!(changed[index][field], initial[index][field]);
         }
-        assert_eq!(changed[index]["xmax"], observed["retired"]);
-        assert_eq!(changed[index]["cmin"], observed["cmd"]);
-        assert_eq!(changed[index]["cmax"], observed["cmd"]);
+        assert_eq!(changed[index]["xmax"], writer);
+        assert_eq!(changed[index]["cmin"], command);
+        assert_eq!(changed[index]["cmax"], command);
     }
-    assert_eq!(changed[2], initial[2]);
+    assert_eq!(changed[3], initial[3]);
 }
 
 #[test]

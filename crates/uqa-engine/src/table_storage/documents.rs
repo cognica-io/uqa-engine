@@ -87,6 +87,7 @@ impl Engine {
     pub(crate) fn allocate_document_version(
         &self,
         table: &crate::TableState,
+        replacing: Option<DocumentMetadata>,
     ) -> Result<DocumentMetadata, SQLError> {
         let xid = self.tuple_version_xid()?;
         let location = table
@@ -104,9 +105,51 @@ impl Engine {
         let command = uqa_execution::mutation::statement_end::tuple_write_command(
             &self.transaction_command_counter(),
         )?;
+        if let Some(previous) = replacing {
+            self.retire_document_version(table, previous, xid, command)?;
+        }
         Ok(DocumentMetadata::with_tuple_xmin(xid)
             .with_tuple_location(location)
             .with_tuple_command_id(command))
+    }
+
+    pub(crate) fn retire_document_version(
+        &self,
+        table: &TableState,
+        source: DocumentMetadata,
+        xid: u32,
+        command: u32,
+    ) -> Result<DocumentMetadata, SQLError> {
+        let location = source.tuple_location().ok_or_else(|| {
+            SQLError::Internal("retiring row version has no physical location".into())
+        })?;
+        let raw = if source.tuple_xmin().is_some_and(|xmin| {
+            self.row_locks
+                .owns_visible_tuple_xmin(self.session_id, xmin)
+        }) {
+            let insertion = source.tuple_command_id().ok_or_else(|| {
+                SQLError::Internal(
+                    "tuple created in the current transaction has no insertion command".into(),
+                )
+            })?;
+            self.transaction_command_counter().combined_command_id(
+                insertion,
+                command,
+                self.query_retention_control()?.memory(),
+            )?
+        } else {
+            command
+        };
+        let xmax = uqa_storage::mvcc::TupleXmax::Transaction(
+            xid.try_into()
+                .map_err(|_| SQLError::Internal("zero retiring transaction ID".into()))?,
+        );
+        let mark = self.change_tuple_mark(
+            table,
+            location,
+            uqa_storage::mvcc::TupleMarkChange::Retire { xmax, command: raw },
+        )?;
+        Ok(source.with_tuple_mark(mark))
     }
 
     pub(crate) fn get_query_document_metadata(

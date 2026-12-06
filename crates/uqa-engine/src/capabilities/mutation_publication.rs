@@ -192,43 +192,10 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
                     "document `{table}` row {doc_id} has no tuple metadata"
                 ))
             })?;
-        let transaction = self.transaction_command_counter();
-        let deletion = uqa_execution::mutation::statement_end::tuple_write_command(&transaction)?;
-        let raw = if metadata.tuple_xmin().is_some_and(|xmin| {
-            self.row_locks
-                .owns_visible_tuple_xmin(self.session_id, xmin)
-        }) {
-            let insertion = metadata.tuple_command_id().ok_or_else(|| {
-                SQLError::Internal(
-                    "tuple created in the current transaction has no insertion command".into(),
-                )
-            })?;
-            transaction.combined_command_id(
-                insertion,
-                deletion,
-                self.query_retention_control()?.memory(),
-            )?
-        } else {
-            deletion
-        };
-        let location = metadata.tuple_location().ok_or_else(|| {
-            SQLError::Internal(format!(
-                "document `{table}` row {doc_id} has no physical location"
-            ))
-        })?;
-        let xid = self
-            .tuple_version_xid()?
-            .try_into()
-            .map_err(|_| SQLError::Internal("zero retiring transaction ID".into()))?;
-        let mark = self.change_tuple_mark(
-            &state,
-            location,
-            uqa_storage::mvcc::TupleMarkChange::Retire {
-                xmax: uqa_storage::mvcc::TupleXmax::Transaction(xid),
-                command: raw,
-            },
+        let command = uqa_execution::mutation::statement_end::tuple_write_command(
+            &self.transaction_command_counter(),
         )?;
-        Ok(metadata.with_tuple_mark(mark))
+        self.retire_document_version(&state, metadata, self.tuple_version_xid()?, command)
     }
 
     fn stage_shared_command_document(
