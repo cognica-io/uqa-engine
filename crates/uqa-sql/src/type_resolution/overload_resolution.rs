@@ -364,7 +364,7 @@ mod tests {
         )
         .expect("domain signature should match exactly");
         assert_eq!(domain_match.raw_exact_matches, 1);
-        assert_eq!(domain_match.exact_matches, 1);
+        assert_eq!(domain_match.exact_matches, 0);
 
         let base_match = match_function_signature(
             &[parameter("value", "int4", false)],
@@ -413,7 +413,7 @@ mod tests {
             base: Box::new(ColumnType::Integer),
         };
         let mut candidates = vec![
-            candidate(&["public.integer_domain"], 1, 1, 0),
+            candidate(&["public.integer_domain"], 1, 0, 0),
             candidate(&["int4"], 0, 1, 0),
         ];
         assert!(rank_function_matches(

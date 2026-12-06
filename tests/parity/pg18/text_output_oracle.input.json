@@ -53,6 +53,26 @@
       "sql": "SELECT format('x', 1), pg_catalog.format('%s', pg_typeof(1)), format('%s', pg_typeof(true)), format_shadow.format('qualified', 2)"
     },
     {
+      "id": "format_domain_type",
+      "sql": "CREATE DOMAIN format_shadow.\"ANY\" AS text"
+    },
+    {
+      "id": "format_domain_function",
+      "sql": "CREATE FUNCTION format_shadow.format(text, format_shadow.\"ANY\") RETURNS text LANGUAGE SQL IMMUTABLE AS 'SELECT $1 || $2::text'"
+    },
+    {
+      "id": "format_domain_exact",
+      "sql": "SELECT format('domain:'::text, 'value'::format_shadow.\"ANY\"), pg_catalog.format('%s', pg_typeof('value'::format_shadow.\"ANY\"))"
+    },
+    {
+      "id": "format_domain_ambiguity",
+      "sql": "SELECT format('domain:', 'value'::format_shadow.\"ANY\")"
+    },
+    {
+      "id": "format_domain_base",
+      "sql": "SELECT format('%s', 'plain'::text)"
+    },
+    {
       "id": "format_restore_path",
       "sql": "RESET search_path"
     },

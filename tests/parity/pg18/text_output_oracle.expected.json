@@ -307,6 +307,91 @@
       "id": "format_overload_resolution"
     },
     {
+      "sql": "CREATE DOMAIN format_shadow.\"ANY\" AS text",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_domain_type"
+    },
+    {
+      "sql": "CREATE FUNCTION format_shadow.format(text, format_shadow.\"ANY\") RETURNS text LANGUAGE SQL IMMUTABLE AS 'SELECT $1 || $2::text'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_domain_function"
+    },
+    {
+      "sql": "SELECT format('domain:'::text, 'value'::format_shadow.\"ANY\"), pg_catalog.format('%s', pg_typeof('value'::format_shadow.\"ANY\"))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "domain:value",
+              "\"ANY\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_domain_exact"
+    },
+    {
+      "sql": "SELECT format('domain:', 'value'::format_shadow.\"ANY\")",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42725",
+        "message": "function format(unknown, \"ANY\") is not unique",
+        "detail": null,
+        "hint": "Could not choose a best candidate function. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_domain_ambiguity"
+    },
+    {
+      "sql": "SELECT format('%s', 'plain'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42725",
+        "message": "function format(unknown, text) is not unique",
+        "detail": null,
+        "hint": "Could not choose a best candidate function. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_domain_base"
+    },
+    {
       "sql": "RESET search_path",
       "command_tags": [
         "RESET"

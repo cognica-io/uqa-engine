@@ -190,7 +190,7 @@ pub(in crate::type_resolution) fn match_signature_with_control<
         ) {
             if raw_actual == declared {
                 raw_exact_matches += 1;
-                exact_matches += 1;
+                exact_matches += usize::from(actual == declared);
             } else if actual == declared {
                 exact_matches += 1;
             } else if routine_type_accepts_implicit_cast(actual, declared) {
@@ -237,7 +237,7 @@ pub(in crate::type_resolution) fn match_signature_with_control<
         let actual = canonical_column_type_name_with_control(base_type(actual_type), control)?;
         if *raw_actual == *declared {
             raw_exact_matches += 1;
-            exact_matches += 1;
+            exact_matches += usize::from(*actual == *declared);
         } else if *actual == *declared {
             exact_matches += 1;
         } else if routine_type_accepts_implicit_cast(&actual, &declared) {
