@@ -18,8 +18,10 @@ pub(super) struct Admission {
     _held: NativeLeaseAdmission,
 }
 
-/// Existing owner slots carried zero before exact shared row coordination.
-const COORDINATION_PROTOCOL: u64 = 2;
+/// Every participating pool fences physical SQL transactions across a record-format conversion.
+const COORDINATION_PROTOCOL: u64 = 3;
+// A physical SQL transaction can refer to the pre-conversion layout until it ends.
+const PHYSICAL_CATALOG: u64 = u64::MAX;
 
 pub(super) struct Owner {
     _lease: Box<dyn Send + Sync>,
@@ -27,6 +29,14 @@ pub(super) struct Owner {
 }
 
 impl Owner {
+    pub(super) fn retain_physical_catalog(
+        &self,
+        control: &StorageReadControl,
+    ) -> Result<Box<dyn Send + Sync>> {
+        let _admission = self.admit_catalog(control, true)?;
+        Ok(self.file.retain(PHYSICAL_CATALOG, control)?)
+    }
+
     pub(super) fn sole_owner_admission(
         &self,
         control: &StorageReadControl,
@@ -46,14 +56,27 @@ impl Owner {
     }
 
     pub(super) fn admit_records(&self, control: &StorageReadControl) -> Result<Admission> {
+        self.admit_catalog(control, false)
+    }
+
+    fn admit_catalog(
+        &self,
+        control: &StorageReadControl,
+        share_physical: bool,
+    ) -> Result<Admission> {
         let held = self.file.admit(control)?;
         let mut compatible = true;
+        let mut physical = false;
         self.file.visit(control, &mut |protocol| {
-            compatible &= protocol == COORDINATION_PROTOCOL;
+            physical |= protocol == PHYSICAL_CATALOG;
+            compatible &= protocol == COORDINATION_PROTOCOL || protocol == PHYSICAL_CATALOG;
             Ok(())
         })?;
         if !compatible {
             return Err(SQLiteError::DatabaseCoordinationUpgradeBusy);
+        }
+        if physical && !share_physical {
+            return Err(SQLiteError::DatabaseRestoreBusy);
         }
         Ok(Admission {
             file: self.file.clone(),

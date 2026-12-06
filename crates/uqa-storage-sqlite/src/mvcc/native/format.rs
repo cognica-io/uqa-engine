@@ -22,6 +22,7 @@ mod graph_lookup_upgrade;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(super) mod image;
 mod occurrence_accelerators;
+mod physical_tuple_directory;
 
 const FORMAT_TABLE: &str = "_uqa_mvcc_native_format";
 pub(super) const NATIVE_CATALOG_VERSION: u16 = 49;
@@ -186,19 +187,28 @@ fn prepare_catalog_sources(
 }
 
 pub(in crate::mvcc) fn initialize(
+    source: &crate::ManagedConnection,
     connection: &Connection,
     control: &StorageReadControl,
 ) -> PhysicalResult<NativeMapping> {
     control.cancellation().check().map_err(VersionError::from)?;
     let _permit = crate::mvcc::admission::permit(connection, control)?;
     let transaction = crate::mvcc::admission::begin(connection, control)?;
-    let mapping = initialize_in(&transaction, control)?;
+    let mapping = initialize_from_catalog(&transaction, Some(source), control)?;
     crate::mvcc::admission::commit(transaction, control)?;
     Ok(mapping)
 }
 
 pub(in crate::mvcc) fn initialize_in(
     transaction: &Connection,
+    control: &StorageReadControl,
+) -> PhysicalResult<NativeMapping> {
+    initialize_from_catalog(transaction, None, control)
+}
+
+pub(in crate::mvcc) fn initialize_from_catalog(
+    transaction: &Connection,
+    source: Option<&crate::ManagedConnection>,
     control: &StorageReadControl,
 ) -> PhysicalResult<NativeMapping> {
     control.cancellation().check().map_err(VersionError::from)?;
@@ -233,6 +243,7 @@ pub(in crate::mvcc) fn initialize_in(
         }
     }
     create_provider_tables(transaction)?;
+    physical_tuple_directory::import(transaction, source, control)?;
     occurrence_accelerators::create(transaction)?;
     occurrence_accelerators::import(transaction, control)?;
     crate::Catalog::upgrade_metadata_cache_triggers(transaction)?;

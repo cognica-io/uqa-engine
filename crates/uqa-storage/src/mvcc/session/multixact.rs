@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 
 use super::{StorageBackendResult, StorageReadControl, VersionError, VersionedKeyValueStore};
 use crate::mvcc::{
-    multixact::{allocated_id, IDENTIFIER_NAMESPACE, RESERVE_ID},
+    multixact::{allocated_id, MULTIXACT_IDENTIFIER_NAMESPACE, RESERVE_ID},
     MultiXactMembers, MultiXactStore,
 };
 
@@ -21,7 +21,8 @@ impl MultiXactStore for VersionedKeyValueStore {
         control.check()?;
         let _admission = self.admit_autonomous_write()?;
         self.write_cancellation.check()?;
-        let reservation = self.allocate_admitted_identifiers(IDENTIFIER_NAMESPACE, RESERVE_ID)?;
+        let reservation =
+            self.allocate_admitted_identifiers(MULTIXACT_IDENTIFIER_NAMESPACE, RESERVE_ID)?;
         let id = allocated_id(reservation).map_err(VersionError::into_storage_error)?;
         let layout = self.persistence.multi_xact_record_layout();
         let key = layout

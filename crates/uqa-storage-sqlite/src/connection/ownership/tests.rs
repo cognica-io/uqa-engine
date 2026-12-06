@@ -159,8 +159,15 @@ fn local_record_admission_keeps_current_owners_and_releases_its_guard() {
     drop(admission);
     let held = first.admit_records(&control).unwrap();
     assert!(second.admit_records(&control).is_err());
+    assert!(second.retain_physical_catalog(&control).is_err());
     assert!(local::Admission::acquire(&path, false, &control).is_err());
     drop(held);
+    let reader = first.retain_physical_catalog(&control).unwrap();
+    let writer = second.retain_physical_catalog(&control).unwrap();
+    assert!(first.admit_records(&control).is_err());
+    drop(reader);
+    assert!(second.admit_records(&control).is_err());
+    drop(writer);
     drop(second.admit_records(&control).unwrap());
     drop(first);
     drop(second);

@@ -43,7 +43,7 @@ pub use backup_import::{
 };
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub use backup_target::{SQLiteBackupMapping, SQLiteBackupTarget};
-pub(crate) use schema::WritePermit;
+pub(crate) use schema::{RecordBinding, WritePermit};
 #[cfg(not(target_os = "emscripten"))]
 pub(crate) use serializable::recognizes_encrypted_state;
 pub use serializable::SQLiteSerializableAdmission;
@@ -133,7 +133,8 @@ impl SQLiteRecordStore {
         let native::NativeMapping {
             identity,
             namespace,
-        } = native::initialize_in(transaction, control).map_err(Error::into_version)?;
+        } = native::initialize_from_catalog(transaction, Some(connection), control)
+            .map_err(Error::into_version)?;
         Ok(Self {
             managed_allocations: receipts::ManagedAllocations::default(),
             data_commit: Arc::default(),
@@ -149,20 +150,30 @@ impl SQLiteRecordStore {
     }
 
     pub fn new(connection: &ManagedConnection) -> VersionResult<Self> {
+        let control = StorageReadControl::with_limit(
+            uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
+        );
+        Self::open_unmapped(connection, None, &control)
+    }
+
+    pub(crate) fn open_unmapped(
+        connection: &ManagedConnection,
+        binding: Option<RecordBinding>,
+        control: &StorageReadControl,
+    ) -> VersionResult<Self> {
         if connection.in_transaction() {
             return Err(VersionError::Storage(
                 SQLiteError::TransactionAlreadyActive.into(),
             ));
         }
-        let control = StorageReadControl::with_limit(
-            uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
-        );
         let _admission = connection
-            .admit_record_initialization(&control)
+            .admit_record_initialization(control)
             .map_err(|error| VersionError::Storage(error.into()))?;
         let connection = connection.record_connection();
         let identity = connection
-            .with(|connection| Ok(schema::initialize(connection)))
+            .with_record_connection(control, |sqlite, _| {
+                Ok(schema::initialize_bound(sqlite, binding, control))
+            })
             .map_err(|error| VersionError::Storage(error.into()))?
             .map_err(Error::into_version)?;
         Ok(Self {
@@ -197,9 +208,10 @@ impl SQLiteRecordStore {
             identity,
             namespace,
         } = connection
-            .with(|connection| Ok(native::initialize(connection, control)))
+            .with(|sqlite| Ok(native::initialize(&connection, sqlite, control)))
             .map_err(|error| VersionError::Storage(error.into()))?
             .map_err(Error::into_version)?;
+        connection.native_tuple_directory_committed();
         Ok(Self {
             managed_allocations: receipts::ManagedAllocations::default(),
             data_commit: Arc::default(),

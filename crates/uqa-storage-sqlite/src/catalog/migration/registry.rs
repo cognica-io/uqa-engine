@@ -38,13 +38,25 @@ impl Catalog {
     }
 
     pub(super) fn run_migrations(&self) -> Result<()> {
-        self.conn.with_mut(|conn| {
+        let control = uqa_storage::read_control::StorageReadControl::new(
+            &uqa_core::memory::MemoryBudget::new(
+                uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
+            ),
+            &self.conn.write_cancellation(),
+        );
+        let committed_owner = self.conn.with_mut(|conn| {
+            let standalone = conn.is_autocommit();
             // A savepoint joins an existing restore or owns the complete catalog migration.
             let transaction = conn.savepoint()?;
             Self::migrate_storage_in(&transaction)?;
+            let owner = self.conn.prepare_physical_catalog(&transaction, &control)?;
             transaction.commit()?;
-            Ok(())
-        })
+            Ok(standalone.then_some(owner).flatten())
+        })?;
+        if let Some(owner) = committed_owner {
+            self.conn.remember_memory_tuple_directory(owner);
+        }
+        Ok(())
     }
 
     /// Join the caller's physical transaction so provider format conversion and catalog bootstrap commit or roll back together.

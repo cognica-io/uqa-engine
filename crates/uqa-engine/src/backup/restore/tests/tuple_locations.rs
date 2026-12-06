@@ -15,6 +15,52 @@ fn document(value: i64) -> Document {
     Document::from([("value".into(), Value::Int(value))])
 }
 
+#[test]
+fn converted_physical_sqlite_headers_survive_full_and_incremental_restore() {
+    let read = |db: &Engine| {
+        db.sql(
+            "SELECT id,n,ctid,xmin,xmax,cmin,cmax FROM located ORDER BY id",
+            &[],
+        )
+        .unwrap()
+        .rows
+    };
+    let (initial, changed) = super::providers::compare_source_restores(
+        Provider::SQLiteNative,
+        |path| {
+            let raw = crate::tests::native_storage::legacy_engine(path);
+            raw.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer);
+                     INSERT INTO located VALUES (1,10),(2,20),(3,30);
+                     BEGIN; UPDATE located SET n=11 WHERE id=1; ROLLBACK",
+                &[],
+            )
+            .unwrap();
+            let before = read(&raw);
+            assert_eq!(before[0]["n"], Value::Int(10));
+            assert_ne!(before[0]["xmax"], Value::Int(0));
+            drop(raw);
+            let native = Engine::open(path).unwrap();
+            assert_eq!(read(&native), before);
+            native
+        },
+        |native| {
+            native
+                .sql(
+                    "UPDATE located SET n=12 WHERE id=1; DELETE FROM located WHERE id=2;
+                        INSERT INTO located VALUES (4,40)",
+                    &[],
+                )
+                .unwrap();
+        },
+        read,
+    );
+    assert_eq!(initial[2], changed[1]);
+    assert_eq!(changed[0]["n"], Value::Int(12));
+    assert_ne!(initial[0]["ctid"], changed[0]["ctid"]);
+    assert_eq!(changed[2]["id"], Value::Int(4));
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]

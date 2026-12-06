@@ -245,11 +245,11 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
     }
 
     fn tuple_version_marks(&self) -> Option<&dyn uqa_storage::mvcc::TupleVersionMarks> {
-        self.conn.is_native_record_session().then_some(&self.conn)
+        Some(&self.conn)
     }
 
     fn multi_xacts(&self) -> Option<&dyn uqa_storage::mvcc::MultiXactStore> {
-        self.conn.is_native_record_session().then_some(&self.conn)
+        Some(&self.conn)
     }
 
     fn transaction_affinity(&self) -> Option<uqa_storage::StorageSessionAffinity> {
