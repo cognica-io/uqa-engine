@@ -102,11 +102,7 @@ impl DatumResolver<'_> {
             .filter(|ty| !matches!(&**ty, ColumnType::AnyArray | ColumnType::Record)),
             PLpgSQLDatum::Rec {
                 declared_type_oid, ..
-            } => self
-                .record_type_oid(index, *declared_type_oid)
-                .map(|oid| self.types.resolve_type_oid_with_control(oid, control))
-                .transpose()?
-                .flatten(),
+            } => Some(self.record_type_with_control(index, *declared_type_oid, control)?),
             PLpgSQLDatum::Row { .. } => None,
             PLpgSQLDatum::RecField { .. } => unreachable!("record field selected above"),
         };

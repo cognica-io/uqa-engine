@@ -91,9 +91,8 @@ impl<'a> Interpreter<'a> {
             out_datums,
             found: parsed.found_datum,
             last_row_count: 0,
-            // Trigger activation returns one event row even when its catalog declaration retains SETOF.
-            is_set: def.returns_set()
-                && !uqa_sql::routines::declaration::routine_returns_trigger(def),
+            // The parser supplies NEW only for a DML trigger, whose activation returns one event row.
+            is_set: def.returns_set() && parsed.new_datum.is_none(),
             returns_void: parsed.scalar_result_oid
                 == Some(uqa_sql::catalog::type_metadata::pg_type_oid(
                     &ColumnType::Void,
@@ -170,15 +169,24 @@ impl<'a> Interpreter<'a> {
         parsed: &PLpgSQLFunction,
         context: &super::TriggerRoutineContext,
     ) -> Result<(), SQLError> {
-        if let Some(index) = parsed.new_datum {
-            self.values[index] = context.new.clone();
-            self.record_descriptors
-                .insert(index, context.row_schema.clone().into());
-        }
-        if let Some(index) = parsed.old_datum {
-            self.values[index] = context.old.clone();
-            self.record_descriptors
-                .insert(index, context.row_schema.clone().into());
+        let descriptor =
+            super::records::RecordVariableDescriptor::from_physical(context.row_descriptor.clone());
+        for (datum, row) in [
+            (parsed.new_datum, &context.new),
+            (parsed.old_datum, &context.old),
+        ] {
+            if let Some(index) = datum {
+                self.values[index] = match row {
+                    Value::Record(fields) => Value::Record(
+                        fields
+                            .clone()
+                            .with_type_oid(descriptor.type_oid())
+                            .into_expanded_record(),
+                    ),
+                    value => value.clone(),
+                };
+                self.record_descriptors.insert(index, descriptor.clone());
+            }
         }
         for (index, datum) in parsed.datums.iter().enumerate() {
             let PLpgSQLDatum::Var(variable) = datum else {
@@ -190,9 +198,13 @@ impl<'a> Interpreter<'a> {
             self.values[index] = match promise {
                 PLpgSQLPromise::TriggerName => Value::Str(context.name.clone()),
                 PLpgSQLPromise::Timing => Value::Str(context.when.clone()),
-                PLpgSQLPromise::Level => Value::Str(context.level.clone()),
+                PLpgSQLPromise::Level => {
+                    Value::Str(if context.row { "ROW" } else { "STATEMENT" }.into())
+                }
                 PLpgSQLPromise::Operation => Value::Str(context.operation.clone()),
-                PLpgSQLPromise::RelationOID => Value::Int(context.relation_oid),
+                PLpgSQLPromise::RelationOID => {
+                    Value::Int(i64::from(context.row_descriptor.relation_oid))
+                }
                 PLpgSQLPromise::TableName => Value::Str(context.table_name.clone()),
                 PLpgSQLPromise::TableSchema => Value::Str(context.table_schema.clone()),
                 PLpgSQLPromise::ArgumentCount => {
@@ -275,10 +287,20 @@ impl<'a> Interpreter<'a> {
                 "PL/pgSQL expression returned multiple columns".into(),
             ));
         }
-        Ok((
-            result.value_at(0, 0).cloned().unwrap_or(Value::Null),
-            result.column_types.first().cloned().flatten(),
-        ))
+        let value = result.value_at(0, 0).cloned().unwrap_or(Value::Null);
+        // SPI materializes the result of a query. A simple expression can return the expanded input itself.
+        let value = if prepared.simple_expression {
+            value
+        } else {
+            let control = uqa_core::memory::ProductionControl::uncontrolled();
+            uqa_sql::expr::composites::flatten_value_with_control(
+                control.finish(value, None)?,
+                &control,
+            )?
+            .into_uncontrolled()
+            .expect("ordinary procedural query result")
+        };
+        Ok((value, result.column_types.first().cloned().flatten()))
     }
 
     pub(super) fn eval_boolean(&self, expr: &PLpgSQLExpression) -> Result<Option<bool>, SQLError> {

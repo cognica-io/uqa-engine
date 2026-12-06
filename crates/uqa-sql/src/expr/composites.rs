@@ -35,7 +35,9 @@ pub use ownership::{
     descriptor_with_control, CompositeDescriptorInput, OwnedCompositeTypeDescriptor,
 };
 pub use retained::CompositeConstantSource;
-pub use retention::{flatten_value_with_control, retain_value_with_control};
+pub use retention::{
+    flatten_value_with_control, retain_expression_value_with_control, retain_value_with_control,
+};
 
 /// Classify an admitted physical value without reading its payload or invoking input.
 pub fn datum_is_composite(

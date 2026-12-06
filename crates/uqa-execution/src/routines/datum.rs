@@ -41,6 +41,43 @@ impl Interpreter<'_> {
         self.assign_datum_typed(idx, value, None, None)
     }
 
+    fn assign_record(
+        &mut self,
+        idx: usize,
+        value: Value,
+        source: Option<&ColumnType>,
+        record_schema: Option<uqa_sql::RowSchema>,
+        declared_type_oid: Option<u32>,
+    ) -> Result<(), SQLError> {
+        let same_record = match (&self.values[idx], &value) {
+            (Value::Datum(previous), Value::Datum(next)) => {
+                previous.shares_expanded_record_with(next)
+            }
+            (Value::Record(previous), Value::Record(next)) => previous
+                .expanded_binding()
+                .zip(next.expanded_binding())
+                .is_some_and(|(previous, next)| previous.is_same_record(next)),
+            _ => false,
+        };
+        if same_record {
+            return Ok(());
+        }
+        let (value, descriptor) = super::records::RecordVariableDescriptor::bind(
+            value,
+            source,
+            record_schema,
+            declared_type_oid,
+            self.services.expressions,
+        )?;
+        self.values[idx] = value;
+        if let Some(descriptor) = descriptor {
+            self.record_descriptors.insert(idx, descriptor);
+        } else {
+            self.record_descriptors.remove(&idx);
+        }
+        Ok(())
+    }
+
     pub(super) fn assign_datum_typed(
         &mut self,
         idx: usize,
@@ -71,22 +108,7 @@ impl Interpreter<'_> {
             }
             PLpgSQLDatum::Rec {
                 declared_type_oid, ..
-            } => {
-                let (value, descriptor) = super::records::RecordVariableDescriptor::bind(
-                    value,
-                    source,
-                    record_schema,
-                    *declared_type_oid,
-                    self.services.expressions,
-                )?;
-                self.values[idx] = value;
-                if let Some(descriptor) = descriptor {
-                    self.record_descriptors.insert(idx, descriptor);
-                } else {
-                    self.record_descriptors.remove(&idx);
-                }
-                Ok(())
-            }
+            } => self.assign_record(idx, value, source, record_schema, *declared_type_oid),
             PLpgSQLDatum::RecField { field, parent } => {
                 let target_type = self.datum_type(idx)?;
                 let value = match target_type.as_ref() {

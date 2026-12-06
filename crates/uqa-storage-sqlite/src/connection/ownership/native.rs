@@ -32,9 +32,11 @@ impl Owner {
     pub(super) fn retain_physical_catalog(
         &self,
         control: &StorageReadControl,
-    ) -> Result<Box<dyn Send + Sync>> {
+    ) -> Result<super::PhysicalCatalogLease> {
         let _admission = self.admit_catalog(control, true)?;
-        Ok(self.file.retain(PHYSICAL_CATALOG, control)?)
+        Ok(super::PhysicalCatalogLease::Native {
+            _held: self.file.retain_slot(PHYSICAL_CATALOG, (), control)?,
+        })
     }
 
     pub(super) fn sole_owner_admission(

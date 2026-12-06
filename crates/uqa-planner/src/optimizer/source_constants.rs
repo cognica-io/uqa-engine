@@ -15,6 +15,7 @@ mod tests;
 use super::scalar::ScalarProduction;
 use crate::{QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan};
 use map::Constants;
+pub(in crate::optimizer) use production::output_literal;
 use uqa_core::Value;
 use uqa_sql::{
     plan::{MutableQueryPlan, OwnedScalarExpr},

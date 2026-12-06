@@ -39,7 +39,7 @@ pub struct PLpgSQLPreparations {
 
 pub(super) struct PreparedFragment {
     source: Arc<PLpgSQLSource>,
-    simple_expression: bool,
+    pub(super) simple_expression: bool,
     pub syntax: Arc<Statement>,
     pub analysis: FragmentAnalysis,
     valid: AtomicBool,

@@ -59,6 +59,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- PL/pgSQL row triggers preserve decoded fields when copying `OLD` or `NEW` to a local record. An UPDATE trigger can return a record containing a `tsvector` column with its lexemes and positions intact.
+
+- Eligible single-row joins preserve the surviving input tuple. The planner discards unused scalar expressions in the removed input and retains the privileges required by its column references.
+
+- Physical SQLite transactions retain their catalog lease in the checked-out connection and share the database owner's memory budget across index writes.
+
 - Storage providers that serialize identifier allocation now reserve physical tuple addresses during statement preparation and publish them with the row. Concurrent inserts keep distinct addresses when they commit in reverse order, including after deletion and reopen.
 
 - Directly constructed SQLite storage supports row locks, updates and deletes. The physical lock owner and MultiXact members survive rollback, reopen and conversion to native SQLite storage. New rows cannot inherit an aborted row's lock. Conversion preserves the allocated positions of table and system catalog rows through full and incremental backups.
@@ -67,7 +73,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - PL/pgSQL simple `CASE` uses the evaluated operand type, and row triggers can return named composite values with dropped attributes. `UPDATE`, `DELETE` and text-search filters compare fields extracted from composite values using SQL operators.
 
-- PL/pgSQL preserves the field types of an absent trigger row. Returning that row from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
+- PL/pgSQL gives `OLD` and `NEW` the triggering relation's row type, including when either record is NULL or a statement trigger has no row. Fields of an absent record retain their declared types. Returning that record from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
 
 - `format`, `concat` and `concat_ws` use the SQL output function of each argument, including catalog identifiers and elements supplied by `VARIADIC`.
 

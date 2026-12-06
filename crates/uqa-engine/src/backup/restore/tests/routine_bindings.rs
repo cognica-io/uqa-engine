@@ -13,6 +13,72 @@ use uqa_sql::ast::{Expr, FunctionBody};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_triggers_return_decoded_rows_and_independent_record_copies(#[case] provider: Provider) {
+    let (initial, changed) = providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE indexed_articles (id integer, words tsvector);
+                 CREATE FUNCTION keep_article() RETURNS trigger LANGUAGE plpgsql AS $$
+                 DECLARE result record;
+                 BEGIN
+                     IF TG_OP = 'UPDATE' THEN result := NEW; RETURN result; END IF;
+                     RETURN NEW;
+                 END $$;
+                 CREATE TRIGGER keep_article BEFORE INSERT OR UPDATE ON indexed_articles
+                 FOR EACH ROW EXECUTE FUNCTION keep_article();
+                 CREATE VIEW article_words AS SELECT a.id, a.words FROM indexed_articles a
+                 CROSS JOIN (VALUES (1 / 0)) AS unused(x);
+                 INSERT INTO indexed_articles VALUES (1, 'cat:1 dogs:2'), (2, 'old:3')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE indexed_articles SET words = 'new:4' WHERE id = 1;
+                    DELETE FROM indexed_articles WHERE id = 2;
+                    INSERT INTO indexed_articles VALUES (3, 'added:5')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("BEGIN", &[]).unwrap();
+            let rows = db
+                .sql(
+                    "UPDATE indexed_articles SET id = id WHERE id = 1 RETURNING words::text",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(rows.affected_rows, 1);
+            db.sql("ROLLBACK", &[]).unwrap();
+            db.sql("SELECT words::text FROM article_words ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["words"].clone())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            Value::Str("'cat':1 'dogs':2".into()),
+            Value::Str("'old':3".into())
+        ]
+    );
+    assert_eq!(
+        changed,
+        [Value::Str("'new':4".into()), Value::Str("'added':5".into())]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] provider: Provider) {
     let (initial, changed) = providers::compare_full_and_incremental_restores(
         provider,
@@ -24,6 +90,10 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                  CREATE FUNCTION build_entry() RETURNS trigger LANGUAGE plpgsql AS $$
                    DECLARE result result_row;
                    BEGIN
+                     IF pg_typeof(NEW) IS DISTINCT FROM 'entries'::regtype
+                        OR pg_typeof(OLD) IS DISTINCT FROM 'entries'::regtype THEN
+                       RAISE EXCEPTION 'unexpected trigger row types %, %', pg_typeof(NEW), pg_typeof(OLD);
+                     END IF;
                      IF NEW.label = 'suppressed' THEN RETURN OLD; END IF;
                      IF NEW.label = 'formed' THEN
                        OLD.id := NEW.id;

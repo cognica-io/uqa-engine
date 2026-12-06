@@ -8,6 +8,8 @@
 
 use super::{Value, ValueRetentionError};
 use crate::memory::{MemoryError, Produced, ProductionControl};
+mod binding;
+pub use binding::ExpandedRecordBinding;
 mod descriptor;
 pub use descriptor::RecordDescriptor;
 
@@ -18,6 +20,7 @@ pub type RecordIterMut<'a> =
 #[derive(Debug, Clone, Default)]
 pub struct RecordValue {
     storage: Box<RecordStorage>,
+    binding: Option<ExpandedRecordBinding>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -59,6 +62,7 @@ impl RecordValue {
         debug_assert_eq!(values.len(), descriptor.field_names().len());
         Self {
             storage: Box::new(RecordStorage { values, descriptor }),
+            binding: None,
         }
     }
 
@@ -82,7 +86,10 @@ impl RecordValue {
     }
     #[must_use]
     pub fn with_type_oid(mut self, type_oid: Option<u32>) -> Self {
-        self.storage.descriptor = self.storage.descriptor.with_type_oid(type_oid);
+        if self.type_oid() != type_oid {
+            self.binding = None;
+            self.storage.descriptor = self.storage.descriptor.with_type_oid(type_oid);
+        }
         self
     }
     #[must_use]
@@ -98,6 +105,7 @@ impl RecordValue {
         &self.storage.values
     }
     pub fn values_mut(&mut self) -> &mut [Value] {
+        self.binding = None;
         &mut self.storage.values
     }
     pub(in crate::types) fn retirement_values(&mut self) -> &mut Vec<Value> {
@@ -110,6 +118,7 @@ impl RecordValue {
         self.descriptor().field_names().iter().zip(self.values())
     }
     pub fn iter_mut(&mut self) -> RecordIterMut<'_> {
+        self.binding = None;
         self.storage
             .descriptor
             .field_names()
@@ -124,10 +133,10 @@ impl RecordValue {
         ))
     }
     pub fn get_mut(&mut self, index: usize) -> Option<(&String, &mut Value)> {
-        Some((
-            self.storage.descriptor.field_names().get(index)?,
-            self.storage.values.get_mut(index)?,
-        ))
+        let name = self.storage.descriptor.field_names().get(index)?;
+        let value = self.storage.values.get_mut(index)?;
+        self.binding = None;
+        Some((name, value))
     }
     #[must_use]
     pub fn first(&self) -> Option<(&String, &Value)> {
@@ -155,6 +164,7 @@ impl RecordValue {
     }
     pub fn with_values(mut self, values: Vec<Value>) -> Result<Self, ValueRetentionError> {
         Self::validate_width(values.len(), self.len())?;
+        self.binding = None;
         self.storage.values = values;
         Ok(self)
     }
@@ -246,6 +256,7 @@ impl RecordValue {
             .capacity()
             .checked_mul(size_of::<Value>())
             .and_then(|bytes| bytes.checked_add(self.descriptor().retained_buffer_bytes().ok()?))
+            .and_then(|bytes| bytes.checked_add(self.binding_retained_bytes()))
             .and_then(|bytes| bytes.checked_add(Self::retained_header_bytes()))
             .ok_or(MemoryError::SizeOverflow)
     }
@@ -341,6 +352,9 @@ impl crate::memory::ObserveAllocations for RecordValue {
         let RecordStorage { values, descriptor } = self.storage.as_ref();
         observer.child(values)?;
         observer.child(descriptor)?;
+        if let Some(binding) = self.expanded_binding() {
+            binding.observe_allocations(observer)?;
+        }
         Ok(())
     }
 }

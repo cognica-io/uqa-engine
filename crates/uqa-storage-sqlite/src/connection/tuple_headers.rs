@@ -194,7 +194,7 @@ impl ManagedConnection {
         // BEGIN retains the catalog format until its pinned physical connection is returned.
         let active = self.session.transaction.lock().is_some();
         let _catalog = (!active)
-            .then(|| self.retain_physical_catalog(control))
+            .then(|| self.retain_physical_catalog(Some(control)))
             .transpose()?;
         if let Some(error) = self.session.transaction_failure.lock().as_ref() {
             return Err(SQLiteError::TransactionAborted(error.clone()).into());

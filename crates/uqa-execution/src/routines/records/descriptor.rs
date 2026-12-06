@@ -32,7 +32,7 @@ impl From<RowSchema> for RecordVariableDescriptor {
 }
 
 impl RecordVariableDescriptor {
-    fn from_physical(physical: Arc<CompositeTypeDescriptor>) -> Self {
+    pub(in crate::routines) fn from_physical(physical: Arc<CompositeTypeDescriptor>) -> Self {
         let schema = RowSchema::with_column_metadata(
             None,
             physical.attributes.iter().map(|attribute| {
@@ -63,7 +63,12 @@ impl RecordVariableDescriptor {
         if matches!(value, Value::Null) {
             return Ok((value, Some(Self::from_physical(target))));
         }
-        if matches!(&value, Value::Datum(datum) if datum.type_oid() == oid) {
+        let same_row_type = match &value {
+            Value::Datum(datum) => datum.type_oid() == oid,
+            Value::Record(record) => record.type_oid() == Some(oid),
+            _ => false,
+        };
+        if same_row_type {
             return Self::bind_anonymous(value, schema, engine);
         }
         let composite = match &value {
@@ -150,19 +155,24 @@ impl RecordVariableDescriptor {
                         .into_descriptor()
                         .expect("physical record descriptor")
                 };
+                // Each assigned variable owns its expanded record while the flat tuple can be shared.
+                let tuple = Value::Datum(datum.clone().without_record_fields());
                 Ok((
                     physical
-                        .expand_record_with_control(&value, &control)?
+                        .expand_record_with_control(&tuple, &control)?
                         .into_uncontrolled()
                         .expect("procedural expanded record"),
                     Some(Self::from_physical(physical)),
                 ))
             }
-            Value::Record(ref record) if record.type_oid().is_some() => {
+            Value::Record(record) if record.type_oid().is_some() => {
                 let oid = record.type_oid().expect("named record");
                 let descriptor =
                     uqa_sql::expr::composites::descriptor(engine.composite_types(), oid)?;
-                Ok((value, Some(Self::from_physical(descriptor))))
+                Ok((
+                    Value::Record(record.into_assigned_record()),
+                    Some(Self::from_physical(descriptor)),
+                ))
             }
             Value::Record(_) | Value::Null => Ok((value, schema.map(Self::from))),
             Value::Row(row) => {

@@ -69,7 +69,8 @@ pub(crate) fn field_type_with_control(
     Ok(control.finish(ty, memory)?)
 }
 
-pub(crate) fn type_by_oid_with_control(
+/// Resolve a selected type OID using the built-in types and the active value catalog.
+pub fn type_by_oid_with_control(
     oid: u32,
     catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,

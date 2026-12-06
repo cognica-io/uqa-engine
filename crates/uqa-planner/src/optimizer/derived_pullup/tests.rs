@@ -12,6 +12,8 @@ use uqa_sql::{
     ColumnType,
 };
 
+mod singleton_joins;
+
 struct Catalog;
 impl uqa_sql::FunctionTypeResolver for Catalog {
     fn resolve_function_type(

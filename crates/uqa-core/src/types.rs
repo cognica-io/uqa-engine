@@ -77,7 +77,7 @@ pub use jsonb::{
 pub use legacy_vector::{LegacyVectorKind, LegacyVectorValue};
 pub use occurrence::{TokenOccurrence, TokenOccurrenceError, TokenOffsets};
 pub use posting::{GeneralizedPayload, GeneralizedPostingEntry, Payload, PostingEntry};
-pub use record::{RecordDescriptor, RecordIter, RecordIterMut, RecordValue};
+pub use record::{ExpandedRecordBinding, RecordDescriptor, RecordIter, RecordIterMut, RecordValue};
 pub use row::{RecordFieldType, RowDescriptor, RowValue};
 pub use temporal::{
     clock_timestamp_micros, CivilTimeInput, TemporalDate, TemporalDateOrder, TemporalDateStyle,
