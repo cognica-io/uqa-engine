@@ -34,6 +34,9 @@ impl SystemAttribute {
     /// Attributes supplied by a physical table generation and its stored row versions.
     pub const ROW_ATTRIBUTES: [Self; Self::ALL.len()] = Self::ALL;
 
+    /// System attributes visible from a table CHECK constraint.
+    pub(crate) const CHECK_ATTRIBUTES: [Self; 1] = [Self::TableOID];
+
     const fn declaration(self) -> (&'static str, OperandType) {
         match self {
             Self::TupleLocation => ("ctid", OperandType::Tid),
@@ -59,7 +62,15 @@ impl SystemAttribute {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|attr| attr.name() == name)
+        Self::named_in(name, &Self::ALL)
+    }
+
+    pub(crate) fn named_in(name: &str, attributes: &[Self]) -> Option<Self> {
+        attributes.iter().copied().find(|attr| attr.name() == name)
+    }
+
+    pub(crate) fn check_attribute(name: &str) -> Option<Self> {
+        Self::named_in(name, &Self::CHECK_ATTRIBUTES)
     }
 
     pub fn row_attribute(name: &str) -> Option<Self> {

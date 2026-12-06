@@ -152,7 +152,12 @@ impl CatalogContext<'_> {
             expression,
             owner,
             &ExpressionContext {
-                schema: &ColumnTypeSchema::with_relation(&table.columns, &owner.name, &row_type)?,
+                schema: &ColumnTypeSchema::with_relation_attributes(
+                    &table.columns,
+                    &owner.name,
+                    &row_type,
+                    &uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES,
+                )?,
                 domain_value: None,
                 types: Some(context.routines),
                 routines: &routines::Routines(&context),

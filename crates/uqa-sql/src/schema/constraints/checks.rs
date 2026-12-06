@@ -8,7 +8,7 @@
 
 use crate::{
     ast::{ColumnDef, Expr},
-    schema::SchemaBindingContext,
+    schema::{columns::SystemAttribute, SchemaBindingContext},
     ColumnType, RowSchema, SQLError,
 };
 use uqa_core::Value;
@@ -34,6 +34,22 @@ pub fn check_row_schema_with_control(
     row_type: Option<&ColumnType>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
+    predicate_row_schema(
+        qualifier,
+        columns,
+        row_type,
+        &SystemAttribute::CHECK_ATTRIBUTES,
+        control,
+    )
+}
+
+fn predicate_row_schema(
+    qualifier: &str,
+    columns: &[ColumnDef],
+    row_type: Option<&ColumnType>,
+    attributes: &[SystemAttribute],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
     let mut schema = RowSchema::with_column_metadata_with_control(
         Some(qualifier),
         columns
@@ -44,11 +60,12 @@ pub fn check_row_schema_with_control(
     if let Some(row_type) = row_type {
         schema = schema.with_relation_row_type_with_control(qualifier, row_type, control)?;
     }
-    let attribute = crate::schema::columns::SystemAttribute::TableOID;
     RowSchema::with_virtual_columns_with_control(
         &schema,
-        [None, Some(qualifier)]
-            .map(|range| (range, attribute.name(), Some(attribute.column_type()))),
+        attributes.iter().flat_map(|attribute| {
+            [None, Some(qualifier)]
+                .map(|range| (range, attribute.name(), Some(attribute.column_type())))
+        }),
         control,
     )
 }
@@ -137,16 +154,11 @@ pub fn row_policy_schema_with_control(
     row_type: Option<&ColumnType>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
-    let schema = check_row_schema_with_control(qualifier, columns, row_type, control)?;
-    RowSchema::with_virtual_columns_with_control(
-        &schema,
-        crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES
-            .into_iter()
-            .filter(|attribute| *attribute != crate::schema::columns::SystemAttribute::TableOID)
-            .flat_map(|attribute| {
-                [None, Some(qualifier)]
-                    .map(|owner| (owner, attribute.name(), Some(attribute.column_type())))
-            }),
+    predicate_row_schema(
+        qualifier,
+        columns,
+        row_type,
+        &SystemAttribute::ROW_ATTRIBUTES,
         control,
     )
 }
