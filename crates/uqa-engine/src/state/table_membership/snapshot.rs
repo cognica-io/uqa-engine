@@ -26,8 +26,8 @@ pub(crate) struct SnapshotTableSources {
 enum MembershipSource {
     Original {
         rows: MemoryCaptureCell<Membership>,
-        physical_registry: MemoryCaptureRegistry,
-        physical_sources: MemoryCaptureSources,
+        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+        physical: Option<(MemoryCaptureRegistry, MemoryCaptureSources)>,
     },
     #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
     Live(MemoryCaptureKey<CapturedTableMembership>),
@@ -64,7 +64,7 @@ impl SnapshotTableSources {
         let owner = MemoryBudget::new(usize::MAX);
         let membership = registry.cell(Membership::new(&owner))?;
         let mut selection = registry.sources(&owner);
-        let mut physical_sources = physical_registry.sources(&owner);
+        let mut physical = None;
         for (name, table) in tables {
             if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
                 continue;
@@ -72,7 +72,12 @@ impl SnapshotTableSources {
             let name = name.clone();
             let entry = TableSources::from_snapshot(table, &name)?;
             selection = entry.select_rows(&selection)?;
-            physical_sources = physical_sources.with_source(&entry.tuple_versions)?;
+            if cfg!(any(windows, all(unix, not(target_os = "emscripten")))) {
+                let (_, sources) = physical.get_or_insert_with(|| {
+                    (physical_registry.clone(), physical_registry.sources(&owner))
+                });
+                *sources = sources.with_source(&entry.tuple_versions)?;
+            }
             selection = table.vector_indexes.read().capture_sources(&selection)?;
             selection = table.value_indexes.read().capture_sources(&selection)?;
             let mut root = membership.write();
@@ -83,8 +88,8 @@ impl SnapshotTableSources {
             registry,
             membership: MembershipSource::Original {
                 rows: membership,
-                physical_registry: physical_registry.clone(),
-                physical_sources,
+                #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+                physical,
             },
         };
         sources.select(&sources.membership.key()?)?;
@@ -120,12 +125,9 @@ impl SnapshotTableSources {
         // A writer retains its original rows, while locks and retiring commands remain physical writes. Select the marks belonging to those original tables at backup admission.
         let physical = match &self.membership {
             MembershipSource::Original {
-                physical_registry,
-                physical_sources,
+                physical: Some((registry, sources)),
                 ..
-            } if !physical_sources.is_empty() => {
-                Some(physical_registry.capture_selected(physical_sources, control)?)
-            }
+            } => Some(registry.capture_selected(sources, control)?),
             MembershipSource::Original { .. } | MembershipSource::Live(_) => None,
         };
         let key = self.membership.key()?;
