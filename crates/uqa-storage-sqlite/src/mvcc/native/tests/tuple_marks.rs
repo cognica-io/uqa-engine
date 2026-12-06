@@ -236,6 +236,7 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
             VersionedKeyValueStore::new(records.clone(), None, VersionedSessionOptions::default());
         let reader = writer.new_session();
         reader.begin_read_transaction().unwrap();
+        let original = reader.read_view_revision().unwrap().unwrap();
         writer.begin_transaction().unwrap();
         writer.savepoint("before").unwrap();
         let key = layout.key(table, second, &control).unwrap();
@@ -281,6 +282,10 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
         assert_eq!(after.xmax, group);
         assert_eq!(after.retiring_command, Some(0));
         let peer = writer.new_session();
+        let marked = peer.read_view_revision().unwrap().unwrap();
+        assert!(!marked.same_committed_state(&original));
+        assert!(marked.same_committed_catalog_state(&original, Some(&writer)));
+        assert!(!marked.same_committed_catalog_state(&original, Some(&peer)));
         let stale = retired.apply(None);
         assert!(!peer
             .compare_exchange_mark(table, first, Some(stale), stale, &control)
@@ -299,6 +304,13 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
         assert_eq!(reader.get(&first_key).unwrap(), None);
         reader.rollback_transaction().unwrap();
         assert!(reader.get(&first_key).unwrap().is_some());
+        // Only the writer's own receipts identify tuple-only commits. A later writer cannot certify the intervening peer commit from the latest sequence.
+        peer.create_multi_xact(&members, &control).unwrap();
+        let intervening = peer.read_view_revision().unwrap().unwrap();
+        writer.create_multi_xact(&members, &control).unwrap();
+        let latest = writer.read_view_revision().unwrap().unwrap();
+        assert!(latest.same_committed_catalog_state(&intervening, Some(&writer)));
+        assert!(!latest.same_committed_catalog_state(&marked, Some(&writer)));
         after
     };
     let reopened = VersionedKeyValueStore::new(open(), None, VersionedSessionOptions::default());

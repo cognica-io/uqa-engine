@@ -55,6 +55,16 @@ impl MultiXactStore for ManagedConnection {
 }
 
 impl TupleVersionMarks for ManagedConnection {
+    fn committed_tuple_metadata(
+        &self,
+        database: DatabaseId,
+    ) -> Option<std::ops::RangeInclusive<uqa_storage::mvcc::CommitSequence>> {
+        self.session
+            .logical
+            .get()?
+            .committed_tuple_metadata(database)
+    }
+
     fn read_mark(
         &self,
         table: DocumentIdNamespace,

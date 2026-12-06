@@ -38,6 +38,17 @@ pub struct CommittedDataRevision {
 }
 
 impl CommittedDataRevision {
+    /// Whether this receipt accounts for the only possible logical change since the earlier view. Intervening autonomous tuple updates preserve the cached inputs.
+    pub fn follows_catalog_view(
+        &self,
+        earlier: &crate::key_value::KeyValueReadRevision,
+        marks: Option<&dyn crate::mvcc::TupleVersionMarks>,
+    ) -> bool {
+        self.revision
+            .preceding_committed_view()
+            .is_some_and(|before| before.same_committed_catalog_state(earlier, marks))
+    }
+
     pub fn from_receipt(receipt: crate::mvcc::CommitReceipt) -> Self {
         Self {
             revision: crate::key_value::KeyValueReadRevision::records(

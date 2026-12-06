@@ -31,19 +31,20 @@ impl MultiXactStore for VersionedKeyValueStore {
         let value = layout
             .encode(id, members, control)
             .map_err(VersionError::into_storage_error)?;
-        self.new_controlled_session(control)
-            .with_versioned_record_mutation(|_, view, batch| {
-                view.visit_value(&key, control, &mut |row| {
-                    if row.is_some_and(|row| row.value.is_some()) {
-                        return Err(VersionError::InvalidEncoding(
-                            "allocated MultiXact already exists",
-                        ));
-                    }
-                    Ok(())
-                })
-                .map_err(VersionError::into_storage_error)?;
-                batch.put(&key, &value)
-            })?;
+        let writer = self.new_controlled_session(control);
+        writer.with_versioned_record_mutation(|_, view, batch| {
+            view.visit_value(&key, control, &mut |row| {
+                if row.is_some_and(|row| row.value.is_some()) {
+                    return Err(VersionError::InvalidEncoding(
+                        "allocated MultiXact already exists",
+                    ));
+                }
+                Ok(())
+            })
+            .map_err(VersionError::into_storage_error)?;
+            batch.put(&key, &value)
+        })?;
+        self.record_tuple_metadata_commit(&writer);
         Ok(id)
     }
 
