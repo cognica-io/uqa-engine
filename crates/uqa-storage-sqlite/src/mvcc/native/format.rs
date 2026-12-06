@@ -45,7 +45,6 @@ const SIGNED_PATH_IDS_VERSION: u32 = 19;
 const ORDERED_KEYS_VERSION: u32 = 18;
 const STORED_EQUALITY_KEYS_VERSION: u32 = 17;
 /// The earliest compatible native record image. Later formats changed the physical lookup keys and the path-pair table constraints while preserving the record encoding.
-#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(super) const RECORD_IMAGE_VERSION: u32 = STORED_EQUALITY_KEYS_VERSION;
 const EQUALITY_INDEX_VERSION: u32 = 16;
 const FOREIGN_SERVER_METADATA_VERSION: u32 = 15;
@@ -710,7 +709,6 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
 }
 
 /// The greatest family present in this image's declared native format.
-#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(super) fn image_family_ceiling(version: u32) -> Option<Family> {
     if !(RECORD_IMAGE_VERSION..=CURRENT_VERSION).contains(&version) {
         return None;
