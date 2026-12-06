@@ -1,142 +1,142 @@
-af	tailoring
-am	reordering
-ar	tailoring reordering
-ar-u-co-compat	tailoring reordering	ar/compat
-as	tailoring reordering normalization
-az	tailoring reordering
-az-u-co-search	tailoring normalization	az/search
-be	tailoring reordering
-bg	reordering
-bn	tailoring reordering normalization
-bn-u-co-trad	tailoring reordering normalization	bn/trad
-bo	tailoring reordering normalization
-br	tailoring
-bs	tailoring reordering
-bs-Cyrl	tailoring reordering
-bs-u-co-search	tailoring normalization	bs/search
-ca-u-co-search	tailoring normalization	ca/search
-ceb	tailoring
-chr	reordering
-cs	tailoring
-cy	tailoring
-da	tailoring upper-first
-da-u-co-search	tailoring normalization	da/search
-de-AT-u-co-phonebk	tailoring	de-AT/phonebk
-de-u-co-phonebk	tailoring	de/phonebk
-de-u-co-search	tailoring normalization	de/search
-dsb	tailoring
-ee	tailoring diacritics
-el	reordering normalization
-en-US-posix	tailoring
-eo	tailoring
-es	tailoring
-es-u-co-search	tailoring normalization	es/search
-es-u-co-trad	tailoring	es/trad
-et	tailoring
-fa	tailoring reordering normalization
-fa-AF	tailoring reordering normalization
-ff-Adlm	tailoring
-fi	tailoring
-fi-u-co-search	tailoring normalization	fi/search
-fi-u-co-trad	tailoring	fi/trad
-fil	tailoring
-fo	tailoring
-fo-u-co-search	tailoring normalization	fo/search
-fr-CA	backward-secondary
-fy	tailoring
-gl	tailoring
-gl-u-co-search	tailoring normalization	gl/search
-gu	tailoring reordering normalization
-ha	tailoring
-haw	tailoring
-he	reordering normalization
-hi	tailoring reordering normalization
-hr	tailoring reordering
-hr-u-co-search	tailoring normalization	hr/search
-hsb	tailoring
-hu	tailoring
-hy	tailoring reordering
-ig	tailoring normalization
-is	tailoring
-is-u-co-search	tailoring normalization	is/search
-ja	tailoring reordering
-ja-u-co-unihan	tailoring reordering	ja/unihan
-ka	reordering
-kk	tailoring reordering
-kl	tailoring
-kl-u-co-search	tailoring normalization	kl/search
-km	tailoring reordering normalization
-kn	tailoring reordering normalization
-kn-u-co-trad	tailoring reordering normalization	kn/trad
-ko	tailoring reordering
-ko-u-co-search	tailoring normalization	ko/search
-ko-u-co-searchjl	tailoring normalization	ko/searchjl
-ko-u-co-unihan	tailoring reordering	ko/unihan
-kok	tailoring reordering normalization
-ku	tailoring reordering
-ky	tailoring reordering
-lkt	tailoring
-ln	tailoring
-ln-u-co-phonetic	tailoring	ln/phonetic
-lo	reordering
-lt	tailoring lithuanian-dot
-lv	tailoring
-mk	tailoring reordering
-ml	tailoring reordering
-mn	reordering
-mr	tailoring reordering normalization
-mt	tailoring upper-first
-my	tailoring reordering normalization
-ne	reordering
-no	tailoring
-no-u-co-search	tailoring normalization	no/search
-nso	tailoring
-om	tailoring
-or	tailoring reordering normalization
-pa	tailoring reordering normalization
-pl	tailoring
-ps	tailoring reordering normalization
-ro	tailoring
-ru	reordering
-se	tailoring
-se-u-co-search	tailoring normalization	se/search
-si	tailoring reordering normalization
-si-u-co-dict	tailoring reordering normalization	si/dict
-sk	tailoring
-sk-u-co-search	tailoring normalization	sk/search
-sl	tailoring
-smn	tailoring
-smn-u-co-search	tailoring normalization	smn/search
-sq	tailoring
-sr	tailoring reordering
-sr-Latn	tailoring reordering
-sr-Latn-u-co-search	tailoring normalization	sr-Latn/search
-sv	tailoring
-sv-u-co-search	tailoring normalization	sv/search
-sv-u-co-trad	tailoring	sv/trad
-ta	tailoring reordering normalization
-te	tailoring reordering normalization
-th	tailoring reordering normalization shift-punctuation
-tk	tailoring
-tn	tailoring
-to	tailoring
-tr	tailoring
-tr-u-co-search	tailoring normalization	tr/search
-ug	tailoring reordering
-uk	tailoring reordering
-und
-und-Hans	tailoring reordering
-und-Hant	tailoring reordering
-und-u-co-emoji	tailoring	und/emoji
-und-u-co-eor	tailoring	und/eor
-und-u-co-search	tailoring normalization	und/search
-ur	tailoring reordering
-uz	tailoring
-vi	tailoring diacritics normalization
-vi-u-co-trad	tailoring diacritics normalization	vi/trad
-wo	tailoring normalization
-yi	tailoring reordering normalization
-yo	tailoring normalization
-zh-u-co-stroke	tailoring reordering	und-Hani/stroke
-zh-u-co-unihan	tailoring reordering	und-Hani/unihan
-zh-u-co-zhuyin	tailoring reordering	und-Hani/zhuyin
+af	af_standard	tailoring
+am	am_standard	reordering
+ar	ar_standard	tailoring reordering
+ar-u-co-compat	ar_compat	tailoring reordering	ar/compat
+as	as_standard	tailoring reordering normalization
+az	az_standard	tailoring reordering
+az-u-co-search	az_search	tailoring normalization	az/search
+be	be_standard	tailoring reordering
+bg	bg_standard	reordering
+bn	bn_standard	tailoring reordering normalization
+bn-u-co-trad	bn_traditional	tailoring reordering normalization	bn/trad
+bo	bo_standard	tailoring reordering normalization
+br	br_standard	tailoring
+bs	bs_standard	tailoring reordering
+bs-Cyrl	bs_Cyrl_standard	tailoring reordering
+bs-u-co-search	bs_search	tailoring normalization	bs/search
+ca-u-co-search	ca_search	tailoring normalization	ca/search
+ceb	ceb_standard	tailoring
+chr	chr_standard	reordering
+cs	cs_standard	tailoring
+cy	cy_standard	tailoring
+da	da_standard	tailoring upper-first
+da-u-co-search	da_search	tailoring normalization	da/search
+de-AT-u-co-phonebk	de_AT_phonebook	tailoring	de-AT/phonebk
+de-u-co-phonebk	de_phonebook	tailoring	de/phonebk
+de-u-co-search	de_search	tailoring normalization	de/search
+dsb	dsb_standard	tailoring
+ee	ee_standard	tailoring diacritics
+el	el_standard	reordering normalization
+en-US-posix	en_US_POSIX_standard	tailoring
+eo	eo_standard	tailoring
+es	es_standard	tailoring
+es-u-co-search	es_search	tailoring normalization	es/search
+es-u-co-trad	es_traditional	tailoring	es/trad
+et	et_standard	tailoring
+fa	fa_standard	tailoring reordering normalization
+fa-AF	fa_AF_standard	tailoring reordering normalization
+ff-Adlm	ff_Adlm_standard	tailoring
+fi	fi_standard	tailoring
+fi-u-co-search	fi_search	tailoring normalization	fi/search
+fi-u-co-trad	fi_traditional	tailoring	fi/trad
+fil	fil_standard	tailoring
+fo	fo_standard	tailoring
+fo-u-co-search	fo_search	tailoring normalization	fo/search
+fr-CA	fr_CA_standard	backward-secondary
+fy	fy_standard	tailoring
+gl	gl_standard	tailoring
+gl-u-co-search	gl_search	tailoring normalization	gl/search
+gu	gu_standard	tailoring reordering normalization
+ha	ha_standard	tailoring
+haw	haw_standard	tailoring
+he	he_standard	reordering normalization
+hi	hi_standard	tailoring reordering normalization
+hr	hr_standard	tailoring reordering
+hr-u-co-search	hr_search	tailoring normalization	hr/search
+hsb	hsb_standard	tailoring
+hu	hu_standard	tailoring
+hy	hy_standard	tailoring reordering
+ig	ig_standard	tailoring normalization
+is	is_standard	tailoring
+is-u-co-search	is_search	tailoring normalization	is/search
+ja	ja_standard	tailoring reordering
+ja-u-co-unihan	ja_unihan	tailoring reordering	ja/unihan
+ka	ka_standard	reordering
+kk	kk_standard	tailoring reordering
+kl	kl_standard	tailoring
+kl-u-co-search	kl_search	tailoring normalization	kl/search
+km	km_standard	tailoring reordering normalization
+kn	kn_standard	tailoring reordering normalization
+kn-u-co-trad	kn_traditional	tailoring reordering normalization	kn/trad
+ko	ko_standard	tailoring reordering
+ko-u-co-search	ko_search	tailoring normalization	ko/search
+ko-u-co-searchjl	ko_searchjl	tailoring normalization	ko/searchjl
+ko-u-co-unihan	ko_unihan	tailoring reordering	ko/unihan
+kok	kok_standard	tailoring reordering normalization
+ku	ku_standard	tailoring reordering
+ky	ky_standard	tailoring reordering
+lkt	lkt_standard	tailoring
+ln	ln_standard	tailoring
+ln-u-co-phonetic	ln_phonetic	tailoring	ln/phonetic
+lo	lo_standard	reordering
+lt	lt_standard	tailoring lithuanian-dot
+lv	lv_standard	tailoring
+mk	mk_standard	tailoring reordering
+ml	ml_standard	tailoring reordering
+mn	mn_standard	reordering
+mr	mr_standard	tailoring reordering normalization
+mt	mt_standard	tailoring upper-first
+my	my_standard	tailoring reordering normalization
+ne	ne_standard	reordering
+no	no_standard	tailoring
+no-u-co-search	no_search	tailoring normalization	no/search
+nso	nso_standard	tailoring
+om	om_standard	tailoring
+or	or_standard	tailoring reordering normalization
+pa	pa_standard	tailoring reordering normalization
+pl	pl_standard	tailoring
+ps	ps_standard	tailoring reordering normalization
+ro	ro_standard	tailoring
+ru	ru_standard	reordering
+se	se_standard	tailoring
+se-u-co-search	se_search	tailoring normalization	se/search
+si	si_standard	tailoring reordering normalization
+si-u-co-dict	si_dictionary	tailoring reordering normalization	si/dict
+sk	sk_standard	tailoring
+sk-u-co-search	sk_search	tailoring normalization	sk/search
+sl	sl_standard	tailoring
+smn	smn_standard	tailoring
+smn-u-co-search	smn_search	tailoring normalization	smn/search
+sq	sq_standard	tailoring
+sr	sr_standard	tailoring reordering
+sr-Latn	sr_Latn_standard	tailoring reordering
+sr-Latn-u-co-search	sr_Latn_search	tailoring normalization	sr-Latn/search
+sv	sv_standard	tailoring
+sv-u-co-search	sv_search	tailoring normalization	sv/search
+sv-u-co-trad	sv_traditional	tailoring	sv/trad
+ta	ta_standard	tailoring reordering normalization
+te	te_standard	tailoring reordering normalization
+th	th_standard	tailoring reordering normalization shift-punctuation
+tk	tk_standard	tailoring
+tn	tn_standard	tailoring
+to	to_standard	tailoring
+tr	tr_standard	tailoring
+tr-u-co-search	tr_search	tailoring normalization	tr/search
+ug	ug_standard	tailoring reordering
+uk	uk_standard	tailoring reordering
+und	root_standard
+und-Hans	zh_pinyin	tailoring reordering
+und-Hant	zh_stroke	tailoring reordering
+und-u-co-emoji	root_emoji	tailoring	und/emoji
+und-u-co-eor	root_eor	tailoring	und/eor
+und-u-co-search	root_search	tailoring normalization	und/search
+ur	ur_standard	tailoring reordering
+uz	uz_standard	tailoring
+vi	vi_standard	tailoring diacritics normalization
+vi-u-co-trad	vi_traditional	tailoring diacritics normalization	vi/trad
+wo	wo_standard	tailoring normalization
+yi	yi_standard	tailoring reordering normalization
+yo	yo_standard	tailoring normalization
+zh-u-co-stroke	zh_stroke	tailoring reordering	und-Hani/stroke
+zh-u-co-unihan	zh_unihan	tailoring reordering	und-Hani/unihan
+zh-u-co-zhuyin	zh_zhuyin	tailoring reordering	und-Hani/zhuyin

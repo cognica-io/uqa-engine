@@ -61,6 +61,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Storage providers that serialize identifier allocation now reserve physical tuple addresses during statement preparation and publish them with the row. Concurrent inserts keep distinct addresses when they commit in reverse order, including after deletion and reopen.
 
+- Fixed type inference for `mode()` and `percentile_disc()` in expressions. Stored calls to `pg_typeof` and `pg_collation_for` preserve the argument type and explicit collation.
+
 - PL/pgSQL simple `CASE` uses the evaluated operand type, and row triggers can return named composite values with dropped attributes. `UPDATE`, `DELETE` and text-search filters compare fields extracted from composite values using SQL operators.
 
 - PL/pgSQL preserves the field types of an absent trigger row. Returning that row from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
@@ -118,6 +120,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Native SQLite bulk inserts and `COPY FROM` on primary or unique B-tree keys seek matching private entries across batches in the same transaction, including when private records spill to disk.
 - Cypher decodes AGE string escapes and evaluates `=~` with PostgreSQL advanced regular expressions under the `C` collation. Invalid escapes, patterns and operands preserve their SQL diagnostics.
 - Graph label relations resolve to their catalog OIDs through `ag_catalog.ag_label`, `to_regclass` and `regclass` casts, including quoted names and search-path shadowing.
+
+### Security
+
+- The ICU collation data generator now reads the official ICU 76.1 export with `zip` 9.9.0, resolving three advisories in its previous ZIP reader. The generated SQL collation tables are byte-for-byte identical.
 
 ## [0.7.0] - 2026-11-29
 

@@ -13,7 +13,7 @@ use crate::type_resolution::overload_resolution::{
     RankedFunctionMatch,
 };
 use crate::{ast::FunctionBinding, ColumnType, SQLError};
-use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use uqa_core::memory::{Produced, ProductionControl};
 
 pub(super) fn resolve_overload_with_control(
     name: &str,
@@ -39,12 +39,10 @@ pub(super) fn resolve_overload_with_control(
         resolver,
         control,
     )?;
-    let mut types = ProductionVec::new(*control);
-    types.reserve(selected.declaration.argument_types.len())?;
-    for ty in selected.declaration.argument_types {
-        types.push_produced(ty.sql_name_with_control(control)?)?;
-    }
-    let types = types.finish()?;
+    let types = super::super::overload_resolution::declared_argument_type_names(
+        selected.declaration.argument_types,
+        control,
+    )?;
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();

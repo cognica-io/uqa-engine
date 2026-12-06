@@ -747,8 +747,8 @@ fn ordered_result_type(
     arguments: &ObservedFunctionArguments,
 ) -> Result<Option<AnalysisType>, SQLError> {
     use crate::type_resolution::{
-        match_routine_candidate_with_control, routine_polymorphic_type_with_control,
-        RoutineCallDescriptor, RoutineParameterDescriptor, RoutineSignatureProductionError,
+        match_routine_candidate_with_control, RoutineCallDescriptor, RoutineParameterDescriptor,
+        RoutinePolymorphicType, RoutineSignatureProductionError,
     };
     if !matches!(
         selection.kind,
@@ -762,13 +762,10 @@ fn ordered_result_type(
     let Some(selected) = &selection.overload else {
         return Ok(None);
     };
-    let ColumnType::Named(result) = &selected.return_type else {
+    let Some(result) = RoutinePolymorphicType::from_column_type(&selected.return_type) else {
         return Ok(None);
     };
     let control = arguments.control.control();
-    if routine_polymorphic_type_with_control(result, &control)?.is_none() {
-        return Ok(None);
-    }
     let mut parameters = ProductionVec::new(control);
     parameters.reserve(selected.binding.argument_types.len())?;
     for name in &selected.binding.argument_types {
@@ -807,7 +804,8 @@ fn ordered_result_type(
         SQLError::Internal("selected ordered-set signature no longer matches its arguments".into())
     })?;
     let result = matched
-        .substitute_type_with_control(result, &control)?
+        .substitutions
+        .substitute_with_control(result, &control)?
         .ok_or_else(|| {
             SQLError::Internal("selected ordered-set result type remains polymorphic".into())
         })?;
