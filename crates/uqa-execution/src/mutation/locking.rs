@@ -15,6 +15,23 @@ use uqa_sql::SQLError;
 use super::candidate::{MutationLockTarget, PhysicalDocumentIdentity, PhysicalMutationLockTarget};
 use crate::row_locks::session::RowLockSession;
 
+/// Select the physical updater mode from the stored fields of foreign-key-eligible unique keys. Included columns, expression indexes and partial indexes do not select a stronger tuple lock.
+pub fn tuple_update_status(
+    keys: &[uqa_sql::ast::TableKeyConstraint],
+    columns: &[uqa_sql::ast::ColumnDef],
+    control: &uqa_core::memory::ProductionControl<'_>,
+    mut changed: impl FnMut(&uqa_sql::ast::ColumnDef) -> Result<bool, SQLError>,
+) -> Result<uqa_storage::mvcc::MultiXactStatus, SQLError> {
+    use uqa_storage::mvcc::MultiXactStatus;
+    for column in columns {
+        control.check()?;
+        if keys.iter().any(|key| key.columns.contains(&column.name)) && changed(column)? {
+            return Ok(MultiXactStatus::Update);
+        }
+    }
+    Ok(MultiXactStatus::NoKeyUpdate)
+}
+
 pub struct MutationLockCleanup {
     manager: Arc<crate::row_locks::RowLockManager>,
     acquisitions: Vec<crate::row_locks::RowLockAcquisition>,
@@ -90,13 +107,17 @@ pub fn lock_mutation_row(
     doc_id: DocId,
     strength: uqa_sql::ast::LockStrength,
 ) -> Result<bool, SQLError> {
-    match session.lock_row(
+    waited_on_row(session.lock_row(
         table,
         doc_id,
         strength,
         uqa_sql::ast::LockWait::Block,
         display_name,
-    )? {
+    )?)
+}
+
+fn waited_on_row(outcome: crate::row_locks::LockAcquire) -> Result<bool, SQLError> {
+    match outcome {
         crate::row_locks::LockAcquire::Granted { waited, .. } => Ok(waited),
         crate::row_locks::LockAcquire::Skipped => Err(SQLError::Internal(
             "DML row locking used SKIP LOCKED".into(),
@@ -112,11 +133,41 @@ pub fn lock_mutation_target(
     doc_id: DocId,
     strength: uqa_sql::ast::LockStrength,
 ) -> Result<MutationLockTarget, SQLError> {
+    follow_mutation_target(session, table, doc_id, |current| {
+        lock_mutation_row(session, table, display_name, current, strength)
+    })
+}
+
+/// Foreign-key checks and ON CONFLICT DO UPDATE acquire a physical tuple lock even when no user data changes.
+pub fn lock_tuple_target(
+    session: &dyn RowLockSession,
+    table: &str,
+    display_name: &str,
+    doc_id: DocId,
+    strength: uqa_sql::ast::LockStrength,
+) -> Result<MutationLockTarget, SQLError> {
+    follow_mutation_target(session, table, doc_id, |current| {
+        waited_on_row(session.lock_tuple(
+            table,
+            current,
+            strength,
+            uqa_sql::ast::LockWait::Block,
+            display_name,
+        )?)
+    })
+}
+
+fn follow_mutation_target(
+    session: &dyn RowLockSession,
+    table: &str,
+    doc_id: DocId,
+    mut lock: impl FnMut(DocId) -> Result<bool, SQLError>,
+) -> Result<MutationLockTarget, SQLError> {
     let mut current = doc_id;
     let mut recheck = false;
-    let mut hops = 0usize;
+    let mut visited = BTreeSet::new();
     loop {
-        recheck |= lock_mutation_row(session, table, display_name, current, strength)?;
+        recheck |= lock(current)?;
         let successor = match session.committed_row_successor(table, current)? {
             crate::row_locks::RowChangeTarget::Unchanged => {
                 return Ok(MutationLockTarget::Present {
@@ -141,10 +192,9 @@ pub fn lock_mutation_target(
                 recheck: true,
             });
         }
-        hops += 1;
-        if hops > 64 {
+        if !visited.insert(current) || visited.contains(&successor) {
             return Err(SQLError::Internal(format!(
-                "primary-key rewrite chain for `{table}` row {doc_id} did not converge"
+                "primary-key rewrite chain for `{table}` contains a cycle at row {successor}"
             )));
         }
         recheck = true;

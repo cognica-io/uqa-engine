@@ -14,10 +14,12 @@ use uqa_execution::query::document_projection::{
     materialize_tuple_fields_with_headers, TableDocumentProjection, TupleHeaders,
 };
 use uqa_sql::schema::columns::SystemAttribute;
+use uqa_storage::mvcc::{MultiXactMember, MultiXactStatus, TupleVersionMark};
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
 
 mod exact_lookup;
 mod overlay;
+mod tuple_keys;
 
 impl Engine {
     pub(super) fn raw_command_visible_document(
@@ -123,7 +125,6 @@ impl Engine {
     pub(crate) fn allocate_document_version(
         &self,
         table: &crate::TableState,
-        replacing: Option<DocumentMetadata>,
     ) -> Result<DocumentMetadata, SQLError> {
         let xid = self.tuple_version_xid()?;
         let location = table
@@ -141,9 +142,6 @@ impl Engine {
         let command = uqa_execution::mutation::statement_end::tuple_write_command(
             &self.transaction_command_counter(),
         )?;
-        if let Some(previous) = replacing {
-            self.retire_document_version(table, previous, xid, command)?;
-        }
         Ok(DocumentMetadata::with_tuple_xmin(xid)
             .with_tuple_location(location)
             .with_tuple_command_id(command))
@@ -151,14 +149,22 @@ impl Engine {
 
     pub(crate) fn retire_document_version(
         &self,
-        table: &TableState,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
         source: DocumentMetadata,
-        xid: u32,
-        command: u32,
+        status: MultiXactStatus,
+        destination: Option<&mut DocumentMetadata>,
     ) -> Result<DocumentMetadata, SQLError> {
-        let location = source.tuple_location().ok_or_else(|| {
-            SQLError::Internal("retiring row version has no physical location".into())
-        })?;
+        let xid = match &destination {
+            Some(header) => header.tuple_xmin().ok_or_else(|| {
+                SQLError::Internal("replacement tuple has no creating XID".into())
+            })?,
+            None => self.tuple_version_xid()?,
+        };
+        let command = uqa_execution::mutation::statement_end::tuple_write_command(
+            &self.transaction_command_counter(),
+        )?;
         let raw = if source.tuple_xmin().is_some_and(|xmin| {
             self.row_locks
                 .owns_visible_tuple_xmin(self.session_id, xmin)
@@ -176,16 +182,21 @@ impl Engine {
         } else {
             command
         };
-        let xmax = uqa_storage::mvcc::TupleXmax::Transaction(
-            xid.try_into()
+        let member = MultiXactMember {
+            xid: xid
+                .try_into()
                 .map_err(|_| SQLError::Internal("zero retiring transaction ID".into()))?,
-        );
-        let mark = self.change_tuple_mark(
-            table,
-            location,
-            uqa_storage::mvcc::TupleMarkChange::Retire { xmax, command: raw },
-        )?;
-        Ok(source.with_tuple_mark(mark))
+            status,
+        };
+        let transition =
+            self.change_document_header(table, state, doc_id, source, member, Some(raw))?;
+        if let (Some(destination), Some(xmax)) = (destination, transition.inherited) {
+            *destination = destination.with_tuple_mark(TupleVersionMark {
+                xmax,
+                retiring_command: None,
+            });
+        }
+        Ok(source.with_tuple_mark(transition.mark))
     }
 
     pub(crate) fn get_query_document_metadata(
@@ -197,22 +208,55 @@ impl Engine {
         self.raw_command_visible_metadata(table, &table_state, doc_id)
     }
 
-    pub(crate) fn change_tuple_mark(
+    pub(crate) fn change_document_header(
         &self,
-        table: &TableState,
-        location: uqa_storage::TupleLocation,
-        change: uqa_storage::mvcc::TupleMarkChange,
-    ) -> Result<uqa_storage::mvcc::TupleVersionMark, SQLError> {
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+        source: DocumentMetadata,
+        member: MultiXactMember,
+        command: Option<u32>,
+    ) -> Result<uqa_execution::row_locks::tuple_headers::TupleTransition, SQLError> {
+        use uqa_execution::row_locks::tuple_headers::{MemberState, TupleHeaderTarget};
+        use uqa_execution::storage_errors::storage_error;
+        let location = source.tuple_location().ok_or_else(|| {
+            SQLError::Internal("selected row version has no physical location".into())
+        })?;
         let control = self.query_retention_control()?;
-        table
-            .tuple_versions
-            .owner()
-            .and_then(|owner| {
-                owner.change_mark(table.document_id_namespace(), location, change, &control)
-            })
-            .map_err(|error| {
-                uqa_execution::storage_errors::storage_error("update physical tuple header", &error)
-            })
+        let target = TupleHeaderTarget {
+            marks: state
+                .tuple_versions
+                .owner()
+                .map_err(|error| storage_error("open tuple headers", &error))?,
+            groups: self
+                .storage
+                .multi_xacts()
+                .map_err(|error| storage_error("open MultiXact directory", &error))?,
+            table: state.document_id_namespace(),
+            location,
+        };
+        target.apply(source.tuple_xmax(), member, command, &control, |previous| {
+            if self
+                .row_locks
+                .owns_visible_tuple_xmin(self.session_id, previous.xid.get())
+            {
+                return Ok(MemberState::Current);
+            }
+            if self.row_locks.transaction_in_progress(previous.xid)? {
+                return Ok(MemberState::Running);
+            }
+            if previous.status.is_update()
+                && !source
+                    .tuple_xmin()
+                    .is_some_and(|xid| self.row_locks.owns_visible_tuple_xmin(self.session_id, xid))
+            {
+                let latest = self.committed_document_metadata(table, state, doc_id)?;
+                if latest.and_then(DocumentMetadata::tuple_location) != Some(location) {
+                    return Ok(MemberState::CommittedUpdate);
+                }
+            }
+            Ok(MemberState::Finished)
+        })
     }
 
     pub(crate) fn row_wait_target(
@@ -277,27 +321,63 @@ impl Engine {
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<StoredDocument>, SQLError> {
+        self.read_committed_row(
+            table,
+            doc_id,
+            || self.materialized_command_document(table, doc_id),
+            |canonical, store| {
+                let mut document = store.get_stored(doc_id).map_err(|error| {
+                    document_store_read_error("read latest committed document", &error)
+                })?;
+                if let Some(document) = document.as_mut() {
+                    let state = self.require_table(canonical)?;
+                    crate::generated::materialize_virtual_generated_columns(
+                        &state.columns.read(),
+                        document.fields_mut(),
+                    )?;
+                }
+                Ok(document)
+            },
+        )
+    }
+
+    pub(crate) fn committed_document_metadata(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+    ) -> Result<Option<DocumentMetadata>, SQLError> {
+        self.read_committed_row(
+            table,
+            doc_id,
+            || self.raw_command_visible_metadata(table, state, doc_id),
+            |_, store| {
+                store.get_metadata(doc_id).map_err(|error| {
+                    document_store_read_error("read latest committed tuple header", &error)
+                })
+            },
+        )
+    }
+
+    fn read_committed_row<T>(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        local: impl FnOnce() -> Result<Option<T>, SQLError>,
+        shared: impl FnOnce(&str, &dyn DocumentStore) -> Result<Option<T>, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
         let Some((provider, canonical)) = self.shared_table_read(table)? else {
-            return self.materialized_command_document(table, doc_id);
+            return local();
         };
         let session = provider.open_session().map_err(|error| {
             SQLError::Internal(format!(
                 "open independent session to recheck `{canonical}` row {doc_id}: {error}"
             ))
         })?;
-        let mut document = session
-            .backend
-            .document_store(&canonical)
-            .get_stored(doc_id)
-            .map_err(|error| document_store_read_error("read latest committed document", &error))?;
-        if let Some(document) = document.as_mut() {
-            let state = self.require_table(&canonical)?;
-            crate::generated::materialize_virtual_generated_columns(
-                &state.columns.read(),
-                document.fields_mut(),
-            )?;
-        }
-        Ok(document)
+        shared(
+            &canonical,
+            session.backend.document_store(&canonical).as_ref(),
+        )
     }
 
     /// Re-evaluate a retrieval predicate against the index that owns the rechecked tuple.

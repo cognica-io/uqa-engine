@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Immutable membership of a PostgreSQL MultiXact. Different tuple versions and relations can share a group.
+//! Immutable membership of a `PostgreSQL` `MultiXact`. Different tuple versions and relations can share a group.
 
 use std::num::{NonZeroU32, NonZeroU64};
 use uqa_core::{
@@ -18,7 +18,7 @@ use crate::{read_control::StorageReadControl, StorageBackendResult};
 mod memory;
 pub use memory::{CapturedMultiXacts, MemoryMultiXactStore};
 
-/// Lock-only members precede the two updating modes, as in PostgreSQL's MultiXactStatus.
+/// Lock-only members precede the two updating modes, as in `PostgreSQL`'s `MultiXactStatus`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum MultiXactStatus {
@@ -31,7 +31,7 @@ pub enum MultiXactStatus {
 }
 
 impl MultiXactStatus {
-    fn decode(byte: u8) -> VersionResult<Self> {
+    pub(super) fn decode(byte: u8) -> VersionResult<Self> {
         match byte {
             n if n == Self::ForKeyShare as u8 => Ok(Self::ForKeyShare),
             n if n == Self::ForShare as u8 => Ok(Self::ForShare),
@@ -46,6 +46,14 @@ impl MultiXactStatus {
     pub const fn is_update(self) -> bool {
         matches!(self, Self::NoKeyUpdate | Self::Update)
     }
+
+    pub const fn lock_mode(self) -> Self {
+        match self {
+            Self::NoKeyUpdate => Self::ForNoKeyUpdate,
+            Self::Update => Self::ForUpdate,
+            lock => lock,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,7 +65,7 @@ pub struct MultiXactMember {
 impl MultiXactMember {
     const WIDTH: usize = size_of::<u32>() + size_of::<u8>();
 
-    fn decode(bytes: &[u8; Self::WIDTH]) -> VersionResult<Self> {
+    fn decode(bytes: [u8; Self::WIDTH]) -> VersionResult<Self> {
         let (xid, status) = bytes
             .split_first_chunk::<{ size_of::<u32>() }>()
             .expect("fixed member width");
@@ -135,7 +143,7 @@ impl MultiXactMembers {
         let mut check = MemberOrder::default();
         for entry in entries {
             control.check()?;
-            let member = MultiXactMember::decode(entry)?;
+            let member = MultiXactMember::decode(*entry)?;
             check.accept(member)?;
             visit(member)?;
         }

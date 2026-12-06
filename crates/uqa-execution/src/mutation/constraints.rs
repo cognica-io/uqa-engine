@@ -22,7 +22,7 @@ mod violations;
 use crate::mutation::{
     candidate::{MutationLockTarget, PhysicalDocumentIdentity},
     errors::{dml_storage_error, missing_document_error},
-    locking::lock_mutation_target,
+    locking::lock_tuple_target,
 };
 pub use context::ConstraintContext;
 pub use deferred::validate_deferred_foreign_key_checks;
@@ -342,7 +342,7 @@ pub(crate) fn require_foreign_key_parent(
             .flatten()
         {
             let parent = parent?;
-            let _target = lock_mutation_target(
+            let _target = lock_tuple_target(
                 context.locks,
                 &parent.table,
                 &fk.ref_table,
@@ -352,7 +352,7 @@ pub(crate) fn require_foreign_key_parent(
         }
         return Ok(());
     }
-    if lock_foreign_key_parent(context, table, fk, lookup)? {
+    if lock_foreign_key_parent(context, fk, lookup)? {
         Ok(())
     } else {
         Err(referencing_row_violation(
@@ -453,16 +453,15 @@ pub(super) fn validate_patch_not_null(
 /// Lock the referenced row that `local_values` names `FOR KEY SHARE`, following a delete and reinsert or a key change that a wait reveals, and report whether the row exists. `PostgreSQL` 18 holds the lock until the referencing transaction ends; after a wait the READ COMMITTED snapshot is refreshed until the row carrying the key is locked.
 fn lock_foreign_key_parent(
     context: ConstraintContext<'_>,
-    table: &str,
     fk: &ForeignKey,
     local_values: &ForeignKeyLookup,
 ) -> Result<bool, SQLError> {
-    let mut hops = 0usize;
     loop {
+        context.cancellation.check()?;
         let Some(parent) = find_foreign_key_parent(context, fk, local_values)? else {
             return Ok(false);
         };
-        let target = lock_mutation_target(
+        let target = lock_tuple_target(
             context.locks,
             &parent.table,
             &fk.ref_table,
@@ -475,12 +474,6 @@ fn lock_foreign_key_parent(
         } = target
         else {
             context.transactions.refresh_explicit_statement_snapshot()?;
-            hops += 1;
-            if hops > 64 {
-                return Err(SQLError::Internal(format!(
-                    "foreign-key parent lookup for `{table}` did not converge"
-                )));
-            }
             continue;
         };
         if recheck {
@@ -493,14 +486,7 @@ fn lock_foreign_key_parent(
         match find_foreign_key_parent(context, fk, local_values)? {
             Some(current_parent) if current_parent == locked_parent => return Ok(true),
             None => return Ok(false),
-            Some(_) => {
-                hops += 1;
-                if hops > 64 {
-                    return Err(SQLError::Internal(format!(
-                        "foreign-key parent lookup for `{table}` did not converge"
-                    )));
-                }
-            }
+            Some(_) => context.transactions.refresh_explicit_statement_snapshot()?,
         }
     }
 }

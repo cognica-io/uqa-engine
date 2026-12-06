@@ -7,8 +7,8 @@
 //! SQL snapshots share physical tuple allocation and marks. An online backup pins both at its own cut.
 
 use super::{
-    DocumentIdNamespace, StorageBackendResult, StorageReadControl, TupleLocation, TupleMarkChange,
-    TupleVersionMark, TupleVersionMarks,
+    DocumentIdNamespace, StorageBackendResult, StorageReadControl, TupleLocation, TupleVersionMark,
+    TupleVersionMarks,
 };
 use crate::document_store::{identifiers::DocumentIdAllocator, TupleLocationCursor};
 use crate::memory_capture::{CapturedMemoryValue, MemoryCaptureCell, MemoryCaptureSource};
@@ -162,27 +162,33 @@ impl TupleVersionMarks for MemoryCaptureCell<MemoryTupleVersions> {
             .copied())
     }
 
-    fn change_mark(
+    fn compare_exchange_mark(
         &self,
         table: DocumentIdNamespace,
         location: TupleLocation,
-        change: TupleMarkChange,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<TupleVersionMark> {
+    ) -> StorageBackendResult<bool> {
         let mut marks = self.write_with_control(control)?;
         let previous = marks.marks.get(&(table, location)).copied();
-        let mark = change.apply(previous);
-        if previous != Some(mark) {
-            marks.insert(table, location, mark)?;
+        if previous != expected {
+            return Ok(false);
         }
-        Ok(mark)
+        if previous != Some(replacement) {
+            marks.insert(table, location, replacement)?;
+        }
+        Ok(true)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{memory_capture::MemoryCaptureRegistry, mvcc::TupleXmax};
+    use crate::{
+        memory_capture::MemoryCaptureRegistry,
+        mvcc::{MultiXactStatus, TupleMarkChange, TupleXmax},
+    };
     use std::num::NonZeroU32;
 
     #[test]
@@ -196,7 +202,11 @@ mod tests {
             generation: [10; 16],
             ..table
         };
-        let mark = TupleMarkChange::Lock(TupleXmax::Transaction(NonZeroU32::MIN)).apply(None);
+        let mark = TupleMarkChange::Lock(TupleXmax::single(
+            NonZeroU32::MIN,
+            MultiXactStatus::ForKeyShare,
+        ))
+        .apply(None);
         let bytes = mark.encode(&control).unwrap();
         let decode = |versions: MemoryTupleVersions, table, address| {
             versions
@@ -241,7 +251,7 @@ mod tests {
         };
         let first = TupleLocation::FIRST;
         let next = TupleLocation::new(1, 7).unwrap();
-        let locker = TupleXmax::Transaction(NonZeroU32::MIN);
+        let locker = TupleXmax::single(NonZeroU32::MIN, MultiXactStatus::ForShare);
         let group = TupleXmax::MultiXact(NonZeroU32::new(5).unwrap());
         let lock = TupleMarkChange::Lock(locker);
         source.change_mark(table, first, lock, &control).unwrap();
@@ -261,6 +271,18 @@ mod tests {
         source.change_mark(table, next, lock, &control).unwrap();
         source.change_mark(other, first, lock, &control).unwrap();
         let frozen = source.captured(&cut).unwrap();
+        assert!(!source
+            .compare_exchange_mark(
+                table,
+                first,
+                Some(lock.apply(None)),
+                lock.apply(None),
+                &control
+            )
+            .unwrap());
+        assert!(source
+            .compare_exchange_mark(table, first, Some(retired), retired, &control)
+            .unwrap());
         assert_eq!(
             frozen.next(table, None).unwrap(),
             Some((first, lock.apply(None)))

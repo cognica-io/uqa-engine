@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::mvcc::{TupleVersionMark, TupleXmax};
+use crate::mvcc::{MultiXactStatus, TupleVersionMark, TupleXmax};
 use crate::{document_store::Document, DocumentStore, MemoryDocumentStore, ReadOnlySnapshot};
 use std::collections::BTreeMap;
 use uqa_core::{DatumValue, RecordValue};
@@ -37,7 +37,7 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
             ),
             (
                 located.with_tuple_mark(TupleVersionMark {
-                    xmax: TupleXmax::Transaction(41.try_into().unwrap()),
+                    xmax: TupleXmax::single(41.try_into().unwrap(), MultiXactStatus::Update),
                     retiring_command: Some(0),
                 }),
                 HEADER_MAGIC,
@@ -89,7 +89,7 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
 #[test]
 fn marked_images_preserve_the_observed_command_and_validate_the_xmax_namespace() {
     let original = DocumentMetadata::with_tuple_xmin(39).with_tuple_command_id(7);
-    let locker = TupleXmax::Transaction(41.try_into().unwrap());
+    let locker = TupleXmax::single(41.try_into().unwrap(), MultiXactStatus::ForNoKeyUpdate);
     let group = TupleXmax::MultiXact(41.try_into().unwrap());
     for (xmax, outgoing, expected) in [(locker, None, 7), (group, Some(0), 0)] {
         let observed = original.with_tuple_mark(TupleVersionMark {

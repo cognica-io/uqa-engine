@@ -8,9 +8,9 @@ use super::{StorageBackendResult, StorageReadControl, VersionError, VersionedKey
 use crate::{
     document_store::identifiers::DocumentIdNamespace,
     mvcc::{
-        BorrowedRecord, TupleMarkChange, TupleMarkRecordLayout, TupleVersionMark,
-        TupleVersionMarks, VersionResult,
+        BorrowedRecord, TupleMarkRecordLayout, TupleVersionMark, TupleVersionMarks, VersionResult,
     },
+    KeyValueStore, StorageBackendError,
 };
 use uqa_core::TupleLocation;
 
@@ -50,35 +50,50 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         Ok(mark)
     }
 
-    fn change_mark(
+    fn compare_exchange_mark(
         &self,
         table: DocumentIdNamespace,
         location: TupleLocation,
-        change: TupleMarkChange,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<TupleVersionMark> {
+    ) -> StorageBackendResult<bool> {
         let _admission = self.admit_autonomous_write()?;
         self.write_cancellation.check()?;
         let layout = self.persistence.tuple_mark_record_layout();
         let key = layout
             .key(table, location, control)
             .map_err(VersionError::into_storage_error)?;
-        self.new_controlled_session(control)
-            .with_versioned_record_mutation(|_, view, batch| {
-                let mut previous = None;
-                view.visit_value(&key, control, &mut |record| {
-                    previous = decode_mark(layout, &key, record, control)?;
-                    Ok(())
-                })
-                .map_err(VersionError::into_storage_error)?;
-                let mark = change.apply(previous);
-                if previous != Some(mark) {
-                    let value = layout
-                        .encode(table, location, mark, control)
-                        .map_err(VersionError::into_storage_error)?;
-                    batch.put(&key, &value)?;
-                }
-                Ok(mark)
+        let writer = self.new_controlled_session(control);
+        let result = writer.with_versioned_record_mutation(|_, view, batch| {
+            let mut previous = None;
+            view.visit_value(&key, control, &mut |record| {
+                previous = decode_mark(layout, &key, record, control)?;
+                Ok(())
             })
+            .map_err(VersionError::into_storage_error)?;
+            if previous != expected {
+                return Ok(false);
+            }
+            if previous != Some(replacement) {
+                let value = layout
+                    .encode(table, location, replacement, control)
+                    .map_err(VersionError::into_storage_error)?;
+                batch.put(&key, &value)?;
+            }
+            Ok(true)
+        });
+        match result {
+            Err(StorageBackendError::Backend { source, .. })
+                if matches!(
+                    source.downcast_ref::<VersionError>(),
+                    Some(VersionError::WriteConflict { .. })
+                ) =>
+            {
+                writer.rollback_transaction()?;
+                Ok(false)
+            }
+            other => other,
+        }
     }
 }

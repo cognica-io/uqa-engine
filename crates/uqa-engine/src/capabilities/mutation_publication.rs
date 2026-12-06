@@ -183,6 +183,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         &self,
         table: &str,
         doc_id: DocId,
+        operation: uqa_execution::mutation::staging::TupleRetirement<'_>,
     ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
         let state = self.require_query_table(table)?;
         let metadata = self
@@ -192,10 +193,15 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
                     "document `{table}` row {doc_id} has no tuple metadata"
                 ))
             })?;
-        let command = uqa_execution::mutation::statement_end::tuple_write_command(
-            &self.transaction_command_counter(),
-        )?;
-        self.retire_document_version(&state, metadata, self.tuple_version_xid()?, command)
+        use uqa_execution::mutation::staging::TupleRetirement;
+        let (status, destination) = match operation {
+            TupleRetirement::Delete => (uqa_storage::mvcc::MultiXactStatus::Update, None),
+            TupleRetirement::Update { old, new, header } => (
+                self.tuple_update_status(table, &state, doc_id, Some(old), new)?,
+                Some(header),
+            ),
+        };
+        self.retire_document_version(table, &state, doc_id, metadata, status, destination)
     }
 
     fn stage_shared_command_document(

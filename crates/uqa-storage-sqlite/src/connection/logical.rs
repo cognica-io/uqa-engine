@@ -9,8 +9,8 @@
 use std::num::NonZeroU32;
 use uqa_storage::document_store::identifiers::DocumentIdNamespace;
 use uqa_storage::mvcc::{
-    DatabaseId, MultiXactMembers, MultiXactStore, TupleMarkChange, TupleVersionMark,
-    TupleVersionMarks, VersionError, VersionedSessionOptions,
+    DatabaseId, MultiXactMembers, MultiXactStore, TupleVersionMark, TupleVersionMarks,
+    VersionError, VersionedSessionOptions,
 };
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::StorageBackendResult;
@@ -62,15 +62,16 @@ impl TupleVersionMarks for ManagedConnection {
         self.with_bound_record_session(|session| session.read_mark(table, location, control))
     }
 
-    fn change_mark(
+    fn compare_exchange_mark(
         &self,
         table: DocumentIdNamespace,
         location: uqa_core::TupleLocation,
-        change: TupleMarkChange,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<TupleVersionMark> {
+    ) -> StorageBackendResult<bool> {
         self.with_bound_record_session(|session| {
-            session.change_mark(table, location, change, control)
+            session.compare_exchange_mark(table, location, expected, replacement, control)
         })
     }
 }

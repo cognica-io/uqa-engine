@@ -143,7 +143,7 @@ impl MemoryMultiXactStore {
                 while input.read(&mut word[..1]).await? != 0 {
                     input.exact(&mut word[1..]).await?;
                     let member =
-                        MultiXactMember::decode(&word).map_err(VersionError::into_storage_error)?;
+                        MultiXactMember::decode(word).map_err(VersionError::into_storage_error)?;
                     order
                         .accept(member)
                         .map_err(VersionError::into_storage_error)?;

@@ -42,7 +42,7 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
     };
     let first = TupleLocation::new(0, 1).unwrap();
     let second = TupleLocation::new(0, 2).unwrap();
-    let locker = TupleXmax::Transaction(NonZeroU32::new(501).unwrap());
+    let locker = TupleXmax::single(NonZeroU32::new(501).unwrap(), MultiXactStatus::ForKeyShare);
     let mut members = BudgetedVec::new(control.memory());
     for (xid, status) in [
         (locker.raw(), MultiXactStatus::ForKeyShare),
@@ -106,6 +106,17 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
             .unwrap();
         assert_eq!(after.xmax, group);
         assert_eq!(after.retiring_command, Some(0));
+        let peer = writer.new_session();
+        let stale = retired.apply(None);
+        assert!(!peer
+            .compare_exchange_mark(table, first, Some(stale), stale, &control)
+            .unwrap());
+        assert!(peer
+            .compare_exchange_mark(table, first, Some(after), after, &control)
+            .unwrap());
+        assert!(reader
+            .compare_exchange_mark(table, first, Some(after), after, &control)
+            .is_err());
         writer.rollback_transaction().unwrap();
         assert_eq!(
             reader.read_mark(table, first, &control).unwrap(),

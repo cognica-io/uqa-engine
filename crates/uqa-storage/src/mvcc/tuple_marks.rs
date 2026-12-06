@@ -9,7 +9,7 @@
 use std::num::NonZeroU32;
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 
-use super::{VersionError, VersionResult};
+use super::{MultiXactMember, MultiXactStatus, VersionError, VersionResult};
 mod memory;
 use crate::{
     document_store::identifiers::DocumentIdNamespace, read_control::StorageReadControl,
@@ -20,22 +20,31 @@ pub use memory::{CapturedTupleVersions, MemoryTupleVersions};
 /// The raw xmax word names either a single writer/locker or a group of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TupleXmax {
-    Transaction(NonZeroU32),
+    Transaction(MultiXactMember),
     MultiXact(NonZeroU32),
 }
 
 impl TupleXmax {
     pub(crate) const ENCODED_LEN: usize = size_of::<u8>() + size_of::<u32>();
+    const MULTI: u8 = 1;
+
+    pub const fn single(xid: NonZeroU32, status: MultiXactStatus) -> Self {
+        Self::Transaction(MultiXactMember { xid, status })
+    }
 
     pub const fn raw(self) -> NonZeroU32 {
         match self {
-            Self::Transaction(id) | Self::MultiXact(id) => id,
+            Self::Transaction(member) => member.xid,
+            Self::MultiXact(id) => id,
         }
     }
 
     pub(crate) fn to_le_bytes(self) -> [u8; Self::ENCODED_LEN] {
         let mut bytes = [0; Self::ENCODED_LEN];
-        bytes[0] = u8::from(matches!(self, Self::MultiXact(_)));
+        bytes[0] = match self {
+            Self::MultiXact(_) => Self::MULTI,
+            Self::Transaction(member) => (member.status as u8) << 1,
+        };
         bytes[1..].copy_from_slice(&self.raw().get().to_le_bytes());
         bytes
     }
@@ -50,8 +59,10 @@ impl TupleXmax {
         let id = NonZeroU32::new(u32::from_le_bytes(*raw))
             .ok_or(VersionError::InvalidEncoding("zero tuple xmax"))?;
         let xmax = match tag {
-            0 => Self::Transaction(id),
-            1 => Self::MultiXact(id),
+            Self::MULTI => Self::MultiXact(id),
+            single if single & Self::MULTI == 0 => {
+                Self::single(id, MultiXactStatus::decode(single >> 1)?)
+            }
             _ => {
                 return Err(VersionError::InvalidEncoding(
                     "unknown tuple xmax namespace",
@@ -178,7 +189,26 @@ pub trait TupleVersionMarks: Send + Sync {
         location: TupleLocation,
         change: TupleMarkChange,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<TupleVersionMark>;
+    ) -> StorageBackendResult<TupleVersionMark> {
+        loop {
+            control.check()?;
+            let previous = self.read_mark(table, location, control)?;
+            let next = change.apply(previous);
+            if self.compare_exchange_mark(table, location, previous, next, control)? {
+                return Ok(next);
+            }
+        }
+    }
+
+    /// Publish a transition computed from this exact physical header. Compatible lockers may hold the logical row concurrently.
+    fn compare_exchange_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool>;
 }
 
 #[cfg(test)]
@@ -189,7 +219,19 @@ mod tests {
     fn mark_encoding_preserves_both_xmax_namespaces_and_optional_commands() {
         let control = StorageReadControl::with_limit(4096);
         for id in [NonZeroU32::MIN, NonZeroU32::MAX] {
-            for xmax in [TupleXmax::Transaction(id), TupleXmax::MultiXact(id)] {
+            use MultiXactStatus::{
+                ForKeyShare, ForNoKeyUpdate, ForShare, ForUpdate, NoKeyUpdate, Update,
+            };
+            let singles = [
+                ForKeyShare,
+                ForShare,
+                ForNoKeyUpdate,
+                ForUpdate,
+                NoKeyUpdate,
+                Update,
+            ]
+            .map(|status| TupleXmax::single(id, status));
+            for xmax in singles.into_iter().chain([TupleXmax::MultiXact(id)]) {
                 for retiring_command in [None, Some(0), Some(u32::MAX)] {
                     let mark = TupleVersionMark {
                         xmax,
@@ -211,7 +253,12 @@ mod tests {
                 matches!(width, 5 | 9)
             );
         }
-        for invalid in [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 1, 0, 0, 0]] {
+        for invalid in [
+            [0, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0],
+            [3, 1, 0, 0, 0],
+            [12, 1, 0, 0, 0],
+        ] {
             assert!(TupleVersionMark::decode(&invalid).is_err());
         }
     }
