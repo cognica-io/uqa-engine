@@ -474,6 +474,21 @@ impl SourcePlan {
         }
     }
 
+    /// Return the range visible under this qualifier at the current query level. A join alias hides the namespaces of its inputs.
+    pub fn visible_source(&self, qualifier: &str) -> Option<&Self> {
+        match self {
+            Self::Join {
+                left,
+                right,
+                alias: None,
+                ..
+            } => left
+                .visible_source(qualifier)
+                .or_else(|| right.visible_source(qualifier)),
+            _ => (self.visible_qualifier() == Some(qualifier)).then_some(self),
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "plan lowering preserves exhaustive variants and structural identities"

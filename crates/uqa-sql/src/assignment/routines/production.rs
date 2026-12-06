@@ -7,6 +7,7 @@
 //! Routine conversion owns type lookup and result construction under one production control.
 
 use super::{RoutineValueContext, RoutineValueDescription, RoutineValueKind};
+use crate::expr::composites::AnonymousFieldName;
 use crate::{ColumnType, SQLError};
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
@@ -124,7 +125,7 @@ fn record(values: &[Value], control: &ProductionControl<'_>) -> Result<Produced<
     let mut fields = ProductionVec::new(*control);
     fields.reserve(values.len())?;
     for (index, value) in values.iter().enumerate() {
-        let name = control.format(format_args!("f{}", index + 1))?;
+        let name = control.format(format_args!("{}", AnonymousFieldName(index)))?;
         let value = control.copy_value(value)?;
         let (name, name_memory) = name.into_parts();
         let (value, value_memory) = value.into_parts();

@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 use uqa_core::{memory::ProductionControl, Value};
+use uqa_sql::expr::composites::AnonymousFieldName;
 use uqa_sql::{
     expr::{
         composites::{CompositeTypeCatalog, CompositeTypeDescriptor},
@@ -180,7 +181,7 @@ impl RecordVariableDescriptor {
                     row.into_values()
                         .into_iter()
                         .enumerate()
-                        .map(|(index, value)| (format!("f{}", index + 1), value))
+                        .map(|(index, value)| (AnonymousFieldName(index).to_string(), value))
                         .collect::<Vec<_>>()
                         .into(),
                 );

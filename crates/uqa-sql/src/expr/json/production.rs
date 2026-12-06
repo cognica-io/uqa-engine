@@ -7,6 +7,7 @@
 //! Admitted JSON input carriers and output share the scalar serializer and JSON token grammar.
 
 use super::{Result, Value};
+use crate::expr::composites::AnonymousFieldName;
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionString},
     ValueRetentionError,
@@ -204,7 +205,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
         Value::Row(values) => {
             let mut fields = Values::new(control);
             for (index, value) in values.iter().enumerate() {
-                let key = control.format(format_args!("f{}", index + 1))?;
+                let key = control.format(format_args!("{}", AnonymousFieldName(index)))?;
                 fields.push(
                     Field {
                         key,

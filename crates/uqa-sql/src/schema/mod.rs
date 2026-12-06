@@ -37,8 +37,8 @@ mod schema_remap;
 pub use collations::CollationBinding;
 use collations::Collations;
 pub use input_slots::InputSlots;
-pub use record_fields::RecordFields;
 pub(crate) use record_fields::{RecordDescriptor, RecordFieldMetadata, RecordMetadata};
+pub use record_fields::{RecordFields, WholeRowField};
 
 const NULL_SLOT: usize = usize::MAX;
 

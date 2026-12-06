@@ -76,6 +76,7 @@ pub mod consumer;
 
 pub mod cte;
 
+pub(crate) mod initialization;
 pub mod privileges;
 
 pub mod table_sources;

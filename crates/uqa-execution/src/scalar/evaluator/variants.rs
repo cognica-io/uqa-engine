@@ -8,8 +8,8 @@
 
 use super::{
     eval_scalar_inner, evaluate_items, evaluate_qualified_whole_row, execute_exists_subquery,
-    ordinary_output, plain, Produced, ProductionControl, ProductionVec, SQLError,
-    ScalarEvalContext, ScalarExpr, Value,
+    ordinary_output, plain, Produced, ProductionControl, SQLError, ScalarEvalContext, ScalarExpr,
+    Value,
 };
 use crate::scalar::state::{
     ColumnSlot, ConstantCast, ContextSchema, OperandMetadata, RowCast, SchemaSlot,
@@ -74,22 +74,11 @@ pub(super) fn row(
         context,
         state.is_some_and(super::super::state::RowConstructorState::observe),
     );
-    let mut fields = ProductionVec::new(*control);
-    fields.reserve(items.len())?;
-    let mut complete = true;
-    for item in items {
-        let field = context.with_type_schema(|schema| {
-            observation.record_field(item, schema, context.params(), control)
-        })?;
-        if let Some(field) = field {
-            fields.push_copy(field)?;
-        } else {
-            complete = false;
-        }
-    }
+    let fields = context.with_type_schema(|schema| {
+        observation.record_fields(items, schema, context.params(), control)
+    })?;
     let values = evaluate_items(items, context, control)?;
-    let row = if complete {
-        let fields = fields.finish()?;
+    let row = if let Some(fields) = fields {
         if let Some(descriptor) = state.and_then(|state| state.shared(&fields)) {
             drop(fields);
             uqa_core::RowValue::typed_shared_with_control(values, descriptor, control)?
@@ -587,12 +576,14 @@ pub(super) fn column(
     }
     #[cfg(test)]
     crate::scalar::state::COLUMN_NAME_LOOKUPS.with(|count| count.set(count.get() + 1));
-    if context.row_schema().is_some_and(|schema| {
-        !schema.has_unqualified_column(name)
-            && !schema.column_is_ambiguous(name)
-            && schema.has_qualifier(name)
-    }) {
-        return ordinary_output(evaluate_qualified_whole_row(name, context), control);
+    if let Some(qualifier) = context
+        .row_schema()
+        .and_then(|schema| uqa_sql::type_resolution::whole_row_qualifier(expression, schema))
+    {
+        return ordinary_output(
+            evaluate_qualified_whole_row(qualifier, context, control),
+            control,
+        );
     }
     let value = context
         .sql_context()
