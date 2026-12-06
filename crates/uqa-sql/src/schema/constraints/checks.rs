@@ -8,7 +8,7 @@
 
 use crate::{
     ast::{ColumnDef, Expr},
-    schema::SchemaBindingContext,
+    schema::{columns::SystemAttribute, SchemaBindingContext},
     ColumnType, RowSchema, SQLError,
 };
 use uqa_core::Value;
@@ -34,6 +34,22 @@ pub fn check_row_schema_with_control(
     row_type: Option<&ColumnType>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
+    predicate_row_schema(
+        qualifier,
+        columns,
+        row_type,
+        &SystemAttribute::CHECK_ATTRIBUTES,
+        control,
+    )
+}
+
+fn predicate_row_schema(
+    qualifier: &str,
+    columns: &[ColumnDef],
+    row_type: Option<&ColumnType>,
+    attributes: &[SystemAttribute],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
     let mut schema = RowSchema::with_column_metadata_with_control(
         Some(qualifier),
         columns
@@ -44,11 +60,12 @@ pub fn check_row_schema_with_control(
     if let Some(row_type) = row_type {
         schema = schema.with_relation_row_type_with_control(qualifier, row_type, control)?;
     }
-    let attribute = crate::schema::columns::SystemAttribute::TableOID;
     RowSchema::with_virtual_columns_with_control(
         &schema,
-        [None, Some(qualifier)]
-            .map(|range| (range, attribute.name(), Some(attribute.column_type()))),
+        attributes.iter().flat_map(|attribute| {
+            [None, Some(qualifier)]
+                .map(|range| (range, attribute.name(), Some(attribute.column_type())))
+        }),
         control,
     )
 }
@@ -130,6 +147,22 @@ enum TablePredicate {
     Policy,
 }
 
+/// The declaring row supplies both the whole-row composite and the system columns visible to policy expressions.
+pub fn row_policy_schema_with_control(
+    qualifier: &str,
+    columns: &[ColumnDef],
+    row_type: Option<&ColumnType>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
+    predicate_row_schema(
+        qualifier,
+        columns,
+        row_type,
+        &SystemAttribute::ROW_ATTRIBUTES,
+        control,
+    )
+}
+
 /// Bind a policy predicate to the declaring table. Subqueries establish an independent SQL scope.
 pub fn bind_row_policy(
     context: &SchemaBindingContext<'_, '_>,
@@ -140,15 +173,10 @@ pub fn bind_row_policy(
     let table = relation.qualified_name();
     let row_type = crate::FunctionTypeResolver::resolve_type_name(context.catalog, &table)?
         .ok_or_else(|| SQLError::UnknownTable(table.clone()))?;
-    let schema = check_row_schema(&relation.name, columns, &row_type)?;
-    let scope = RowSchema::with_virtual_columns_with_control(
-        &schema,
-        crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES
-            .into_iter()
-            .flat_map(|attribute| {
-                [None, Some(relation.name.as_str())]
-                    .map(|qualifier| (qualifier, attribute.name(), Some(attribute.column_type())))
-            }),
+    let scope = row_policy_schema_with_control(
+        &relation.name,
+        columns,
+        Some(&row_type),
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?;
     bind_table_predicate(

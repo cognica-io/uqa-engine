@@ -259,4 +259,4 @@ pub(super) fn invalid(message: impl Into<String>) -> SQLError {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::catalog) mod tests;

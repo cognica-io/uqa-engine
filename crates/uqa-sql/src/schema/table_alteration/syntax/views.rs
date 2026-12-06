@@ -77,6 +77,7 @@ fn forbidden_command(action: &AlterTableAction, materialized: bool) -> Option<&'
             (EventEnableMode::Origin, false, false) => "ENABLE TRIGGER ALL",
             (EventEnableMode::Disabled, false, false) => "DISABLE TRIGGER ALL",
         },
+        Action::SetRowSecurity(setting) => setting.command_label(),
         Action::SetRuleEnableMode { mode, .. } => match mode {
             EventEnableMode::Origin => "ENABLE RULE",
             EventEnableMode::Disabled => "DISABLE RULE",

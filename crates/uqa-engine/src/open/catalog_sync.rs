@@ -38,18 +38,7 @@ impl Engine {
             .iter()
             .map(|(field, index)| (field.clone(), index.dimensions()))
             .collect::<BTreeMap<_, _>>();
-        let constraints = uqa_sql::ast::TableConstraintSet {
-            columns_declared: Some(*table.columns_declared.read()),
-            checks: table.table_checks.read().clone(),
-            foreign_keys: table.foreign_keys.read().clone(),
-            key_constraints: table.key_constraints.read().clone(),
-            persistence: table.persistence,
-            on_commit: table.on_commit,
-            hierarchy: table.hierarchy.read().clone(),
-            catalog_oids: table.recorded_catalog_oids(),
-            row_type_array_name: table.row_type_array_name.read().clone(),
-            dropped_attributes: table.dropped_attributes.read().clone(),
-        };
+        let constraints = table.declared_constraints(Some(*table.columns_declared.read()));
         let security = table.security();
         serde_json::to_vec(&(
             security.role_owner,

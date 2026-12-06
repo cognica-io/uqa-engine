@@ -76,6 +76,9 @@ impl TableOwnerRegistry for FailedTables<'_> {
     }
 }
 impl TablePrivilegeState for FailedTable<'_> {
+    fn row_security(&self) -> uqa_execution::catalog::security::table_inquiry::TablePolicies {
+        self.table.row_security()
+    }
     fn role_owner(&self) -> uqa_sql::catalog::roles::RoleIdentity {
         self.table.role_owner()
     }

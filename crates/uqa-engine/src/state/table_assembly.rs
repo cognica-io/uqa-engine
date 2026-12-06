@@ -85,6 +85,9 @@ impl TableContents {
             table_checks: TableDefinitionCell::from_generation(
                 admission.generation(self.constraints.checks)?,
             ),
+            row_security: TableDefinitionCell::from_generation(
+                admission.generation(self.constraints.row_security)?,
+            ),
             foreign_keys: TableMetadataCell::from_generation(
                 admission.generation(self.constraints.foreign_keys)?,
             ),

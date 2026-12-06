@@ -17,10 +17,12 @@ use uqa_core::memory::ProductionControl;
 pub(super) mod merge;
 mod production;
 pub use production::{
-    assignment_column_names_with_control, conflict_update_columns_with_control,
-    ensure_delete_target_privileges_with_control, ensure_insert_target_privileges_with_control,
-    ensure_update_target_privileges_with_control, insert_constraint_columns_with_control,
-    insert_supplied_columns_with_control, insert_target_columns_with_control,
+    assignment_column_names_with_control, authorize_delete_target_with_control,
+    authorize_insert_target_with_control, authorize_update_target_with_control,
+    conflict_update_columns_with_control, ensure_delete_target_privileges_with_control,
+    ensure_insert_target_privileges_with_control, ensure_update_target_privileges_with_control,
+    insert_constraint_columns_with_control, insert_supplied_columns_with_control,
+    insert_target_columns_with_control,
 };
 pub trait MutationPrivilegeCatalog: ViewPrivilegeCatalog {
     fn bound_table_column_names(&self, table: &str) -> Result<Vec<String>, SQLError>;

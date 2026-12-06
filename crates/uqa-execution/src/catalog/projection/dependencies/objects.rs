@@ -83,6 +83,10 @@ pub(super) enum MemberObject {
         name: String,
         relation: u32,
     },
+    Policy {
+        name: String,
+        relation: u32,
+    },
     Membership {
         member: u32,
         role: u32,

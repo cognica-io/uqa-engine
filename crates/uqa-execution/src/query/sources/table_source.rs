@@ -13,6 +13,7 @@ use super::{
 };
 use uqa_sql::semantics::sets::placement_scope::SetPlacementScope;
 
+mod policies;
 pub(super) mod production;
 
 fn table_source_aliases(
@@ -311,14 +312,8 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         operator, qualifier, filters, context, params, ctes,
                     );
                 }
-                let privilege_subject = if view.security_invoker() {
-                    ctes.invoking_role()?.clone_with_control(&control)?
-                } else {
-                    control.finish(
-                        catalog.view_owner_with_control(view.security.role_owner, &control)?,
-                        control.empty_reservation(),
-                    )?
-                };
+                let privilege_subject =
+                    catalog.view_relation_subject(view, || ctes.invoking_role(), &control)?;
                 let mut privilege_scope =
                     ctes.enter_privilege_subject_with_control(privilege_subject, &control)?;
                 let ctes: &mut CTEScope<S> = &mut privilege_scope;
@@ -614,6 +609,11 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 );
             }
 
+            if let Some(table) =
+                policies::ProtectedTable::resolve(&catalog, &resolution, name, ctes, &control)?
+            {
+                return table.scan(context, from, params, ctes, prune, filters);
+            }
             if filters
                 .and_then(|filters| filters.get(qualifier))
                 .is_some_and(|parts| parts.iter().any(uqa_sql::semantics::contains_retrieval))
@@ -647,7 +647,7 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 context.scans,
                 from,
                 ctes,
-                prune,
+                crate::query::table_sources::scan::ScanColumns::Query(prune),
                 filters,
                 params,
                 runtime.as_ref(),

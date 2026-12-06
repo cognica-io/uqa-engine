@@ -227,6 +227,10 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
             compile_create_trigger(stmt).map(Statement::CreateTrigger)
         }
         NodeEnum::RuleStmt(stmt) => compile_create_rule(stmt).map(Statement::CreateRule),
+        NodeEnum::CreatePolicyStmt(stmt) => {
+            super::row_policy::create(stmt).map(Statement::RowPolicy)
+        }
+        NodeEnum::AlterPolicyStmt(stmt) => super::row_policy::alter(stmt).map(Statement::RowPolicy),
         NodeEnum::AlterTableStmt(stmt) => compile_alter_table(stmt),
         NodeEnum::RenameStmt(stmt) => compile_rename_statement(stmt),
         NodeEnum::AlterObjectSchemaStmt(stmt) => compile_alter_object_schema_statement(stmt),

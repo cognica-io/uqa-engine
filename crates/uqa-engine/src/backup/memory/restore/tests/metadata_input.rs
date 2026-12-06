@@ -6,14 +6,15 @@
 
 use super::*;
 use uqa_core::image_io::ImageDecodeWindow;
+use uqa_storage::backup::{MEMORY_IMAGE_ROW_SECURITY_SLOT, MEMORY_IMAGE_TABLE_METADATA_COUNT};
 
 #[test]
 fn table_metadata_input_retires_partial_units_before_table_publication() {
     let source = Engine::new();
-    source.sql("CREATE TABLE items(id integer PRIMARY KEY, body text DEFAULT '한글'); INSERT INTO items VALUES(1,'original'); ANALYZE items", &[]).unwrap();
+    source.sql("CREATE TABLE items(id integer PRIMARY KEY, body text DEFAULT '한글'); CREATE POLICY visible ON items USING (id > 0); INSERT INTO items VALUES(1,'original'); ANALYZE items", &[]).unwrap();
     let units = encoded_table(&source);
     drop(source);
-    for stop in 1..=9 {
+    for stop in 1..MEMORY_IMAGE_TABLE_METADATA_COUNT {
         for failure in ["cancel", "order", "drop"] {
             let control = StorageReadControl::with_limit(32 << 20);
             let properties = decoded_header(&units[0], &control).unwrap();
@@ -141,7 +142,6 @@ fn table_metadata_input_defaults_optional_slots_skips_future_optional_and_reject
     drop(finished);
     assert_eq!(control.memory().used(), 0);
 
-    // Unknown critical table metadata slot (10) is rejected cleanly.
     let properties = decoded_header(&units[0], &control).unwrap();
     let mut metadata = metadata::MetadataInput::new(properties);
     for slot in 1u8..=9 {
@@ -166,7 +166,7 @@ fn table_metadata_input_defaults_optional_slots_skips_future_optional_and_reject
     }
     assert!(metadata
         .read(
-            10,
+            MEMORY_IMAGE_TABLE_METADATA_COUNT,
             &mut b"critical".as_slice(),
             ImageDecodeWindow {
                 bytes: 4096,
@@ -176,4 +176,44 @@ fn table_metadata_input_defaults_optional_slots_skips_future_optional_and_reject
         )
         .is_err());
     assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
+fn table_restore_requires_the_policy_definition_advertised_in_the_header() {
+    let source = Engine::new();
+    source.sql("CREATE TABLE items(id integer)", &[]).unwrap();
+    let without_policy = encoded_table(&source);
+    source
+        .sql("CREATE POLICY visible ON items USING (id > 0)", &[])
+        .unwrap();
+    let mut protected = encoded_table(&source);
+    let destination = Engine::new();
+    let input = StorageReadControl::with_limit(8 << 20);
+    let has_policy = |unit: &Unit| {
+        matches!(
+            address(unit, &input).unwrap(),
+            DecodedMemoryImageAddress::Table {
+                unit: uqa_storage::backup::DecodedMemoryTableUnit::Metadata(
+                    MEMORY_IMAGE_ROW_SECURITY_SLOT
+                ),
+                ..
+            }
+        )
+    };
+    assert!(!without_policy.iter().any(has_policy));
+    let position = protected.iter().position(has_policy).unwrap();
+    let policy = protected.remove(position);
+    let incomplete = reconstruct(&destination, &protected, &input).err().unwrap();
+    assert!(incomplete
+        .to_string()
+        .contains("incomplete or unordered memory table metadata"));
+
+    protected.insert(position, policy);
+    protected[0].bytes.clone_from(&without_policy[0].bytes);
+    let unexpected = reconstruct(&destination, &protected, &input).err().unwrap();
+    assert!(unexpected
+        .to_string()
+        .contains("incomplete or unordered memory table metadata"));
+    assert!(destination.storage.tables.read().is_empty());
+    assert_eq!(input.memory().used(), 0);
 }

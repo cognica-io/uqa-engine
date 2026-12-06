@@ -79,6 +79,7 @@ impl ImageOwner for Properties {
                     generation,
                 },
             )?,
+            has_row_security: !table.row_security.get()?.is_default(),
         };
         memory_table_metadata_reader(
             MemoryTableMetadata {
@@ -154,6 +155,11 @@ pub(super) fn image(
                 )
             },
         )?,
+        uqa_storage::backup::MEMORY_IMAGE_ROW_SECURITY_SLOT
+            if !table.row_security.get()?.is_default() =>
+        {
+            definition!(row_security, table_row_security_image_reader)
+        }
         _ => return Ok(None),
     };
     Ok(Some(reader))

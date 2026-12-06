@@ -42,6 +42,7 @@ mod ranges;
 mod relations;
 mod returning;
 mod routines;
+mod row_policy;
 mod schema_moves;
 mod security_labels;
 mod sequences;

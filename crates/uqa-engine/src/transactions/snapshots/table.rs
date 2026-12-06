@@ -103,6 +103,7 @@ impl TableDataSnapshot {
             column_stats_dirty: metadata!(column_stats_dirty),
             statistics_maintenance: metadata!(statistics_maintenance),
             table_checks: metadata!(table_checks),
+            row_security: metadata!(row_security),
             foreign_keys: metadata!(foreign_keys),
             key_constraints: metadata!(key_constraints),
             hierarchy: metadata!(hierarchy),

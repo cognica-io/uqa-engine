@@ -48,44 +48,54 @@ pub(crate) fn parameter_key(name: &str) -> String {
 }
 
 impl SessionContext {
-    fn read_temporal_setting<T>(
-        &self,
-        key: &str,
-        default: &str,
-        read: impl FnOnce(&str) -> T,
-    ) -> T {
+    fn read_setting_override<T>(&self, key: &str, read: impl FnOnce(Option<&str>) -> T) -> T {
         if let Some(setting) = self.state.read().session_vars.get(key) {
-            return read(setting);
+            return read(Some(setting));
         }
         read(
             self.parameters
                 .lock()
                 .startup_setting(key)
-                .map_or(default, |(value, _)| value),
+                .map(|(value, _)| value),
         )
+    }
+
+    pub(crate) fn row_security_mode(&self) -> uqa_sql::catalog::row_security::RowSecurityMode {
+        use uqa_sql::semantics::parameters::{
+            catalog::{ROW_SECURITY_DEFAULT, ROW_SECURITY_SETTING},
+            value::parse_bool,
+        };
+        self.read_setting_override(ROW_SECURITY_SETTING, |setting| {
+            let enabled = setting.map_or(ROW_SECURITY_DEFAULT, |value| {
+                parse_bool(value).expect("validated session row_security")
+            });
+            uqa_sql::catalog::row_security::RowSecurityMode::from_enabled(enabled)
+        })
     }
 
     /// Borrow the validated session zone without allocating a setting string for each operation.
     pub(crate) fn time_zone(&self) -> uqa_core::TemporalTimeZone {
-        self.read_temporal_setting("timezone", "UTC", |setting| {
-            uqa_core::TemporalTimeZone::named(setting).expect("validated session TimeZone")
+        self.read_setting_override("timezone", |setting| {
+            uqa_core::TemporalTimeZone::named(setting.unwrap_or("UTC"))
+                .expect("validated session TimeZone")
         })
     }
 
     pub(crate) fn time_zone_abbreviations(&self) -> uqa_core::TimeZoneAbbreviations {
-        let set = self.read_temporal_setting("timezone_abbreviations", "Default", |setting| {
-            uqa_core::TimeZoneAbbreviationSet::from_setting(setting)
+        let set = self.read_setting_override("timezone_abbreviations", |setting| {
+            uqa_core::TimeZoneAbbreviationSet::from_setting(setting.unwrap_or("Default"))
                 .expect("validated abbreviation set")
         });
-        self.read_temporal_setting("timezone", "UTC", |name| {
-            uqa_core::TimeZoneAbbreviations::new(set, name).expect("validated session TimeZone")
+        self.read_setting_override("timezone", |name| {
+            uqa_core::TimeZoneAbbreviations::new(set, name.unwrap_or("UTC"))
+                .expect("validated session TimeZone")
         })
     }
 
     /// Borrow the validated interval setting without allocating a SHOW result for each converted value.
     pub(crate) fn interval_style(&self) -> uqa_core::TemporalIntervalStyle {
-        self.read_temporal_setting("intervalstyle", "postgres", |setting| {
-            uqa_sql::semantics::parameters::intervalstyle::style(setting)
+        self.read_setting_override("intervalstyle", |setting| {
+            uqa_sql::semantics::parameters::intervalstyle::style(setting.unwrap_or("postgres"))
                 .expect("validated session IntervalStyle")
         })
     }

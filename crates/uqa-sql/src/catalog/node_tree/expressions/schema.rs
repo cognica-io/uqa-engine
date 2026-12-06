@@ -163,11 +163,13 @@ impl ExpressionSchema for ColumnTypeSchema<'_> {
             .enumerate()
             .filter(|(_, column)| column.name == name);
         let Some((position, column)) = matching.next() else {
-            if let Some(ty) = self.system_column_type(name) {
+            if let Some(attribute) = self.system_attribute(name) {
                 return Ok(ColumnReference {
-                    attribute_number: i64::from(crate::schema::columns::TABLE_OID_ATTRIBUTE_NUMBER),
-                    ty,
-                    collation_oid: 0,
+                    attribute_number: i64::from(attribute as i16),
+                    ty: attribute.column_type(),
+                    collation_oid: crate::catalog::type_metadata::pg_type_collation_oid(
+                        attribute.column_type(),
+                    ),
                 });
             }
             if qualifier.is_none() && self.has_qualifier(name) {

@@ -5,13 +5,17 @@
 //
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
-use crate::ast::table_alteration::{AlterRelationCommand, AlterTableAction, AlterTableStmt};
+use crate::ast::table_alteration::{
+    AlterRelationCommand, AlterTableAction, AlterTableStmt, RowSecuritySetting,
+};
 
 stored_enum!(AlterRelationCommand {
     Table,
     View (value),
     ForeignTable,
 });
+
+stored_enum!(RowSecuritySetting { Enabled(value), Forced(value) });
 
 stored_enum!(AlterTableAction {
     AddInheritance {
@@ -91,6 +95,7 @@ stored_enum!(AlterTableAction {
         from: required,
         to: required,
     },
+    SetRowSecurity(value),
     SetPersistence {
         persistence: required,
     },

@@ -13,9 +13,7 @@ use serde::{Deserialize, Serialize};
 use uqa_core::catalog_role::RoleIdentity;
 
 mod predicate;
-mod selection;
 pub use predicate::{PolicyRange, PolicyRowBinding, StoredPolicyPredicate};
-pub use selection::{PolicyCheckClause, PolicyPredicate, PolicyQualifier, PolicyQualifiers};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct TableRowSecurity {
@@ -155,6 +153,13 @@ impl PolicyDefinitionChange {
         })
     }
 }
+
+mod access;
+mod changes;
+mod selection;
+pub use access::{RowSecurityMode, RowSecurityStatus};
+pub use changes::missing_drop_policy;
+pub use selection::{PolicyCheckClause, PolicyPredicate, PolicyQualifier, PolicyQualifiers};
 
 #[cfg(test)]
 mod tests;

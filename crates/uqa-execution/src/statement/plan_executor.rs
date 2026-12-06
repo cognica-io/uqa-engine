@@ -564,6 +564,12 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 self.context.events.drop_rule_sql(statement)?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::RowPolicy(statement) => {
+                crate::schema::table_alteration::row_security::run(
+                    &self.context.schemas.inputs.table_alter_entry_context(),
+                    statement,
+                )
+            }
             CommandPlan::AlterTable(statement) => {
                 crate::schema::table_alteration::entry::run_alter_table(
                     &self.context.schemas.inputs.table_alter_entry_context(),

@@ -89,6 +89,7 @@ pub(super) fn select_merge_action<S: Clone + 'static>(
     doc_id: Option<uqa_core::DocId>,
     target_document: Option<&Document>,
     action_row: &crate::OwnedPhysicalRow,
+    check_target: impl Fn(super::super::policies::Check) -> Result<(), SQLError>,
     params: &[SQLParam],
     ctes: &CTEScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
@@ -135,6 +136,7 @@ pub(super) fn select_merge_action<S: Clone + 'static>(
         return match clause {
             MergeWhenPlan::UpdateMatched { assignments, .. }
             | MergeWhenPlan::UpdateNotMatchedBySource { assignments, .. } => {
+                check_target(super::super::policies::Check::MergeUpdate)?;
                 let doc_id = doc_id.ok_or_else(|| {
                     SQLError::Internal("MERGE update lost its target identity".into())
                 })?;
@@ -190,11 +192,14 @@ pub(super) fn select_merge_action<S: Clone + 'static>(
                 })
             }
             MergeWhenPlan::DeleteMatched { .. }
-            | MergeWhenPlan::DeleteNotMatchedBySource { .. } => Ok(SelectedMergeAction::Delete {
-                doc_id: doc_id.ok_or_else(|| {
-                    SQLError::Internal("MERGE delete lost its target identity".into())
-                })?,
-            }),
+            | MergeWhenPlan::DeleteNotMatchedBySource { .. } => {
+                check_target(super::super::policies::Check::MergeDelete)?;
+                Ok(SelectedMergeAction::Delete {
+                    doc_id: doc_id.ok_or_else(|| {
+                        SQLError::Internal("MERGE delete lost its target identity".into())
+                    })?,
+                })
+            }
             MergeWhenPlan::InsertNotMatched {
                 columns,
                 overriding,

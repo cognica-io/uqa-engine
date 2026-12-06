@@ -51,6 +51,8 @@ mod text_search;
 #[path = "catalog/wait_events.rs"]
 mod wait_events;
 
+#[path = "catalog/row_security.rs"]
+mod row_security;
 #[path = "catalog/security_labels.rs"]
 mod security_labels;
 #[path = "catalog/shared_descriptions.rs"]

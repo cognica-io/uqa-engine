@@ -8,8 +8,9 @@
 
 use crate::scalar::plan::{eval_physical_scalar, PhysicalEvalContext};
 use crate::{
+    batch::RowSchemaExecution,
     query::{relational::QueryExpressionFactory, CTEScope},
-    RowSchema,
+    PhysicalRow, RowSchema,
 };
 use std::sync::Arc;
 use uqa_core::{
@@ -135,6 +136,10 @@ pub(crate) struct PreparedCatalogExpression<'a> {
 }
 
 impl<'a> PreparedCatalogExpression<'a> {
+    pub(crate) fn production_control(&self) -> uqa_core::memory::ProductionControl<'_> {
+        self.resources.control()
+    }
+
     pub(crate) fn lower<S: Clone + 'static>(
         factory: &'a dyn QueryExpressionFactory<S>,
         scope: CTEScope<S>,
@@ -191,15 +196,35 @@ impl<'a> PreparedCatalogExpression<'a> {
     }
 
     pub(crate) fn evaluate_value(&self, row: &dyn RowLookup) -> Result<Value, SQLError> {
+        self.evaluate_row(row, None)
+    }
+
+    /// Share the positional tuple with subqueries that reference the enclosing catalog expression.
+    pub(crate) fn evaluate_physical(
+        &self,
+        schema: &RowSchema,
+        row: &PhysicalRow,
+    ) -> Result<Value, SQLError> {
+        self.evaluate_row(&schema.view(row), Some((schema, row)))
+    }
+
+    fn evaluate_row(
+        &self,
+        row: &dyn RowLookup,
+        outer: Option<(&RowSchema, &PhysicalRow)>,
+    ) -> Result<Value, SQLError> {
         self.resources.control().check()?;
         let row = CatalogRowView {
             schema: &self.schema,
             row,
         };
-        let context = PhysicalEvalContext::from_row_lookup(&row, self.params)
+        let mut context = PhysicalEvalContext::from_row_lookup(&row, self.params)
             .with_row_schema(&self.schema)
             .with_function_hook(self.hook.as_ref())
             .with_subquery_runner(self.hook.as_ref());
+        if let Some((schema, row)) = outer {
+            context = context.with_physical_outer_row(schema, row);
+        }
         eval_physical_scalar(&self.expression, &self.subqueries, &context)
     }
 

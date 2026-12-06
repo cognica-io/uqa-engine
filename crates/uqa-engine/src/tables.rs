@@ -34,18 +34,7 @@ impl Engine {
         table: &TableState,
         columns: &[uqa_sql::ast::ColumnDef],
     ) -> StorageBackendResult<()> {
-        let constraints = uqa_sql::ast::TableConstraintSet {
-            columns_declared: Some(*table.columns_declared.read()),
-            checks: table.table_checks.read().clone(),
-            foreign_keys: table.foreign_keys.read().clone(),
-            key_constraints: table.key_constraints.read().clone(),
-            persistence: table.persistence,
-            on_commit: table.on_commit,
-            hierarchy: table.hierarchy.read().clone(),
-            catalog_oids: table.recorded_catalog_oids(),
-            row_type_array_name: table.row_type_array_name.read().clone(),
-            dropped_attributes: table.dropped_attributes.read().clone(),
-        };
+        let constraints = table.declared_constraints(Some(*table.columns_declared.read()));
         self.try_save_table_schema_with_components(name, table, columns, &constraints)
     }
 
@@ -348,6 +337,9 @@ impl Engine {
             column_stats_dirty: CatalogCell::new(true),
             statistics_maintenance: CatalogCell::new(MaintenanceState::default()),
             table_checks: crate::state::TableDefinitionCell::new(&Vec::new())?,
+            row_security: crate::state::TableDefinitionCell::new(
+                &uqa_sql::catalog::row_security::TableRowSecurity::default(),
+            )?,
             foreign_keys: crate::state::TableMetadataCell::new(Vec::new()),
             key_constraints: crate::state::TableMetadataCell::new(Vec::new()),
             hierarchy: crate::state::TableDefinitionCell::new(

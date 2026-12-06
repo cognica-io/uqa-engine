@@ -11,8 +11,9 @@ use uqa_core::{image_io::ImageDecodeWindow, memory::Budgeted};
 use uqa_sql::{
     ast::{ColumnDef, ForeignKey, TableCheck, TableHierarchy, TableKeyConstraint},
     catalog::{
-        relation_attributes::DroppedAttribute, security::BoundTableSecurity,
-        table_definition::TableDefinition, table_metadata::TableMetadata,
+        relation_attributes::DroppedAttribute, row_security::TableRowSecurity,
+        security::BoundTableSecurity, table_definition::TableDefinition,
+        table_metadata::TableMetadata,
     },
 };
 use uqa_storage::{
@@ -36,6 +37,7 @@ pub(super) struct MetadataInput {
     security: Option<TableMetadata<BoundTableSecurity>>,
     columns: Option<TableDefinition<Vec<ColumnDef>>>,
     checks: Option<TableDefinition<Vec<TableCheck>>>,
+    row_security: Option<TableDefinition<TableRowSecurity>>,
     foreign_keys: Option<TableMetadata<Vec<ForeignKey>>>,
     keys: Option<TableMetadata<Vec<TableKeyConstraint>>>,
     hierarchy: Option<TableDefinition<TableHierarchy>>,
@@ -52,6 +54,7 @@ pub(super) struct Metadata {
     pub security: TableMetadata<BoundTableSecurity>,
     pub columns: TableDefinition<Vec<ColumnDef>>,
     pub checks: TableDefinition<Vec<TableCheck>>,
+    pub row_security: TableDefinition<TableRowSecurity>,
     pub foreign_keys: TableMetadata<Vec<ForeignKey>>,
     pub keys: TableMetadata<Vec<TableKeyConstraint>>,
     pub hierarchy: TableDefinition<TableHierarchy>,
@@ -70,6 +73,7 @@ impl MetadataInput {
             security: None,
             columns: None,
             checks: None,
+            row_security: None,
             foreign_keys: None,
             keys: None,
             hierarchy: None,
@@ -151,6 +155,22 @@ impl MetadataInput {
         else {
             return Err(invalid());
         };
+        let row_security = match (
+            self.properties.properties.has_row_security,
+            self.row_security,
+        ) {
+            (true, Some(value)) if !value.is_default() => value,
+            (false, None) => TableDefinition::with_control(
+                &TableRowSecurity::default(),
+                &uqa_core::memory::ProductionControl::new(
+                    control.memory(),
+                    control.cancellation(),
+                    control.cancellation(),
+                ),
+            )
+            .map_err(sql_error)?,
+            _ => return Err(invalid()),
+        };
         let statistics = self.statistics.unwrap_or_default();
         let maintenance = self.maintenance.unwrap_or_default();
         let value = self.properties.try_map(|properties| {
@@ -162,6 +182,7 @@ impl MetadataInput {
                 security,
                 columns,
                 checks,
+                row_security,
                 foreign_keys,
                 keys,
                 hierarchy,

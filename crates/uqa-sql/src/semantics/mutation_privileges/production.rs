@@ -20,6 +20,18 @@ pub fn ensure_update_target_privileges_with_control<'a>(
     statement: &'a UpdatePlan,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<&'a ScalarExpr>>, SQLError> {
+    authorize_update_target_with_control(catalog, statement, control, |request| {
+        catalog.ensure_target_select_with_control(request, control)
+    })
+    .map(|(expressions, ())| expressions)
+}
+
+pub fn authorize_update_target_with_control<'a, T>(
+    catalog: &dyn MutationPrivilegeCatalog,
+    statement: &'a UpdatePlan,
+    control: &ProductionControl<'_>,
+    authorize_select: impl FnOnce(TargetSelectPrivilegeRequest<'_, '_>) -> Result<T, SQLError>,
+) -> Result<(Produced<Vec<&'a ScalarExpr>>, T), SQLError> {
     with_subject(
         catalog,
         statement.target_privilege_subject.as_ref(),
@@ -53,19 +65,16 @@ pub fn ensure_update_target_privileges_with_control<'a>(
             {
                 expressions.push_copy(expression)?;
             }
-            catalog.ensure_target_select_with_control(
-                TargetSelectPrivilegeRequest {
-                    table: &statement.table,
-                    privilege_subject: statement.target_privilege_subject.as_ref(),
-                    target_qualifier: &statement.target_qualifier,
-                    returning_aliases: &statement.returning_aliases,
-                    expressions: &expressions,
-                    subqueries: &statement.subqueries,
-                    required_columns: &[],
-                },
-                control,
-            )?;
-            Ok(expressions.finish()?)
+            let target = authorize_select(TargetSelectPrivilegeRequest {
+                table: &statement.table,
+                privilege_subject: statement.target_privilege_subject.as_ref(),
+                target_qualifier: &statement.target_qualifier,
+                returning_aliases: &statement.returning_aliases,
+                expressions: &expressions,
+                subqueries: &statement.subqueries,
+                required_columns: &[],
+            })?;
+            Ok((expressions.finish()?, target))
         },
     )
 }
@@ -76,6 +85,23 @@ pub fn ensure_insert_target_privileges_with_control(
     conflict_update_columns: Option<&[String]>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
+    authorize_insert_target_with_control(
+        catalog,
+        statement,
+        conflict_update_columns,
+        control,
+        |request| catalog.ensure_target_select_with_control(request, control),
+    )
+}
+
+/// Check the write grants and pass the target's SELECT request to the statement's authorization scope.
+pub fn authorize_insert_target_with_control<T>(
+    catalog: &dyn MutationPrivilegeCatalog,
+    statement: &InsertPlan,
+    conflict_update_columns: Option<&[String]>,
+    control: &ProductionControl<'_>,
+    authorize_select: impl FnOnce(TargetSelectPrivilegeRequest<'_, '_>) -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
     let default_values = statement.source.is_none()
         && statement.columns.is_empty()
         && statement.rows.iter().all(Vec::is_empty);
@@ -140,21 +166,18 @@ pub fn ensure_insert_target_privileges_with_control(
                     }
                 }
             }
-            catalog.ensure_target_select_with_control(
-                TargetSelectPrivilegeRequest {
-                    table: &statement.table,
-                    privilege_subject: statement.target_privilege_subject.as_ref(),
-                    target_qualifier: &statement.target_qualifier,
-                    returning_aliases: &statement.returning_aliases,
-                    expressions: &expressions,
-                    subqueries: &statement.subqueries,
-                    required_columns: statement
-                        .on_conflict
-                        .as_ref()
-                        .map_or(&[][..], |conflict| conflict.conflict_columns.as_slice()),
-                },
-                control,
-            )
+            authorize_select(TargetSelectPrivilegeRequest {
+                table: &statement.table,
+                privilege_subject: statement.target_privilege_subject.as_ref(),
+                target_qualifier: &statement.target_qualifier,
+                returning_aliases: &statement.returning_aliases,
+                expressions: &expressions,
+                subqueries: &statement.subqueries,
+                required_columns: statement
+                    .on_conflict
+                    .as_ref()
+                    .map_or(&[][..], |conflict| conflict.conflict_columns.as_slice()),
+            })
         },
     )
 }
@@ -164,6 +187,18 @@ pub fn ensure_delete_target_privileges_with_control<'a>(
     statement: &'a DeletePlan,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<&'a ScalarExpr>>, SQLError> {
+    authorize_delete_target_with_control(catalog, statement, control, |request| {
+        catalog.ensure_target_select_with_control(request, control)
+    })
+    .map(|(expressions, ())| expressions)
+}
+
+pub fn authorize_delete_target_with_control<'a, T>(
+    catalog: &dyn MutationPrivilegeCatalog,
+    statement: &'a DeletePlan,
+    control: &ProductionControl<'_>,
+    authorize_select: impl FnOnce(TargetSelectPrivilegeRequest<'_, '_>) -> Result<T, SQLError>,
+) -> Result<(Produced<Vec<&'a ScalarExpr>>, T), SQLError> {
     with_subject(
         catalog,
         statement.target_privilege_subject.as_ref(),
@@ -184,19 +219,16 @@ pub fn ensure_delete_target_privileges_with_control<'a>(
             ) {
                 expressions.push_copy(expression)?;
             }
-            catalog.ensure_target_select_with_control(
-                TargetSelectPrivilegeRequest {
-                    table: &statement.table,
-                    privilege_subject: statement.target_privilege_subject.as_ref(),
-                    target_qualifier: &statement.target_qualifier,
-                    returning_aliases: &statement.returning_aliases,
-                    expressions: &expressions,
-                    subqueries: &statement.subqueries,
-                    required_columns: &[],
-                },
-                control,
-            )?;
-            Ok(expressions.finish()?)
+            let target = authorize_select(TargetSelectPrivilegeRequest {
+                table: &statement.table,
+                privilege_subject: statement.target_privilege_subject.as_ref(),
+                target_qualifier: &statement.target_qualifier,
+                returning_aliases: &statement.returning_aliases,
+                expressions: &expressions,
+                subqueries: &statement.subqueries,
+                required_columns: &[],
+            })?;
+            Ok((expressions.finish()?, target))
         },
     )
 }

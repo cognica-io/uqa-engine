@@ -33,6 +33,16 @@ pub type ControlledStatementAnalysisOperation<'a> =
 
 /// Retain a fresh catalog, namespace and transition scope for each statement analysis.
 pub trait StatementAnalysisScopes {
+    /// Apply row security to the analyzed input before optimizer rewrites can remove a relation. A nested command retains the CTE namespace of its enclosing statement.
+    fn check_row_security(
+        &self,
+        _input: crate::plan::PlanRef<'_>,
+        _parent: Option<&dyn StatementBindingScope>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        Ok(control.check()?)
+    }
+
     /// Borrow the native view rewrite services when binding defaults on a view target.
     fn mutation_views(
         &self,
@@ -65,6 +75,16 @@ pub struct InheritedStatementAnalysisScopes<'a> {
 }
 
 impl StatementAnalysisScopes for InheritedStatementAnalysisScopes<'_> {
+    fn check_row_security(
+        &self,
+        input: crate::plan::PlanRef<'_>,
+        parent: Option<&dyn StatementBindingScope>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.current
+            .check_row_security(input, parent.or(Some(self.parent)), control)
+    }
+
     fn mutation_views(
         &self,
     ) -> Option<crate::semantics::view_rewrite::context::ViewRewriteContext<'_>> {
@@ -215,9 +235,14 @@ pub fn analyze_reusable_inputs(
         });
         Ok(())
     })?;
-    result
-        .map(|result| (result, reusable))
-        .ok_or_else(|| SQLError::Internal("statement analysis scope did not run".into()))
+    let result =
+        result.ok_or_else(|| SQLError::Internal("statement analysis scope did not run".into()))?;
+    context.scopes.check_row_security(
+        (&*plan).into(),
+        None,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    Ok((result, reusable))
 }
 
 /// Analyze a statement in one binding scope, retain input-function results in its

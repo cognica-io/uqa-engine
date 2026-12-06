@@ -200,6 +200,9 @@ impl Engine {
             table_checks: crate::state::TableDefinitionCell::from_generation(
                 metadata.table_checks.generation(),
             ),
+            row_security: crate::state::TableDefinitionCell::from_generation(
+                metadata.row_security.generation(),
+            ),
             foreign_keys: crate::state::TableMetadataCell::from_generation(
                 metadata.foreign_keys.generation(),
             ),

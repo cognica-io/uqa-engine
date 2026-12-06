@@ -15,6 +15,7 @@ use uqa_core::DocId;
 use uqa_sql::{plan::DeletePlan, SQLError, SQLParam};
 use uqa_storage::document_store::Document;
 pub(super) struct DeleteCandidateRecheck<'a, 'services, S: Clone + 'static> {
+    pub(super) policies: &'a crate::mutation::policies::MutationPolicies<'services>,
     pub(super) reads: &'services dyn MutationRead,
     pub(super) rows: MutationRowContext<'services>,
     pub(super) expressions: MutationExpressionContext<'services, S>,
@@ -30,6 +31,7 @@ pub(super) fn recheck_delete_candidate<S: Clone + Send + Sync + 'static>(
     context: DeleteCandidateRecheck<'_, '_, S>,
 ) -> Result<Option<(Document, Option<crate::OwnedPhysicalRow>)>, SQLError> {
     let DeleteCandidateRecheck {
+        policies,
         reads,
         rows,
         expressions,
@@ -51,6 +53,9 @@ pub(super) fn recheck_delete_candidate<S: Clone + Send + Sync + 'static>(
         doc_id,
         &doc,
     )?;
+    if !policies.allows_target(&target_row)? {
+        return Ok(None);
+    }
     let joined = source_context
         .map(|source_context| dml_join_rows(&target_row, source_context))
         .unwrap_or(target_row);

@@ -19,6 +19,7 @@ use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::binding::production::{BindingMap, BindingNameSet};
 use uqa_sql::catalog::resolution::{RelationLookupMode, RelationNameResolution};
 use uqa_sql::catalog::roles::RoleReference;
+use uqa_sql::catalog::row_security::RowSecurityMode;
 use uqa_sql::SQLError;
 
 pub(crate) mod binding;
@@ -74,6 +75,8 @@ pub struct CTEScope<S: Clone = ()> {
     catalog_revision: Option<(u64, u64)>,
     catalog_resolution: Option<production::resolution::ScopeResolution>,
     privilege_subject: Option<production::subject::ScopeSubject>,
+    /// The statement's `row_security` setting determines whether a required policy may be applied.
+    pub(super) row_security: RowSecurityMode,
     command_cte_snapshot: Option<Arc<S>>,
     /// The commands of the statement this scope belongs to, shared by every scope of the statement.
     statement_commands: Option<Arc<StatementCommands>>,
@@ -165,6 +168,10 @@ impl<S: Clone> CTEScope<S> {
     /// Record the caller's source identity and invalidation revision when it captures the catalog, independently of the immutable binding view.
     pub fn set_catalog_revision(&mut self, source: u64, revision: u64) {
         self.catalog_revision = Some((source, revision));
+    }
+
+    pub fn set_row_security(&mut self, mode: RowSecurityMode) {
+        self.row_security = mode;
     }
 
     pub fn catalog_revision(&self) -> Option<(u64, u64)> {
