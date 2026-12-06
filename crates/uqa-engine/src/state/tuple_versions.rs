@@ -4,12 +4,13 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A bound table keeps its physical mark owner when a query pins a different generation of its rows.
+//! Bound tables retain a physical header reader. Persistent writes use the invoking storage session.
 
 use std::sync::Arc;
 use uqa_storage::{
+    document_store::identifiers::DocumentIdNamespace,
     memory_capture::{MemoryCaptureCell, MemoryCaptureKey, MemoryCaptureRegistry},
-    mvcc::{CapturedTupleVersions, MemoryTupleVersions, TupleVersionMarks},
+    mvcc::{CapturedTupleVersions, MemoryTupleVersions, TupleVersionMark, TupleVersionMarks},
     read_control::StorageReadControl,
     PersistentStorageBackend, StorageBackendError, StorageBackendResult,
 };
@@ -18,7 +19,7 @@ use uqa_storage::{
 pub(crate) enum TableTupleVersions {
     Memory(Arc<MemoryCaptureCell<MemoryTupleVersions>>),
     Persistent {
-        backend: Arc<dyn PersistentStorageBackend>,
+        reader: Arc<dyn PersistentStorageBackend>,
         cursor: Arc<parking_lot::Mutex<uqa_storage::document_store::TupleLocationCursor>>,
     },
 }
@@ -28,28 +29,10 @@ impl TableTupleVersions {
         Self::Memory(Arc::new(MemoryCaptureCell::new(data)))
     }
 
-    pub(crate) fn persistent(backend: Arc<dyn PersistentStorageBackend>) -> Self {
+    pub(crate) fn persistent(reader: Arc<dyn PersistentStorageBackend>) -> Self {
         Self::Persistent {
-            backend,
+            reader,
             cursor: Arc::default(),
-        }
-    }
-
-    pub(crate) fn allocate(
-        &self,
-        table: uqa_storage::document_store::identifiers::DocumentIdNamespace,
-        serialized: Option<&dyn uqa_storage::CatalogFacade>,
-    ) -> StorageBackendResult<uqa_storage::TupleLocation> {
-        match self {
-            Self::Memory(versions) => versions.write().allocate(table),
-            Self::Persistent { backend, cursor } => {
-                let allocator = uqa_storage::document_store::identifiers::DocumentIdAllocator::new(
-                    backend.identifier_allocator(),
-                    table.object,
-                    table.generation,
-                )?;
-                allocator.allocate_tuple_location(&mut cursor.lock(), serialized)
-            }
         }
     }
 
@@ -65,13 +48,17 @@ impl TableTupleVersions {
         }
     }
 
-    pub(crate) fn owner(&self) -> StorageBackendResult<&dyn TupleVersionMarks> {
-        match self {
-            Self::Memory(marks) => Ok(&**marks),
-            Self::Persistent { backend, .. } => backend.tuple_version_marks().ok_or_else(|| {
-                StorageBackendError::Other("storage backend has no physical tuple marks".into())
-            }),
-        }
+    pub(crate) fn read_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: uqa_storage::TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionMark>> {
+        let marks: &dyn TupleVersionMarks = match self {
+            Self::Memory(marks) => &**marks,
+            Self::Persistent { reader, .. } => persistent_marks(Some(reader.as_ref()))?,
+        };
+        marks.read_mark(table, location, control)
     }
 
     pub(crate) fn register(
@@ -103,7 +90,90 @@ impl TableTupleVersions {
     }
 }
 
+fn persistent_marks(
+    backend: Option<&dyn PersistentStorageBackend>,
+) -> StorageBackendResult<&dyn TupleVersionMarks> {
+    backend
+        .and_then(PersistentStorageBackend::tuple_version_marks)
+        .ok_or_else(|| {
+            StorageBackendError::Other("storage backend has no physical tuple marks".into())
+        })
+}
+
+impl crate::Engine {
+    pub(crate) fn allocate_tuple_location(
+        &self,
+        name: &str,
+        table: &crate::TableState,
+    ) -> Result<uqa_storage::TupleLocation, uqa_sql::SQLError> {
+        let storage_error = |error| {
+            uqa_execution::mutation::errors::identifier_storage_error(
+                "allocate tuple location",
+                &error,
+            )
+        };
+        let cursor = match &table.tuple_versions {
+            TableTupleVersions::Memory(versions) => {
+                return versions
+                    .write()
+                    .allocate(table.document_id_namespace())
+                    .map_err(storage_error);
+            }
+            TableTupleVersions::Persistent { cursor, .. } => cursor,
+        };
+        let Some(catalog) = self.serialized_tuple_catalog(table) else {
+            return self
+                .table_identifier_allocator(table)
+                .map_err(storage_error)?
+                .allocate_tuple_location(&mut cursor.lock(), None)
+                .map_err(storage_error);
+        };
+        let owner = table.document_id_namespace();
+        let control = self.query_retention_control()?;
+        let floor = std::cell::Cell::new(
+            owner
+                .serialized_tuple_end(catalog, &control)
+                .map_err(storage_error)?,
+        );
+        uqa_execution::mutation::identity::reserve_identity(
+            || {
+                owner
+                    .next_tuple_candidate(&mut cursor.lock(), floor.get())
+                    .map_err(storage_error)
+            },
+            |location| {
+                self.reserve_storage_identity_candidate(
+                    name,
+                    self.row_locks.tuple_location_reservation(owner, location),
+                )
+            },
+            |location| {
+                let latest = self
+                    .with_committed_identity_reader(name, |reader| {
+                        owner
+                            .serialized_tuple_end(reader.catalog.as_ref(), &control)
+                            .map_err(storage_error)
+                    })?
+                    .flatten();
+                floor.set(floor.get().max(latest));
+                Ok(floor.get().is_some_and(|end| end >= location))
+            },
+            |acquisition| self.rollback_row_lock_acquisition(acquisition),
+        )
+    }
+}
+
 impl super::StorageContext {
+    pub(crate) fn tuple_mark_writer<'a>(
+        &'a self,
+        table: &'a TableTupleVersions,
+    ) -> StorageBackendResult<&'a dyn TupleVersionMarks> {
+        match table {
+            TableTupleVersions::Memory(marks) => Ok(&**marks),
+            TableTupleVersions::Persistent { .. } => persistent_marks(self.backend.as_deref()),
+        }
+    }
+
     pub(crate) fn multi_xacts(
         &self,
     ) -> StorageBackendResult<&dyn uqa_storage::mvcc::MultiXactStore> {

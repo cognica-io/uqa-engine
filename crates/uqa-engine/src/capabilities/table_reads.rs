@@ -29,8 +29,7 @@ impl TableRead for TableState {
         };
         let mark = self
             .tuple_versions
-            .owner()
-            .and_then(|owner| owner.read_mark(self.document_id_namespace(), location, control))
+            .read_mark(self.document_id_namespace(), location, control)
             .map_err(|error| {
                 uqa_execution::storage_errors::storage_error("read physical tuple header", &error)
             })?;

@@ -36,6 +36,7 @@ use opening::{ConnectionOpen, ConnectionSpec};
 pub(crate) mod ownership;
 mod pool;
 mod restore;
+mod tuple_headers;
 use pool::ConnectionPool;
 pub(crate) use pool::PooledConnection;
 mod notifications;
@@ -697,9 +698,21 @@ impl ManagedConnection {
         if transaction.is_some() {
             return Err(SQLiteError::TransactionAlreadyActive);
         }
-        let connection = self.pool.checkout()?;
+        let control = uqa_storage::read_control::StorageReadControl::new(
+            &uqa_core::memory::MemoryBudget::new(
+                uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
+            ),
+            &self.session.write_cancellation,
+        );
+        let catalog = (!self.record_access)
+            .then(|| self.retain_physical_catalog(&control))
+            .transpose()?;
+        let mut connection = self
+            .pool
+            .checkout_with_cancellation(Some(control.cancellation()))?;
         self.check_native_access(connection.connection()?)?;
         connection.connection()?.execute_batch(statement)?;
+        connection.physical_catalog = catalog;
         self.session.transaction_failure.lock().take();
         *transaction = Some(connection);
         Ok(())

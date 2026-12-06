@@ -27,6 +27,16 @@ fn decode_mark(
 }
 
 impl TupleVersionMarks for VersionedKeyValueStore {
+    fn committed_tuple_metadata(
+        &self,
+        database: crate::mvcc::DatabaseId,
+    ) -> Option<std::ops::RangeInclusive<crate::mvcc::CommitSequence>> {
+        if database != self.persistence.database_id() {
+            return None;
+        }
+        self.tuple_metadata_commits.lock().clone()
+    }
+
     fn read_mark(
         &self,
         table: DocumentIdNamespace,
@@ -84,6 +94,10 @@ impl TupleVersionMarks for VersionedKeyValueStore {
             Ok(true)
         });
         match result {
+            Ok(true) if expected != Some(replacement) => {
+                self.record_tuple_metadata_commit(&writer);
+                Ok(true)
+            }
             Err(StorageBackendError::Backend { source, .. })
                 if matches!(
                     source.downcast_ref::<VersionError>(),
@@ -94,6 +108,20 @@ impl TupleVersionMarks for VersionedKeyValueStore {
                 Ok(false)
             }
             other => other,
+        }
+    }
+}
+
+impl VersionedKeyValueStore {
+    /// The invoking session holds autonomous-write admission. The independent writer's own receipt proves the exact revision even if another session has already committed.
+    pub(super) fn record_tuple_metadata_commit(&self, writer: &Self) {
+        if let Some(receipt) = writer.completed_commit() {
+            let mut commits = self.tuple_metadata_commits.lock();
+            let first = commits
+                .as_ref()
+                .filter(|range| range.end().successor().ok() == Some(receipt.sequence))
+                .map_or(receipt.sequence, |range| *range.start());
+            *commits = Some(first..=receipt.sequence);
         }
     }
 }

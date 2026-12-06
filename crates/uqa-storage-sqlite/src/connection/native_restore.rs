@@ -15,7 +15,7 @@ use super::{Arc, Connection, ManagedConnection, Result, SQLiteError, VersionedKe
 
 pub(super) struct NativeRestore {
     _permit: crate::mvcc::WritePermit,
-    _admission: Option<super::ownership::DatabaseAdmission>,
+    _admission: super::ownership::DatabaseAdmission,
 }
 
 impl ManagedConnection {
@@ -131,6 +131,7 @@ impl ManagedConnection {
     }
 
     pub(super) fn install_initial_native_binding(&self, logical: Arc<BoundRecordSession>) {
+        self.native_tuple_directory_committed();
         // The caller holds the session write gate, and all fallible preparation precedes physical COMMIT.
         assert!(
             self.session.logical.set(logical).is_ok(),

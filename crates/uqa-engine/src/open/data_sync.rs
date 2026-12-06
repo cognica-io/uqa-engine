@@ -335,9 +335,15 @@ impl Engine {
         // With the committed state unchanged since the last refresh, every private generation comes from this session's own transaction, whose writes its caches already include.
         let previous_view = self.epochs.seen_storage_read_view.lock().clone();
         let committed_unchanged = read_view.as_ref().is_some_and(|current| {
-            previous_view
-                .as_ref()
-                .is_some_and(|seen| current.same_committed_state(seen))
+            previous_view.as_ref().is_some_and(|seen| {
+                current.same_committed_catalog_state(
+                    seen,
+                    self.storage
+                        .backend
+                        .as_ref()
+                        .and_then(|backend| backend.tuple_version_marks()),
+                )
+            })
         });
         // A failed partial restoration must not leave an older successful token eligible for reuse after undo.
         *self.epochs.seen_storage_read_view.lock() = None;

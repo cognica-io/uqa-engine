@@ -407,43 +407,49 @@ impl Engine {
         if contains(state.document_store.read().as_ref())? {
             return Ok(true);
         }
-        let backend = self.storage.backend.as_ref().expect("persistent table");
+        Ok(self
+            .with_committed_identity_reader(table, |session| {
+                let canonical = self
+                    .try_resolve_table_name(table)
+                    .map_err(|error| SQLError::Internal(error.to_string()))?
+                    .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
+                contains(session.backend.document_store(&canonical).as_ref())
+            })?
+            .unwrap_or(false))
+    }
+
+    pub(crate) fn with_committed_identity_reader<T>(
+        &self,
+        table: &str,
+        read: impl FnOnce(&uqa_storage::PersistentStorageSession) -> Result<T, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
+        let backend = self.storage.backend.as_ref().expect("persistent identity");
         if !self.backend_transaction_is_deferred()
             || !backend
                 .change_version_monitor_is_nonblocking()
                 .map_err(|error| SQLError::Internal(error.to_string()))?
         {
             // A writer excludes other commits. A rollback-journal reader also prevents a commit while its physical snapshot remains pinned.
-            return Ok(false);
+            return Ok(None);
         }
-        let canonical = self
-            .try_resolve_table_name(table)
-            .map_err(|error| SQLError::Internal(error.to_string()))?
-            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        let mut reader = self.storage.document_identity_reader.lock();
+        let mut reader = self.storage.committed_identity_reader.lock();
         if reader.is_none() {
-            let session = self
-                .storage
-                .provider
-                .as_ref()
-                .map_or_else(
-                    || backend.open_session(),
-                    |provider| provider.open_session(),
-                )
-                .map_err(|error| {
-                    SQLError::Internal(format!(
-                        "open committed reader for document identity in `{table}`: {error}"
-                    ))
-                })?;
-            *reader = Some(session.backend);
+            *reader = Some(
+                self.storage
+                    .provider
+                    .as_ref()
+                    .map_or_else(
+                        || backend.open_session(),
+                        |provider| provider.open_session(),
+                    )
+                    .map_err(|error| {
+                        SQLError::Internal(format!(
+                            "open committed reader for identity in `{table}`: {error}"
+                        ))
+                    })?,
+            );
         }
-        contains(
-            reader
-                .as_ref()
-                .expect("identity reader initialized")
-                .document_store(&canonical)
-                .as_ref(),
-        )
+        read(reader.as_ref().expect("identity reader initialized")).map(Some)
     }
 
     /// Move the local watermark past `doc_id` after a supplied identity, so the next allocation of this session does not collide. The document write that publishes the row makes the identity durable.

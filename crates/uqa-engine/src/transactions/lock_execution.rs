@@ -21,12 +21,13 @@ impl Engine {
     fn mark_selected_tuple(
         &self,
         table: &str,
-        doc_id: DocId,
+        key: uqa_execution::row_locks::RowLockKey,
         strength: LockStrength,
     ) -> Result<(), SQLError> {
         use uqa_execution::row_locks::tuple_headers::locker_status;
         use uqa_storage::mvcc::MultiXactMember;
 
+        let doc_id = key.doc_id;
         let Some(state) = self.query_table_for_read(table)? else {
             return Ok(());
         };
@@ -53,8 +54,8 @@ impl Engine {
         };
         if let Some(header) = header {
             let xid = self
-                .assign_tuple_xid_in_frame()?
-                .and_then(std::num::NonZeroU32::new)
+                .row_locks
+                .granted_row_xid(self.session_id, key, strength)
                 .ok_or_else(|| {
                     SQLError::Internal("physical row lock requires an active transaction".into())
                 })?;
@@ -96,9 +97,9 @@ impl RowLockSession for Engine {
         wait: LockWait,
         display_name: &str,
     ) -> Result<LockAcquire, SQLError> {
-        let outcome = Engine::lock_row(self, table, doc_id, strength, wait, display_name)?;
+        let (key, outcome) = self.acquire_row_lock(table, doc_id, strength, wait, display_name)?;
         if let LockAcquire::Granted { acquisition, .. } = outcome {
-            if let Err(error) = self.mark_selected_tuple(table, doc_id, strength) {
+            if let Err(error) = self.mark_selected_tuple(table, key, strength) {
                 if let Some(acquisition) = acquisition {
                     self.row_locks.rollback_acquisition(acquisition);
                 }

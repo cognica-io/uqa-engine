@@ -241,6 +241,18 @@ impl RowLockManager {
         ))
     }
 
+    /// Reservations for physical addresses are scoped to the durable relation generation. Their identity survives renames and is independent of document and tuple locks.
+    pub fn tuple_location_reservation(
+        &self,
+        owner: uqa_storage::document_store::identifiers::DocumentIdNamespace,
+        location: uqa_storage::TupleLocation,
+    ) -> super::RowLockKey {
+        super::RowLockKey {
+            table: self.relation_key(LockRelationIdentity::TupleLocationReservations(owner)),
+            doc_id: (u64::from(location.block()) << u16::BITS) | u64::from(location.offset()),
+        }
+    }
+
     pub fn backend_writer_key(&self) -> u64 {
         self.relation_key(LockRelationIdentity::BackendWriter)
     }

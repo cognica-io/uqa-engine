@@ -59,6 +59,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Storage providers that serialize identifier allocation now reserve physical tuple addresses during statement preparation and publish them with the row. Concurrent inserts keep distinct addresses when they commit in reverse order, including after deletion and reopen.
+
+- Directly constructed SQLite storage supports row locks, updates and deletes. The physical lock owner and MultiXact members survive rollback, reopen and conversion to native SQLite storage. New rows cannot inherit an aborted row's lock. Conversion preserves the allocated positions of table and system catalog rows through full and incremental backups.
+
 - Fixed type inference for `mode()` and `percentile_disc()` in expressions. Stored calls to `pg_typeof` and `pg_collation_for` preserve the argument type and explicit collation.
 
 - PL/pgSQL simple `CASE` uses the evaluated operand type, and row triggers can return named composite values with dropped attributes. `UPDATE`, `DELETE` and text-search filters compare fields extracted from composite values using SQL operators.

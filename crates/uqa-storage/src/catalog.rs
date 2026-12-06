@@ -201,6 +201,18 @@ pub struct ColumnStatsRow {
 
 /// Engine-facing catalog facade for persistent metadata.
 pub trait CatalogFacade: Send + Sync {
+    /// Greatest tuple address retained independently of this catalog's row transaction. Serialized writers must also account for a header left by an aborted private row. A caller without a read allowance uses the provider's session allowance.
+    fn retained_tuple_mark_end(
+        &self,
+        _table: crate::document_store::identifiers::DocumentIdNamespace,
+        control: Option<&crate::read_control::StorageReadControl>,
+    ) -> StorageBackendResult<Option<uqa_core::TupleLocation>> {
+        if let Some(control) = control {
+            control.check()?;
+        }
+        Ok(None)
+    }
+
     /// Retain physical graph-name records from one selected view. Consumers finish complete membership before validating label metadata; Key/Value name records do not read their ignored payloads.
     fn begin_graph_name_input(
         &self,

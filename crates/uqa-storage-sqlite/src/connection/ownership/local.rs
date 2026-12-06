@@ -20,6 +20,7 @@ use crate::{Result, SQLiteError};
 struct State {
     admitted: bool,
     owners: usize,
+    physical_catalog: std::sync::Weak<()>,
 }
 
 type Owners = HashMap<PathBuf, Arc<Mutex<State>>>;
@@ -33,6 +34,18 @@ pub(super) struct Owner {
 }
 
 impl Owner {
+    pub(super) fn retain_physical_catalog(
+        &self,
+        control: &StorageReadControl,
+    ) -> Result<Box<dyn Send + Sync>> {
+        control.check()?;
+        let mut state = self.state.lock();
+        if state.admitted {
+            return Err(SQLiteError::DatabaseRestoreBusy);
+        }
+        Ok(Box::new(super::share(&mut state.physical_catalog)))
+    }
+
     #[cfg(any(test, not(target_os = "emscripten")))]
     pub(super) fn sole_owner_admission(
         &self,
@@ -40,7 +53,7 @@ impl Owner {
     ) -> Result<Option<Admission>> {
         control.check()?;
         let mut state = self.state.lock();
-        if state.admitted || state.owners != 1 {
+        if state.admitted || state.owners != 1 || state.physical_catalog.strong_count() != 0 {
             return Ok(None);
         }
         state.admitted = true;
@@ -50,7 +63,7 @@ impl Owner {
     pub(super) fn admit_records(&self, control: &StorageReadControl) -> Result<Admission> {
         control.check()?;
         let mut state = self.state.lock();
-        if state.admitted {
+        if state.admitted || state.physical_catalog.strong_count() != 0 {
             return Err(SQLiteError::DatabaseRestoreBusy);
         }
         state.admitted = true;

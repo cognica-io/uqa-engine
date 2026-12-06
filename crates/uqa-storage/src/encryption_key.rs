@@ -25,17 +25,23 @@ pub enum AuxiliaryFile {
     Notifications,
     RelationIdentities,
     Serializable,
+    /// Autonomous headers for one pre-conversion physical catalog.
+    TupleHeaders(crate::mvcc::DatabaseId),
 }
 
 impl AuxiliaryFile {
     /// The adjacent file selected by this database's durable coordination protocol.
     pub fn path(self, database: &Path) -> std::path::PathBuf {
         let mut path = database.as_os_str().to_owned();
-        path.push(match self {
-            Self::Notifications => ".uqa-notification-state",
-            Self::RelationIdentities => ".uqa-relation-identities",
-            Self::Serializable => ".uqa-serializable",
-        });
+        match self {
+            Self::Notifications => path.push(".uqa-notification-state"),
+            Self::RelationIdentities => path.push(".uqa-relation-identities"),
+            Self::Serializable => path.push(".uqa-serializable"),
+            Self::TupleHeaders(owner) => path.push(format!(
+                ".uqa-tuple-headers-{:032x}",
+                u128::from_be_bytes(owner.as_bytes())
+            )),
+        }
         path.into()
     }
 }
