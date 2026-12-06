@@ -45,7 +45,7 @@ impl<'a> Input<'a> {
             })?;
         }
         if let ResultProjection::Select(block) = self.projection {
-            for column in block.privilege_columns.iter() {
+            for column in &block.privilege_columns {
                 control.check()?;
                 let identity = self.preceding.and_then(|schema| {
                     let position = match column.qualifier() {
