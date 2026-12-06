@@ -15,7 +15,6 @@ use uqa_sql::ast::BinaryOp;
 use uqa_sql::expr::{truthy, IntegerWidth};
 use uqa_sql::{schema::ScalarTypeSchema, ColumnType, SQLError, SQLParam};
 
-use super::call_arguments::eval_call_arguments_with_control;
 use super::context::ScalarEvalContext;
 use super::{ScalarExpr, SubqueryId};
 

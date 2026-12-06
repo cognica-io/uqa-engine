@@ -28,7 +28,7 @@ pub struct FunctionBinding {
     /// Concrete invocation contract selected during routine overload resolution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invocation: Option<Box<RoutineInvocationBinding>>,
-    /// Field selection and assignment carry mutually exclusive typed value metadata outside ordinary expression storage.
+    /// Type information for field selection, assignment, or output conversion in the selected operation.
     #[serde(flatten)]
     pub value_binding: Option<Box<FunctionValueBinding>>,
     /// A typed overload-resolution failure retained until the expression reaches a fallible planning or execution boundary. This never reuses the SQL function-name namespace as an error channel.
@@ -51,9 +51,24 @@ impl<'de> Deserialize<'de> for FunctionBinding {
 pub enum FunctionValueBinding {
     CompositeField(CompositeFieldBinding),
     Assignment(super::AssignmentBinding),
+    /// Actual argument type OIDs for routines that invoke `PostgreSQL` type output functions.
+    OutputTypes(Vec<u32>),
 }
 
 impl FunctionBinding {
+    /// A selected JSON path call has a document and one path array once its variadic invocation has been consumed.
+    #[must_use]
+    pub fn has_packed_json_path(&self) -> bool {
+        matches!(self.dispatch, Some(FunctionDispatch::JsonPath { .. }))
+            && self.invocation.is_none()
+    }
+
+    pub fn output_types(&self) -> Option<&[u32]> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::OutputTypes(types)) => Some(types),
+            _ => None,
+        }
+    }
     pub fn composite_field(&self) -> Option<&CompositeFieldBinding> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::CompositeField(field)) => Some(field),
@@ -200,6 +215,8 @@ pub enum FunctionDispatch {
     TypeOf {
         type_oid: u32,
     },
+    /// A catalog-selected text routine that reads its operands through their declared output functions.
+    TextOutput(crate::catalog::builtin_routines::TextOutputFunction),
     NamedArgument,
     VariadicArgument,
     ArraySubscripts,
@@ -440,6 +457,7 @@ impl FunctionDispatch {
             Self::Collate { .. } => "COLLATE",
             Self::CollationFor { .. } => "pg_catalog.pg_collation_for",
             Self::TypeOf { .. } => "pg_catalog.pg_typeof",
+            Self::TextOutput(operation) => operation.name(),
             Self::NamedArgument => "named argument",
             Self::VariadicArgument => "VARIADIC argument",
             Self::ArraySubscripts | Self::Subscript => "subscript",

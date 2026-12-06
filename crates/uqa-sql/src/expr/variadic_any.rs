@@ -27,20 +27,35 @@ fn local_name(name: &str) -> std::borrow::Cow<'_, str> {
 
 /// The number of fixed parameters before the `VARIADIC "any"` parameter, or `None` for any other routine.
 fn fixed_parameters(name: &str) -> Option<usize> {
-    Some(match local_name(name).as_ref() {
-        "concat" | "json_build_object" | "json_build_array" | "jsonb_build_object"
-        | "jsonb_build_array" | "num_nulls" | "num_nonnulls" => 0,
-        "concat_ws" | "format" => 1,
+    let local = local_name(name);
+    if let Some(entry) = crate::catalog::builtin_routines::bootstrap_routines_named(&local)
+        .iter()
+        .find(|entry| {
+            crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid).is_some()
+                && entry.variadic_type() == crate::ast::ExpressionPseudoType::Any as i64
+        })
+    {
+        return entry.argument_types.len().checked_sub(1);
+    }
+    Some(match local.as_ref() {
+        "json_build_object" | "json_build_array" | "jsonb_build_object" | "jsonb_build_array"
+        | "num_nulls" | "num_nonnulls" => 0,
         _ => return None,
     })
 }
 
 /// Minimum arity across the variadic and nonvariadic overloads. A variadic `"any"` signature requires an argument; JSON builders have zero-argument overloads and `format(text)` omits the variadic tail.
 pub(crate) fn minimum_arguments(name: &str) -> Option<usize> {
+    let local = local_name(name);
+    if crate::catalog::builtin_routines::TextOutputFunction::named(&local).is_some() {
+        return crate::catalog::builtin_routines::bootstrap_routines_named(&local)
+            .iter()
+            .map(|entry| entry.argument_types.len())
+            .min();
+    }
     let fixed = fixed_parameters(name)?;
-    Some(match local_name(name).as_ref() {
+    Some(match local.as_ref() {
         "json_build_object" | "json_build_array" | "jsonb_build_object" | "jsonb_build_array" => 0,
-        "format" => 1,
         _ => fixed + 1,
     })
 }
@@ -58,13 +73,17 @@ pub(crate) fn not_an_array() -> SQLError {
     }
 }
 
-fn flatten(values: &[Value], output: &mut Vec<(Option<String>, Value)>) {
+pub(super) fn visit_elements<'a, E>(
+    values: &'a [Value],
+    visit: &mut impl FnMut(&'a Value) -> std::result::Result<(), E>,
+) -> std::result::Result<(), E> {
     for value in values {
         match value {
-            Value::List(values) => flatten(values, output),
-            value => output.push((None, value.clone())),
+            Value::List(values) => visit_elements(values, visit)?,
+            value => visit(value)?,
         }
     }
+    Ok(())
 }
 
 /// Expand the final explicit `VARIADIC` argument of a `VARIADIC "any"` built-in. Other calls keep their arguments.
@@ -81,18 +100,27 @@ pub fn expand_variadic_any(
     let Some((_, variadic)) = arguments.pop() else {
         return Ok(VariadicAnyArguments::Arguments(arguments));
     };
+    if let Some(array) = variadic.array_view() {
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let mut cursor = array.elements_with_control(&control)?;
+        while let Some(value) = cursor.next_element()? {
+            arguments.push((None, value.clone()));
+        }
+        return Ok(VariadicAnyArguments::Arguments(arguments));
+    }
     match variadic {
-        // `format` treats a NULL array as zero values; the other functions return NULL.
-        Value::Null if local_name(name) == "format" => {
+        Value::Null
+            if crate::catalog::builtin_routines::TextOutputFunction::named(name)
+                == Some(crate::catalog::builtin_routines::TextOutputFunction::Format) =>
+        {
             Ok(VariadicAnyArguments::Arguments(arguments))
         }
         Value::Null => Ok(VariadicAnyArguments::NullResult),
-        Value::Array(array) => {
-            flatten(array.elements(), &mut arguments);
-            Ok(VariadicAnyArguments::Arguments(arguments))
-        }
         Value::List(values) => {
-            flatten(&values, &mut arguments);
+            visit_elements(&values, &mut |value| {
+                arguments.push((None, value.clone()));
+                Ok::<(), SQLError>(())
+            })?;
             Ok(VariadicAnyArguments::Arguments(arguments))
         }
         _ => Err(not_an_array()),

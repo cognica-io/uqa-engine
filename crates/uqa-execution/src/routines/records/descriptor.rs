@@ -32,7 +32,101 @@ impl From<RowSchema> for RecordVariableDescriptor {
 }
 
 impl RecordVariableDescriptor {
+    fn from_physical(physical: Arc<CompositeTypeDescriptor>) -> Self {
+        let schema = RowSchema::with_column_metadata(
+            None,
+            physical.attributes.iter().map(|attribute| {
+                (
+                    attribute.name.clone(),
+                    Some(attribute.ty.clone()),
+                    attribute.collation_oid,
+                )
+            }),
+        );
+        Self {
+            schema,
+            physical: Some(physical),
+        }
+    }
+
     pub fn bind(
+        value: Value,
+        source: Option<&uqa_sql::ColumnType>,
+        schema: Option<RowSchema>,
+        declared_type_oid: Option<u32>,
+        engine: &dyn uqa_sql::assignment::routines::RoutineValueContext,
+    ) -> Result<(Value, Option<Self>), SQLError> {
+        let Some(oid) = declared_type_oid else {
+            return Self::bind_anonymous(value, schema, engine);
+        };
+        let target = uqa_sql::expr::composites::descriptor(engine.composite_types(), oid)?;
+        if matches!(value, Value::Null) {
+            return Ok((value, Some(Self::from_physical(target))));
+        }
+        if matches!(&value, Value::Datum(datum) if datum.type_oid() == oid) {
+            return Self::bind_anonymous(value, schema, engine);
+        }
+        let composite = match &value {
+            Value::Row(_) | Value::Record(_) => true,
+            Value::Datum(datum) => uqa_sql::expr::composites::datum_is_composite(datum, engine)?,
+            _ => false,
+        };
+        if !composite {
+            let inferred;
+            let ty = if let Some(ty) = source {
+                ty
+            } else {
+                inferred = uqa_sql::routines::invocation::runtime_record_column_type(&value)
+                    .unwrap_or(uqa_sql::ColumnType::Pseudo(
+                        uqa_sql::ast::ExpressionPseudoType::Unknown,
+                    ));
+                &inferred
+            };
+            let text = uqa_sql::result::format_postgres_text(&value, ty, Some(engine))?;
+            let converted = uqa_sql::expr::composites::composite_from_text(engine, &text, oid)?;
+            return Self::bind_anonymous(converted, schema, engine);
+        }
+        let control = ProductionControl::uncontrolled();
+        let catalog = EngineValueCatalog(engine);
+        let view = SQLRecordView::new(&value, source, Some(&catalog), &control)?;
+        let record = uqa_sql::expr::composites::constructor::construct_current_with_control(
+            &target,
+            engine.composite_types(),
+            &control,
+            |index| {
+                let field = view
+                    .field_with_control(index, Some(&catalog), &control)?
+                    .map(|field| {
+                        field
+                            .into_uncontrolled()
+                            .expect("procedural assignment field")
+                    });
+                let (value, ty) = match field {
+                    Some(uqa_sql::SQLParam::TypedScalar { value, ty }) => (value, Some(ty)),
+                    Some(uqa_sql::SQLParam::Scalar(value)) => (value, None),
+                    None => (Value::Null, None),
+                    _ => unreachable!("record fields are scalar"),
+                };
+                let source = ty
+                    .as_ref()
+                    .or_else(|| schema.as_ref().and_then(|s| s.column_type(index)));
+                uqa_sql::assignment::conversion::coerce_assignment_value_with_control(
+                    engine,
+                    control.retain_external_value(value)?,
+                    &target.attributes[index].ty,
+                    source,
+                    &control,
+                )
+            },
+        )?;
+        let value = target
+            .expand_record_with_control(&record, &control)?
+            .into_uncontrolled()
+            .expect("declared record assignment");
+        Ok((value, Some(Self::from_physical(target))))
+    }
+
+    fn bind_anonymous(
         value: Value,
         schema: Option<RowSchema>,
         engine: &dyn EngineHook,
@@ -56,26 +150,19 @@ impl RecordVariableDescriptor {
                         .into_descriptor()
                         .expect("physical record descriptor")
                 };
-                let schema = RowSchema::with_column_metadata(
-                    None,
-                    physical.attributes.iter().map(|attribute| {
-                        (
-                            attribute.name.clone(),
-                            Some(attribute.ty.clone()),
-                            attribute.collation_oid,
-                        )
-                    }),
-                );
                 Ok((
                     physical
                         .expand_record_with_control(&value, &control)?
                         .into_uncontrolled()
                         .expect("procedural expanded record"),
-                    Some(Self {
-                        schema,
-                        physical: Some(physical),
-                    }),
+                    Some(Self::from_physical(physical)),
                 ))
+            }
+            Value::Record(ref record) if record.type_oid().is_some() => {
+                let oid = record.type_oid().expect("named record");
+                let descriptor =
+                    uqa_sql::expr::composites::descriptor(engine.composite_types(), oid)?;
+                Ok((value, Some(Self::from_physical(descriptor))))
             }
             Value::Record(_) | Value::Null => Ok((value, schema.map(Self::from))),
             Value::Row(row) => {
@@ -94,6 +181,10 @@ impl RecordVariableDescriptor {
                 message: "cannot assign non-composite value to a record variable".into(),
             }),
         }
+    }
+
+    pub fn type_oid(&self) -> Option<u32> {
+        self.physical.as_ref().map(|descriptor| descriptor.type_oid)
     }
 
     pub fn field_index(&self, field: &str) -> Option<usize> {

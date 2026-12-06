@@ -74,8 +74,10 @@ pub(super) fn match_call(
             control,
         );
     }
-    let Some(ColumnType::Array(element)) = builtin.argument_types.last() else {
-        return Ok(None);
+    let element = match builtin.argument_types.last() {
+        Some(ColumnType::Array(element)) => element.as_ref(),
+        Some(ty @ ColumnType::Pseudo(crate::ast::ExpressionPseudoType::Any)) => ty,
+        _ => return Ok(None),
     };
     if call.explicit_variadic {
         return match_signature_with_control(

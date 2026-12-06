@@ -69,7 +69,10 @@ fn indexed_filters_merge_newest_rows_tombstones_and_nulls() {
             indexed,
             Some(changes.clone()),
             "v",
-            &predicate,
+            FieldPredicate {
+                predicate: &predicate,
+                catalog: None,
+            },
             &cancellation,
         )
         .unwrap();
@@ -155,7 +158,10 @@ fn cached_equalities_mask_fixed_versions_and_keep_retained_views() {
             fixed,
             command,
             "v",
-            &Predicate::Equals(Value::Int(10)),
+            FieldPredicate {
+                predicate: &Predicate::Equals(Value::Int(10)),
+                catalog: None,
+            },
             control.cancellation(),
         )
         .unwrap()

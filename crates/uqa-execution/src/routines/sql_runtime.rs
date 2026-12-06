@@ -7,12 +7,25 @@
 //! Dynamic SQL, `RAISE`, and statement-result bookkeeping.
 
 use super::{
-    cast_value_from, coercion_type_name, compile, condition_sqlstate, format_raise_message,
-    looks_like_sqlstate, result_row_count, result_row_values, strict_into_check, Flow, Interpreter,
-    IntoTarget, PLpgSQLExpression, RaiseLevel, SQLError, SQLParam, SQLResult, Statement, Value,
+    cast_value_from, coercion_type_name, compile, condition_sqlstate, looks_like_sqlstate,
+    result_row_count, result_row_values, strict_into_check, Flow, Interpreter, IntoTarget,
+    PLpgSQLExpression, RaiseLevel, SQLError, SQLParam, SQLResult, Statement, Value,
 };
 
 impl Interpreter<'_> {
+    fn raise_argument_text(
+        &self,
+        value: &Value,
+        ty: Option<&uqa_sql::ColumnType>,
+    ) -> Result<String, SQLError> {
+        match (value, ty) {
+            (Value::Null, _) | (_, None) => super::diagnostics::raise_text(value),
+            (_, Some(ty)) => {
+                uqa_sql::result::format_postgres_text(value, ty, Some(self.services.expressions))
+            }
+        }
+    }
+
     pub(super) fn exec_assert(
         &mut self,
         condition: &PLpgSQLExpression,
@@ -59,7 +72,7 @@ impl Interpreter<'_> {
             return match self.err_stack.last() {
                 Some(error) => {
                     self.error_context_attached = true;
-                    Err(error.cause.clone())
+                    Err(error.clone())
                 }
                 None => Err(SQLError::Routine {
                     sqlstate: "0Z002".into(),
@@ -70,11 +83,11 @@ impl Interpreter<'_> {
         }
         let text = match message {
             Some(format) => {
-                let mut values = Vec::with_capacity(params.len());
-                for param in params {
-                    values.push(self.eval_expr(param)?);
-                }
-                Some(format_raise_message(format, &values)?)
+                let arguments = params.iter().map(|param| {
+                    let (value, ty) = self.eval_expr_with_type(param)?;
+                    self.raise_argument_text(&value, ty.as_ref())
+                });
+                Some(super::diagnostics::render_raise_message(format, arguments)?)
             }
             None => None,
         };
@@ -104,14 +117,7 @@ impl Interpreter<'_> {
                     message: "RAISE statement option cannot be null".into(),
                 });
             }
-            let text = match ty.as_ref() {
-                Some(ty) => uqa_sql::result::format_postgres_text(
-                    &value,
-                    ty,
-                    Some(self.services.expressions),
-                )?,
-                None => uqa_sql::plpgsql::runtime_diagnostics::raise_text(&value)?,
-            };
+            let text = self.raise_argument_text(&value, ty.as_ref())?;
             diagnostic.option(option.kind, text)?;
         }
         let sqlstate = diagnostic.sqlstate.filter(|state| state != "00000");

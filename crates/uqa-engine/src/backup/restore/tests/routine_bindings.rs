@@ -13,6 +13,99 @@ use uqa_sql::ast::{Expr, FunctionBody};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] provider: Provider) {
+    let (initial, changed) = providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE entries (id integer, label text);
+                 CREATE TYPE result_row AS (removed boolean, number integer, description text);
+                 ALTER TYPE result_row DROP ATTRIBUTE removed;
+                 CREATE FUNCTION build_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+                   DECLARE result result_row;
+                   BEGIN
+                     IF NEW.label = 'suppressed' THEN RETURN OLD; END IF;
+                     IF NEW.label = 'formed' THEN
+                       OLD.id := NEW.id;
+                       OLD.label := TG_ARGV[0];
+                       RETURN OLD;
+                     END IF;
+                     CASE TG_ARGV[0]
+                       WHEN 'initial' THEN
+                         result.number := NEW.id + 1;
+                         BEGIN
+                           RAISE EXCEPTION 'caught message';
+                         EXCEPTION WHEN OTHERS THEN
+                           DECLARE sqlerrm text := NEW.label;
+                           BEGIN result.description := format('%s/%s', sqlerrm, pg_typeof(result.number)); END;
+                         END;
+                         RETURN result;
+                       WHEN 'changed' THEN RETURN ROW(NEW.id + 2, upper(NEW.label))::entries;
+                     END CASE;
+                   END $$;
+                 CREATE TRIGGER build_entry BEFORE INSERT ON entries FOR EACH ROW EXECUTE FUNCTION build_entry('initial');
+                 CREATE VIEW entry_types AS SELECT format('%s/%s', VARIADIC ARRAY[pg_typeof(id), pg_typeof(label)]) AS types FROM entries;
+                 INSERT INTO entries VALUES (1, 'parent'), (5, 'keep')",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP TRIGGER build_entry ON entries;
+                 CREATE TRIGGER build_entry BEFORE INSERT ON entries FOR EACH ROW EXECUTE FUNCTION build_entry('changed');
+                 DELETE FROM entries WHERE id = 2;
+                 UPDATE entries SET label = 'updated' WHERE id = 6;
+                 INSERT INTO entries VALUES (7, 'child')",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql(
+                    "SELECT id::text || ':' || label AS entry FROM entries ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            let types = db
+                .sql("SELECT DISTINCT types FROM entry_types", &[])
+                .unwrap();
+            assert_eq!(
+                types.value_at(0, 0),
+                Some(&Value::Str("integer/text".into()))
+            );
+            db.sql("BEGIN", &[]).unwrap();
+            let inserted = db.sql("INSERT INTO entries VALUES (20, 'probe'), (30, 'suppressed'), (40, 'formed') RETURNING id::text || ':' || label AS entry", &[]).unwrap();
+            assert_eq!(inserted.affected_rows, 2);
+            db.sql("ROLLBACK", &[]).unwrap();
+            rows.rows
+                .into_iter()
+                .chain(inserted.rows)
+                .map(|mut row| {
+                    let Some(Value::Str(entry)) = row.remove("entry") else {
+                        panic!("missing trigger row");
+                    };
+                    entry
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            "2:parent/integer",
+            "6:keep/integer",
+            "21:probe/integer",
+            "40:initial"
+        ]
+    );
+    assert_eq!(changed, ["6:updated", "9:CHILD", "22:PROBE", "40:changed"]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_lateral_function_group_preserves_rows_null_padding_and_ordinality(
     #[case] provider: Provider,
 ) {

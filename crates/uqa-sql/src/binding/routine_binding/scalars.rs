@@ -199,6 +199,16 @@ impl Dispatch<'_> {
         let dispatch = binding.as_ref().and_then(|binding| binding.dispatch);
         let operator = crate::type_resolution::OperatorCall::from_dispatch(name, dispatch)?;
         if dispatch.is_some() && operator.is_none() {
+            if matches!(
+                dispatch,
+                Some(crate::ast::FunctionDispatch::JsonPath { .. })
+            ) && binding
+                .as_ref()
+                .is_some_and(|binding| binding.invocation.is_some())
+                && !self.scope.preserve_syntax_shape
+            {
+                crate::type_resolution::json_path::normalize_retained(expression)?;
+            }
             return Ok(());
         }
         let resolver = self.scope.query_function_type_resolver_for_subqueries(
@@ -326,14 +336,10 @@ fn select_overload(
             control,
         )?
         .map(|resolved| resolved.selected)
-    } else if crate::catalog::json_path::JsonPathFunction::lookup(name).is_some() {
-        crate::type_resolution::json_path::resolve_call(
-            name,
-            binding,
-            signature,
-            Some(resolver),
-            control,
-        )?
+    } else if let Some(selected) =
+        signature.resolve_variadic_scalar(name, binding, Some(resolver), control)?
+    {
+        Some(selected)
     } else if let Some(array) = crate::type_resolution::resolve_array_transform_call_with_control(
         name,
         binding,

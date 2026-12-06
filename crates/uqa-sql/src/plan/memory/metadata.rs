@@ -87,6 +87,7 @@ impl ObserveAllocations for FunctionValueBinding {
         observer: &mut AllocationObserver<'a, '_>,
     ) -> Result<(), ValueRetentionError> {
         match self {
+            Self::OutputTypes(types) => observer.child(types)?,
             Self::CompositeField(value0) => {
                 observer.child(value0)?;
             }

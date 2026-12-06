@@ -68,3 +68,13 @@ impl ExpressionPseudoType {
         }
     }
 }
+
+impl super::ColumnType {
+    /// A fixed routine coerces concrete parameters to their declaration. Pseudo-type parameters retain their actual operand type.
+    pub(crate) const fn fixed_parameter_cast_target(&self) -> Option<&Self> {
+        match self {
+            Self::AnyArray | Self::Pseudo(_) => None,
+            ty => Some(ty),
+        }
+    }
+}

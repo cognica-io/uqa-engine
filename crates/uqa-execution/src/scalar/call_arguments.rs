@@ -12,7 +12,10 @@ use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
-use uqa_sql::SQLError;
+use uqa_sql::{
+    ast::{FunctionBinding, FunctionDispatch},
+    SQLError,
+};
 
 pub use uqa_sql::ir::{
     scalar_call_argument, scalar_call_arguments, validate_scalar_call_arguments, ScalarCallArgument,
@@ -33,7 +36,7 @@ pub fn eval_call_arguments(
     )
 }
 
-pub(super) fn eval_call_arguments_with_control(
+fn eval_call_arguments_with_control(
     arguments: &[ScalarExpr],
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
@@ -46,14 +49,33 @@ pub(super) fn eval_call_arguments_with_control(
     )
 }
 
-pub(super) fn eval_positional_arguments(
+/// Evaluate the selected call's operands. Typed text routines consume their original variadic array and element type together.
+pub(super) fn eval_function_arguments(
+    name: &str,
+    binding: Option<&FunctionBinding>,
     arguments: &[ScalarExpr],
+    positional: bool,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
-) -> Result<Produced<EvaluatedArguments>, SQLError> {
-    evaluate_arguments(
-        arguments.iter().map(|argument| (None, argument)),
-        context,
+) -> Result<Option<Produced<EvaluatedArguments>>, SQLError> {
+    if positional {
+        return evaluate_arguments(
+            arguments.iter().map(|argument| (None, argument)),
+            context,
+            control,
+        )
+        .map(Some);
+    }
+    let evaluated = eval_call_arguments_with_control(arguments, context, control)?;
+    if binding.is_some_and(|binding| {
+        !binding.builtin || matches!(binding.dispatch, Some(FunctionDispatch::TextOutput(_)))
+    }) {
+        return Ok(Some(evaluated));
+    }
+    expand_variadic_any_arguments(
+        binding.map_or(name, |binding| binding.name.as_ref()),
+        arguments,
+        evaluated,
         control,
     )
 }
@@ -84,7 +106,7 @@ fn evaluate_arguments<'a>(
 }
 
 /// Expand an explicit `VARIADIC` array passed to a `VARIADIC "any"` built-in into separately admitted values. `None` means a NULL array, for which the function returns NULL.
-pub(super) fn expand_variadic_any_arguments(
+fn expand_variadic_any_arguments(
     name: &str,
     arguments: &[ScalarExpr],
     evaluated: Produced<EvaluatedArguments>,

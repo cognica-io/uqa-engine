@@ -55,16 +55,22 @@ pub fn datum_is_composite_with_control(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool> {
     control.check()?;
+    datum_is_composite_with_lookup(datum, |oid| {
+        engine.resolve_type_oid_with_control(oid, control)
+    })
+}
+
+/// Recognize an expanded record or resolve the declared type of a physical datum before inspecting any of its bytes.
+pub fn datum_is_composite_with_lookup<T: std::ops::Deref<Target = ColumnType>>(
+    datum: &uqa_core::DatumValue,
+    lookup: impl FnOnce(u32) -> Result<Option<T>>,
+) -> Result<bool> {
     if datum.record_fields().is_some() {
         return Ok(true);
     }
-    let ty = engine.resolve_type_oid_with_control(datum.type_oid(), control)?;
-    let mut ty = ty.as_deref();
-    while let Some(ColumnType::Domain { base, .. }) = ty {
-        ty = Some(base);
-    }
+    let ty = lookup(datum.type_oid())?;
     Ok(matches!(
-        ty,
+        ty.as_deref().map(crate::type_resolution::base_type),
         Some(ColumnType::Composite(_) | ColumnType::Record)
     ))
 }

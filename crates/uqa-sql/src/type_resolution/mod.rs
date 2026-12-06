@@ -72,6 +72,7 @@ mod md5;
 pub(crate) mod membership;
 mod operator_errors;
 pub(crate) mod row_comparison;
+pub(crate) mod text_output;
 pub use row_comparison::validate_subquery_width as validate_row_subquery_width;
 pub(crate) mod row_distinct;
 pub use operator_errors::{

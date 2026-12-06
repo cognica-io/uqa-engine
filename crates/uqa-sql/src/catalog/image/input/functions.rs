@@ -9,7 +9,7 @@
 use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
     CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, LOCK_OBSERVATION_TAG, OBJECT_PRIVILEGE_TAG,
-    TYPE_SUPPORT_TAG,
+    TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
 };
 use super::{invalid, Fields, Input};
 use crate::{
@@ -44,6 +44,7 @@ impl Fields<'_> {
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             CATALOG_BINARY_TAG => D::CatalogBinary,
+            TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
             LOCK_OBSERVATION_TAG => D::LockObservation(self.lock_observation().await?),
             TYPE_SUPPORT_TAG => D::TypeSupport {
                 operation: self.operation().await?,

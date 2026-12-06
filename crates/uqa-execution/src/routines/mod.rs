@@ -7,7 +7,7 @@
 //! PL/pgSQL activation records, control flow, cursor loops, and diagnostics.
 
 use diagnostics::{
-    arm_matches, format_raise_message, looks_like_sqlstate, result_row_count, result_row_values,
+    arm_matches, looks_like_sqlstate, result_row_count, result_row_values,
     return_query_context_error, routine_message, strict_into_check, to_i64_value,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -104,28 +104,25 @@ pub struct Interpreter<'a> {
     def: &'a CreateFunction,
     datums: &'a [PLpgSQLDatum],
     values: Vec<Value>,
+    /// A simple CASE operand takes its type from the evaluated expression for the duration of arm selection.
+    case_operand: Option<(usize, Option<ColumnType>)>,
     record_descriptors: HashMap<usize, records::RecordVariableDescriptor>,
     bindings: HashMap<String, Vec<usize>>,
     cursor_arguments: BTreeSet<usize>,
-    err_stack: Vec<CaughtError>,
+    /// Original causes in active exception handlers for bare RAISE.
+    err_stack: Vec<SQLError>,
     error_context_attached: bool,
     record_target: Option<RecordReturnTarget<'a>>,
     set_rows: Vec<Vec<Value>>,
     ret: Value,
     ret_record_types: Option<Vec<Option<ColumnType>>>,
     out_datums: Vec<usize>,
-    found: Option<usize>,
+    found: usize,
     last_row_count: i64,
     is_set: bool,
     returns_void: bool,
     /// How a name that is both a variable and a column of an embedded statement resolves in this compilation of the body.
     variable_conflict: VariableConflict,
-}
-
-/// Preserve the original typed cause for bare RAISE while exposing SQLSTATE/SQLERRM to the handler.
-struct CaughtError {
-    diagnostics: (String, String),
-    cause: SQLError,
 }
 
 struct RecordReturnTarget<'a> {
@@ -139,9 +136,9 @@ struct DatumResolver<'a> {
     types: &'a dyn uqa_sql::assignment::routines::RoutineValueContext,
     datums: &'a [PLpgSQLDatum],
     values: &'a [Value],
+    case_operand: Option<&'a (usize, Option<ColumnType>)>,
     record_descriptors: &'a HashMap<usize, records::RecordVariableDescriptor>,
     bindings: &'a HashMap<String, Vec<usize>>,
-    error: Option<&'a (String, String)>,
     param_count: usize,
 }
 

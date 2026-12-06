@@ -95,7 +95,10 @@ impl Signature {
     fn observing(observation: ArgumentObservation, return_type: ColumnType) -> Self {
         Self {
             implementation: Implementation::Observer(observation),
-            ..Self::new(&ANY_ARGUMENT[..], return_type)
+            ..Self::new(
+                const { &[ColumnType::Pseudo(ExpressionPseudoType::Any)] },
+                return_type,
+            )
         }
     }
 
@@ -189,9 +192,6 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
     let (name, entry) = index::lookup(name)?;
     Some((name, (entry.overloads)().signatures))
 }
-
-static ANY_ARGUMENT: std::sync::LazyLock<[ColumnType; 1]> =
-    std::sync::LazyLock::new(|| [ColumnType::Named("any".into())]);
 
 static DYNAMIC_SIGNATURES: &[Declaration] = &[
     Declaration {

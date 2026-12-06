@@ -159,7 +159,7 @@ fn pg18_dynamic_and_bound_cursor_for_loops_lower_structurally() {
     let cursor_target = parsed
         .datums
         .iter()
-        .position(|datum| matches!(datum, PLpgSQLDatum::Rec { name } if name == "cursor_row"))
+        .position(|datum| matches!(datum, PLpgSQLDatum::Rec { name, .. } if name == "cursor_row"))
         .unwrap();
     let PLpgSQLStmt::ForDynamic {
         label,
@@ -371,7 +371,7 @@ fn trigger_datum_indices_must_reference_existing_datums() {
         let error = lower_function(&function, PLpgSQLCompileMode::Validate)
             .expect_err("out-of-range trigger datum must fail");
         assert!(
-            matches!(error, SQLError::Internal(ref message) if message.contains(field) && message.contains("out-of-range")),
+            matches!(error, SQLError::Internal(ref message) if message.contains(field) && message.contains("missing datum")),
             "{error}"
         );
     }
@@ -379,6 +379,7 @@ fn trigger_datum_indices_must_reference_existing_datums() {
 
 fn scalar_datum(name: &str) -> PLpgSQLDatum {
     PLpgSQLDatum::Var(Box::new(PLpgSQLVar {
+        promise: None,
         name: name.into(),
         type_oid: None,
         type_name: "integer".into(),

@@ -266,6 +266,16 @@ fn base64_encode_round_trip() {
     assert_eq!(res.rows[0]["b64"], Value::Str("aGk=".into()));
 }
 
+#[rstest::rstest]
+fn text_output_uses_the_declared_types_of_its_arguments(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../tests/parity/pg18/text_output_oracle.expected.json"),
+    );
+}
+
 #[test]
 fn format_substitutes_args() {
     let eng = Engine::new();

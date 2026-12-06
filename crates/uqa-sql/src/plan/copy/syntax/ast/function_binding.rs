@@ -54,6 +54,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
     LockObservation(value0),
+    TextOutput(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
     BooleanTest(value0),
@@ -108,6 +109,12 @@ syntax_enum!(
     }
 );
 
+syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
+    Concat,
+    ConcatWithSeparator,
+    Format
+});
+
 syntax_enum!(crate::catalog::lock_observation::LockObservation {
     Locks,
     WaitEvents,
@@ -128,7 +135,8 @@ syntax_enum!(crate::ast::FunctionResolutionError {
 
 syntax_enum!(crate::ast::FunctionValueBinding {
     CompositeField(value0),
-    Assignment(value0)
+    Assignment(value0),
+    OutputTypes(value0)
 });
 
 syntax_enum!(crate::ast::NumericOperator {

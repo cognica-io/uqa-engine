@@ -48,6 +48,35 @@ fn engine_with_corpus() -> Engine {
     eng
 }
 
+#[rstest::rstest]
+fn search_and_scalar_predicates_match_retained_composite_fields(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("search"));
+    let sql = |command| engine.sql(command, &[]).unwrap();
+    sql("CREATE TABLE search_rows (body text, rating integer)");
+    sql("CREATE TYPE rating_card AS (v integer)");
+    sql("CREATE INDEX search_rows_text ON search_rows USING gin (body)");
+    sql("INSERT INTO search_rows VALUES ('needle', 3), ('other', 17)");
+    sql("INSERT INTO search_rows SELECT 'needle', (r).v FROM (SELECT ROW(17)::rating_card AS r) s");
+    let hits =
+        "SELECT count(*) AS n FROM search_rows WHERE text_match(body, 'needle') AND rating = 17";
+    assert_eq!(sql(hits).rows[0]["n"], Value::Int(1));
+    sql("BEGIN");
+    let changed = sql("UPDATE search_rows SET rating = 18 WHERE text_match(body, 'needle') AND rating = 17 RETURNING body");
+    assert_eq!(changed.rows.len(), 1);
+    assert_eq!(sql(hits).rows[0]["n"], Value::Int(0));
+    sql("ROLLBACK");
+    sql("CREATE INDEX search_rows_rating ON search_rows (rating)");
+    assert_eq!(sql(hits).rows[0]["n"], Value::Int(1));
+    let removed = sql(
+        "DELETE FROM search_rows WHERE text_match(body, 'needle') AND rating = 17 RETURNING body",
+    );
+    assert_eq!(removed.rows.len(), 1);
+    assert_eq!(sql(hits).rows[0]["n"], Value::Int(0));
+}
+
 #[test]
 fn text_match_through_optimiser_returns_matching_docs() {
     let eng = engine_with_corpus();

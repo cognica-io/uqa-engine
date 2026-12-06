@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "handler",
+      "sql": "DO $$DECLARE oldmessage text;\nBEGIN\n    BEGIN RAISE SQLSTATE 'P1001' USING MESSAGE='outer failure';\n    EXCEPTION WHEN OTHERS THEN\n        RAISE NOTICE 'before %, %', SQLSTATE, SQLERRM;\n        DECLARE sqlstate text := 'local state'; sqlerrm text := 'local message';\n        BEGIN RAISE NOTICE 'locals %, %', sqlstate, sqlerrm; END;\n        RAISE NOTICE 'after %, %', SQLSTATE, SQLERRM;\n        BEGIN RAISE exception 'inner failure';\n        EXCEPTION WHEN OTHERS THEN oldmessage := SQLERRM; END;\n        RAISE NOTICE 'nested %, outer %', oldmessage, SQLERRM;\n    END;\nEND$$"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION handler_value() RETURNS text LANGUAGE plpgsql AS $$\nBEGIN\n    RAISE EXCEPTION 'stored diagnostic';\nEXCEPTION WHEN OTHERS THEN\n    DECLARE sqlerrm text := 'shadowed return'; BEGIN RETURN sqlerrm; END;\nEND$$"
+    },
+    {
+      "id": "result",
+      "sql": "SELECT handler_value() AS message"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE special_fields (id integer)"
+    },
+    {
+      "id": "trigger_function",
+      "sql": "CREATE FUNCTION trigger_slots() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    RAISE NOTICE 'before % %', TG_OP, TG_TABLE_NAME;\n    DECLARE tg_op text := 'inner operation'; tg_table_name text := 'inner relation';\n    BEGIN RAISE NOTICE 'locals % %', tg_op, tg_table_name; END;\n    RAISE NOTICE 'after % %', TG_OP, TG_TABLE_NAME;\n    RETURN NEW;\nEND$$"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE TRIGGER observe BEFORE INSERT ON special_fields FOR EACH ROW EXECUTE FUNCTION trigger_slots()"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO special_fields VALUES (19) RETURNING id"
+    },
+    {
+      "id": "integer_type",
+      "sql": "CREATE TYPE app_integer_record AS (id integer, payload text)"
+    },
+    {
+      "id": "text_type",
+      "sql": "CREATE TYPE app_text_record AS (id text)"
+    },
+    {
+      "id": "declared_types",
+      "sql": "DO $$DECLARE a app_integer_record; b app_text_record; BEGIN\n        RAISE NOTICE 'initial %, %; %, %', pg_typeof(a), pg_typeof(a.id), pg_typeof(b), pg_typeof(b.id);\n        a.id := 7; b.id := 'separate';\n        RAISE NOTICE 'assigned %, %', a.id, b.id;\n        a := NULL; b := NULL;\n        RAISE NOTICE 'null %, %; %, %', a.id IS NULL, pg_typeof(a.id), b.id IS NULL, pg_typeof(b.id);\n        FOR n IN 1..2 LOOP\n            DECLARE a app_text_record; BEGIN\n                RAISE NOTICE 'entry %: %, %', n, a.id IS NULL, pg_typeof(a.id);\n                a.id := 'set';\n            END;\n        END LOOP;\n    END$$"
+    },
+    {
+      "id": "record_assignment",
+      "sql": "DO $$DECLARE a app_integer_record; b app_text_record; BEGIN\n        b.id := '23'; a := b;\n        RAISE NOTICE 'converted %, %, %, %', a.id, pg_typeof(a.id), a.payload IS NULL, pg_typeof(a);\n        SELECT '41'::text, 'from query'::text INTO a;\n        RAISE NOTICE 'selected %, %, %', a.id, a.payload, pg_typeof(a.id);\n        SELECT 'unused'::text INTO a WHERE false;\n        RAISE NOTICE 'empty %, %, %', a.id IS NULL, a.payload IS NULL, pg_typeof(a.id);\n    END$$"
+    },
+    {
+      "id": "field_after_null",
+      "sql": "DO $$DECLARE a app_integer_record; BEGIN a := NULL; a.id := 17; RAISE NOTICE 'field %, %', a.id, pg_typeof(a); END$$"
+    },
+    {
+      "id": "input_parameter",
+      "sql": "CREATE FUNCTION parameter_fields(a app_integer_record) RETURNS text LANGUAGE plpgsql AS $$BEGIN RETURN format('%s,%s,%s', pg_typeof(a), pg_typeof(a.id), a.id IS NULL); END$$"
+    },
+    {
+      "id": "parameter_result",
+      "sql": "SELECT parameter_fields(NULL::app_integer_record), parameter_fields(ROW(21, 'input')::app_integer_record)"
+    },
+    {
+      "id": "scalar_assignment",
+      "sql": "DO $$DECLARE a app_integer_record; BEGIN a := 3; END$$"
+    },
+    {
+      "id": "missing_field",
+      "sql": "DO $$DECLARE a app_integer_record; BEGIN PERFORM a.missing; END$$"
+    },
+    {
+      "id": "unknown_fields",
+      "sql": "DO $$DECLARE a record; BEGIN PERFORM a.id; END$$"
+    }
+  ]
+}

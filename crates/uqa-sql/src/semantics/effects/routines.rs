@@ -169,7 +169,7 @@ fn plpgsql_block_may_mutate_engine(
     visiting_routines: &mut BTreeSet<String>,
     classification: MutabilityClassification,
 ) -> Result<bool, SQLError> {
-    if classification.include_transaction_scopes && !block.exceptions.is_empty() {
+    if classification.include_transaction_scopes && block.exceptions.is_some() {
         return Ok(true);
     }
     if plpgsql_statement_list_may_mutate_engine(
@@ -182,7 +182,7 @@ fn plpgsql_block_may_mutate_engine(
     )? {
         return Ok(true);
     }
-    for arm in &block.exceptions {
+    for arm in block.exception_arms() {
         if plpgsql_statement_list_may_mutate_engine(
             context,
             datums,

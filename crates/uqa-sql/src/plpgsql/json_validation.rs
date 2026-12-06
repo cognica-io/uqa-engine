@@ -163,6 +163,22 @@ pub(super) fn validate_datum<'a>(
     })
 }
 
+/// A compiler-owned scalar slot, including slot zero.
+pub(super) fn variable_slot(
+    obj: &JSONValue,
+    field: &str,
+    datums: &[PLpgSQLDatum],
+) -> Result<usize> {
+    let index = json_optional_usize(obj, field)?
+        .ok_or_else(|| SQLError::Internal(format!("PL/pgSQL node missing `{field}`")))?;
+    if !matches!(validate_datum(datums, index, field)?, PLpgSQLDatum::Var(_)) {
+        return Err(SQLError::Internal(format!(
+            "PL/pgSQL {field} datum {index} is not a variable"
+        )));
+    }
+    Ok(index)
+}
+
 pub(super) fn validate_assignable_datum(
     datums: &[PLpgSQLDatum],
     index: usize,

@@ -104,11 +104,7 @@ pub(super) fn render_expr_in(
             binding: Some(binding),
             args,
             ..
-        } if matches!(
-            binding.dispatch,
-            Some(crate::ast::FunctionDispatch::JsonPath { .. })
-        ) =>
-        {
+        } if binding.has_packed_json_path() => {
             let [input, path] = args.as_slice() else {
                 return Err(SQLError::Internal(
                     "JSON path call requires two arguments".into(),

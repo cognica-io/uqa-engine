@@ -707,10 +707,13 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         }
         if !selected.builtin
             || crate::fixed_builtin_return_type_with_control(selected, &control)?.is_some()
-            || crate::catalog::json_path::JsonPathFunction::lookup(&selected.name).is_some()
             || matches!(
                 selected.dispatch,
-                Some(crate::ast::FunctionDispatch::ArraySlicesWithBounds(_))
+                Some(
+                    crate::ast::FunctionDispatch::ArraySlicesWithBounds(_)
+                        | crate::ast::FunctionDispatch::JsonPath { .. }
+                        | crate::ast::FunctionDispatch::TextOutput(_)
+                )
             )
             || selected
                 .dispatch

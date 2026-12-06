@@ -23,8 +23,7 @@ pub(super) fn lower_block(
     mode: PLpgSQLCompileMode,
 ) -> Result<PLpgSQLBlock> {
     let body = lower_optional_stmt_list(block, "body", datums, mode)?;
-    let mut exceptions = Vec::new();
-    if let Some(raw_exceptions) = block.get("exceptions") {
+    let exceptions = if let Some(raw_exceptions) = block.get("exceptions") {
         let exc = expect_tag(raw_exceptions, "PLpgSQL_exception_block", "exception block")?;
         let list = optional_array(exc, "exc_list")?.ok_or_else(|| {
             SQLError::Internal("PL/pgSQL exception block without an arm list".into())
@@ -34,6 +33,7 @@ pub(super) fn lower_block(
                 "PL/pgSQL exception block without arms".into(),
             ));
         }
+        let mut arms = Vec::with_capacity(list.len());
         for arm in list {
             let arm = expect_tag(arm, "PLpgSQL_exception", "exception arm")?;
             let mut conditions = Vec::new();
@@ -61,9 +61,23 @@ pub(super) fn lower_block(
                 ));
             }
             let body = lower_optional_stmt_list(arm, "action", datums, mode)?;
-            exceptions.push(PLpgSQLExceptionArm { conditions, body });
+            arms.push(PLpgSQLExceptionArm { conditions, body });
         }
-    }
+        let sqlstate_datum = super::json_validation::variable_slot(exc, "sqlstate_varno", datums)?;
+        let sqlerrm_datum = super::json_validation::variable_slot(exc, "sqlerrm_varno", datums)?;
+        if sqlstate_datum == sqlerrm_datum {
+            return Err(SQLError::Internal(
+                "PL/pgSQL exception variables share a datum".into(),
+            ));
+        }
+        Some(super::PLpgSQLExceptionBlock {
+            sqlstate_datum,
+            sqlerrm_datum,
+            arms,
+        })
+    } else {
+        None
+    };
     let initvarnos = optional_array(block, "initvarnos")?
         .ok_or_else(|| {
             SQLError::Internal("PL/pgSQL block lacks initializer ownership metadata".into())

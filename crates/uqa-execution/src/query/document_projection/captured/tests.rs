@@ -166,6 +166,53 @@ fn captured_field_projection_keeps_storage_and_private_phase_error_order() {
 }
 
 #[test]
+fn captured_qualification_preserves_projection_and_candidate_error_order() {
+    let ty = uqa_sql::ColumnType::Xid;
+    let row = Value::Row(
+        uqa_core::RowValue::typed(
+            vec![Value::Int(1)],
+            vec![uqa_core::RecordFieldType {
+                oid: uqa_sql::catalog::type_metadata::pg_type_oid(&ty)
+                    .try_into()
+                    .unwrap(),
+                type_modifier: -1,
+                collation_oid: None,
+            }],
+        )
+        .unwrap(),
+    );
+    let predicate = Predicate::LessThan(row.clone());
+    let cancellation = CancellationToken::new();
+    let ids = SelectedIds::capture([Ok(1), Ok(2)], 0, &cancellation).unwrap();
+    for (present, fail_read, message) in [
+        (
+            1,
+            false,
+            "could not identify a comparison function for type xid",
+        ),
+        (2, false, "candidate 1 is missing"),
+        (1, true, "projection disk error"),
+    ] {
+        let mut source = ReadFailure {
+            source: MemoryDocumentStore::new(),
+            fail: fail_read,
+        };
+        source
+            .put(present, Document::from([("key".into(), row.clone())]))
+            .unwrap();
+        let error = FilterProjection {
+            source: &source,
+            changes: None,
+            definitions: &[],
+        }
+        .capture("t", &ids, "key", &predicate, 0, &cancellation)
+        .err()
+        .unwrap();
+        assert!(error.to_string().contains(message), "{error}");
+    }
+}
+
+#[test]
 fn captured_field_projection_bounds_wide_values_and_releases_cancelled_input() {
     let mut source = MemoryDocumentStore::new();
     for id in 0..513 {
