@@ -123,8 +123,10 @@ impl SnapshotTableSources {
                 physical_registry,
                 physical_sources,
                 ..
-            } => Some(physical_registry.capture_selected(physical_sources, control)?),
-            MembershipSource::Live(_) => None,
+            } if !physical_sources.is_empty() => {
+                Some(physical_registry.capture_selected(physical_sources, control)?)
+            }
+            MembershipSource::Original { .. } | MembershipSource::Live(_) => None,
         };
         let key = self.membership.key()?;
         let image_generation = key.image_generation(&cut)?;

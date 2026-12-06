@@ -66,6 +66,16 @@ fn engine() -> Engine {
 #[test]
 fn memory_image_stream_covers_native_units_and_survives_private_writes_and_source_loss() {
     let engine = engine();
+    let visible_rows = || {
+        engine
+            .sql(
+                "SELECT a.id,a.body,z.id AS joined FROM a CROSS JOIN z ORDER BY a.id",
+                &[],
+            )
+            .unwrap()
+            .rows
+    };
+    let original_rows = visible_rows();
     let control = StorageReadControl::with_limit(32 << 20);
     let source = capture(&engine, &control).unwrap();
     let identity = source.cut();
@@ -98,15 +108,20 @@ fn memory_image_stream_covers_native_units_and_survives_private_writes_and_sourc
     let retained = capture(&engine, &control).unwrap();
     assert_eq!(identity.source, retained.cut().source);
     assert_ne!(identity.snapshot, retained.cut().snapshot);
+    engine.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(visible_rows(), original_rows);
+    // Rollback restores the rows and indexes. The physical allocations made by the writer survive and belong to both captures.
+    let committed = drain(capture(&engine, &control).unwrap());
+    assert_ne!(committed, expected);
     engine
         .sql(
-            "ROLLBACK; DROP TABLE a; DROP TABLE z; CREATE TABLE a(replacement text)",
+            "DROP TABLE a; DROP TABLE z; CREATE TABLE a(replacement text)",
             &[],
         )
         .unwrap();
     drop(engine);
     let actual = std::thread::spawn(move || drain(retained)).join().unwrap();
-    assert_eq!(actual, expected);
+    assert_eq!(actual, committed);
     assert_eq!(control.memory().used(), 0);
 }
 
