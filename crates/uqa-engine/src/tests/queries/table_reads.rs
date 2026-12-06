@@ -4,6 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+use crate::tests::providers::Provider;
 use std::sync::Arc;
 use uqa_core::Value;
 use uqa_execution::RowSchemaExecution;
@@ -13,6 +14,56 @@ use uqa_sql::expr::RowLookup;
 use uqa_sql::ResultRow;
 
 mod borrowed_result;
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn row_lock_and_index_rechecks_read_from_the_resolved_relation(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("row-lock-recheck.db"));
+    engine
+        .sql(
+            "CREATE SCHEMA stored_rows;
+             SET search_path TO stored_rows, public;
+             CREATE TABLE recheck_rows(id integer PRIMARY KEY, n integer, v vector(2));
+             CREATE INDEX shared_vectors ON recheck_rows USING hnsw (v);
+             INSERT INTO recheck_rows VALUES (1,10,ARRAY[0.0,1.0]),(2,20,ARRAY[1.0,0.0]);
+             CREATE TEMP TABLE recheck_rows(id integer PRIMARY KEY, n integer, v vector(2));
+             CREATE INDEX private_vectors ON recheck_rows USING hnsw (v);
+             INSERT INTO recheck_rows VALUES (1,11,ARRAY[1.0,0.0]),(2,21,ARRAY[0.0,1.0])",
+            &[],
+        )
+        .unwrap();
+    engine.sql("BEGIN", &[]).unwrap();
+    let locked = engine
+        .sql(
+            "SELECT t.n AS private_value, p.n AS shared_value
+             FROM recheck_rows t JOIN stored_rows.recheck_rows p ON p.id=t.id
+             WHERE t.id=1 FOR KEY SHARE OF t,p",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(locked.rows.len(), 1);
+    assert_eq!(locked.value_at(0, 0), Some(&Value::Int(11)));
+    assert_eq!(locked.value_at(0, 1), Some(&Value::Int(10)));
+    let nearest = |name| {
+        engine
+            .committed_knn_entries(name, "v", &[1.0, 0.0], 1)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.doc_id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(nearest("recheck_rows"), [1]);
+    assert_eq!(nearest("pg_temp.recheck_rows"), [1]);
+    assert_eq!(nearest("stored_rows.recheck_rows"), [2]);
+    engine
+        .sql("ROLLBACK; DROP TABLE pg_temp.recheck_rows", &[])
+        .unwrap();
+    assert_eq!(nearest("recheck_rows"), [2]);
+}
 
 #[test]
 fn pruned_primary_key_is_not_advertised_as_output_ordering() {

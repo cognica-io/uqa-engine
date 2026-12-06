@@ -82,6 +82,16 @@ impl Engine {
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<Document>, SQLError> {
+        Ok(self
+            .materialized_command_document(table, doc_id)?
+            .map(StoredDocument::into_fields))
+    }
+
+    fn materialized_command_document(
+        &self,
+        table: &str,
+        doc_id: DocId,
+    ) -> Result<Option<StoredDocument>, SQLError> {
         let state = self.require_table(table)?;
         let mut document = self.raw_command_visible_document(table, &state, doc_id)?;
         if let Some(document) = document.as_mut() {
@@ -90,7 +100,7 @@ impl Engine {
                 document.fields_mut(),
             )?;
         }
-        Ok(document.map(StoredDocument::into_fields))
+        Ok(document)
     }
 
     pub(crate) fn serialized_tuple_catalog(
@@ -238,27 +248,38 @@ impl Engine {
         }))
     }
 
-    /// Read the latest committed tuple through an independent persistent session while this session keeps its statement snapshot pinned.
+    /// Resolve the shared storage name before moving a recheck to a reader with its own namespace.
+    fn shared_table_read(
+        &self,
+        table: &str,
+    ) -> Result<Option<(&dyn uqa_storage::PersistentStorageProvider, String)>, SQLError> {
+        let Some(provider) = self.storage.provider.as_deref() else {
+            return Ok(None);
+        };
+        let canonical = match self
+            .try_table_with_name(table)
+            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
+        {
+            Some((_, state))
+                if state.persistence == uqa_sql::ast::RelationPersistence::Temporary =>
+            {
+                return Ok(None)
+            }
+            Some((canonical, _)) => canonical,
+            None => table.to_owned(),
+        };
+        Ok(Some((provider, canonical)))
+    }
+
+    /// Recheck a shared tuple at its latest committed version and a session-private tuple in its owning session.
     pub(crate) fn get_committed_document(
         &self,
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<StoredDocument>, SQLError> {
-        let Some(provider) = self.storage.provider.as_ref() else {
-            let state = self.require_table(table)?;
-            let mut document = self.raw_command_visible_document(table, &state, doc_id)?;
-            if let Some(document) = document.as_mut() {
-                crate::generated::materialize_virtual_generated_columns(
-                    &state.columns.read(),
-                    document.fields_mut(),
-                )?;
-            }
-            return Ok(document);
+        let Some((provider, canonical)) = self.shared_table_read(table)? else {
+            return self.materialized_command_document(table, doc_id);
         };
-        let canonical = self
-            .try_resolve_table_name(table)
-            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
-            .unwrap_or_else(|| table.to_string());
         let session = provider.open_session().map_err(|error| {
             SQLError::Internal(format!(
                 "open independent session to recheck `{canonical}` row {doc_id}: {error}"
@@ -270,23 +291,23 @@ impl Engine {
             .get_stored(doc_id)
             .map_err(|error| document_store_read_error("read latest committed document", &error))?;
         if let Some(document) = document.as_mut() {
-            let table = self.require_table(&canonical)?;
+            let state = self.require_table(&canonical)?;
             crate::generated::materialize_virtual_generated_columns(
-                &table.columns.read(),
+                &state.columns.read(),
                 document.fields_mut(),
             )?;
         }
         Ok(document)
     }
 
-    /// Execute a retrieval predicate against the latest committed index state through an independent session while this session keeps its statement snapshot pinned. A tuple-local recheck uses it so a substituted committed image is judged by the retrieval predicate the way `PostgreSQL` re-evaluates the WHERE clause on the new tuple. Without a provider the engine has a single shared state already.
+    /// Re-evaluate a retrieval predicate against the index that owns the rechecked tuple.
     pub(crate) fn committed_retrieval_entries(
         &self,
         table: &str,
         predicate: &uqa_execution::ScalarExpr,
         params: &[uqa_sql::SQLParam],
     ) -> Result<Option<Vec<crate::ScoredEntry>>, SQLError> {
-        self.with_committed_retrieval(table, |session| {
+        self.with_committed_retrieval(table, |session, table| {
             crate::operator_tree_bridge::run_optimised(session, table, Some(predicate), params)
         })
     }
@@ -294,17 +315,17 @@ impl Engine {
     pub(crate) fn with_committed_retrieval<R>(
         &self,
         table: &str,
-        read: impl FnOnce(&Engine) -> Result<R, SQLError>,
+        read: impl FnOnce(&Engine, &str) -> Result<R, SQLError>,
     ) -> Result<R, SQLError> {
-        if self.storage.provider.is_none() {
-            return read(self);
-        }
+        let Some((_, canonical)) = self.shared_table_read(table)? else {
+            return read(self, table);
+        };
         let session = self.new_internal_read_session().map_err(|error| {
             SQLError::Internal(format!(
                 "open independent session to recheck retrieval on `{table}`: {error}"
             ))
         })?;
-        read(&session)
+        read(&session, &canonical)
     }
 
     /// Execute one raw KNN leaf against the latest committed vector-index state for a tuple-local hierarchy recheck.
@@ -315,27 +336,15 @@ impl Engine {
         query_vector: &[f32],
         top_k: usize,
     ) -> Result<Vec<crate::ScoredEntry>, SQLError> {
-        if self.storage.provider.is_none() {
-            return self.knn_search_leaf(
+        self.with_committed_retrieval(table, |session, table| {
+            session.knn_search_leaf(
                 table,
                 field,
                 query_vector,
                 top_k,
                 self.runtime.diagnostics.capture().as_ref(),
-            );
-        }
-        let session = self.new_internal_read_session().map_err(|error| {
-            SQLError::Internal(format!(
-                "open independent session to recheck vector retrieval on `{table}`: {error}"
-            ))
-        })?;
-        session.knn_search_leaf(
-            table,
-            field,
-            query_vector,
-            top_k,
-            self.runtime.diagnostics.capture().as_ref(),
-        )
+            )
+        })
     }
 
     /// Fetch complete physical documents while materializing only the virtual generated or storage-owned tuple columns named by `projection`; projected execution paths use this boundary so unrelated virtual expressions remain deferred.

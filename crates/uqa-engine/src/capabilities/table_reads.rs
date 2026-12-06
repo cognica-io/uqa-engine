@@ -235,7 +235,7 @@ impl RetrievalAccess for Engine {
         params: &[SQLParam],
         committed: bool,
     ) -> Result<Option<uqa_execution::query::scored_input::ProducedScoredEntries>, SQLError> {
-        let read = |session: &Engine| {
+        let read = |session: &Engine, table: &str| {
             uqa_execution::query::block::where_filter::capture_typed_retrieval(
                 &session.source_execution_context(),
                 table,
@@ -247,7 +247,7 @@ impl RetrievalAccess for Engine {
         if committed {
             self.with_committed_retrieval(table, read)
         } else {
-            read(self)
+            read(self, table)
         }
     }
 }
