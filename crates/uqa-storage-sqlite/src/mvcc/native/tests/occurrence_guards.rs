@@ -11,7 +11,7 @@ use super::{
     persistence::connection,
     *,
 };
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use crate::{mvcc::schema, SQLiteRecordStore};
 use rusqlite::types::Value;
 use uqa_storage::mvcc::{CommitStatus, PreparedRecordCommit, VersionedPersistence};
@@ -24,7 +24,7 @@ fn downgrade(connection: &ManagedConnection) {
         let transaction = schema::begin(sqlite)?;
         crate::mvcc::native::tests::standalone_graph::remove_empty_tables(&transaction)?;
         super::diskann::remove_empty_table(&transaction)?;
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch(
             "DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _uqa_mvcc_native_format",
         )?;

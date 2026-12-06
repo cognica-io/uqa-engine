@@ -39,6 +39,8 @@ mod sequence_values;
 mod sequences;
 mod session;
 mod standalone_graph;
+mod tuple_marks;
+pub(super) use tuple_marks::NativeTupleMarkRecords;
 mod vector_guards;
 
 pub(crate) use session::{NativeSnapshot, PrivateRows};
@@ -59,11 +61,21 @@ pub(crate) use layout::document_row;
 pub use layout::{NativeColumnType, NativeRecordLayout};
 pub use row::{decode_row, encode_row};
 
-/// Restore the original document shape when constructing predecessor database fixtures.
 #[cfg(test)]
-pub(super) fn use_original_document_columns(
-    connection: &rusqlite::Connection,
-) -> rusqlite::Result<()> {
+fn remove_empty_tuple_marks(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let table = NativeRecordFamily::TupleMarks.layout().table;
+    assert_eq!(
+        connection.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row
+            .get::<_, i64>(0))?,
+        0
+    );
+    connection.execute_batch(&format!("DROP TABLE {table}"))
+}
+
+/// Construct the predecessor schema without tuple marks or the later document header columns.
+#[cfg(test)]
+pub(super) fn use_original_tuple_schema(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
+    remove_empty_tuple_marks(connection)?;
     let layout = NativeRecordFamily::Documents.layout();
     for column in layout.columns[NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS..]
         .iter()

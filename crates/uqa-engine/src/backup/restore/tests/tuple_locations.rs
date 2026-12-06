@@ -183,6 +183,113 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 }
 
 #[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
+    #[case] provider: Provider,
+) {
+    use std::num::NonZeroU32;
+    use uqa_storage::mvcc::{TupleMarkChange, TupleVersionMark, TupleXmax};
+    let control = StorageReadControl::with_limit(4 << 20);
+    let locker = TupleXmax::Transaction(NonZeroU32::new(811).unwrap());
+    let group = TupleXmax::MultiXact(NonZeroU32::new(31).unwrap());
+    let write = |db: &Engine, id, change| {
+        let table = db.require_table("located").unwrap();
+        let marks = db
+            .storage
+            .backend
+            .as_ref()
+            .unwrap()
+            .tuple_version_marks()
+            .unwrap();
+        marks
+            .change_mark(
+                table.document_id_namespace(),
+                location(db, id),
+                change,
+                &control,
+            )
+            .unwrap()
+    };
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located (id integer PRIMARY KEY); INSERT INTO located VALUES (1),(2),(3),(4)", &[]).unwrap();
+            write(db, 1, TupleMarkChange::Lock(locker));
+            write(
+                db,
+                3,
+                TupleMarkChange::Retire {
+                    xmax: locker,
+                    command: 7,
+                },
+            );
+        },
+        |db| {
+            write(
+                db,
+                1,
+                TupleMarkChange::Retire {
+                    xmax: locker,
+                    command: 0,
+                },
+            );
+            write(db, 2, TupleMarkChange::Lock(group));
+            write(db, 3, TupleMarkChange::Lock(group));
+            db.sql("DELETE FROM located WHERE id=4", &[]).unwrap();
+        },
+        |db| {
+            let table = db.require_table("located").unwrap();
+            let marks = db
+                .storage
+                .backend
+                .as_ref()
+                .unwrap()
+                .tuple_version_marks()
+                .unwrap();
+            (1..=4)
+                .map(|id| {
+                    metadata(db, id).map(|metadata| {
+                        marks
+                            .read_mark(
+                                table.document_id_namespace(),
+                                metadata.tuple_location().unwrap(),
+                                &control,
+                            )
+                            .unwrap()
+                    })
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    let mark = |xmax, retiring_command| {
+        Some(Some(TupleVersionMark {
+            xmax,
+            retiring_command,
+        }))
+    };
+    assert_eq!(
+        original,
+        [
+            mark(locker, None),
+            Some(None),
+            mark(locker, Some(7)),
+            Some(None)
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            mark(locker, Some(0)),
+            mark(group, None),
+            mark(group, Some(7)),
+            None
+        ]
+    );
+}
+
+#[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]

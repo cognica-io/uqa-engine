@@ -41,6 +41,10 @@ mod session;
 #[cfg(test)]
 mod test_support;
 mod tombstones;
+mod tuple_marks;
+pub use tuple_marks::{
+    TupleMarkChange, TupleMarkRecordLayout, TupleVersionMark, TupleVersionMarks, TupleXmax,
+};
 mod types;
 mod vector;
 mod vector_fields;

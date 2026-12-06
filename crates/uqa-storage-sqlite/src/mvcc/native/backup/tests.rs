@@ -239,7 +239,7 @@ fn verify_image(
             header.extend_from_slice(&captured.sequence.unwrap().as_u64().to_be_bytes());
             header.extend_from_slice(&namespace.as_bytes());
             header.extend_from_slice(&crate::mvcc::native::CURRENT_VERSION.to_be_bytes());
-            header.extend_from_slice(&63u16.to_be_bytes());
+            header.extend_from_slice(&NativeRecordFamily::TupleMarks.id().to_be_bytes());
             header.extend_from_slice(&49u16.to_be_bytes());
             header
         } else {

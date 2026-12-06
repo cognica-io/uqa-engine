@@ -45,7 +45,9 @@ pub use diskann::{
 };
 mod graph_commit;
 mod table_owners;
+mod tuple_marks;
 pub use graph_commit::KeyValueGraphRecords;
+pub use tuple_marks::KeyValueTupleMarkRecords;
 mod hnsw_records;
 mod index_view;
 mod ivf_records;
@@ -480,6 +482,10 @@ pub trait KeyValueStore: Send + Sync {
 
     /// Durable reservations outside private record undo. Serialized custom stores may omit this capability; wrappers over a capable store must forward it.
     fn identifier_allocator(&self) -> Option<&dyn crate::mvcc::IdentifierAllocator> {
+        None
+    }
+
+    fn tuple_version_marks(&self) -> Option<&dyn crate::mvcc::TupleVersionMarks> {
         None
     }
 

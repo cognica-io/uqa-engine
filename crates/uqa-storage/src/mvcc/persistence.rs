@@ -227,6 +227,10 @@ pub trait VersionedPersistence: Send + Sync {
         &crate::key_value::KeyValueNotificationRecords
     }
 
+    fn tuple_mark_record_layout(&self) -> &dyn super::TupleMarkRecordLayout {
+        &crate::key_value::KeyValueTupleMarkRecords
+    }
+
     fn maintenance_record_layout(&self) -> &dyn super::MaintenanceRecordLayout {
         &crate::key_value::KeyValueMaintenanceRecords
     }

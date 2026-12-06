@@ -9,7 +9,7 @@ use crate::mvcc::native::tests::{
     diskann::remove_empty_foreign_server_metadata, materialization::with,
     namespace_upgrade::preserved,
 };
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use uqa_storage::mvcc::{CommitStatus, PreparedRecordCommit, VersionedPersistence};
 
 #[test]
@@ -35,7 +35,7 @@ fn foreign_server_mapping_upgrade_preserves_history_and_rolls_back_atomically() 
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         remove_empty_foreign_server_metadata(&transaction)?;
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(&format_definition(14))?;
         transaction.execute(

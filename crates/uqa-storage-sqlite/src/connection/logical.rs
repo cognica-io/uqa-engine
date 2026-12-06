@@ -6,7 +6,11 @@
 
 //! Connection clones and store handles share one logical transaction context.
 
-use uqa_storage::mvcc::{DatabaseId, VersionError, VersionedSessionOptions};
+use uqa_storage::document_store::identifiers::DocumentIdNamespace;
+use uqa_storage::mvcc::{
+    DatabaseId, TupleMarkChange, TupleVersionMark, TupleVersionMarks, VersionError,
+    VersionedSessionOptions,
+};
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::StorageBackendResult;
 
@@ -26,6 +30,29 @@ impl std::ops::Deref for BoundRecordSession {
 
     fn deref(&self) -> &Self::Target {
         &self.store
+    }
+}
+
+impl TupleVersionMarks for ManagedConnection {
+    fn read_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: uqa_core::TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionMark>> {
+        self.with_bound_record_session(|session| session.read_mark(table, location, control))
+    }
+
+    fn change_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: uqa_core::TupleLocation,
+        change: TupleMarkChange,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<TupleVersionMark> {
+        self.with_bound_record_session(|session| {
+            session.change_mark(table, location, change, control)
+        })
     }
 }
 
@@ -334,6 +361,18 @@ impl ManagedConnection {
         &self,
         operation: impl FnOnce(&VersionedKeyValueStore) -> StorageBackendResult<R>,
     ) -> StorageBackendResult<R> {
+        self.with_bound_record_session(|logical| {
+            if logical.native.is_some() {
+                return Err(SQLiteError::SessionMappingMismatch.into());
+            }
+            operation(logical)
+        })
+    }
+
+    fn with_bound_record_session<R>(
+        &self,
+        operation: impl FnOnce(&BoundRecordSession) -> StorageBackendResult<R>,
+    ) -> StorageBackendResult<R> {
         self.surface_cleanup_failure()?;
         let _gate = self.session.gate.read();
         let logical = self
@@ -341,9 +380,6 @@ impl ManagedConnection {
             .logical
             .get()
             .ok_or(SQLiteError::LogicalSessionRequired)?;
-        if logical.native.is_some() {
-            return Err(SQLiteError::SessionMappingMismatch.into());
-        }
         operation(logical)
     }
 

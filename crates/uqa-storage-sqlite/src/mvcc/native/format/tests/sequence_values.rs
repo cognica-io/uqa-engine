@@ -9,7 +9,7 @@
 use super::*;
 use crate::mvcc::native::decode_record;
 use crate::mvcc::native::tests::materialization::{records, replace, with};
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use rusqlite::types::Value;
 use uqa_storage::mvcc::{CommitSequence, PreparedRecordCommit, RecordWrite, VersionedPersistence};
 
@@ -93,7 +93,7 @@ fn downgrade(connection: &ManagedConnection, namespace: uqa_storage::mvcc::Datab
                 rusqlite::params![prefix, i64::try_from(prefix.len()).unwrap()],
             )?;
         }
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch(&format!(
             "DROP TABLE {}; DROP TABLE _uqa_mvcc_native_format",
             Family::SequenceValues.layout().table

@@ -451,6 +451,14 @@ impl VersionedPersistence for SQLiteRecordStore {
         }
     }
 
+    fn tuple_mark_record_layout(&self) -> &dyn uqa_storage::mvcc::TupleMarkRecordLayout {
+        if self.native.is_some() {
+            &native::NativeTupleMarkRecords
+        } else {
+            &uqa_storage::key_value::KeyValueTupleMarkRecords
+        }
+    }
+
     fn maintenance_record_layout(&self) -> &dyn uqa_storage::mvcc::MaintenanceRecordLayout {
         if self.native.is_some() {
             &native::NativeMaintenanceRecords

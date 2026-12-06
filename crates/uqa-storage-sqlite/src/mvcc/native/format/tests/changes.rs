@@ -8,7 +8,7 @@ use super::*;
 use crate::mvcc::native::tests::{
     diskann::remove_empty_changes, materialization::with, namespace_upgrade::preserved,
 };
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use rusqlite::types::ValueRef;
 use uqa_storage::{
     diskann_index::format::{DiskANNCanonicalOrigin, DiskANNVectorVersion},
@@ -30,7 +30,7 @@ fn native_diskann_change_upgrade_preserves_origin_only_history_and_rolls_back_sc
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         remove_empty_changes(&transaction)?;
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(&format_definition(11))?;
         transaction.execute(

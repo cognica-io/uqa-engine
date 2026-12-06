@@ -188,6 +188,10 @@ impl KeyValueStore for SQLiteKeyValueStore {
         Some(self)
     }
 
+    fn tuple_version_marks(&self) -> Option<&dyn uqa_storage::mvcc::TupleVersionMarks> {
+        Some(&self.conn)
+    }
+
     fn with_read_view(
         &self,
         read: &mut uqa_storage::key_value::KeyValueReadScope<'_>,

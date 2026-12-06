@@ -8,7 +8,7 @@ use super::*;
 use crate::mvcc::native::tests::{
     diskann::remove_empty_populations, materialization::with, namespace_upgrade::preserved,
 };
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use uqa_storage::mvcc::{CommitStatus, PreparedRecordCommit, VersionedPersistence};
 
 #[test]
@@ -30,7 +30,7 @@ fn native_diskann_population_format_upgrade_is_atomic_and_preserves_history_and_
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         remove_empty_populations(&transaction)?;
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(&format_definition(12))?;
         transaction.execute(

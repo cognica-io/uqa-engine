@@ -104,6 +104,10 @@ fn native_backup_import_reader_admits_the_formats_with_the_same_records() {
         let control = StorageReadControl::with_limit(64 << 10);
         let mut image = Image::new(vec![]);
         image.units[0].bytes[48..52].copy_from_slice(&format.to_be_bytes());
+        if format >= crate::mvcc::native::format::TUPLE_MARK_VERSION {
+            image.units[0].bytes[52..54]
+                .copy_from_slice(&NativeRecordFamily::TupleMarks.id().to_be_bytes());
+        }
         let (repository, root) = repository(&temporary.path().join("backup"), image, &control);
         let lease = repository.open_backup(root.backup(), &control).unwrap();
         let mut input = SQLiteNativeImageImportReader::new(&lease, 2 << 20, &control).unwrap();
@@ -115,6 +119,54 @@ fn native_backup_import_reader_admits_the_formats_with_the_same_records() {
             admitted,
             "format {format}"
         );
+    }
+}
+
+#[test]
+fn native_backup_import_checks_each_record_against_the_declared_format() {
+    use crate::mvcc::native::format::TUPLE_MARK_VERSION;
+    use uqa_core::TupleLocation;
+
+    let control = StorageReadControl::with_limit(64 << 10);
+    let location = TupleLocation::new(2, 7).unwrap();
+    let key = NativeRecordIdentity::new(
+        NativeRecordFamily::TupleMarks,
+        NativeRecordOwner::Object {
+            identity: [3; 16],
+            generation: [4; 16],
+        },
+    )
+    .unwrap()
+    .encode_key(&[ValueRef::Blob(&location.to_le_bytes())], &control)
+    .unwrap();
+    for version in [TUPLE_MARK_VERSION - 1, TUPLE_MARK_VERSION] {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut image = Image::new(vec![9; 7]);
+        let ceiling = crate::mvcc::native::format::image_family_ceiling(version).unwrap();
+        image.units[0].bytes[48..52].copy_from_slice(&version.to_be_bytes());
+        image.units[0].bytes[52..54].copy_from_slice(&ceiling.id().to_be_bytes());
+        image.units[2].key = key.to_vec();
+        let (repo, root) = repository(&temporary.path().join("backup"), image, &control);
+        let lease = repo.open_backup(root.backup(), &control).unwrap();
+        let mut reader = SQLiteNativeImageImportReader::new(&lease, 1 << 20, &control).unwrap();
+        assert_eq!(reader.advance(1024).unwrap(), BackupSourceStep::Pending);
+        assert_eq!(reader.advance(1024).unwrap(), BackupSourceStep::Unit);
+        let record = reader.advance(1024);
+        if version < TUPLE_MARK_VERSION {
+            assert!(matches!(
+                record,
+                Err(BackupError::Invalid(
+                    "native record family is outside the image format"
+                ))
+            ));
+            assert!(reader.native_namespace().is_none());
+        } else {
+            assert_eq!(record.unwrap(), BackupSourceStep::Unit);
+            assert!(matches!(
+                reader.current_unit(),
+                Some(RecordImageImportUnit::Record { .. })
+            ));
+        }
     }
 }
 

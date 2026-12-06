@@ -780,6 +780,23 @@ pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
 ];
 
 impl NativeRecordLayout {
+    /// Some object-scoped rows store the owner directly. Other object-scoped rows refer to the owner through their table name.
+    pub(super) fn embedded_owner_columns(&self) -> Option<(usize, usize)> {
+        use NativeRecordFamily as Family;
+        let generation = match self.family {
+            Family::Tables | Family::TupleMarks => "storage_generation",
+            Family::Sequences | Family::SequenceValues => "definition_generation",
+            _ => return None,
+        };
+        let column = |name| {
+            self.columns
+                .iter()
+                .position(|column| *column == name)
+                .expect("registered owner column")
+        };
+        Some((column("object_id"), column(generation)))
+    }
+
     /// The first native document format ends with xmin. Later versions append nullable header attributes.
     pub(super) const ORIGINAL_DOCUMENT_COLUMNS: usize = 4;
 
@@ -842,6 +859,9 @@ impl NativeRecordLayout {
                     return Err(invalid("invalid document tuple location"));
                 }
             }
+        }
+        if self.family == NativeRecordFamily::TupleMarks {
+            super::tuple_marks::decode_values(values)?;
         }
         Ok(())
     }

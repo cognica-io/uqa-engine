@@ -122,6 +122,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.identifier_allocator()
     }
 
+    fn tuple_version_marks(&self) -> Option<&dyn crate::mvcc::TupleVersionMarks> {
+        self.store.tuple_version_marks()
+    }
+
     fn transaction_affinity(&self) -> Option<crate::StorageSessionAffinity> {
         self.store.transaction_affinity()
     }

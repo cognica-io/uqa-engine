@@ -8,7 +8,7 @@
 
 use super::migration::{commit, dump, preserved, restore_format_one};
 use super::*;
-use crate::mvcc::native::use_original_document_columns;
+use crate::mvcc::native::use_original_tuple_schema;
 use crate::mvcc::schema;
 
 type LookupHistory = Vec<(Vec<u8>, Vec<u8>, Option<Vec<u8>>)>;
@@ -61,7 +61,7 @@ fn restore_format_two(
             [],
         )?;
         transaction.execute_batch(&capture_sql)?;
-        use_original_document_columns(&transaction)?;
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch("DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _occurrence_skips; DROP TABLE _occurrence_block_max; DROP TABLE _uqa_mvcc_native_format; CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 2), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49)); INSERT INTO _uqa_mvcc_native_format VALUES (1, 2, 49);")?;
         for action in ["INSERT", "UPDATE", "DELETE"] {
             transaction.execute_batch(&schema::trigger("_uqa_mvcc_native_format", action).1)?;
