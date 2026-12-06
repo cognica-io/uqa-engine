@@ -502,7 +502,7 @@ DROP ROLE catalog_acl_reader;
 
 ## Row security policies
 
-A table owner can create, alter, rename and drop policies on an ordinary table. A policy name is local to its table. `USING` declares a condition on existing rows and `WITH CHECK` declares a condition on proposed rows. A new table starts with row security disabled. Creating a policy records its definition independently of the table's activation setting.
+A table owner can create, alter, rename and drop policies on ordinary and partitioned tables. A policy name is local to its table. `USING` declares a condition on existing rows and `WITH CHECK` declares a condition on proposed rows. A new table starts with row security disabled. Creating a policy records its definition independently of the table's activation setting.
 
 ```sql execute
 CREATE ROLE project_editor;
