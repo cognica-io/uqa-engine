@@ -64,7 +64,7 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
             body,
         )?;
 
-    crate::query::privileges::routine_calls::query(context, body, params, ctes)?;
+    crate::query::initialization::query(context, body, params, ctes)?;
 
     // The block's scalar subqueries live in their own arena for the whole pull pipeline: the evaluators built below snapshot this scope, so a derived table with subqueries still streams and an outer LIMIT keeps its inner locking demand-driven.
     let arena_resources = context.ctes.production_resources()?;

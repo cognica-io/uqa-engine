@@ -223,7 +223,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                 .context
                 .queries
                 .statement_scope(self.privilege_subject.as_ref())?;
-            crate::query::privileges::routine_calls::query(
+            crate::query::initialization::query(
                 &self.context.queries.query_context().source,
                 query,
                 self.params,

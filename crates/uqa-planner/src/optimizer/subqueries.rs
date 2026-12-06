@@ -78,7 +78,7 @@ fn referenced_slots(
     slots: &mut ProductionMap<'_, usize, ()>,
     control: ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    uqa_sql::catalog::security::builtin_routines::initialization::visit_with_control(
+    uqa_sql::expr::initialization::visit_with_control(
         expression,
         &mut |node| {
             match node {

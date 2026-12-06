@@ -15,8 +15,10 @@ use uqa_core::Value;
 use super::{EngineHook, Result, SQLError};
 use crate::ast::ColumnType;
 
+mod anonymous;
 #[cfg(test)]
 mod assignment_tests;
+pub use anonymous::{AnonymousFieldName, AnonymousRecordTypes, TupleType};
 mod changes;
 pub mod constants;
 pub mod constructor;
@@ -175,6 +177,11 @@ impl CompositeTypeDescriptor {
 
 /// Catalog access for composite values, supplied by the statement's execution context and by catalog-aware binding.
 pub trait CompositeTypeCatalog {
+    /// The anonymous record descriptors of this execution session. Catalog-only readers have no session state.
+    fn anonymous_record_types(&self) -> Option<&AnonymousRecordTypes> {
+        None
+    }
+
     /// The attributes of one composite type, or `None` when the catalog has no such type.
     fn composite_type(&self, type_oid: u32) -> Result<Option<Arc<CompositeTypeDescriptor>>>;
 

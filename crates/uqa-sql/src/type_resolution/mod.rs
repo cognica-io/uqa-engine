@@ -44,6 +44,7 @@ pub(crate) mod field_selection;
 pub(crate) use common::unnest_result_type;
 pub use field_selection::relation_column as relation_field_column;
 pub use field_selection::relation_column_ref as relation_field_column_ref;
+pub use field_selection::whole_row_qualifier;
 mod fixed_builtin;
 pub(crate) use fixed_builtin::bound_result_type;
 #[cfg(test)]

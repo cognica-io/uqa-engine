@@ -113,7 +113,7 @@ pub fn relation_column_ref<'a>(
 }
 
 /// Whole-row projection resolves directly against the relation namespace, before consulting a named composite descriptor.
-pub(crate) fn whole_row_qualifier<'a>(
+pub fn whole_row_qualifier<'a>(
     base: &'a crate::ScalarExpr,
     schema: &dyn crate::schema::ScalarTypeSchema,
 ) -> Option<&'a str> {
@@ -178,14 +178,7 @@ pub(crate) fn is_column_reference(expression: &crate::ScalarExpr) -> bool {
 /// The zero-based position of an anonymous row's `fN` field.
 #[must_use]
 pub fn anonymous_field_position(field: &str, width: usize) -> Option<usize> {
-    let position = field.strip_prefix('f')?;
-    if position.starts_with('0') || !position.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    position
-        .parse::<usize>()
-        .ok()
-        .and_then(|position| position.checked_sub(1))
+    crate::expr::composites::AnonymousFieldName::position(field)
         .filter(|position| *position < width)
 }
 

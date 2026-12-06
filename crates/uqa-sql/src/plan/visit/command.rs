@@ -136,14 +136,31 @@ impl CommandPlan {
         &'a self,
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
-        try_visit_ctes(self.ctes(), visit)?;
-        for expression in self.expressions() {
-            visit(expression)?;
-        }
-        subqueries(self.query_inputs(), visit)?;
-        if let Some(source) = self.source_input() {
-            source.try_visit_scalar_expressions(visit)?;
-        }
-        Ok(())
+        try_visit_mutation_expressions(
+            self.ctes(),
+            self.expressions(),
+            self.query_inputs(),
+            self.source_input(),
+            visit,
+        )
     }
+}
+
+/// Visit a mutation's borrowed inputs in analysis order without rebuilding its command wrapper.
+pub fn try_visit_mutation_expressions<'a, E>(
+    ctes: &'a [super::CTEPlan],
+    expressions: impl IntoIterator<Item = &'a ScalarExpr>,
+    queries: impl IntoIterator<Item = &'a QueryPlan>,
+    source: Option<&'a super::SourcePlan>,
+    visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
+) -> Result<(), E> {
+    try_visit_ctes(ctes, visit)?;
+    for expression in expressions {
+        visit(expression)?;
+    }
+    subqueries(queries, visit)?;
+    if let Some(source) = source {
+        source.try_visit_scalar_expressions(visit)?;
+    }
+    Ok(())
 }

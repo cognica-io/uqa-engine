@@ -41,6 +41,13 @@ impl Engine {
 }
 
 impl SourcePlanning<StatementReadSnapshot> for Engine {
+    fn constructs_whole_row(
+        &self,
+        source: &SourcePlan,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        uqa_planner::empty_sources::constructs_whole_row(source, self, self, control)
+    }
     fn source_is_empty(&self, source: &SourcePlan) -> bool {
         uqa_planner::empty_sources::source_is_empty(source)
     }

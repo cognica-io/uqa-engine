@@ -32648,7 +32648,7 @@
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-execution/src/query/privileges/routine_calls/inputs/tests.rs",
+      "source": "crates/uqa-execution/src/query/initialization/inputs/tests.rs",
       "capability": "Surviving routine scan initialization",
       "workload": "Ordered function arguments and join qualifications with complete or matching-side scan removal.",
       "invariant": "Initialize only surviving source arguments in their original order, without evaluating an argument or dropping the preserved side."
@@ -37500,7 +37500,7 @@
       "kind": "lib",
       "test": "initialization_stops_when_a_callback_cancels_either_scope",
       "cases": 1,
-      "source": "crates/uqa-sql/src/catalog/security/builtin_routines/initialization/tests.rs",
+      "source": "crates/uqa-sql/src/expr/initialization/tests.rs",
       "capability": "Scalar-query planning scratch",
       "workload": "Cancel original and invoking controls during a scalar initialization callback.",
       "invariant": "Stop before visiting the next branch and return 57014.",
