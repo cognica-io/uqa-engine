@@ -39,6 +39,8 @@ mod session_namespace;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) use session_namespace::SessionNamespace;
 mod table_assembly;
+mod tuple_versions;
+pub(crate) use tuple_versions::TableTupleVersions;
 mod table_capture;
 mod table_catalog;
 pub(crate) use table_assembly::TableContents;

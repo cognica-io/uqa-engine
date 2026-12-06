@@ -591,8 +591,7 @@ impl Engine {
                 let read_view = restore_backend.read_view_revision()?;
                 restore_backend.migrate_inverted_index_storage()?;
                 Self::prepare_catalog_for_initial_restore(restore_catalog.as_ref())?;
-                engine
-                    .restore_initial_catalog(restore_catalog.as_ref(), restore_backend.as_ref())?;
+                engine.restore_initial_catalog(restore_catalog.as_ref(), &restore_backend)?;
                 uqa_execution::catalog::value_restoration::normalize_legacy_vectors(
                     restore_catalog.as_ref(),
                     restore_backend.as_ref(),
@@ -650,7 +649,7 @@ impl Engine {
         let cache_revisions_before = restore_catalog.cache_revisions()?;
         engine.restore_from_catalog(
             restore_catalog.as_ref(),
-            restore_backend.as_ref(),
+            &restore_backend,
             super::CatalogRestoreMode::LoadOnly,
         )?;
         // Eagerly and fallibly populate read caches. Once open succeeds,

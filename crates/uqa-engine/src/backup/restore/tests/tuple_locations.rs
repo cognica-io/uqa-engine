@@ -182,10 +182,126 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
     metadata(db, id).unwrap().tuple_location().unwrap()
 }
 
+#[test]
+fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
+    use super::{begin, finish_capture, BackupOptions};
+    use std::num::NonZeroU32;
+    use uqa_storage::mvcc::{TupleMarkChange, TupleXmax};
+
+    let files = tempfile::tempdir().unwrap();
+    let store = repository(&files.path().join("archive"));
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE located(id integer PRIMARY KEY); INSERT INTO located VALUES (1),(2)",
+        &[],
+    )
+    .unwrap();
+    let table = db.require_table("located").unwrap();
+    let namespace = table.document_id_namespace();
+    let address = location(&db, 1);
+    let control = StorageReadControl::with_limit(32 << 20);
+    let change = |location, update| {
+        table
+            .tuple_versions
+            .owner()
+            .unwrap()
+            .change_mark(namespace, location, update, &control)
+            .unwrap()
+    };
+    let parent = capture(&db, &store, None);
+    db.sql(
+        "BEGIN; DELETE FROM located WHERE id=2; INSERT INTO located VALUES (3)",
+        &[],
+    )
+    .unwrap();
+    let locker = TupleXmax::Transaction(NonZeroU32::new(811).unwrap());
+    let group = TupleXmax::MultiXact(NonZeroU32::new(31).unwrap());
+    let private = location(&db, 3);
+    let locked = change(address, TupleMarkChange::Lock(locker));
+    change(private, TupleMarkChange::Lock(locker));
+    let first = capture(&db, &store, Some(parent.backup()));
+    db.sql("INSERT INTO located VALUES (4)", &[]).unwrap();
+    let last = location(&db, 4);
+    db.sql("TRUNCATE located; INSERT INTO located VALUES (8)", &[])
+        .unwrap();
+    let retired = change(
+        address,
+        TupleMarkChange::Retire {
+            xmax: group,
+            command: 0,
+        },
+    );
+    let full = BackupOptions::new(32 << 20, 16 << 20);
+    let mut incremental = full;
+    incremental.parent = Some(first.backup());
+    let child = db.begin_backup(&store, incremental, &control).unwrap();
+    let complete = db.begin_backup(&store, full, &control).unwrap();
+    let later = change(address, TupleMarkChange::Lock(locker));
+    db.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(
+        table
+            .tuple_versions
+            .owner()
+            .unwrap()
+            .read_mark(namespace, address, &control)
+            .unwrap(),
+        Some(later)
+    );
+    db.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
+    let next = location(&db, 9);
+    assert!(next > last);
+    drop((table, db));
+    let child = finish_capture(child);
+    let complete = finish_capture(complete);
+    for (root, expected, next_address) in [
+        (parent, None, private),
+        (first, Some(locked), last),
+        (child, Some(retired), next),
+        (complete, Some(retired), next),
+    ] {
+        let mut job = begin(&store, root, &control);
+        prepare(&mut job);
+        let restored = job.publish().unwrap();
+        let rows = restored
+            .sql("SELECT id FROM located ORDER BY id", &[])
+            .unwrap()
+            .rows;
+        assert_eq!(
+            rows.iter().map(|row| &row["id"]).collect::<Vec<_>>(),
+            [&Value::Int(1), &Value::Int(2)]
+        );
+        let restored_table = restored.require_table("located").unwrap();
+        assert_eq!(restored_table.document_id_namespace(), namespace);
+        assert_eq!(location(&restored, 1), address);
+        assert_eq!(
+            restored_table
+                .tuple_versions
+                .owner()
+                .unwrap()
+                .read_mark(namespace, address, &control)
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            restored_table
+                .tuple_versions
+                .owner()
+                .unwrap()
+                .read_mark(namespace, private, &control)
+                .unwrap(),
+            expected.map(|_| locked)
+        );
+        restored.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
+        assert_eq!(location(&restored, 9), next_address);
+    }
+    assert_eq!(control.memory().used(), 0);
+}
+
 #[rstest::rstest]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+#[case::memory(Provider::Memory)]
 fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
     #[case] provider: Provider,
 ) {
@@ -196,13 +312,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
     let group = TupleXmax::MultiXact(NonZeroU32::new(31).unwrap());
     let write = |db: &Engine, id, change| {
         let table = db.require_table("located").unwrap();
-        let marks = db
-            .storage
-            .backend
-            .as_ref()
-            .unwrap()
-            .tuple_version_marks()
-            .unwrap();
+        let marks = table.tuple_versions.owner().unwrap();
         marks
             .change_mark(
                 table.document_id_namespace(),
@@ -241,13 +351,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         },
         |db| {
             let table = db.require_table("located").unwrap();
-            let marks = db
-                .storage
-                .backend
-                .as_ref()
-                .unwrap()
-                .tuple_version_marks()
-                .unwrap();
+            let marks = table.tuple_versions.owner().unwrap();
             (1..=4)
                 .map(|id| {
                     metadata(db, id).map(|metadata| {

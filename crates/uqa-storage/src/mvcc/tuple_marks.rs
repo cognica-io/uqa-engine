@@ -10,10 +10,12 @@ use std::num::NonZeroU32;
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 
 use super::{VersionError, VersionResult};
+mod memory;
 use crate::{
     document_store::identifiers::DocumentIdNamespace, read_control::StorageReadControl,
     StorageBackendResult,
 };
+pub use memory::{CapturedTupleVersions, MemoryTupleVersions};
 
 /// The raw xmax word names either a single writer/locker or a group of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +40,23 @@ pub struct TupleVersionMark {
 }
 
 impl TupleVersionMark {
+    /// Decode a bounded image unit using the same layout as the versioned record stores.
+    pub async fn read_image(
+        input: &mut uqa_core::image_io::AsyncImageInput<'_>,
+    ) -> StorageBackendResult<Self> {
+        let mut bytes = [0; size_of::<u8>() + 2 * size_of::<u32>()];
+        let mut used = 0;
+        while used < bytes.len() {
+            let count = input.read(&mut bytes[used..]).await?;
+            if count == 0 {
+                break;
+            }
+            used += count;
+        }
+        input.end().await?;
+        Self::decode(&bytes[..used]).map_err(VersionError::into_storage_error)
+    }
+
     /// The tag identifies the xmax namespace. A trailing command word exists only for a version that was retired.
     pub fn encode(self, control: &StorageReadControl) -> VersionResult<BudgetedVec<u8>> {
         control.check()?;

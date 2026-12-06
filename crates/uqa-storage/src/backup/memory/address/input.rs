@@ -83,6 +83,7 @@ pub enum DecodedMemoryTableUnit {
         name: MemoryImageName,
         document: Option<DocId>,
     },
+    TupleMark(uqa_core::TupleLocation),
 }
 
 /// Decode exactly one address from the selected memory mapping. Names own their original UTF-8 bytes and admission, including embedded NUL. Unknown structural tags, malformed escapes, truncation, trailing bytes and another mapping's namespace/generation fail.
@@ -185,12 +186,15 @@ impl Input<'_> {
     }
 
     fn table_unit(&mut self) -> StorageBackendResult<DecodedMemoryTableUnit> {
+        use super::table_tag;
         Ok(match self.byte()? {
-            0 => DecodedMemoryTableUnit::Metadata(self.byte()?),
-            1 => DecodedMemoryTableUnit::Document(u64::from_be_bytes(self.array()?)),
-            2 => DecodedMemoryTableUnit::Text(u64::from_be_bytes(self.array()?)),
-            3 => DecodedMemoryTableUnit::Vector(self.name()?),
-            4 => {
+            table_tag::METADATA => DecodedMemoryTableUnit::Metadata(self.byte()?),
+            table_tag::DOCUMENT => {
+                DecodedMemoryTableUnit::Document(u64::from_be_bytes(self.array()?))
+            }
+            table_tag::TEXT => DecodedMemoryTableUnit::Text(u64::from_be_bytes(self.array()?)),
+            table_tag::VECTOR => DecodedMemoryTableUnit::Vector(self.name()?),
+            table_tag::VALUE_INDEX => {
                 let name = self.name()?;
                 let document = match self.byte()? {
                     0 => None,
@@ -198,6 +202,13 @@ impl Input<'_> {
                     _ => return Err(invalid()),
                 };
                 DecodedMemoryTableUnit::ValueIndex { name, document }
+            }
+            table_tag::TUPLE_MARK => {
+                let block = u32::from_be_bytes(self.array()?);
+                let offset = u16::from_be_bytes(self.array()?);
+                DecodedMemoryTableUnit::TupleMark(
+                    uqa_core::TupleLocation::new(block, offset).ok_or_else(invalid)?,
+                )
             }
             _ => return Err(invalid()),
         })

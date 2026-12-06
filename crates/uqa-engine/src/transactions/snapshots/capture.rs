@@ -154,7 +154,7 @@ impl Engine {
         // The independently selected sources preserve their admitted values here. No SQL gate or transaction lock is held during retirement, and no undo handle escapes to the returned cut.
         drop(sources);
         let capture = capture?;
-        capture.cut.check()?;
+        capture.check()?;
         Ok(capture)
     }
 }

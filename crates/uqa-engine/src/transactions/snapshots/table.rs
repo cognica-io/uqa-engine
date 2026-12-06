@@ -92,7 +92,10 @@ impl TableDataSnapshot {
             columns: metadata!(columns),
             columns_declared: metadata!(columns_declared),
             next_id: metadata!(next_id),
-            tuple_locations: metadata!(tuple_locations),
+            tuple_versions: registry
+                .map(|_| table.tuple_versions.key())
+                .transpose()
+                .map_err(|error| Engine::storage_tx_error("snapshot tuple mark source", &error))?,
             maps_integer_keys: metadata!(maps_integer_keys),
             analyzer: metadata!(analyzer),
             column_stats: metadata!(column_stats),

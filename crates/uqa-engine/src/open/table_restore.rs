@@ -19,7 +19,7 @@ impl Engine {
     pub(super) fn restore_initial_catalog(
         &mut self,
         catalog: &dyn CatalogFacade,
-        backend: &dyn PersistentStorageBackend,
+        backend: &Arc<dyn PersistentStorageBackend>,
     ) -> StorageBackendResult<()> {
         self.restore_from_catalog(
             catalog,
@@ -54,7 +54,7 @@ impl Engine {
     pub(super) fn restore_from_catalog(
         &mut self,
         catalog: &dyn CatalogFacade,
-        backend: &dyn PersistentStorageBackend,
+        backend: &Arc<dyn PersistentStorageBackend>,
         mode: super::CatalogRestoreMode,
     ) -> StorageBackendResult<()> {
         if !mode.allows_migration() {
@@ -81,7 +81,7 @@ impl Engine {
         }
         self.synchronize_partition_identity_watermarks()?;
         if mode.allows_migration() {
-            self.verify_integer_key_identities(catalog, backend)?;
+            self.verify_integer_key_identities(catalog, backend.as_ref())?;
             for (relation, table) in self.storage.tables.read().iter() {
                 let allocator = self.table_identifier_allocator(table)?;
                 if allocator.is_durable() {
@@ -167,7 +167,7 @@ impl Engine {
     pub(super) fn load_session_table(
         &self,
         catalog: &dyn CatalogFacade,
-        backend: &dyn PersistentStorageBackend,
+        backend: &Arc<dyn PersistentStorageBackend>,
         schema: TableSchema,
         security: crate::state::BoundTableSecurity,
         names: &KeyConstraintNames,
@@ -175,7 +175,7 @@ impl Engine {
         let table_name = schema.relation.qualified_name();
         let analyzer: Analyzer = serde_json::from_str(&schema.analyzer_json)?;
         let docs = backend.document_store(&table_name);
-        let inv = self.open_text_index(Some(backend), &table_name, analyzer.clone())?;
+        let inv = self.open_text_index(Some(backend.as_ref()), &table_name, analyzer.clone())?;
         let mut vectors: BTreeMap<FieldName, Box<dyn VectorIndex>> = BTreeMap::new();
         for vector_field in &schema.vector_fields {
             vectors.insert(
@@ -251,7 +251,7 @@ impl Engine {
             .map_err(table_publication_error)?,
             analyzer: uqa_analysis::AnalyzerDefinition::new(analyzer),
             next_id,
-            last_tuple_location: None,
+            tuple_versions: crate::state::TableTupleVersions::persistent(backend.clone()),
             maps_integer_keys,
             statistics: column_stats.into(),
             statistics_loaded: true,

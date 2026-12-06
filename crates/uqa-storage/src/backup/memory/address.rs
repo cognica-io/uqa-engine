@@ -42,6 +42,16 @@ pub enum MemoryTableUnit<'a> {
         name: &'a str,
         document: Option<DocId>,
     },
+    TupleMark(uqa_core::TupleLocation),
+}
+
+mod table_tag {
+    pub(super) const METADATA: u8 = 0;
+    pub(super) const DOCUMENT: u8 = 1;
+    pub(super) const TEXT: u8 = 2;
+    pub(super) const VECTOR: u8 = 3;
+    pub(super) const VALUE_INDEX: u8 = 4;
+    pub(super) const TUPLE_MARK: u8 = 5;
 }
 
 /// An order-preserving tuple codec: NUL is escaped as 0,255; 0,0 terminates a string. Fixed identities and numeric suffixes follow complete name fields, so prefixes, embedded NUL and arbitrary UTF-8 cannot alias.
@@ -119,27 +129,34 @@ impl MemoryImageKey {
         key.0.extend_from_slice(&object)?;
         key.0.extend_from_slice(&generation)?;
         match unit {
-            MemoryTableUnit::Metadata(slot) => key.0.extend_from_slice(&[0, slot])?,
+            MemoryTableUnit::Metadata(slot) => {
+                key.0.extend_from_slice(&[table_tag::METADATA, slot])?
+            }
             MemoryTableUnit::Document(id) | MemoryTableUnit::Text(id) => {
                 key.0
                     .push(if matches!(unit, MemoryTableUnit::Document(_)) {
-                        1
+                        table_tag::DOCUMENT
                     } else {
-                        2
+                        table_tag::TEXT
                     })?;
                 key.0.extend_from_slice(&id.to_be_bytes())?;
             }
             MemoryTableUnit::Vector(field) => {
-                key.0.push(3)?;
+                key.0.push(table_tag::VECTOR)?;
                 key.text(field, control)?;
             }
             MemoryTableUnit::ValueIndex { name, document } => {
-                key.0.push(4)?;
+                key.0.push(table_tag::VALUE_INDEX)?;
                 key.text(name, control)?;
                 key.0.push(u8::from(document.is_some()))?;
                 if let Some(id) = document {
                     key.0.extend_from_slice(&id.to_be_bytes())?;
                 }
+            }
+            MemoryTableUnit::TupleMark(location) => {
+                key.0.push(table_tag::TUPLE_MARK)?;
+                key.0
+                    .extend_from_slice(&location.identifier().to_be_bytes())?;
             }
         }
         control.check()?;

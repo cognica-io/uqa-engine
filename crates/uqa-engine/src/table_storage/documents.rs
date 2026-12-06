@@ -89,14 +89,12 @@ impl Engine {
         table: &crate::TableState,
     ) -> Result<DocumentMetadata, SQLError> {
         let xid = self.tuple_version_xid()?;
-        let location = self
-            .table_identifier_allocator(table)
-            .and_then(|allocator| {
-                allocator.allocate_tuple_location(
-                    &mut table.tuple_locations.write(),
-                    self.serialized_tuple_catalog(table),
-                )
-            })
+        let location = table
+            .tuple_versions
+            .allocate(
+                table.document_id_namespace(),
+                self.serialized_tuple_catalog(table),
+            )
             .map_err(|error| {
                 uqa_execution::mutation::errors::identifier_storage_error(
                     "allocate tuple location",

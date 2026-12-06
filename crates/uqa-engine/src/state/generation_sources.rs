@@ -39,10 +39,11 @@ pub(crate) struct SnapshotSources {
 impl SnapshotSources {
     pub(crate) fn new(
         registry: MemoryCaptureRegistry,
+        physical_registry: &MemoryCaptureRegistry,
         tables: &BTreeMap<RelationIdentity, TableDataSnapshot>,
         durable: &DurableCatalogSnapshot,
     ) -> StorageBackendResult<Self> {
-        let tables = SnapshotTableSources::new(registry, tables)?;
+        let tables = SnapshotTableSources::new(registry, physical_registry, tables)?;
         Self::with_tables(tables, durable)
     }
 
