@@ -87,7 +87,10 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
         "../../mutation/triggers/tests/collations.json"
     ))
     .unwrap();
-    for null in [false, true] {
+    let budget = uqa_core::memory::MemoryBudget::new(8192);
+    let token = uqa_core::CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    for (null, absent) in [(false, false), (true, false), (true, true)] {
         let fields = names
             .iter()
             .enumerate()
@@ -104,7 +107,11 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
                 )
             })
             .collect::<Vec<_>>();
-        let record = Value::Record(fields.into());
+        let record = if absent {
+            Value::Null
+        } else {
+            Value::Record(fields.into())
+        };
         let values = [record.clone(), record, Value::Null];
         let mut resolver = DatumResolver {
             descriptions: None,
@@ -133,6 +140,19 @@ fn routine_record_fields_preserve_postgresql_declared_collations() {
                     .unwrap();
                 let ty =
                     ColumnType::from_sql_name(resolved.declared_type.as_deref().unwrap()).unwrap();
+                let owned = resolver
+                    .resolve_input_with_control(
+                        &PLpgSQLVariableReference::Qualified {
+                            qualifier: relation.into(),
+                            column: names[position].into(),
+                        },
+                        &control,
+                    )
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(owned.parameter.declared_scalar_type(), Some(&ty));
+                assert_eq!(owned.parameter.scalar_value(), Some(&resolved.value));
+                assert_eq!(owned.collation_oid, resolved.collation_oid);
                 assert_eq!(
                     uqa_sql::catalog::type_metadata::pg_type_oid(&ty),
                     variable["type"].as_i64().unwrap()

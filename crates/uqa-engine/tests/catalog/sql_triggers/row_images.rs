@@ -36,6 +36,18 @@ fn trigger_results_use_the_named_composite_descriptor_and_live_field_positions(
     );
 }
 
+#[rstest::rstest]
+fn absent_trigger_rows_keep_their_field_types_and_form_on_assignment(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../../tests/parity/pg18/trigger_absent_row_oracle.expected.json"),
+    );
+}
+
 #[test]
 fn table_triggers_feed_returning_images_and_preserve_original_old_rows() {
     let engine = Engine::new();

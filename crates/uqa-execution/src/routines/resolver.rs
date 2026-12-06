@@ -7,6 +7,7 @@
 //! Variable resolution for bound PL/pgSQL expressions and statements.
 
 use super::{DatumResolver, PLpgSQLDatum, ResolvedVariable, SQLError, Value, VariableResolver};
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{ast::ColumnType, plpgsql::PLpgSQLVariableReference, SQLParam};
 
 mod owned;
@@ -89,36 +90,9 @@ impl DatumResolver<'_> {
         parent: usize,
         field: &str,
     ) -> Result<Option<TypedVariable>, SQLError> {
-        let descriptor = self.record_descriptors.get(&parent);
-        let selected = match &self.values[parent] {
-            Value::Record(fields) => fields
-                .iter()
-                .enumerate()
-                .find_map(|(index, (name, value))| (name == field).then(|| (index, value.clone()))),
-            Value::Datum(_) => {
-                let descriptor = descriptor.ok_or_else(|| {
-                    SQLError::Internal("physical record has no assignment descriptor".into())
-                })?;
-                match descriptor.field_index(field) {
-                    Some(index) => descriptor
-                        .read_field(&self.values[parent], field)?
-                        .map(|value| (index, value)),
-                    None => None,
-                }
-            }
-            _ => None,
-        };
-        let Some((index, value)) = selected else {
-            return Ok(None);
-        };
-        Ok(Some(TypedVariable {
-            value,
-            ty: descriptor
-                .and_then(|descriptor| descriptor.schema.column_type(index))
-                .cloned(),
-            collation_oid: descriptor
-                .and_then(|descriptor| descriptor.schema.column_collation(index)),
-        }))
+        Ok(self
+            .select_record_field(parent, field, &ProductionControl::uncontrolled())?
+            .map(RecordField::into_variable))
     }
 
     fn resolved_datum(&self, index: usize) -> Result<TypedVariable, SQLError> {
@@ -168,22 +142,9 @@ impl DatumResolver<'_> {
         let Some(idx) = self.lookup(qualifier) else {
             return Ok(None);
         };
-        match &self.datums[idx] {
-            PLpgSQLDatum::Rec { name } => match &self.values[idx] {
-                Value::Record(_) | Value::Datum(_) => {
-                    match self.resolved_record_field(idx, column)? {
-                        Some(value) => Ok(Some(value)),
-                        None => Err(SQLError::Routine {
-                            sqlstate: "42703".into(),
-                            message: format!("record \"{name}\" has no field \"{column}\""),
-                        }),
-                    }
-                }
-                Value::Null => Err(super::diagnostics::unassigned_record(name)),
-                _ => Ok(None),
-            },
-            _ => Ok(None),
-        }
+        Ok(self
+            .qualified_record_field(idx, column, &ProductionControl::uncontrolled())?
+            .map(RecordField::into_variable))
     }
 
     fn resolve_typed_param(&self, index: usize) -> Result<Option<TypedVariable>, SQLError> {
@@ -192,6 +153,36 @@ impl DatumResolver<'_> {
         } else {
             Ok(None)
         }
+    }
+}
+
+struct RecordField<'a> {
+    value: Produced<Value>,
+    ty: Option<&'a ColumnType>,
+    collation_oid: Option<u32>,
+}
+
+impl RecordField<'_> {
+    fn into_variable(self) -> TypedVariable {
+        TypedVariable {
+            value: self
+                .value
+                .into_uncontrolled()
+                .expect("ordinary record field"),
+            ty: self.ty.cloned(),
+            collation_oid: self.collation_oid,
+        }
+    }
+
+    fn into_input(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<uqa_sql::plpgsql::PLpgSQLInput>, SQLError> {
+        let ty = self
+            .ty
+            .map(|ty| ty.clone_with_control(control))
+            .transpose()?;
+        uqa_sql::plpgsql::PLpgSQLInput::from_parts(self.value, ty, self.collation_oid, control)
     }
 }
 

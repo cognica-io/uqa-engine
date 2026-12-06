@@ -23,8 +23,10 @@ pub(super) struct TriggerColumnMetadata {
 
 impl TriggerVariableResolver<'_> {
     fn record_field(&self, record: &Value, column: &str) -> Result<ResolvedVariable> {
+        let metadata = self.columns.get(column);
         let value = match record {
-            Value::Null => Value::Null,
+            Value::Null if metadata.is_some() => Value::Null,
+            Value::Null => return Err(SQLError::UnknownColumn(column.to_string())),
             Value::Record(fields) => fields
                 .iter()
                 .find(|(name, _)| name.as_str() == column)
@@ -37,7 +39,6 @@ impl TriggerVariableResolver<'_> {
                 })
             }
         };
-        let metadata = self.columns.get(column);
         Ok(ResolvedVariable {
             collation_oid: metadata.and_then(|column| column.collation_oid),
             value,
@@ -94,20 +95,14 @@ pub(super) fn trigger_record(
     document: Option<&Document>,
     mask_generated: bool,
 ) -> Result<Value> {
+    let Some(document) = document else {
+        return Ok(Value::Null);
+    };
     let definitions = context
         .relations
         .try_describe_table(table)
         .map_err(|error| SQLError::Internal(format!("read trigger row type: {error}")))?
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-    let Some(document) = document else {
-        return Ok(Value::Record(
-            definitions
-                .iter()
-                .map(|column| (column.name.clone(), Value::Null))
-                .collect::<Vec<_>>()
-                .into(),
-        ));
-    };
     let mut materialized = document.clone();
     for column in &definitions {
         let unavailable = column.generated.as_ref().is_some_and(|generated| {

@@ -6,7 +6,9 @@
 
 //! Preparation copies selected activation values and descriptors directly into its original request owner.
 
-use super::{ColumnType, DatumResolver, PLpgSQLDatum, PLpgSQLVariableReference, SQLError, Value};
+use super::{
+    ColumnType, DatumResolver, PLpgSQLDatum, PLpgSQLVariableReference, RecordField, SQLError, Value,
+};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::plpgsql::PLpgSQLInput;
 
@@ -75,20 +77,9 @@ impl DatumResolver<'_> {
                 let Some(index) = self.lookup_with_control(qualifier, control)? else {
                     return Ok(None);
                 };
-                let PLpgSQLDatum::Rec { name } = &self.datums[index] else {
-                    return Ok(None);
-                };
-                match &self.values[index] {
-                    Value::Record(_) | Value::Datum(_) => self
-                        .field_input(index, column, control)?
-                        .map(Some)
-                        .ok_or_else(|| SQLError::Routine {
-                            sqlstate: "42703".into(),
-                            message: format!("record \"{name}\" has no field \"{column}\""),
-                        }),
-                    Value::Null => Err(crate::routines::diagnostics::unassigned_record(name)),
-                    _ => Ok(None),
-                }
+                self.qualified_record_field(index, column, control)?
+                    .map(|field| field.into_input(control))
+                    .transpose()
             }
         }
     }
@@ -99,8 +90,8 @@ impl DatumResolver<'_> {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<PLpgSQLInput>, SQLError> {
         if let PLpgSQLDatum::RecField { parent, field } = &self.datums[index] {
-            return match self.field_input(*parent, field, control)? {
-                Some(value) => Ok(value),
+            return match self.select_record_field(*parent, field, control)? {
+                Some(field) => field.into_input(control),
                 None => {
                     PLpgSQLInput::from_parts(control.copy_value(&Value::Null)?, None, None, control)
                 }
@@ -140,12 +131,33 @@ impl DatumResolver<'_> {
         PLpgSQLInput::from_parts(value, ty, None, control)
     }
 
-    fn field_input(
+    pub(super) fn qualified_record_field(
         &self,
         parent: usize,
         field: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<Produced<PLpgSQLInput>>, SQLError> {
+    ) -> Result<Option<RecordField<'_>>, SQLError> {
+        let PLpgSQLDatum::Rec { name } = &self.datums[parent] else {
+            return Ok(None);
+        };
+        match &self.values[parent] {
+            Value::Null if !self.record_descriptors.contains_key(&parent) => {
+                Err(crate::routines::diagnostics::unassigned_record(name))
+            }
+            Value::Record(_) | Value::Datum(_) | Value::Null => self
+                .select_record_field(parent, field, control)?
+                .map(Some)
+                .ok_or_else(|| crate::routines::diagnostics::missing_record_field(name, field)),
+            _ => Ok(None),
+        }
+    }
+
+    pub(super) fn select_record_field(
+        &self,
+        parent: usize,
+        field: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<RecordField<'_>>, SQLError> {
         let descriptor = self.record_descriptors.get(&parent);
         let selected = match &self.values[parent] {
             Value::Record(fields) => {
@@ -176,16 +188,20 @@ impl DatumResolver<'_> {
                     })
                     .transpose()?
             }
+            Value::Null => match descriptor.and_then(|descriptor| descriptor.field_index(field)) {
+                Some(index) => Some((index, control.copy_value(&Value::Null)?)),
+                None => None,
+            },
             _ => None,
         };
         let Some((index, value)) = selected else {
             return Ok(None);
         };
-        let ty = descriptor
-            .and_then(|descriptor| descriptor.schema.column_type(index))
-            .map(|ty| ty.clone_with_control(control))
-            .transpose()?;
-        let collation = descriptor.and_then(|descriptor| descriptor.schema.column_collation(index));
-        PLpgSQLInput::from_parts(value, ty, collation, control).map(Some)
+        Ok(Some(RecordField {
+            value,
+            ty: descriptor.and_then(|descriptor| descriptor.schema.column_type(index)),
+            collation_oid: descriptor
+                .and_then(|descriptor| descriptor.schema.column_collation(index)),
+        }))
     }
 }

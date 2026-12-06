@@ -23,6 +23,12 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                  ALTER TYPE result_row DROP ATTRIBUTE removed;
                  CREATE FUNCTION build_entry() RETURNS trigger LANGUAGE plpgsql AS $$
                    BEGIN
+                     IF NEW.label = 'suppressed' THEN RETURN OLD; END IF;
+                     IF NEW.label = 'formed' THEN
+                       OLD.id := NEW.id;
+                       OLD.label := TG_ARGV[0];
+                       RETURN OLD;
+                     END IF;
                      CASE TG_ARGV[0]
                        WHEN 'initial' THEN RETURN ROW(NEW.id + 1, NEW.label)::result_row;
                        WHEN 'changed' THEN RETURN ROW(NEW.id + 2, upper(NEW.label))::entries;
@@ -51,7 +57,8 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                 )
                 .unwrap();
             db.sql("BEGIN", &[]).unwrap();
-            let inserted = db.sql("INSERT INTO entries VALUES (20, 'probe') RETURNING id::text || ':' || label AS entry", &[]).unwrap();
+            let inserted = db.sql("INSERT INTO entries VALUES (20, 'probe'), (30, 'suppressed'), (40, 'formed') RETURNING id::text || ':' || label AS entry", &[]).unwrap();
+            assert_eq!(inserted.affected_rows, 2);
             db.sql("ROLLBACK", &[]).unwrap();
             rows.rows
                 .into_iter()
@@ -65,8 +72,8 @@ fn restored_trigger_uses_its_arguments_and_returns_named_composites(#[case] prov
                 .collect::<Vec<_>>()
         },
     );
-    assert_eq!(initial, ["2:parent", "6:keep", "21:probe"]);
-    assert_eq!(changed, ["6:updated", "9:CHILD", "22:PROBE"]);
+    assert_eq!(initial, ["2:parent", "6:keep", "21:probe", "40:initial"]);
+    assert_eq!(changed, ["6:updated", "9:CHILD", "22:PROBE", "40:changed"]);
 }
 
 #[rstest::rstest]

@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE image_rows (id integer, label text)"
+    },
+    {
+      "id": "fn",
+      "sql": "CREATE FUNCTION interpret_absent() RETURNS trigger LANGUAGE plpgsql AS $$\nDECLARE copied record;\nBEGIN\n    IF TG_OP = 'DELETE' THEN\n        RAISE NOTICE 'new id null=%, type=%', NEW.id IS NULL, pg_typeof(NEW.id);\n        RETURN NEW;\n    END IF;\n    RAISE NOTICE 'old null=%, id null=%, type=%', OLD IS NOT DISTINCT FROM NULL::image_rows, OLD.id IS NULL, pg_typeof(OLD.id);\n    CASE TG_ARGV[0]\n        WHEN 'skip' THEN RETURN OLD;\n        WHEN 'copy' THEN copied := OLD; RETURN copied;\n        WHEN 'fill' THEN OLD.id := NEW.id + 10; RETURN OLD;\n        WHEN 'write_null' THEN OLD.label := NULL; RETURN OLD;\n        WHEN 'unknown' THEN RETURN OLD.missing;\n    END CASE;\nEND $$"
+    },
+    {
+      "id": "skip_trigger",
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('skip')"
+    },
+    {
+      "id": "skip_insert",
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label"
+    },
+    {
+      "id": "skip_remove",
+      "sql": "DROP TRIGGER inspect ON image_rows"
+    },
+    {
+      "id": "copy_trigger",
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('copy')"
+    },
+    {
+      "id": "copy_insert",
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label"
+    },
+    {
+      "id": "copy_remove",
+      "sql": "DROP TRIGGER inspect ON image_rows"
+    },
+    {
+      "id": "fill_trigger",
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('fill')"
+    },
+    {
+      "id": "fill_insert",
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label"
+    },
+    {
+      "id": "fill_remove",
+      "sql": "DROP TRIGGER inspect ON image_rows"
+    },
+    {
+      "id": "write_null_trigger",
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('write_null')"
+    },
+    {
+      "id": "write_null_insert",
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label"
+    },
+    {
+      "id": "write_null_remove",
+      "sql": "DROP TRIGGER inspect ON image_rows"
+    },
+    {
+      "id": "unknown_trigger",
+      "sql": "CREATE TRIGGER inspect BEFORE INSERT ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent('unknown')"
+    },
+    {
+      "id": "unknown_insert",
+      "sql": "INSERT INTO image_rows VALUES (5,'input') RETURNING id, label"
+    },
+    {
+      "id": "unknown_remove",
+      "sql": "DROP TRIGGER inspect ON image_rows"
+    },
+    {
+      "id": "delete_trigger",
+      "sql": "CREATE TRIGGER inspect BEFORE DELETE ON image_rows FOR EACH ROW EXECUTE FUNCTION interpret_absent()"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM image_rows WHERE id=15 RETURNING id,label"
+    },
+    {
+      "id": "contents",
+      "sql": "SELECT id,label FROM image_rows ORDER BY id NULLS LAST"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW viewed AS SELECT id,label FROM image_rows"
+    },
+    {
+      "id": "view_fn",
+      "sql": "CREATE FUNCTION inspect_view() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE NOTICE 'old id null=%', OLD.id IS NULL; RETURN OLD; END$$"
+    },
+    {
+      "id": "view_trigger",
+      "sql": "CREATE TRIGGER inspect INSTEAD OF INSERT ON viewed FOR EACH ROW EXECUTE FUNCTION inspect_view()"
+    },
+    {
+      "id": "view_insert",
+      "sql": "INSERT INTO viewed VALUES (1,'hidden') RETURNING id,label"
+    },
+    {
+      "id": "record_no_type",
+      "sql": "DO $$DECLARE r record; BEGIN PERFORM r.id; END$$"
+    }
+  ]
+}
