@@ -73,6 +73,13 @@ pub fn catalog_oid_in_use(
         CatalogOidClass::EnumLabel => Ok(catalog
             .enums()
             .any(|definition| definition.label_oids().any(|label| i64::from(label) == oid))),
+        CatalogOidClass::Policy => Ok(catalog.snapshot().tables.values().any(|table| {
+            table
+                .row_security
+                .policies
+                .iter()
+                .any(|policy| i64::from(policy.oid) == oid)
+        })),
         CatalogOidClass::Rewrite => rewrite_oid_in_use(catalog, oid),
         CatalogOidClass::Procedure => {
             super::routine_oid_in_use(&catalog.snapshot().definitions.sql_user_functions, oid)
@@ -126,28 +133,14 @@ pub fn largest_catalog_oid(
     {
         oids.extend(relation_oids.claimed().map(i64::from));
     }
-    // Built-in, registered and extension catalog objects are not user objects: only user-defined types, routines and schemas are counted.
-    for definition in catalog.enums() {
-        oids.extend(
-            [definition.oid, definition.array_oid]
-                .into_iter()
-                .chain(definition.label_oids())
-                .map(i64::from),
-        );
-    }
-    oids.extend(catalog.shells().map(|definition| i64::from(definition.oid)));
-    oids.extend(catalog.ranges().flat_map(|definition| {
-        definition
-            .type_oids()
-            .into_iter()
-            .chain(definition.cast_oid)
-            .map(i64::from)
+    append_user_type_oids(catalog, &mut oids);
+    oids.extend(snapshot.tables.values().flat_map(|table| {
+        table
+            .row_security
+            .policies
+            .iter()
+            .map(|policy| i64::from(policy.oid))
     }));
-    for domain in catalog.domains() {
-        let ty = domain.column_type();
-        oids.push(uqa_sql::catalog::type_metadata::pg_type_oid(&ty));
-        oids.push(uqa_sql::catalog::type_metadata::pg_type_array_oid(&ty));
-    }
     oids.extend(foreign_object_oids(&snapshot.definitions));
     for function in snapshot.definitions.sql_user_functions.values().flatten() {
         oids.push(super::user_routine_catalog_oid(function)?);
@@ -195,6 +188,31 @@ pub fn largest_catalog_oid(
         .filter_map(|oid| u32::try_from(oid).ok())
         .filter(|oid| *oid >= uqa_sql::catalog::oids::FIRST_NORMAL_OBJECT_ID)
         .max())
+}
+
+fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
+    // Built-in, registered and extension catalog objects are not user objects: only user-defined types, routines and schemas are counted.
+    for definition in catalog.enums() {
+        oids.extend(
+            [definition.oid, definition.array_oid]
+                .into_iter()
+                .chain(definition.label_oids())
+                .map(i64::from),
+        );
+    }
+    oids.extend(catalog.shells().map(|definition| i64::from(definition.oid)));
+    oids.extend(catalog.ranges().flat_map(|definition| {
+        definition
+            .type_oids()
+            .into_iter()
+            .chain(definition.cast_oid)
+            .map(i64::from)
+    }));
+    for domain in catalog.domains() {
+        let ty = domain.column_type();
+        oids.push(uqa_sql::catalog::type_metadata::pg_type_oid(&ty));
+        oids.push(uqa_sql::catalog::type_metadata::pg_type_array_oid(&ty));
+    }
 }
 
 fn row_oids(rows: Vec<uqa_sql::ResultRow>) -> impl Iterator<Item = i64> {
@@ -309,6 +327,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Rewrite
         | CatalogOidClass::Procedure
         | CatalogOidClass::AttributeDefault
+        | CatalogOidClass::Policy
         | CatalogOidClass::Trigger => Err(SQLError::Internal(format!(
             "supplied {} catalog identities are not accepted",
             class.label()

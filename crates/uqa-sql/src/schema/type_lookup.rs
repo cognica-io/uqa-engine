@@ -6,7 +6,7 @@
 
 //! Scalar type lookup borrows declared columns without constructing physical row indexes.
 
-use super::RowSchema;
+use super::{columns::SystemAttribute, RowSchema};
 use crate::ast::{ColumnDef, ColumnType, InternalColumnRef};
 
 /// Borrowed schema operations used by scalar type propagation and binding. Physical schemas retain their complete alias, ambiguity, open-column and executor-attribute behavior; declared column slices supply an unqualified positional namespace without allocating another schema generation.
@@ -133,6 +133,7 @@ impl ScalarTypeSchema for RowSchema {
 pub struct ColumnTypeSchema<'a> {
     columns: &'a [ColumnDef],
     relation: Option<(&'a str, &'a ColumnType)>,
+    system_attributes: &'a [SystemAttribute],
 }
 
 impl<'a> ColumnTypeSchema<'a> {
@@ -140,14 +141,25 @@ impl<'a> ColumnTypeSchema<'a> {
         Self {
             columns,
             relation: None,
+            system_attributes: &[],
         }
     }
 
-    /// Retain the declaring relation's actual row type without copying its columns or representing system attributes as user columns.
+    /// Borrow the declaring relation and the system attributes available in a table CHECK.
     pub fn with_relation(
         columns: &'a [ColumnDef],
         name: &'a str,
         row_type: &'a ColumnType,
+    ) -> Result<Self, crate::SQLError> {
+        Self::with_relation_attributes(columns, name, row_type, &SystemAttribute::CHECK_ATTRIBUTES)
+    }
+
+    /// Borrow the declaring relation and the system attributes exposed by the expression's owner.
+    pub fn with_relation_attributes(
+        columns: &'a [ColumnDef],
+        name: &'a str,
+        row_type: &'a ColumnType,
+        system_attributes: &'a [SystemAttribute],
     ) -> Result<Self, crate::SQLError> {
         if !matches!(row_type, ColumnType::Composite(_)) {
             return Err(crate::SQLError::Internal(
@@ -157,11 +169,12 @@ impl<'a> ColumnTypeSchema<'a> {
         Ok(Self {
             columns,
             relation: Some((name, row_type)),
+            system_attributes,
         })
     }
 
-    pub(crate) fn system_column_type(&self, name: &str) -> Option<&ColumnType> {
-        (self.relation.is_some() && name == "tableoid").then_some(const { &ColumnType::Oid })
+    pub(crate) fn system_attribute(&self, name: &str) -> Option<SystemAttribute> {
+        SystemAttribute::named_in(name, self.system_attributes)
     }
 
     pub(crate) fn relation_oid(&self) -> Option<u32> {
@@ -192,7 +205,9 @@ impl ScalarTypeSchema for ColumnTypeSchema<'_> {
             .enumerate()
             .filter(|(_, column)| column.name == name);
         let Some((position, _)) = matching.next() else {
-            return self.system_column_type(name).map(default_collation);
+            return self
+                .system_attribute(name)
+                .map(|attribute| default_collation(attribute.column_type()));
         };
         matching
             .next()
@@ -203,7 +218,7 @@ impl ScalarTypeSchema for ColumnTypeSchema<'_> {
 
     fn has_unqualified_column(&self, name: &str) -> bool {
         self.columns.iter().any(|column| column.name == name)
-            || self.system_column_type(name).is_some()
+            || self.system_attribute(name).is_some()
     }
     fn column_is_ambiguous(&self, name: &str) -> bool {
         self.columns
@@ -215,7 +230,9 @@ impl ScalarTypeSchema for ColumnTypeSchema<'_> {
     fn type_of(&self, name: &str) -> Option<&ColumnType> {
         let mut matching = self.columns.iter().filter(|column| column.name == name);
         let Some(first) = matching.next() else {
-            return self.system_column_type(name);
+            return self
+                .system_attribute(name)
+                .map(SystemAttribute::column_type);
         };
         matching.next().is_none().then_some(&first.ty)
     }

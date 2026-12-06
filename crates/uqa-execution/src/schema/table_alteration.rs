@@ -22,6 +22,7 @@ mod locking;
 mod preparation;
 mod primary_keys;
 mod recursion;
+pub mod row_security;
 mod type_changes;
 pub use context::*;
 use recursion::{materialize_recursive_action_names, run_recursive_alter_action};

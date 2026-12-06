@@ -9,7 +9,7 @@
 use crate::catalog::{
     context::CatalogContext,
     projection::{
-        foreign_table_relation_oid, resolve_regclass_kind_by_oid, snapshot_table_relation_oid,
+        foreign_table_relation_oid, regclass_catalog_kind_by_oid, snapshot_table_relation_oid,
         view_relation_oid,
     },
     sequence::snapshot::{SequenceReadSnapshot, SequenceSnapshotSource},
@@ -394,12 +394,13 @@ impl TablePrivilegeCatalog for InquiryRead<'_, '_> {
         if let Some(relation) = snapshot.relation_with_oid(oid) {
             return Ok(Some(ResolvedTablePrivilegeTarget::Sequence(relation)));
         }
-        if let Some((name, kind)) = resolve_regclass_kind_by_oid(&self.context.catalog, oid)? {
-            if kind == "S" {
+        if let Some((name, kind)) = regclass_catalog_kind_by_oid(&self.context.catalog, oid)? {
+            if kind == uqa_sql::catalog::resolution::CatalogRelationKind::Sequence {
                 return Ok(None);
             }
             return Err(SQLError::Unsupported(format!(
-                "has_table_privilege for {kind} `{name}` is not supported"
+                "has_table_privilege for {} `{name}` is not supported",
+                kind.catalog_code()
             )));
         }
         Ok(None)

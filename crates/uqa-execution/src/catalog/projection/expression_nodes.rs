@@ -152,7 +152,12 @@ impl CatalogContext<'_> {
             expression,
             owner,
             &ExpressionContext {
-                schema: &ColumnTypeSchema::with_relation(&table.columns, &owner.name, &row_type)?,
+                schema: &ColumnTypeSchema::with_relation_attributes(
+                    &table.columns,
+                    &owner.name,
+                    &row_type,
+                    &uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES,
+                )?,
                 domain_value: None,
                 types: Some(context.routines),
                 routines: &routines::Routines(&context),
@@ -191,17 +196,10 @@ pub(super) fn constraint_node(
         return Ok(None);
     };
     let identity = uqa_core::RelationIdentity::new(&constraint.schema, &constraint.table);
-    let (columns, row_type) = match selected {
-        Some(table) => (
-            table.columns.as_slice(),
-            table
-                .catalog_oids
-                .row_type_reference(&identity)
-                .map(ColumnType::Composite)
-                .ok_or_else(|| SQLError::Internal("CHECK relation has no row type".into()))?,
-        ),
-        None => constraint_scope(catalog, constraint)?,
-    };
+    if let Some(table) = selected {
+        return table_predicate(context, catalog, &identity, table, expression).map(Some);
+    }
+    let (columns, row_type) = constraint_scope(catalog, constraint)?;
     encode_with_schema(
         context,
         catalog,
@@ -211,6 +209,29 @@ pub(super) fn constraint_node(
         Some(&ColumnType::Boolean),
     )
     .map(Some)
+}
+
+/// Encode a Boolean predicate against the actual table row type and physical attribute numbers.
+pub(super) fn table_predicate(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    relation: &uqa_core::RelationIdentity,
+    table: &crate::catalog::CatalogTableSnapshot,
+    expression: &Expr,
+) -> Result<Node, SQLError> {
+    let row_type = table
+        .catalog_oids
+        .row_type_reference(relation)
+        .map(ColumnType::Composite)
+        .ok_or_else(|| SQLError::Internal("table predicate relation has no row type".into()))?;
+    encode_with_schema(
+        context,
+        catalog,
+        &ColumnTypeSchema::with_relation(&table.columns, &relation.name, &row_type)?,
+        None,
+        expression,
+        Some(&ColumnType::Boolean),
+    )
 }
 
 pub(super) fn default_node(

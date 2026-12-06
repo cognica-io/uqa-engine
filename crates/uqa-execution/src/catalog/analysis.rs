@@ -400,7 +400,7 @@ impl AnalysisCatalog for CatalogReadView {
         Ok(Some(control.finish(
             uqa_sql::catalog::analysis::UnopenableRelation {
                 name,
-                kinds: "composite types",
+                kind: uqa_sql::catalog::resolution::CatalogRelationKind::CompositeType,
             },
             memory,
         )?))
@@ -421,7 +421,7 @@ impl AnalysisCatalog for CatalogReadView {
                         .map_err(SQLError::Internal)?;
                     Some(uqa_sql::catalog::analysis::UnopenableRelation {
                         name: relation.name,
-                        kinds: "composite types",
+                        kind: uqa_sql::catalog::resolution::CatalogRelationKind::CompositeType,
                     })
                 }
                 _ => None,

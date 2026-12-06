@@ -10,6 +10,8 @@ use crate::catalog::roles::RoleReference;
 use crate::SQLError;
 
 mod production;
+mod relkind;
+pub use relkind::{CatalogRelationKind, RelationKindCatalog};
 
 /// The usable namespace order and creation target of one analysis. An explicitly placed `pg_catalog` can leave the lookup order unchanged while changing the creation namespace, which `SearchPathMatchesCurrentEnvironment` also compares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,29 +120,25 @@ impl RelationKind {
 
     /// The physical kind `pg_class` records for this relation. Partitioned tables and their indexes have distinct catalog codes.
     pub const fn catalog_code(self, partitioned: bool) -> &'static str {
+        self.catalog_kind(partitioned).catalog_code()
+    }
+
+    pub const fn catalog_kind(self, partitioned: bool) -> CatalogRelationKind {
         match self {
-            Self::Table if partitioned => "p",
-            Self::Index if partitioned => "I",
-            Self::Table => "r",
-            Self::Index => "i",
-            Self::Sequence => "S",
-            Self::View => "v",
-            Self::MaterializedView => "m",
-            Self::ForeignTable => "f",
-            Self::CompositeType => "c",
+            Self::Table if partitioned => CatalogRelationKind::PartitionedTable,
+            Self::Index if partitioned => CatalogRelationKind::PartitionedIndex,
+            Self::Table => CatalogRelationKind::Table,
+            Self::Index => CatalogRelationKind::Index,
+            Self::Sequence => CatalogRelationKind::Sequence,
+            Self::View => CatalogRelationKind::View,
+            Self::MaterializedView => CatalogRelationKind::MaterializedView,
+            Self::ForeignTable => CatalogRelationKind::ForeignTable,
+            Self::CompositeType => CatalogRelationKind::CompositeType,
         }
     }
 
     pub const fn description(self) -> &'static str {
-        match self {
-            Self::Table => "table",
-            Self::Index => "index",
-            Self::Sequence => "sequence",
-            Self::View => "view",
-            Self::MaterializedView => "materialized view",
-            Self::ForeignTable => "foreign table",
-            Self::CompositeType => "composite type",
-        }
+        self.catalog_kind(false).description()
     }
 
     /// `get_relkind_objtype` uses the type that owns a composite relation in ownership errors.
@@ -198,6 +196,30 @@ pub enum RelationResolution {
 }
 
 impl RelationResolution {
+    /// Dropping an object attached to a relation distinguishes missing schemas from missing relations.
+    pub fn for_attached_object_drop(
+        self,
+        requested: &str,
+        if_exists: bool,
+        mut notice: impl FnMut(crate::SQLNotice),
+    ) -> Option<Self> {
+        match self {
+            Self::MissingSchema(schema) if if_exists => {
+                notice(crate::SQLNotice::notice(format!(
+                    "schema \"{schema}\" does not exist, skipping"
+                )));
+                None
+            }
+            Self::MissingRelation if if_exists => {
+                notice(crate::SQLNotice::notice(format!(
+                    "relation \"{requested}\" does not exist, skipping"
+                )));
+                None
+            }
+            found => Some(found),
+        }
+    }
+
     /// Collapse namespace absence only for SQL boundaries whose contract reports an undefined relation for either absence outcome.
     pub fn into_found(self) -> Option<(String, RelationKind)> {
         match self {

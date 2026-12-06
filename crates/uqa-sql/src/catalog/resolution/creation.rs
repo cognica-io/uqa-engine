@@ -7,6 +7,7 @@
 //! Creation namespaces and index-target lookup over the caller's actual metadata guards.
 
 use super::candidates::{relation_lookup_candidates, RelationCandidateState};
+use super::CatalogRelationKind;
 use crate::ast::RelationPersistence;
 use crate::catalog::temporary_namespace::{is_temporary_schema_name, temporary_toast_schema_name};
 use crate::catalog::{
@@ -22,7 +23,7 @@ use uqa_core::RelationIdentity;
 pub trait CreationRelationNames {
     fn contains(&self, relation: &RelationIdentity) -> bool;
 }
-pub trait CreationRelationGuards {
+pub trait CreationRelationGuards: super::RelationKindCatalog {
     fn named_type_exists(&self, identity: &RelationIdentity) -> bool;
     fn tables(&self) -> Box<dyn CreationRelationNames + '_>;
     fn views(&self) -> Box<dyn CreationRelationNames + '_>;
@@ -274,23 +275,23 @@ pub fn resolve_index_table_name(
         }
         // `table_open` refuses indexes and composite types before `DefineIndex` names the relations it cannot index.
         let unopenable = if catalog.indexes().contains(&relation) {
-            Some("indexes")
+            Some(catalog.bound_relation_catalog_kind(&relation, super::RelationKind::Index)?)
         } else if catalog.composite_types().contains(&relation) {
-            Some("composite types")
+            Some(CatalogRelationKind::CompositeType)
         } else {
             None
         };
-        if let Some(kinds) = unopenable {
+        if let Some(kind) = unopenable {
             return Err(crate::catalog::analysis::UnopenableRelation {
                 name: relation.name,
-                kinds,
+                kind,
             }
             .error());
         }
         let unindexable = if catalog.sequences().contains(&relation) {
-            Some("sequence")
+            Some(CatalogRelationKind::Sequence)
         } else if catalog.foreign_tables().contains(&relation) {
-            Some("foreign table")
+            Some(CatalogRelationKind::ForeignTable)
         } else {
             None
         };
@@ -298,7 +299,7 @@ pub fn resolve_index_table_name(
             return Err(SQLError::Diagnostic {
                 sqlstate: "42809".into(),
                 message: format!("cannot create index on relation \"{}\"", relation.name),
-                detail: crate::catalog::analysis::relkind_not_supported_detail(kind),
+                detail: Some(kind.unsupported_detail().into()),
                 hint: None,
             });
         }

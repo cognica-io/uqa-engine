@@ -44,6 +44,7 @@ fn snapshot(value: &NativeTableConstraints) -> TableConstraintSet {
         hierarchy: (*value.hierarchy).clone(),
         catalog_oids: value.catalog_oids,
         row_type_array_name: (*value.row_type_array_name).clone(),
+        row_security: (*value.row_security).clone(),
     }
 }
 
@@ -85,6 +86,76 @@ fn stored_table_field_publication_moves_original_payloads_into_independent_owner
         drop(native);
         assert_eq!(memory.used(), retained);
         drop(checks);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
+fn row_policy_publication_shares_the_default_and_transfers_configured_predicates() {
+    use crate::catalog::node_tree::{expressions::ExpressionContext, tests::Routines};
+    use crate::catalog::row_security::{PolicyRange, StoredPolicyPredicate};
+
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(4 << 20);
+    let read = |text: &str| {
+        StoredTableConstraints::read_stored_json(text, &memory, &token, &token)
+            .and_then(StoredTableConstraints::into_native)
+    };
+    let empty = read("{}").unwrap().row_security;
+    let explicit = read(r#"{"row_security":{"enabled":false,"forced":false,"policies":[]}}"#)
+        .unwrap()
+        .row_security;
+    assert!(empty.shares_definition(&explicit));
+    assert_eq!(memory.used(), 0);
+    assert!(read(r#"{"row_security":{"enabled":true}}"#).is_err());
+
+    let expression = crate::ast::Expr::IsNull {
+        expr: Box::new(crate::ast::Expr::Literal(uqa_core::Value::Str(
+            "x".repeat(1 << 16),
+        ))),
+        negated: true,
+    };
+    let catalog_node = ExpressionContext {
+        schema: &crate::schema::ColumnTypeSchema::new(&[]),
+        domain_value: None,
+        types: None,
+        routines: &Routines,
+    }
+    .check(&expression)
+    .unwrap()
+    .to_string();
+    let predicate = StoredPolicyPredicate {
+        expression,
+        catalog_node,
+        owner: PolicyRange {
+            name: "public.entries".into(),
+            relation_oid: 19001,
+            columns: Vec::new(),
+        },
+        sources: Vec::new(),
+        dependencies: Vec::new(),
+    };
+    for policies in [
+        serde_json::json!([]),
+        serde_json::json!([{
+            "oid": 19000, "name": "visible", "command": "Select", "permissive": true,
+            "roles": "Public", "using": predicate, "with_check": null
+        }]),
+    ] {
+        let text = serde_json::json!({"row_security":{
+            "enabled":true, "forced":false, "policies":policies
+        }})
+        .to_string();
+        let stored =
+            StoredTableConstraints::read_stored_json(&text, &memory, &token, &token).unwrap();
+        let source = stored.row_security.policies.as_ptr();
+        let expected = serde_json::to_value(&stored.row_security).unwrap();
+        let security = stored.into_native().unwrap().row_security;
+        assert!(!security.shares_definition(&empty));
+        assert_eq!(security.policies.as_ptr(), source);
+        assert_eq!(serde_json::to_value(&security).unwrap(), expected);
+        assert_eq!(security.retained_bytes(), memory.used());
+        drop(security);
         assert_eq!(memory.used(), 0);
     }
 }

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::RoleSpecification;
+use crate::ast::{RoleSpecification, RowPolicyAction, Statement};
 use crate::catalog::roles::{RoleDefinition, RoleReference};
 
 struct Session;
@@ -56,8 +56,13 @@ fn policy_roles_bind_in_order_and_keep_the_selected_incarnation() {
     );
     let mut replacement = roles["reader"].identity();
     replacement.object_id[0] += 1;
-    assert!(bound.includes(|role| *role == roles["reader"].identity()));
-    assert!(!bound.includes(|role| *role == replacement));
+    let contains = |target| {
+        bound
+            .try_includes(|role| Ok::<_, std::convert::Infallible>(*role == target))
+            .unwrap()
+    };
+    assert!(contains(roles["reader"].identity()));
+    assert!(!contains(replacement));
     assert_eq!(
         bind(&["missing".into(), RoleRecipient::Public])
             .unwrap_err()
@@ -227,40 +232,41 @@ fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
 
 #[test]
 fn policy_predicate_diagnostics_use_the_selected_command() {
-    for (command, using, with_check, create, alter) in [
+    for (scope, predicate, create, alter) in [
         (
-            RowCommand::Insert,
-            Some("true"),
-            None,
+            "INSERT",
+            "USING (true)",
             "only WITH CHECK expression allowed for INSERT",
             "only WITH CHECK expression allowed for INSERT",
         ),
         (
-            RowCommand::Select,
-            None,
-            Some("true"),
+            "SELECT",
+            "WITH CHECK (true)",
             "WITH CHECK cannot be applied to SELECT or DELETE",
             "only USING expression allowed for SELECT, DELETE",
         ),
         (
-            RowCommand::Delete,
-            None,
-            Some("false"),
+            "DELETE",
+            "WITH CHECK (false)",
             "WITH CHECK cannot be applied to SELECT or DELETE",
             "only USING expression allowed for SELECT, DELETE",
         ),
     ] {
-        let predicate = |source| Box::new(crate::plpgsql::compile_expression_text(source).unwrap());
-        let clauses = RowPolicyClauses {
-            roles: vec![RoleRecipient::Public],
-            using: using.map(predicate),
-            with_check: with_check.map(predicate),
+        let sql = format!("CREATE POLICY p ON t FOR {scope} {predicate}");
+        let Statement::RowPolicy(policy) = crate::compile(&sql).unwrap().remove(0) else {
+            unreachable!()
+        };
+        let RowPolicyAction::Create {
+            command, clauses, ..
+        } = policy.action
+        else {
+            unreachable!()
         };
         for (change, message) in [
             (PolicyDefinitionChange::Create, create),
             (PolicyDefinitionChange::Alter, alter),
         ] {
-            let error = change.validate(Some(command), &clauses).unwrap_err();
+            let error = change.validate(command, &clauses).unwrap_err();
             assert_eq!(error.sqlstate(), Some("42601"));
             assert_eq!(error.to_string(), message);
             change.validate(Some(RowCommand::Update), &clauses).unwrap();

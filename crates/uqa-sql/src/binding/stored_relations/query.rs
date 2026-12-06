@@ -144,7 +144,7 @@ pub(super) fn composite_relation_error(canonical: &str) -> SQLError {
     crate::catalog::analysis::UnopenableRelation {
         name: RelationIdentity::from_legacy_name(canonical)
             .map_or_else(|_| canonical.to_string(), |relation| relation.name),
-        kinds: "composite types",
+        kind: crate::catalog::resolution::CatalogRelationKind::CompositeType,
     }
     .error()
 }

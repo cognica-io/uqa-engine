@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use uqa_core::RelationIdentity;
 use uqa_graph::GraphLabelInfo;
 use uqa_sql::ast::SequenceDataType;
+use uqa_sql::catalog::resolution::CatalogRelationKind;
 use uqa_sql::schema::sequences::definition::SequenceDefinition;
 use uqa_sql::{ResultRow, SQLError};
 
@@ -45,7 +46,16 @@ impl<'a> AgeSequence<'a> {
                 .graph_catalog_oids(self.graph)
                 .map(|oids| oids.label_sequence),
         };
-        recorded.map_or_else(|| relation_oid("S", self.graph, &self.name()), i64::from)
+        recorded.map_or_else(
+            || {
+                relation_oid(
+                    CatalogRelationKind::Sequence.catalog_code(),
+                    self.graph,
+                    &self.name(),
+                )
+            },
+            i64::from,
+        )
     }
 
     pub(super) fn class_row(&self, catalog: &CatalogReadView) -> ResultRow {
@@ -55,7 +65,7 @@ impl<'a> AgeSequence<'a> {
             0,
             self.graph,
             &self.name(),
-            "S",
+            CatalogRelationKind::Sequence.catalog_code(),
             0,
             0.0,
             false,
@@ -116,20 +126,20 @@ pub(in crate::catalog::projection) fn visit_age_sequences(
 
 pub(in crate::catalog::projection) fn visit_age_relation_identities(
     catalog: &CatalogReadView,
-    mut visit: impl FnMut(RelationIdentity, i64, &'static str),
+    mut visit: impl FnMut(RelationIdentity, i64, CatalogRelationKind),
 ) -> Result<(), SQLError> {
     visit_age_sequences(catalog, |sequence| {
         if let Some(label) = sequence.label {
             visit(
                 RelationIdentity::new(sequence.graph, &label.name),
                 super::label_relation_oid(catalog, sequence.graph, label),
-                "r",
+                CatalogRelationKind::Table,
             );
         }
         visit(
             RelationIdentity::new(sequence.graph, sequence.name()),
             sequence.oid(catalog),
-            "S",
+            CatalogRelationKind::Sequence,
         );
         Ok(())
     })

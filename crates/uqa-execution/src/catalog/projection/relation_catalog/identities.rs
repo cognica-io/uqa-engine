@@ -8,16 +8,17 @@
 
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::{CatalogRelationKind, RelationKind};
 use uqa_sql::SQLError;
 
 pub(in crate::catalog::projection) struct RelationCatalogIdentity {
     pub oid: i64,
     pub relation: RelationIdentity,
-    pub kind: &'static str,
+    pub kind: CatalogRelationKind,
 }
 
 impl RelationCatalogIdentity {
-    fn new(oid: i64, relation: &RelationIdentity, kind: &'static str) -> Self {
+    fn new(oid: i64, relation: &RelationIdentity, kind: CatalogRelationKind) -> Self {
         Self {
             oid,
             relation: relation.clone(),
@@ -36,31 +37,28 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
     let mut out = vec![RelationCatalogIdentity::new(
         13_313,
         &RelationIdentity::new("information_schema", "information_schema_catalog_name"),
-        "v",
+        CatalogRelationKind::View,
     )];
     out.extend(snapshot.tables.iter().map(|(name, table)| {
         RelationCatalogIdentity::new(
             i64::from(table.catalog_oids.relation),
             name,
-            if table.hierarchy.partition_spec.is_some() {
-                "p"
-            } else {
-                "r"
-            },
+            RelationKind::Table.catalog_kind(table.hierarchy.partition_spec.is_some()),
         )
     }));
     out.extend(definitions.views.iter().map(|(name, view)| {
         RelationCatalogIdentity::new(
             super::super::view_relation_oid(view),
             name,
-            match view.kind {
-                crate::catalog::view::StoredViewKind::View => "v",
-                crate::catalog::view::StoredViewKind::Materialized => "m",
-            },
+            RelationKind::from(view.kind).catalog_kind(false),
         )
     }));
     out.extend(definitions.foreign_tables.iter().map(|(name, table)| {
-        RelationCatalogIdentity::new(super::super::foreign_table_relation_oid(table), name, "f")
+        RelationCatalogIdentity::new(
+            super::super::foreign_table_relation_oid(table),
+            name,
+            CatalogRelationKind::ForeignTable,
+        )
     }));
     out.extend(definitions.sequences.keys().map(|name| {
         let object_id = definitions
@@ -68,7 +66,11 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
             .object_id(name)
             .copied()
             .unwrap_or_default();
-        RelationCatalogIdentity::new(catalog.sequence_catalog_oid(&object_id), name, "S")
+        RelationCatalogIdentity::new(
+            catalog.sequence_catalog_oid(&object_id),
+            name,
+            CatalogRelationKind::Sequence,
+        )
     }));
     out.extend(
         catalog_index_relations(catalog, resolution)?
@@ -80,7 +82,7 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
         RelationCatalogIdentity::new(
             i64::from(definition.relation_oid),
             &definition.identity,
-            "c",
+            CatalogRelationKind::CompositeType,
         )
     }));
     ag_catalog::visit_age_relation_identities(catalog, |relation, oid, kind| {

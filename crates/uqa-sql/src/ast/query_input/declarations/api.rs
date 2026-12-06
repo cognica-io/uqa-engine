@@ -108,6 +108,7 @@ entry!(crate::ast::CreateTrigger);
 entry!(crate::ast::CreateRule);
 projected_entry!(crate::ast::ColumnDef);
 entry!(crate::ast::TableCheck);
+projected_entry!(crate::catalog::row_security::StoredRowPolicy);
 
 impl Statement {
     /// Construct a vector of stored statements without an external allocation or cancellation scope.

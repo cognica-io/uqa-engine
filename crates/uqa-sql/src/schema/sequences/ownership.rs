@@ -12,7 +12,7 @@ use uqa_core::RelationIdentity;
 
 pub type SequenceOwnerColumns = ([u8; 16], Vec<ColumnDef>);
 
-pub trait SequenceOwnerCatalog {
+pub trait SequenceOwnerCatalog: crate::catalog::resolution::RelationKindCatalog {
     fn resolve_owner_relation(
         &self,
         name: &str,
@@ -95,7 +95,12 @@ pub fn bind_sequence_owner(
         return Err(SQLError::Diagnostic {
             sqlstate: "42809".into(),
             message: format!("sequence cannot be owned by relation \"{}\"", relation.name),
-            detail: crate::catalog::analysis::relkind_not_supported_detail(kind.description()),
+            detail: Some(
+                catalog
+                    .bound_relation_catalog_kind(&relation, kind)?
+                    .unsupported_detail()
+                    .into(),
+            ),
             hint: None,
         });
     };

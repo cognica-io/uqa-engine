@@ -30,7 +30,7 @@ use crate::{
 use uqa_core::RelationIdentity;
 
 /// Read the current catalog entry at the point required by definition analysis.
-pub trait EventRelationCatalog {
+pub trait EventRelationCatalog: crate::catalog::resolution::RelationKindCatalog {
     fn event_relation_owner(
         &self,
         relation: &RelationIdentity,

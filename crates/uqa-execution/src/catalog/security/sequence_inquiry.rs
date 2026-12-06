@@ -8,10 +8,11 @@
 
 use crate::catalog::{
     context::CatalogContext,
-    projection::resolve_regclass_kind_by_oid,
+    projection::regclass_catalog_kind_by_oid,
     sequence::snapshot::{SequenceReadSnapshot, SequenceSnapshotSource},
 };
 use uqa_core::Value;
+use uqa_sql::catalog::resolution::CatalogRelationKind;
 use uqa_sql::{
     catalog::security::sequence_inquiry::{
         missing_sequence, SequencePrivilegeArguments, SequencePrivilegeInquiry,
@@ -29,7 +30,7 @@ pub struct SequencePrivilegeReadContext<'a> {
 impl SequencePrivilegeReadContext<'_> {
     pub fn has_sequence_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
         sequence_privilege_value(&self.inquiry, self.snapshots, arguments, |oid| {
-            resolve_regclass_kind_by_oid(&self.catalog, oid)
+            regclass_catalog_kind_by_oid(&self.catalog, oid)
         })
     }
 }
@@ -38,7 +39,7 @@ fn sequence_privilege_value(
     inquiry: &SequencePrivilegeInquiry<'_>,
     snapshots: &dyn SequenceSnapshotSource,
     arguments: &[Value],
-    other_relation: impl FnOnce(i64) -> Result<Option<(String, String)>, SQLError>,
+    other_relation: impl FnOnce(i64) -> Result<Option<(String, CatalogRelationKind)>, SQLError>,
 ) -> Result<Value, SQLError> {
     let Some(arguments) = SequencePrivilegeArguments::parse(arguments)? else {
         return Ok(Value::Null);
@@ -73,7 +74,7 @@ fn sequence_privilege_value(
             let Some(relation) = relation else {
                 if let Some((name, kind)) = other_relation(oid)? {
                     // An older statement catalog can still contain a sequence removed from the current authority view.
-                    if kind != "S" {
+                    if kind != CatalogRelationKind::Sequence {
                         return Err(SQLError::Routine {
                             sqlstate: "42809".into(),
                             message: format!("\"{name}\" is not a sequence"),

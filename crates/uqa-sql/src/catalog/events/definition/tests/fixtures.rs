@@ -122,6 +122,16 @@ fn routine() -> crate::routines::SQLRoutine {
     );
     SQLUserFunction::new(*def, crate::routines::RoutineBody::Bound(compiled.shared())).shared()
 }
+impl crate::catalog::resolution::RelationKindCatalog for Catalog {
+    fn bound_relation_catalog_kind(
+        &self,
+        _: &uqa_core::RelationIdentity,
+        kind: crate::catalog::resolution::RelationKind,
+    ) -> Result<crate::catalog::resolution::CatalogRelationKind, crate::SQLError> {
+        Ok(kind.into())
+    }
+}
+
 impl EventRelationCatalog for Catalog {
     fn event_relation_owner(
         &self,
