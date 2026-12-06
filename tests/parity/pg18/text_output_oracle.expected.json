@@ -323,6 +323,81 @@
       "id": "format_restore_path"
     },
     {
+      "sql": "SELECT format('%s/%s', pg_typeof('x'), pg_typeof(NULL)), format('%s'::unknown, pg_typeof(42)), pg_collation_for('x'), pg_collation_for(NULL), format('%s', 'x'::unknown)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format",
+            "format",
+            "pg_collation_for",
+            "pg_collation_for",
+            "format"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "unknown/unknown",
+              "integer",
+              null,
+              null,
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format_unknown_operands"
+    },
+    {
+      "sql": "SELECT format('%s', VARIADIC NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "VARIADIC argument must be an array",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_untyped_variadic"
+    },
+    {
+      "sql": "SELECT format('%s', VARIADIC 1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "VARIADIC argument must be an array",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_scalar_variadic"
+    },
+    {
+      "sql": "SELECT format(VARIADIC ARRAY['x'])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function format(text[]) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "format_variadic_without_prefix"
+    },
+    {
       "sql": "SELECT format('%s/%s', VARIADIC '2 3'::int2vector)",
       "command_tags": [
         "SELECT 1"

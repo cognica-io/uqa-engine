@@ -57,6 +57,22 @@
       "sql": "RESET search_path"
     },
     {
+      "id": "format_unknown_operands",
+      "sql": "SELECT format('%s/%s', pg_typeof('x'), pg_typeof(NULL)), format('%s'::unknown, pg_typeof(42)), pg_collation_for('x'), pg_collation_for(NULL), format('%s', 'x'::unknown)"
+    },
+    {
+      "id": "format_untyped_variadic",
+      "sql": "SELECT format('%s', VARIADIC NULL)"
+    },
+    {
+      "id": "format_scalar_variadic",
+      "sql": "SELECT format('%s', VARIADIC 1)"
+    },
+    {
+      "id": "format_variadic_without_prefix",
+      "sql": "SELECT format(VARIADIC ARRAY['x'])"
+    },
+    {
       "id": "variadic_vector",
       "sql": "SELECT format('%s/%s', VARIADIC '2 3'::int2vector)"
     },

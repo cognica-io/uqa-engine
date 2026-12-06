@@ -276,6 +276,22 @@ pub(in crate::type_resolution) fn resolve_local_builtin_overload_with_control(
 }
 
 impl RoutineCallDescriptor<'_> {
+    /// Select a catalog-declared variadic text or JSON path scalar together with visible user overloads.
+    pub(crate) fn resolve_variadic_scalar(
+        self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        resolver: Option<&dyn crate::FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
+        if let Some(selected) =
+            super::super::text_output::resolve_call(name, binding, self, resolver, control)?
+        {
+            return Ok(Some(selected));
+        }
+        super::super::json_path::resolve_call(name, binding, self, resolver, control)
+    }
+
     /// Rank these native declarations with the session's visible routines, or with each other when no catalog supplies a candidate.
     pub(crate) fn resolve_with_declarations(
         self,

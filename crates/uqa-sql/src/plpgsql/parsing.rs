@@ -347,6 +347,41 @@ fn lower_percent_type_reference(
     }
 }
 
+fn lower_cursor(
+    var: &JSONValue,
+    name: &str,
+    mode: PLpgSQLCompileMode,
+) -> Result<Option<PLpgSQLCursor>> {
+    Ok(if let Some(query) = var.get("cursor_explicit_expr") {
+        let (query, source_sql) = lower_sourced_statement(query, mode)?;
+        Some(PLpgSQLCursor {
+            query,
+            source_sql: source_sql.into(),
+            argument_row: match json_optional_i64(var, "cursor_explicit_argrow")? {
+                None | Some(-1) => None,
+                Some(index) if index >= 0 => Some(usize::try_from(index).map_err(|_| {
+                    SQLError::Internal(format!(
+                        "PL/pgSQL cursor `{name}` argument row {index} does not fit this platform"
+                    ))
+                })?),
+                Some(index) => {
+                    return Err(SQLError::Internal(format!(
+                        "PL/pgSQL cursor `{name}` has invalid argument row {index}"
+                    )));
+                }
+            },
+            scroll: lower_cursor_scroll_options(var, "cursor declaration")?,
+        })
+    } else {
+        if var.get("cursor_explicit_argrow").is_some() {
+            return Err(SQLError::Internal(format!(
+                "PL/pgSQL cursor variable `{name}` has arguments but no query"
+            )));
+        }
+        None
+    })
+}
+
 pub(super) fn lower_datum(raw: &JSONValue, mode: PLpgSQLCompileMode) -> Result<PLpgSQLDatum> {
     ensure_single_tag(raw, "datum")?;
     if let Some(var) = raw.get("PLpgSQL_var") {
@@ -370,34 +405,7 @@ pub(super) fn lower_datum(raw: &JSONValue, mode: PLpgSQLCompileMode) -> Result<P
             Some(node) => Some(lower_expr(node, mode)?),
             None => None,
         };
-        let cursor = if let Some(query) = var.get("cursor_explicit_expr") {
-            let (query, source_sql) = lower_sourced_statement(query, mode)?;
-            Some(PLpgSQLCursor {
-                query,
-                source_sql: source_sql.into(),
-                argument_row: match json_optional_i64(var, "cursor_explicit_argrow")? {
-                    None | Some(-1) => None,
-                    Some(index) if index >= 0 => Some(usize::try_from(index).map_err(|_| {
-                        SQLError::Internal(format!(
-                            "PL/pgSQL cursor `{name}` argument row {index} does not fit this platform"
-                        ))
-                    })?),
-                    Some(index) => {
-                        return Err(SQLError::Internal(format!(
-                            "PL/pgSQL cursor `{name}` has invalid argument row {index}"
-                        )));
-                    }
-                },
-                scroll: lower_cursor_scroll_options(var, "cursor declaration")?,
-            })
-        } else {
-            if var.get("cursor_explicit_argrow").is_some() {
-                return Err(SQLError::Internal(format!(
-                    "PL/pgSQL cursor variable `{name}` has arguments but no query"
-                )));
-            }
-            None
-        };
+        let cursor = lower_cursor(var, &name, mode)?;
         return Ok(PLpgSQLDatum::Var(Box::new(PLpgSQLVar {
             name,
             promise: var

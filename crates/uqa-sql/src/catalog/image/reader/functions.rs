@@ -14,7 +14,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-enum BindingStep {
+enum BindingStep<'a> {
     Header,
     Arguments(usize),
     Invocation,
@@ -23,9 +23,9 @@ enum BindingStep {
     Sources(usize),
     Parameters(usize),
     Value,
-    OutputTypes(usize),
+    OutputTypes(&'a [u32]),
     ChangedType,
-    Assignment(usize),
+    Assignment(&'a [crate::ast::AssignmentPathStep]),
     Dispatch,
     Error,
     Complete,
@@ -33,7 +33,7 @@ enum BindingStep {
 pub(super) struct Binding<'a> {
     value: &'a FunctionBinding,
     callback: Option<&'a ForeignWrapperFunction>,
-    step: BindingStep,
+    step: BindingStep<'a>,
 }
 impl<'a> Binding<'a> {
     pub(super) fn new(binding: &'a FunctionBinding) -> Self {
@@ -65,13 +65,13 @@ impl<'a> Binding<'a> {
             Some(FunctionValueBinding::OutputTypes(types)) => {
                 fields.scalar([3]);
                 fields.count(types.len());
-                BindingStep::OutputTypes(0)
+                BindingStep::OutputTypes(types)
             }
             Some(FunctionValueBinding::Assignment(value)) => {
                 fields.scalar([2]);
                 fields.count(value.path.len());
                 fields.count(value.value_argument);
-                BindingStep::Assignment(0)
+                BindingStep::Assignment(&value.path)
             }
         };
     }
@@ -160,13 +160,10 @@ impl<'a> Binding<'a> {
                     self.value_binding(fields, column_type);
                     return Ok(true);
                 }
-                BindingStep::OutputTypes(index) => {
-                    if let Some(oid) = binding.output_types().and_then(|types| types.get(index)) {
-                        fields.scalar(oid.to_le_bytes());
-                        self.step = BindingStep::OutputTypes(index + 1);
-                        return Ok(true);
-                    }
-                    self.step = BindingStep::Dispatch;
+                BindingStep::OutputTypes([oid, remaining @ ..]) => {
+                    fields.scalar(oid.to_le_bytes());
+                    self.step = BindingStep::OutputTypes(remaining);
+                    return Ok(true);
                 }
                 BindingStep::ChangedType => {
                     let value = binding.composite_field().expect("composite field payload");
@@ -176,13 +173,12 @@ impl<'a> Binding<'a> {
                         return Ok(true);
                     }
                 }
-                BindingStep::Assignment(index) => {
-                    let value = binding.assignment().expect("assignment payload");
-                    if let Some(step) = value.path.get(index) {
-                        fields.assignment_step(step);
-                        self.step = BindingStep::Assignment(index + 1);
-                        return Ok(true);
-                    }
+                BindingStep::Assignment([step, remaining @ ..]) => {
+                    fields.assignment_step(step);
+                    self.step = BindingStep::Assignment(remaining);
+                    return Ok(true);
+                }
+                BindingStep::Assignment([]) | BindingStep::OutputTypes([]) => {
                     self.step = BindingStep::Dispatch;
                 }
                 BindingStep::Dispatch => {

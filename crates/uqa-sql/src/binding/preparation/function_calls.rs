@@ -92,6 +92,7 @@ impl ObservedFunctionArguments {
 }
 
 pub(super) struct SelectedFunctionArguments {
+    fixed_parameters: Option<&'static [ColumnType]>,
     observation: Option<crate::type_resolution::ArgumentObservation>,
     pub(super) overload: Option<Produced<ResolvedFunctionOverload>>,
     positions: Option<Produced<Vec<usize>>>,
@@ -247,6 +248,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 super::super::ordered_calls::Kind::Ordinary
             };
             return Ok(SelectedFunctionArguments {
+                fixed_parameters: None,
                 observation: None,
                 overload: None,
                 positions: None,
@@ -254,8 +256,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             });
         }
         let types = arguments.types()?;
+        let call = crate::type_resolution::RoutineCallDescriptor {
+            argument_names: &arguments.names,
+            argument_types: &types,
+            explicit_variadic: arguments.variadic,
+        };
         let mut kind = None;
         let mut observation = None;
+        let mut fixed_parameters = None;
         let (overload, positions) = if matches!(
             binding.and_then(|binding| binding.dispatch),
             Some(
@@ -270,29 +278,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             || binding.is_some_and(FunctionBinding::is_polymorphic_builtin_syntax)
         {
             (None, None)
-        } else if let Some(selected) = crate::type_resolution::text_output::resolve_call(
-            name,
-            binding,
-            crate::type_resolution::RoutineCallDescriptor {
-                argument_names: &arguments.names,
-                argument_types: &types,
-                explicit_variadic: arguments.variadic,
-            },
-            Some(self.routines),
-            &self.scope.control(),
-        )? {
-            (Some(selected), None)
-        } else if let Some(selected) = crate::type_resolution::json_path::resolve_call(
-            name,
-            binding,
-            crate::type_resolution::RoutineCallDescriptor {
-                argument_names: &arguments.names,
-                argument_types: &types,
-                explicit_variadic: arguments.variadic,
-            },
-            Some(self.routines),
-            &self.scope.control(),
-        )? {
+        } else if let Some(selected) =
+            call.resolve_variadic_scalar(name, binding, Some(self.routines), &self.scope.control())?
+        {
             (Some(selected), None)
         } else if let Some(fixed) = crate::type_resolution::resolve_fixed_builtin_call_with_control(
             name,
@@ -304,6 +292,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             &self.scope.control(),
         )? {
             observation = fixed.argument_observation;
+            fixed_parameters = fixed.parameters;
             (Some(fixed.selected), fixed.builtin_argument_positions)
         } else if let Some(array) =
             crate::type_resolution::resolve_array_transform_call_with_control(
@@ -338,6 +327,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.scope.record_routine_dependency(&selected.binding)?;
         }
         Ok(SelectedFunctionArguments {
+            fixed_parameters,
             observation,
             overload,
             positions,
@@ -364,6 +354,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         )? {
             self.scope.record_routine_dependency(&selected.binding)?;
             Ok(SelectedFunctionArguments {
+                fixed_parameters: None,
                 observation: None,
                 overload: Some(selected),
                 positions: None,
@@ -665,6 +656,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         types: Produced<Vec<Option<ColumnType>>>,
     ) -> Result<Produced<Vec<Option<ColumnType>>>, SQLError> {
         let control = self.scope.control();
+        let mut output = ProductionVec::new(control);
+        if let Some(parameters) = selection.fixed_parameters {
+            output.reserve(parameters.len())?;
+            for declared in parameters {
+                let ty = declared
+                    .fixed_parameter_cast_target()
+                    .map(|ty| ty.clone_with_control(&control))
+                    .transpose()?;
+                output.push_produced(optional_type(ty, &control)?)?;
+            }
+            return Ok(output.finish()?);
+        }
         let declarations = selection
             .overload
             .as_ref()
@@ -686,7 +689,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     })
                     .map(|binding| &binding.argument_types)
             });
-        let mut output = ProductionVec::new(control);
         if let Some(declarations) = declarations {
             output.reserve(declarations.len())?;
             for name in declarations {

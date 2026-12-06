@@ -222,9 +222,7 @@ pub(crate) fn requires_cast(
     declared: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
-    if matches!(declared, ColumnType::AnyArray | ColumnType::Pseudo(_))
-        || matches!(declared, ColumnType::Named(name) if name == "any")
-    {
+    if declared.fixed_parameter_cast_target().is_none() {
         return Ok(false);
     }
     if matches!(
