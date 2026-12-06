@@ -40,6 +40,14 @@ pub trait QueryDocumentRead: Sync {
     fn command_overlay_holds(&self, table: &str) -> Result<bool, SQLError>;
 }
 
+/// What the enclosing SQL block observes from its retrieval predicate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RetrievalOutput {
+    CompleteScores,
+    RankedScores,
+    RowCount,
+}
+
 /// Retrieval planning and execution against the caller's selected relation generation.
 pub trait RelationRetrieval: Sync {
     fn prepare_accelerated<'a>(
@@ -48,7 +56,7 @@ pub trait RelationRetrieval: Sync {
         signal_table: &'a str,
         predicate: Option<&ScalarExpr>,
         params: &'a [SQLParam],
-        capture_complete_scores: bool,
+        output: RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'a>>, SQLError>;
     fn optimized(
         &self,

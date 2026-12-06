@@ -597,9 +597,35 @@ fn query_calibration_population_and_assumptions_survive_reopen() {
         assert!(sql_score_map(&db, "bayesian_match(body,'abc')").is_empty());
         db.sql("INSERT INTO docs VALUES(1,'abc abc')", &[]).unwrap();
         assert!(db
-            .sql("SELECT id FROM docs WHERE bayesian_match(body,'abc')", &[])
+            .sql(
+                "SELECT _score FROM docs WHERE bayesian_match(body,'abc')",
+                &[]
+            )
             .is_err());
+        for predicate in ["fts_match(body,'abc')", "bayesian_match(body,'abc')"] {
+            let counts = db
+                .sql(
+                    &format!("SELECT count(*) AS n FROM docs WHERE {predicate}"),
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(counts.rows[0].get("n"), Some(&Value::Int(1)));
+            assert!(db
+                .sql(
+                    &format!(
+                        "SELECT count(*) FILTER (WHERE _score > 0) FROM docs WHERE {predicate}"
+                    ),
+                    &[]
+                )
+                .is_err());
+        }
         assert!((sql_score_map(&db, "bayesian_match(body,'abc',0.25)")[&1] - 0.25).abs() < 1e-13);
+        assert!(db
+            .sql(
+                "SELECT count(*) FROM docs WHERE bayesian_match(body,'abc',2)",
+                &[]
+            )
+            .is_err());
         db.sql("INSERT INTO docs VALUES(2,NULL),(3,'xyz')", &[])
             .unwrap();
         let full = sql_score_map(&db, "bayesian_match(body,'abc')");

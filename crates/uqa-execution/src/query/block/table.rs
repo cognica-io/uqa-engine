@@ -6,6 +6,7 @@
 
 //! Single-table access-path execution.
 
+use super::context::RetrievalOutput;
 use uqa_sql::schema::ScalarTypeSchema;
 
 use super::{
@@ -18,6 +19,40 @@ use super::{
     ScoredDocumentSource, ScoredInput, SingleRelation, SourceContext, SourceProjection,
     TABLE_OID_COLUMN,
 };
+
+fn retrieval_output(block: &QueryBlockPlan, ranked: bool) -> RetrievalOutput {
+    if ranked {
+        return RetrievalOutput::RankedScores;
+    }
+    if matches!(block.compute, uqa_sql::plan::ComputePlan::Aggregate) {
+        // COUNT(*) consumes only row identities. Its FILTER or ORDER BY, grouping,
+        // and other projected expressions can still observe a calibrated score.
+        let expressions = block
+            .projections
+            .iter()
+            .map(|p| &p.expr)
+            .chain(&block.group_by)
+            .chain(block.grouping_sets.iter().flatten())
+            .chain(&block.having)
+            .chain(block.order_by.iter().map(|order| &order.expr))
+            .chain(&block.distinct_on)
+            .chain(
+                block
+                    .windows
+                    .iter()
+                    .flat_map(|window| window.spec.expressions()),
+            );
+        let mut observes_values = false;
+        for expression in expressions {
+            uqa_sql::semantics::visit_input_values(expression, &mut |_| observes_values = true);
+            if observes_values {
+                return RetrievalOutput::CompleteScores;
+            }
+        }
+        return RetrievalOutput::RowCount;
+    }
+    RetrievalOutput::CompleteScores
+}
 
 #[expect(
     clippy::too_many_lines,
@@ -109,7 +144,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 reference_name,
                 predicate.as_ref(),
                 params,
-                post_retrieval_top_k.is_none(),
+                retrieval_output(stmt, post_retrieval_top_k.is_some()),
             )?
         };
     let score_bearing_filter = stmt

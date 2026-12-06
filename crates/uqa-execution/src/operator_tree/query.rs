@@ -16,6 +16,7 @@ use super::{
         TreeExecutionContext,
     },
 };
+use crate::query::block::context::RetrievalOutput;
 use crate::query::graph_lifecycle::GraphLifecycle;
 use uqa_core::ScoredEntry;
 use uqa_operators::OperatorTree;
@@ -95,7 +96,7 @@ impl<'a> RetrievalQueryContext<'a> {
         signal_table: &'b str,
         where_expr: Option<&ScalarExpr>,
         params: &'b [SQLParam],
-        capture_complete_scores: bool,
+        output: RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'b>>, SQLError>
     where
         'a: 'b,
@@ -105,6 +106,26 @@ impl<'a> RetrievalQueryContext<'a> {
         };
         let Some(tree) = self.lower_relation_where(table, expression, params)? else {
             return Ok(None);
+        };
+        // A final lexical calibration changes payloads only. Preserve the source
+        // predicate and every child that can use scores to decide membership.
+        let tree = match (output, tree) {
+            (RetrievalOutput::RowCount, OperatorTree::BayesianScore { source, .. }) => *source,
+            (
+                RetrievalOutput::RowCount,
+                OperatorTree::Term {
+                    query,
+                    field,
+                    scoring: Some(uqa_operators::TextScoringMode::BayesianBM25),
+                    top_k: None,
+                },
+            ) => OperatorTree::Term {
+                query,
+                field,
+                scoring: Some(uqa_operators::TextScoringMode::BM25),
+                top_k: None,
+            },
+            (_, tree) => tree,
         };
         let Some(optimized) = self.planner.accelerated_tree(table, expression, tree)? else {
             return Ok(None);
@@ -117,7 +138,7 @@ impl<'a> RetrievalQueryContext<'a> {
                 signal_table,
                 params,
                 &optimized,
-                capture_complete_scores,
+                output != RetrievalOutput::RankedScores,
             )
         })))
     }

@@ -58,6 +58,8 @@ Let $p_d(c)=\sigma(\alpha s_d-c)$ and $M(c)=\sum_d p_d(c)$ over the $N$ visible 
 
 With source prevalence $\pi_i$, the lexical log likelihood ratio is $e_i=\alpha_i s_i-c_i-\operatorname{logit}(\pi_i)$. For conditionally independent signals the joint likelihood ratio is their product, so exact fusion adds $\sum_i e_i$ to the target prior log-odds once. A complete lexical input supplies $e_i(0)$ for a document returned only by another input. Retrieval still emits the union of the input posting lists.
 
+A row-count aggregate over a lexical predicate consumes only posting identities, so it can omit the final query-local score transform. A filter on the aggregate that reads a score still requests calibrated payloads. This preserves full-text membership counts on a one-row table, where a finite posterior requires an explicit expected count below one.
+
 Explicit field parameter loads are cached within an execution epoch after validation. Table or catalog writes, publication, refresh, external committed-version observation, and rollback invalidate or synchronize that cache according to the state contract.
 
 ## Exact text top-K
