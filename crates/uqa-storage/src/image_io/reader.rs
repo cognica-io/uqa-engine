@@ -27,6 +27,13 @@ pub trait ImageRead: Send {
     fn read(&mut self, output: &mut [u8]) -> StorageBackendResult<usize>;
 }
 
+impl<T: AsRef<[u8]> + Send> ImageRead for std::io::Cursor<T> {
+    fn read(&mut self, output: &mut [u8]) -> StorageBackendResult<usize> {
+        std::io::Read::read(self, output)
+            .map_err(|error| crate::StorageBackendError::backend("memory image cursor", error))
+    }
+}
+
 enum State<'a> {
     Active(Budgeted<Box<dyn ImageRead + 'a>>),
     Complete,
@@ -75,7 +82,7 @@ impl<'a> ImageReader<'a> {
     /// Keep the captured source's cancellation active during preparation and output, independently of the invoking allowance.
     pub fn with_source_control(
         mut self,
-        original: Option<&'a StorageReadControl>,
+        original: Option<&StorageReadControl>,
         invoking: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
         match original {
@@ -85,7 +92,7 @@ impl<'a> ImageReader<'a> {
                 Self::new(
                     RetainedRead {
                         source: self,
-                        original,
+                        original: original.cancellation().clone(),
                     },
                     invoking,
                 )
@@ -166,7 +173,7 @@ impl<'a> ImageReader<'a> {
 
 struct RetainedRead<'a> {
     source: ImageReader<'a>,
-    original: &'a StorageReadControl,
+    original: uqa_core::CancellationToken,
 }
 
 impl ImageRead for RetainedRead<'_> {

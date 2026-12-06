@@ -363,10 +363,35 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
     #[case] provider: Provider,
 ) {
     use std::num::NonZeroU32;
-    use uqa_storage::mvcc::{TupleMarkChange, TupleVersionMark, TupleXmax};
+    use uqa_storage::mvcc::{
+        MultiXactMember, MultiXactMembers, MultiXactStatus, TupleMarkChange, TupleVersionMark,
+        TupleXmax,
+    };
     let control = StorageReadControl::with_limit(4 << 20);
     let locker = TupleXmax::Transaction(NonZeroU32::new(811).unwrap());
-    let group = TupleXmax::MultiXact(NonZeroU32::new(31).unwrap());
+    let parent_group = std::cell::Cell::new(None);
+    let child_group = std::cell::Cell::new(None);
+    let create_group = |db: &Engine, status| {
+        let mut members = uqa_core::memory::BudgetedVec::new(control.memory());
+        members
+            .push(MultiXactMember {
+                xid: locker.raw(),
+                status: MultiXactStatus::ForKeyShare,
+            })
+            .unwrap();
+        members
+            .push(MultiXactMember {
+                xid: NonZeroU32::new(812).unwrap(),
+                status,
+            })
+            .unwrap();
+        let members = MultiXactMembers::new(members, &control).unwrap();
+        db.storage
+            .multi_xacts()
+            .unwrap()
+            .create_multi_xact(&members, &control)
+            .unwrap()
+    };
     let write = |db: &Engine, id, change| {
         let table = db.require_table("located").unwrap();
         let marks = table.tuple_versions.owner().unwrap();
@@ -383,6 +408,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         provider,
         |db| {
             db.sql("CREATE TABLE located (id integer PRIMARY KEY); INSERT INTO located VALUES (1),(2),(3),(4)", &[]).unwrap();
+            parent_group.set(Some(create_group(db, MultiXactStatus::ForShare)));
             write(db, 1, TupleMarkChange::Lock(locker));
             write(
                 db,
@@ -402,6 +428,9 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
                     command: 0,
                 },
             );
+            let id = create_group(db, MultiXactStatus::NoKeyUpdate);
+            child_group.set(Some(id));
+            let group = TupleXmax::MultiXact(id);
             write(db, 2, TupleMarkChange::Lock(group));
             write(db, 3, TupleMarkChange::Lock(group));
             db.sql("DELETE FROM located WHERE id=4", &[]).unwrap();
@@ -409,7 +438,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         |db| {
             let table = db.require_table("located").unwrap();
             let marks = table.tuple_versions.owner().unwrap();
-            (1..=4)
+            let rows = (1..=4)
                 .map(|id| {
                     metadata(db, id).map(|metadata| {
                         marks
@@ -421,7 +450,18 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
                             .unwrap()
                     })
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            let groups = [parent_group.get(), child_group.get()].map(|id| {
+                id.and_then(|id| {
+                    db.storage
+                        .multi_xacts()
+                        .unwrap()
+                        .multi_xact_members(id, &control)
+                        .unwrap()
+                        .map(|group| group.members().to_vec())
+                })
+            });
+            (rows, groups)
         },
     );
     let mark = |xmax, retiring_command| {
@@ -430,8 +470,33 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
             retiring_command,
         }))
     };
+    let group = TupleXmax::MultiXact(child_group.get().unwrap());
+    assert_ne!(parent_group.get(), child_group.get());
+    let expected_members = |status| {
+        Some(vec![
+            MultiXactMember {
+                xid: locker.raw(),
+                status: MultiXactStatus::ForKeyShare,
+            },
+            MultiXactMember {
+                xid: NonZeroU32::new(812).unwrap(),
+                status,
+            },
+        ])
+    };
     assert_eq!(
-        original,
+        original.1,
+        [expected_members(MultiXactStatus::ForShare), None]
+    );
+    assert_eq!(
+        changed.1,
+        [
+            expected_members(MultiXactStatus::ForShare),
+            expected_members(MultiXactStatus::NoKeyUpdate)
+        ]
+    );
+    assert_eq!(
+        original.0,
         [
             mark(locker, None),
             Some(None),
@@ -440,7 +505,7 @@ fn tuple_marks_follow_the_physical_generation_through_incremental_restore(
         ]
     );
     assert_eq!(
-        changed,
+        changed.0,
         [
             mark(locker, Some(0)),
             mark(group, None),

@@ -6,12 +6,13 @@
 
 use crate::{ManagedConnection, SQLiteRecordStore};
 use std::{num::NonZeroU32, sync::Arc};
-use uqa_core::TupleLocation;
+use uqa_core::{memory::BudgetedVec, TupleLocation};
 use uqa_storage::{
     document_store::identifiers::DocumentIdNamespace,
     mvcc::{
-        TupleMarkChange, TupleVersionMarks, TupleXmax, VersionedKeyValueStore,
-        VersionedPersistence, VersionedSessionOptions,
+        MultiXactMember, MultiXactMembers, MultiXactStatus, MultiXactStore, TupleMarkChange,
+        TupleVersionMarks, TupleXmax, VersionedKeyValueStore, VersionedPersistence,
+        VersionedSessionOptions,
     },
     read_control::StorageReadControl,
     KeyValueStore,
@@ -42,7 +43,14 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
     let first = TupleLocation::new(0, 1).unwrap();
     let second = TupleLocation::new(0, 2).unwrap();
     let locker = TupleXmax::Transaction(NonZeroU32::new(501).unwrap());
-    let group = TupleXmax::MultiXact(NonZeroU32::new(3).unwrap());
+    let mut members = BudgetedVec::new(control.memory());
+    for (xid, status) in [
+        (locker.raw(), MultiXactStatus::ForKeyShare),
+        (NonZeroU32::new(502).unwrap(), MultiXactStatus::ForShare),
+    ] {
+        members.push(MultiXactMember { xid, status }).unwrap();
+    }
+    let members = MultiXactMembers::new(members, &control).unwrap();
     let retired = TupleMarkChange::Retire {
         xmax: locker,
         command: 0,
@@ -82,6 +90,17 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
         let first_key = layout.key(table, first, &control).unwrap();
         assert_eq!(reader.get(&first_key).unwrap(), None);
         writer.rollback_to_savepoint("before").unwrap();
+        assert!(reader.create_multi_xact(&members, &control).is_err());
+        let id = writer.create_multi_xact(&members, &control).unwrap();
+        let group = TupleXmax::MultiXact(id);
+        assert_eq!(
+            reader
+                .multi_xact_members(id, &control)
+                .unwrap()
+                .unwrap()
+                .members(),
+            members.members()
+        );
         let after = writer
             .change_mark(table, first, TupleMarkChange::Lock(group), &control)
             .unwrap();
@@ -98,6 +117,16 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
         after
     };
     let reopened = VersionedKeyValueStore::new(open(), None, VersionedSessionOptions::default());
+    let group = final_mark.xmax.raw();
+    assert_eq!(
+        reopened
+            .multi_xact_members(group, &control)
+            .unwrap()
+            .unwrap()
+            .members(),
+        members.members()
+    );
+    assert!(reopened.create_multi_xact(&members, &control).unwrap() > group);
     assert_eq!(
         reopened.read_mark(table, first, &control).unwrap(),
         Some(final_mark)

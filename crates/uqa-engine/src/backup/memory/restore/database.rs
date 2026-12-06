@@ -77,6 +77,7 @@ struct Candidate {
     >,
     resources: ResourcesInput,
     large_objects: super::large_objects::PageInput,
+    multi_xact: Option<uqa_core::image_io::ImageDecoder<(), StorageBackendError>>,
     tables: TableRegistryInput,
     table: Option<TableInput>,
     mutations: MemoryBudget,
@@ -111,6 +112,7 @@ impl<'a> Input<'a> {
             namespace_heap: None,
             resources: ResourcesInput::new(control.memory())?,
             large_objects: super::large_objects::PageInput::new(control.memory()),
+            multi_xact: None,
             tables,
             table: None,
             mutations: MemoryBudget::new(usize::MAX),
@@ -257,6 +259,23 @@ impl Candidate {
             catalogs.finish()?;
         }
         match address {
+            DecodedMemoryImageAddress::MultiXact(id) => {
+                let input = match self.multi_xact.as_mut() {
+                    Some(input) => input,
+                    None => self.multi_xact.insert(
+                        self.storage
+                            .memory_multi_xacts
+                            .as_ref()
+                            .expect("private memory destination")
+                            .image_input(*id, control)?,
+                    ),
+                };
+                let complete = input.advance(reader, decode.window)?.is_some();
+                if complete {
+                    self.multi_xact = None;
+                }
+                Ok((self, complete))
+            }
             DecodedMemoryImageAddress::LargeObjectPage { oid, page } => {
                 let complete = self.large_objects.read(
                     (*oid, *page),

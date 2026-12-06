@@ -243,19 +243,8 @@ impl TableCursor {
         let bytes = mark
             .encode(control)
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-        let original = self.table.control.clone();
-        let mut offset = 0;
-        let reader = ImageReader::new(
-            super::readers::ReadFn(move |output: &mut [u8]| {
-                original.check()?;
-                let remaining = &bytes[offset..];
-                let count = remaining.len().min(output.len());
-                output[..count].copy_from_slice(&remaining[..count]);
-                offset += count;
-                Ok(count)
-            }),
-            control,
-        )?;
+        let reader = ImageReader::new(std::io::Cursor::new(bytes), control)?
+            .with_source_control(Some(&self.table.control), control)?;
         self.tuple_location = Some(location);
         let owner = self.table.physical_image_owner(&self.table.tuple_versions);
         self.emit(

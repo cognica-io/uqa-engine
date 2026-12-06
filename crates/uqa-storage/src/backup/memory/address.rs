@@ -29,6 +29,7 @@ pub enum MemoryImageFamily {
     Resource = 4,
     Table = 5,
     LargeObjectPage = 6,
+    MultiXact = 7,
 }
 
 /// One table's metadata and evaluated physical owners, in streaming order.
@@ -58,6 +59,15 @@ mod table_tag {
 pub struct MemoryImageKey(BudgetedVec<u8>);
 
 impl MemoryImageKey {
+    pub fn multi_xact(
+        id: std::num::NonZeroU32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let mut key = Self::empty(control)?;
+        key.0.extend_from_slice(&id.get().to_be_bytes())?;
+        Ok(key)
+    }
+
     pub fn empty(control: &StorageReadControl) -> StorageBackendResult<Self> {
         control.check()?;
         Ok(Self(BudgetedVec::new(control.memory())))

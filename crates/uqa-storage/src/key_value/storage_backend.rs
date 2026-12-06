@@ -126,6 +126,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.tuple_version_marks()
     }
 
+    fn multi_xacts(&self) -> Option<&dyn crate::mvcc::MultiXactStore> {
+        self.store.multi_xacts()
+    }
+
     fn transaction_affinity(&self) -> Option<crate::StorageSessionAffinity> {
         self.store.transaction_affinity()
     }

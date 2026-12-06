@@ -138,6 +138,7 @@ type CommentKey = uqa_storage::memory_capture::MemoryCaptureKey<
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) struct SnapshotCut {
     pub(crate) tables: super::SnapshotTableCut,
+    pub(crate) multi_xacts: uqa_storage::mvcc::CapturedMultiXacts,
     pub(crate) catalog_oids: uqa_execution::catalog::identity::CapturedCatalogOidPosition,
     pub(crate) namespace_tuple_end:
         uqa_execution::catalog::identity::tuple_heap::CapturedTuplePosition,
@@ -165,7 +166,7 @@ impl std::ops::Deref for SnapshotCut {
 impl SnapshotSources {
     pub(crate) fn capture(
         &self,
-        locks: &crate::row_locks::RowLockManager,
+        engine: &crate::Engine,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<SnapshotCut> {
         let key = self.sequences.key()?;
@@ -186,16 +187,23 @@ impl SnapshotSources {
         let comment_memory = control
             .memory()
             .reserve(size_of::<CommentKey>() + comments.retained_source_bytes())?;
-        let (((tables, catalog_oids), namespace_tuple_end), relation_tuple_ends) =
+        let locks = &engine.row_locks;
+        let groups = engine
+            .storage
+            .memory_multi_xacts
+            .as_ref()
+            .expect("memory snapshot source");
+        let ((((tables, multi_xacts), catalog_oids), namespace_tuple_end), relation_tuple_ends) =
             locks.relation_heaps().capture_with(control, || {
                 locks.namespace_heap().capture_with(control, || {
-                    locks
-                        .catalog_oids()
-                        .capture_with(control, || self.tables.capture(control))
+                    locks.catalog_oids().capture_with(control, || {
+                        groups.capture_with(control, || self.tables.capture(control))
+                    })
                 })
             })?;
         Ok(SnapshotCut {
             tables,
+            multi_xacts,
             catalog_oids,
             namespace_tuple_end,
             relation_tuple_ends,

@@ -192,6 +192,10 @@ impl KeyValueStore for SQLiteKeyValueStore {
         Some(&self.conn)
     }
 
+    fn multi_xacts(&self) -> Option<&dyn uqa_storage::mvcc::MultiXactStore> {
+        Some(&self.conn)
+    }
+
     fn with_read_view(
         &self,
         read: &mut uqa_storage::key_value::KeyValueReadScope<'_>,

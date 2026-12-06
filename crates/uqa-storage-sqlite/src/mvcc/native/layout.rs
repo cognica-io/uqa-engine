@@ -830,6 +830,14 @@ impl NativeRecordLayout {
     }
 
     pub fn validate_values(&self, values: &[ValueRef<'_>]) -> VersionResult<()> {
+        self.validate_controlled_values(values, &StorageReadControl::with_limit(0))
+    }
+
+    pub(super) fn validate_controlled_values(
+        &self,
+        values: &[ValueRef<'_>],
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
         if values.len() != self.columns.len() {
             return Err(invalid("native row column count does not match its layout"));
         }
@@ -862,6 +870,9 @@ impl NativeRecordLayout {
         }
         if self.family == NativeRecordFamily::TupleMarks {
             super::tuple_marks::decode_values(values)?;
+        }
+        if self.family == NativeRecordFamily::MultiXacts {
+            super::multixact::validate(values, control)?;
         }
         Ok(())
     }

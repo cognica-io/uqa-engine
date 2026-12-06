@@ -104,9 +104,8 @@ fn native_backup_import_reader_admits_the_formats_with_the_same_records() {
         let control = StorageReadControl::with_limit(64 << 10);
         let mut image = Image::new(vec![]);
         image.units[0].bytes[48..52].copy_from_slice(&format.to_be_bytes());
-        if format >= crate::mvcc::native::format::TUPLE_MARK_VERSION {
-            image.units[0].bytes[52..54]
-                .copy_from_slice(&NativeRecordFamily::TupleMarks.id().to_be_bytes());
+        if let Some(ceiling) = crate::mvcc::native::format::image_family_ceiling(format) {
+            image.units[0].bytes[52..54].copy_from_slice(&ceiling.id().to_be_bytes());
         }
         let (repository, root) = repository(&temporary.path().join("backup"), image, &control);
         let lease = repository.open_backup(root.backup(), &control).unwrap();

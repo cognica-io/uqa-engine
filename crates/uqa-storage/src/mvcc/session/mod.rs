@@ -8,6 +8,7 @@
 
 mod batch;
 mod evaluation;
+mod multixact;
 mod notifications;
 mod observed;
 mod read;
@@ -576,6 +577,10 @@ impl KeyValueStore for VersionedKeyValueStore {
     }
 
     fn tuple_version_marks(&self) -> Option<&dyn super::TupleVersionMarks> {
+        Some(self)
+    }
+
+    fn multi_xacts(&self) -> Option<&dyn super::MultiXactStore> {
         Some(self)
     }
 

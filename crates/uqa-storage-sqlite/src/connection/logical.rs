@@ -6,10 +6,11 @@
 
 //! Connection clones and store handles share one logical transaction context.
 
+use std::num::NonZeroU32;
 use uqa_storage::document_store::identifiers::DocumentIdNamespace;
 use uqa_storage::mvcc::{
-    DatabaseId, TupleMarkChange, TupleVersionMark, TupleVersionMarks, VersionError,
-    VersionedSessionOptions,
+    DatabaseId, MultiXactMembers, MultiXactStore, TupleMarkChange, TupleVersionMark,
+    TupleVersionMarks, VersionError, VersionedSessionOptions,
 };
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::StorageBackendResult;
@@ -30,6 +31,24 @@ impl std::ops::Deref for BoundRecordSession {
 
     fn deref(&self) -> &Self::Target {
         &self.store
+    }
+}
+
+impl MultiXactStore for ManagedConnection {
+    fn create_multi_xact(
+        &self,
+        members: &MultiXactMembers,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<NonZeroU32> {
+        self.with_bound_record_session(|session| session.create_multi_xact(members, control))
+    }
+
+    fn multi_xact_members(
+        &self,
+        id: NonZeroU32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<MultiXactMembers>> {
+        self.with_bound_record_session(|session| session.multi_xact_members(id, control))
     }
 }
 

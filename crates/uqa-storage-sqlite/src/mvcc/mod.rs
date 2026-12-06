@@ -451,6 +451,13 @@ impl VersionedPersistence for SQLiteRecordStore {
         }
     }
 
+    fn multi_xact_record_layout(&self) -> &dyn uqa_storage::mvcc::MultiXactRecordLayout {
+        match self.native.as_ref() {
+            Some(namespace) => namespace,
+            None => &uqa_storage::key_value::KeyValueMultiXactRecords,
+        }
+    }
+
     fn tuple_mark_record_layout(&self) -> &dyn uqa_storage::mvcc::TupleMarkRecordLayout {
         if self.native.is_some() {
             &native::NativeTupleMarkRecords

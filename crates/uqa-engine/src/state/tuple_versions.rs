@@ -104,6 +104,20 @@ impl TableTupleVersions {
 }
 
 impl super::StorageContext {
+    pub(crate) fn multi_xacts(
+        &self,
+    ) -> StorageBackendResult<&dyn uqa_storage::mvcc::MultiXactStore> {
+        if let Some(groups) = &self.memory_multi_xacts {
+            return Ok(groups.as_ref());
+        }
+        self.backend
+            .as_ref()
+            .and_then(|backend| backend.multi_xacts())
+            .ok_or_else(|| {
+                StorageBackendError::Other("storage backend has no MultiXact directory".into())
+            })
+    }
+
     pub(crate) fn table_tuple_versions(
         &self,
         persistence: uqa_sql::ast::RelationPersistence,

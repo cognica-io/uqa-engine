@@ -44,6 +44,8 @@ pub use diskann::{
     KeyValueDiskANNSource, KeyValueDiskANNStage, KeyValueDiskANNStore,
 };
 mod graph_commit;
+mod multixact;
+pub use multixact::KeyValueMultiXactRecords;
 mod table_owners;
 mod tuple_marks;
 pub use graph_commit::KeyValueGraphRecords;
@@ -486,6 +488,10 @@ pub trait KeyValueStore: Send + Sync {
     }
 
     fn tuple_version_marks(&self) -> Option<&dyn crate::mvcc::TupleVersionMarks> {
+        None
+    }
+
+    fn multi_xacts(&self) -> Option<&dyn crate::mvcc::MultiXactStore> {
         None
     }
 

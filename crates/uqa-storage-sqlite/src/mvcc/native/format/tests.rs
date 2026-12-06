@@ -186,7 +186,7 @@ fn document_command_upgrade_preserves_addressed_records_and_their_namespace() {
     with(&connection, |sqlite| {
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
-        crate::mvcc::native::remove_empty_tuple_marks(&transaction)?;
+        crate::mvcc::native::remove_later_provider_tables(&transaction, TUPLE_LOCATION_VERSION)?;
         transaction.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_command_id; DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(&format_definition(TUPLE_LOCATION_VERSION))?;
         transaction.execute(

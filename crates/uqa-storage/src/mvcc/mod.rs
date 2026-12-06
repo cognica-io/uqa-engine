@@ -19,6 +19,11 @@ mod ivf;
 mod key;
 mod markers;
 mod memory;
+mod multixact;
+pub use multixact::{
+    CapturedMultiXacts, MemoryMultiXactStore, MultiXactMember, MultiXactMembers,
+    MultiXactRecordLayout, MultiXactStatus, MultiXactStore,
+};
 mod notifications;
 mod occurrence;
 pub use notifications::{NotificationRecordLayout, NOTIFICATION_PUBLICATION_KEY};

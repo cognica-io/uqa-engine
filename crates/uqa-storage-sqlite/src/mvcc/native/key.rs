@@ -197,9 +197,13 @@ impl NativeRecordIdentity {
         Ok(input.is_empty())
     }
 
-    pub(super) fn validate_row(self, values: &[ValueRef<'_>]) -> VersionResult<()> {
+    pub(super) fn validate_row(
+        self,
+        values: &[ValueRef<'_>],
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
         let layout = self.family.layout();
-        layout.validate_values(values)?;
+        layout.validate_controlled_values(values, control)?;
         if self.family.is_standalone_graph() {
             super::standalone_graph::validate_values(self.family, values)?;
         }

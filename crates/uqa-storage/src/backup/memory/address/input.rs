@@ -52,6 +52,7 @@ impl AsRef<str> for MemoryImageName {
 pub enum DecodedMemoryImageAddress {
     Header,
     Catalog(u16),
+    MultiXact(std::num::NonZeroU32),
     LargeObjectPage {
         oid: u32,
         page: u32,
@@ -103,6 +104,12 @@ pub fn read_memory_image_address(
         family if family == MemoryImageFamily::Header as u16 => DecodedMemoryImageAddress::Header,
         family if family == MemoryImageFamily::Catalog as u16 => {
             DecodedMemoryImageAddress::Catalog(u16::from_be_bytes(input.array()?))
+        }
+        family if family == MemoryImageFamily::MultiXact as u16 => {
+            DecodedMemoryImageAddress::MultiXact(
+                std::num::NonZeroU32::new(u32::from_be_bytes(input.array()?))
+                    .ok_or_else(invalid)?,
+            )
         }
         family if family == MemoryImageFamily::LargeObjectPage as u16 => {
             let oid = u32::from_be_bytes(input.array()?);
