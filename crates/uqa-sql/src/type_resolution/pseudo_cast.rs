@@ -47,6 +47,9 @@ pub(crate) fn select<'a>(
         ColumnType::Pseudo(P::AnyNonArray | P::AnyCompatibleNonArray) => {
             (!array).then_some(Coercion::Preserve)
         }
+        ColumnType::Pseudo(P::CString) => base
+            .is_none_or(|ty| ty == target || super::cast_compatibility::is_string_io_type(ty))
+            .then_some(Coercion::Relabel(target)),
         ColumnType::Pseudo(P::Unknown) => {
             if source.is_none() {
                 Some(Coercion::Preserve)

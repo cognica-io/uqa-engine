@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use uqa_core::{DocId, FieldName};
 use uqa_sql::SQLError;
 use uqa_storage::document_store::Document;
+use uqa_storage::StoredDocument;
 pub type DocumentVectors = BTreeMap<FieldName, Vec<Vec<f32>>>;
 pub trait MutationStorage {
     /// Deferral is valid only while physical row publication cannot invoke expressions that observe earlier text changes.
@@ -21,7 +22,7 @@ pub trait MutationStorage {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: StoredDocument,
         vectors: DocumentVectors,
         inserted: super::InsertedIdentity,
     ) -> Result<(), SQLError>;
@@ -29,7 +30,7 @@ pub trait MutationStorage {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: StoredDocument,
         vectors: DocumentVectors,
         inserted: super::InsertedIdentity,
     ) -> Result<(), SQLError>;
@@ -37,14 +38,14 @@ pub trait MutationStorage {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: StoredDocument,
     ) -> Result<(), SQLError>;
     /// Publish a prepared rewrite under its existing tuple lock; the caller publishes text before allowing statement observers to run.
     fn rewrite_document_deferred_text(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: StoredDocument,
     ) -> Result<(), SQLError>;
     /// Raise the table's document identity watermark to a supplied identity before the rows that carry identities up to it are published. The answer tells which identities no document of the table ever had.
     fn observe_document_identity(

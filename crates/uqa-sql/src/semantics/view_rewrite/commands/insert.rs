@@ -7,7 +7,7 @@
 //! INSERT retains its command and each view-rule namespace until the base target executes.
 
 use super::super::{
-    correlation::{self, CorrelatedDmlContext},
+    correlation::{self, CorrelatedDMLContext},
     layer_privileges::LayerPrivileges,
     returning::owned,
     validation::production as validation,
@@ -150,7 +150,7 @@ pub fn rewrite_insert_owned(
         input = input.map_mutation_arena(control, |command, arena| {
             let plan = insert(command);
             let ids = correlation::ids::conflict(plan, control)?;
-            let context = CorrelatedDmlContext {
+            let context = CorrelatedDMLContext {
                 services,
                 layer: &layer,
                 target_qualifier: &qualifier,
@@ -165,7 +165,7 @@ pub fn rewrite_insert_owned(
             correlation::rewrite(context, arena, control)?;
             let ids = correlation::ids::returning(&plan.returning, control)?;
             correlation::rewrite(
-                CorrelatedDmlContext {
+                CorrelatedDMLContext {
                     returning_aliases: Some(&plan.returning_aliases),
                     include_excluded: false,
                     ids: &ids,

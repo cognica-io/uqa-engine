@@ -26,6 +26,7 @@ use uqa_core::memory::{Produced, ProductionControl};
 static DECLARATIONS: std::sync::LazyLock<[BuiltinFunctionOverload; 4]> =
     std::sync::LazyLock::new(|| {
         JSON_PATH_FUNCTIONS.map(|entry| BuiltinFunctionOverload {
+            dispatch: Some(entry.dispatch()),
             variadic: true,
             name: format!("pg_catalog.{}", entry.name),
             argument_names: vec![Some("from_json".into()), Some("path_elems".into())],
@@ -38,17 +39,26 @@ static DECLARATIONS: std::sync::LazyLock<[BuiltinFunctionOverload; 4]> =
         })
     });
 
+pub(super) fn is_candidate(name: &str, binding: Option<&FunctionBinding>) -> bool {
+    match binding {
+        Some(binding) if binding.dispatch.is_some() || !binding.builtin => {
+            matches!(binding.dispatch, Some(FunctionDispatch::JsonPath { .. }))
+        }
+        _ => JsonPathFunction::lookup(name).is_some(),
+    }
+}
+
 /// Stored native calls from before typed path selection must enter the existing atomic routine-binding migration.
 pub(crate) fn requires_binding(
     name: &str,
     binding: Option<&FunctionBinding>,
     resolver: Option<&dyn FunctionTypeResolver>,
 ) -> bool {
-    JsonPathFunction::lookup(name).is_some()
+    is_candidate(name, binding)
         && !(binding.is_none()
             && resolver.is_some_and(|resolver| resolver.has_untyped_function(name)))
         && binding.is_none_or(|binding| {
-            binding.builtin && binding.dispatch.is_none() && binding.resolution_error.is_none()
+            binding.builtin && !binding.has_packed_json_path() && binding.resolution_error.is_none()
         })
 }
 
@@ -60,31 +70,15 @@ pub(crate) fn resolve_call(
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
     control.check()?;
-    if JsonPathFunction::lookup(name).is_none()
+    if !is_candidate(name, binding)
         || binding.is_none() && resolver.is_some_and(|resolver| resolver.has_untyped_function(name))
     {
         return Ok(None);
     }
-    if matches!(
-        binding.and_then(|binding| binding.dispatch),
-        Some(FunctionDispatch::JsonPath { .. })
-    ) {
+    if binding.is_some_and(FunctionBinding::has_packed_json_path) {
         call.explicit_variadic = true;
     }
-    if let Some(resolver) = resolver {
-        if let Some(selected) = resolver.resolve_function_overload_with_builtins_and_control(
-            name,
-            binding,
-            call.argument_names,
-            call.argument_types,
-            call.explicit_variadic,
-            &*DECLARATIONS,
-            control,
-        )? {
-            return Ok(Some(selected));
-        }
-    }
-    super::resolve_local_builtin_call_with_control(name, binding, call, &*DECLARATIONS, control)
+    call.resolve_with_declarations(name, binding, &*DECLARATIONS, resolver, control)
         .map(Some)
 }
 

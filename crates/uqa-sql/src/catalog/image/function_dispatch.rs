@@ -124,6 +124,33 @@ operation_tags!(
 pub(super) const CONDITIONAL_EXPRESSION_TAG: u8 = 45;
 pub(super) const OBJECT_PRIVILEGE_TAG: u8 = 46;
 pub(super) const CATALOG_BINARY_TAG: u8 = 47;
+pub(super) const TYPE_SUPPORT_TAG: u8 = 48;
+pub(super) const LOCK_OBSERVATION_TAG: u8 = 49;
+pub(super) const TEXT_OUTPUT_TAG: u8 = 50;
+
+operation_tags!(
+    crate::catalog::builtin_routines::TextOutputFunction,
+    Concat = 0,
+    ConcatWithSeparator = 1,
+    Format = 2
+);
+operation_tags!(
+    crate::ast::TypeSupportOperation,
+    Input = 0,
+    Output = 1,
+    Send = 2,
+    Equal = 3,
+    NotEqual = 4,
+    Less = 5,
+    LessEqual = 6,
+    Greater = 7,
+    GreaterEqual = 8,
+    Compare = 9,
+    Smaller = 10,
+    Larger = 11,
+    Hash = 12,
+    ExtendedHash = 13,
+);
 operation_tags!(
     crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction,
     LargeObject = 0,
@@ -142,6 +169,9 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
     match value {
         D::NumericOperator(_) => 0,
         D::CatalogBinary => CATALOG_BINARY_TAG,
+        D::TextOutput(_) => TEXT_OUTPUT_TAG,
+        D::LockObservation(_) => LOCK_OBSERVATION_TAG,
+        D::TypeSupport { .. } => TYPE_SUPPORT_TAG,
         D::Pattern { .. } => 1,
         D::PatternEscape { .. } => 2,
         D::BooleanTest(_) => 3,

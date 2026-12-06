@@ -74,6 +74,7 @@ impl RetrievalAccess for Retrieval {
         predicate: &ScalarExpr,
         params: &[SQLParam],
         committed: bool,
+        _output: crate::query::block::context::RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
         let entries = self.retrieval_entries(table, predicate, params, committed)?;
         entries
@@ -113,6 +114,7 @@ fn source(retrieval: &Retrieval, recheck: bool, hierarchy: bool) -> Box<dyn Phys
     );
     let schema = source.physical_schema().unwrap().clone();
     let physical = PhysicalRetrieval {
+        output: crate::query::block::context::RetrievalOutput::CompleteScores,
         table_name: "docs".into(),
         entries: Vec::new(),
         lock_origin: None,

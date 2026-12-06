@@ -35,6 +35,11 @@ pub trait RetrievalIndexState: Send + Sync {
 }
 
 pub trait RetrievalRelations: Sync {
+    /// Type descriptors visible to predicates on the selected relation.
+    fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        None
+    }
+
     fn serializable_read(
         &self,
         table: &str,
@@ -108,14 +113,29 @@ pub trait RetrievalIndexes: crate::query::indexed_filter::QueryIndexRead {
 }
 
 pub trait PhysicalTextRetrieval: Sync {
-    fn validate_text_search_field(&self, table: &str, field: &str) -> Result<(), SQLError>;
-    fn fts_fields_for_table(&self, table: &str) -> Result<Vec<String>, SQLError>;
-    fn bayesian_params_for_relation(
+    fn query_bm25_params(
         &self,
         table: &str,
         signal_table: &str,
         field: &str,
+        query: &str,
+        count: Option<f64>,
     ) -> Result<BayesianBM25Params, SQLError>;
+    fn explicit_bm25_params(
+        &self,
+        signal_table: &str,
+        field: &str,
+    ) -> Result<Option<BayesianBM25Params>, SQLError>;
+    fn explicit_query_bm25_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<Option<BayesianBM25Params>, SQLError>;
+    fn calibration_population(&self, table: &str) -> Result<u64, SQLError>;
+    fn validate_text_search_field(&self, table: &str, field: &str) -> Result<(), SQLError>;
+    fn fts_fields_for_table(&self, table: &str) -> Result<Vec<String>, SQLError>;
     fn search_leaf(
         &self,
         table: &str,

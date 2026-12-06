@@ -125,7 +125,7 @@ impl MemoryImageHeader {
                 tag @ (TAG_NAMESPACE_TUPLE_END
                 | TAG_RELATION_TUPLE_END
                 | TAG_ATTRIBUTE_TUPLE_END) => {
-                    let bytes = read_bytes_exact::<6>(input, header).await?;
+                    let bytes = read_bytes_exact(input, header).await?;
                     let place = crate::TupleLocation::from_le_bytes(bytes)
                         .filter(|location| location.block() != 0)
                         .ok_or_else(invalid)?;

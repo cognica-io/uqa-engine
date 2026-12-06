@@ -12,7 +12,7 @@ use super::{
 };
 
 /// Inspect a captured statement with its original parameter namespace. Analysis may retain scratch metadata but never applies input conversions or rewrites to the stored plan.
-pub(crate) async fn analyze_stored_routine_statement<W: crate::catalog::work::Work + Send>(
+pub(crate) async fn analyze_stored_statement_output<W: crate::catalog::work::Work + Send>(
     routines: &dyn RoutineResolution,
     plan: crate::plan::PlanRef<'_>,
     params: &[crate::SQLParam],
@@ -20,7 +20,7 @@ pub(crate) async fn analyze_stored_routine_statement<W: crate::catalog::work::Wo
     binding: crate::binding::production::ControlledBindingContext<'_>,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
-) -> Result<crate::binding::statements::AnalyzedResult, SQLError> {
+) -> Result<Option<RowSchema>, SQLError> {
     let mut scope = SchemaScope::for_analysis_with_control(binding, control)?;
     scope.scalar_binding = crate::binding::ScalarBindingMode::References;
     scope.preserve_syntax_shape = true;
@@ -40,10 +40,7 @@ pub(crate) async fn analyze_stored_routine_statement<W: crate::catalog::work::Wo
         crate::plan::PlanRef::Command(command) => analysis.command(command)?,
     };
     control.check()?;
-    Ok(result.map_or(
-        crate::binding::statements::AnalyzedResult::Command,
-        crate::binding::statements::AnalyzedResult::Schema,
-    ))
+    Ok(result)
 }
 
 /// Analyze a routine statement's inputs without executing it or retaining the

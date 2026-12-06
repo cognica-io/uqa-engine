@@ -17,9 +17,7 @@ enum RetrievalSignalKind {
     Vector,
 }
 
-/// Return whether optimizing this query will introduce a fusion node that can
-/// persist Bayesian text calibration. This mirrors the rewrite's source-aware
-/// qualifier policy before optimization changes the predicate.
+/// Return whether optimization will introduce a mixed-modality fusion node under the source-aware qualifier policy.
 pub fn query_contains_implicit_hybrid_fusion(query: &QueryPlan) -> bool {
     query.ctes.iter().any(cte_contains_implicit_hybrid_fusion)
         || relational_contains_implicit_hybrid_fusion(&query.root)

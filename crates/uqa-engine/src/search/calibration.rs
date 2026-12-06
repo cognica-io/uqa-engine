@@ -17,7 +17,14 @@ use super::{
 /// halves relative to the document count stamped at estimation time.
 const ESTIMATE_STALENESS_FACTOR: f64 = 2.0;
 
-fn resolve_saved_params(params: &BTreeMap<String, f64>) -> BayesianBM25Params {
+/// A stamped legacy estimate was created implicitly unless the caller selected the field model.
+pub(super) const USE_FIELD_MODEL: &str = "use_field_model";
+
+fn is_explicit_model(params: &BTreeMap<String, f64>) -> bool {
+    !params.contains_key("estimated_doc_count") || params.get(USE_FIELD_MODEL) == Some(&1.0)
+}
+
+pub(super) fn resolve_saved_params(params: &BTreeMap<String, f64>) -> BayesianBM25Params {
     let mut resolved = BayesianBM25Params::default();
     if let Some(alpha) = params
         .get("alpha")
@@ -65,7 +72,159 @@ fn resolve_saved_params(params: &BTreeMap<String, f64>) -> BayesianBM25Params {
 }
 
 impl Engine {
-    /// Resolve a text scoring selection using the session's field calibration.
+    pub(crate) fn observe_calibration_population(&self, table: &str) -> Result<(), SQLError> {
+        if let Some(read) = self.serializable_table_read(table)? {
+            read.observe_scan()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn calibration_doc_ids(
+        &self,
+        table: &str,
+    ) -> Result<Vec<uqa_core::DocId>, SQLError> {
+        self.observe_calibration_population(table)?;
+        let mut ids = self.query_table_doc_ids(table)?;
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
+    /// The same registry also stores arbitrary application and vector signals.
+    /// Surface names that a lexical parameter set cannot bind to text retrieval.
+    pub(crate) fn lexical_key_warning(
+        &self,
+        name: &str,
+        params_json: &str,
+    ) -> Result<Option<uqa_sql::SQLNotice>, SQLError> {
+        let Ok(values) = serde_json::from_str::<BTreeMap<String, f64>>(params_json) else {
+            return Ok(None);
+        };
+        if !(values.contains_key("alpha") && values.contains_key("beta")) {
+            return Ok(None);
+        }
+        if let Some((table, field)) = name.rsplit_once('.') {
+            match self.validate_text_search_field(table, field) {
+                Ok(()) => return Ok(None),
+                Err(
+                    SQLError::UnknownTable(_)
+                    | SQLError::UnknownColumn(_)
+                    | SQLError::TypeMismatch(_),
+                ) => {}
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(Some(uqa_sql::SQLNotice::warning(format!("saved signal {name:?} has lexical parameters but does not resolve to an indexed table.field for Bayesian BM25"))))
+    }
+
+    /// Explicit field models take precedence over the default convention.
+    /// A persisted pseudo-query estimate belongs to the legacy corpus model.
+    pub(crate) fn explicit_bm25_params(
+        &self,
+        signal_table: &str,
+        field: &str,
+    ) -> Result<Option<BayesianBM25Params>, SQLError> {
+        let key = format!("{signal_table}.{field}");
+        if let Some(model) = self.runtime.bayesian_params_cache.read().get(&key).copied() {
+            return Ok(Some(model));
+        }
+        let Some(json) = self.load_scoring_params(&key)? else {
+            return Ok(None);
+        };
+        let values: BTreeMap<String, f64> = serde_json::from_str(&json).map_err(|error| {
+            SQLError::Internal(format!(
+                "decode persisted scoring parameters `{key}`: {error}"
+            ))
+        })?;
+        if !is_explicit_model(&values) {
+            return Ok(None);
+        }
+        let model = resolve_saved_params(&values);
+        self.runtime
+            .bayesian_params_cache
+            .write()
+            .insert(key, model);
+        Ok(Some(model))
+    }
+
+    pub(crate) fn explicit_query_bm25_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<Option<BayesianBM25Params>, SQLError> {
+        let Some(model) = self.explicit_bm25_params(signal_table, field)? else {
+            return Ok(None);
+        };
+        if model.calibration_tokens == 0.0 {
+            return Ok(Some(model));
+        }
+        let state = self.require_query_table(table)?;
+        let index = state.inverted_index.read();
+        let index = uqa_execution::serializable::text::ObservedTextIndex::new(
+            index.as_ref(),
+            self.serializable_table_read(table)?,
+            state.columns.snapshot(),
+        );
+        let units = index
+            .search_analyzer_revision(field)
+            .and_then(|rev| Ok(rev.analyze_tokens(query)?.tokens().len()))
+            .map_err(|error| storage_sql_error("analyze calibration query", error))?;
+        Ok(Some(BayesianBM25Params {
+            calibration_tokens: 0.0,
+            ..model.scaled_for_query_terms(units)
+        }))
+    }
+
+    /// Resolve the model used by Bayesian retrieval for this query and snapshot.
+    /// An explicit count selects count calibration even when a field model exists.
+    pub fn scoring_params_for_query(
+        &self,
+        table: &str,
+        field: &str,
+        query: &str,
+        expected_relevant: Option<f64>,
+    ) -> Result<BayesianBM25Params, SQLError> {
+        self.with_direct_table_read(table, |engine, name, _| {
+            engine.query_bm25_params(name, table, field, query, expected_relevant)
+        })
+    }
+
+    pub(crate) fn query_bm25_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+        count: Option<f64>,
+    ) -> Result<BayesianBM25Params, SQLError> {
+        self.validate_text_search_field(table, field)?;
+        if count.is_none() {
+            if let Some(params) =
+                self.explicit_query_bm25_params(table, signal_table, field, query)?
+            {
+                return Ok(params);
+            }
+        }
+        self.observe_calibration_population(table)?;
+        uqa_execution::query::retrieval::calibration::calibrate_text_leaf(
+            self.table_doc_count(table)?,
+            count,
+            self.work_mem_bytes()?,
+            self.cancellation_token(),
+            |visit| {
+                self.visit_search_leaf(
+                    table,
+                    field,
+                    query,
+                    &uqa_scoring::ScoringMode::default(),
+                    visit,
+                )
+            },
+        )
+    }
+
+    /// Resolve an explicit corpus model without a query. For the query-local search default, use `search_with_scoring_mode` or `scoring_params_for_query`.
     pub fn resolve_scoring_mode(
         &self,
         table: &str,
@@ -75,6 +234,9 @@ impl Engine {
         use uqa_sql::retrieval::TextScoringMode;
         match mode {
             TextScoringMode::BM25 => Ok(uqa_scoring::ScoringMode::default()),
+            TextScoringMode::BayesianBM25WithCount(_) => Err(SQLError::TypeMismatch(
+                "a query is required for count calibration; use search_with_scoring_mode".into(),
+            )),
             TextScoringMode::BayesianBM25 => self
                 .bayesian_params_for(table, field)
                 .map(uqa_scoring::ScoringMode::BayesianBM25),
@@ -122,56 +284,6 @@ impl Engine {
         })
     }
 
-    /// Resolve calibration while executing an operator tree inside a SQL or
-    /// direct-retrieval transaction that already owns the statement gate.
-    ///
-    /// Rayon branches run on different threads from that gate owner, so they
-    /// must not re-enter the public implicit-transaction wrapper. Requiring an
-    /// existing transaction keeps this path internal: an unguarded direct API
-    /// caller cannot silently join or create a writer transaction.
-    pub(crate) fn bayesian_params_for_in_execution(
-        &self,
-        table: &str,
-        field: &str,
-    ) -> Result<BayesianBM25Params, SQLError> {
-        self.bayesian_params_for_relation_in_execution(table, table, field)
-    }
-
-    /// Resolve calibration for a canonical storage relation while preserving the signal namespace selected by the SQL relation reference.
-    pub(crate) fn bayesian_params_for_relation_in_execution(
-        &self,
-        table: &str,
-        signal_table: &str,
-        field: &str,
-    ) -> Result<BayesianBM25Params, SQLError> {
-        self.validate_text_search_field(table, field)?;
-        let key = format!("{signal_table}.{field}");
-        if let Some(params) = self.runtime.bayesian_params_cache.read().get(&key).copied() {
-            return Ok(params);
-        }
-        if let Some(params) = self.load_fresh_bayesian_params(table, signal_table, field)? {
-            self.runtime
-                .bayesian_params_cache
-                .write()
-                .insert(key, params);
-            return Ok(params);
-        }
-        if self.transaction_depth() == 0 {
-            return Err(SQLError::Internal(
-                "Bayesian calibration execution requires an active statement transaction".into(),
-            ));
-        }
-        let params =
-            self.resolve_missing_bayesian_params_in_transaction(table, signal_table, field)?;
-        if !self.current_transaction_is_read_only() {
-            self.runtime
-                .bayesian_params_cache
-                .write()
-                .insert(key, params);
-        }
-        Ok(params)
-    }
-
     pub(super) fn resolve_missing_bayesian_params_in_transaction(
         &self,
         table: &str,
@@ -209,7 +321,7 @@ impl Engine {
         };
         if let Some(params) = saved {
             let stamp = params.get("estimated_doc_count").copied();
-            if !self.estimated_params_are_stale(table, stamp)? {
+            if is_explicit_model(&params) || !self.estimated_params_are_stale(table, stamp)? {
                 return Ok(Some(resolve_saved_params(&params)));
             }
         }

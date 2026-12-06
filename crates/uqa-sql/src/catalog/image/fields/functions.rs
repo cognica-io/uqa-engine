@@ -30,6 +30,7 @@ impl<'a> Fields<'a> {
             D::BooleanTest(test) => self.scalar([test.image_tag()]),
             D::Conditional(kind) => self.scalar([kind.image_tag()]),
             D::ObjectPrivilege(function) => self.scalar([function.image_tag()]),
+            D::LockObservation(call) => self.scalar(call.identity().oid.to_le_bytes()),
             D::Collate { oid } | D::Concat { oid } => self.optional_u32(oid),
             D::CollationFor {
                 collation_oid,
@@ -38,6 +39,7 @@ impl<'a> Fields<'a> {
                 self.scalar(collation_oid.to_le_bytes());
                 self.optional_u32(noncollatable_type_oid);
             }
+            D::TextOutput(operation) => self.scalar([operation.image_tag()]),
             D::TypeOf { type_oid } => self.scalar(type_oid.to_le_bytes()),
             D::ArraySlicesWithBounds(bounds) => self.scalar(bounds.stored_masks()),
             D::ValueNullTest { negated } => self.flag(negated),
@@ -56,6 +58,13 @@ impl<'a> Fields<'a> {
             } => {
                 self.scalar([operation.image_tag(), subtype.image_tag()]);
                 self.flag(multirange);
+            }
+            D::TypeSupport {
+                operation,
+                type_oid,
+            } => {
+                self.scalar([operation.image_tag()]);
+                self.scalar(type_oid.to_le_bytes());
             }
             D::Enum {
                 operation,

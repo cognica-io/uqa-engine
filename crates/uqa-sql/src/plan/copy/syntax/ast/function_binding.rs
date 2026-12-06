@@ -41,10 +41,20 @@ syntax_struct!(crate::ast::FunctionBinding {
     input_collation
 });
 
+impl SyntaxCopy for crate::ast::TypeSupportOperation {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        copying.check()?;
+        Ok(*self)
+    }
+}
+
 syntax_enum!(crate::ast::FunctionDispatch {
     NumericOperator(value0),
     CatalogBinary,
+    TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
+    LockObservation(value0),
+    TextOutput(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
     BooleanTest(value0),
@@ -99,6 +109,18 @@ syntax_enum!(
     }
 );
 
+syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
+    Concat,
+    ConcatWithSeparator,
+    Format
+});
+
+syntax_enum!(crate::catalog::lock_observation::LockObservation {
+    Locks,
+    WaitEvents,
+    MultiXactMembers
+});
+
 syntax_enum!(crate::ast::ConditionalExpression {
     Coalesce,
     Greatest,
@@ -113,7 +135,8 @@ syntax_enum!(crate::ast::FunctionResolutionError {
 
 syntax_enum!(crate::ast::FunctionValueBinding {
     CompositeField(value0),
-    Assignment(value0)
+    Assignment(value0),
+    OutputTypes(value0)
 });
 
 syntax_enum!(crate::ast::NumericOperator {

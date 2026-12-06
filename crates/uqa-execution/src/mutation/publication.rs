@@ -143,6 +143,7 @@ pub fn publish_prepared_mutation_action(
             table,
             doc_id,
             document,
+            metadata,
         }) => {
             if batch.was_published(context, &table, doc_id, true)? {
                 return context.deferrals.inserted(&table, doc_id);
@@ -150,6 +151,7 @@ pub fn publish_prepared_mutation_action(
             batch.before_document(context.text, &table, doc_id)?;
             let text_fields = context.text.text_fields(&table, &document)?;
             let vectors = document_vectors(context.catalog, &table, &document)?;
+            let document = uqa_storage::StoredDocument::with_metadata(document, metadata);
             observe_row_write(context.observations, &table, doc_id)?;
             if !context.storage.can_defer_document_text(&table)? {
                 batch.flush_fts(context.text)?;
@@ -285,7 +287,7 @@ fn rewrite_to_identity(
         context.storage.insert_document(
             destination_table,
             destination_doc_id,
-            prepared.new_document.clone(),
+            prepared.replacement(),
             document_vectors(context.catalog, destination_table, &prepared.new_document)?,
             InsertedIdentity::Vacant,
         )?;
@@ -333,7 +335,7 @@ fn rewrite_at_identity(
         context.storage.rewrite_document_deferred_text(
             &prepared.table,
             prepared.doc_id,
-            prepared.new_document.clone(),
+            prepared.replacement(),
         )?;
         batch.push_fts(prepared.table.clone(), prepared.doc_id, fields);
         if batch.fts_is_full() {
@@ -343,7 +345,7 @@ fn rewrite_at_identity(
         context.storage.rewrite_document(
             &prepared.table,
             prepared.doc_id,
-            prepared.new_document.clone(),
+            prepared.replacement(),
         )?;
     }
     context.deferrals.rewritten(
@@ -388,13 +390,16 @@ pub fn apply_validated_prepared_insert(
             )?;
             Ok(true)
         }
-        PreparedInsertConflict::Insert { doc_id, .. } => {
+        PreparedInsertConflict::Insert {
+            doc_id, metadata, ..
+        } => {
             publish_prepared_mutation_action(
                 context,
                 PreparedMutationAction::Insert(PreparedDocumentInsert {
                     table: table.to_string(),
                     doc_id,
                     document,
+                    metadata,
                 }),
                 inserted,
                 publication,

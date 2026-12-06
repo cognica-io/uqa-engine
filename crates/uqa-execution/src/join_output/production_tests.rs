@@ -63,6 +63,7 @@ fn join_output_and_alias_construction_close_owned_inputs_on_rejection_and_cancel
                 error = Some(if alias {
                     crate::query::source_projection::alias_join_operator_with_control(
                         input.take().unwrap(),
+                        false,
                         Some(&wide),
                         &[],
                         &control,
@@ -214,6 +215,7 @@ fn fresh_join_aliases_establish_relation_order_without_copying_repeated_payloads
         let mut output: Box<dyn PhysicalOperator> = if controlled {
             crate::query::source_projection::alias_join_operator_with_control(
                 source,
+                false,
                 Some("j"),
                 &[],
                 &control,

@@ -294,7 +294,7 @@ fn encode(
     if actual > size {
         return Err(invalid("native row exceeded its reserved size").into());
     }
-    layout.validate_values(&values)?;
+    layout.validate_controlled_values(&values, control)?;
     Ok(layout.encode_values(&values, control)?)
 }
 
@@ -395,7 +395,7 @@ pub(super) fn upsert(
     values: &[ValueRef<'_>],
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
-    layout.validate_values(values)?;
+    layout.validate_controlled_values(values, control)?;
     let _bindings = reserve_values(values, control)?;
     connection
         .prepare_cached(&sql(layout, Statement::Upsert))?

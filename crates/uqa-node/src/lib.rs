@@ -30,7 +30,7 @@ use uqa_core::Value;
 use uqa_engine::migration::{migrate_python_database, PythonMigrationReport};
 use uqa_engine::{
     Engine as CoreEngine, HybridSearchParams, RobustHybridSearchParams, SQLParam as CoreSQLParam,
-    SQLResult as CoreSQLResult, ScoredEntry, ScoringMode,
+    SQLResult as CoreSQLResult, ScoredEntry,
 };
 use uqa_scoring::CalibrationReport as CoreCalibrationReport;
 use uqa_storage_sqlite::SQLiteCompressionOptions;

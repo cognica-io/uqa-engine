@@ -105,7 +105,98 @@ impl PhysicalRetrievalDriver<'_> {
         output.finish()
     }
 
-    fn capture_text_leaf(
+    /// Preserve explicitly configured field models, including the established maximum
+    /// across separately calibrated fields and their sparse evidence contract.
+    fn capture_configured_signal(
+        &self,
+        query: &str,
+        field: Option<&str>,
+        count: Option<f64>,
+        bytes: usize,
+        evidence: bool,
+    ) -> DriverResult<Option<(CapturedScoredEntries, Option<f64>)>> {
+        if count.is_some() {
+            return Ok(None);
+        }
+        let fields = match field {
+            Some(name) => vec![name.to_owned()],
+            None => self.all_field_text_fields(TextScoringMode::BayesianBM25)?,
+        };
+        let models = fields
+            .iter()
+            .map(|name| {
+                self.context.text.explicit_query_bm25_params(
+                    self.table,
+                    self.signal_table,
+                    name,
+                    query,
+                )
+            })
+            .collect::<DriverResult<Vec<_>>>()?;
+        if models.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        let mut priors = Vec::new();
+        let mut rows: Option<CapturedScoredEntries> = None;
+        for (field, model) in fields.into_iter().zip(models) {
+            self.context
+                .text
+                .validate_text_search_field(self.table, &field)?;
+            let mut model = match model {
+                Some(model) => model,
+                None => self.query_bm25_params(&field, query, None)?,
+            };
+            if model.base_rate > 0.0 {
+                priors.push(model.base_rate);
+            }
+            if evidence {
+                model = model.evidence_params();
+            }
+            let next = self.capture_mode_scores(
+                &field,
+                query,
+                &uqa_scoring::ScoringMode::BayesianBM25(model),
+                bytes / 3,
+            )?;
+            rows = Some(match rows {
+                None => next,
+                Some(prev) => {
+                    prev.merge_field_scores(next, bytes, self.context.runtime.cancellation_token())?
+                }
+            });
+        }
+        let prior = match priors.as_slice() {
+            [prior] => Some(*prior),
+            _ => super::combine_signal_priors(&priors),
+        };
+        Ok(rows.map(|rows| (rows, prior)))
+    }
+
+    fn capture_lexical_model(
+        &self,
+        query: &str,
+        field: Option<&str>,
+        count: Option<f64>,
+        bytes: usize,
+    ) -> DriverResult<(CapturedScoredEntries, uqa_scoring::BayesianBM25Params)> {
+        let raw = match field {
+            Some(field) => {
+                self.context
+                    .text
+                    .validate_text_search_field(self.table, field)?;
+                self.capture_mode_scores(field, query, &uqa_scoring::ScoringMode::default(), bytes)?
+            }
+            None => self.capture_all_fields(query, TextScoringMode::BM25, bytes)?,
+        };
+        let model = crate::query::retrieval::calibration::calibrate_captured(
+            self.context.text.calibration_population(self.table)?,
+            count,
+            &raw,
+        )?;
+        Ok((raw, model))
+    }
+
+    pub(in crate::operator_tree::driver) fn capture_text_leaf(
         &self,
         field: Option<&str>,
         query: &str,
@@ -113,6 +204,19 @@ impl PhysicalRetrievalDriver<'_> {
         bytes: usize,
     ) -> DriverResult<CapturedScoredEntries> {
         let scoring = Self::bound_text_scoring(scoring)?;
+        if matches!(
+            scoring,
+            TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_)
+        ) {
+            let count = scoring.expected_relevant();
+            if let Some((rows, _)) =
+                self.capture_configured_signal(query, field, count, bytes, false)?
+            {
+                return Ok(rows);
+            }
+            let (raw, model) = self.capture_lexical_model(query, field, count, bytes / 2)?;
+            return self.transform_lexical_scores(raw, model, bytes / 2);
+        }
         let Some(field) = field else {
             return self.capture_all_fields(query, scoring, bytes);
         };
@@ -122,6 +226,21 @@ impl PhysicalRetrievalDriver<'_> {
         self.capture_field_scores(field, query, scoring, bytes)
     }
 
+    fn transform_lexical_scores(
+        &self,
+        raw: CapturedScoredEntries,
+        model: uqa_scoring::BayesianBM25Params,
+        bytes: usize,
+    ) -> DriverResult<CapturedScoredEntries> {
+        let mut output = ScoredEntryCapture::new(bytes, self.context.runtime.cancellation_token())?;
+        for row in raw {
+            let mut row = row?;
+            row.score = model.calibrate_raw_value(row.score);
+            output.push(row)?;
+        }
+        output.finish()
+    }
+
     fn capture_field_scores(
         &self,
         field: &str,
@@ -129,7 +248,7 @@ impl PhysicalRetrievalDriver<'_> {
         scoring: TextScoringMode,
         bytes: usize,
     ) -> DriverResult<CapturedScoredEntries> {
-        let mode = self.text_scoring_mode(field, scoring)?;
+        let mode = self.text_scoring_mode(field, query, scoring)?;
         self.capture_mode_scores(field, query, &mode, bytes)
     }
 
@@ -208,14 +327,19 @@ impl PhysicalRetrievalDriver<'_> {
     pub(super) fn text_scoring_mode(
         &self,
         field: &str,
+        query: &str,
         scoring: TextScoringMode,
     ) -> DriverResult<uqa_scoring::ScoringMode> {
         Ok(match scoring {
             TextScoringMode::BM25 => {
                 uqa_scoring::ScoringMode::BM25(uqa_scoring::BM25Params::default())
             }
-            TextScoringMode::BayesianBM25 => {
-                uqa_scoring::ScoringMode::BayesianBM25(self.bayesian_params_for(field)?)
+            TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_) => {
+                uqa_scoring::ScoringMode::BayesianBM25(self.query_bm25_params(
+                    field,
+                    query,
+                    scoring.expected_relevant(),
+                )?)
             }
             TextScoringMode::CustomBM25(params) => uqa_scoring::ScoringMode::BM25(params),
             TextScoringMode::CustomBayesianBM25(params) => {

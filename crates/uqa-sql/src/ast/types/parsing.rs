@@ -7,7 +7,6 @@
 //! Canonical type parsing keeps normalized spelling and nested result constructors in distinct resource owners.
 
 use super::{
-    builtin_array_element_name,
     lexical::{self, Work},
     modifiers::split_type_modifier_from,
     ColumnType, ColumnTypeInputWork,
@@ -25,11 +24,6 @@ mod tests;
 enum TypeUse {
     Declaration,
     Expression,
-}
-
-enum Parsed {
-    Scalar(Produced<ColumnType>),
-    Array(&'static str),
 }
 
 struct TypeWork<'a, W>(&'a mut W);
@@ -108,37 +102,26 @@ impl ColumnType {
         let mut selected: &str = &normalized;
         let mut dimensions = 0;
         let mut invalid_array = None;
-        let mut parsed = loop {
+        let (mut parsed, catalog_array) = loop {
             lexical::checkpoint(control, &mut work).await?;
-            if let Some(element) = builtin_array_element_name(selected) {
-                dimensions += 1;
-                selected = element;
-            } else if let Some(element) = selected.strip_suffix("[]") {
+            if let Some(element) = selected.strip_suffix("[]") {
                 dimensions += 1;
                 invalid_array = Some(selected);
                 selected = lexical::trim_end(element, control, &mut work).await?;
             } else {
-                match Self::parse_scalar(selected, control, &mut work, usage).await? {
-                    Parsed::Scalar(value) => break value,
-                    Parsed::Array(element) => {
-                        dimensions += 1;
-                        selected = element;
-                    }
-                }
+                break Self::parse_scalar(selected, dimensions != 0, control, &mut work, usage)
+                    .await?;
             }
         };
-        if let Some(name) = invalid_array.filter(|_| {
-            matches!(
-                *parsed,
-                Self::Void | Self::PgNodeTree | Self::AnyArray | Self::Pseudo(_)
-            )
-        }) {
+        if let Some(name) =
+            invalid_array.filter(|_| crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0)
+        {
             return Err(SQLError::Routine {
                 sqlstate: "42704".into(),
                 message: message("type \"", name, "\" does not exist", control, &mut work).await?,
             });
         }
-        for _ in 0..dimensions {
+        for _ in 0..dimensions + usize::from(catalog_array) {
             lexical::checkpoint(control, &mut work).await?;
             parsed = Self::array_with_control(parsed, control)?;
         }
@@ -151,10 +134,11 @@ impl ColumnType {
     )]
     async fn parse_scalar<W: Work<Error = SQLError>>(
         normalized: &str,
+        array_bounds: bool,
         control: &ProductionControl<'_>,
         work: &mut W,
         usage: TypeUse,
-    ) -> Result<Parsed, SQLError> {
+    ) -> Result<(Produced<ColumnType>, bool), SQLError> {
         let (base, modifier) = split_type_modifier_from(normalized, control, work).await?;
         let catalog_name = base
             .strip_prefix("pg_catalog.")
@@ -165,43 +149,45 @@ impl ColumnType {
             .strip_prefix('"')
             .and_then(|name| name.strip_suffix('"'))
             .unwrap_or(local);
+        let validate_modifier = |ty: &Self| {
+            if modifier.is_some() {
+                let schema = if catalog_name.is_some() {
+                    "pg_catalog."
+                } else {
+                    ""
+                };
+                let bounds = if array_bounds { "[]" } else { "" };
+                ty.validate_type_modifier(format_args!("{schema}{local}{bounds}"), control)?;
+            }
+            Ok::<_, SQLError>(())
+        };
         let pseudo = if local == "anyarray" {
             Some(Self::AnyArray)
-        } else if usage == TypeUse::Expression {
-            super::ExpressionPseudoType::from_name(local).map(Self::Pseudo)
         } else {
-            None
+            super::ExpressionPseudoType::from_name(local)
+                .filter(|pseudo| {
+                    usage == TypeUse::Expression || *pseudo == super::ExpressionPseudoType::CString
+                })
+                .map(Self::Pseudo)
         };
         if let Some(ty) = pseudo {
-            if modifier.is_some() {
-                return Err(SQLError::Routine {
-                    sqlstate: "42601".into(),
-                    message: message(
-                        "type modifier is not allowed for type \"",
-                        local,
-                        "\"",
-                        control,
-                        work,
-                    )
-                    .await?,
-                });
-            }
-            return Ok(Parsed::Scalar(ty.clone_with_control(control)?));
+            validate_modifier(&ty)?;
+            return Ok((ty.clone_with_control(control)?, false));
         }
+        let element = crate::catalog::type_metadata::builtin_array_element_by_name(local);
         let catalog_type;
-        let base = if catalog_modifiers {
+        let base = if catalog_modifiers || element.is_some() {
             let name = local;
-            if let Some(element) = builtin_array_element_name(name) {
-                return Ok(Parsed::Array(element));
-            }
-            let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type_by_name(name) else {
+            let Some(ty) = element
+                .or_else(|| crate::catalog::type_metadata::builtin_scalar_type_by_name(name))
+            else {
                 return Err(SQLError::Unsupported(
                     message("SQL type `", &base, "` is not supported", control, work).await?,
                 ));
             };
             // Catalog identity without a modifier already determines the type. Regtype output is display syntax: bpchar prints as character, whose input spelling implies a length of one.
             if modifier.is_none() && !matches!(ty, Self::Vector(_) | Self::Tensor(_)) {
-                return Ok(Parsed::Scalar(ty.clone_with_control(control)?));
+                return Ok((ty.clone_with_control(control)?, element.is_some()));
             }
             catalog_type = ty.regtype_name_with_control(control)?;
             catalog_type.as_str()
@@ -214,6 +200,8 @@ impl ColumnType {
             "bigint" | "int8" => Ok(Self::BigInteger),
             "oid" => Ok(Self::Oid),
             "xid" => Ok(Self::Xid),
+            "cid" => Ok(Self::CommandId),
+            "tid" => Ok(Self::TupleIdentifier),
             "boolean" | "bool" => Ok(Self::Boolean),
             "void" => Ok(Self::Void),
             "text" => Ok(Self::Text),
@@ -337,8 +325,10 @@ impl ColumnType {
                 message("SQL type `", other, "` is not supported", control, work).await?,
             )),
         }?;
-        Ok(Parsed::Scalar(
+        validate_modifier(&parsed)?;
+        Ok((
             control.finish(parsed, control.empty_reservation())?,
+            element.is_some(),
         ))
     }
 }

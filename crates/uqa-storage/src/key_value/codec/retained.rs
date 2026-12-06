@@ -64,10 +64,11 @@ pub(super) fn current_field_input<'a>(
     control: &StorageReadControl,
 ) -> StorageBackendResult<(&'a [u8], DocumentMetadata)> {
     let spans = ContainerSpans::read_envelope(input, control)?;
-    let (fields, xmin) = match &spans {
+    let (fields, xmin, command) = match &spans {
         ContainerSpans::Object(members) => {
             let mut fields = None;
             let mut xmin = None;
+            let mut command = None;
             for member in members.iter() {
                 control.check()?;
                 match member.name.as_str() {
@@ -77,6 +78,9 @@ pub(super) fn current_field_input<'a>(
                     "tuple_xmin" if xmin.replace(member.value).is_some() => {
                         return Err(invalid_json("duplicate document tuple_xmin"));
                     }
+                    "tuple_command_id" if command.replace(member.value).is_some() => {
+                        return Err(invalid_json("duplicate document tuple_command_id"));
+                    }
                     // Unknown envelope fields are structurally validated by the shared reader without choosing a numeric or tagged-value representation.
                     _ => {}
                 }
@@ -84,39 +88,49 @@ pub(super) fn current_field_input<'a>(
             (
                 fields.ok_or_else(|| invalid_json("missing document fields"))?,
                 xmin,
+                command,
             )
         }
-        ContainerSpans::Array(values) if values.len() == 2 => (values[0], Some(values[1])),
+        ContainerSpans::Array(values) if (2..=3).contains(&values.len()) => {
+            (values[0], Some(values[1]), values.get(2).copied())
+        }
         ContainerSpans::Array(_) => {
-            return Err(invalid_json("document record needs two sequence elements"));
+            return Err(invalid_json("invalid document record sequence length"));
         }
     };
-    let tuple_xmin = xmin
-        .map(|value| decode_xmin(value, control))
-        .transpose()?
-        .flatten();
+    let number = |value: Option<&[u8]>| {
+        value
+            .map(|value| decode_metadata_number(value, control))
+            .transpose()
+            .map(Option::flatten)
+    };
+    let tuple_xmin = number(xmin)?;
     let metadata =
         tuple_xmin.map_or_else(DocumentMetadata::default, DocumentMetadata::with_tuple_xmin);
+    let metadata = number(command)?.map_or(metadata, |id| metadata.with_tuple_command_id(id));
     Ok((fields, metadata))
 }
 
-fn decode_xmin(input: &[u8], control: &StorageReadControl) -> StorageBackendResult<Option<u32>> {
+fn decode_metadata_number(
+    input: &[u8],
+    control: &StorageReadControl,
+) -> StorageBackendResult<Option<u32>> {
     let mut reader = JsonReader::from_slice(input, control.memory(), control.cancellation());
     let event = reader
         .next_event()
         .map_err(read_error)?
-        .ok_or_else(|| invalid_json("missing tuple_xmin value"))?;
+        .ok_or_else(|| invalid_json("missing tuple header value"))?;
     let value = match event.token {
         JsonToken::Null => None,
         JsonToken::Number(number) => Some(
             number
                 .parse::<u32>()
-                .map_err(|_| invalid_json("tuple_xmin is outside the u32 range"))?,
+                .map_err(|_| invalid_json("tuple header value is outside the u32 range"))?,
         ),
-        _ => return Err(invalid_json("tuple_xmin is not an integer or null")),
+        _ => return Err(invalid_json("tuple header value is not an integer or null")),
     };
     if reader.next_event().map_err(read_error)?.is_some() {
-        return Err(invalid_json("trailing tuple_xmin value"));
+        return Err(invalid_json("trailing tuple header value"));
     }
     Ok(value)
 }

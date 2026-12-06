@@ -6,7 +6,7 @@
 
 //! JSON path normalization moves document and path owners while the selected invocation remains borrowed from its admitted result.
 
-use super::{binding, resolve_call, FunctionTypeResolver, JsonPathFunction, RoutineCallDescriptor};
+use super::{binding, is_candidate, resolve_call, FunctionTypeResolver, RoutineCallDescriptor};
 use crate::{
     ast::{FunctionBinding, FunctionDispatch},
     plan::{
@@ -33,11 +33,10 @@ pub(in crate::type_resolution) fn bind_owned_call(
     control: &ProductionControl<'_>,
 ) -> Result<OwnedBindingCall, SQLError> {
     control.check()?;
-    if JsonPathFunction::lookup(call.name()).is_none()
-        || matches!(
-            call.binding().and_then(|binding| binding.dispatch),
-            Some(FunctionDispatch::JsonPath { .. })
-        )
+    if !is_candidate(call.name(), call.binding())
+        || call
+            .binding()
+            .is_some_and(FunctionBinding::has_packed_json_path)
         || call.binding().is_none()
             && resolver
                 .map(|resolver| resolver.has_untyped_function_with_control(call.name(), control))
@@ -45,6 +44,15 @@ pub(in crate::type_resolution) fn bind_owned_call(
                 .unwrap_or(false)
     {
         return Ok(call);
+    }
+    if call
+        .binding()
+        .is_some_and(|binding| binding.dispatch.is_some())
+    {
+        return OwnedBindingCall::new(
+            normalize_retained_owned(call.into_expression(), control)?,
+            control,
+        );
     }
     let signature = binding::signature(call.arguments(), params, infer, control)?;
     let selected = match resolve_call(
@@ -107,9 +115,7 @@ where
     else {
         return Ok(expression);
     };
-    if !binding.builtin
-        || JsonPathFunction::lookup(&binding.name).is_none()
-        || matches!(binding.dispatch, Some(FunctionDispatch::JsonPath { .. }))
+    if !matches!(binding.dispatch, Some(FunctionDispatch::JsonPath { .. }))
         || binding.invocation.is_none()
     {
         return Ok(expression);
@@ -191,7 +197,6 @@ async fn normalize_from<W: Work>(
 where
     W::Error: From<SQLError> + Into<SQLError> + From<CatalogRetentionError>,
 {
-    let entry = JsonPathFunction::lookup(&binding.name).expect("selected JSON path declaration");
     let invocation = binding::invocation_from(
         binding,
         call.arguments().len(),
@@ -256,9 +261,7 @@ where
     let arguments =
         OwnedScalarExpr::boolean_from([document, path].into_iter(), false, control, control, work)
             .await?;
-    let binding = binding
-        .normalized_with_input_work(entry.dispatch(), control, work)
-        .await?;
+    let binding = binding.normalized_with_input_work(control, work).await?;
     call.replace_from(arguments, binding, control, work).await
 }
 

@@ -59,6 +59,7 @@ fn stored_call_input_retains_complete_selected_metadata_and_legacy_defaults() {
     assert!(compare(&binding("")));
     assert!(compare(COMPLETE));
     assert!(compare(&binding(ASSIGNMENT)));
+    assert!(compare(&binding(r#""output_types":[25,2206,4294967295]"#)));
     for value in ["None", "Expanded", "Explicit"] {
         let variadic = if value == "None" {
             r#""None""#.into()
@@ -130,6 +131,9 @@ fn stored_call_input_preserves_all_native_dispatch_shapes() {
         ),
         ("Pattern", r#"{"operator":"Like","oid":1209}"#),
         ("Pattern", r#"["Like",null]"#),
+        ("TextOutput", r#""Format""#),
+        ("TextOutput", r#""Concat""#),
+        ("TextOutput", r#""ConcatWithSeparator""#),
         ("ObjectPrivilege", r#""Parameter""#),
         ("ObjectPrivilege", r#""LargeObject""#),
         ("PatternEscape", r#"{"similar":true}"#),

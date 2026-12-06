@@ -9,7 +9,7 @@
 use super::{
     apply_validated_prepared_insert, decode_prepared_insert_spill_row, dml_returning_result,
     finish_mutation_publication, insert_statement_events, persist_auto_increment_identity,
-    statement_end, Arc, CTEScope, DmlReturningShape, InsertPlan, InsertSelectConsumer,
+    statement_end, Arc, CTEScope, DMLReturningShape, InsertPlan, InsertSelectConsumer,
     InsertSelectIdentity, KnownNewInserts, MutationOutput, MutationOverlayScope,
     MutationStatementContext, PreparedInsertSelect, PreparedInsertSpillRow, QueryPlan, Rc,
     SQLError, SQLParam,
@@ -169,7 +169,7 @@ fn finish<S: Clone + Send + Sync + 'static>(
     if !stmt.returning.is_empty() {
         return dml_returning_result(
             preparation.returning,
-            DmlReturningShape {
+            DMLReturningShape {
                 table: &stmt.table,
                 target_qualifier: &stmt.target_qualifier,
                 aliases: &stmt.returning_aliases,

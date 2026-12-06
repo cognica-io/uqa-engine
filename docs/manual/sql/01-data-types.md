@@ -9,7 +9,8 @@ UQA Engine maps PostgreSQL 18 type identities to the value carriers implemented 
 | `SMALLINT`, `INTEGER`, `BIGINT` | Distinct declared widths with checked PostgreSQL ranges over a signed 64-bit runtime carrier |
 | `INT2`, `INT4`, `INT8`, `INT` | PostgreSQL aliases preserving the corresponding declared width |
 | `SMALLSERIAL`, `SERIAL2`, `SERIAL`, `SERIAL4`, `BIGSERIAL`, `SERIAL8` | Width-preserving integer column with generated sequence behavior |
-| `OID`, `XID` | Distinct unsigned 32-bit PostgreSQL identities over the integer carrier |
+| `OID`, `XID`, `CID` | Unsigned 32-bit PostgreSQL object, transaction and command identifiers |
+| `TID` | Tuple identifier written as `(block,offset)`, ordered by unsigned 32-bit block number and then unsigned 16-bit item offset |
 | `INT2VECTOR`, `OIDVECTOR` | Distinct catalog-vector carriers with one zero-based dimension, including empty values; atomic elements inside an outer SQL array |
 | `REGTYPE` | Type-catalog OID over the integer carrier; cast to text or use PostgreSQL result formatting for its visible SQL name |
 | `REGCOLLATION` | Collation-catalog OID over the integer carrier; supports numeric casts, quoted catalog names, arrays and durable values |
@@ -53,7 +54,7 @@ PostgreSQL's internal `"char"` differs from `CHAR(n)`: empty text denotes byte z
 
 ## Integer and serial behavior
 
-`SMALLINT`, `INTEGER`, and `BIGINT` retain distinct declared identities and enforce PostgreSQL's signed 16-bit, 32-bit, and 64-bit ranges at casts, writes, schema rewrites, and supported migration boundaries. `OID` casts preserve the source integer width, including PostgreSQL's sign-extension behavior for negative `SMALLINT` and `INTEGER`, while negative `BIGINT` to `OID` raises `22003`; `XID` accepts its PostgreSQL text input but rejects integer and OID cast sources with `42846`.
+`SMALLINT`, `INTEGER`, and `BIGINT` retain distinct declared identities and enforce PostgreSQL's signed 16-bit, 32-bit, and 64-bit ranges at casts, writes, schema rewrites, and supported migration boundaries. `OID` casts preserve the source integer width, including PostgreSQL's sign extension for negative `SMALLINT` and `INTEGER`. A negative `BIGINT` cast to `OID` raises `22003`. `XID` and `CID` accept PostgreSQL's unsigned identifier text syntax. A cast from an integer or `OID` to either type raises `42846`. Command identifiers support equality and print in unsigned decimal.
 
 Text input to an integer type reads what PostgreSQL's `int2in`, `int4in` and `int8in` read: surrounding whitespace, an optional sign, and decimal digits or `0x`, `0o` and `0b` digits that single underscores may separate, so `'0x1F'::integer` is 31 and `' 1_000 '::bigint` is 1000. A text outside the type's range reports `22003`, `value "40000" is out of range for type smallint`, and any other text `22P02`.
 

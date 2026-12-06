@@ -75,7 +75,6 @@ fn effects(body: &str) -> [bool; 3] {
     let function = crate::plpgsql::parse_function(&definition).unwrap();
     let context = QueryEffectContext {
         catalog: &Catalog,
-        optimizer_effects: |_| false,
         graph_effects: |_| Ok(false),
     };
     [
@@ -140,7 +139,6 @@ fn sequence_values_require_lock_scopes_without_reclassifying_read_only_effects()
 fn domain_constraint_changes_remain_forbidden_in_read_only_transactions() {
     let context = QueryEffectContext {
         catalog: &Catalog,
-        optimizer_effects: |_| false,
         graph_effects: |_| Ok(false),
     };
     for action in [
@@ -183,7 +181,6 @@ fn unparsed_procedural_statement_is_conservative_without_running_the_parser() {
     };
     let context = QueryEffectContext {
         catalog: &Catalog,
-        optimizer_effects: |_| false,
         graph_effects: |_| Ok(false),
     };
     let (mutates, metadata) =
@@ -205,7 +202,6 @@ fn unparsed_procedural_statement_is_conservative_without_running_the_parser() {
 fn sequence_effect_classification_preserves_catalog_admission_diagnostics() {
     let context = QueryEffectContext {
         catalog: &Catalog,
-        optimizer_effects: |_| false,
         graph_effects: |_| Ok(false),
     };
     for function in ["nextval('denied_ids')", "setval('denied_ids', 42)"] {

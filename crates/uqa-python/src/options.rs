@@ -6,7 +6,7 @@
 
 //! Compression, database-format, and scoring-mode option parsing.
 
-use super::{runtime_error, Engine, PyResult, PyValueError, SQLiteCompressionOptions, ScoringMode};
+use super::{PyResult, PyValueError, SQLiteCompressionOptions};
 
 pub(super) fn compression_options(
     codec: &str,
@@ -24,16 +24,11 @@ pub(super) fn compression_options(
 }
 
 pub(super) fn scoring_mode(
-    engine: &Engine,
-    table: &str,
-    field: &str,
     scoring: &str,
-) -> PyResult<ScoringMode> {
-    engine
-        .resolve_scoring_mode(
-            table,
-            field,
-            scoring.parse().map_err(PyValueError::new_err)?,
-        )
-        .map_err(runtime_error)
+    count: Option<f64>,
+) -> PyResult<uqa_sql::retrieval::TextScoringMode> {
+    scoring
+        .parse::<uqa_sql::retrieval::TextScoringMode>()
+        .and_then(|mode| mode.with_expected_relevant(count))
+        .map_err(PyValueError::new_err)
 }

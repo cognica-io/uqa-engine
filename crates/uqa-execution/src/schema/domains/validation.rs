@@ -140,7 +140,8 @@ fn validate_table<S: Clone + 'static>(
         candidates: None,
         command_changes: inputs.tables.command_overlay_changes(&name)?,
         table_name: name,
-    });
+    })
+    .with_read_control(inputs.tables.index_read_control()?);
     loop {
         // One projected row is retained; validation memory does not grow with the table.
         let rows = source

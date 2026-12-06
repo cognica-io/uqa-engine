@@ -304,3 +304,19 @@ fn array_normalization_preserves_arrays_inside_composite_values() {
         Value::Array(array)
     );
 }
+#[test]
+fn tuple_identifiers_round_trip_the_full_sql_domain() {
+    let value = Value::TupleIdentifier(crate::TupleIdentifier {
+        block: u32::MAX,
+        offset: u16::MAX,
+    });
+    let encoded = serde_json::to_string(&value).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&encoded).unwrap(), value);
+    for malformed in [
+        r#"{"$uqa_type":"tuple_identifier","block":4294967296,"offset":1}"#,
+        r#"{"$uqa_type":"tuple_identifier","block":1,"offset":65536}"#,
+        r#"{"$uqa_type":"tuple_identifier","block":0,"offset":-1}"#,
+    ] {
+        assert!(serde_json::from_str::<Value>(malformed).is_err());
+    }
+}

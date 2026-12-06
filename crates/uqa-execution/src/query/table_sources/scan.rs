@@ -27,7 +27,7 @@ use uqa_sql::{
     },
     semantics::{
         source_filters::{has_filters_for_qualifier, qualifier_filter_with_control},
-        TABLE_OID_COLUMN, XMIN_COLUMN,
+        TABLE_OID_COLUMN,
     },
     SQLError, SQLParam,
 };
@@ -205,21 +205,21 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             schema.push_produced(control.copy_text(visible)?)?;
         }
     }
-    let include_table_oid = policy_row
-        || wanted.as_ref().is_some_and(|wanted| {
-            wanted
-                .requested_columns()
-                .any(|column| column == TABLE_OID_COLUMN)
-        });
-    let include_xmin = policy_row
-        || wanted.as_ref().is_some_and(|wanted| {
-            wanted
-                .requested_columns()
-                .any(|column| column == XMIN_COLUMN)
-        });
-    if include_xmin {
-        columns.push_produced(control.copy_text(XMIN_COLUMN)?)?;
-        schema.push_produced(control.copy_text(XMIN_COLUMN)?)?;
+    let requested_attribute = |name: &str| {
+        policy_row
+            || wanted.is_some_and(|wanted| wanted.requested_columns().any(|field| field == name))
+    };
+    let include_table_oid = requested_attribute(TABLE_OID_COLUMN)
+        && !schema.iter().any(|visible| visible == TABLE_OID_COLUMN);
+    for attribute in uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES {
+        let name = attribute.name();
+        if name != TABLE_OID_COLUMN
+            && requested_attribute(name)
+            && !schema.iter().any(|visible| visible == name)
+        {
+            columns.push_produced(control.copy_text(name)?)?;
+            schema.push_produced(control.copy_text(name)?)?;
+        }
     }
     if include_table_oid {
         schema.push_produced(control.copy_text(TABLE_OID_COLUMN)?)?;
@@ -401,6 +401,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             control.combine(control.combine(name_memory, column_memory), schema_memory),
         )?;
         let batch_bytes = context.runtime.work_mem_bytes()?;
+        let read_control = context.tables.index_read_control()?;
         if let Some((probe, diagnostics)) = runtime_key {
             let resources = control.capture();
             let operator =
@@ -418,6 +419,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                         let control = resources.control();
                         let input =
                             LocalTableRowSource::from_produced(control.finish(config, memory)?)
+                                .with_read_control(read_control)
                                 .with_scan_batch_bytes(batch_bytes);
                         diagnostics.observe(
                             crate::TableScan::boxed_with_control(
@@ -431,7 +433,9 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
                 )?;
             return Ok(Some((operator, filter_pushed)));
         }
-        let source = LocalTableRowSource::from_produced(config).with_scan_batch_bytes(batch_bytes);
+        let source = LocalTableRowSource::from_produced(config)
+            .with_read_control(read_control)
+            .with_scan_batch_bytes(batch_bytes);
         sources.push_produced(control.finish(source, control.empty_reservation())?)?;
     }
     let sources = sources.finish()?;
@@ -466,7 +470,7 @@ fn requested_document_fields(projection: &SourceProjection) -> impl Iterator<Ite
     projection
         .requested_columns()
         .filter(move |column| match *column {
-            XMIN_COLUMN | TABLE_OID_COLUMN => false,
+            name if uqa_sql::schema::columns::SystemAttribute::from_name(name).is_some() => false,
             uqa_sql::semantics::DOC_ID_COLUMN => !metadata.includes_doc_id(),
             uqa_sql::semantics::SCORE_COLUMN => !metadata.includes_score(),
             _ => true,

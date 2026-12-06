@@ -15,7 +15,7 @@ use crate::mutation::{
         decode_prepared_mutation_action_row, prepared_mutation_action_schema,
         push_prepared_mutation_action, PreparedMutationAction,
     },
-    returning::DmlReturningShape,
+    returning::DMLReturningShape,
     rows::join_rows as dml_join_rows,
     statement_end,
     triggers::queue::StatementEvent,
@@ -309,7 +309,7 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
         events.into_after_rows(),
     )?;
     if !stmt.returning.is_empty() {
-        let shape = DmlReturningShape {
+        let shape = DMLReturningShape {
             table: &target,
             target_qualifier: &stmt.target_qualifier,
             aliases: &stmt.returning_aliases,

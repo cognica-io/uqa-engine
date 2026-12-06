@@ -271,7 +271,10 @@ fn positional_trigger_record(
     columns: &[(String, uqa_sql::ast::ColumnType)],
     values: Option<&[Value]>,
 ) -> Result<Value> {
-    if values.is_some_and(|values| values.len() != columns.len()) {
+    let Some(values) = values else {
+        return Ok(Value::Null);
+    };
+    if values.len() != columns.len() {
         return Err(SQLError::Internal(
             "INSTEAD OF trigger row does not match the view row type".into(),
         ));
@@ -279,16 +282,8 @@ fn positional_trigger_record(
     Ok(Value::Record(
         columns
             .iter()
-            .enumerate()
-            .map(|(position, (name, _))| {
-                (
-                    name.clone(),
-                    values
-                        .and_then(|values| values.get(position))
-                        .cloned()
-                        .unwrap_or(Value::Null),
-                )
-            })
+            .zip(values)
+            .map(|((name, _), value)| (name.clone(), value.clone()))
             .collect::<Vec<_>>()
             .into(),
     ))

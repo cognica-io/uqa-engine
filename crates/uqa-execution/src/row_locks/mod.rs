@@ -120,5 +120,6 @@ pub mod recheck;
 pub mod retry_cache;
 
 pub mod session;
+pub mod tuple_headers;
 
 pub mod publication;

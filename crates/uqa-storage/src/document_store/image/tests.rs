@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::mvcc::{MultiXactStatus, TupleVersionMark, TupleXmax};
 use crate::{document_store::Document, DocumentStore, MemoryDocumentStore, ReadOnlySnapshot};
 use std::collections::BTreeMap;
 use uqa_core::{DatumValue, RecordValue};
@@ -22,7 +23,26 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
         DocumentMetadata::with_tuple_xmin(u32::MAX),
     ] {
         let located = legacy.with_tuple_location(location);
-        for (metadata, version) in [(legacy, MAGIC), (located, LOCATED_MAGIC)] {
+        for (metadata, version) in [
+            (legacy, MAGIC),
+            (located, LOCATED_MAGIC),
+            (legacy.with_tuple_command_id(0), HEADER_MAGIC),
+            (located.with_tuple_command_id(u32::MAX - 1), HEADER_MAGIC),
+            (
+                located.with_tuple_mark(TupleVersionMark {
+                    xmax: TupleXmax::MultiXact(u32::MAX.try_into().unwrap()),
+                    retiring_command: None,
+                }),
+                HEADER_MAGIC,
+            ),
+            (
+                located.with_tuple_mark(TupleVersionMark {
+                    xmax: TupleXmax::single(41.try_into().unwrap(), MultiXactStatus::Update),
+                    retiring_command: Some(0),
+                }),
+                HEADER_MAGIC,
+            ),
+        ] {
             let mut bytes = Vec::new();
             write(
                 fields.iter().map(|(name, value)| (name.as_str(), value)),
@@ -35,7 +55,26 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
             let decoded = decode_document_image(&bytes, &control).unwrap();
             assert_eq!(decoded.metadata(), metadata);
             assert_eq!(decoded.fields(), &fields);
-            if version == LOCATED_MAGIC {
+            let header = DocumentImageHeader::from(metadata);
+            let (stored, remaining) = DocumentImageHeader::split(&bytes).unwrap();
+            assert_eq!(stored, metadata);
+            assert_eq!(remaining, &bytes[header.as_ref().len()..]);
+            assert_eq!(
+                DocumentImageHeader::decode(header.as_ref()).unwrap(),
+                metadata
+            );
+            assert!(DocumentImageHeader::decode(&bytes).is_err());
+            if version == HEADER_MAGIC {
+                for flag in [0, u8::MAX] {
+                    let mut invalid = header.as_ref().to_vec();
+                    invalid[HEADER_MAGIC.len()] = flag;
+                    assert!(DocumentImageHeader::decode(&invalid).is_err());
+                }
+            }
+            for length in 0..header.as_ref().len() {
+                assert!(DocumentImageHeader::split(&bytes[..length]).is_err());
+            }
+            if metadata.tuple_location().is_some() {
                 let offset = 9 + 4 * usize::from(legacy.tuple_xmin().is_some());
                 for length in 0..6 {
                     assert!(decode_document_image(&bytes[..offset + length], &control).is_err());
@@ -44,6 +83,36 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
                 assert!(decode_document_image(&bytes, &control).is_err());
             }
         }
+    }
+}
+
+#[test]
+fn marked_images_preserve_the_observed_command_and_validate_the_xmax_namespace() {
+    let original = DocumentMetadata::with_tuple_xmin(39).with_tuple_command_id(7);
+    let locker = TupleXmax::single(41.try_into().unwrap(), MultiXactStatus::ForNoKeyUpdate);
+    let group = TupleXmax::MultiXact(41.try_into().unwrap());
+    for (xmax, outgoing, expected) in [(locker, None, 7), (group, Some(0), 0)] {
+        let observed = original.with_tuple_mark(TupleVersionMark {
+            xmax,
+            retiring_command: outgoing,
+        });
+        let header = DocumentImageHeader::from(observed);
+        let decoded = DocumentImageHeader::decode(header.as_ref()).unwrap();
+        assert_eq!(decoded.tuple_xmax(), Some(xmax));
+        assert_eq!(decoded.tuple_command_id(), Some(expected));
+        assert_eq!(original.tuple_command_id(), Some(7));
+        assert!(original.tuple_xmax().is_none());
+        let bare = DocumentMetadata::default().with_tuple_mark(TupleVersionMark {
+            xmax,
+            retiring_command: None,
+        });
+        let mut bytes = DocumentImageHeader::from(bare).as_ref().to_vec();
+        let tag = HEADER_MAGIC.len() + 1;
+        bytes[tag..].fill(0);
+        assert!(DocumentImageHeader::decode(&bytes).is_err());
+        bytes[tag] = u8::MAX;
+        bytes[tag + 1] = 1;
+        assert!(DocumentImageHeader::decode(&bytes).is_err());
     }
 }
 

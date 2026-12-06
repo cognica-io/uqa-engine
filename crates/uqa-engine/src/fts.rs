@@ -223,6 +223,7 @@ impl Engine {
         self.add_prepared_document_impl_with_fts(table, doc_id, document, inserted, true, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn add_prepared_document_without_fts_impl(
         &self,
         table: &str,
@@ -239,6 +240,7 @@ impl Engine {
         doc_id: DocId,
         document: uqa_storage::StoredDocument,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
+        index_fts: bool,
     ) -> Result<(), SQLError> {
         let (fields, metadata) = document.into_parts();
         self.add_prepared_document_impl_with_fts(
@@ -246,7 +248,7 @@ impl Engine {
             doc_id,
             fields,
             inserted,
-            true,
+            index_fts,
             Some(metadata),
         )
     }
@@ -339,13 +341,10 @@ impl Engine {
         else {
             return Err(SQLError::UnknownTable(table.to_string()));
         };
-        let existed = if known_new {
-            false
+        let (existed, source) = if known_new {
+            (false, None)
         } else {
-            t.document_store
-                .read()
-                .contains_doc_id(doc_id)
-                .map_err(|error| SQLError::Internal(format!("read existing document: {error}")))?
+            self.document_replacement_source(&table_name, &t, doc_id, metadata.is_some())?
         };
         // Value-index maintenance: unindex the previous field values
         // (put may replace an existing document), index the new ones.
@@ -389,10 +388,10 @@ impl Engine {
         }
         let columns = t.columns.read().clone();
         crate::generated::strip_virtual_generated_columns(&columns, &mut document);
-        let metadata = match metadata {
-            Some(metadata) => metadata,
-            None => self.allocate_document_version(&t)?,
-        };
+        let metadata = metadata.map_or_else(
+            || self.prepare_document_write_version(&table_name, &t, doc_id, source, &document),
+            Ok,
+        )?;
         self.advance_next_id(&table_name, doc_id).map_err(|error| {
             uqa_execution::mutation::errors::identifier_storage_error(
                 "observe inserted document identity",

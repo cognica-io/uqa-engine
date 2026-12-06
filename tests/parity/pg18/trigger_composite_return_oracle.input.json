@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "target",
+      "sql": "CREATE TABLE target (id integer, value text)"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TYPE source_row AS (removed boolean, number integer, label text)"
+    },
+    {
+      "id": "drop_source_attribute",
+      "sql": "ALTER TYPE source_row DROP ATTRIBUTE removed"
+    },
+    {
+      "id": "wrong_type",
+      "sql": "CREATE TYPE wrong_row AS (number integer, label bigint)"
+    },
+    {
+      "id": "narrow_type",
+      "sql": "CREATE TYPE narrow_row AS (number integer)"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION make_row() RETURNS trigger LANGUAGE plpgsql AS $$\n        BEGIN\n            IF NEW.id = -2 THEN RETURN ROW(NEW.id)::narrow_row; END IF;\n            IF NEW.id < 0 THEN RETURN ROW(NEW.id, NULL)::wrong_row; END IF;\n            IF NEW.id = 0 THEN RETURN ROW(NEW.id, NEW.value)::target; END IF;\n            RETURN ROW(NEW.id + 1, NEW.value || '!')::source_row;\n        END $$"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE TRIGGER make_row BEFORE INSERT ON target FOR EACH ROW EXECUTE FUNCTION make_row()"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO target VALUES (0, 'original'), (7, 'changed'), (12, NULL) RETURNING id, value"
+    },
+    {
+      "id": "mismatch",
+      "sql": "INSERT INTO target VALUES (-1, NULL)"
+    },
+    {
+      "id": "bad_width",
+      "sql": "INSERT INTO target VALUES (-2, 'too short')"
+    },
+    {
+      "id": "contents",
+      "sql": "SELECT id, value FROM target ORDER BY id"
+    },
+    {
+      "id": "read_trigger_row",
+      "sql": "SELECT id,value FROM target WHERE id=8"
+    },
+    {
+      "id": "update_trigger_row",
+      "sql": "UPDATE target SET value='updated' WHERE id=8 RETURNING id,value"
+    },
+    {
+      "id": "delete_trigger_row",
+      "sql": "DELETE FROM target WHERE id=13 RETURNING id,value"
+    },
+    {
+      "id": "drop_trigger",
+      "sql": "DROP TRIGGER make_row ON target"
+    },
+    {
+      "id": "project_composite_fields",
+      "sql": "INSERT INTO target SELECT (r).number,(r).label FROM (VALUES (ROW(80,'direct')::source_row),(ROW(90,'indexed')::source_row)) source(r) ORDER BY (r).number RETURNING id,value"
+    },
+    {
+      "id": "update_projected_text",
+      "sql": "UPDATE target SET value='after projection' WHERE value='direct' RETURNING id,value"
+    },
+    {
+      "id": "index_fields",
+      "sql": "CREATE INDEX target_id_idx ON target (id)"
+    },
+    {
+      "id": "update_indexed_field",
+      "sql": "UPDATE target SET value='after index' WHERE id=90 RETURNING id,value"
+    },
+    {
+      "id": "begin_private",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "insert_private",
+      "sql": "INSERT INTO target SELECT (r).number,(r).label FROM (SELECT ROW(100,'private')::source_row AS r) source"
+    },
+    {
+      "id": "update_private",
+      "sql": "UPDATE target SET value='private update' WHERE id=100 RETURNING id,value"
+    },
+    {
+      "id": "rollback_private",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "remaining",
+      "sql": "SELECT id,value FROM target ORDER BY id"
+    }
+  ]
+}

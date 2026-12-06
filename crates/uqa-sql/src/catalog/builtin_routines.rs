@@ -16,6 +16,7 @@ use crate::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
     json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
     languages::{C_LANGUAGE, INTERNAL_LANGUAGE, SQL_LANGUAGE},
+    lock_observation::LockObservation,
     security::privilege_inquiries::ObjectPrivilegeFunction::{LargeObject, Parameter},
 };
 
@@ -111,6 +112,11 @@ impl BuiltinRoutineCatalogEntry {
         Some(body)
     }
 
+    const fn has_variadic_any(self) -> bool {
+        matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
+            && TextOutputFunction::by_oid(self.oid).is_some()
+    }
+
     pub const fn variadic_type(self) -> i64 {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.variadic_type;
@@ -118,8 +124,10 @@ impl BuiltinRoutineCatalogEntry {
         if JsonPathFunction::by_oid(self.oid).is_some() {
             return 25;
         }
+        if self.has_variadic_any() {
+            return crate::ast::ExpressionPseudoType::Any as i64;
+        }
         match self.oid {
-            3058 | 3059 => 2276,
             3343 => 25,
             4282 => 3904,
             4285 => 3906,
@@ -132,21 +140,23 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn all_argument_types(self) -> Option<&'static [i64]> {
+        if let Some(observation) = LockObservation::by_oid(self.oid) {
+            return Some(observation.all_types());
+        }
         if let Some(aggregate) = self.aggregate() {
             return aggregate.all_argument_types;
         }
         if let Some(entry) = JsonPathFunction::by_oid(self.oid) {
             return Some(entry.argument_oids);
         }
+        if self.has_variadic_any() {
+            return Some(self.argument_types);
+        }
         match self.oid {
-            1371 => Some(crate::catalog::lock_status::OIDS),
             3713 => Some(&[26, 23, 25, 25]),
             3714 => Some(&[25, 23, 25, 25]),
-            6318 => Some(&[25; crate::catalog::wait_events::NAMES.len()]),
             3343 => Some(self.argument_types),
             3322 => Some(&[3614, 25, 1005, 1009]),
-            3058 => Some(&[2276]),
-            3059 => Some(&[25, 2276]),
             3078 => Some(&[26, 20, 20, 20, 20, 16, 20, 26]),
             6427 => Some(&[2205, 20, 16]),
             1689 => Some(&[1034, 26, 26, 25, 16]),
@@ -155,18 +165,25 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn argument_modes(self) -> Option<&'static [&'static str]> {
+        if let Some(observation) = LockObservation::by_oid(self.oid) {
+            return Some(observation.modes());
+        }
         if let Some(aggregate) = self.aggregate() {
             return aggregate.argument_modes;
         }
         if JsonPathFunction::by_oid(self.oid).is_some() {
             return Some(&["i", "v"]);
         }
+        if self.has_variadic_any() {
+            return Some(if self.argument_types.len() == 1 {
+                &["v"]
+            } else {
+                &["i", "v"]
+            });
+        }
         match self.oid {
-            1371 => Some(&["o"; crate::catalog::lock_status::NAMES.len()]),
-            6318 => Some(&["o"; crate::catalog::wait_events::NAMES.len()]),
             3322 | 3713 | 3714 => Some(&["i", "o", "o", "o"]),
-            3058 => Some(&["v"]),
-            3059 | 3343 => Some(&["i", "v"]),
+            3343 => Some(&["i", "v"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
             6427 => Some(&["i", "o", "o"]),
             1689 => Some(&["i", "o", "o", "o", "o"]),
@@ -175,7 +192,8 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
-        matches!(self.oid, 1066..=1069 | 1293 | 1371 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714 | 6318)
+        LockObservation::by_oid(self.oid).is_some()
+            || matches!(self.oid, 1066..=1069 | 1293 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
     }
 
     pub const fn support_oid(self) -> i64 {
@@ -205,18 +223,20 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
+        if let Some(observation) = LockObservation::by_oid(self.oid) {
+            return observation.cost();
+        }
         match self.oid {
             3448 | 3760 | 3761 => 100.0,
-            6318 => 10.0,
             _ => 1.0,
         }
     }
 
     pub const fn estimated_rows(self) -> f64 {
-        if matches!(self.oid, 1066..=1069 | 1371 | 2765 | 2766) {
+        if let Some(observation) = LockObservation::by_oid(self.oid) {
+            observation.rows()
+        } else if matches!(self.oid, 1066..=1069 | 2765 | 2766) {
             1000.0
-        } else if self.oid == 6318 {
-            250.0
         } else if matches!(self.oid, 3713 | 3714) {
             16.0
         } else if matches!(self.oid, 1293 | 2331) {
@@ -308,8 +328,16 @@ mod substrings;
 mod support;
 mod temporal;
 mod text;
+pub use text::TextOutputFunction;
 mod text_search;
 mod type_io;
+pub(crate) use operator_support::{
+    CID_EQUAL, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED,
+    TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
+};
+pub(crate) use type_io::{
+    CID_INPUT, CID_IO, CID_OUTPUT, CID_SEND, TID_INPUT, TID_IO, TID_OUTPUT, TID_SEND,
+};
 mod windows;
 
 const fn strict_scalar(

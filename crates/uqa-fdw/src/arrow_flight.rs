@@ -58,6 +58,11 @@ pub fn quote_literal(value: &Value) -> Result<String, ArrowFlightPrepareError> {
                 "enum values have no catalog-independent Flight SQL literal".into(),
             ));
         }
+        Value::TupleIdentifier(_) => {
+            return Err(ArrowFlightPrepareError::UnsupportedLiteral(
+                "PostgreSQL tuple identifiers have no portable Flight SQL literal".into(),
+            ));
+        }
         Value::BitString(_) => {
             return Err(ArrowFlightPrepareError::UnsupportedLiteral(
                 "bit strings have no portable Flight SQL literal".into(),

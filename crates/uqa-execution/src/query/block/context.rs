@@ -40,6 +40,71 @@ pub trait QueryDocumentRead: Sync {
     fn command_overlay_holds(&self, table: &str) -> Result<bool, SQLError>;
 }
 
+/// What the enclosing SQL block observes from its retrieval predicate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RetrievalOutput {
+    CompleteScores,
+    RankedScores(usize),
+    Membership,
+}
+
+impl RetrievalOutput {
+    pub(crate) fn top_k(self) -> Option<usize> {
+        match self {
+            Self::RankedScores(k) => Some(k),
+            _ => None,
+        }
+    }
+
+    pub(super) fn exhaustive(self) -> Self {
+        match self {
+            Self::RankedScores(_) => Self::CompleteScores,
+            output => output,
+        }
+    }
+}
+
+/// An ordinary table wildcard omits metadata. Correlated inputs and bound
+/// internal slots can still observe a retrieval score.
+pub(super) fn observes_score(
+    expression: &ScalarExpr,
+    subqueries: &[uqa_sql::plan::QueryPlan],
+    stored_score: bool,
+) -> bool {
+    use uqa_sql::{
+        registry::{lookup, FunctionKind},
+        semantics::{META_QUALIFIER, META_SCORE_COLUMN, SCORE_COLUMN},
+    };
+    let mut observes = false;
+    let mut observe = |node: &ScalarExpr| {
+        observes |= match node {
+            ScalarExpr::Column(column) => !stored_score && column == SCORE_COLUMN,
+            ScalarExpr::QualifiedColumn { qualifier, column } => {
+                (qualifier == META_QUALIFIER && column == META_SCORE_COLUMN)
+                    || (!stored_score && column == SCORE_COLUMN)
+            }
+            ScalarExpr::QualifiedStar(qualifier) => qualifier == META_QUALIFIER,
+            ScalarExpr::InternalColumn(_) => true,
+            ScalarExpr::Func { name, .. } => matches!(
+                lookup(name),
+                Some(FunctionKind::ScoreBM25 | FunctionKind::ScoreBayesianBM25)
+            ),
+            _ => false,
+        }
+    };
+    if expression.contains_subquery() {
+        let mut references =
+            uqa_sql::binding::scoped_references::ScopedReferences::new(&mut observe);
+        references.expression(expression, subqueries);
+        if !references.is_complete() {
+            return true;
+        }
+    } else {
+        uqa_sql::semantics::visit_input_values(expression, &mut observe);
+    }
+    observes
+}
+
 /// Retrieval planning and execution against the caller's selected relation generation.
 pub trait RelationRetrieval: Sync {
     fn prepare_accelerated<'a>(
@@ -48,21 +113,23 @@ pub trait RelationRetrieval: Sync {
         signal_table: &'a str,
         predicate: Option<&ScalarExpr>,
         params: &'a [SQLParam],
-        capture_complete_scores: bool,
+        output: RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ScoredEntriesProducer<'a>>, SQLError>;
     fn optimized(
         &self,
         table: &str,
         predicate: Option<&ScalarExpr>,
         params: &[SQLParam],
+        output: RetrievalOutput,
     ) -> Result<Option<Vec<ScoredEntry>>, SQLError>;
     fn captured(
         &self,
         table: &str,
         predicate: Option<&ScalarExpr>,
         params: &[SQLParam],
+        output: RetrievalOutput,
     ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
-        self.optimized(table, predicate, params)
+        self.optimized(table, predicate, params, output)
             .map(|entries| entries.map(Into::into))
     }
     fn function(
@@ -72,6 +139,6 @@ pub trait RelationRetrieval: Sync {
         name: &str,
         args: &[ScalarExpr],
         params: &[SQLParam],
-        top_k: Option<usize>,
+        output: RetrievalOutput,
     ) -> Result<Vec<ScoredEntry>, SQLError>;
 }

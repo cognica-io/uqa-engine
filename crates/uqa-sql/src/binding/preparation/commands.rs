@@ -19,6 +19,63 @@ use std::borrow::Cow;
 
 mod references;
 
+impl<'a> Preparation<'a, (), ()> {
+    fn for_command_schema(
+        scope: &'a mut super::SchemaScope,
+        routines: &'a dyn super::RoutineResolution,
+        params: &'a [crate::SQLParam],
+    ) -> Result<Self, SQLError> {
+        Ok(Self {
+            parameters: super::ParameterTypes::fixed_with_control(params, &scope.control())?,
+            scope,
+            routines,
+            schema_expression: (),
+            bound_condition_queries: None,
+        })
+    }
+}
+
+impl super::SchemaScope {
+    pub(in crate::binding) fn analyze_command_schema(
+        &mut self,
+        routines: &dyn super::RoutineResolution,
+        command: &CommandPlan,
+        params: &[crate::SQLParam],
+    ) -> Result<Option<RowSchema>, SQLError> {
+        Preparation::for_command_schema(self, routines, params)?.command(command)
+    }
+}
+
+/// Analyze action clauses against the target and source row schemas supplied by execution.
+pub(crate) fn analyze_merge_action_scopes(
+    routines: &dyn super::RoutineResolution,
+    merge: &crate::plan::MergePlan,
+    target: &RowSchema,
+    source: &RowSchema,
+    params: &[crate::SQLParam],
+    binding: &super::BindingContext<'_>,
+) -> Result<(), SQLError> {
+    let mut scope = super::SchemaScope::for_analysis(binding)?;
+    let matched = RowSchema::join_with_control(
+        target,
+        source,
+        std::iter::empty::<String>(),
+        &scope.control(),
+    )?;
+    let mut analysis = Preparation::for_command_schema(&mut scope, routines, params)?;
+    analysis.placed_condition(
+        SetPlacement::JoinCondition,
+        &merge.join_condition,
+        &matched,
+        &merge.subqueries,
+        "JOIN/ON",
+    )?;
+    crate::semantics::merge::validate_full_join_condition(merge, target, source)?;
+    let (target_only, source_only) =
+        merge.unmatched_scopes(target, source, None, &analysis.scope.control())?;
+    analysis.merge_actions(merge, target, &matched, &target_only, &source_only)
+}
+
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn executable_result(
         &mut self,
@@ -190,7 +247,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     "JOIN/ON",
                 )?;
                 let result = self.command_result(command, &target, &returning, source.as_ref())?;
-                self.merge(merge, &target, &input, subqueries)?;
+                self.merge(
+                    merge,
+                    &target,
+                    &input,
+                    source.as_ref().expect("MERGE source"),
+                )?;
                 return Ok(result);
             }
             _ => {}
@@ -412,37 +474,37 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         merge: &crate::plan::MergePlan,
         target: &RowSchema,
         input: &RowSchema,
-        subqueries: &[QueryPlan],
+        source: &RowSchema,
     ) -> Result<(), SQLError> {
         if let Some(predicate) = &merge.target_predicate {
-            self.placed_condition(SetPlacement::Where, predicate, input, subqueries, "WHERE")?;
+            self.placed_condition(
+                SetPlacement::Where,
+                predicate,
+                input,
+                &merge.subqueries,
+                "WHERE",
+            )?;
         }
         let parameters = self.scope.routine_parameters.clone();
         let outer = parameters
             .as_ref()
             .map(crate::binding::RoutineParameterScope::schema);
-        let target_qualifier = merge
-            .target_alias
-            .as_deref()
-            .unwrap_or(&merge.target_qualifier);
-        let target_input = RowSchema::with_relation_qualifier_with_control(
-            target,
-            target_qualifier,
-            &self.scope.control(),
-        )?;
-        let target_input = crate::binding::overlay_outer_schema_with_control(
-            &target_input,
-            outer,
-            &self.scope.control(),
-        )?;
-        let source_input = self.source(&merge.source, subqueries, outer)?;
-        let source_input = crate::binding::overlay_outer_schema_with_control(
-            &source_input,
-            outer,
-            &self.scope.control(),
-        )?;
+        let (target_only, source_only) =
+            merge.unmatched_scopes(target, source, outer, &self.scope.control())?;
+        self.merge_actions(merge, target, input, &target_only, &source_only)
+    }
+
+    fn merge_actions(
+        &mut self,
+        merge: &crate::plan::MergePlan,
+        target: &RowSchema,
+        matched: &RowSchema,
+        target_input: &RowSchema,
+        source_input: &RowSchema,
+    ) -> Result<(), SQLError> {
+        let subqueries = &merge.subqueries;
         for clause in &merge.when_clauses {
-            let input = clause.input_scope(input, &target_input, &source_input);
+            let input = clause.input_scope(matched, target_input, source_input);
             let condition = match clause {
                 MergeWhenPlan::UpdateMatched { condition, .. }
                 | MergeWhenPlan::UpdateNotMatchedBySource { condition, .. }

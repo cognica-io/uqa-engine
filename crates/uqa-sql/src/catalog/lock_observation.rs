@@ -1,0 +1,180 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Catalog signatures and OUT parameters of the set-returning lock observation routines.
+
+use super::{
+    builtin_routines::{BuiltinRoutineCatalogEntry, BuiltinRoutineIdentity},
+    lock_status,
+    operators::OperandType,
+    wait_events,
+};
+use crate::{
+    ast::{FunctionBinding, FunctionDispatch},
+    ColumnType,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LockObservation {
+    Locks,
+    WaitEvents,
+    MultiXactMembers,
+}
+
+const MEMBERS_OIDS: &[i64] = &[
+    OperandType::Xid as i64,
+    OperandType::Xid as i64,
+    OperandType::Text as i64,
+];
+const MEMBERS_NAMES: &[&str] = &["multixid", "xid", "mode"];
+const MEMBER_PARAMETERS: usize = 1;
+const MEMBER_OUTPUT_TYPES: &[ColumnType] = &[ColumnType::Xid, ColumnType::Text];
+const WAIT_EVENT_OUTPUT_TYPES: &[ColumnType] = &wait_events::TYPES;
+
+impl LockObservation {
+    pub const ALL: [Self; 3] = [Self::Locks, Self::WaitEvents, Self::MultiXactMembers];
+
+    pub const fn identity(self) -> BuiltinRoutineIdentity {
+        match self {
+            Self::Locks => lock_status::ROUTINE,
+            Self::WaitEvents => wait_events::ROUTINE,
+            Self::MultiXactMembers => BuiltinRoutineIdentity {
+                oid: 3819,
+                name: "pg_get_multixact_members",
+                kind: 'f',
+                argument_types: MEMBERS_OIDS.split_at(MEMBER_PARAMETERS).0,
+            },
+        }
+    }
+
+    pub const fn all_names(self) -> &'static [&'static str] {
+        match self {
+            Self::Locks => lock_status::NAMES,
+            Self::WaitEvents => &wait_events::NAMES,
+            Self::MultiXactMembers => MEMBERS_NAMES,
+        }
+    }
+
+    pub const fn all_types(self) -> &'static [i64] {
+        match self {
+            Self::Locks => lock_status::OIDS,
+            Self::WaitEvents => &[OperandType::Text as i64; wait_events::NAMES.len()],
+            Self::MultiXactMembers => MEMBERS_OIDS,
+        }
+    }
+
+    pub const fn modes(self) -> &'static [&'static str] {
+        match self {
+            Self::Locks => &["o"; lock_status::NAMES.len()],
+            Self::WaitEvents => &["o"; wait_events::NAMES.len()],
+            Self::MultiXactMembers => &["i", "o", "o"],
+        }
+    }
+
+    pub const fn output_names(self) -> &'static [&'static str] {
+        self.all_names()
+            .split_at(self.identity().argument_types.len())
+            .1
+    }
+
+    pub const fn output_types(self) -> &'static [ColumnType] {
+        match self {
+            Self::Locks => lock_status::TYPES,
+            Self::WaitEvents => WAIT_EVENT_OUTPUT_TYPES,
+            Self::MultiXactMembers => MEMBER_OUTPUT_TYPES,
+        }
+    }
+
+    pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
+        let identity = self.identity();
+        BuiltinRoutineCatalogEntry {
+            oid: identity.oid as i64,
+            name: identity.name,
+            kind: "f",
+            strict: true,
+            volatility: "v",
+            parallel: "s",
+            leakproof: false,
+            return_type: OperandType::Record as i64,
+            argument_types: identity.argument_types,
+            argument_names: self.all_names(),
+            default_arguments: 0,
+            argument_defaults: None,
+            source: identity.name,
+        }
+    }
+
+    pub const fn rows(self) -> f64 {
+        match self {
+            Self::Locks | Self::MultiXactMembers => 1000.0,
+            Self::WaitEvents => 250.0,
+        }
+    }
+
+    pub const fn cost(self) -> f64 {
+        match self {
+            Self::WaitEvents => 10.0,
+            Self::Locks | Self::MultiXactMembers => 1.0,
+        }
+    }
+
+    pub const fn by_oid(oid: i64) -> Option<Self> {
+        let mut i = 0;
+        while i < Self::ALL.len() {
+            let observation = Self::ALL[i];
+            if observation.identity().oid as i64 == oid {
+                return Some(observation);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// Look up an unbound SQL name at the catalog boundary.
+    pub fn lookup(name: &str) -> Option<Self> {
+        let local = match name.split_once('.') {
+            Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
+            Some(_) => return None,
+            None => name,
+        };
+        Self::ALL
+            .into_iter()
+            .find(|item| item.identity().name.eq_ignore_ascii_case(local))
+    }
+
+    /// Recover the selected catalog signature when loading a previously stored binding.
+    pub(crate) fn from_stored_signature(binding: &FunctionBinding) -> Option<Self> {
+        if !binding.builtin || binding.object_id.is_some() || binding.resolution_error.is_some() {
+            return None;
+        }
+        let operation = Self::lookup(&binding.name)?;
+        let types = operation.identity().argument_types;
+        if types.len() != binding.argument_types.len() {
+            return None;
+        }
+        types
+            .iter()
+            .zip(&binding.argument_types)
+            .all(|(&oid, stored)| {
+                u32::try_from(oid)
+                    .ok()
+                    .and_then(OperandType::from_oid)
+                    .is_some_and(|ty| ty.catalog_name().eq_ignore_ascii_case(stored))
+            })
+            .then_some(operation)
+    }
+
+    pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        match binding {
+            Some(binding) => match binding.dispatch {
+                Some(FunctionDispatch::LockObservation(operation)) => Some(operation),
+                _ => None,
+            },
+            None => Self::lookup(name),
+        }
+    }
+}

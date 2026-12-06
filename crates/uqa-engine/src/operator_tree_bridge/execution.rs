@@ -38,7 +38,7 @@ pub(crate) fn execute_operator_tree(
     tree: &OperatorTree,
 ) -> DriverResult<OperatorOutput> {
     engine.with_direct_query_snapshot(
-        !tree_may_persist_calibration(tree),
+        true,
         |engine| {
             engine
                 .synchronize_catalog_registries()
@@ -58,7 +58,7 @@ pub(super) fn execute_public_physical_node(
     use super::OperatorTreeDriver as _;
     let engine = driver.engine;
     engine.with_direct_query_snapshot(
-        !tree_may_persist_calibration(tree),
+        true,
         |engine| {
             engine
                 .synchronize_catalog_registries()
@@ -103,7 +103,6 @@ pub(crate) fn execute_scored_tree(
 }
 
 use uqa_execution::operator_tree::runtime::expect_posting_output;
-use uqa_execution::operator_tree::runtime::tree_may_persist_calibration;
 
 #[cfg(test)]
 #[path = "transaction_boundary_tests.rs"]

@@ -33,7 +33,7 @@ use crate::{
             prepare_auto_increment_identity, prepare_insert_identity,
         },
         publication::{apply_validated_prepared_insert, finish_mutation_publication},
-        returning::{dml_returning_result, DmlReturningShape},
+        returning::{dml_returning_result, DMLReturningShape},
         statement_end,
         triggers::queue::StatementEvent,
     },
@@ -624,7 +624,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                 events.into_after_rows(),
             )?;
             if !stmt.returning.is_empty() {
-                let shape = DmlReturningShape {
+                let shape = DMLReturningShape {
                     table: &stmt.table,
                     target_qualifier: &stmt.target_qualifier,
                     aliases: &stmt.returning_aliases,

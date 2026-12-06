@@ -10,14 +10,17 @@ use super::index::value::{MemoryValueIndexesBuilder, ValueIndexes};
 use std::{io::Read, sync::Arc};
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
-    DocId,
+    DocId, TupleLocation,
 };
 use uqa_storage::{
     backup::{DecodedMemoryTableUnit, MemoryImageName},
     diskann_index::build::DiskANNTemporaryBudget,
-    document_store::{MemoryDocumentStore, MemoryDocumentStoreBuilder},
+    document_store::{
+        identifiers::DocumentIdNamespace, MemoryDocumentStore, MemoryDocumentStoreBuilder,
+    },
     inverted_index::{AnalyzerDefault, RetainedInvertedIndexBuilder},
     memory_capture::MemoryCaptureRegistry,
+    mvcc::MemoryTupleVersions,
     read_control::StorageReadControl,
     vector_index::{MemoryVectorIndexesBuilder, VectorIndexes},
     MemoryInvertedIndex, StorageBackendError, StorageBackendResult,
@@ -30,6 +33,7 @@ use value_input::ValueInput;
 pub struct MemoryTableData {
     pub last_tuple_location: Option<uqa_storage::TupleLocation>,
     pub documents: MemoryDocumentStore,
+    pub tuple_versions: MemoryTupleVersions,
     pub text: MemoryInvertedIndex,
     pub vectors: VectorIndexes,
     pub values: ValueIndexes,
@@ -37,8 +41,10 @@ pub struct MemoryTableData {
 
 /// The image reader supplies ordered table components. A failed component consumes the complete candidate, including every previously decoded row and index registration.
 pub struct MemoryTableDataInput {
-    documents: DocumentInput<MemoryDocumentStoreBuilder>,
-    text: DocumentInput<RetainedInvertedIndexBuilder>,
+    documents: ComponentInput<MemoryDocumentStoreBuilder>,
+    text: ComponentInput<RetainedInvertedIndexBuilder>,
+    tuple_versions: ComponentInput<MemoryTupleVersions, TupleLocation>,
+    tuple_namespace: Option<DocumentIdNamespace>,
     vectors: VectorInput,
     values: ValueInput,
     control: StorageReadControl,
@@ -54,34 +60,36 @@ enum VectorInput {
     },
 }
 
-enum DocumentInput<T> {
+enum ComponentInput<T, K = DocId> {
     Ready(T),
     Reading {
-        id: DocId,
+        id: K,
         input: ImageDecoder<T, StorageBackendError>,
     },
 }
 
-impl<T> DocumentInput<T> {
+impl<T, K: Copy + Eq> ComponentInput<T, K> {
     fn read(
         self,
-        id: DocId,
+        id: K,
         reader: &mut dyn Read,
         window: ImageDecodeWindow,
-        begin: impl FnOnce(T, DocId) -> StorageBackendResult<ImageDecoder<T, StorageBackendError>>,
+        begin: impl FnOnce(T, K) -> StorageBackendResult<ImageDecoder<T, StorageBackendError>>,
     ) -> StorageBackendResult<(Self, bool)> {
         let mut input = match self {
-            Self::Ready(documents) => begin(documents, id)?,
+            Self::Ready(component) => begin(component, id)?,
             Self::Reading {
                 id: selected,
                 input,
             } if id == selected => input,
             Self::Reading { .. } => {
-                return Err(invalid("document input changed its selected identity"))
+                return Err(invalid(
+                    "table component input changed its selected identity",
+                ))
             }
         };
         Ok(match input.advance(reader, window)? {
-            Some(documents) => (Self::Ready(documents), true),
+            Some(component) => (Self::Ready(component), true),
             None => (Self::Reading { id, input }, false),
         })
     }
@@ -148,8 +156,10 @@ impl MemoryTableDataInput {
         temporary: &DiskANNTemporaryBudget,
     ) -> Self {
         Self {
-            documents: DocumentInput::Ready(MemoryDocumentStoreBuilder::new(control)),
-            text: DocumentInput::Ready(text),
+            documents: ComponentInput::Ready(MemoryDocumentStoreBuilder::new(control)),
+            text: ComponentInput::Ready(text),
+            tuple_versions: ComponentInput::Ready(MemoryTupleVersions::new(control.memory())),
+            tuple_namespace: None,
             vectors: VectorInput::Ready(MemoryVectorIndexesBuilder::new(registry, control)),
             values: ValueInput::Ready(MemoryValueIndexesBuilder::new(registry, control)),
             control: control.clone(),
@@ -164,11 +174,26 @@ impl MemoryTableDataInput {
         generation: [u8; 16],
         last: Option<uqa_storage::TupleLocation>,
     ) -> StorageBackendResult<Self> {
-        let DocumentInput::Ready(documents) = self.documents else {
+        let ComponentInput::Ready(documents) = self.documents else {
             return Err(invalid("document input has already started"));
         };
-        self.documents = DocumentInput::Ready(documents.with_tuple_locations(generation, last)?);
+        self.documents = ComponentInput::Ready(documents.with_tuple_locations(generation, last)?);
         Ok(self)
+    }
+
+    /// Bind both document allocation and independently retained marks to the captured physical table.
+    pub fn with_tuple_namespace(
+        self,
+        table: DocumentIdNamespace,
+        last: Option<TupleLocation>,
+    ) -> StorageBackendResult<Self> {
+        let mut data = self.with_tuple_locations(table.generation, last)?;
+        let ComponentInput::Ready(versions) = &mut data.tuple_versions else {
+            return Err(invalid("tuple mark input has already started"));
+        };
+        versions.restore_allocation(table, last)?;
+        data.tuple_namespace = Some(table);
+        Ok(data)
     }
 
     /// Consume one complete native data image. The surrounding Storage image reader owns address order and required metadata admission; native component decoders reject duplicate identities and invalid or trailing payload bytes.
@@ -206,13 +231,18 @@ impl MemoryTableDataInput {
                 "table input requires a nonzero byte and poll window",
             ));
         }
+        if !matches!(self.tuple_versions, ComponentInput::Ready(_))
+            && !matches!(unit, DecodedMemoryTableUnit::TupleMark(_))
+        {
+            return Err(invalid("tuple mark input has not completed"));
+        }
         if self.values.reading() {
             return self.advance_values(unit, reader, window);
         }
         if matches!(self.vectors, VectorInput::Reading { .. }) {
             return self.advance_vector(unit, reader, window);
         }
-        if !matches!(self.text, DocumentInput::Ready(_))
+        if !matches!(self.text, ComponentInput::Ready(_))
             && !matches!(unit, DecodedMemoryTableUnit::Text(_))
         {
             return Err(invalid("text document input has not completed"));
@@ -228,7 +258,7 @@ impl MemoryTableDataInput {
             self.control.check()?;
             return Ok((self, complete));
         }
-        if !matches!(self.documents, DocumentInput::Ready(_)) {
+        if !matches!(self.documents, ComponentInput::Ready(_)) {
             return Err(invalid("document input has not completed"));
         }
         match unit {
@@ -256,6 +286,19 @@ impl MemoryTableDataInput {
                     input: vectors.image_input(field.clone(), &self.temporary)?,
                 };
                 self.advance_vector(unit, reader, window)
+            }
+            DecodedMemoryTableUnit::TupleMark(location) => {
+                let table = self
+                    .tuple_namespace
+                    .ok_or_else(|| invalid("tuple mark has no table namespace"))?;
+                let (marks, complete) =
+                    self.tuple_versions
+                        .read(*location, reader, window, |marks, location| {
+                            marks.image_input(table, location, &self.control)
+                        })?;
+                self.tuple_versions = marks;
+                self.control.check()?;
+                Ok((self, complete))
             }
             DecodedMemoryTableUnit::ValueIndex { .. } => self.advance_values(unit, reader, window),
         }
@@ -307,13 +350,21 @@ impl MemoryTableDataInput {
     pub fn finish(self) -> StorageBackendResult<MemoryTableData> {
         let value = self;
         value.control.check()?;
-        let DocumentInput::Ready(documents) = value.documents else {
+        let ComponentInput::Ready(documents) = value.documents else {
             return Err(invalid("document input has not completed"));
         };
-        let DocumentInput::Ready(text) = value.text else {
+        let ComponentInput::Ready(text) = value.text else {
             return Err(invalid("text document input has not completed"));
         };
+        let ComponentInput::Ready(mut tuple_versions) = value.tuple_versions else {
+            return Err(invalid("tuple mark input has not completed"));
+        };
+        if let Some(table) = value.tuple_namespace {
+            tuple_versions.restore_allocation(table, documents.last_tuple_location())?;
+        }
         Ok(MemoryTableData {
+            tuple_versions: tuple_versions
+                .into_mutation_budget(&uqa_core::memory::MemoryBudget::new(usize::MAX)),
             last_tuple_location: documents.last_tuple_location(),
             documents: documents.finish()?,
             text: text.finish_writable()?,

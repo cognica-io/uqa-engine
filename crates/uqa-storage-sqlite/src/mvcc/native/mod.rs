@@ -27,6 +27,7 @@ mod layout;
 mod maintenance;
 mod notifications;
 pub(super) use maintenance::NativeMaintenanceRecords;
+mod multixact;
 mod occurrence_guards;
 mod owners;
 mod physical;
@@ -39,6 +40,8 @@ mod sequence_values;
 mod sequences;
 mod session;
 mod standalone_graph;
+mod tuple_marks;
+pub(super) use tuple_marks::NativeTupleMarkRecords;
 mod vector_guards;
 
 pub(crate) use session::{NativeSnapshot, PrivateRows};
@@ -55,8 +58,47 @@ mod tests;
 
 pub use family::NativeRecordFamily;
 pub use key::{NativeRecordIdentity, NativeRecordOwner};
+pub(crate) use layout::document_row;
 pub use layout::{NativeColumnType, NativeRecordLayout};
 pub use row::{decode_row, encode_row};
+
+#[cfg(test)]
+fn remove_later_provider_tables(
+    connection: &rusqlite::Connection,
+    version: u32,
+) -> rusqlite::Result<()> {
+    for &(_, family, _) in format::PROVIDER_TABLES
+        .iter()
+        .filter(|(introduced, _, _)| *introduced > version)
+        .rev()
+    {
+        let table = family.layout().table;
+        assert_eq!(
+            connection.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row
+                .get::<_, i64>(0))?,
+            0
+        );
+        connection.execute_batch(&format!("DROP TABLE {table}"))?;
+    }
+    Ok(())
+}
+
+/// Construct the predecessor schema without tuple marks or the later document header columns.
+#[cfg(test)]
+pub(super) fn use_original_tuple_schema(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
+    remove_later_provider_tables(connection, format::TUPLE_MARK_VERSION - 1)?;
+    let layout = NativeRecordFamily::Documents.layout();
+    for column in layout.columns[NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS..]
+        .iter()
+        .rev()
+    {
+        connection.execute_batch(&format!(
+            "ALTER TABLE {} DROP COLUMN {column}",
+            layout.table
+        ))?;
+    }
+    Ok(())
+}
 
 use rusqlite::types::ValueRef;
 use uqa_core::memory::BudgetedVec;
@@ -89,15 +131,17 @@ impl NativeRecord {
         control.cancellation().check()?;
         let layout = family.layout();
         let identity = NativeRecordIdentity::new(family, owner)?;
-        let expanded;
-        let values = match (family, values) {
-            (NativeRecordFamily::Documents, [table, id, body, xmin]) => {
-                expanded = [*table, *id, *body, *xmin, ValueRef::Null];
-                expanded.as_slice()
-            }
-            _ => values,
+        let mut expanded = [ValueRef::Null; layout::DOCUMENT_COLUMNS.len()];
+        let values = if family == NativeRecordFamily::Documents
+            && (NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS..expanded.len())
+                .contains(&values.len())
+        {
+            expanded[..values.len()].copy_from_slice(values);
+            &expanded[..]
+        } else {
+            values
         };
-        identity.validate_row(values)?;
+        identity.validate_row(values, control)?;
         let mut components = BudgetedVec::new(control.memory());
         for &column in layout.identity_columns {
             components.push(values[column])?;
@@ -134,7 +178,7 @@ pub fn decode_record<'a>(
     let identity = NativeRecordIdentity::decode(key)?;
     let layout = identity.family().layout();
     let values = layout.decode_values(row, control)?;
-    identity.validate_row(&values)?;
+    identity.validate_row(&values, control)?;
     if !identity.matches_row_key(key, &values, control)? {
         return Err(invalid("native row does not match its record key"));
     }

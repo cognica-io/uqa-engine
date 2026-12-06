@@ -10,9 +10,10 @@ use super::{FilterPushdownScope, SourcePlan};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
     binding::production::{BindingMap, BindingNameSet},
+    schema::columns::SystemAttribute,
     semantics::{
         query_plan_output_columns_with_control, visit_source_qualifiers_with_control,
-        DOC_ID_COLUMN, SCORE_COLUMN, TABLE_OID_COLUMN, XMIN_COLUMN,
+        DOC_ID_COLUMN, SCORE_COLUMN,
     },
     SQLError,
 };
@@ -233,7 +234,11 @@ fn table_columns<'a>(
     for column in columns {
         output.push_produced(control.copy_text(column)?)?;
     }
-    for pseudo in [TABLE_OID_COLUMN, XMIN_COLUMN, DOC_ID_COLUMN, SCORE_COLUMN] {
+    for pseudo in SystemAttribute::ROW_ATTRIBUTES
+        .map(SystemAttribute::name)
+        .into_iter()
+        .chain([DOC_ID_COLUMN, SCORE_COLUMN])
+    {
         if !output.iter().any(|column| column == pseudo) {
             output.push_produced(control.copy_text(pseudo)?)?;
         }

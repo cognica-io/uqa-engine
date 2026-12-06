@@ -19,6 +19,24 @@ impl TableRead for TableState {
         self.document_store.read()
     }
 
+    fn observe_tuple_header(
+        &self,
+        metadata: uqa_storage::DocumentMetadata,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> Result<uqa_storage::DocumentMetadata, uqa_sql::SQLError> {
+        let Some(location) = metadata.tuple_location() else {
+            return Ok(metadata);
+        };
+        let mark = self
+            .tuple_versions
+            .owner()
+            .and_then(|owner| owner.read_mark(self.document_id_namespace(), location, control))
+            .map_err(|error| {
+                uqa_execution::storage_errors::storage_error("read physical tuple header", &error)
+            })?;
+        Ok(mark.map_or(metadata, |mark| metadata.with_tuple_mark(mark)))
+    }
+
     fn maps_integer_keys(&self) -> bool {
         *self.maps_integer_keys.read()
     }
@@ -105,6 +123,10 @@ impl QueryTableAccess for Engine {
     }
 }
 impl uqa_execution::query::indexed_filter::QueryIndexRead for Engine {
+    fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        Some(self)
+    }
+
     fn visit_value_index(
         &self,
         table: &str,
@@ -216,20 +238,22 @@ impl RetrievalAccess for Engine {
         predicate: &ScalarExpr,
         params: &[SQLParam],
         committed: bool,
+        output: uqa_execution::query::block::context::RetrievalOutput,
     ) -> Result<Option<uqa_execution::query::scored_input::ProducedScoredEntries>, SQLError> {
-        let read = |session: &Engine| {
+        let read = |session: &Engine, table: &str| {
             uqa_execution::query::block::where_filter::capture_typed_retrieval(
                 &session.source_execution_context(),
                 table,
                 Some(predicate),
                 params,
                 &crate::capabilities::query_scope::new_for_current_routine(session)?,
+                output,
             )
         };
         if committed {
             self.with_committed_retrieval(table, read)
         } else {
-            read(self)
+            read(self, table)
         }
     }
 }

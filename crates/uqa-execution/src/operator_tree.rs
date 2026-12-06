@@ -288,8 +288,16 @@ fn explain_recursive(op: &OperatorTree, lines: &mut Vec<String>, indent: usize) 
             ));
             explain_recursive(source, lines, indent + 1);
         }
-        OperatorTree::BayesianScore { source, field } => {
-            lines.push(format!("{prefix}BayesianScoreQuery(field={field:?})"));
+        OperatorTree::BayesianScore {
+            source,
+            field,
+            expected_relevant,
+        } => {
+            let count = expected_relevant
+                .map_or_else(String::new, |count| format!(", expected_relevant={count}"));
+            lines.push(format!(
+                "{prefix}BayesianScoreQuery(field={field:?}{count})"
+            ));
             explain_recursive(source, lines, indent + 1);
         }
         OperatorTree::Filter { field, source, .. } => {

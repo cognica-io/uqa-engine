@@ -73,6 +73,7 @@ pub struct SearchTask {
     pub(super) query: String,
     pub(super) top_k: usize,
     pub(super) scoring: String,
+    pub(super) expected_relevant: Option<f64>,
 }
 
 impl Task for SearchTask {
@@ -80,9 +81,9 @@ impl Task for SearchTask {
     type JsValue = Vec<SearchHit>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        let mode = scoring_mode(&self.engine, &self.table, &self.field, &self.scoring)?;
+        let mode = scoring_mode(&self.scoring, self.expected_relevant)?;
         self.engine
-            .search(&self.table, &self.field, &self.query, &mode, self.top_k)
+            .search_with_scoring_mode(&self.table, &self.field, &self.query, mode, self.top_k)
             .map_err(runtime_error)
     }
 
@@ -151,6 +152,7 @@ pub struct HybridSearchTask {
     pub(super) query_vector: Vec<f32>,
     pub(super) top_k: usize,
     pub(super) knn_pool: usize,
+    pub(super) expected_relevant: Option<f64>,
 }
 
 impl Task for HybridSearchTask {
@@ -167,7 +169,9 @@ impl Task for HybridSearchTask {
             knn_pool: self.knn_pool,
             top_k: self.top_k,
         };
-        self.engine.hybrid_search(&params).map_err(runtime_error)
+        self.engine
+            .hybrid_search_with_count(&params, self.expected_relevant)
+            .map_err(runtime_error)
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -185,6 +189,7 @@ pub struct RobustHybridSearchTask {
     pub(super) top_k: usize,
     pub(super) knn_pool: usize,
     pub(super) alpha: f64,
+    pub(super) expected_relevant: Option<f64>,
 }
 
 impl Task for RobustHybridSearchTask {
@@ -203,7 +208,7 @@ impl Task for RobustHybridSearchTask {
             top_k: self.top_k,
         };
         self.engine
-            .robust_hybrid_search(&params)
+            .robust_hybrid_search_with_count(&params, self.expected_relevant)
             .map_err(runtime_error)
     }
 
@@ -264,12 +269,15 @@ impl Task for EstimateScoringParamsTask {
     }
 }
 
+pub(super) enum ScoringJudgments {
+    Ordered(String, Vec<u8>),
+    ByDocument(BTreeMap<String, BTreeMap<u64, u8>>),
+}
 pub struct LearnScoringParamsTask {
     pub(super) engine: RetainedValue<CoreEngine>,
     pub(super) table: String,
     pub(super) field: String,
-    pub(super) query: String,
-    pub(super) labels: Vec<u8>,
+    pub(super) judgments: ScoringJudgments,
 }
 
 impl Task for LearnScoringParamsTask {
@@ -277,9 +285,17 @@ impl Task for LearnScoringParamsTask {
     type JsValue = BTreeMap<String, f64>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        self.engine
-            .learn_scoring_params(&self.table, &self.field, &self.query, &self.labels)
-            .map_err(runtime_error)
+        match &self.judgments {
+            ScoringJudgments::Ordered(query, labels) => {
+                self.engine
+                    .learn_scoring_params(&self.table, &self.field, query, labels)
+            }
+            ScoringJudgments::ByDocument(judgments) => {
+                self.engine
+                    .learn_scoring_params_many(&self.table, &self.field, judgments)
+            }
+        }
+        .map_err(runtime_error)
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -288,6 +304,7 @@ impl Task for LearnScoringParamsTask {
 }
 
 pub struct CalibrationReportTask {
+    pub(super) expected_relevant: Option<f64>,
     pub(super) engine: RetainedValue<CoreEngine>,
     pub(super) table: String,
     pub(super) field: String,
@@ -301,7 +318,13 @@ impl Task for CalibrationReportTask {
 
     fn compute(&mut self) -> Result<Self::Output> {
         self.engine
-            .calibration_report(&self.table, &self.field, &self.query, &self.labels)
+            .calibration_report_with_count(
+                &self.table,
+                &self.field,
+                &self.query,
+                &self.labels,
+                self.expected_relevant,
+            )
             .map_err(runtime_error)
     }
 

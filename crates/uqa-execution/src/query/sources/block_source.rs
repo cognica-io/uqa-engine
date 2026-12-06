@@ -16,6 +16,7 @@ pub(in crate::query) enum BlockSourceAccess<'s, 'p> {
     Query {
         bindings: Option<&'s SourceBindings<'p>>,
         outer: Option<&'s RowSchema>,
+        membership_only: bool,
     },
     /// Derived queries have checked SELECT before validating expressions.
     Authorized(Option<&'s SourceBindings<'p>>),
@@ -32,9 +33,22 @@ pub(in crate::query) fn build_block_source<'a, S: Clone + Send + Sync + 'static>
     schema: &RowSchema,
     access: BlockSourceAccess<'_, '_>,
 ) -> Result<(Box<dyn PhysicalOperator + 'a>, Option<QualifierFilters>), SQLError> {
-    let columns = context
+    let mut columns = context
         .planning
         .column_prune(block, from, ctes, Some(schema))?;
+    if matches!(
+        access,
+        BlockSourceAccess::Query {
+            membership_only: true,
+            ..
+        }
+    ) {
+        if let Some(projections) = &mut columns {
+            for source in projections.values_mut() {
+                source.omit_retrieval_scores();
+            }
+        }
+    }
     let filters = context.planning.qualifier_filters(block, from, ctes)?;
     let locks = crate::query::locking::resolve_row_locks(
         context.locking,

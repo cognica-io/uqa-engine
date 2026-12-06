@@ -316,6 +316,7 @@ fn controlled_combined_candidates_preserve_shadowing_and_release_rejected_owners
         Catalog::new("CREATE FUNCTION public.f(value text) RETURNS text LANGUAGE SQL RETURN value");
     let resolver = RoutineOverloadContext { catalog: &catalog };
     let builtins = [crate::type_resolution::BuiltinFunctionOverload {
+        dispatch: None,
         name: "pg_catalog.f".into(),
         argument_names: vec![Some("value".into())],
         argument_types: vec![ColumnType::Text],

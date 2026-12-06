@@ -51,6 +51,41 @@ impl CatalogRoutineAnalysisContext<'_> {
             )
         })
     }
+    /// Analyze the action's command inputs and RETURNING columns before applying the rule event's restrictions on transition rows.
+    pub(crate) fn bind_rule_action(
+        &self,
+        plan: &UnifiedPlan,
+    ) -> Result<(BoundStatementRoutines, Option<RowSchema>), SQLError> {
+        self.with_scope_result(|scope| {
+            let binding = scope.binding_context()?;
+            let result = match plan {
+                UnifiedPlan::Command(command) => {
+                    let control = uqa_core::memory::ProductionControl::uncontrolled();
+                    crate::catalog::work::inline(
+                        crate::binding::preparation::analyze_stored_statement_output(
+                            self.routines,
+                            crate::plan::PlanRef::Command(command),
+                            &[],
+                            None,
+                            binding.copy_with_control(&control)?,
+                            &control,
+                            &mut (),
+                        ),
+                    )?
+                }
+                UnifiedPlan::Query(_) => None,
+            };
+            let bound = super::bind_catalog_statement_routines(
+                &CatalogRoutineContext {
+                    routines: self.routines,
+                    binding: &binding,
+                },
+                plan,
+                &[],
+            )?;
+            Ok((bound, result))
+        })
+    }
     pub fn bind_rule_inputs(
         &self,
         expression: &mut ExpressionPlan,

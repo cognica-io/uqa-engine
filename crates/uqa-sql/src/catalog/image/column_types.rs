@@ -70,6 +70,8 @@ pub(super) enum TypeTag {
     Composite = 58,
     Pseudo = 59,
     TsVector = 60,
+    CommandId = 61,
+    TupleIdentifier = 62,
 }
 impl TypeTag {
     pub(super) fn decode(tag: u8) -> Result<Self, crate::SQLError> {
@@ -135,6 +137,8 @@ impl TypeTag {
             58 => Self::Composite,
             59 => Self::Pseudo,
             60 => Self::TsVector,
+            61 => Self::CommandId,
+            62 => Self::TupleIdentifier,
             _ => return Err(super::invalid("column type tag")),
         })
     }

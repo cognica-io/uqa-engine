@@ -16,9 +16,8 @@ use uqa_core::{
     Value,
 };
 use uqa_operators::{
-    BayesianEvidenceFusionOperator, DeepGraphDirection, ExternalPriorMode, GatingSpec,
-    MultiStageCutoff, MultiStageEntry, OperatorTree, RobustPositiveEvidencePoolOperator,
-    TextScoringMode,
+    DeepGraphDirection, ExternalPriorMode, GatingSpec, MultiStageCutoff, MultiStageEntry,
+    OperatorTree, RobustPositiveEvidencePoolOperator, TextScoringMode,
 };
 use uqa_sql::{ast::ColumnType, SQLError, SQLParam};
 use uqa_storage::StorageBackendError;
@@ -138,10 +137,40 @@ impl<'a> PhysicalRetrievalDriver<'a> {
         self
     }
 
-    fn bayesian_params_for(&self, field: &str) -> DriverResult<uqa_scoring::BayesianBM25Params> {
+    fn query_bm25_params(
+        &self,
+        field: &str,
+        query: &str,
+        count: Option<f64>,
+    ) -> DriverResult<uqa_scoring::BayesianBM25Params> {
         self.context
             .text
-            .bayesian_params_for_relation(self.table, self.signal_table, field)
+            .query_bm25_params(self.table, self.signal_table, field, query, count)
+    }
+
+    fn scored_query_params<I: Iterator<Item = f64>>(
+        &self,
+        field: Option<&str>,
+        count: Option<f64>,
+        units: usize,
+        scores: impl Fn() -> I,
+    ) -> DriverResult<uqa_scoring::BayesianBM25Params> {
+        if let (None, Some(field)) = (count, field) {
+            if let Some(params) = self
+                .context
+                .text
+                .explicit_bm25_params(self.signal_table, field)?
+            {
+                return Ok(params.scaled_for_query_terms(units));
+            }
+        }
+        let population = self.context.text.calibration_population(self.table)?;
+        crate::query::retrieval::calibration::calibrate_population(population, count, |visit| {
+            for score in scores() {
+                visit(score);
+            }
+            Ok(())
+        })
     }
 
     fn with_diagnostics<T>(&self, execute: impl FnOnce() -> DriverResult<T>) -> DriverResult<T> {
@@ -207,7 +236,7 @@ impl<'a> PhysicalRetrievalDriver<'a> {
             self.context
                 .text
                 .validate_text_search_field(self.table, field)?;
-            let mode = self.text_scoring_mode(field, scoring)?;
+            let mode = self.text_scoring_mode(field, query, scoring)?;
             return self
                 .context
                 .text
@@ -226,10 +255,23 @@ impl<'a> PhysicalRetrievalDriver<'a> {
                 "physical text top-k requires one concrete field".into(),
             ));
         }
+        if matches!(
+            scoring,
+            TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_)
+        ) {
+            return self
+                .capture_text_leaf(
+                    None,
+                    query,
+                    Some(scoring),
+                    self.context.runtime.work_mem_bytes()?,
+                )?
+                .into_postings();
+        }
         let fields = self.all_field_text_fields(scoring)?;
         let mut by_document = BTreeMap::<DocId, f64>::new();
         for field in fields {
-            let mode = self.text_scoring_mode(&field, scoring)?;
+            let mode = self.text_scoring_mode(&field, query, scoring)?;
             for entry in
                 self.context
                     .text

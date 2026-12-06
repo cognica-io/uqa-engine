@@ -184,12 +184,7 @@ impl Engine {
                 metadata.columns_declared.snapshot(),
             ),
             next_id: crate::state::CatalogCell::new(*metadata.next_id.read()),
-            tuple_locations: crate::state::CatalogCell::new(
-                uqa_storage::document_store::TupleLocationCursor::restored(
-                    metadata.storage_generation(),
-                    None,
-                ),
-            ),
+            tuple_versions: metadata.tuple_versions.clone(),
             maps_integer_keys: crate::state::CatalogCell::new(*metadata.maps_integer_keys.read()),
             analyzer: crate::state::CatalogCell::from_snapshot(metadata.analyzer.snapshot()),
             column_stats: crate::state::CatalogCell::from_snapshot(

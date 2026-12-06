@@ -44,6 +44,7 @@ pub(crate) fn overloads_with_control(
         }
         output.push_produced(BuiltinFunctionOverload::from_catalog_types(
             name,
+            signature.fixed_dispatch(),
             signature.argument_names,
             types.finish()?,
             signature.return_type.clone_with_control(control)?,

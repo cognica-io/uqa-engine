@@ -20,7 +20,7 @@ pub use columns::{
 };
 mod production;
 mod record;
-pub(crate) use record::{fixed_record_output, FixedRecordOutput};
+pub(crate) use record::FixedRecordOutput;
 mod selection;
 mod types;
 pub use production::{
@@ -408,31 +408,30 @@ pub(crate) fn resolve_table_function_binding_for_types(
 }
 
 fn has_builtin_table_function_overloads(name: &str) -> bool {
-    matches!(
-        name,
-        "generate_series"
-            | "pg_listening_channels"
-            | "unnest"
-            | "regexp_matches"
-            | "regexp_split_to_table"
-            | "string_to_table"
-            | "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-            | "json_object_keys"
-            | "jsonb_object_keys"
-            | "json_each"
-            | "jsonb_each"
-            | "json_each_text"
-            | "jsonb_each_text"
-            | "pg_get_sequence_data"
-            | "pg_lock_status"
-            | "pg_get_wait_events"
-            | "ts_token_type"
-            | "pg_sequence_parameters"
-            | "aclexplode"
-    )
+    crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+        || matches!(
+            name,
+            "generate_series"
+                | "pg_listening_channels"
+                | "unnest"
+                | "regexp_matches"
+                | "regexp_split_to_table"
+                | "string_to_table"
+                | "json_array_elements"
+                | "jsonb_array_elements"
+                | "json_array_elements_text"
+                | "jsonb_array_elements_text"
+                | "json_object_keys"
+                | "jsonb_object_keys"
+                | "json_each"
+                | "jsonb_each"
+                | "json_each_text"
+                | "jsonb_each_text"
+                | "pg_get_sequence_data"
+                | "ts_token_type"
+                | "pg_sequence_parameters"
+                | "aclexplode"
+        )
 }
 
 #[cfg(test)]
@@ -451,46 +450,45 @@ fn builtin_table_function_overloads(
 }
 
 pub fn is_builtin_table_function(name: &str) -> bool {
-    matches!(
-        name,
-        "generate_series"
-            | "pg_listening_channels"
-            | "unnest"
-            | "regexp_matches"
-            | "regexp_split_to_table"
-            | "string_to_table"
-            | "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-            | "json_object_keys"
-            | "jsonb_object_keys"
-            | "json_each"
-            | "jsonb_each"
-            | "json_each_text"
-            | "jsonb_each_text"
-            | "pg_get_sequence_data"
-            | "pg_lock_status"
-            | "pg_get_wait_events"
-            | "ts_token_type"
-            | "pg_sequence_parameters"
-            | "aclexplode"
-            | "create_analyzer"
-            | "drop_analyzer"
-            | "list_analyzers"
-            | "analyze_text"
-            | "fts_index_stats"
-            | "set_table_analyzer"
-            | "pagerank"
-            | "graph_pagerank"
-            | "hits"
-            | "graph_hits"
-            | "betweenness"
-            | "graph_betweenness"
-            | "graph_edges"
-            | "rpq"
-            | "cypher"
-    )
+    crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+        || matches!(
+            name,
+            "generate_series"
+                | "pg_listening_channels"
+                | "unnest"
+                | "regexp_matches"
+                | "regexp_split_to_table"
+                | "string_to_table"
+                | "json_array_elements"
+                | "jsonb_array_elements"
+                | "json_array_elements_text"
+                | "jsonb_array_elements_text"
+                | "json_object_keys"
+                | "jsonb_object_keys"
+                | "json_each"
+                | "jsonb_each"
+                | "json_each_text"
+                | "jsonb_each_text"
+                | "pg_get_sequence_data"
+                | "ts_token_type"
+                | "pg_sequence_parameters"
+                | "aclexplode"
+                | "create_analyzer"
+                | "drop_analyzer"
+                | "list_analyzers"
+                | "analyze_text"
+                | "fts_index_stats"
+                | "set_table_analyzer"
+                | "pagerank"
+                | "graph_pagerank"
+                | "hits"
+                | "graph_hits"
+                | "betweenness"
+                | "graph_betweenness"
+                | "graph_edges"
+                | "rpq"
+                | "cypher"
+        )
 }
 
 pub fn table_function_empty_schema(

@@ -52,43 +52,19 @@ pub fn cast_value_from_with_control(
             control,
         );
     }
-    if let Some(element) = array_scalar_type_name(ty) {
-        let element = element.trim();
-        let element = element
-            .split_once('.')
-            .filter(|(schema, _)| schema.eq_ignore_ascii_case("pg_catalog"))
-            .map_or(element, |(_, name)| name);
-        if let Some(name) = ["void", "pg_node_tree"]
-            .into_iter()
-            .find(|name| element.eq_ignore_ascii_case(name))
-        {
-            return Err(SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("type \"{name}[]\" does not exist"),
-            });
-        }
-    }
+    let canonical = canonical_cast_spelling(ty, control)?;
+    let ty = canonical.as_ref().map_or(ty, |name| name.as_str());
     if matches!(v, Value::Null) {
         return Ok(control.finish(Value::Null, control.empty_reservation())?);
     }
-    // Physical cast dispatch consumes the SQL owner's resolved builtin class, including quoted identifiers and catalog interval modifiers.
-    let canonical;
-    let ty = if ty.contains('"') || ty.starts_with("pg_catalog.") {
-        canonical = crate::ColumnType::from_sql_name_with_control(ty, control)?
-            .sql_name_with_control(control)?;
-        canonical.as_str()
-    } else {
-        ty
-    };
-    let canonical_source;
-    let source_ty = match source_ty {
-        Some(source) if source.contains('"') || source.starts_with("pg_catalog.") => {
-            canonical_source = crate::ColumnType::from_sql_name_with_control(source, control)?
-                .sql_name_with_control(control)?;
-            Some(canonical_source.as_str())
-        }
-        source => source,
-    };
+    let canonical_source = source_ty
+        .map(|name| canonical_cast_spelling(name, control))
+        .transpose()?
+        .flatten();
+    let source_ty = canonical_source
+        .as_deref()
+        .map(String::as_str)
+        .or(source_ty);
     let (base, modifier) = crate::ast::split_type_modifier_with_control(ty, control)?;
     let target = base
         .trim()
@@ -188,6 +164,35 @@ pub fn cast_value_from_with_control(
         return Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?);
     }
     let value = match &**base {
+        name if name == crate::ast::ExpressionPseudoType::CString.name() => {
+            let source = canonical_cast_source_with_control(source_ty, v, control)?;
+            let source =
+                crate::ColumnType::from_expression_type_name_with_control(&source, control)?;
+            crate::type_resolution::pseudo_cast::select(
+                &crate::ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString),
+                Some(&source),
+                matches!(v, Value::Str(_)),
+                control,
+            )?;
+            return Ok(control.copy_value(v)?);
+        }
+        name if name == crate::catalog::operators::OperandType::Tid.catalog_name() => {
+            let source = canonical_cast_source_with_control(source_ty, v, control)?;
+            match v {
+                Value::TupleIdentifier(_)
+                    if crate::catalog::type_metadata::builtin_scalar_type_by_name(&source)
+                        == Some(&crate::ColumnType::TupleIdentifier) =>
+                {
+                    return Ok(control.copy_value(v)?)
+                }
+                Value::Str(text) | Value::FixedChar(text)
+                    if binary_oid::accepts_identifier_input(&source) =>
+                {
+                    super::tuple_identifier::input(text, control).map(Value::TupleIdentifier)
+                }
+                _ => Err(undefined_cast(postgres_type_display_name(&source), name)),
+            }
+        }
         "void" | "pg_catalog.void" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             if matches!(
@@ -308,7 +313,18 @@ pub fn cast_value_from_with_control(
         | "pg_catalog.regcollation"
         | "regrole"
         | "pg_catalog.regrole" => return cast_named_oid(v, target, source_ty, control),
-        "xid" | "pg_catalog.xid" => cast_xid(v, source_ty, control),
+        "xid" | "pg_catalog.xid" => cast_unsigned_identifier(
+            v,
+            source_ty,
+            crate::catalog::operators::OperandType::Xid,
+            control,
+        ),
+        "cid" | "pg_catalog.cid" => cast_unsigned_identifier(
+            v,
+            source_ty,
+            crate::catalog::operators::OperandType::Cid,
+            control,
+        ),
         "\"char\"" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             let byte = if source.as_str() == "\"char\"" {
@@ -437,7 +453,26 @@ pub fn cast_value_from_with_control(
     Ok(control.finish(value, control.empty_reservation())?)
 }
 
-/// Repeated array brackets declare dimensions; every scalar leaf uses the same element input type.
+/// Resolve catalog identifiers and array declarations at the cast boundary, before passing their physical SQL spelling to the conversion.
+fn canonical_cast_spelling(
+    name: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<String>>> {
+    let name = name.trim();
+    if name.starts_with('_')
+        || name.contains('"')
+        || name.ends_with("[]")
+        || name
+            .split_once('.')
+            .is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("pg_catalog"))
+    {
+        let ty = crate::ColumnType::from_expression_type_name_with_control(name, control)?;
+        return Ok(Some(ty.sql_name_with_control(control)?));
+    }
+    Ok(None)
+}
+
+/// Each scalar leaf has the same input type across all declared array dimensions.
 fn array_scalar_type_name(ty: &str) -> Option<&str> {
     let mut element = ty.trim().strip_suffix("[]")?.trim_end();
     while let Some(inner) = element.strip_suffix("[]") {
@@ -673,6 +708,7 @@ fn canonical_cast_source_with_control(
         Value::Decimal(_) => "numeric",
         Value::Bytes(_) => "bytea",
         Value::BitString(_) => "bit",
+        Value::TupleIdentifier(_) => crate::catalog::operators::OperandType::Tid.catalog_name(),
         Value::Temporal(TemporalValue::Date { .. }) => "date",
         Value::Temporal(TemporalValue::Time { .. }) => "time without time zone",
         Value::Temporal(TemporalValue::TimeTz { .. }) => "time with time zone",
@@ -691,14 +727,8 @@ fn canonical_cast_source_with_control(
         Value::Null => "unknown",
         Value::Void => "void",
     });
-    let declared;
-    let source = if source.contains('"') || source.starts_with("pg_catalog.") {
-        declared = crate::ColumnType::from_sql_name_with_control(source, control)?
-            .sql_name_with_control(control)?;
-        declared.as_str()
-    } else {
-        source
-    };
+    let declared = canonical_cast_spelling(source, control)?;
+    let source = declared.as_ref().map_or(source, |name| name.as_str());
     let (source, _) = crate::ast::split_type_modifier_with_control(source, control)?;
     let mut normalized = ProductionString::new(*control);
     for (index, word) in source.split_whitespace().enumerate() {
@@ -932,7 +962,9 @@ pub(super) fn cast_boolean(v: &Value) -> Result<Value> {
 pub(in crate::expr) use array::parse_pg_array_literal_with_input;
 pub(in crate::expr) use array::parse_pg_array_literal_with_work;
 pub use array::{array_dimensions, parse_pg_array_literal, parse_pg_array_literal_with_control};
-use binary_oid::{bytea_to_integer, cast_bytea, cast_named_oid, cast_oid, cast_xid};
+use binary_oid::{
+    bytea_to_integer, cast_bytea, cast_named_oid, cast_oid, cast_unsigned_identifier,
+};
 pub(crate) use temporal::text_input_is_session_independent;
 use temporal::{cast_temporal, TemporalCastTarget};
 

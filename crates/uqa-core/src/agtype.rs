@@ -183,7 +183,7 @@ pub fn agtype_type_ordinal(value: &Value) -> u8 {
         Some(EntityKind::Path) => 8,
         None => match value {
             Value::Null => 0,
-            Value::Void | Value::Str(_) | Value::FixedChar(_) => 1,
+            Value::Void | Value::Str(_) | Value::FixedChar(_) | Value::TupleIdentifier(_) => 1,
             Value::Decimal(_) => 2,
             Value::Int(_) => 3,
             Value::Float(_) => 4,
@@ -205,7 +205,9 @@ pub fn agtype_type_name(value: &Value) -> &'static str {
         Some(EntityKind::Path) => "path",
         None => match value {
             Value::Null => "null",
-            Value::Void | Value::Str(_) | Value::FixedChar(_) => "string",
+            Value::Void | Value::Str(_) | Value::FixedChar(_) | Value::TupleIdentifier(_) => {
+                "string"
+            }
             Value::Bool(_) => "boolean",
             Value::Int(_) => "integer",
             Value::Float(_) => "float",
@@ -290,6 +292,7 @@ fn render_plain_into(value: &Value, out: &mut String) {
         Value::Str(s) => render_json_string(s, out),
         Value::FixedChar(s) => render_json_string(s.trim_end_matches(' '), out),
         Value::Bytes(b) => render_json_string(&String::from_utf8_lossy(b), out),
+        Value::TupleIdentifier(value) => render_json_string(&value.to_string(), out),
         Value::BitString(_) => out.push_str(
             &serde_json::to_string(value).expect("canonical bit values serialize as tagged JSON"),
         ),
@@ -433,7 +436,8 @@ fn sort_priority(value: &Value) -> u8 {
             | Value::Str(_)
             | Value::FixedChar(_)
             | Value::Bytes(_)
-            | Value::Temporal(_) => 5,
+            | Value::Temporal(_)
+            | Value::TupleIdentifier(_) => 5,
             Value::Bool(_) => 6,
             Value::Int(_) | Value::Float(_) | Value::Decimal(_) => 7,
             Value::Null => 8,

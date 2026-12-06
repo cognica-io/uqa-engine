@@ -18,6 +18,8 @@ use crate::routines::RoutineResolution;
 use crate::{ColumnIdentity, FunctionTypeResolver};
 
 mod scalars;
+mod subquery_scopes;
+pub(super) use subquery_scopes::{SourceSubqueries, SubqueryScopes};
 
 impl SchemaScope {
     pub(super) fn with_stored_outer_internal_aliases(
@@ -243,13 +245,18 @@ impl SchemaScope {
         match root {
             RelationalPlan::QueryBlock(block) => {
                 // The sources' own expressions resolve before the sources are analyzed, so that an analysis sees the names a nested query resolved, such as its output names in GROUP BY.
+                let mut subquery_scopes =
+                    SubqueryScopes::new(block.subqueries.len(), &self.control())?;
                 if let Some(source) = block.from.as_mut() {
-                    self.bind_source_routines_for_storage_with_work(
+                    self.bind_source_routines_in_scope_with_work(
                         routines,
                         source,
-                        &block.subqueries,
+                        &mut SourceSubqueries {
+                            plans: &block.subqueries,
+                            scopes: &mut subquery_scopes,
+                        },
                         params,
-                        outer,
+                        SourceScope::new(outer),
                         work,
                     )
                     .await?;
@@ -271,19 +278,16 @@ impl SchemaScope {
                 let source_schema =
                     super::analysis::with_query_source_columns(&source_schema, block);
                 let expression_schema = overlay_outer_schema(&source_schema, outer);
-                for subquery in &mut block.subqueries {
-                    crate::catalog::work::nested!(
-                        W::MAY_SUSPEND,
-                        self.production.control(),
-                        self.bind_query_routines_for_storage_with_work(
-                            routines,
-                            subquery,
-                            params,
-                            Some(&expression_schema),
-                            work
-                        )
-                    )?;
-                }
+                subquery_scopes
+                    .bind(
+                        self,
+                        routines,
+                        &mut block.subqueries,
+                        &expression_schema,
+                        params,
+                        work,
+                    )
+                    .await?;
             }
             RelationalPlan::SetOp {
                 left,
@@ -590,28 +594,6 @@ impl SchemaScope {
             .await
     }
 
-    pub(super) async fn bind_source_routines_for_storage_with_work<
-        W: crate::catalog::work::Work + Send,
-    >(
-        &mut self,
-        engine: &dyn RoutineResolution,
-        source: &mut SourcePlan,
-        subqueries: &[QueryPlan],
-        params: &[SQLParam],
-        outer: Option<&RowSchema>,
-        work: &mut W,
-    ) -> Result<(), SQLError> {
-        self.bind_source_routines_in_scope_with_work(
-            engine,
-            source,
-            subqueries,
-            params,
-            SourceScope::new(outer),
-            work,
-        )
-        .await
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "preserves SELECT schema and row identity"
@@ -622,7 +604,7 @@ impl SchemaScope {
         &mut self,
         engine: &dyn RoutineResolution,
         source: &mut SourcePlan,
-        subqueries: &[QueryPlan],
+        subqueries: &mut SourceSubqueries<'_>,
         params: &[SQLParam],
         scope: SourceScope<'_>,
         work: &mut W,
@@ -657,7 +639,7 @@ impl SchemaScope {
                     .bind_source_in_scope_with_work(
                         engine,
                         left,
-                        subqueries,
+                        subqueries.plans,
                         params,
                         scope.with_names(),
                         work,
@@ -687,20 +669,25 @@ impl SchemaScope {
                         .bind_source_in_scope_with_work(
                             engine,
                             right,
-                            subqueries,
+                            subqueries.plans,
                             params,
                             right_scope,
                             work,
                         )
                         .await?;
-                    let input = RowSchema::join(&left_schema, &right_schema, std::iter::empty());
-                    let input = super::with_query_table_pseudo_columns(&input);
-                    let condition = scope.condition();
-                    let input = overlay_outer_schema(&input, condition.as_ref());
-                    self.bind_scalar_routines_for_storage_with_work(
-                        engine, on, &input, subqueries, params, work,
-                    )
-                    .await?;
+                    let input = super::source_schemas::join_condition_input(
+                        &left_schema,
+                        &right_schema,
+                        &self.control(),
+                    )?;
+                    let condition = scope.condition_with_control(&self.control())?;
+                    let input = super::query_expression_schema_with_control(
+                        &input,
+                        condition.as_ref(),
+                        &self.control(),
+                    )?;
+                    self.bind_source_scalar_with_work(engine, on, &input, subqueries, params, work)
+                        .await?;
                 }
                 Ok(())
             }
@@ -713,7 +700,7 @@ impl SchemaScope {
             SourcePlan::Values { rows, .. } => {
                 let input = outer.cloned().unwrap_or_default();
                 for expression in rows.iter_mut().flatten() {
-                    self.bind_scalar_routines_for_storage_with_work(
+                    self.bind_source_scalar_with_work(
                         engine, expression, &input, subqueries, params, work,
                     )
                     .await?;
@@ -740,7 +727,7 @@ impl SchemaScope {
                             1 => &right,
                             _ => &constant,
                         };
-                        self.bind_scalar_routines_for_storage_with_work(
+                        self.bind_source_scalar_with_work(
                             engine, expression, input, subqueries, params, work,
                         )
                         .await?;
@@ -749,7 +736,7 @@ impl SchemaScope {
                 }
                 let input = outer.cloned().unwrap_or_default();
                 for expression in args {
-                    self.bind_scalar_routines_for_storage_with_work(
+                    self.bind_source_scalar_with_work(
                         engine, expression, &input, subqueries, params, work,
                     )
                     .await?;
@@ -772,7 +759,7 @@ impl SchemaScope {
                                 1 => &right,
                                 _ => &constant,
                             };
-                            self.bind_scalar_routines_for_storage_with_work(
+                            self.bind_source_scalar_with_work(
                                 engine, expression, input, subqueries, params, work,
                             )
                             .await?;
@@ -781,7 +768,7 @@ impl SchemaScope {
                     }
                     let input = outer.cloned().unwrap_or_default();
                     for expression in &mut function.args {
-                        self.bind_scalar_routines_for_storage_with_work(
+                        self.bind_source_scalar_with_work(
                             engine, expression, &input, subqueries, params, work,
                         )
                         .await?;

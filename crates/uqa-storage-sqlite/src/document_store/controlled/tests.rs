@@ -85,6 +85,10 @@ fn persisted_value_samples() -> Vec<Value> {
         Value::Void,
         Value::Bool(true),
         Value::Int(i64::MIN),
+        Value::TupleIdentifier(uqa_core::TupleIdentifier {
+            block: u32::MAX,
+            offset: u16::MAX,
+        }),
         Value::Float(f64::from_bits(0x7ff8_0000_0000_0042)),
         Value::Float(-0.0),
         Value::Str("한글\u{0000}あ".into()),
@@ -360,11 +364,17 @@ fn typed_integer_tokens_and_recursion_limits_match_the_stored_deserializer() {
         );
     }
     for depth in [0, 1, 62, 63, 64, 126, 127, 128] {
-        let mut encoded = r#"{"kind":"null"}"#.to_owned();
-        for _ in 0..depth {
-            encoded = format!(r#"{{"kind":"list","value":[{encoded}]}}"#);
+        for leaf in [
+            r#"{"kind":"null"}"#,
+            r#"{"kind":"native","value":{"$uqa_type":"tuple_identifier","block":0,"offset":0}}"#,
+            r#"{"kind":"datum","value":{"$uqa_type":"datum","type_oid":23,"offset":0,"hex":"01"}}"#,
+        ] {
+            let mut encoded = leaf.to_owned();
+            for _ in 0..depth {
+                encoded = format!(r#"{{"kind":"list","value":[{encoded}]}}"#);
+            }
+            parity(encoded.as_bytes());
         }
-        parity(encoded.as_bytes());
     }
 }
 

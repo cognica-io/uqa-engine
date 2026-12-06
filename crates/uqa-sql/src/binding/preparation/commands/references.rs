@@ -10,7 +10,6 @@ use super::{
     AssignmentPlan, AssignmentTarget, CommandPlan, ConflictActionPlan, LiteralInput, Preparation,
     QueryPlan, RowSchema, SQLError, ScalarExpr, SchemaContext,
 };
-use crate::binding::overlay_outer_schema_with_control;
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn observe_mutation_parameter_references(
@@ -77,18 +76,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     input,
                     subqueries,
                 )?;
-                let qualifier = merge
-                    .target_alias
-                    .as_deref()
-                    .unwrap_or(&merge.target_qualifier);
-                let target = RowSchema::with_relation_qualifier_with_control(
+                let (target, source) = merge.unmatched_scopes(
                     target,
-                    qualifier,
-                    &self.scope.control(),
-                )?;
-                let target =
-                    overlay_outer_schema_with_control(&target, outer, &self.scope.control())?;
-                let source = overlay_outer_schema_with_control(
                     source.expect("MERGE source"),
                     outer,
                     &self.scope.control(),

@@ -140,6 +140,8 @@ impl<'a> Walker<'a> {
             | ColumnType::BigInteger
             | ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
+            | ColumnType::TupleIdentifier
             | ColumnType::Boolean
             | ColumnType::Void
             | ColumnType::Text
@@ -239,6 +241,9 @@ impl<'a> Walker<'a> {
                     if let Some(ty) = &field.changed_type {
                         self.ty(ty)?;
                     }
+                }
+                crate::ast::FunctionValueBinding::OutputTypes(types) => {
+                    self.buffer::<u32>(types.capacity())?;
                 }
                 crate::ast::FunctionValueBinding::Assignment(assignment) => {
                     self.buffer::<crate::ast::AssignmentPathStep>(assignment.path.capacity())?;

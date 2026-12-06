@@ -257,10 +257,20 @@ pub enum DeepFusionPoolMethod {
 pub enum TextScoringMode {
     BM25,
     BayesianBM25,
+    BayesianBM25WithCount(f64),
     /// Explicit parameters supplied through the public engine API.
     CustomBM25(uqa_scoring::BM25Params),
     /// Explicit Bayesian calibration supplied through the public engine API.
     CustomBayesianBM25(uqa_scoring::BayesianBM25Params),
+}
+
+impl TextScoringMode {
+    pub fn expected_relevant(self) -> Option<f64> {
+        match self {
+            Self::BayesianBM25WithCount(count) => Some(count),
+            _ => None,
+        }
+    }
 }
 
 /// Exact physical top-k algorithm selected for a text-retrieval leaf.
@@ -329,10 +339,11 @@ pub enum OperatorTree {
     },
     /// Lucene-style `BayesianScoreQuery(source)`. The source produces one
     /// complete raw BM25 query score per matching document, and the wrapper
-    /// applies the persisted field calibration exactly once.
+    /// calibrates that score once over the reference population.
     BayesianScore {
         source: Box<OperatorTree>,
         field: Option<String>,
+        expected_relevant: Option<f64>,
     },
     /// Bayesian text retrieval combined with a document authority or recency
     /// prior stored in another field.

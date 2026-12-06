@@ -19,7 +19,7 @@ use crate::{
         prepared::PreparedInsertConflict,
         returning::{build_returning_row, ReturningProjectionRow},
         row_images::{MutationRowImage, MutationRowImages},
-        staging::stage_prepared_document_rewrite,
+        staging::stage_rewrite_with_header,
     },
     query::CTEScope,
 };
@@ -127,7 +127,12 @@ pub fn prepare_insert_row<S: Clone + 'static>(
         )?;
         PreparedInsertConflict::Unresolved
     };
-    let mut prepared = attach_prepared_insert_identity(prepared, insert_identity);
+    let mut prepared = attach_prepared_insert_identity(
+        prepared,
+        insert_identity,
+        &target_table,
+        services.referential.assignment.rows.tuples,
+    )?;
     let prepared_effect = !matches!(&prepared, PreparedInsertConflict::Skip);
     let document = Arc::new(document);
     let (returning, after_row_events) = stage_prepared_insert_row(
@@ -157,11 +162,17 @@ pub fn prepare_insert_row<S: Clone + 'static>(
 pub fn attach_prepared_insert_identity(
     prepared: PreparedInsertConflict,
     (doc_id, supplied): (DocId, bool),
-) -> PreparedInsertConflict {
-    match prepared {
-        PreparedInsertConflict::Unresolved => PreparedInsertConflict::Insert { doc_id, supplied },
+    storage_table: &str,
+    tuples: &dyn crate::mutation::rows::context::MutationTupleMetadata,
+) -> Result<PreparedInsertConflict, SQLError> {
+    Ok(match prepared {
+        PreparedInsertConflict::Unresolved => PreparedInsertConflict::Insert {
+            doc_id,
+            supplied,
+            metadata: tuples.allocate_tuple_version(storage_table)?,
+        },
         resolved => resolved,
-    }
+    })
 }
 
 #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
@@ -194,7 +205,9 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
         params,
     )?;
     let (images, after_row_events) = match prepared {
-        PreparedInsertConflict::Insert { doc_id, .. } => {
+        PreparedInsertConflict::Insert {
+            doc_id, metadata, ..
+        } => {
             validate_key_constraints(
                 services.referential.constraints,
                 storage_table,
@@ -210,6 +223,7 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
                 target_qualifier: &stmt.target_qualifier,
                 doc_id: *doc_id,
                 document,
+                metadata: *metadata,
                 checks: &stmt.view_checks,
                 params,
                 scope,
@@ -218,13 +232,16 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
                 services.staging.commands.stage_shared_command_document(
                     storage_table,
                     *doc_id,
-                    Some(Arc::clone(shared_document)),
+                    Some((Arc::clone(shared_document), *metadata)),
                 )?;
             } else {
                 services.staging.commands.stage_command_document(
                     storage_table,
                     *doc_id,
-                    Some(document.clone()),
+                    Some(uqa_storage::StoredDocument::with_metadata(
+                        document.clone(),
+                        *metadata,
+                    )),
                 )?;
             }
             let mut after_row_events = Vec::new();
@@ -256,9 +273,7 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
                         storage_table: storage_table.to_string(),
                         doc_id: *doc_id,
                         document,
-                        metadata: crate::mutation::rows::new_tuple_metadata(
-                            services.referential.assignment.rows,
-                        )?,
+                        metadata: *metadata,
                     }),
                 },
                 after_row_events,
@@ -294,20 +309,14 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
                 target_qualifier: &stmt.target_qualifier,
                 doc_id: new_doc_id,
                 document: &prepared.new_document,
+                metadata: prepared.new_metadata,
                 checks: &stmt.view_checks,
                 params,
                 scope,
             })?;
-            let old_metadata = crate::mutation::rows::existing_tuple_metadata(
-                services.referential.assignment.rows,
-                &old_storage_table,
-                old_doc_id,
-            )?;
-            let new_metadata =
-                crate::mutation::rows::new_tuple_metadata(services.referential.assignment.rows)?;
             let mut after_row_events = Vec::new();
-            let doc_id = stage_prepared_document_rewrite(
-                services.staging,
+            let (doc_id, old_metadata) = stage_rewrite_with_header(
+                &services.staging,
                 prepared,
                 params,
                 statement,
@@ -326,7 +335,7 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
                         storage_table: new_storage_table,
                         doc_id,
                         document: &prepared.new_document,
-                        metadata: new_metadata,
+                        metadata: prepared.new_metadata,
                     }),
                 },
                 after_row_events,

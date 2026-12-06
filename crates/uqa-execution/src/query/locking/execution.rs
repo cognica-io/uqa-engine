@@ -148,7 +148,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     continue;
                 }
             };
-            match self.context.session.lock_row(
+            match self.context.session.lock_tuple(
                 candidate.storage_name.as_ref(),
                 candidate.tuple,
                 candidate.strength,
@@ -439,7 +439,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     )));
                 }
                 // PostgreSQL follows the update chain to the row the blocker moved the tuple to, locks it, and rechecks that successor. The refetch on the next pass reads the successor after its lock is held, so a change committed while waiting here is still observed.
-                match self.context.session.lock_row(
+                match self.context.session.lock_tuple(
                     candidate.storage_name.as_ref(),
                     doc_id,
                     candidate.strength,

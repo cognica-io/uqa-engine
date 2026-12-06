@@ -1,0 +1,265 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Physical marks belong to the addressed tuple version even when the SQL transaction that touched it aborts.
+
+use std::num::NonZeroU32;
+use uqa_core::{memory::BudgetedVec, TupleLocation};
+
+use super::{MultiXactMember, MultiXactStatus, VersionError, VersionResult};
+mod memory;
+use crate::{
+    document_store::identifiers::DocumentIdNamespace, read_control::StorageReadControl,
+    StorageBackendResult,
+};
+pub use memory::{CapturedTupleVersions, MemoryTupleVersions};
+
+/// The raw xmax word names either a single writer/locker or a group of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TupleXmax {
+    Transaction(MultiXactMember),
+    MultiXact(NonZeroU32),
+}
+
+impl TupleXmax {
+    pub(crate) const ENCODED_LEN: usize = size_of::<u8>() + size_of::<u32>();
+    const MULTI: u8 = 1;
+
+    pub const fn single(xid: NonZeroU32, status: MultiXactStatus) -> Self {
+        Self::Transaction(MultiXactMember { xid, status })
+    }
+
+    pub const fn raw(self) -> NonZeroU32 {
+        match self {
+            Self::Transaction(member) => member.xid,
+            Self::MultiXact(id) => id,
+        }
+    }
+
+    pub(crate) fn to_le_bytes(self) -> [u8; Self::ENCODED_LEN] {
+        let mut bytes = [0; Self::ENCODED_LEN];
+        bytes[0] = match self {
+            Self::MultiXact(_) => Self::MULTI,
+            Self::Transaction(member) => (member.status as u8) << 1,
+        };
+        bytes[1..].copy_from_slice(&self.raw().get().to_le_bytes());
+        bytes
+    }
+
+    pub(crate) fn split(bytes: &[u8]) -> VersionResult<(Self, &[u8])> {
+        let (&tag, words) = bytes
+            .split_first()
+            .ok_or(VersionError::InvalidEncoding("empty tuple mark"))?;
+        let (raw, rest) = words
+            .split_first_chunk()
+            .ok_or(VersionError::InvalidEncoding("truncated tuple xmax"))?;
+        let id = NonZeroU32::new(u32::from_le_bytes(*raw))
+            .ok_or(VersionError::InvalidEncoding("zero tuple xmax"))?;
+        let xmax = match tag {
+            Self::MULTI => Self::MultiXact(id),
+            single if single & Self::MULTI == 0 => {
+                Self::single(id, MultiXactStatus::decode(single >> 1)?)
+            }
+            _ => {
+                return Err(VersionError::InvalidEncoding(
+                    "unknown tuple xmax namespace",
+                ))
+            }
+        };
+        Ok((xmax, rest))
+    }
+}
+
+/// The mutable part of a physical tuple header. A lock leaves the tuple's command word alone. A retirement replaces it even when the outgoing command is zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TupleVersionMark {
+    pub xmax: TupleXmax,
+    pub retiring_command: Option<u32>,
+}
+
+impl TupleVersionMark {
+    /// Decode a bounded image unit using the same layout as the versioned record stores.
+    pub async fn read_image(
+        input: &mut uqa_core::image_io::AsyncImageInput<'_>,
+    ) -> StorageBackendResult<Self> {
+        let mut bytes = [0; TupleXmax::ENCODED_LEN + size_of::<u32>()];
+        let mut used = 0;
+        while used < bytes.len() {
+            let count = input.read(&mut bytes[used..]).await?;
+            if count == 0 {
+                break;
+            }
+            used += count;
+        }
+        input.end().await?;
+        Self::decode(&bytes[..used]).map_err(VersionError::into_storage_error)
+    }
+
+    /// The tag identifies the xmax namespace. A trailing command word exists only for a version that was retired.
+    pub fn encode(self, control: &StorageReadControl) -> VersionResult<BudgetedVec<u8>> {
+        control.check()?;
+        let mut bytes = BudgetedVec::new(control.memory());
+        bytes.extend_from_slice(&self.xmax.to_le_bytes())?;
+        if let Some(command) = self.retiring_command {
+            bytes.extend_from_slice(&command.to_le_bytes())?;
+        }
+        Ok(bytes)
+    }
+
+    pub fn decode(bytes: &[u8]) -> VersionResult<Self> {
+        let (xmax, command) = TupleXmax::split(bytes)?;
+        let retiring_command = if command.is_empty() {
+            None
+        } else {
+            Some(u32::from_le_bytes(command.try_into().map_err(|_| {
+                VersionError::InvalidEncoding("invalid tuple command width")
+            })?))
+        };
+        Ok(Self {
+            xmax,
+            retiring_command,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TupleMarkChange {
+    Lock(TupleXmax),
+    Retire { xmax: TupleXmax, command: u32 },
+}
+
+impl TupleMarkChange {
+    pub const fn apply(self, previous: Option<TupleVersionMark>) -> TupleVersionMark {
+        match self {
+            Self::Lock(xmax) => TupleVersionMark {
+                xmax,
+                retiring_command: match previous {
+                    Some(mark) => mark.retiring_command,
+                    None => None,
+                },
+            },
+            Self::Retire { xmax, command } => TupleVersionMark {
+                xmax,
+                retiring_command: Some(command),
+            },
+        }
+    }
+}
+
+/// Physical record addressing and encoding. Object, storage generation and tuple address together select a single physical version across relation renames and rewrites.
+pub trait TupleMarkRecordLayout: Send + Sync {
+    fn key(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>>;
+
+    fn encode(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        mark: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>>;
+
+    fn decode(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<TupleVersionMark>;
+}
+
+/// Read or publish the physical header independently of the caller's logical data snapshot. Updating a mark never publishes the caller's private rows.
+pub trait TupleVersionMarks: Send + Sync {
+    fn read_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionMark>>;
+
+    fn change_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        change: TupleMarkChange,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<TupleVersionMark> {
+        loop {
+            control.check()?;
+            let previous = self.read_mark(table, location, control)?;
+            let next = change.apply(previous);
+            if self.compare_exchange_mark(table, location, previous, next, control)? {
+                return Ok(next);
+            }
+        }
+    }
+
+    /// Publish a transition computed from this exact physical header. Compatible lockers may hold the logical row concurrently.
+    fn compare_exchange_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mark_encoding_preserves_both_xmax_namespaces_and_optional_commands() {
+        let control = StorageReadControl::with_limit(4096);
+        for id in [NonZeroU32::MIN, NonZeroU32::MAX] {
+            use MultiXactStatus::{
+                ForKeyShare, ForNoKeyUpdate, ForShare, ForUpdate, NoKeyUpdate, Update,
+            };
+            let singles = [
+                ForKeyShare,
+                ForShare,
+                ForNoKeyUpdate,
+                ForUpdate,
+                NoKeyUpdate,
+                Update,
+            ]
+            .map(|status| TupleXmax::single(id, status));
+            for xmax in singles.into_iter().chain([TupleXmax::MultiXact(id)]) {
+                for retiring_command in [None, Some(0), Some(u32::MAX)] {
+                    let mark = TupleVersionMark {
+                        xmax,
+                        retiring_command,
+                    };
+                    let encoded = mark.encode(&control).unwrap();
+                    assert_eq!(TupleVersionMark::decode(&encoded).unwrap(), mark);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mark_encoding_rejects_zero_identifiers_unknown_namespaces_and_partial_words() {
+        let bytes = [0, 1, 0, 0, 0, 1, 2, 3, 4, 5];
+        for width in 0..=bytes.len() {
+            assert_eq!(
+                TupleVersionMark::decode(&bytes[..width]).is_ok(),
+                matches!(width, 5 | 9)
+            );
+        }
+        for invalid in [
+            [0, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0],
+            [3, 1, 0, 0, 0],
+            [12, 1, 0, 0, 0],
+        ] {
+            assert!(TupleVersionMark::decode(&invalid).is_err());
+        }
+    }
+}

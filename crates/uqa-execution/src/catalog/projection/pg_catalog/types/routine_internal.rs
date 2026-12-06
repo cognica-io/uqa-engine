@@ -22,17 +22,9 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             oid, name, 4, true, "p", "P", 0, 0, input, output, 0, 0, "i", "p",
         )
     });
-    let internal_types = [
-        (
-            2275, "cstring", -2, false, "p", "P", 0, 1263, 2292, 2293, 2500, 2501, "c", "p",
-        ),
-        (
-            2281, "internal", 8, true, "p", "P", 0, 0, 2304, 2305, 0, 0, "d", "p",
-        ),
-        (
-            1263, "_cstring", -1, false, "b", "A", 2275, 0, 750, 751, 2400, 2401, "i", "x",
-        ),
-    ];
+    let internal_types = [(
+        2281, "internal", 8, true, "p", "P", 0, 0, 2304, 2305, 0, 0, "d", "p",
+    )];
     handlers.chain(internal_types).map(
         |(
             oid,

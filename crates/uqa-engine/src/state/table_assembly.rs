@@ -40,7 +40,7 @@ pub(crate) struct TableContents {
     pub constraints: NativeTableConstraints,
     pub analyzer: AnalyzerDefinition,
     pub next_id: u128,
-    pub last_tuple_location: Option<uqa_storage::TupleLocation>,
+    pub tuple_versions: super::TableTupleVersions,
     pub maps_integer_keys: bool,
     pub statistics: uqa_planner::ColumnStatistics,
     pub statistics_loaded: bool,
@@ -75,12 +75,7 @@ impl TableContents {
             columns: TableDefinitionCell::from_generation(admission.generation(self.columns)?),
             columns_declared: admission.cell(columns_declared)?,
             next_id: admission.cell(self.next_id)?,
-            tuple_locations: admission.cell(
-                uqa_storage::document_store::TupleLocationCursor::restored(
-                    self.storage_generation,
-                    self.last_tuple_location,
-                ),
-            )?,
+            tuple_versions: self.tuple_versions,
             maps_integer_keys: admission.cell(self.maps_integer_keys)?,
             analyzer: admission.cell(self.analyzer)?,
             column_stats: admission.cell(self.statistics)?,

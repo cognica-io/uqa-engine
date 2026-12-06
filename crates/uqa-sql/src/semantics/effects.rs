@@ -25,7 +25,6 @@ mod domains;
 /// Compose SQL definitions with the effects of planner rewrites and the embedded graph language.
 pub struct QueryEffectContext<'a> {
     pub catalog: &'a dyn QueryEffectCatalog,
-    pub optimizer_effects: fn(&QueryPlan) -> bool,
     pub graph_effects: fn(&str) -> Result<bool, SQLError>,
 }
 
@@ -245,7 +244,7 @@ fn query_may_mutate_engine_inner(
         return Ok(true);
     }
     let mut plan = crate::plan::UnifiedPlan::Query(Box::new(query.clone()));
-    let mut mutates = (context.optimizer_effects)(query);
+    let mut mutates = false;
     let mut classification_error = None;
     plan.rewrite_scalar_expressions(&mut |expression| {
         if classification_error.is_some() {
@@ -341,8 +340,6 @@ fn function_may_mutate_engine(
                 | "drop_label"
                 | "alter_graph"
                 | "deep_learn"
-                | "bayesian_match"
-                | "bayesian_match_with_prior"
         )
         || context
             .catalog
@@ -352,10 +349,7 @@ fn function_may_mutate_engine(
     let large_object = super::large_objects::LargeObjectFunction::named(&dispatch_name);
     let builtin_requires_mutating_execution = large_object
         .is_some_and(|function| function.touches_session_or_database())
-        || matches!(
-            dispatch_name.as_ref(),
-            "random" | "setseed" | "pg_notify" | "fts_match" | "multi_field_match"
-        )
+        || matches!(dispatch_name.as_ref(), "random" | "setseed" | "pg_notify")
         || (matches!(dispatch_name.as_ref(), "nextval" | "setval") && !temporary_sequence_call);
     let sql_routine_mutates = classification.include_session_mutations
         && sql_routine_may_mutate_engine(

@@ -327,6 +327,7 @@ pub struct ViewCheckContext<'a, S: Clone + 'static> {
     pub doc_id: DocId,
     pub document: &'a Document,
     pub checks: &'a [ViewCheckPlan],
+    pub metadata: uqa_storage::DocumentMetadata,
     pub params: &'a [SQLParam],
     pub scope: &'a CTEScope<S>,
 }
@@ -344,19 +345,22 @@ pub fn validate_view_checks<S: Clone + 'static>(
         doc_id,
         document,
         checks,
+        metadata,
         params,
         scope,
     } = context;
     if checks.is_empty() {
         return Ok(());
     }
-    let row = super::rows::new_target_row_for_storage(
+    let row = super::rows::target_row_for_storage_optional_with_metadata(
         services.rows,
         table,
-        storage_table,
+        Some(storage_table),
         target_qualifier,
-        doc_id,
+        Some(doc_id),
         document,
+        None,
+        metadata,
     )?;
     for check in checks {
         let value = eval_mutation_expr(

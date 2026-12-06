@@ -55,6 +55,9 @@ fn memory_table_addresses_preserve_complete_generations_and_component_order() {
             name: "b",
             document: None,
         },
+        MemoryTableUnit::TupleMark(uqa_core::TupleLocation::FIRST),
+        MemoryTableUnit::TupleMark(uqa_core::TupleLocation::new(255, 256).unwrap()),
+        MemoryTableUnit::TupleMark(uqa_core::TupleLocation::new(256, 1).unwrap()),
     ];
     let mut previous = None;
     for unit in units {

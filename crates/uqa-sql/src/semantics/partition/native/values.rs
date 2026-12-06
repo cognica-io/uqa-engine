@@ -123,6 +123,7 @@ fn scalar(
         | (ColumnType::Real | ColumnType::DoublePrecision, Value::Float(_))
         | (ColumnType::Numeric { .. }, Value::Decimal(_))
         | (ColumnType::Bytea, Value::Bytes(_))
+        | (ColumnType::TupleIdentifier, Value::TupleIdentifier(_))
         | (ColumnType::Bit(_) | ColumnType::VarBit(_), Value::BitString(_))
         | (ColumnType::Json, Value::Json(_))
         | (ColumnType::JsonB, Value::JsonB(_))
@@ -144,6 +145,7 @@ fn scalar(
         (
             ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
             | ColumnType::Regproc
             | ColumnType::Regprocedure
             | ColumnType::Regclass

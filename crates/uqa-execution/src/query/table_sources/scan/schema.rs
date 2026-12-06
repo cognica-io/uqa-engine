@@ -11,7 +11,8 @@ use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_sql::{
     ast::{ColumnDef, ColumnType, CompositeTypeReference, InternalRelationId},
     plan::source_projection::RelationMetadataProjection,
-    semantics::{TABLE_OID_COLUMN, XMIN_COLUMN},
+    schema::columns::SystemAttribute,
+    semantics::TABLE_OID_COLUMN,
     SQLError,
 };
 
@@ -30,9 +31,9 @@ pub(super) fn projected_scan_schema_with_control(
             .find(|definition| definition.name == *column);
         (
             visible.as_str(),
-            definition
-                .map(|definition| &definition.ty)
-                .or_else(|| (column == XMIN_COLUMN).then_some(const { &ColumnType::Xid })),
+            definition.map(|definition| &definition.ty).or_else(|| {
+                SystemAttribute::row_attribute(column).map(SystemAttribute::column_type)
+            }),
             definition.and_then(|definition| definition.collation_oid),
         )
     });
@@ -44,10 +45,15 @@ pub(super) fn projected_scan_schema_with_control(
         control,
     )?;
     let mut hidden = ProductionVec::new(*control);
-    for (position, name) in visible.iter().enumerate() {
-        if name == XMIN_COLUMN || name == TABLE_OID_COLUMN {
+    for (position, name) in columns.iter().enumerate() {
+        if SystemAttribute::row_attribute(name).is_some()
+            && !definitions.iter().any(|column| column.name == *name)
+        {
             hidden.push_copy(position)?;
         }
+    }
+    if include_table_oid {
+        hidden.push_copy(columns.len())?;
     }
     if !hidden.is_empty() {
         schema = RowSchema::with_wildcard_hidden_positions_with_control(

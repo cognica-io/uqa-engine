@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::mvcc::native::tests::{materialization::with, namespace_upgrade::preserved};
+use crate::mvcc::native::use_original_tuple_schema;
 
 const OLD_PAIRS: &str = "CREATE TABLE _graph_path_pairs (index_key TEXT NOT NULL, sequence_key TEXT NOT NULL, source_id INTEGER NOT NULL CHECK(source_id >= 0), target_id INTEGER NOT NULL CHECK(target_id >= 0), PRIMARY KEY(index_key, sequence_key, source_id, target_id)) WITHOUT ROWID";
 
@@ -41,14 +42,15 @@ fn graph_path_pair_upgrade_preserves_old_pairs_and_rolls_back_atomically(#[case]
         )?;
         if let Some(namespace) = namespace {
             install_family_guards(&tx, Family::GraphPathPairs)?;
-            tx.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")?;
-            tx.execute_batch(FORMAT_EIGHTEEN)?;
+            use_original_tuple_schema(&tx)?;
+            tx.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+            tx.execute_batch(&format_definition(18))?;
             tx.execute(
                 "INSERT INTO _uqa_mvcc_native_format VALUES(1,18,49,?1)",
                 [namespace.as_bytes().as_slice()],
             )?;
             for action in ["INSERT", "UPDATE", "DELETE"] {
-                tx.execute_batch(&schema::trigger(TABLES[0].0, action).1)?;
+                tx.execute_batch(&schema::trigger(FORMAT_TABLE, action).1)?;
             }
             validate_format(&tx, 18)?;
         } else {

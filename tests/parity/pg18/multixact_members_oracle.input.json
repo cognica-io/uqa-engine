@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid, proretset, proisstrict, provolatile::text AS volatility, proparallel::text AS parallel, proargnames::text AS names, proargmodes::text AS modes, proallargtypes::text AS types FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_multixact_members(xid)'::regprocedure"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid) WITH ORDINALITY"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members('0'::xid)"
+    },
+    {
+      "id": "future",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members('1'::xid)"
+    },
+    {
+      "id": "old",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members('4294967295'::xid)"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA app"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION app.pg_get_multixact_members(xid) RETURNS SETOF text LANGUAGE SQL AS $$SELECT 'shadow'::text$$"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION app.pg_get_multixact_members(integer) RETURNS SETOF text LANGUAGE SQL AS $$SELECT 'integer'::text$$"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=app,pg_catalog"
+    },
+    {
+      "id": "shadow_call",
+      "sql": "SELECT * FROM pg_get_multixact_members('0'::xid) AS f(origin)"
+    },
+    {
+      "id": "overload_call",
+      "sql": "SELECT * FROM pg_get_multixact_members(0::integer) AS f(origin)"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(multixid => NULL::xid) WITH ORDINALITY"
+    },
+    {
+      "id": "select_column",
+      "sql": "SELECT (pg_catalog.pg_get_multixact_members(NULL::xid)).mode"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_multixact_members(xid) FROM PUBLIC"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE lock_reader"
+    },
+    {
+      "id": "switch",
+      "sql": "SET ROLE lock_reader"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_multixact_members(xid) TO lock_reader"
+    },
+    {
+      "id": "switch_again",
+      "sql": "SET ROLE lock_reader"
+    },
+    {
+      "id": "allowed",
+      "sql": "SELECT * FROM pg_catalog.pg_get_multixact_members(NULL::xid)"
+    }
+  ]
+}

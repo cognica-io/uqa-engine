@@ -21,6 +21,7 @@ pub fn prepare_document_rewrite<S: Clone + 'static>(
     doc_id: DocId,
     old_document: Document,
     new_document: Document,
+    destination: Option<&str>,
 ) -> Result<PreparedDocumentRewrite, SQLError> {
     context
         .locking
@@ -62,15 +63,31 @@ pub fn prepare_document_rewrite<S: Clone + 'static>(
         doc_id,
         &new_document,
     )?;
+    let (destination, relocation) = match destination.filter(|name| *name != table) {
+        Some(name) => {
+            let identity = arriving_partition_row(context, name, &new_document)?;
+            (Some((name.to_owned(), identity)), None)
+        }
+        None => (None, relocation),
+    };
+    let storage_table = destination
+        .as_ref()
+        .map_or(table, |(name, _)| name.as_str());
+    let new_metadata = context
+        .assignment
+        .rows
+        .tuples
+        .allocate_tuple_version(storage_table)?;
     Ok(PreparedDocumentRewrite {
         table: table.to_string(),
         doc_id,
-        destination: None,
+        destination,
         moved_through: None,
         relocation,
         partition_move_delete: None,
         old_document,
         new_document,
+        new_metadata,
         capture_partition_move_update_transition: true,
         referential_action: None,
     })
@@ -130,37 +147,26 @@ pub fn prepare_referential_document_rewrite<S: Clone + 'static>(
     Ok(Some(prepared))
 }
 
-fn retarget_prepared_document_rewrite<S: Clone + 'static>(
+fn arriving_partition_row<S: Clone + 'static>(
     context: &ReferentialContext<'_, S>,
-    prepared: &mut PreparedDocumentRewrite,
     destination_table: &str,
-) -> Result<(), SQLError> {
-    if prepared.table == destination_table {
-        return Ok(());
-    }
+    document: &Document,
+) -> Result<DocId, SQLError> {
     context.locking.session.lock_relation(
         destination_table,
         crate::row_locks::RelationLockMode::RowExclusive,
     )?;
-    let _key_locks = lock_document_key_dependencies(
-        context.constraints,
-        destination_table,
-        &prepared.new_document,
-        None,
-    )?;
-    let destination_doc_id = match arriving_key_identity(
+    let _key_locks =
+        lock_document_key_dependencies(context.constraints, destination_table, document, None)?;
+    match arriving_key_identity(
         context.constraints.catalog,
         context.identifiers,
         destination_table,
-        &prepared.new_document,
+        document,
     )? {
-        Some(doc_id) => doc_id,
-        None => context.identifiers.allocate_next_id(destination_table)?,
-    };
-    prepared.destination = Some((destination_table.to_string(), destination_doc_id));
-    // The row leaves its table, so it takes no identity there.
-    prepared.relocation = None;
-    Ok(())
+        Some(doc_id) => Ok(doc_id),
+        None => context.identifiers.allocate_next_id(destination_table),
+    }
 }
 
 /// Finish the UPDATE row after its BEFORE triggers, using `PostgreSQL`'s relation trigger descriptor and statement target columns.
@@ -305,9 +311,9 @@ pub fn prepare_routed_document_rewrite<S: Clone + 'static>(
                 doc_id,
                 old_document,
                 document,
+                destination.as_deref(),
             )?;
-            if let Some(destination) = destination {
-                retarget_prepared_document_rewrite(context, &mut prepared, &destination)?;
+            if destination.is_some() {
                 prepared.moved_through = moved_through;
             }
             Ok(prepared)
@@ -327,6 +333,7 @@ pub fn prepare_routed_document_rewrite<S: Clone + 'static>(
                 partition_move_delete: Some(Box::new(delete)),
                 old_document,
                 new_document: attempted_document,
+                new_metadata: uqa_storage::DocumentMetadata::default(),
                 capture_partition_move_update_transition: true,
                 referential_action: None,
             })

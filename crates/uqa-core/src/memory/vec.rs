@@ -184,6 +184,12 @@ impl<T> std::ops::Deref for BudgetedVec<T> {
     }
 }
 
+impl<T> AsRef<[T]> for BudgetedVec<T> {
+    fn as_ref(&self) -> &[T] {
+        &self.values
+    }
+}
+
 impl<T: Copy> BudgetedVec<T> {
     /// Reserve the complete destination before copying a slice into this buffer.
     pub fn extend_from_slice(&mut self, values: &[T]) -> Result<(), MemoryError> {

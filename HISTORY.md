@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Row locks record their owners and modes in tuple headers. When several transactions share a row lock, `pg_get_multixact_members(xid)` returns each member's transaction ID and mode. Full and incremental backups preserve the recorded membership.
+
+- Added PostgreSQL's `cid` command identifier and `tid` tuple identifier types for SQL values, table columns and arrays. Tuple identifiers support comparison by block and item offset, B-tree indexes and binary output. The `ctid` system column exposes the physical version read or written by a statement, including both row images in `UPDATE ... RETURNING`. New row versions store their writing statement's command number, available through `cmin` and `cmax`. In `RETURNING`, the old row exposes the deleting command number, or the transaction's combined command ID when the same transaction inserted the row. Row writes and catalog writes share a transaction command sequence. Full and incremental restore preserve the addresses and stored command numbers.
+
 - Added configuration parameter grants, grant options, `has_parameter_privilege` and the shared `pg_parameter_acl` catalog. Full and incremental backups preserve the grants and their role dependencies.
 
 - Added `USING heap` and `TABLESPACE` to table and materialized-view creation. Partitioned tables retain their declared access method across reopen, full backups and incremental backups.
@@ -54,6 +58,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 
 ### Fixed
+
+- PL/pgSQL simple `CASE` uses the evaluated operand type, and row triggers can return named composite values with dropped attributes. `UPDATE`, `DELETE` and text-search filters compare fields extracted from composite values using SQL operators.
+
+- PL/pgSQL preserves the field types of an absent trigger row. Returning that row from a `BEFORE` or `INSTEAD OF` trigger suppresses the write. `RAISE` formats each placeholder with the argument's declared SQL type.
+
+- `format`, `concat` and `concat_ws` use the SQL output function of each argument, including catalog identifiers and elements supplied by `VARIADIC`.
+
+- Named PL/pgSQL record variables retain their field types on block entry and after assignment of NULL. Exception and trigger variables follow lexical scope when a nested block declares a variable with the same name.
 
 - Fixed the choice of input for merged columns in `INNER JOIN ... USING`. When an integer matches a numeric value such as `1.00`, the merged numeric value retains its scale.
 

@@ -1,0 +1,79 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Ordinary overloads use the argument and result identities declared by their catalog procedure.
+
+use super::{overloads, Declaration, Signature};
+use crate::{
+    ast::{ColumnType, FunctionDispatch, TypeSupportOperation},
+    catalog::{
+        builtin_routines::{
+            CID_EQUAL, CID_INPUT, CID_OUTPUT, CID_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER,
+            TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS,
+            TID_LESS_EQUAL, TID_NOT_EQUAL, TID_OUTPUT, TID_SEND, TID_SMALLER,
+        },
+        type_metadata::builtin_scalar_type,
+    },
+};
+use std::sync::LazyLock;
+
+fn signature_type(oid: i64) -> ColumnType {
+    let oid = u32::try_from(oid).expect("bootstrap type OID");
+    builtin_scalar_type(oid)
+        .cloned()
+        .expect("native type support signature")
+}
+
+macro_rules! declaration {
+    ($routine:ident, $operation:ident) => {
+        Declaration {
+            names: &[$routine.name],
+            overloads: || {
+                const ARITY: usize = $routine.argument_types.len();
+                static TYPES: LazyLock<[ColumnType; ARITY]> = LazyLock::new(|| {
+                    std::array::from_fn(|i| signature_type($routine.argument_types[i]))
+                });
+                static SIGNATURES: LazyLock<[Signature; 1]> = LazyLock::new(|| {
+                    let operation = TypeSupportOperation::$operation;
+                    let oid = match operation {
+                        TypeSupportOperation::Input => $routine.return_type,
+                        _ => $routine.argument_types[0],
+                    };
+                    let dispatch = FunctionDispatch::TypeSupport {
+                        operation,
+                        type_oid: u32::try_from(oid).expect("bootstrap type OID"),
+                    };
+                    [
+                        Signature::new(&*TYPES, signature_type($routine.return_type))
+                            .with_dispatch(dispatch),
+                    ]
+                });
+                overloads!(&*SIGNATURES, 1)
+            },
+        }
+    };
+}
+
+pub(super) const DECLARATIONS: &[Declaration] = &[
+    declaration!(CID_INPUT, Input),
+    declaration!(CID_OUTPUT, Output),
+    declaration!(CID_SEND, Send),
+    declaration!(CID_EQUAL, Equal),
+    declaration!(TID_INPUT, Input),
+    declaration!(TID_OUTPUT, Output),
+    declaration!(TID_SEND, Send),
+    declaration!(TID_EQUAL, Equal),
+    declaration!(TID_NOT_EQUAL, NotEqual),
+    declaration!(TID_LESS, Less),
+    declaration!(TID_LESS_EQUAL, LessEqual),
+    declaration!(TID_GREATER, Greater),
+    declaration!(TID_GREATER_EQUAL, GreaterEqual),
+    declaration!(TID_COMPARE, Compare),
+    declaration!(TID_SMALLER, Smaller),
+    declaration!(TID_LARGER, Larger),
+    declaration!(TID_HASH, Hash),
+    declaration!(TID_HASH_EXTENDED, ExtendedHash),
+];

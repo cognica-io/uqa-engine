@@ -467,6 +467,16 @@ pub trait PersistentStorageBackend: Send + Sync {
         None
     }
 
+    /// The independently visible headers of physical tuple versions on this storage backend.
+    fn tuple_version_marks(&self) -> Option<&dyn crate::mvcc::TupleVersionMarks> {
+        None
+    }
+
+    /// Database-wide membership addressed by physical tuple headers.
+    fn multi_xacts(&self) -> Option<&dyn crate::mvcc::MultiXactStore> {
+        None
+    }
+
     /// Identity shared with the paired catalog's transaction context. Wrappers must delegate this when their underlying backend reports an identity.
     fn transaction_affinity(&self) -> Option<StorageSessionAffinity> {
         None

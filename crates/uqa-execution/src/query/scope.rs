@@ -38,7 +38,7 @@ mod statement_commands;
 pub mod subqueries;
 use row_locks::RowLockScopeState;
 pub use row_locks::{LockIdentityOptions, ResolvedRowLock, SelectedRowLock};
-pub use statement_commands::StatementCommands;
+pub use statement_commands::{StatementCommands, TransactionCommandCounter, TupleOutputCommand};
 use subqueries::ScalarSubqueryCacheEntry;
 
 type SourceOuterRewrites =
@@ -228,7 +228,8 @@ mod tests {
     use uqa_sql::ast::{FrameExclusion, FrameMode};
 
     #[test]
-    fn query_scope_restores_relation_authority_and_namespace_after_unwind() {
+    fn query_scope_restores_authority_namespace_and_statement_owners_after_unwind() {
+        use std::sync::Arc;
         use uqa_sql::catalog::resolution::{RelationLookupMode, RelationNameResolution};
         let uqa_sql::plan::UnifiedPlan::Query(mut query) =
             uqa_sql::plan::UnifiedPlan::lower(uqa_sql::compile("SELECT 1").unwrap().remove(0))
@@ -249,7 +250,23 @@ mod tests {
             .into(),
         );
         let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let current = scope.enter_query_plan_scope(&query).unwrap();
+            let mut current = scope.enter_query_plan_scope(&query).unwrap();
+            let commands = Arc::<super::StatementCommands>::default();
+            let snapshot = Arc::new(());
+            current.set_statement_commands(Arc::clone(&commands));
+            current.set_command_cte_snapshot(Some(Arc::clone(&snapshot)));
+            {
+                let nested = current.enter_query_plan_scope(&query).unwrap();
+                assert!(Arc::ptr_eq(nested.statement_commands().unwrap(), &commands));
+                assert!(Arc::ptr_eq(
+                    &nested.command_cte_snapshot().unwrap(),
+                    &snapshot
+                ));
+            }
+            assert!(Arc::ptr_eq(
+                current.statement_commands().unwrap(),
+                &commands
+            ));
             assert_eq!(current.privilege_subject().unwrap(), &"caller".into());
             let resolution = current.relation_name_resolution().unwrap();
             assert_eq!(resolution.lookup_mode, RelationLookupMode::Dynamic);
@@ -257,6 +274,8 @@ mod tests {
             panic!("query failed while retaining caller authority");
         }));
         assert!(unwind.is_err());
+        assert!(scope.statement_commands().is_none());
+        assert!(scope.command_cte_snapshot().is_none());
         assert_eq!(scope.privilege_subject().unwrap(), &"action_owner".into());
         assert_eq!(
             scope.relation_name_resolution().unwrap().lookup_mode,

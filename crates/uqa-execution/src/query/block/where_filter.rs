@@ -6,7 +6,8 @@
 
 //! Mixed SQL WHERE evaluation for boolean filters and row-emitting search functions.
 
-use super::{CTEScope, SQLError, SQLParam, ScalarExpr, ScoredEntry, SourceContext};
+use super::context::{observes_score, RetrievalOutput};
+use super::{CTEScope, SQLError, SQLParam, ScalarExpr, ScoredEntry, SingleRelation, SourceContext};
 use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::DocId;
 
@@ -296,25 +297,23 @@ fn table_filter_schema<S: Clone + Send + Sync + 'static>(
     Ok((schema, document_id))
 }
 
-pub fn execute_mixed_where<S: Clone + Send + Sync + 'static>(
+pub(super) fn execute_mixed_where<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
-    table: &str,
-    signal_table: &str,
-    qualifier: &str,
+    relation: SingleRelation<'_>,
     filter: &ScalarExpr,
     params: &[SQLParam],
     ctes: &CTEScope<S>,
+    output: RetrievalOutput,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
-    let filter = bind_table_filter(context, table, qualifier, filter, params, ctes)?;
-    execute_bound_mixed_where(
+    let filter = bind_table_filter(
         context,
-        table,
-        signal_table,
-        qualifier,
-        &filter,
+        relation.relation_name,
+        relation.qualifier,
+        filter,
         params,
         ctes,
-    )
+    )?;
+    execute_bound_mixed_where(context, relation, &filter, params, ctes, output)
 }
 
 /// Execute a relation-local retrieval predicate with the same declared SQL operand coercions as ordinary row filters. Its columns have already been bound to this physical relation by source construction.
@@ -325,14 +324,20 @@ pub fn execute_typed_retrieval<S: Clone + Send + Sync + 'static>(
     params: &[SQLParam],
     ctes: &CTEScope<S>,
 ) -> Result<Option<Vec<ScoredEntry>>, SQLError> {
-    typed_retrieval_input(context, table, filter, params, ctes, false)?
-        .map(|entries| match entries {
-            crate::query::scored_input::ProducedScoredEntries::Materialized(entries) => Ok(entries),
-            crate::query::scored_input::ProducedScoredEntries::Captured(entries) => {
-                entries.collect()
-            }
-        })
-        .transpose()
+    typed_retrieval_input(
+        context,
+        table,
+        filter,
+        params,
+        ctes,
+        false,
+        RetrievalOutput::CompleteScores,
+    )?
+    .map(|entries| match entries {
+        crate::query::scored_input::ProducedScoredEntries::Materialized(entries) => Ok(entries),
+        crate::query::scored_input::ProducedScoredEntries::Captured(entries) => entries.collect(),
+    })
+    .transpose()
 }
 
 /// Capture eligible complete text scores through the same SQL coercion, optimizer and fallback boundaries as ordinary relation-local retrieval.
@@ -342,8 +347,9 @@ pub fn capture_typed_retrieval<S: Clone + Send + Sync + 'static>(
     filter: Option<&ScalarExpr>,
     params: &[SQLParam],
     ctes: &CTEScope<S>,
+    output: RetrievalOutput,
 ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
-    typed_retrieval_input(context, table, filter, params, ctes, true)
+    typed_retrieval_input(context, table, filter, params, ctes, true, output)
 }
 
 fn typed_retrieval_input<S: Clone + Send + Sync + 'static>(
@@ -353,6 +359,7 @@ fn typed_retrieval_input<S: Clone + Send + Sync + 'static>(
     params: &[SQLParam],
     ctes: &CTEScope<S>,
     capture: bool,
+    output: RetrievalOutput,
 ) -> Result<Option<crate::query::scored_input::ProducedScoredEntries>, SQLError> {
     let Some(filter) = filter else {
         return Ok(None);
@@ -368,11 +375,11 @@ fn typed_retrieval_input<S: Clone + Send + Sync + 'static>(
     let rows = if capture {
         context
             .relation_retrieval
-            .captured(table, Some(&filter), params)?
+            .captured(table, Some(&filter), params, output)?
     } else {
         context
             .relation_retrieval
-            .optimized(table, Some(&filter), params)?
+            .optimized(table, Some(&filter), params, output)?
             .map(Into::into)
     };
     if let Some(rows) = rows {
@@ -381,28 +388,30 @@ fn typed_retrieval_input<S: Clone + Send + Sync + 'static>(
     if !uqa_sql::semantics::contains_retrieval(&filter) {
         return Ok(None);
     }
-    execute_bound_mixed_where(context, table, table, table, &filter, params, ctes)
-        .map(|rows| Some(rows.into()))
+    execute_bound_mixed_where(
+        context,
+        SingleRelation {
+            relation_name: table,
+            reference_name: table,
+            qualifier: table,
+        },
+        &filter,
+        params,
+        ctes,
+        output,
+    )
+    .map(|rows| Some(rows.into()))
 }
 
 fn execute_bound_mixed_where<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
-    table: &str,
-    signal_table: &str,
-    qualifier: &str,
+    relation: SingleRelation<'_>,
     filter: &ScalarExpr,
     params: &[SQLParam],
     ctes: &CTEScope<S>,
+    output: RetrievalOutput,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
-    let mut rows = execute_mixed_where_expr(
-        context,
-        table,
-        signal_table,
-        qualifier,
-        filter,
-        params,
-        ctes,
-    )?;
+    let mut rows = execute_mixed_where_expr(context, relation, filter, params, ctes, output)?;
     rows.sort_by_key(|e| e.doc_id);
     Ok(rows)
 }
@@ -419,19 +428,29 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
 ) -> Result<(), SQLError> {
     let filter = bind_table_filter(context, table, qualifier, filter, params, ctes)?;
     let filter = &filter;
+    if !uqa_sql::semantics::contains_retrieval(filter) {
+        return scalar::visit(context, table, qualifier, filter, params, ctes, visitor);
+    }
+    let relation = SingleRelation {
+        relation_name: table,
+        reference_name: table,
+        qualifier,
+    };
+    let output = if observes_score(filter, &ctes.scalar_subqueries, false) {
+        RetrievalOutput::CompleteScores
+    } else {
+        RetrievalOutput::Membership
+    };
     let references_tableoid = expression_references_tableoid(filter);
     let optimized = if references_tableoid {
         None
     } else {
         context
             .relation_retrieval
-            .optimized(table, Some(filter), params)?
+            .optimized(table, Some(filter), params, output)?
     };
-    if optimized.is_none() && !uqa_sql::semantics::contains_retrieval(filter) {
-        return scalar::visit(context, table, qualifier, filter, params, ctes, visitor);
-    }
     let scored = if is_jsonpath_fts_match_filter(filter) {
-        execute_mixed_where_expr(context, table, table, qualifier, filter, params, ctes)?
+        execute_mixed_where_expr(context, relation, filter, params, ctes, output)?
     } else if let Some(entries) = optimized {
         entries
     } else {
@@ -439,11 +458,9 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
             ScalarExpr::Func { name, args, .. } if uqa_sql::registry::is_registered(name) => {
                 context
                     .relation_retrieval
-                    .function(table, table, name, args, params, None)?
+                    .function(table, table, name, args, params, output)?
             }
-            other => {
-                execute_mixed_where_expr(context, table, table, qualifier, other, params, ctes)?
-            }
+            other => execute_mixed_where_expr(context, relation, other, params, ctes, output)?,
         }
     };
     for entry in scored {
@@ -497,38 +514,26 @@ fn is_jsonpath_fts_match_filter(filter: &ScalarExpr) -> bool {
 
 fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
-    table: &str,
-    signal_table: &str,
-    qualifier: &str,
+    relation: SingleRelation<'_>,
     filter: &ScalarExpr,
     params: &[SQLParam],
     ctes: &CTEScope<S>,
+    output: RetrievalOutput,
 ) -> Result<Vec<ScoredEntry>, SQLError> {
+    let SingleRelation {
+        relation_name: table,
+        reference_name: signal_table,
+        qualifier,
+    } = relation;
     match filter {
         ScalarExpr::And(parts) => {
             let mut iter = parts.iter();
             let Some(first) = iter.next() else {
                 return all_table_rows(context, table);
             };
-            let mut out = execute_mixed_where_expr(
-                context,
-                table,
-                signal_table,
-                qualifier,
-                first,
-                params,
-                ctes,
-            )?;
+            let mut out = execute_mixed_where_expr(context, relation, first, params, ctes, output)?;
             for part in iter {
-                let rhs = execute_mixed_where_expr(
-                    context,
-                    table,
-                    signal_table,
-                    qualifier,
-                    part,
-                    params,
-                    ctes,
-                )?;
+                let rhs = execute_mixed_where_expr(context, relation, part, params, ctes, output)?;
                 out = intersect_scored(out, rhs);
             }
             Ok(out)
@@ -538,15 +543,7 @@ fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
             for part in parts {
                 out = union_scored(
                     out,
-                    execute_mixed_where_expr(
-                        context,
-                        table,
-                        signal_table,
-                        qualifier,
-                        part,
-                        params,
-                        ctes,
-                    )?,
+                    execute_mixed_where_expr(context, relation, part, params, ctes, output)?,
                 );
             }
             Ok(out)
@@ -559,7 +556,7 @@ fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
         ScalarExpr::Not(inner) if expr_is_null_free(inner) => complement_scored(
             context,
             table,
-            execute_mixed_where_expr(context, table, signal_table, qualifier, inner, params, ctes)?,
+            execute_mixed_where_expr(context, relation, inner, params, ctes, output)?,
         ),
         ScalarExpr::Func { name, args, .. } if uqa_sql::registry::is_registered(name) => {
             if is_jsonpath_fts_match(name, args) {
@@ -567,7 +564,7 @@ fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
             } else {
                 context
                     .relation_retrieval
-                    .function(table, signal_table, name, args, params, None)
+                    .function(table, signal_table, name, args, params, output)
             }
         }
         other => filter_table_rows(context, table, qualifier, other, params, ctes),

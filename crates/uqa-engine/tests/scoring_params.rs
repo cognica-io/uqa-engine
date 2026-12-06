@@ -116,3 +116,27 @@ fn external_parameter_commit_invalidates_execution_cache() {
     let after = score(&reader);
     assert!(after < before * 0.01, "before={before}, after={after}");
 }
+
+#[test]
+fn unbound_lexical_keys_warn_and_generic_signals_remain_usable() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE docs(body TEXT); CREATE INDEX docs_gin ON docs USING gin(body)",
+        &[],
+    )
+    .unwrap();
+    let _ = db.take_sql_notices();
+    for key in ["docs:body", "missing.body", "docs.missing"] {
+        db.save_scoring_params(key, r#"{"alpha":2,"beta":1}"#)
+            .unwrap();
+        assert!(db
+            .take_sql_notices()
+            .iter()
+            .any(|n| n.message.contains(key) && n.message.contains("indexed table.field")));
+    }
+    db.save_scoring_params("docs.body", r#"{"alpha":2,"beta":1}"#)
+        .unwrap();
+    db.save_scoring_params("custom", r#"{"weight":0.1}"#)
+        .unwrap();
+    assert!(db.take_sql_notices().is_empty());
+}

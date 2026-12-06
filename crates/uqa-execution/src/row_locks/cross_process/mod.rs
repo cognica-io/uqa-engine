@@ -346,7 +346,14 @@ mod fallback {
             Ok(())
         }
 
-        pub(in crate::row_locks) fn retire_subtransactions(&self, _root: u32) {}
+        pub(in crate::row_locks) fn retire_subtransactions(&self, _xid: u32) {}
+
+        pub(in crate::row_locks) fn transaction_in_progress(
+            &self,
+            _xid: u32,
+        ) -> Result<bool, String> {
+            Ok(false)
+        }
 
         pub(in crate::row_locks) fn bind_row_member(
             &self,

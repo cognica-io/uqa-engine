@@ -173,12 +173,15 @@ pub fn set(
     description: Option<&str>,
 ) -> Result<(), SQLError> {
     let object = CommentAddress::from(object);
-    let description = description
-        .filter(|text| !text.is_empty())
-        .or_else(|| object.bootstrap_description().map(|_| ""));
+    let description = description.filter(|text| !text.is_empty());
     let mut guard = publication.comments_write();
+    let stored = guard.get(&object);
+    if description.is_none() && object.effective_description(stored).is_none() {
+        return Ok(());
+    }
+    let was_durable = stored.is_some() && !guard.is_temporary(&object);
+    let description = description.or_else(|| object.bootstrap_description().map(|_| ""));
     let mut registry = guard.clone();
-    let was_durable = registry.get(&object).is_some() && !registry.is_temporary(&object);
     if let Some(text) = description {
         registry.insert(object, text, persistence)?;
     } else {

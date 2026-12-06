@@ -37,7 +37,7 @@ pub(super) fn next(
         return Err(invalid());
     }
     let expected_kind = match current {
-        Address::LargeObjectPage { .. } => UnitKind::Record,
+        Address::LargeObjectPage { .. } | Address::MultiXact(_) => UnitKind::Record,
         Address::FieldAnalyzer { .. } => UnitKind::Resource,
         Address::Resource { kind, .. } if (1..=MEMORY_IMAGE_RESOURCE_KINDS).contains(kind) => {
             UnitKind::Resource
@@ -49,6 +49,7 @@ pub(super) fn next(
             }
             TableUnit::Vector(_) => UnitKind::Artifact,
             TableUnit::Document(_)
+            | TableUnit::TupleMark(_)
             | TableUnit::Text(_)
             | TableUnit::ValueIndex {
                 document: Some(_), ..

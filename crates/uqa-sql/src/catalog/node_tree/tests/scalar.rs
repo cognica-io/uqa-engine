@@ -23,6 +23,13 @@ fn scalar_datums_reject_truncated_overlong_and_inconsistent_layouts() {
     for (ty, value) in [
         (ColumnType::Bytea, Value::Bytes(vec![0, 255])),
         (
+            ColumnType::TupleIdentifier,
+            Value::TupleIdentifier(uqa_core::TupleIdentifier {
+                block: 0x1234_5678,
+                offset: 0x9abc,
+            }),
+        ),
+        (
             ColumnType::Uuid,
             Value::Str("00112233-4455-6677-8899-aabbccddeeff".into()),
         ),

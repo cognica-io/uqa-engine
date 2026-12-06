@@ -8,9 +8,9 @@ use super::{
     build_join_spill_with_ctes, build_returning_value_row, dml_join_rows, eval_mutation_expr,
     finish_view_dml, materialize_view_rows, resolve_view_target, target_columns, target_row,
     validate_dml_expression_qualifiers, validate_returning_alias_relations, view_document,
-    BTreeSet, CTEScope, DeletePlan, DmlReturningShape, MutationStatementContext, OwnedPhysicalRow,
+    BTreeSet, CTEScope, DMLReturningShape, DeletePlan, MutationStatementContext, OwnedPhysicalRow,
     ReturningValueProjectionRow, SQLError, SQLParam, ScalarExpr, TriggerViewChecks, UpdatePlan,
-    Value, ViewDmlTarget,
+    Value, ViewMutationTarget,
 };
 use crate::mutation::output::MutationOutput;
 use crate::mutation::{
@@ -23,14 +23,14 @@ mod pending;
 use crate::mutation::row_images::MutationImageBuffer;
 use pending::{view_values, PendingViewUpdate};
 
-enum ViewDmlSourceMatch {
+enum ViewDMLSourceMatch {
     TargetOnly,
     Source(OwnedPhysicalRow),
 }
 
 fn evaluate_view_update_assignments<S: Clone + Send + Sync + 'static>(
     services: &MutationAssignmentContext<'_, S>,
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
     stmt: &UpdatePlan,
     required: Option<&BTreeSet<String>>,
     pending: &mut PendingViewUpdate,
@@ -92,13 +92,13 @@ fn matching_source_context<S: Clone + Send + Sync + 'static>(
     predicate: Option<&ScalarExpr>,
     params: &[SQLParam],
     ctes: &CTEScope<S>,
-) -> Result<Option<ViewDmlSourceMatch>, SQLError> {
+) -> Result<Option<ViewDMLSourceMatch>, SQLError> {
     let Some(source_rows) = source_rows else {
         let qualifies = predicate.map_or(Ok(true), |predicate| {
             eval_mutation_expr(expressions, ctes, predicate, Some(target_row), params)
                 .and_then(|value| uqa_sql::expr::truthy(&value))
         })?;
-        return Ok(qualifies.then_some(ViewDmlSourceMatch::TargetOnly));
+        return Ok(qualifies.then_some(ViewDMLSourceMatch::TargetOnly));
     };
     for source in source_rows
         .read_rows()
@@ -111,7 +111,7 @@ fn matching_source_context<S: Clone + Send + Sync + 'static>(
                 .and_then(|value| uqa_sql::expr::truthy(&value))
         })?;
         if qualifies {
-            return Ok(Some(ViewDmlSourceMatch::Source(source)));
+            return Ok(Some(ViewDMLSourceMatch::Source(source)));
         }
     }
     Ok(None)
@@ -299,8 +299,8 @@ pub fn run_view_update_inner<S: Clone + Send + Sync + 'static>(
                     continue;
                 };
                 let source_context = match source_match {
-                    ViewDmlSourceMatch::TargetOnly => None,
-                    ViewDmlSourceMatch::Source(source) => Some(source),
+                    ViewDMLSourceMatch::TargetOnly => None,
+                    ViewDMLSourceMatch::Source(source) => Some(source),
                 };
                 let evaluation_row = source_context.as_ref().map_or_else(
                     || physical.clone(),
@@ -391,7 +391,7 @@ pub fn run_view_update_inner<S: Clone + Send + Sync + 'static>(
             )?;
             let result = finish_view_dml(
                 &context.mutation.preparation.returning,
-                DmlReturningShape {
+                DMLReturningShape {
                     table: &target.canonical_name,
                     target_qualifier: &stmt.target_qualifier,
                     aliases: &stmt.returning_aliases,

@@ -105,7 +105,9 @@ impl Engine {
             .prepared_changes
             .release(frame.savepoints[position].prepared_change_mark);
         frame.savepoints.truncate(position);
-        frame.xid_levels.truncate(position + 1);
+        for xid in frame.xid_levels.drain(position + 1..).flatten() {
+            xid.subcommit();
+        }
         super::fixed_identities::follow_identities(stack, |identities| {
             identities.release(storage_savepoint)
         });

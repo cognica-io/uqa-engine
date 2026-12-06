@@ -113,7 +113,7 @@ fn assemble(
         },
         analyzer: metadata.analyzer,
         next_id: properties.next_id,
-        last_tuple_location: data.last_tuple_location,
+        tuple_versions: crate::state::TableTupleVersions::memory(data.tuple_versions),
         maps_integer_keys: properties.maps_integer_keys,
         statistics: metadata.statistics,
         statistics_loaded: properties.statistics.loaded,

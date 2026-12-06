@@ -7,8 +7,8 @@
 //! Bound copies of stored syntax, read back in the order of that syntax. Catalog-owned expressions and statements are stored as syntax and bound by lowering a copy; binding keeps the copy's shape, so reading the lowered copy and its bound form side by side, in the order the stored syntax visitor walks the syntax, pairs every routine call, cast and `unknown` literal with the syntax node it came from. The lowered copy tells which bound nodes stand for syntax literals: variable binding may replace column references by typed placeholders, which are not syntax.
 
 use super::stored_routines::BoundRoutineReference;
-use crate::plan::CommandPlan;
 use crate::plan::{CTEPlanBody, ExpressionPlan, QueryPlan, RelationalPlan, SourcePlan};
+use crate::plan::{CommandPlan, PlanRef};
 use crate::{SQLError, ScalarExpr, ScalarFrameBound};
 use uqa_core::{
     image_io::AsyncImageInput,
@@ -114,38 +114,22 @@ where
 
 /// Sites of a stored statement lowered to a query.
 pub fn query_syntax_sites(lowered: &QueryPlan, bound: &QueryPlan) -> Result<SyntaxSites, SQLError> {
-    ordinary_query_sites(lowered, bound, false)
-}
-
-/// Sites from the query adapter for a stored command; its final output is synthetic and has no syntax node.
-pub(super) fn command_query_syntax_sites(
-    lowered: &QueryPlan,
-    bound: &QueryPlan,
-) -> Result<SyntaxSites, SQLError> {
-    ordinary_query_sites(lowered, bound, true)
-}
-
-fn ordinary_query_sites(
-    lowered: &QueryPlan,
-    bound: &QueryPlan,
-    command: bool,
-) -> Result<SyntaxSites, SQLError> {
     let control = ProductionControl::uncontrolled();
-    Ok(crate::catalog::work::inline(query_syntax_sites_with_work(
-        lowered,
-        bound,
-        command,
-        &control,
-        &mut (),
-    ))?
-    .into_uncontrolled()
-    .expect("ordinary syntax sites"))
+    Ok(
+        crate::catalog::work::inline(statement_syntax_sites_with_work(
+            PlanRef::Query(lowered),
+            PlanRef::Query(bound),
+            &control,
+            &mut (),
+        ))?
+        .into_uncontrolled()
+        .expect("ordinary query syntax sites"),
+    )
 }
 
-pub(super) async fn query_syntax_sites_with_work<W: SiteInput>(
-    lowered: &QueryPlan,
-    bound: &QueryPlan,
-    command: bool,
+pub(super) async fn statement_syntax_sites_with_work<W: SiteInput>(
+    lowered: PlanRef<'_>,
+    bound: PlanRef<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Produced<SyntaxSites>, SQLError>
@@ -153,22 +137,12 @@ where
     W::Error: Into<SQLError>,
 {
     let mut walk = Walk::new(*control, work);
-    walk.query(lowered, bound, command).await?;
-    walk.finish()
-}
-
-fn syntax_projections(
-    projections: &[crate::plan::ProjectionPlan],
-    command_root: bool,
-) -> Result<&[crate::plan::ProjectionPlan], SQLError> {
-    if command_root {
-        projections
-            .split_last()
-            .map(|(_, syntax)| syntax)
-            .ok_or_else(|| shape_error("command output"))
-    } else {
-        Ok(projections)
+    match (lowered, bound) {
+        (PlanRef::Query(before), PlanRef::Query(after)) => walk.query(before, after).await?,
+        (PlanRef::Command(before), PlanRef::Command(after)) => walk.command(before, after).await?,
+        _ => return Err(shape_error("statement")),
     }
+    walk.finish()
 }
 
 type Subqueries<'a> = (&'a [QueryPlan], &'a [QueryPlan]);
@@ -204,12 +178,7 @@ impl<W: SiteInput> Walk<'_, '_, W>
 where
     W::Error: Into<SQLError>,
 {
-    async fn query(
-        &mut self,
-        lowered: &QueryPlan,
-        bound: &QueryPlan,
-        command_root: bool,
-    ) -> Result<(), SQLError> {
+    async fn query(&mut self, lowered: &QueryPlan, bound: &QueryPlan) -> Result<(), SQLError> {
         self.checkpoint().await?;
         for (lowered, bound) in pairs(&lowered.ctes, &bound.ctes, "common table expressions")? {
             self.cte_body(&lowered.body, &bound.body).await?;
@@ -224,7 +193,7 @@ where
         }
         match (&lowered.root, &bound.root) {
             (RelationalPlan::QueryBlock(lowered), RelationalPlan::QueryBlock(bound)) => {
-                self.query_block(lowered, bound, command_root).await
+                self.query_block(lowered, bound).await
             }
             (
                 RelationalPlan::SetOp {
@@ -249,12 +218,12 @@ where
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
-                    self.query(left, bound_left, false)
+                    self.query(left, bound_left)
                 )?;
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
-                    self.query(right, bound_right, false)
+                    self.query(right, bound_right)
                 )?;
                 let subqueries = (&subqueries[..], &bound_subqueries[..]);
                 for (lowered, bound) in pairs(order_by, bound_order, "ORDER BY")? {
@@ -286,7 +255,6 @@ where
         &mut self,
         lowered: &crate::plan::QueryBlockPlan,
         bound: &crate::plan::QueryBlockPlan,
-        command_root: bool,
     ) -> Result<(), SQLError> {
         let subqueries = (&lowered.subqueries[..], &bound.subqueries[..]);
         if let Some((lowered, bound)) =
@@ -294,11 +262,7 @@ where
         {
             self.source(lowered, bound, subqueries).await?;
         }
-        for (lowered, bound) in pairs(
-            syntax_projections(&lowered.projections, command_root)?,
-            syntax_projections(&bound.projections, command_root)?,
-            "select list",
-        )? {
+        for (lowered, bound) in pairs(&lowered.projections, &bound.projections, "select list")? {
             self.scalar(&lowered.expr, &bound.expr, subqueries).await?;
         }
         self.optional(lowered.r#where.as_ref(), bound.r#where.as_ref(), subqueries)
@@ -346,7 +310,7 @@ where
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
-                    self.query(lowered, bound, false)
+                    self.query(lowered, bound)
                 )
             }
             (CTEPlanBody::Command(lowered), CTEPlanBody::Command(bound)) => {
@@ -388,7 +352,7 @@ where
                     crate::catalog::work::nested!(
                         W::MAY_SUSPEND,
                         self.control,
-                        self.query(lowered, bound, false)
+                        self.query(lowered, bound)
                     )?;
                 }
             }
@@ -403,7 +367,8 @@ where
                     self.source(lowered, bound, subqueries).await?;
                 }
             }
-            _ => return Err(shape_error("WITH command")),
+            (CommandPlan::Notify { .. }, CommandPlan::Notify { .. }) => {}
+            _ => return Err(shape_error("command")),
         }
         self.command_scalar_fields(lowered, bound, subqueries).await
     }
@@ -478,11 +443,7 @@ where
                 Ok(())
             }
             (SourcePlan::Subquery { body, .. }, SourcePlan::Subquery { body: bound, .. }) => {
-                crate::catalog::work::nested!(
-                    W::MAY_SUSPEND,
-                    self.control,
-                    self.query(body, bound, false)
-                )
+                crate::catalog::work::nested!(W::MAY_SUSPEND, self.control, self.query(body, bound))
             }
             _ => Err(shape_error("FROM item")),
         }
@@ -526,7 +487,7 @@ where
             (Some(lowered), Some(bound)) => crate::catalog::work::nested!(
                 W::MAY_SUSPEND,
                 self.control,
-                self.query(lowered, bound, false)
+                self.query(lowered, bound)
             ),
             _ => Err(SQLError::Internal(format!(
                 "stored syntax cannot resolve subquery slot {index}"

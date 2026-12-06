@@ -6,8 +6,8 @@
 
 //! Query pseudo-column namespaces borrow relation identities and admit only their published virtual names.
 
-use crate::{ColumnIdentity, ColumnType, RowSchema, SQLError};
-use uqa_core::memory::{ProductionControl, ProductionMap};
+use crate::{ColumnType, RowSchema, SQLError};
+use uqa_core::memory::ProductionControl;
 
 /// Local table pseudo columns take their scope from the FROM input before enclosing columns become visible.
 pub fn query_expression_schema_with_control(
@@ -24,51 +24,33 @@ pub fn with_query_table_pseudo_columns_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
     control.check()?;
-    let mut qualifiers = ProductionMap::new(*control);
-    for qualifier in schema
-        .identities()
-        .iter()
-        .chain(
-            schema
-                .typed_virtual_identities()
-                .map(|(identity, _)| identity),
-        )
-        .filter_map(ColumnIdentity::qualifier)
-    {
-        qualifiers.insert_copy(qualifier, ())?;
-    }
     let mut selected = None;
-    for (qualifier, ()) in &qualifiers {
-        let mut valid = true;
-        for name in ["_doc_id", "_score", "tableoid"] {
-            let identity = ColumnIdentity::from_parts_with_control(Some(qualifier), name, control)?;
-            if !schema.has_qualified_identity(&identity) {
-                valid = false;
-                break;
+    for (identity, _) in schema.typed_virtual_identities() {
+        control.check()?;
+        if crate::schema::columns::SystemAttribute::row_attribute(identity.column()).is_some() {
+            if let Some(qualifier) = identity.qualifier() {
+                if selected.is_some_and(|owner| owner != qualifier) {
+                    return Ok(schema.clone());
+                }
+                selected = Some(qualifier);
             }
-        }
-        if valid {
-            if selected.is_some() {
-                return Ok(schema.clone());
-            }
-            selected = Some(*qualifier);
         }
     }
     let Some(qualifier) = selected else {
         return Ok(schema.clone());
     };
-    let names = ["_doc_id", "_score", "tableoid", "xmin"];
-    let mut types = [None, None, None, None];
-    for (index, name) in names.iter().enumerate() {
-        let identity = ColumnIdentity::from_parts_with_control(Some(qualifier), name, control)?;
-        types[index] = schema.qualified_identity_type(&identity);
-    }
     let result = RowSchema::with_virtual_columns_with_control(
         schema,
-        names
-            .into_iter()
-            .zip(types)
-            .map(|(name, ty)| (None, name, ty)),
+        schema
+            .typed_virtual_identities()
+            .filter(|(identity, _)| {
+                identity.qualifier() == Some(qualifier)
+                    && matches!(
+                        identity.column(),
+                        crate::semantics::DOC_ID_COLUMN | crate::semantics::SCORE_COLUMN
+                    )
+            })
+            .map(|(identity, ty)| (None, identity.column(), ty)),
         control,
     )?;
     if result.has_qualifier(crate::semantics::META_QUALIFIER) {

@@ -44,12 +44,11 @@ pub fn check_row_schema_with_control(
     if let Some(row_type) = row_type {
         schema = schema.with_relation_row_type_with_control(qualifier, row_type, control)?;
     }
+    let attribute = crate::schema::columns::SystemAttribute::TableOID;
     RowSchema::with_virtual_columns_with_control(
         &schema,
-        [
-            (None, "tableoid", Some(&ColumnType::Oid)),
-            (Some(qualifier), "tableoid", Some(&ColumnType::Oid)),
-        ],
+        [None, Some(qualifier)]
+            .map(|range| (range, attribute.name(), Some(attribute.column_type()))),
         control,
     )
 }
@@ -141,10 +140,13 @@ pub fn row_policy_schema_with_control(
     let schema = check_row_schema_with_control(qualifier, columns, row_type, control)?;
     RowSchema::with_virtual_columns_with_control(
         &schema,
-        [
-            (None, "xmin", Some(&ColumnType::Xid)),
-            (Some(qualifier), "xmin", Some(&ColumnType::Xid)),
-        ],
+        crate::schema::columns::SystemAttribute::ROW_ATTRIBUTES
+            .into_iter()
+            .filter(|attribute| *attribute != crate::schema::columns::SystemAttribute::TableOID)
+            .flat_map(|attribute| {
+                [None, Some(qualifier)]
+                    .map(|owner| (owner, attribute.name(), Some(attribute.column_type())))
+            }),
         control,
     )
 }

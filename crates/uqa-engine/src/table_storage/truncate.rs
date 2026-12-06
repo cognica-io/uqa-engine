@@ -148,8 +148,6 @@ impl Engine {
                 }
                 let generation = crate::new_table_storage_generation()?;
                 *t.storage_generation.write() = generation;
-                *t.tuple_locations.write() =
-                    uqa_storage::document_store::TupleLocationCursor::restored(generation, None);
                 self.try_save_table_schema(table_name, &t)
             },
         )

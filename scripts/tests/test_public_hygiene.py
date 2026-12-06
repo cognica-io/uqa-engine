@@ -87,6 +87,86 @@ class PublicHygieneTest(unittest.TestCase):
                 "example.rs:3:pub struct FreshQzWriter;", "example.rs:4:pub struct ReadQz;",
             ])
 
+    def test_documented_expansion_supplies_a_spelling_without_a_correct_type(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text(
+                "The bounded-query ledger (BQL) uses RST (record stream tokens).\n"
+                "An ordinary sort key (DESC) chooses direction.\n"
+                "A user may write `custom query flag (CQF)` in a literal.\n"
+            )
+            (root / "types.rs").write_text(
+                "// Unified Query Algebra\n"
+                "pub struct BqlReader;\n"
+                "pub enum Stage {\n    ReadRst,\n}\n"
+                "struct DescKey;\nstruct CqfExample;\nstruct Rst;\n"
+            )
+            (root / "use.rs").write_text("// Unified Query Algebra\nuse crate::BqlReader;\n")
+            self.assertEqual(
+                [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
+                [["types.rs", "2"], ["types.rs", "4"], ["types.rs", "8"], ["use.rs", "2"]],
+            )
+
+    def test_client_function_names_use_declared_and_documented_terms(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text("The UVMODE field carries the query sample format (QSF).\n")
+            (root / "lib.rs").write_text(
+                "// Unified Query Algebra\n/// Read the `UVMODE` field.\n"
+                "pub fn uvmode(&self) -> u8 { self.value }\n"
+            )
+            (root / "client.mjs").write_text(
+                "function readUvMode() {}\nreadUvMode();\n"
+                "export async function testQSF() {}\ntestQsf();\n"
+                "external.testQsf();\nconst literal = `function exampleQsf() {}`;\n"
+                "function qsf() {}\nfunction readQSFRecord() {}\n"
+                "function cacheRecord() {}\n// function encodeQsf() {}\n"
+                "export function $parseQsf() {}\n$parseQsf();\n"
+            )
+            (root / "client.go").write_text(
+                "package client\nfunc readUVMODE() {}\nfunc run() { readUVMode() }\n"
+                "func readQsfRecord() {}\n"
+                "func ParseQsfData() {}\nfunc another() { ParseQsfData() }\n"
+                "var sample = `function exampleQsf() {}`\n"
+            )
+            (root / ".gitattributes").write_text("third.mjs linguist-vendored\n")
+            (root / "third.mjs").write_text("function thirdPartyQsf() {}\n")
+            self.assertEqual(
+                [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
+                [["client.go", "3"], ["client.go", "4"], ["client.go", "5"], ["client.go", "6"],
+                 ["client.mjs", "1"], ["client.mjs", "2"], ["client.mjs", "4"],
+                 ["client.mjs", "11"], ["client.mjs", "12"]],
+            )
+
+    def test_expansions_come_from_prose_and_preserve_compound_word_initials(self):
+        text = (
+            "One QuickStream format (`QSF`) is compared with BNF (backus-naur form).\n"
+            "The ordinary column heading (DESC) describes a direction.\n"
+            "    sample test data (STD)\n"
+            "~~~~text\nsample test data (STD)\n~~~\nsample test case (STC)\n~~~~\n"
+            "Only prose introduces `example token stream (ETS)`.\n"
+        )
+        self.assertEqual(set(HYGIENE.expanded_initialisms(text)), {"QSF", "BNF"})
+
+    def test_formal_titles_take_the_initials_of_their_capitalized_words(self):
+        for name, term in (
+            ("International Components for Unicode", "ICU"),
+            ("Register of the Sample Tokens", "RST"),
+            ("QuickStream", "QS"),
+        ):
+            for definition in (f"{name} ({term})", f"{term} ({name})"):
+                with self.subTest(definition=definition):
+                    self.assertEqual(list(HYGIENE.expanded_initialisms(definition)), [term])
+        for text in (
+            "Register unrelated tokens (RST)",
+            "RST (Register of the Sample Tables including others)",
+            "RST (example Register of the Sample Tables)",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(list(HYGIENE.expanded_initialisms(text)), [])
+
     def test_declared_wire_names_apply_only_to_complete_rust_literals(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
@@ -140,7 +220,7 @@ class PublicHygieneTest(unittest.TestCase):
             '// d.deserialize_struct(UNUSED, fields, v);\n'
         )
         spans = HYGIENE.rust_text_ranges(source)
-        self.assertEqual(HYGIENE.serialized_names(source, HYGIENE.rust_code(source, spans), spans),
+        self.assertEqual(HYGIENE.serialized_names(source, HYGIENE.code_without_text(source, spans), spans),
                          {"OldQrPlan", "SavedQrPlan"})
 
     def test_referenced_type_supplies_the_spelling_of_an_algorithm_name(self):

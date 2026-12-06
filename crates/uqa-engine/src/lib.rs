@@ -146,8 +146,8 @@ use uqa_core::{DocId, FieldName, Value};
 use uqa_ml::{DeepLearnOutput, DeepModel, LearnOptions, TrainingSet};
 use uqa_operators::ExecutionContext;
 use uqa_scoring::{
-    BM25Params, BayesianBM25Params, BayesianBM25Scorer, CalibrationMetrics, CalibrationReport,
-    ParameterLearner, RawBm25Score, UnsupervisedBm25ScoreEstimator,
+    BM25Params, BayesianBM25Params, CalibrationMetrics, CalibrationReport, ParameterLearner,
+    UnsupervisedBm25ScoreEstimator,
 };
 use uqa_sql::SQLError;
 use uqa_storage::{
@@ -349,6 +349,8 @@ struct TransactionFrame {
     fixed_catalog_baseline: Option<FixedTransactionCatalogBaseline>,
     /// `PostgreSQL` transaction/subtransaction IDs along the active frame path. The first slot belongs to this frame and each following slot to the correspondingly indexed SQL savepoint.
     xid_levels: Vec<Option<row_locks::TransactionLock>>,
+    /// The outer transaction's tuple command sequence, shared across all of its savepoints.
+    tuple_commands: Option<Arc<uqa_execution::query::scope::TransactionCommandCounter>>,
     /// The outer frame owns the virtual transaction until completion or top-level abort.
     virtual_transaction: Option<Arc<row_locks::TransactionLock>>,
     savepoints: Vec<TransactionSavepoint>,
@@ -639,7 +641,10 @@ struct TableDataSnapshot {
     /// represents `u64::MAX + 1`, so exhaustion is distinguishable from an
     /// available final id and can never wrap or issue a duplicate.
     next_id: state::CatalogSnapshot<u128>,
-    tuple_locations: state::CatalogSnapshot<uqa_storage::document_store::TupleLocationCursor>,
+    /// Undo restores rows. A committed backup selects physical versions at its own cut.
+    tuple_versions: Option<
+        uqa_storage::memory_capture::MemoryCaptureKey<uqa_storage::mvcc::CapturedTupleVersions>,
+    >,
     maps_integer_keys: state::CatalogSnapshot<bool>,
     analyzer: state::CatalogSnapshot<
         uqa_analysis::AnalyzerDefinition,
@@ -704,7 +709,7 @@ pub(crate) struct TableState {
     /// Retained document-ID floor. Capable persistent backends reserve from the storage-owned durable namespace; temporary, memory and serialized backends use this local state. `u128` preserves the exhausted `u64::MAX + 1` value.
     next_id: state::CatalogCell<u128>,
     /// The current block of stored row versions in this table generation. Persistent sessions own disjoint blocks.
-    tuple_locations: state::CatalogCell<uqa_storage::document_store::TupleLocationCursor>,
+    tuple_versions: state::TableTupleVersions,
     /// Whether the table's single integer primary key, if it has one, names its rows' identities (see `MutationIdentifiers::maps_integer_keys`). A table an earlier version wrote with a row at an identity its key does not name resolves its keys through the key's index instead.
     maps_integer_keys: state::CatalogCell<bool>,
     analyzer: state::CatalogCell<

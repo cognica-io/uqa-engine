@@ -79,6 +79,56 @@ fn scalar_subqueries_take_one_analyzed_output() {
 }
 
 #[test]
+fn prepared_merge_describes_assignments_in_their_candidate_scope() {
+    let binding = assignment_context();
+    let describe = |actions: &str| {
+        let statement = format!(
+            "MERGE INTO assignment_target a USING (VALUES (1, ARRAY[2])) AS s(k,v)
+             ON a.id = s.k {actions} RETURNING a.id, a.value"
+        );
+        let UnifiedPlan::Command(command) =
+            UnifiedPlan::lower(crate::compile(&statement)?.remove(0))
+        else {
+            panic!("expected MERGE")
+        };
+        crate::binding::analyze_prepared_command_schema(&NoRoutines, &command, &[], &binding)
+    };
+    let output = describe(
+        "WHEN MATCHED THEN UPDATE SET (id,value) = (SELECT s.k,s.v)
+         WHEN NOT MATCHED BY SOURCE THEN UPDATE SET (id,value) = (SELECT a.id,a.value)",
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(output.columns(), &["id", "value"]);
+    assert_eq!(output.column_type(0), Some(&ColumnType::Integer));
+    assert_eq!(
+        output.column_type(1),
+        Some(&ColumnType::Array(Box::new(ColumnType::Integer)))
+    );
+    for (actions, state, message) in [
+        (
+            "WHEN MATCHED THEN UPDATE SET id = (SELECT s.k,s.v)",
+            "42601",
+            "subquery must return only one column",
+        ),
+        (
+            "WHEN MATCHED THEN UPDATE SET (id,value) = (SELECT s.k)",
+            "42601",
+            "number of columns does not match number of values",
+        ),
+        (
+            "WHEN NOT MATCHED BY SOURCE THEN UPDATE SET (id,value) = (SELECT s.k,s.v)",
+            "42P01",
+            "invalid reference to FROM-clause entry for table \"s\"",
+        ),
+    ] {
+        let error = describe(actions).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{actions}");
+        assert_eq!(error.to_string(), message, "{actions}");
+    }
+}
+
+#[test]
 fn row_sublinks_compare_the_analyzed_output_columns() {
     let context = assignment_context();
     let analyze = |sql: &str| {

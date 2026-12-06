@@ -6,8 +6,7 @@
 
 //! Mutation clause namespaces admit only addressable target/source metadata; row-image aliases belong to RETURNING.
 
-use super::{DOC_ID_COLUMN, TABLE_OID_COLUMN};
-use crate::{ColumnType, RowSchema, SQLError};
+use crate::{RowSchema, SQLError};
 use uqa_core::memory::ProductionControl;
 
 pub fn mutation_clause_schema_with_control(
@@ -56,22 +55,11 @@ fn mutation_target_schema(
             target.column_collation(position),
         )
     });
-    let doc_id = (!target.columns().iter().any(|name| name == DOC_ID_COLUMN)).then_some((
-        DOC_ID_COLUMN,
-        Some(const { &ColumnType::BigInteger }),
-        None,
-    ));
-    let system = [
-        (TABLE_OID_COLUMN, Some(const { &ColumnType::Oid }), None),
-        (
-            crate::semantics::XMIN_COLUMN,
-            Some(const { &ColumnType::Xid }),
-            None,
-        ),
-    ];
+    let metadata =
+        super::mutation_metadata_columns(target.columns()).map(|(name, ty)| (name, Some(ty), None));
     let schema = RowSchema::with_column_metadata_with_control(
         Some(qualifier),
-        columns.chain(doc_id).chain(system),
+        columns.chain(metadata),
         control,
     )?;
     let schema = RowSchema::with_wildcard_hidden_positions_with_control(

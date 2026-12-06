@@ -36,9 +36,11 @@ impl OperatorTreeDriver for PhysicalRetrievalDriver<'_> {
                 field,
                 scoring,
             } => self.execute_phrase(query, field.as_deref(), *scoring),
-            OperatorTree::BayesianScore { source, field } => {
-                self.execute_bayesian_score(source, field.as_deref())
-            }
+            OperatorTree::BayesianScore {
+                source,
+                field,
+                expected_relevant,
+            } => self.execute_bayesian_score(source, field.as_deref(), *expected_relevant),
             OperatorTree::BayesianMatchWithPrior {
                 field,
                 query,

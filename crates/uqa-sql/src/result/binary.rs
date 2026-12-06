@@ -102,6 +102,7 @@ impl Encoder<'_, '_> {
             (
                 ColumnType::Oid
                 | ColumnType::Xid
+                | ColumnType::CommandId
                 | ColumnType::Regproc
                 | ColumnType::Regprocedure
                 | ColumnType::Regclass
@@ -121,6 +122,9 @@ impl Encoder<'_, '_> {
             (ColumnType::DoublePrecision, Value::Float(value)) => self.write(&value.to_be_bytes()),
             (ColumnType::Numeric { .. }, Value::Decimal(value)) => self.numeric(value),
             (ColumnType::Bytea, Value::Bytes(value)) => self.write(value),
+            (ColumnType::TupleIdentifier, Value::TupleIdentifier(value)) => {
+                self.write(&value.to_be_bytes())
+            }
             (ColumnType::Uuid, Value::Str(value)) => self.write(
                 &crate::expr::parse_uuid_bytes_with_control(value, &self.control)?,
             ),
@@ -139,6 +143,7 @@ impl Encoder<'_, '_> {
             }
             (
                 ColumnType::Text
+                | ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString)
                 | ColumnType::RefCursor
                 | ColumnType::Name
                 | ColumnType::Varchar(_)

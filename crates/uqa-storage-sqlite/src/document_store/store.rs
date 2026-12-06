@@ -67,11 +67,12 @@ impl SQLiteDocumentStore {
             ))?
             .execute(params![self.table.as_str(), sqlite_doc_id])?;
             c.prepare_cached(
-                "INSERT INTO _documents (table_name, doc_id, body, tuple_xmin, tuple_location)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO _documents (table_name, doc_id, body, tuple_xmin, tuple_location, tuple_command_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT (table_name, doc_id)
                  DO UPDATE SET body = excluded.body, tuple_xmin = excluded.tuple_xmin,
-                               tuple_location = excluded.tuple_location",
+                               tuple_location = excluded.tuple_location,
+                               tuple_command_id = excluded.tuple_command_id",
             )?
             .execute(params![
                 self.table.as_str(),
@@ -81,6 +82,7 @@ impl SQLiteDocumentStore {
                 metadata
                     .tuple_location()
                     .map(uqa_storage::TupleLocation::to_le_bytes),
+                metadata.tuple_command_id().map(i64::from),
             ])?;
             for (field, bytes) in blobs {
                 c.prepare_cached(&format!(
@@ -111,7 +113,7 @@ impl SQLiteDocumentStore {
         let sqlite_doc_id = sqlite_doc_id(doc_id)?;
         self.conn.with(|c| {
             let mut statement = c.prepare_cached(
-                "SELECT body, tuple_xmin, tuple_location FROM _documents
+                "SELECT body, tuple_xmin, tuple_location, tuple_command_id FROM _documents
                  WHERE table_name = ?1 AND doc_id = ?2",
             )?;
             let mut rows = statement.query(params![self.table.as_str(), sqlite_doc_id])?;
@@ -122,8 +124,13 @@ impl SQLiteDocumentStore {
                 decode_legacy_document_body(row.get_ref(0)?.as_str().map_err(|_| {
                     super::SQLiteError::StorageBackend("document body must be text".into())
                 })?)?;
-            let metadata =
-                super::stored_metadata(row.get_ref(1)?, row.get_ref(2)?, &self.table, doc_id)?;
+            let metadata = super::stored_metadata(
+                row.get_ref(1)?,
+                row.get_ref(2)?,
+                row.get_ref(3)?,
+                &self.table,
+                doc_id,
+            )?;
             hydrate_document_blobs(c, &self.table, doc_id, &mut document)?;
             Ok(Some(StoredDocument::with_metadata(document, metadata)))
         })

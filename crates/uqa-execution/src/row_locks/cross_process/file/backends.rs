@@ -95,13 +95,13 @@ impl FileLockCoordinator {
         Ok(())
     }
 
-    pub(in crate::row_locks) fn retire_subtransactions(&self, root: u32) {
+    pub(in crate::row_locks) fn retire_subtransactions(&self, xid: u32) {
         // Backend retirement also deletes its ancestry if this cleanup is interrupted.
         let state = self.state.lock();
-        let _ = state
-            .relation_identities
-            .connection()
-            .execute("DELETE FROM lock_subtransactions WHERE root=?1", [root]);
+        let _ = state.relation_identities.connection().execute(
+            "DELETE FROM lock_subtransactions WHERE child=?1 OR root=?1",
+            [xid],
+        );
     }
 
     pub(super) fn subtransaction_parent(

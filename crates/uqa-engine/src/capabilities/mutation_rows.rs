@@ -71,8 +71,9 @@ impl MutationTupleMetadata for Engine {
     ) -> Result<Option<DocumentMetadata>, SQLError> {
         self.get_query_document_metadata(table, doc_id)
     }
-    fn tuple_version_xid(&self) -> Result<u32, SQLError> {
-        self.tuple_version_xid()
+    fn allocate_tuple_version(&self, storage_table: &str) -> Result<DocumentMetadata, SQLError> {
+        let relation = self.require_table(storage_table)?;
+        self.allocate_document_version(&relation)
     }
 }
 impl Engine {

@@ -9,8 +9,8 @@
 use super::results::{CompressionOptions, SQLParam};
 use super::value::value_from_unknown;
 use super::{
-    BTreeMap, ClassInstance, CoreEngine, CoreSQLParam, Either, Error, Float32Array, Result,
-    SQLiteCompressionOptions, ScoringMode, Unknown, MAX_SAFE_INTEGER,
+    BTreeMap, ClassInstance, CoreSQLParam, Either, Error, Float32Array, Result,
+    SQLiteCompressionOptions, Unknown, MAX_SAFE_INTEGER,
 };
 
 pub(super) fn vector_from_input(
@@ -168,14 +168,13 @@ pub(super) fn compression_options(
 }
 
 pub(super) fn scoring_mode(
-    engine: &CoreEngine,
-    table: &str,
-    field: &str,
     scoring: &str,
-) -> Result<ScoringMode> {
-    engine
-        .resolve_scoring_mode(table, field, scoring.parse().map_err(Error::from_reason)?)
-        .map_err(runtime_error)
+    count: Option<f64>,
+) -> Result<uqa_sql::retrieval::TextScoringMode> {
+    scoring
+        .parse::<uqa_sql::retrieval::TextScoringMode>()
+        .and_then(|mode| mode.with_expected_relevant(count))
+        .map_err(Error::from_reason)
 }
 
 pub(super) fn parse_scoring_params(name: &str, json: &str) -> Result<BTreeMap<String, f64>> {

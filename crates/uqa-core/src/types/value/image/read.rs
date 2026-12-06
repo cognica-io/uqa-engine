@@ -144,6 +144,10 @@ impl Reader<'_, '_> {
                     containers::Container::open(self, tag).await?,
                 ))
             }
+            super::TUPLE_IDENTIFIER_TAG => {
+                let id = crate::TupleIdentifier::from_le_bytes(self.fixed().await?);
+                self.scalar(Value::TupleIdentifier(id))
+            }
             18 => self.enum_value().await?,
             19 => self.datum().await?,
             20 => {

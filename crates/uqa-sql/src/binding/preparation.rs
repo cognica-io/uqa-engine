@@ -11,6 +11,7 @@ mod array_access;
 mod collations;
 pub(super) use collations::PendingCollations;
 mod commands;
+pub(crate) use commands::analyze_merge_action_scopes;
 mod ctes;
 mod explain;
 mod expression_contexts;
@@ -50,7 +51,7 @@ pub use query_layouts::{restore_query_layouts, restore_query_layouts_owned};
 mod routines;
 mod rows;
 pub(crate) use routines::{
-    analyze_routine_body_argument, analyze_routine_body_inputs, analyze_stored_routine_statement,
+    analyze_routine_body_argument, analyze_routine_body_inputs, analyze_stored_statement_output,
     prepare_procedure_call, prepare_routine_body_inputs, read_procedure_inputs,
 };
 mod schema_expressions;

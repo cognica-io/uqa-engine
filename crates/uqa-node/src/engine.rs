@@ -370,6 +370,7 @@ impl Engine {
         query: String,
         top_k: Option<u32>,
         scoring: Option<String>,
+        expected_relevant: Option<f64>,
     ) -> Result<AsyncTask<SearchTask>> {
         Ok(AsyncTask::new(SearchTask {
             engine: self.inner()?.clone(),
@@ -377,6 +378,7 @@ impl Engine {
             field,
             query,
             top_k: usize_from_u32(top_k.unwrap_or(10), "topK")?,
+            expected_relevant,
             scoring: scoring.unwrap_or_else(|| "bm25".to_string()),
         }))
     }
@@ -389,16 +391,17 @@ impl Engine {
         query: String,
         top_k: Option<u32>,
         scoring: Option<String>,
+        expected_relevant: Option<f64>,
     ) -> Result<Vec<SearchHit>> {
         let scoring = scoring.unwrap_or_else(|| "bm25".to_string());
-        let mode = scoring_mode(self.inner()?, &table, &field, &scoring)?;
+        let mode = scoring_mode(&scoring, expected_relevant)?;
         search_hits(
             self.inner()?
-                .search(
+                .search_with_scoring_mode(
                     &table,
                     &field,
                     &query,
-                    &mode,
+                    mode,
                     usize_from_u32(top_k.unwrap_or(10), "topK")?,
                 )
                 .map_err(runtime_error)?,
@@ -471,6 +474,7 @@ impl Engine {
         query_vector: Either<Float32Array, Vec<f64>>,
         top_k: Option<u32>,
         knn_pool: Option<u32>,
+        expected_relevant: Option<f64>,
     ) -> Result<AsyncTask<HybridSearchTask>> {
         let top_k = usize_from_u32(top_k.unwrap_or(10), "topK")?;
         let knn_pool = match knn_pool {
@@ -488,6 +492,7 @@ impl Engine {
             query_vector: vector_from_input(query_vector, "hybrid query vector")?,
             top_k,
             knn_pool,
+            expected_relevant,
         }))
     }
 
@@ -504,6 +509,7 @@ impl Engine {
         top_k: Option<u32>,
         knn_pool: Option<u32>,
         alpha: Option<f64>,
+        expected_relevant: Option<f64>,
     ) -> Result<AsyncTask<RobustHybridSearchTask>> {
         let top_k = usize_from_u32(top_k.unwrap_or(10), "topK")?;
         let knn_pool = match knn_pool {
@@ -526,6 +532,7 @@ impl Engine {
             top_k,
             knn_pool,
             alpha,
+            expected_relevant,
         }))
     }
 
@@ -560,8 +567,39 @@ impl Engine {
             engine: self.inner()?.clone(),
             table,
             field,
-            query,
-            labels: labels_from_input(labels)?,
+            judgments: super::tasks::ScoringJudgments::Ordered(query, labels_from_input(labels)?),
+        }))
+    }
+
+    #[napi(ts_return_type = "Promise<Record<string, number>>")]
+    pub fn learn_scoring_params_many(
+        &self,
+        table: String,
+        field: String,
+        judgments: BTreeMap<String, BTreeMap<String, u32>>,
+    ) -> Result<AsyncTask<LearnScoringParamsTask>> {
+        let judged = judgments
+            .into_iter()
+            .map(|(query, rows)| {
+                let rows = rows
+                    .into_iter()
+                    .map(|(id, label)| {
+                        let doc_id = id
+                            .parse::<u64>()
+                            .map_err(|_| Error::from_reason(format!("invalid document ID {id}")))?;
+                        let label = u8::try_from(label)
+                            .map_err(|_| Error::from_reason("labels must contain only 0 or 1"))?;
+                        Ok((doc_id, label))
+                    })
+                    .collect::<Result<BTreeMap<_, _>>>()?;
+                Ok((query, rows))
+            })
+            .collect::<Result<BTreeMap<_, _>>>()?;
+        Ok(AsyncTask::new(LearnScoringParamsTask {
+            engine: self.inner()?.clone(),
+            table,
+            field,
+            judgments: super::tasks::ScoringJudgments::ByDocument(judged),
         }))
     }
 
@@ -586,8 +624,10 @@ impl Engine {
         field: String,
         query: String,
         labels: Vec<u32>,
+        expected_relevant: Option<f64>,
     ) -> Result<AsyncTask<CalibrationReportTask>> {
         Ok(AsyncTask::new(CalibrationReportTask {
+            expected_relevant,
             engine: self.inner()?.clone(),
             table,
             field,

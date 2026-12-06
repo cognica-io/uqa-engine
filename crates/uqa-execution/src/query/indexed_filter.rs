@@ -7,6 +7,7 @@
 //! Reconcile selected storage indexes with cached command keys and retained private versions.
 
 use super::document_changes::DocumentChanges;
+use crate::catalog::index::value::FieldPredicate;
 use crate::mutation::overlay::CommandIndexProbe;
 use crate::storage_errors::storage_error;
 use uqa_core::{CancellationToken, Payload, PostingEntry, PostingList, Predicate, Value};
@@ -15,6 +16,11 @@ use uqa_storage::DocumentStore;
 
 /// All inputs refer to the query's selected relation generation and original read allowance.
 pub trait QueryIndexRead: Sync {
+    /// Type descriptors for comparing fields of command and transaction versions.
+    fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        None
+    }
+
     /// Probe stored values and record the original serializable predicate observation.
     fn value_index_scan(
         &self,
@@ -59,6 +65,10 @@ pub fn scan(
         return Ok(None);
     };
     let changes = reads.command_overlay_changes(table)?;
+    let field_predicate = FieldPredicate {
+        predicate,
+        catalog: reads.field_value_catalog(),
+    };
     if changes.as_ref().is_some_and(DocumentChanges::has_changes) {
         if let Predicate::Equals(value) = predicate {
             if crate::catalog::index::value::field_is_index_safe(value) {
@@ -71,14 +81,14 @@ pub fn scan(
                     &changes.expect("changed rows").without_staged(),
                     command,
                     field,
-                    predicate,
+                    field_predicate,
                     cancellation,
                 )
                 .map(Some);
             }
         }
     }
-    merge_changes(indexed, changes, field, predicate, cancellation).map(Some)
+    merge_changes(indexed, changes, field, field_predicate, cancellation).map(Some)
 }
 
 fn merge_exact(
@@ -86,7 +96,7 @@ fn merge_exact(
     fixed: &DocumentChanges,
     command: CommandIndexProbe,
     field: &str,
-    predicate: &Predicate,
+    predicate: FieldPredicate<'_>,
     cancellation: &CancellationToken,
 ) -> Result<PostingList, SQLError> {
     let error = |error| storage_error("read indexed query changes", &error);
@@ -108,7 +118,7 @@ fn merge_exact(
         let (id, present) = change.map_err(error)?;
         if present
             && !command.changes.contains_change(id).map_err(error)?
-            && predicate.evaluate(fixed.get_field(id, field).map_err(error)?.as_ref())
+            && predicate.matches(fixed.get_field(id, field).map_err(error)?.as_ref())?
         {
             entries.push(PostingEntry::new(id, Payload::default()));
         }
@@ -125,7 +135,7 @@ fn merge_changes(
     indexed: PostingList,
     changes: Option<DocumentChanges>,
     field: &str,
-    predicate: &Predicate,
+    predicate: FieldPredicate<'_>,
     cancellation: &CancellationToken,
 ) -> Result<PostingList, SQLError> {
     let Some(changes) = changes.filter(DocumentChanges::has_changes) else {
@@ -143,7 +153,7 @@ fn merge_changes(
         if candidates.peek().is_some_and(|entry| entry.doc_id == id) {
             candidates.next();
         }
-        if present && predicate.evaluate(changes.get_field(id, field).map_err(error)?.as_ref()) {
+        if present && predicate.matches(changes.get_field(id, field).map_err(error)?.as_ref())? {
             entries.push(PostingEntry::new(id, Payload::default()));
         }
     }

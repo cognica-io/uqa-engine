@@ -6,7 +6,7 @@
 
 //! Encode a pending view-trigger update for bounded retained ownership.
 
-use super::{BTreeSet, OwnedPhysicalRow, SQLError, Value, ViewDmlTarget};
+use super::{BTreeSet, OwnedPhysicalRow, SQLError, Value, ViewMutationTarget};
 use crate::mutation::row_images::OwnedMutationImages;
 use uqa_storage::document_store::Document;
 
@@ -21,7 +21,7 @@ pub(super) struct PendingViewUpdate {
 impl PendingViewUpdate {
     pub(super) fn into_image(
         self,
-        target: &ViewDmlTarget,
+        target: &ViewMutationTarget,
     ) -> Result<OwnedMutationImages, SQLError> {
         if self.old.len() != target.columns.len() || self.new.len() != target.columns.len() {
             return Err(SQLError::Internal(
@@ -41,7 +41,7 @@ impl PendingViewUpdate {
 }
 
 pub(super) fn view_values(
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
     document: Option<Document>,
 ) -> Result<Vec<Value>, SQLError> {
     let mut document =

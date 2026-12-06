@@ -22,53 +22,79 @@ impl Engine {
         labels: &[u8],
     ) -> Result<std::collections::BTreeMap<String, f64>, SQLError> {
         self.with_implicit_transaction(|engine| {
-            engine.learn_scoring_params_inner(table, field, query, labels)
+            let ids = engine.calibration_doc_ids(table)?;
+            if labels.len() != ids.len() {
+                return Err(SQLError::TypeMismatch(format!(
+                    "labels length ({}) must match document count ({})",
+                    labels.len(),
+                    ids.len()
+                )));
+            }
+            let judgments = ids.iter().copied().zip(labels.iter().copied()).collect();
+            engine.fit_judged_queries(table, field, &ids, [(query, &judgments)])
         })
     }
 
-    pub(super) fn learn_scoring_params_inner(
+    /// Fit one field model to judged (query, internal document ID) pairs in one snapshot.
+    /// Only supplied pairs enter the fit, including judged documents with no term match.
+    pub fn learn_scoring_params_many(
         &self,
         table: &str,
         field: &str,
-        query: &str,
-        labels: &[u8],
-    ) -> Result<std::collections::BTreeMap<String, f64>, SQLError> {
-        if self
-            .try_table(table)
-            .map_err(|error| storage_sql_error("resolve scoring table", error))?
-            .is_none()
-        {
-            return Err(SQLError::UnknownTable(table.to_string()));
-        }
-        let doc_ids = self.query_table_doc_ids(table)?;
-        if labels.len() != doc_ids.len() {
-            return Err(SQLError::TypeMismatch(format!(
-                "labels length ({}) must match document count ({})",
-                labels.len(),
-                doc_ids.len()
-            )));
-        }
-        if labels.iter().any(|label| *label > 1) {
-            return Err(SQLError::TypeMismatch(
-                "labels must contain only 0 or 1".into(),
-            ));
-        }
+        judgments: &BTreeMap<String, BTreeMap<DocId, u8>>,
+    ) -> Result<BTreeMap<String, f64>, SQLError> {
+        self.with_implicit_transaction(|engine| {
+            let ids = engine.calibration_doc_ids(table)?;
+            engine.fit_judged_queries(
+                table,
+                field,
+                &ids,
+                judgments.iter().map(|(q, ys)| (q.as_str(), ys)),
+            )
+        })
+    }
 
-        let mode = ScoringMode::BM25(BM25Params::default());
-        let score_map: std::collections::BTreeMap<DocId, f64> = self
-            .search(table, field, query, &mode, usize::MAX)?
-            .into_iter()
-            .map(|entry| (entry.doc_id, entry.score))
-            .collect();
-        let scores: Vec<f64> = doc_ids
-            .iter()
-            .map(|doc_id| score_map.get(doc_id).copied().unwrap_or(0.0))
-            .collect();
-        let labels_f: Vec<f64> = labels.iter().map(|label| f64::from(*label)).collect();
+    fn fit_judged_queries<'a>(
+        &self,
+        table: &str,
+        field: &str,
+        ids: &[DocId],
+        judgments: impl IntoIterator<Item = (&'a str, &'a BTreeMap<DocId, u8>)>,
+    ) -> Result<BTreeMap<String, f64>, SQLError> {
+        self.validate_text_search_field(table, field)?;
+        let (mut scores, mut labels_f) = (Vec::new(), Vec::new());
+        for (query, judged) in judgments {
+            // Retain scores only for rows carrying labels. The index streams the complete query support.
+            let start = scores.len();
+            for (&id, &label) in judged {
+                if ids.binary_search(&id).is_err() {
+                    return Err(SQLError::TypeMismatch(format!(
+                        "unknown document ID {id} for {table}"
+                    )));
+                }
+                if label > 1 {
+                    return Err(SQLError::TypeMismatch(
+                        "labels must contain only 0 or 1".into(),
+                    ));
+                }
+                labels_f.push(f64::from(label));
+            }
+            let offsets: BTreeMap<_, _> =
+                judged.keys().zip(start..).map(|(&id, i)| (id, i)).collect();
+            scores.resize(labels_f.len(), 0.0);
+            self.visit_search_leaf(table, field, query, &ScoringMode::default(), &mut |row| {
+                if let Some(&index) = offsets.get(&row.doc_id) {
+                    scores[index] = row.score;
+                }
+                Ok(())
+            })?;
+        }
         let mut learner = ParameterLearner::default();
         let params = learner
             .fit_with_options(&scores, &labels_f)
-            .map_err(|error| SQLError::Internal(format!("learn scoring parameters: {error}")))?;
+            .map_err(|error| {
+                SQLError::TypeMismatch(format!("learn scoring parameters: {error}"))
+            })?;
         let json = serde_json::to_string(&params)
             .map_err(|err| SQLError::Internal(format!("serialize scoring params: {err}")))?;
         self.save_scoring_params(&format!("{table}.{field}"), &json)?;
@@ -144,6 +170,7 @@ impl Engine {
             ("beta_slope".to_string(), params.beta_slope),
             ("sigma_slope".to_string(), params.sigma_slope),
             ("estimated_doc_count".to_string(), doc_count as f64),
+            (super::calibration::USE_FIELD_MODEL.to_string(), 1.0),
         ]);
         let json = serde_json::to_string(&values)
             .map_err(|err| SQLError::Internal(format!("serialize scoring params: {err}")))?;
@@ -182,30 +209,35 @@ impl Engine {
         let key = format!("{table}.{field}");
         self.lock_scoring_parameter_write(&key)?;
         let saved = self.load_scoring_params(&key)?;
-        let has_saved_params = match saved.as_deref() {
-            Some(json) => {
-                serde_json::from_str::<BTreeMap<String, f64>>(json).map_err(|error| {
-                    SQLError::Internal(format!(
-                        "decode persisted scoring parameters `{key}`: {error}"
-                    ))
-                })?;
-                true
-            }
-            None => false,
-        };
-        let mut learner = if has_saved_params {
-            let current = self.bayesian_params_for(table, field)?;
-            let base_rate = (current.base_rate > 0.0).then_some(current.base_rate);
-            ParameterLearner::new(current.alpha, current.beta, base_rate).map_err(|error| {
-                SQLError::Internal(format!("restore scoring parameter learner: {error}"))
+        let mut values = saved
+            .as_deref()
+            .map(serde_json::from_str::<BTreeMap<String, f64>>)
+            .transpose()
+            .map_err(|err| {
+                SQLError::Internal(format!(
+                    "decode persisted scoring parameters `{key}`: {err}"
+                ))
             })?
-        } else {
+            .unwrap_or_default();
+        let mut learner = if values.is_empty() {
             ParameterLearner::default()
+        } else {
+            let current = super::calibration::resolve_saved_params(&values);
+            ParameterLearner::new(
+                current.alpha,
+                current.beta,
+                (current.base_rate > 0.0).then_some(current.base_rate),
+            )
+            .map_err(|err| SQLError::TypeMismatch(err.to_string()))?
         };
         learner
             .update(score, f64::from(label), 0.1)
             .map_err(|error| SQLError::Internal(format!("update scoring parameters: {error}")))?;
-        let json = serde_json::to_string(&learner.params())
+        if values.contains_key("estimated_doc_count") {
+            values.insert(super::calibration::USE_FIELD_MODEL.into(), 1.0);
+        }
+        values.extend(learner.params());
+        let json = serde_json::to_string(&values)
             .map_err(|err| SQLError::Internal(format!("serialize scoring params: {err}")))?;
         self.save_scoring_params(&key, &json)
     }

@@ -142,3 +142,31 @@ fn exact_evidence_empty_inputs_never_synthesize_documents() {
         .unwrap();
     }
 }
+
+#[test]
+fn exact_lexical_fusion_keeps_extreme_opposing_logits_and_observes_nonmatches_at_zero() {
+    let model = |beta| {
+        EvidenceInput::Lexical(uqa_scoring::BayesianBM25Params {
+            beta,
+            ..Default::default()
+        })
+    };
+    let domains = [model(0.0), model(100.0)];
+    let raw = [vec![entry(1, 90.0), entry(2, 98.0)], vec![entry(1, 10.0)]];
+    let fusion = BayesianEvidenceFusion::new(0.2).unwrap();
+    let mut values = Vec::new();
+    visit_exact_inputs(
+        &fusion,
+        2,
+        |i| domains[i],
+        |i| Ok::<_, ()>(raw[i].iter().cloned().map(Ok)),
+        |row| {
+            values.push(row.score);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(values.len(), 2);
+    assert!((values[0] - 0.2).abs() < 1e-14);
+    assert!((values[1] - uqa_scoring::sigmoid(uqa_scoring::logit(0.2) - 2.0)).abs() < 1e-14);
+}

@@ -15,6 +15,7 @@ mod tests;
 
 use super::{retrieval::DirectVectorRetrieval, TableRetrievalContext};
 use crate::query::{
+    block::context::RetrievalOutput,
     local_table::{table_lock_origin, SharedLockOrigin},
     scored_input::{ScoredDocumentSource, ScoredInput, ScoredSourceAttributes},
     source_projection::qualify_source_operator_with_columns,
@@ -29,11 +30,12 @@ use uqa_sql::{
         source_projection::{ColumnPrune, SourceProjection},
         SourcePlan,
     },
-    semantics::{TABLE_OID_COLUMN, XMIN_COLUMN},
+    schema::columns::SystemAttribute,
     SQLError, SQLParam, ScalarExpr,
 };
 
 struct PhysicalRetrieval {
+    output: RetrievalOutput,
     table_name: String,
     entries: Vec<ScoredEntry>,
     lock_origin: Option<SharedLockOrigin>,
@@ -99,6 +101,12 @@ pub fn build_hierarchy_retrieval_operator<'a, S: Clone>(
         .direct_vector_retrieval(predicate, params)?;
     let table_names =
         catalog.hierarchy_scan_tables(&resolution, logical_table, *include_descendants)?;
+    let projection = prune.and_then(|projections| projections.get(qualifier));
+    let output = if projection.is_some_and(SourceProjection::membership_only) {
+        RetrievalOutput::Membership
+    } else {
+        RetrievalOutput::CompleteScores
+    };
     let mut physical = Vec::with_capacity(table_names.len());
     for table_name in table_names {
         let lock_origin = table_lock_origin(
@@ -114,6 +122,7 @@ pub fn build_hierarchy_retrieval_operator<'a, S: Clone>(
                 ctes.recheck_docs_for_scan(origin_qualifier, storage_name)
             });
         physical.push(PhysicalRetrieval {
+            output,
             table_name,
             entries: Vec::new(),
             lock_origin,
@@ -122,20 +131,14 @@ pub fn build_hierarchy_retrieval_operator<'a, S: Clone>(
     }
 
     let mut columns = physical_columns;
-    if prune
-        .and_then(|prune| prune.get(qualifier))
-        .is_some_and(|wanted| wanted.contains(TABLE_OID_COLUMN))
-    {
-        columns.push(TABLE_OID_COLUMN.into());
+    if let Some(wanted) = projection {
+        for attr in SystemAttribute::ROW_ATTRIBUTES {
+            if wanted.requested_columns().any(|field| field == attr.name()) {
+                columns.push(attr.name().into());
+            }
+        }
     }
-    if prune
-        .and_then(|prune| prune.get(qualifier))
-        .is_some_and(|wanted| wanted.contains(XMIN_COLUMN))
-    {
-        columns.push(XMIN_COLUMN.into());
-    }
-    let metadata = prune
-        .and_then(|prune| prune.get(qualifier))
+    let metadata = projection
         .map(SourceProjection::metadata)
         .unwrap_or_default();
     let score_column = uqa_sql::ast::InternalRelationId::allocate().column(0);

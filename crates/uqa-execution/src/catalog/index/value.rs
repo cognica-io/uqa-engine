@@ -14,6 +14,7 @@ use uqa_storage::BTreeIndex;
 
 mod cache;
 mod comparison;
+pub use comparison::FieldPredicate;
 mod identities;
 mod values;
 pub use cache::{

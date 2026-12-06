@@ -523,10 +523,6 @@ impl EventAnalysisContext<'_> {
             &action_columns,
             &mut row_resolver,
         )?;
-        let schema = crate::semantics::returning::dml_statement_returning_schema(
-            self.returning,
-            bound.clone(),
-        )?;
         let mut stored_plan = crate::plan::UnifiedPlan::lower_with(bound, &|name: &str| {
             self.routines.has_registered_aggregate_function(name)
         });
@@ -534,7 +530,7 @@ impl EventAnalysisContext<'_> {
             self.regroles,
             &mut stored_plan,
         )?;
-        let bound_routines = self.stored_routines.bind_statement(&stored_plan)?;
+        let (bound_routines, schema) = self.stored_routines.bind_rule_action(&stored_plan)?;
         row_resolver.validate_event_references()?;
         if let Some(routine_plan) = &bound_routines.query {
             crate::catalog::events::dependencies::collect_query_routine_dependencies(

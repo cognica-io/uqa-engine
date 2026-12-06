@@ -115,9 +115,17 @@ impl Engine {
     ) -> Result<Arc<EngineDataSnapshot>, SQLError> {
         let mut tables = BTreeMap::new();
         let mut owners = BTreeMap::new();
-        let generation = (matches!(boundary, SnapshotBoundary::CommittedOriginal)
-            && self.storage.backend.is_none())
-        .then(uqa_storage::memory_capture::MemoryCaptureRegistry::new);
+        let generation = self
+            .storage
+            .memory_capture
+            .as_ref()
+            .filter(|_| matches!(boundary, SnapshotBoundary::CommittedOriginal))
+            .map(|physical| {
+                (
+                    uqa_storage::memory_capture::MemoryCaptureRegistry::new(),
+                    physical,
+                )
+            });
         for (name, table) in self.storage.tables.read().iter() {
             if self.storage.backend.is_some()
                 && table.persistence != uqa_sql::ast::RelationPersistence::Temporary
@@ -126,6 +134,7 @@ impl Engine {
             }
             let registry = generation
                 .as_ref()
+                .map(|(rows, _)| rows)
                 .filter(|_| table.persistence != uqa_sql::ast::RelationPersistence::Temporary);
             tables.insert(name.clone(), TableDataSnapshot::capture(table, registry)?);
             owners.insert(name.clone(), table.clone());
@@ -134,7 +143,9 @@ impl Engine {
         let private_graphs = (self.storage.backend.is_none() && generation.is_none())
             .then(|| crate::state::MemoryGraphCatalog::from_snapshot(durable.graphs.clone()));
         let sources = generation
-            .map(|registry| crate::state::SnapshotSources::new(registry, &tables, &durable))
+            .map(|(rows, physical)| {
+                crate::state::SnapshotSources::new(rows, physical, &tables, &durable)
+            })
             .transpose()
             .map_err(|error| Self::storage_tx_error("snapshot table source membership", &error))?;
         Ok(Arc::new(EngineDataSnapshot {
@@ -183,12 +194,6 @@ impl Engine {
             table.columns.restore(&table_snapshot.columns);
             *table.columns_declared.write() = **table_snapshot.columns_declared;
             *table.next_id.write() = **table_snapshot.next_id;
-            // A rollback in the same generation does not make a version address available again.
-            if table.tuple_locations.read().generation()
-                != table_snapshot.tuple_locations.generation()
-            {
-                *table.tuple_locations.write() = **table_snapshot.tuple_locations;
-            }
             *table.maps_integer_keys.write() = **table_snapshot.maps_integer_keys;
             table.analyzer.restore(&table_snapshot.analyzer);
             table.column_stats.restore(&table_snapshot.column_stats);

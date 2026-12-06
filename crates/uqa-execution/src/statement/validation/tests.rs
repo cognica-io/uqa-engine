@@ -106,7 +106,6 @@ impl StatementEffects for Inputs {
         self.record("effects");
         QueryEffectContext {
             catalog: self,
-            optimizer_effects: |_| false,
             graph_effects: |_| Ok(false),
         }
     }

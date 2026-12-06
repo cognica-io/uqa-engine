@@ -15,6 +15,19 @@ struct CatalogVersions {
     storage: Option<u64>,
 }
 
+impl super::TableState {
+    /// A catalog rebind of the same table generation retains this session's identity and its reserved tuple block.
+    fn resume_session_generation(&self, previous: &Self) {
+        if !std::ptr::eq(self, previous) {
+            self.lifecycle_id.store(
+                previous.lifecycle_id(),
+                std::sync::atomic::Ordering::Release,
+            );
+            self.tuple_versions.resume_session(&previous.tuple_versions);
+        }
+    }
+}
+
 impl Engine {
     pub(crate) fn table_catalog_metadata_fingerprint(
         table: &super::TableState,
@@ -90,11 +103,11 @@ impl Engine {
         let latest_baseline = Self::fixed_transaction_catalog_baseline(&latest_tables)?;
         let current_generations = current
             .values()
-            .map(|table| table.storage_generation())
-            .collect::<std::collections::BTreeSet<_>>();
+            .map(|table| (table.storage_generation(), table))
+            .collect::<BTreeMap<_, _>>();
         let suppressed_generations = baseline
             .keys()
-            .filter(|generation| !current_generations.contains(*generation))
+            .filter(|generation| !current_generations.contains_key(*generation))
             .copied()
             .collect::<std::collections::BTreeSet<_>>();
         let mut local = Vec::new();
@@ -123,6 +136,9 @@ impl Engine {
             merged.insert(relation, table);
         }
         for (relation, table) in &merged {
+            if let Some(previous) = current_generations.get(&table.storage_generation()) {
+                table.resume_session_generation(previous);
+            }
             if let Some(previous) = current
                 .get(relation)
                 .filter(|previous| previous.object_id == table.object_id)
@@ -713,17 +729,12 @@ impl Engine {
             catalog.as_ref(),
         )?;
         self.restore_roles_from_metadata(catalog.as_ref(), false)?;
-        let existing_lifetimes = self
+        let existing_generations = self
             .storage
             .tables
             .read()
-            .iter()
-            .map(|(relation, table)| {
-                (
-                    relation.clone(),
-                    (table.lifecycle_id(), table.storage_generation()),
-                )
-            })
+            .values()
+            .map(|table| (table.storage_generation(), Arc::clone(table)))
             .collect::<BTreeMap<_, _>>();
         let mut rebound = crate::state::TableRegistryMap::new();
         let names = uqa_execution::schema::indexes::constraint_names::KeyConstraintNames::load(
@@ -737,19 +748,10 @@ impl Engine {
             )?
         {
             let relation = schema.relation.clone();
-            let table = self.load_session_table(
-                catalog.as_ref(),
-                backend.as_ref(),
-                schema,
-                security,
-                &names,
-            )?;
-            if let Some((lifecycle_id, storage_generation)) = existing_lifetimes.get(&relation) {
-                if *storage_generation == table.storage_generation() {
-                    table
-                        .lifecycle_id
-                        .store(*lifecycle_id, std::sync::atomic::Ordering::Release);
-                }
+            let table =
+                self.load_session_table(catalog.as_ref(), backend, schema, security, &names)?;
+            if let Some(previous) = existing_generations.get(&table.storage_generation()) {
+                table.resume_session_generation(previous);
             }
             rebound.insert(relation, table);
         }

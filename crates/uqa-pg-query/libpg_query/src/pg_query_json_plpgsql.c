@@ -258,6 +258,8 @@ dump_exception_block(StringInfo out, PLpgSQL_exception_block *node)
 {
 	WRITE_NODE_TYPE("PLpgSQL_exception_block");
 
+	appendStringInfo(out, "\"sqlstate_varno\":%d,\"sqlerrm_varno\":%d,",
+					 node->sqlstate_varno, node->sqlerrm_varno);
 	WRITE_LIST_FIELD(exc_list, PLpgSQL_exception, dump_exception);
 }
 
@@ -654,8 +656,11 @@ dump_function(StringInfo out, PLpgSQL_function *node)
 	PLpgSQL_datum *d;
 
 	WRITE_NODE_TYPE("PLpgSQL_function");
-	WRITE_INT_FIELD(new_varno, new_varno, new_varno);
-	WRITE_INT_FIELD(old_varno, old_varno, old_varno);
+	/* Zero is a valid datum index. Ordinary functions have no trigger rows. */
+	appendStringInfo(out, "\"found_varno\":%d,", node->found_varno);
+	if (node->fn_is_trigger == PLPGSQL_DML_TRIGGER)
+		appendStringInfo(out, "\"new_varno\":%d,\"old_varno\":%d,",
+						 node->new_varno, node->old_varno);
 
 	appendStringInfoString(out, "\"datums\":");
 	appendStringInfoChar(out, '[');
@@ -692,11 +697,41 @@ dump_function(StringInfo out, PLpgSQL_function *node)
 	WRITE_BLOCK_FIELD(action);
 }
 
+/* Use the compiler's operation even when two declarations are aliases. */
+static const char *
+promise_kind(PLpgSQL_promise_type promise)
+{
+#define PROMISE_KIND(kind) case PLPGSQL_PROMISE_##kind: return #kind
+	switch (promise)
+	{
+		PROMISE_KIND(NONE);
+		PROMISE_KIND(TG_NAME);
+		PROMISE_KIND(TG_WHEN);
+		PROMISE_KIND(TG_LEVEL);
+		PROMISE_KIND(TG_OP);
+		PROMISE_KIND(TG_RELID);
+		PROMISE_KIND(TG_TABLE_NAME);
+		PROMISE_KIND(TG_TABLE_SCHEMA);
+		PROMISE_KIND(TG_NARGS);
+		PROMISE_KIND(TG_ARGV);
+		PROMISE_KIND(TG_EVENT);
+		PROMISE_KIND(TG_TAG);
+	}
+#undef PROMISE_KIND
+	elog(ERROR, "unrecognized PL/pgSQL promise: %d", (int) promise);
+	return NULL;
+}
+
 static void
 dump_var(StringInfo out, PLpgSQL_var *node)
 {
 	WRITE_NODE_TYPE("PLpgSQL_var");
 
+	if (node->dtype == PLPGSQL_DTYPE_PROMISE)
+	{
+		WRITE_ENUM_FIELD(promise, promise, promise);
+		WRITE_STRING_VALUE(promise_kind, promise_kind(node->promise));
+	}
 	WRITE_STRING_FIELD(refname, refname, refname);
 	WRITE_INT_FIELD(lineno, lineno, lineno);
 	WRITE_OBJ_FIELD(datatype, dump_type);
@@ -717,6 +752,7 @@ dump_variable(StringInfo out, PLpgSQL_variable *node)
 			dump_record(out, (PLpgSQL_rec *) node);
 			break;
 		case PLPGSQL_DTYPE_VAR:
+		case PLPGSQL_DTYPE_PROMISE:
 			dump_var(out, (PLpgSQL_var *) node);
 			break;
 		case PLPGSQL_DTYPE_ROW:
@@ -790,6 +826,7 @@ static void
 dump_record(StringInfo out, PLpgSQL_rec *node) {
 	WRITE_NODE_TYPE("PLpgSQL_rec");
 
+	appendStringInfo(out, "\"rectypeid\":%u,", node->rectypeid);
 	WRITE_STRING_FIELD(refname, refname, refname);
 	WRITE_INT_FIELD(dno, dno, dno);
 	WRITE_INT_FIELD(lineno, lineno, lineno);

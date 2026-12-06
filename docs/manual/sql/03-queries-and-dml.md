@@ -28,7 +28,9 @@ An output column without an alias is named as `FigureColname` names it: a column
 
 ## System columns and hierarchy scans
 
-A scan of an inherited or partitioned parent includes its physical descendants unless `ONLY` is specified. The PostgreSQL system column `tableoid` is an `OID` that identifies the physical relation which supplied each row; it can be selected, qualified, joined to `pg_catalog.pg_class`, and used in predicates. The `xmin` system column is an `XID` that identifies the transaction or savepoint subtransaction that wrote the current tuple version; `INSERT` and `UPDATE` assign it, explicit current/`OLD`/`NEW` projections expose it, persistent reopen and `VACUUM FULL` preserve it, and both system columns are omitted from `SELECT *`.
+A scan of an inherited or partitioned parent includes its physical descendants unless `ONLY` is specified. The PostgreSQL system column `tableoid` is an `OID` that identifies the physical relation which supplied each row. It can be selected, qualified, joined to `pg_catalog.pg_class`, and used in predicates. The `xmin` system column is an `XID` that identifies the transaction or savepoint subtransaction that wrote the current tuple version. `INSERT` and `UPDATE` assign it, `RETURNING` exposes it on the current, old and new images, and persistent reopen and `VACUUM FULL` preserve it.
+
+The `ctid` system column has type `tid` and identifies a row version within its physical table. An update assigns the replacement a new address. `RETURNING old.ctid, new.ctid` exposes both versions on update, with a NULL old address on insert and a NULL new address on delete. Two partitions can use the same address, so select `tableoid` alongside `ctid` to identify a version across partitions. Full and incremental backups restore the addresses visible at the captured snapshot. A wildcard selects the declared table columns. Name a system column explicitly and qualify it with the input table's name or alias when selecting from a join.
 
 ```sql
 SELECT e.event_id, c.relname AS physical_table

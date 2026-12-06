@@ -48,7 +48,9 @@ enum Implementation {
 }
 
 mod index;
+mod lock_observation;
 mod privileges;
+mod type_support;
 pub(super) use index::Overloads;
 
 pub(super) struct Signature {
@@ -93,7 +95,10 @@ impl Signature {
     fn observing(observation: ArgumentObservation, return_type: ColumnType) -> Self {
         Self {
             implementation: Implementation::Observer(observation),
-            ..Self::new(&ANY_ARGUMENT[..], return_type)
+            ..Self::new(
+                const { &[ColumnType::Pseudo(ExpressionPseudoType::Any)] },
+                return_type,
+            )
         }
     }
 
@@ -187,9 +192,6 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
     let (name, entry) = index::lookup(name)?;
     Some((name, (entry.overloads)().signatures))
 }
-
-static ANY_ARGUMENT: std::sync::LazyLock<[ColumnType; 1]> =
-    std::sync::LazyLock::new(|| [ColumnType::Named("any".into())]);
 
 static DYNAMIC_SIGNATURES: &[Declaration] = &[
     Declaration {
@@ -388,7 +390,6 @@ declarations! { static LOCAL;
         "pg_get_userbyid" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Name)],
         "pg_char_to_encoding" => &[Signature::new(const { &[ColumnType::Name] }, ColumnType::Integer)],
         "pg_encoding_to_char" => &[Signature::new(const { &[ColumnType::Integer] }, ColumnType::Name)],
-        "pg_lock_status" | "pg_get_wait_events" => &[Signature::new(&[], ColumnType::Record)],
         "ts_token_type" => &[
             Signature::named(const { &[ColumnType::Oid] }, &["parser_oid"], ColumnType::Record),
             Signature::named(const { &[ColumnType::Text] }, &["parser_name"], ColumnType::Record),

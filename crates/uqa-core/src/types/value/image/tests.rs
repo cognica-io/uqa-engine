@@ -33,6 +33,10 @@ fn fixtures() -> Vec<Value> {
         Value::Bool(false),
         Value::Int(i64::MIN),
         Value::Int(i64::MAX),
+        Value::TupleIdentifier(crate::TupleIdentifier {
+            block: u32::MAX,
+            offset: u16::MAX,
+        }),
         Value::Float(-0.0),
         Value::Str("nul\0quote\"한글".into()),
         Value::FixedChar("x  ".into()),

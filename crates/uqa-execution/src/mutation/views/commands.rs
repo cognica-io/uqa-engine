@@ -10,7 +10,7 @@ use crate::mutation::statement::context::MutationStatementContext;
 use crate::mutation::{
     expressions::eval_mutation_expr,
     returning::{
-        build_returning_value_row, dml_returning_result, DmlReturningShape,
+        build_returning_value_row, dml_returning_result, DMLReturningShape,
         ReturningValueProjectionRow,
     },
     rows::join_rows as dml_join_rows,
@@ -20,7 +20,7 @@ use crate::{OwnedPhysicalRow, PhysicalRow, RowSchema};
 use std::collections::BTreeSet;
 use uqa_core::Value;
 
-pub use uqa_sql::semantics::view_mutation::{target_columns, ViewMutationTarget as ViewDmlTarget};
+pub use uqa_sql::semantics::view_mutation::{target_columns, ViewMutationTarget};
 use uqa_sql::semantics::{
     mutation_qualifiers::validate_dml_expression_qualifiers,
     returning::validate_returning_alias_relations,
@@ -51,7 +51,7 @@ pub use update_delete::{run_view_delete_inner, run_view_update_inner};
 pub(crate) fn resolve_view_target<S: Clone + 'static>(
     context: &MutationStatementContext<'_, S>,
     name: &str,
-) -> Result<uqa_core::memory::Produced<ViewDmlTarget>, SQLError> {
+) -> Result<uqa_core::memory::Produced<ViewMutationTarget>, SQLError> {
     let retained = context.query.source.ctes.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
         retained.memory(),
@@ -67,7 +67,7 @@ pub(crate) fn resolve_view_target<S: Clone + 'static>(
 
 pub fn materialize_view_rows<S: Clone + Send + Sync + 'static>(
     context: &crate::query::statement::context::QueryContext<'_, S>,
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
     params: &[SQLParam],
     scope: &mut CTEScope<S>,
 ) -> Result<crate::SharedSpill, SQLError> {
@@ -124,7 +124,7 @@ pub fn materialize_view_rows<S: Clone + Send + Sync + 'static>(
 }
 
 pub fn target_row(
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
     qualifier: &str,
     values: &[Value],
 ) -> Result<OwnedPhysicalRow, SQLError> {
@@ -139,7 +139,7 @@ pub fn target_row(
     ))
 }
 
-fn view_document(target: &ViewDmlTarget, values: &[Value]) -> Result<Document, SQLError> {
+fn view_document(target: &ViewMutationTarget, values: &[Value]) -> Result<Document, SQLError> {
     if values.len() != target.columns.len() {
         return Err(SQLError::Internal(
             "view rule row does not match its declared row type".into(),
@@ -155,7 +155,7 @@ fn view_document(target: &ViewDmlTarget, values: &[Value]) -> Result<Document, S
 
 fn finish_view_dml<S: Clone + 'static>(
     returning: &crate::mutation::returning::ReturningExecutionContext<'_, S>,
-    shape: DmlReturningShape<'_, S>,
+    shape: DMLReturningShape<'_, S>,
     returning_rows: crate::mutation::returning::ReturningRows,
     affected: u64,
 ) -> Result<MutationOutput, SQLError> {

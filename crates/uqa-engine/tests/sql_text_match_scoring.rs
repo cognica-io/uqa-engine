@@ -171,21 +171,21 @@ fn bayesian_match_uses_bayesian_bm25_scores() {
     let eng = engine();
     let sql = sql_score_map(&eng, "bayesian_match(body, 'rust')");
     let bm25 = score_map(
-        eng.search(
+        eng.search_with_scoring_mode(
             "docs",
             "body",
             "rust",
-            &ScoringMode::BM25(BM25Params::default()),
+            uqa_sql::retrieval::TextScoringMode::BM25,
             usize::MAX,
         )
         .unwrap(),
     );
     let bayesian = score_map(
-        eng.search(
+        eng.search_with_scoring_mode(
             "docs",
             "body",
             "rust",
-            &ScoringMode::BayesianBM25(BayesianBM25Params::default()),
+            uqa_sql::retrieval::TextScoringMode::BayesianBM25,
             usize::MAX,
         )
         .unwrap(),
@@ -203,11 +203,11 @@ fn bayesian_match_with_neutral_prior_uses_bayesian_base_scores() {
         "bayesian_match_with_prior(body, 'rust', authority, 'authority')",
     );
     let bayesian = score_map(
-        eng.search(
+        eng.search_with_scoring_mode(
             "docs",
             "body",
             "rust",
-            &ScoringMode::BayesianBM25(BayesianBM25Params::default()),
+            uqa_sql::retrieval::TextScoringMode::BayesianBM25,
             usize::MAX,
         )
         .unwrap(),
@@ -306,6 +306,17 @@ fn score_provenance_survives_derived_tables_and_joins() {
     );
     assert_scores_match(&derived, &expected);
 
+    let posterior = sql_score_map(&eng, "bayesian_match(body, 'rust')");
+    for source in [
+        "SELECT id, body FROM docs WHERE bayesian_match(body, 'rust')",
+        "WITH hits AS MATERIALIZED (SELECT id, body FROM docs WHERE bayesian_match(body, 'rust')) SELECT id, body FROM hits",
+    ] {
+        let sql = format!(
+            "SELECT hit.id AS id, score_bayesian_bm25(hit.body, 'rust') AS score FROM ({source}) AS hit"
+        );
+        assert_scores_match(&projected_score_map(&eng, &sql), &posterior);
+    }
+
     let joined = projected_score_map(
         &eng,
         "SELECT d.id AS id, score_bm25(d.body, 'rust') AS score \
@@ -370,7 +381,7 @@ fn hidden_score_provenance_does_not_change_distinct_semantics() {
 }
 
 #[test]
-fn fusion_keeps_declared_signal_count_when_one_signal_is_empty() {
+fn fusion_uses_the_query_specific_evidence_of_a_known_nonmatch() {
     let eng = engine();
     let with_empty = sql_score_map(
         &eng,
@@ -381,19 +392,18 @@ fn fusion_keeps_declared_signal_count_when_one_signal_is_empty() {
         "fuse_log_odds(bayesian_match(body, 'rust'), bayesian_match(body, 'python'))",
     );
 
-    // Documents 1 and 2 match only the first signal in both queries;
-    // their fused scores must not depend on whether the second signal
-    // matched elsewhere, because the declared signal count governs the
-    // fusion either way (Lucene PR 16410 semantics).
-    for id in [1, 2] {
-        let empty_score = with_empty.get(&id).expect("doc matches the first signal");
-        let unrelated_score = with_unrelated
-            .get(&id)
-            .expect("doc matches the first signal");
-        assert!(
-            (empty_score - unrelated_score).abs() < 1e-12,
-            "doc {id}: {empty_score} vs {unrelated_score}"
-        );
+    let rust = sql_score_map(&eng, "bayesian_match(body, 'rust')");
+    let python = sql_score_map(&eng, "bayesian_match(body, 'python')");
+    // An entirely empty query has posterior R/N everywhere, hence zero evidence.
+    assert_scores_match(&with_empty, &rust);
+    // Python matches one of the three documents. Its other two posteriors
+    // share the remaining mass and both contribute evidence at raw score zero.
+    let p0 = (1.0 - python[&3]) / 2.0;
+    let zero_evidence = uqa_scoring::logit(p0) - uqa_scoring::logit(1.0 / 3.0);
+    assert!(zero_evidence < 0.0);
+    for (id, p) in rust {
+        let expected = sigmoid(uqa_scoring::logit(p) + zero_evidence);
+        assert!((with_unrelated[&id] - expected).abs() < 1e-12);
     }
 }
 
@@ -511,4 +521,192 @@ fn estimated_parameters_are_persisted_and_used_by_sql_search() {
     );
     let sql = sql_score_map(&eng, "bayesian_match(body, 'rust language')");
     assert_scores_match(&sql, &direct);
+}
+
+#[test]
+fn query_calibration_count_is_over_all_rows_and_independent_of_limit_and_filters() {
+    let eng = engine();
+    eng.sql("INSERT INTO docs (id,body) VALUES (4,NULL)", &[])
+        .unwrap();
+    let raw = sql_score_map(&eng, "text_match(body, 'rust')");
+    for r in [1.0, 2.25] {
+        let sql = format!("bayesian_match(body, 'rust', {r})");
+        let hits = sql_score_map(&eng, &sql);
+        assert_scores_match(
+            &hits,
+            &sql_score_map(
+                &eng,
+                &format!("fts_match(body, 'rust', expected_relevant => {r})"),
+            ),
+        );
+        let joint = sql_score_map(&eng, &format!("fts_match(body, 'rust AND language', {r})"));
+        assert_eq!(joint.len(), 1);
+        let matched = joint[&2];
+        let nonmatch = matched / (matched + std::f64::consts::E * (1.0 - matched));
+        assert!((matched + 3.0 * nonmatch - r).abs() < 1e-11);
+        let filtered = sql_score_map(&eng, &format!("{sql} AND id = 2"));
+        assert_eq!(filtered[&2], hits[&2]);
+        let limited = projected_score_map(
+            &eng,
+            &format!(
+                "SELECT id, _score AS score FROM docs WHERE {sql} ORDER BY _score DESC LIMIT 1"
+            ),
+        );
+        assert_eq!(limited[&1], hits[&1]);
+        let a = 2.0 / (raw[&1] - raw[&2]).abs();
+        let c = a * raw[&1] - uqa_scoring::logit(hits[&1]);
+        let p0 = sigmoid(-c);
+        assert!((hits.values().sum::<f64>() + 2.0 * p0 - r).abs() < 1e-10);
+        let report = eng
+            .calibration_report_with_count("docs", "body", "rust", &[0, 1, 0, 0], Some(r))
+            .unwrap();
+        let mass: f64 = report
+            .bins
+            .iter()
+            .map(|bin| bin.avg_predicted * bin.count as f64)
+            .sum();
+        assert!((mass - r).abs() < 1e-10);
+        if r == 1.0 {
+            assert_scores_match(&hits, &sql_score_map(&eng, "bayesian_match(body, 'rust')"));
+        }
+        let named = sql_score_map(
+            &eng,
+            &format!("bayesian_match(body, 'rust', expected_relevant => {r})"),
+        );
+        assert_scores_match(&hits, &named);
+    }
+    assert!(eng.load_scoring_params("docs.body").unwrap().is_none());
+    assert!(eng
+        .sql(
+            "SELECT id FROM docs WHERE bayesian_match(body, 'rust', 5)",
+            &[]
+        )
+        .is_err());
+    let all_zero = eng
+        .calibration_report("docs", "body", "absent", &[0, 0, 0, 0])
+        .unwrap();
+    assert!((all_zero.brier - 0.25_f64.powi(2)).abs() < 1e-12);
+}
+
+#[test]
+fn query_calibration_replaces_legacy_estimates_and_respects_an_explicit_field_model() {
+    let eng = engine();
+    let default = sql_score_map(&eng, "bayesian_match(body, 'rust')");
+    eng.save_scoring_params(
+        "docs.body",
+        r#"{"alpha":100.0,"beta":0.0,"estimated_doc_count":3}"#,
+    )
+    .unwrap();
+    assert_scores_match(
+        &default,
+        &sql_score_map(&eng, "bayesian_match(body, 'rust')"),
+    );
+    eng.save_scoring_params("docs.body", r#"{"alpha":100.0,"beta":0.0}"#)
+        .unwrap();
+    assert_ne!(default, sql_score_map(&eng, "bayesian_match(body, 'rust')"));
+    assert_scores_match(
+        &default,
+        &sql_score_map(&eng, "bayesian_match(body, 'rust', 1)"),
+    );
+}
+
+#[test]
+fn query_calibration_population_and_assumptions_survive_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("query-model.sqlite");
+    {
+        let db = Engine::open(&path).unwrap();
+        db.sql("CREATE TABLE docs(id INTEGER PRIMARY KEY,body TEXT); CREATE INDEX docs_body ON docs USING gin(body)",&[]).unwrap();
+        assert!(sql_score_map(&db, "bayesian_match(body,'abc')").is_empty());
+        db.sql("INSERT INTO docs VALUES(1,'abc abc')", &[]).unwrap();
+        assert!(db
+            .sql(
+                "SELECT _score FROM docs WHERE bayesian_match(body,'abc')",
+                &[]
+            )
+            .is_err());
+        for predicate in ["fts_match(body,'abc')", "bayesian_match(body,'abc')"] {
+            for projection in ["id", "*", "(SELECT 1)"] {
+                let sql =
+                    format!("SELECT {projection} FROM docs WHERE {predicate} AND length(body) > 0");
+                assert_eq!(db.sql(&sql, &[]).unwrap().rows.len(), 1);
+            }
+            for projection in [
+                "_score",
+                "_meta.score",
+                "(SELECT docs._score)",
+                "score_bayesian_bm25(body,'abc')",
+            ] {
+                let sql = format!("SELECT {projection} FROM docs WHERE {predicate}");
+                assert!(db
+                    .sql(&sql, &[])
+                    .unwrap_err()
+                    .to_string()
+                    .contains("expected_relevant"));
+            }
+            let counts = db
+                .sql(
+                    &format!("SELECT count(*) AS n FROM docs WHERE {predicate}"),
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(counts.rows[0].get("n"), Some(&Value::Int(1)));
+            assert!(db
+                .sql(
+                    &format!(
+                        "SELECT count(*) FILTER (WHERE _score > 0) FROM docs WHERE {predicate}"
+                    ),
+                    &[]
+                )
+                .is_err());
+        }
+        assert!((sql_score_map(&db, "bayesian_match(body,'abc',0.25)")[&1] - 0.25).abs() < 1e-13);
+        assert!((sql_score_map(&db, "fts_match(body,'abc',0.25)")[&1] - 0.25).abs() < 1e-13);
+        assert!(db
+            .sql("SELECT id FROM docs WHERE fts_match(body,'abc',2)", &[])
+            .is_err());
+        assert!(db
+            .sql(
+                "SELECT count(*) FROM docs WHERE bayesian_match(body,'abc',2)",
+                &[]
+            )
+            .is_err());
+        db.sql("INSERT INTO docs VALUES(2,NULL),(3,'xyz')", &[])
+            .unwrap();
+        let full = sql_score_map(&db, "bayesian_match(body,'abc')");
+        db.sql("BEGIN; INSERT INTO docs VALUES(4,'abc xyz')", &[])
+            .unwrap();
+        let pending = sql_score_map(&db, "bayesian_match(body,'abc')");
+        assert_ne!(full[&1], pending[&1]);
+        db.rollback().unwrap();
+        assert_scores_match(&full, &sql_score_map(&db, "bayesian_match(body,'abc')"));
+        assert!(db.load_scoring_params("docs.body").unwrap().is_none());
+    }
+    let db = Engine::open(&path).unwrap();
+    let model = db
+        .scoring_params_for_query("docs", "body", "abc", None)
+        .unwrap();
+    assert_eq!(model.base_rate, 1.0 / 3.0);
+    let hits = sql_score_map(&db, "bayesian_match(body,'abc')");
+    assert!((hits[&1] + 2.0 * model.calibrate_raw_value(0.0) - 1.0).abs() < 1e-12);
+}
+
+#[test]
+fn learned_field_models_retain_their_observation_metadata() {
+    let eng = engine();
+    let estimated = eng
+        .estimate_scoring_params("docs", "body", 8, 2, 42)
+        .unwrap();
+    eng.update_scoring_params("docs", "body", 12.0, 0).unwrap();
+    let saved: BTreeMap<String, f64> =
+        serde_json::from_str(&eng.load_scoring_params("docs.body").unwrap().unwrap()).unwrap();
+    for key in [
+        "estimated_doc_count",
+        "calibration_tokens",
+        "beta_slope",
+        "sigma_slope",
+    ] {
+        assert_eq!(saved[key], estimated[key]);
+    }
+    assert!(saved["alpha"] > 0.0 && saved["alpha"].is_finite());
 }

@@ -8,6 +8,7 @@
 
 mod batch;
 mod evaluation;
+mod multixact;
 mod notifications;
 mod observed;
 mod read;
@@ -22,6 +23,7 @@ pub use serializable::{
     SerializableSnapshotOptions,
 };
 mod transaction;
+mod tuple_marks;
 mod vector_fields;
 pub use vector_fields::VectorFieldGuardMaintenance;
 
@@ -128,7 +130,7 @@ impl VersionedKeyValueStore {
         namespace: &[u8],
         request: super::IdentifierRequest,
     ) -> StorageBackendResult<super::IdentifierAllocation> {
-        let _active = self.admit_identifier_allocation()?;
+        let _active = self.admit_autonomous_write()?;
         self.allocate_admitted_identifiers(namespace, request)
     }
 
@@ -138,7 +140,7 @@ impl VersionedKeyValueStore {
         namespace: &[u8],
         value: u64,
     ) -> StorageBackendResult<super::ObservedIdentifier> {
-        let _active = self.admit_identifier_allocation()?;
+        let _active = self.admit_autonomous_write()?;
         if self.observed.lock().covers(namespace, value) {
             return Ok(super::ObservedIdentifier::Covered);
         }
@@ -149,9 +151,7 @@ impl VersionedKeyValueStore {
     }
 
     /// Admit an identifier allocation: the session can write and its transaction, when it has one, has not been sealed. The guard keeps the transaction from changing while the allocation runs.
-    fn admit_identifier_allocation(
-        &self,
-    ) -> StorageBackendResult<MutexGuard<'_, Option<Transaction>>> {
+    fn admit_autonomous_write(&self) -> StorageBackendResult<MutexGuard<'_, Option<Transaction>>> {
         self.require_mutable_session()?;
         let active = self.active.lock();
         if let Some(transaction) = active.as_ref() {
@@ -573,6 +573,14 @@ impl KeyValueStore for VersionedKeyValueStore {
     }
 
     fn identifier_allocator(&self) -> Option<&dyn super::IdentifierAllocator> {
+        Some(self)
+    }
+
+    fn tuple_version_marks(&self) -> Option<&dyn super::TupleVersionMarks> {
+        Some(self)
+    }
+
+    fn multi_xacts(&self) -> Option<&dyn super::MultiXactStore> {
         Some(self)
     }
 

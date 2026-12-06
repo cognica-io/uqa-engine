@@ -6,9 +6,10 @@
 
 //! Projection labels, star expansion, and DML row-image schemas.
 
-use super::{DOC_ID_COLUMN, TABLE_OID_COLUMN};
+use super::DOC_ID_COLUMN;
 use crate::ast::ReturningAliases;
 use crate::plan::ProjectionPlan;
+use crate::schema::columns::SystemAttribute;
 use crate::{ColumnIdentity, RowSchema, SQLError, ScalarExpr};
 
 mod labels;
@@ -290,20 +291,35 @@ pub fn mutation_clause_schema(
 }
 
 /// The target's columns followed by the system columns a statement can name on it.
-fn target_with_system_columns(
+pub fn target_with_system_columns(
     target: &RowSchema,
 ) -> (Vec<String>, Vec<Option<crate::ast::ColumnType>>) {
     let mut columns = target.columns().to_vec();
     let mut types = target.column_types().to_vec();
-    if !columns.iter().any(|column| column == DOC_ID_COLUMN) {
-        columns.push(DOC_ID_COLUMN.into());
-        types.push(Some(crate::ast::ColumnType::BigInteger));
-    }
-    columns.push(TABLE_OID_COLUMN.into());
-    types.push(Some(crate::ast::ColumnType::Oid));
-    columns.push(crate::semantics::XMIN_COLUMN.into());
-    types.push(Some(crate::ast::ColumnType::Xid));
+    append_mutation_metadata(&mut columns, &mut types);
     (columns, types)
+}
+
+pub fn append_mutation_metadata(
+    columns: &mut Vec<String>,
+    types: &mut Vec<Option<crate::ColumnType>>,
+) {
+    for (name, ty) in mutation_metadata_columns(columns) {
+        columns.push(name.into());
+        types.push(Some(ty.clone()));
+    }
+}
+
+pub(super) fn mutation_metadata_columns(
+    columns: &[String],
+) -> impl Iterator<Item = (&'static str, &'static crate::ColumnType)> {
+    (!columns.iter().any(|column| column == DOC_ID_COLUMN))
+        .then_some((DOC_ID_COLUMN, const { &crate::ColumnType::BigInteger }))
+        .into_iter()
+        .chain(
+            SystemAttribute::ROW_ATTRIBUTES
+                .map(|attribute| (attribute.name(), attribute.column_type())),
+        )
 }
 
 /// Observe declared output width without constructing or copying public labels.

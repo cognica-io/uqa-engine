@@ -14,7 +14,7 @@ use crate::mutation::{
     constraints::lock_document_key_dependencies,
     errors::{dml_storage_error, missing_document_error},
     expressions::eval_mutation_expr,
-    locking::{lock_mutation_target, MutationLockCleanup},
+    locking::{lock_tuple_target, MutationLockCleanup},
     prepared::PreparedInsertConflict,
     referential::{
         prepare_document_rewrite, refresh_updated_generated_columns, reject_partition_rewrite,
@@ -182,7 +182,8 @@ impl InsertConflictLocks {
             document,
             ..
         } = preparation;
-        for _ in 0..=64 {
+        loop {
+            context.constraints.cancellation.check()?;
             let Some(existing) = find_insert_conflict(
                 context.constraints,
                 target_table,
@@ -205,7 +206,7 @@ impl InsertConflictLocks {
                     )?,
                 ),
                 ConflictActionPlan::Update { assignments, .. } => {
-                    match lock_mutation_target(
+                    match lock_tuple_target(
                         context.locking.session,
                         &existing.table,
                         target_qualifier,
@@ -253,10 +254,11 @@ impl InsertConflictLocks {
             {
                 return Ok(());
             }
+            context
+                .constraints
+                .transactions
+                .refresh_explicit_statement_snapshot()?;
         }
-        Err(SQLError::Internal(format!(
-            "INSERT conflict lookup for `{table}` did not converge"
-        )))
     }
 
     #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
@@ -395,6 +397,7 @@ impl InsertConflictLocks {
                     existing.doc_id,
                     old_document,
                     new_document,
+                    None,
                 )?;
                 reject_partition_rewrite(context, &prepared, params)?;
                 self.overlay

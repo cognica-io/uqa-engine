@@ -12,6 +12,7 @@ use uqa_core::memory::{Produced, ProductionControl};
 
 mod binary;
 mod format;
+pub(super) use format::format;
 mod text;
 pub(super) use text::split_part;
 
@@ -38,7 +39,10 @@ pub(super) fn eval_math_functions_with_control(
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
     if name == "format" {
-        return Some(format::format(args, control));
+        return Some(format(
+            &super::text_output::Arguments::untyped(args),
+            control,
+        ));
     }
     const NAMES: &[&str] = &[
         "sin",

@@ -10,8 +10,8 @@ use super::{
     build_join_spill_with_ctes, build_returning_value_row, finish_view_dml,
     matching_source_context, materialize_view_rows, resolve_view_target, target_row,
     validate_dml_expression_qualifiers, validate_returning_alias_relations, view_document,
-    view_values, BTreeSet, CTEScope, DeletePlan, DmlReturningShape, MutationImageBuffer,
-    MutationStatementContext, ReturningValueProjectionRow, SQLError, SQLParam, ViewDmlSourceMatch,
+    view_values, BTreeSet, CTEScope, DMLReturningShape, DeletePlan, MutationImageBuffer,
+    MutationStatementContext, ReturningValueProjectionRow, SQLError, SQLParam, ViewDMLSourceMatch,
 };
 use crate::mutation::output::MutationOutput;
 
@@ -177,8 +177,8 @@ pub fn run_view_delete_inner<S: Clone + Send + Sync + 'static>(
                     continue;
                 };
                 let source_context = match source_match {
-                    ViewDmlSourceMatch::TargetOnly => None,
-                    ViewDmlSourceMatch::Source(source) => Some(source),
+                    ViewDMLSourceMatch::TargetOnly => None,
+                    ViewDMLSourceMatch::Source(source) => Some(source),
                 };
                 pending.push(crate::mutation::row_images::OwnedMutationImages {
                     old_storage_table: None,
@@ -244,7 +244,7 @@ pub fn run_view_delete_inner<S: Clone + Send + Sync + 'static>(
 
             let result = finish_view_dml(
                 &context.mutation.preparation.returning,
-                DmlReturningShape {
+                DMLReturningShape {
                     table: &target.canonical_name,
                     target_qualifier: &stmt.target_qualifier,
                     aliases: &stmt.returning_aliases,

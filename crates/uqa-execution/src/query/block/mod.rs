@@ -44,6 +44,7 @@ use uqa_sql::{
 };
 use where_filter::execute_mixed_where;
 
+#[derive(Clone, Copy)]
 pub struct SingleRelation<'a> {
     pub reference_name: &'a str,
     pub relation_name: &'a str,

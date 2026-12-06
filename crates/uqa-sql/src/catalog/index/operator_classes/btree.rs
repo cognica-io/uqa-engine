@@ -19,6 +19,7 @@ pub struct BuiltinBTreeOperatorClass {
     pub family_oid: u32,
     pub input_type_oid: u32,
     pub comparison_oid: u32,
+    key_type_oid: Option<u32>,
 }
 
 /// Interpretation of the selected built-in support procedure, independently of the declared subtype.
@@ -54,13 +55,9 @@ impl BuiltinBTreeOperatorClass {
         )
     }
 
-    /// The B-tree packs `name` keys as `cstring`. Other classes retain their declared type.
+    /// The alternate key type declared by this operator class in `pg_opclass`.
     pub const fn storage_type_oid(self) -> Option<u32> {
-        if self.input_type_oid == 19 {
-            Some(2275)
-        } else {
-            None
-        }
+        self.key_type_oid
     }
 
     pub fn comparison_kind(&self) -> BuiltinBTreeComparison {
@@ -87,6 +84,7 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         ColumnType::Domain { base, .. } => return default_btree_operator_class(base),
         ColumnType::Named(_)
         | ColumnType::Xid
+        | ColumnType::CommandId
         | ColumnType::Void
         | ColumnType::RefCursor
         | ColumnType::Json
@@ -127,6 +125,7 @@ const fn class(
         default,
         family_oid,
         input_type_oid,
+        key_type_oid: None,
         comparison_oid: super::super::operator_families::btree_comparison_oid(
             family_oid,
             input_type_oid,
@@ -160,7 +159,10 @@ const CLASSES: [BuiltinBTreeOperatorClass; 44] = [
     class(10022, "interval_ops", true, 1982, 1186),
     class(10024, "macaddr_ops", true, 1984, 829),
     class(10026, "macaddr8_ops", true, 3371, 774),
-    class(10028, "name_ops", true, 1994, 19),
+    BuiltinBTreeOperatorClass {
+        key_type_oid: Some(crate::ast::ExpressionPseudoType::CString as u32),
+        ..class(10028, "name_ops", true, 1994, 19)
+    },
     class(10032, "oidvector_ops", true, 1991, 30),
     class(10034, "record_ops", true, 2994, 2249),
     class(10036, "record_image_ops", false, 3194, 2249),

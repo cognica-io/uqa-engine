@@ -6,62 +6,57 @@
 
 //! Aggregate result projections retain dynamic enum and array metadata.
 
-use super::{inline, ColumnType, Produced, ProductionControl, SQLError};
+use super::{ColumnType, Produced, ProductionControl, SQLError};
+use crate::catalog::{aggregates::overloads, type_metadata};
+use crate::type_resolution::{
+    overload_resolution::select_local_builtin_with_control, BuiltinFunctionOverload,
+};
+use uqa_core::memory::ProductionVec;
 
-/// The result type of the `min` or `max` overload that `PostgreSQL` 18 selects for an argument type, or `None` when no overload accepts it. An aggregate's result carries no type modifier; `varchar`, `name`, `"char"` and `pg_node_tree` reach `min(text)` by implicit coercion to the preferred string type, and so does an unknown argument. The OID alias types reach `min(oid)` by their implicit casts, and `int2vector` and `oidvector` match `anyarray` as array types.
+/// Read the selected extrema aggregate's result from its declaration. A polymorphic result preserves the concrete input identity and each result drops declaration modifiers.
 pub(super) fn min_max_result_type(
+    name: &str,
     argument: Option<&ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
-    if let Some(ty @ (ColumnType::Enum(_) | ColumnType::Array(_))) = argument {
-        return ty
-            .without_type_modifiers_with_control(control)
-            .map(Some)
-            .map_err(Into::into);
-    }
-    let ty = match argument {
-        None
-        | Some(
-            ColumnType::Text
-            | ColumnType::Varchar(_)
-            | ColumnType::Name
-            | ColumnType::InternalChar
-            | ColumnType::PgNodeTree,
-        ) => ColumnType::Text,
-        Some(
-            ColumnType::Regproc
-            | ColumnType::Regprocedure
-            | ColumnType::Regclass
-            | ColumnType::Regcollation
-            | ColumnType::Regnamespace
-            | ColumnType::Regrole
-            | ColumnType::Regtype,
-        ) => ColumnType::Oid,
-        Some(ty @ (ColumnType::Int2Vector | ColumnType::OidVector)) => ty.clone(),
-        Some(ColumnType::Bpchar | ColumnType::Character(_)) => ColumnType::Bpchar,
-        Some(ColumnType::Numeric { .. }) => ColumnType::Numeric {
-            precision: None,
-            scale: None,
-        },
-        Some(ColumnType::Time | ColumnType::TimePrecision(_)) => ColumnType::Time,
-        Some(ColumnType::TimeTz | ColumnType::TimeTzPrecision(_)) => ColumnType::TimeTz,
-        Some(ColumnType::Timestamp | ColumnType::TimestampPrecision(_)) => ColumnType::Timestamp,
-        Some(ColumnType::TimestampTz | ColumnType::TimestampTzPrecision(_)) => {
-            ColumnType::TimestampTz
+    control.check()?;
+    if let Some(ty) = argument
+        .map(super::base_type)
+        .filter(|ty| !matches!(ty, ColumnType::Named(_)))
+    {
+        let oid = type_metadata::pg_type_oid(ty);
+        if let Some((entry, _)) = overloads(name).find(|(entry, _)| entry.argument_types == [oid]) {
+            let result = u32::try_from(entry.return_type)
+                .map_err(|_| SQLError::Internal("invalid aggregate result OID".into()))?;
+            return type_metadata::builtin_routine_type_with_control(result, control);
         }
-        Some(ColumnType::Interval | ColumnType::IntervalWithFields { .. }) => ColumnType::Interval,
-        Some(
-            ty @ (ColumnType::SmallInteger
-            | ColumnType::Integer
-            | ColumnType::BigInteger
-            | ColumnType::Oid
-            | ColumnType::Real
-            | ColumnType::DoublePrecision
-            | ColumnType::Date
-            | ColumnType::Bytea
-            | ColumnType::Record),
-        ) => ty.clone(),
-        Some(_) => return Ok(None),
-    };
-    inline(ty, control)
+        if let Some(polymorphic) = type_metadata::polymorphic_operator_input(ty) {
+            let oid = type_metadata::pg_type_oid(&polymorphic);
+            if overloads(name)
+                .any(|(entry, _)| entry.argument_types == [oid] && entry.return_type == oid)
+            {
+                return Ok(Some(ty.without_type_modifiers_with_control(control)?));
+            }
+        }
+    }
+
+    let mut candidates = ProductionVec::new(*control);
+    for (entry, _) in overloads(name) {
+        if let Some(candidate) = BuiltinFunctionOverload::from_catalog_entry(entry, 1, control)? {
+            candidates.push_produced(candidate)?;
+        }
+    }
+    let actual = argument
+        .map(|ty| ty.clone_with_control(control))
+        .transpose()?;
+    let (actual, _argument_memory) = actual.map_or((None, None), |ty| {
+        let (ty, memory) = ty.into_parts();
+        (Some(ty), memory)
+    });
+    let candidates = candidates.finish()?;
+    let selected =
+        select_local_builtin_with_control(name, None, &[None], &[actual], &candidates, control)?;
+    Ok(Some(
+        selected.builtin.return_type.clone_with_control(control)?,
+    ))
 }

@@ -360,16 +360,16 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             let table = req_str(args, "table")?;
             let field = req_str(args, "field")?;
             let scoring = opt_str(args, "scoring")?.unwrap_or("bm25");
-            let mode = engine
-                .resolve_scoring_mode(table, field, scoring.parse()?)
-                .map_err(|error| error.to_string())?;
+            let mode = scoring
+                .parse::<uqa_sql::retrieval::TextScoringMode>()?
+                .with_expected_relevant(opt_f64(args, "expectedRelevant")?)?;
             wire::success(wire::retrieval::SearchHits(
                 &engine
-                    .search(
+                    .search_with_scoring_mode(
                         table,
                         field,
                         req_str(args, "query")?,
-                        &mode,
+                        mode,
                         opt_usize(args, "topK")?.unwrap_or(10),
                     )
                     .map_err(|err| err.to_string())?,
@@ -414,7 +414,7 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             };
             wire::success(wire::retrieval::SearchHits(
                 &engine
-                    .hybrid_search(&params)
+                    .hybrid_search_with_count(&params, opt_f64(args, "expectedRelevant")?)
                     .map_err(|err| err.to_string())?,
             ))
         }
@@ -442,7 +442,7 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             };
             wire::success(wire::retrieval::SearchHits(
                 &engine
-                    .robust_hybrid_search(&params)
+                    .robust_hybrid_search_with_count(&params, opt_f64(args, "expectedRelevant")?)
                     .map_err(|err| err.to_string())?,
             ))
         }
@@ -454,6 +454,19 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
                     opt_usize(args, "nSamples")?.unwrap_or(50),
                     opt_usize(args, "tokensPerQuery")?.unwrap_or(5),
                     opt_i64(args, "seed")?.unwrap_or(42),
+                )
+                .map_err(|err| err.to_string())?;
+            wire::success(checked_scoring_params(params)?)
+        }
+        "learnScoringParamsMany" => {
+            let judgments =
+                serde_json::from_value(args.get("judgments").cloned().ok_or("missing judgments")?)
+                    .map_err(|err| format!("invalid document judgments: {err}"))?;
+            let params = engine
+                .learn_scoring_params_many(
+                    req_str(args, "table")?,
+                    req_str(args, "field")?,
+                    &judgments,
                 )
                 .map_err(|err| err.to_string())?;
             wire::success(checked_scoring_params(params)?)
@@ -483,11 +496,12 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
         }
         "calibrationReport" => {
             let report = engine
-                .calibration_report(
+                .calibration_report_with_count(
                     req_str(args, "table")?,
                     req_str(args, "field")?,
                     req_str(args, "query")?,
                     &req_labels(args)?,
+                    opt_f64(args, "expectedRelevant")?,
                 )
                 .map_err(|err| err.to_string())?;
             wire::retrieval::calibration(&report)

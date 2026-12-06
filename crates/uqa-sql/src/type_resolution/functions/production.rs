@@ -479,7 +479,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             control,
         );
     }
-    if crate::catalog::json_path::JsonPathFunction::lookup(original_name).is_some() {
+    if super::super::json_path::is_candidate(original_name, binding) {
         return super::super::json_path::resolve_type(
             FunctionTypeCall {
                 name: original_name,
@@ -528,7 +528,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     };
     if let Some(dispatch) = dispatch {
         match dispatch {
+            FunctionDispatch::TextOutput(_) => return inline(ColumnType::Text, control),
             FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
+            FunctionDispatch::TypeSupport {
+                operation,
+                type_oid,
+            } => {
+                return copy(Some(operation.result_type(type_oid)?), control);
+            }
             FunctionDispatch::Conditional(kind) => {
                 return match crate::type_resolution::CommonTypeContext::conditional(kind) {
                     Some(context) => common_argument_type(context, args, &argument_types, control),
@@ -696,7 +703,8 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 }
                 return inline(ColumnType::Boolean, control);
             }
-            FunctionDispatch::ToBinInt4
+            FunctionDispatch::LockObservation(_)
+            | FunctionDispatch::ToBinInt4
             | FunctionDispatch::ToBinInt8
             | FunctionDispatch::ToHexInt4
             | FunctionDispatch::ToHexInt8
@@ -826,7 +834,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                     "does not exist",
                 ))
             }
-            argument => match min_max_result_type(argument.map(base_type), control)? {
+            argument => match min_max_result_type(name, argument, control)? {
                 Some(result) => Ok(Some(result)),
                 None => Err(super::super::function_resolution_error(
                     "42883",

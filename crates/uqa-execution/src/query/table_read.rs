@@ -32,6 +32,14 @@ pub fn bind_direct_table_read<T>(
 pub trait TableRead: Send + Sync {
     fn column_definitions(&self) -> Vec<ColumnDef>;
     fn read_documents(&self) -> RwLockReadGuard<'_, uqa_storage::StorageHandle<dyn DocumentStore>>;
+    /// Read the physical header of the selected version, which can change while its row values remain visible in a snapshot. An immutable source already carries its observed header.
+    fn observe_tuple_header(
+        &self,
+        metadata: uqa_storage::DocumentMetadata,
+        _control: &uqa_storage::read_control::StorageReadControl,
+    ) -> Result<uqa_storage::DocumentMetadata, uqa_sql::SQLError> {
+        Ok(metadata)
+    }
     /// Whether the table's single integer primary key, if it has one, names its rows' identities: every row whose key lies below `KEY_IDENTITY_LIMIT` has the identity equal to its key, and no other row has an identity below the limit. A table that does not keep this resolves its keys through the key's index.
     fn maps_integer_keys(&self) -> bool;
 

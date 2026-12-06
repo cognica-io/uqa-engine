@@ -269,8 +269,8 @@ fn regcollation_preserves_oid_bits_and_rejects_out_of_range_bigints() {
 }
 
 #[test]
-fn oid_and_xid_text_input_use_postgresql_uint32_syntax() {
-    for target in ["oid", "xid"] {
+fn unsigned_identifiers_read_postgresql_input_and_preserve_error_precedence() {
+    for target in ["oid", "xid", "cid"] {
         assert_eq!(
             cast_value(&Value::Str("-1".into()), target).unwrap(),
             Value::Int(i64::from(u32::MAX))
@@ -289,6 +289,32 @@ fn oid_and_xid_text_input_use_postgresql_uint32_syntax() {
         }
         let error = cast_value(&Value::Str("1.0".into()), target).unwrap_err();
         assert_eq!(error.sqlstate(), Some("22P02"));
+        for (input, number) in [
+            ("010", 8),
+            ("0x10", 16),
+            ("\u{b}11\u{b}", 11),
+            ("18446744073709551615", u32::MAX),
+            ("-18446744073709551615", 1),
+        ] {
+            assert_eq!(
+                cast_value(&Value::Str(input.into()), target).unwrap(),
+                Value::Int(i64::from(number)),
+                "{input}::{target}"
+            );
+        }
+        for (input, state) in [
+            ("18446744073709551616x", "22003"),
+            ("4294967296x", "22P02"),
+            ("\u{a0}11", "22P02"),
+        ] {
+            assert_eq!(
+                cast_value(&Value::Str(input.into()), target)
+                    .unwrap_err()
+                    .sqlstate(),
+                Some(state),
+                "{input}::{target}"
+            );
+        }
     }
 }
 

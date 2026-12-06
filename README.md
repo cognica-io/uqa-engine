@@ -184,9 +184,11 @@ Python and Node.js provide matching `local` and `cloud` project constructors; br
 | Streaming larger results | `Engine::sql_cursor` or `Engine::sql_columnar` |
 | Full-text retrieval | `text_match`, `fts_match`, or `bayesian_match` |
 | Vector retrieval | `VECTOR(N)`, `TENSOR(N)`, `knn_match`, and explicit IVF or HNSW indexes |
-| Hybrid ranking | Automatic mixed-modality `AND`, exact `fuse_bayesian_evidence` or `fuse_log_odds`, `Engine::hybrid_search`, or explicit robust `pool_positive_evidence` and `Engine::robust_hybrid_search` |
+| Hybrid ranking | Automatic mixed-modality `AND`, `fuse_bayesian_evidence` / `fuse_log_odds`, and `Engine::hybrid_search` assume calibrated, conditionally independent signals. Use one query for related phrases on the same field, or `pool_positive_evidence` for heuristic pooling. |
 | Graph queries | `Engine::run_cypher`, SQL `cypher`, `rpq`, or `graph_*` functions |
 | Fluent query construction | `uqa_api::QueryBuilder` |
+
+Bayesian BM25 uses an expected relevant count of one per query by default. Supply a count with `bayesian_match(body, $1, expected_relevant => 6)`. To reuse a field model, estimate or learn its parameters under `table.field` and evaluate them with `calibration_report` on held-out labels. [Search and ranking reference](docs/manual/reference/05-search-and-ranking.md)
 
 ## Persistence and encryption
 

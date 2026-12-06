@@ -72,6 +72,7 @@ mod md5;
 pub(crate) mod membership;
 mod operator_errors;
 pub(crate) mod row_comparison;
+pub(crate) mod text_output;
 pub use row_comparison::validate_subquery_width as validate_row_subquery_width;
 pub(crate) mod row_distinct;
 pub use operator_errors::{
@@ -124,8 +125,8 @@ pub use cast_compatibility::{
     CastCatalogEntry, CastCatalogRow, CastMethod,
 };
 pub(crate) use cast_compatibility::{
-    cast_catalog_entry_with_control, declared_cast_function, preserves_record_identity,
-    validate_explicit_cast_with_control,
+    cast_catalog_entry_with_control, declared_cast_function, is_string_io_type,
+    preserves_record_identity, validate_explicit_cast_with_control,
 };
 #[doc(hidden)]
 pub use checksum::{resolve_checksum_overload, ResolvedChecksumOverload};
@@ -489,6 +490,8 @@ pub trait FunctionTypeResolver: Send + Sync {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuiltinFunctionOverload {
+    /// Operation supplied by the catalog signature selected for this overload.
+    pub dispatch: Option<crate::ast::FunctionDispatch>,
     /// The final declared array parameter accepts expanded elements or an explicit VARIADIC array.
     pub variadic: bool,
     pub name: String,

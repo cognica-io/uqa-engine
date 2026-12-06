@@ -16,6 +16,7 @@ use super::{scalar_array, scalar_postgres, scalar_range};
 use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
 mod metadata;
+mod type_support;
 pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
 
 #[expect(
@@ -250,16 +251,18 @@ pub fn bound_scalar_function_strictness(
     };
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
+            FunctionDispatch::LockObservation(operation) => Some(operation.entry().strict),
             FunctionDispatch::Concat { oid } => oid.map_or(Some(false), |oid| {
                 crate::type_resolution::concatenation::selected(oid)
                     .map(|operator| operator.procedure().strict)
             }),
             FunctionDispatch::NumericOperator(_)
             | FunctionDispatch::CatalogBinary
+            | FunctionDispatch::TypeSupport { .. }
             | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
-            FunctionDispatch::MergeAction => Some(false),
+            FunctionDispatch::TextOutput(_) | FunctionDispatch::MergeAction => Some(false),
             FunctionDispatch::Conditional(kind) => {
                 kind.accepts_arity(argument_count).then_some(false)
             }
@@ -316,25 +319,16 @@ pub(super) fn eval_dispatched_builtin_with_control(
     control: &uqa_core::memory::ProductionControl<'_>,
     context: &EvalContext<'_>,
 ) -> Result<uqa_core::memory::Produced<Value>> {
-    if dispatch == FunctionDispatch::FieldSelect {
-        if let Some(field) = binding.composite_field() {
-            // Arguments have already run: descriptor changes must not suppress their observable effects.
-            return super::composites::fields::select_with_control(
-                field,
-                evaluated,
-                context.engine,
-                control,
-            );
-        }
-    }
     let collation = FunctionBinding::selected_input_collation(Some(binding));
     let catalog = context.engine.map(super::EngineValueCatalog);
     let catalog = catalog
         .as_ref()
         .map(|catalog| catalog as &dyn super::SQLValueCatalog);
     let input_collation = crate::catalog::collations::InputCollation::new(collation, catalog);
-    if dispatch == FunctionDispatch::AssignmentStore {
-        return eval_assignment_arguments(binding, evaluated, catalog, control);
+    if let Some(result) =
+        eval_bound_value_operation(binding, dispatch, evaluated, context, catalog, control)
+    {
+        return result;
     }
     if let Some(result) = scalar_postgres::eval_dispatched_postgres_function_with_control(
         dispatch, evaluated, collation, catalog, control,
@@ -367,6 +361,10 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
             super::numeric_operator::eval_bound_operator_with_control(binding, evaluated, control)
         }
+        FunctionDispatch::TypeSupport {
+            operation,
+            type_oid,
+        } => type_support::evaluate(operation, type_oid, evaluated, catalog, control),
         FunctionDispatch::JsonPath { as_text, jsonb } => {
             super::json::json_path_function_with_control(evaluated, as_text, jsonb, control)
         }
@@ -413,6 +411,38 @@ pub(super) fn eval_dispatched_builtin_with_control(
             "{} has no scalar executor",
             dispatch.label()
         ))),
+    }
+}
+
+fn eval_bound_value_operation(
+    binding: &FunctionBinding,
+    dispatch: FunctionDispatch,
+    evaluated: &[Value],
+    context: &EvalContext<'_>,
+    catalog: Option<&dyn super::SQLValueCatalog>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Option<Result<uqa_core::memory::Produced<Value>>> {
+    match dispatch {
+        // Input evaluation precedes descriptor changes and their diagnostics.
+        FunctionDispatch::FieldSelect => binding.composite_field().map(|field| {
+            super::composites::fields::select_with_control(
+                field,
+                evaluated,
+                context.engine,
+                control,
+            )
+        }),
+        FunctionDispatch::AssignmentStore => Some(eval_assignment_arguments(
+            binding, evaluated, catalog, control,
+        )),
+        FunctionDispatch::TextOutput(operation) => Some(super::text_output::evaluate(
+            operation,
+            binding,
+            evaluated,
+            context.engine,
+            control,
+        )),
+        _ => None,
     }
 }
 

@@ -55,6 +55,15 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
     let array = |ty| ColumnType::Array(Box::new(ty));
     for (name, expected) in [
         (" _INT4 ", array(ColumnType::Integer)),
+        ("pg_catalog._tid", array(ColumnType::TupleIdentifier)),
+        ("_regnamespace", array(ColumnType::Regnamespace)),
+        ("pg_catalog._regcollation", array(ColumnType::Regcollation)),
+        ("_char", array(ColumnType::InternalChar)),
+        ("pg_catalog._bit", array(ColumnType::Bit(None))),
+        (
+            "pg_catalog._varchar(2)",
+            array(ColumnType::Varchar(Some(2))),
+        ),
         (
             "numeric(+10,-2) [] []",
             array(array(ColumnType::Numeric {
@@ -72,7 +81,10 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
             "\"pg_catalog\".\"varchar\"(15)[]",
             array(ColumnType::Varchar(Some(15))),
         ),
-        ("PG_CATALOG._BIT(19)[]", array(array(ColumnType::Bit(None)))),
+        (
+            "PG_CATALOG._BIT(19)[]",
+            array(array(ColumnType::Bit(Some(19)))),
+        ),
         ("bit", ColumnType::Bit(Some(1))),
         ("\"char\"", ColumnType::InternalChar),
         ("vector(+8)", ColumnType::Vector(8)),
@@ -87,6 +99,15 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
         assert_eq!((native.used(), work.used()), (0, 0));
     }
     for (name, expected) in [
+        ("tid(3)", "type modifier is not allowed for type \"tid\""),
+        (
+            "pg_catalog._tid(3)",
+            "type modifier is not allowed for type \"pg_catalog._tid\"",
+        ),
+        (
+            "tid(3)[][]",
+            "type modifier is not allowed for type \"tid[]\"",
+        ),
         ("void[][]", "type \"void[]\" does not exist"),
         (
             "pg_node_tree [] []",

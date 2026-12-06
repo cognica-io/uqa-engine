@@ -48,35 +48,69 @@ pub type Document = BTreeMap<FieldName, Value>;
 /// Storage-owned tuple metadata that must never share the user field namespace.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DocumentMetadata {
-    tuple_xmin: Option<u32>,
-    tuple_location: Option<TupleLocation>,
+    xmin: Option<u32>,
+    location: Option<TupleLocation>,
+    command_id: Option<u32>,
+    xmax: Option<crate::mvcc::TupleXmax>,
 }
 
 impl DocumentMetadata {
     #[must_use]
-    pub const fn with_tuple_xmin(tuple_xmin: u32) -> Self {
+    pub const fn with_tuple_xmin(xmin: u32) -> Self {
         Self {
-            tuple_xmin: Some(tuple_xmin),
-            tuple_location: None,
+            xmin: Some(xmin),
+            location: None,
+            command_id: None,
+            xmax: None,
         }
     }
 
     #[must_use]
     pub const fn tuple_xmin(self) -> Option<u32> {
-        self.tuple_xmin
+        self.xmin
+    }
+
+    /// The locker, writer or `MultiXact` observed on this version.
+    #[must_use]
+    pub const fn tuple_xmax(self) -> Option<crate::mvcc::TupleXmax> {
+        self.xmax
+    }
+
+    /// Observe the current physical mark on a copy of the row header. A lock preserves the command word. Retirement replaces it, including when the outgoing command is zero.
+    #[must_use]
+    pub fn with_tuple_mark(self, mark: crate::mvcc::TupleVersionMark) -> Self {
+        Self {
+            xmax: Some(mark.xmax),
+            command_id: mark.retiring_command.or(self.command_id),
+            ..self
+        }
     }
 
     #[must_use]
     pub const fn with_tuple_location(self, location: TupleLocation) -> Self {
         Self {
-            tuple_location: Some(location),
+            location: Some(location),
             ..self
         }
     }
 
     #[must_use]
     pub const fn tuple_location(self) -> Option<TupleLocation> {
-        self.tuple_location
+        self.location
+    }
+
+    /// The raw command word of this physical row version.
+    #[must_use]
+    pub const fn tuple_command_id(self) -> Option<u32> {
+        self.command_id
+    }
+
+    #[must_use]
+    pub const fn with_tuple_command_id(self, command_id: u32) -> Self {
+        Self {
+            command_id: Some(command_id),
+            ..self
+        }
     }
 }
 

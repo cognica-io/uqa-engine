@@ -37,16 +37,10 @@ impl FunctionBinding {
     /// Copy the surviving call metadata through its existing field producer after invocation normalization.
     pub(crate) async fn normalized_with_input_work<W: super::ScalarInputWork>(
         &self,
-        dispatch: crate::ast::FunctionDispatch,
         control: &uqa_core::memory::ProductionControl<'_>,
         work: &mut W,
     ) -> std::result::Result<uqa_core::memory::Produced<Self>, W::Error> {
-        let (mut binding, memory) = self
-            .copy_with_input_work(false, control, work)
-            .await?
-            .into_parts();
-        binding.dispatch = Some(dispatch);
-        Ok(control.finish(binding, memory)?)
+        self.copy_with_input_work(false, control, work).await
     }
 
     async fn copy_with_input_work<W: super::ScalarInputWork>(

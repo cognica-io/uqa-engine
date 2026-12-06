@@ -26,6 +26,7 @@ enum Stage {
     Resources,
     Tables,
     LargeObjects,
+    MultiXacts,
     Complete,
 }
 
@@ -40,6 +41,7 @@ pub(super) struct Entries {
     previous_table: Option<Budgeted<RelationIdentity>>,
     table: Option<TableCursor>,
     pages: super::large_objects::PageCursor,
+    last_multi_xact: Option<std::num::NonZeroU32>,
 }
 
 impl Entries {
@@ -55,6 +57,7 @@ impl Entries {
             previous_table: None,
             table: None,
             pages: super::large_objects::PageCursor::default(),
+            last_multi_xact: None,
         }
     }
 
@@ -126,8 +129,10 @@ impl NativeImageEntries for Entries {
         &self,
         family: u16,
     ) -> Option<&uqa_storage::memory_capture::MemoryImageGeneration> {
-        // The committed table and catalog sources share this registry. Live membership has one stable identity, and each outer transaction's original sources own a distinct one. The catalog OID counter in the header has independent admission.
-        if family == MemoryImageFamily::Header as u16 {
+        // The header and MultiXact directory are captured independently of catalog membership. Tuple mark readers carry the immutable owner from their physical cut.
+        if family == MemoryImageFamily::Header as u16
+            || family == MemoryImageFamily::MultiXact as u16
+        {
             None
         } else {
             self.source.image_generation.as_ref()
@@ -135,7 +140,7 @@ impl NativeImageEntries for Entries {
     }
 
     fn check(&self) -> BackupResult<()> {
-        self.source.cut.check().map_err(Into::into)
+        self.source.check().map_err(Into::into)
     }
 
     fn next_image(&mut self, control: &StorageReadControl) -> BackupResult<NativeImageStep> {
@@ -172,9 +177,28 @@ impl NativeImageEntries for Entries {
             Stage::LargeObjects => {
                 let step = self.pages.next(&self.source, control)?;
                 if matches!(step, NativeImageStep::Complete) {
-                    self.stage = Stage::Complete;
+                    self.stage = Stage::MultiXacts;
+                    return Ok(NativeImageStep::Pending);
                 }
                 Ok(step)
+            }
+            Stage::MultiXacts => {
+                if let Some((id, reader)) = self
+                    .source
+                    .multi_xacts
+                    .next_image(self.last_multi_xact, control)?
+                {
+                    self.last_multi_xact = Some(id);
+                    Ok(unit(
+                        MemoryImageFamily::MultiXact,
+                        MemoryImageKey::multi_xact(id, control)?,
+                        UnitKind::Record,
+                        reader,
+                    ))
+                } else {
+                    self.stage = Stage::Complete;
+                    Ok(NativeImageStep::Complete)
+                }
             }
             Stage::Complete => Ok(NativeImageStep::Complete),
         }

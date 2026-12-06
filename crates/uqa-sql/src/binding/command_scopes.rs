@@ -7,8 +7,9 @@
 //! The relations each clause of a data-modifying statement can name, as `PostgreSQL`'s parser builds the namespace of the clause: the rows and the source query of an `INSERT` see no relation, its `ON CONFLICT` and `RETURNING` lists see the target, and `DO UPDATE` also sees `excluded`; the clauses of `UPDATE` and `DELETE` see the target with their other sources, which themselves do not see the target; and each `MERGE` action sees the relations its match kind provides.
 
 use super::{
-    overlay_outer_schema, QueryPlan, RowSchema, SQLError, SQLParam, ScalarExpr, SchemaScope,
-    SourceScope,
+    overlay_outer_schema,
+    routine_binding::{SourceSubqueries, SubqueryScopes},
+    QueryPlan, RowSchema, SQLError, SQLParam, ScalarExpr, SchemaScope, SourceScope,
 };
 use crate::ast::AssignmentTarget;
 use crate::catalog::work::Work;
@@ -55,8 +56,10 @@ impl<'a> ClauseScope<'a> {
 
 /// The row scopes of a data-modifying statement, each over the scope that encloses the statement.
 struct CommandScopes {
+    subqueries: SubqueryScopes,
     /// The target's columns, unqualified.
     target: RowSchema,
+    source: Option<RowSchema>,
     /// The target with the statement's other sources, which every clause but `RETURNING` sees.
     clauses: RowSchema,
     /// What `RETURNING` sees: the clauses' scope with the target's `old` and `new` aliases.
@@ -117,11 +120,16 @@ impl SchemaScope {
         } else {
             None
         };
+        let mut subquery_scopes =
+            SubqueryScopes::new(command.scalar_subqueries().len(), &self.control())?;
         if let Some((source, subqueries)) = command.source_and_subqueries_mut() {
             self.bind_source_routines_in_scope_with_work(
                 routines,
                 source,
-                subqueries,
+                &mut SourceSubqueries {
+                    plans: subqueries,
+                    scopes: &mut subquery_scopes,
+                },
                 params,
                 SourceScope {
                     outer,
@@ -133,14 +141,14 @@ impl SchemaScope {
             )
             .await?;
         }
-        let scopes = self
-            .command_scopes(routines, command, params, outer, work)
+        let mut scopes = self
+            .command_scopes(routines, command, params, outer, subquery_scopes, work)
             .await?;
         let labels = command
             .returning()
             .map(super::routine_parameters::column_labels)
             .unwrap_or_default();
-        self.bind_command_clause_scopes(routines, command, &scopes, params, outer, work)
+        self.bind_command_clause_scopes(routines, command, &mut scopes, params, outer, work)
             .await?;
         if let Some(returning) = command.returning_mut() {
             super::routine_parameters::keep_column_labels(returning, labels);
@@ -154,6 +162,7 @@ impl SchemaScope {
         command: &CommandPlan,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
+        subqueries: SubqueryScopes,
         work: &mut W,
     ) -> Result<CommandScopes, SQLError> {
         let (target, returning, _) =
@@ -179,9 +188,11 @@ impl SchemaScope {
             clauses = RowSchema::with_open_columns(&clauses, command.target_qualifier());
         }
         Ok(CommandScopes {
+            subqueries,
             clauses: overlay_outer_schema(&clauses, outer),
             returning: overlay_outer_schema(&returning, outer),
             target,
+            source,
         })
     }
 
@@ -189,7 +200,7 @@ impl SchemaScope {
         &mut self,
         routines: &dyn RoutineResolution,
         command: &mut CommandPlan,
-        scopes: &CommandScopes,
+        scopes: &mut CommandScopes,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
         work: &mut W,
@@ -228,15 +239,8 @@ impl SchemaScope {
                     )
                     .await?,
                 ];
-                self.bind_clause_scopes(
-                    routines,
-                    clauses,
-                    subqueries,
-                    &scopes.clauses,
-                    params,
-                    work,
-                )
-                .await
+                self.bind_clause_scopes(routines, clauses, subqueries, scopes, params, work)
+                    .await
             }
             CommandPlan::Delete(delete) => {
                 let DeletePlan {
@@ -261,15 +265,8 @@ impl SchemaScope {
                     )
                     .await?,
                 ];
-                self.bind_clause_scopes(
-                    routines,
-                    clauses,
-                    subqueries,
-                    &scopes.clauses,
-                    params,
-                    work,
-                )
-                .await
+                self.bind_clause_scopes(routines, clauses, subqueries, scopes, params, work)
+                    .await
             }
             CommandPlan::Merge(merge) => {
                 self.bind_merge_clauses(routines, merge, scopes, params, outer, work)
@@ -283,7 +280,7 @@ impl SchemaScope {
         &mut self,
         routines: &dyn RoutineResolution,
         insert: &mut InsertPlan,
-        scopes: &CommandScopes,
+        scopes: &mut CommandScopes,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
         work: &mut W,
@@ -370,7 +367,7 @@ impl SchemaScope {
             )
             .await?,
         ];
-        self.bind_clause_scopes(routines, clauses, subqueries, &scopes.clauses, params, work)
+        self.bind_clause_scopes(routines, clauses, subqueries, scopes, params, work)
             .await
     }
 
@@ -378,32 +375,17 @@ impl SchemaScope {
         &mut self,
         routines: &dyn RoutineResolution,
         merge: &mut MergePlan,
-        scopes: &CommandScopes,
+        scopes: &mut CommandScopes,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<(), SQLError> {
-        let qualifier = merge
-            .target_alias
-            .as_deref()
-            .unwrap_or(&merge.target_qualifier);
-        let target = overlay_outer_schema(
-            &RowSchema::with_relation_qualifier(&scopes.target, qualifier),
+        let (target, source) = merge.unmatched_scopes(
+            &scopes.target,
+            scopes.source.as_ref().expect("MERGE source"),
             outer,
-        );
-        let source = overlay_outer_schema(
-            &self
-                .bind_source_in_scope_with_work(
-                    routines,
-                    &merge.source,
-                    &merge.subqueries,
-                    params,
-                    SourceScope::new(None),
-                    work,
-                )
-                .await?,
-            outer,
-        );
+            &self.control(),
+        )?;
         let MergePlan {
             join_condition,
             target_predicate,
@@ -446,61 +428,35 @@ impl SchemaScope {
             )
             .await?,
         ];
-        self.bind_clause_scopes(routines, clauses, subqueries, &scopes.clauses, params, work)
+        self.bind_clause_scopes(routines, clauses, subqueries, scopes, params, work)
             .await
     }
 
-    /// Bind each clause's subqueries within the clause's scope, and then the clause's expressions. A subquery that no clause expression names, such as one in a join condition of the statement's sources, is bound within `fallback`.
+    /// Bind scalar subqueries in their owning source expression or mutation clause before selecting calls in that clause.
     async fn bind_clause_scopes<W: Work + Send, const N: usize>(
         &mut self,
         routines: &dyn RoutineResolution,
         clauses: [ClauseScope<'_>; N],
         subqueries: &mut [QueryPlan],
-        fallback: &RowSchema,
+        scopes: &mut CommandScopes,
         params: &[SQLParam],
         work: &mut W,
     ) -> Result<(), SQLError> {
         let owner = self.production.clone();
         let control = owner.control();
         if !subqueries.is_empty() {
-            let mut owners = ProductionVec::new(control);
-            for _ in 0..subqueries.len() {
-                work.checkpoint().await?;
-                owners.push_copy(None)?;
-            }
-            for (slot, clause) in clauses.iter().enumerate() {
+            for clause in &clauses {
                 for expression in clause.expressions.iter() {
-                    crate::ir::observation::visit_in(
-                        expression,
-                        &control,
-                        work,
-                        crate::ir::children::Scope::Complete,
-                        &mut |node| {
-                            if let Some(owner) = crate::semantics::subquery_reference(node)
-                                .and_then(|id| owners.as_mut_slice().get_mut(id))
-                            {
-                                owner.get_or_insert(slot);
-                            }
-                            Ok(crate::ir::observation::Decision::Descend)
-                        },
-                    )
-                    .await?;
+                    scopes
+                        .subqueries
+                        .observe(expression, &clause.schema, &control, work)
+                        .await?;
                 }
             }
-            for (subquery, selected) in subqueries.iter_mut().zip(owners.iter()) {
-                let schema = selected.map_or(fallback, |slot| &clauses[slot].schema);
-                crate::catalog::work::nested!(
-                    W::MAY_SUSPEND,
-                    control,
-                    self.bind_query_routines_for_storage_with_work(
-                        routines,
-                        subquery,
-                        params,
-                        Some(schema),
-                        work
-                    )
-                )?;
-            }
+            scopes
+                .subqueries
+                .bind(self, routines, subqueries, &scopes.clauses, params, work)
+                .await?;
         }
         for clause in clauses {
             let (expressions, _memory) = clause.expressions.into_parts();

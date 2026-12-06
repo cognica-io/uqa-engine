@@ -6,7 +6,7 @@
 
 //! PL/pgSQL statement dispatch.
 
-use super::{Flow, Interpreter, LoopSignal, PLpgSQLStmt, SQLError};
+use super::{Flow, Interpreter, LoopSignal, PLpgSQLStmt, SQLError, Value};
 
 mod queries;
 
@@ -257,20 +257,32 @@ impl Interpreter<'_> {
         else_body: Option<&[PLpgSQLStmt]>,
     ) -> Result<Flow, SQLError> {
         if let (Some(t_expr), Some(varno)) = (t_expr, t_varno) {
-            let value = self.eval_expr(t_expr)?;
+            let (value, ty) = self.eval_expr_with_type(t_expr)?;
             self.values[varno] = value;
+            self.case_operand = Some((varno, ty));
         }
-        for (cond, body) in arms {
-            if self.eval_boolean(cond)?.unwrap_or(false) {
-                return self.exec_stmts(body);
-            }
+        let selected = self.select_case_arm(arms);
+        if let Some((index, _)) = self.case_operand.take() {
+            self.values[index] = Value::Null;
         }
-        match else_body {
+        match selected?.or(else_body) {
             Some(body) => self.exec_stmts(body),
             None => Err(SQLError::Routine {
                 sqlstate: "20000".into(),
                 message: "case not found".into(),
             }),
         }
+    }
+
+    fn select_case_arm<'s>(
+        &self,
+        arms: &'s [(super::PLpgSQLExpression, Vec<PLpgSQLStmt>)],
+    ) -> Result<Option<&'s [PLpgSQLStmt]>, SQLError> {
+        for (condition, statements) in arms {
+            if self.eval_boolean(condition)? == Some(true) {
+                return Ok(Some(statements));
+            }
+        }
+        Ok(None)
     }
 }

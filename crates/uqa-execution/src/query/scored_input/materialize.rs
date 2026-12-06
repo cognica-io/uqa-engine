@@ -364,21 +364,15 @@ impl ScoredDocumentSource {
                         entry.doc_id, self.table_name
                     ))
                 })?;
-                crate::query::generated::materialize_projected_virtual_generated_columns(
-                    &self.column_definitions,
-                    document.fields_mut(),
+                let values = crate::query::document_projection::project_stored_row(
+                    &mut document,
                     &self.projected_fields,
+                    &self.column_definitions,
+                    crate::query::document_projection::TupleHeaders::Live(
+                        &*self.table,
+                        &self.index_read_control,
+                    ),
                 )?;
-                let values = fields
-                    .iter()
-                    .map(|field| {
-                        crate::query::document_projection::project_stored_document_column(
-                            &document,
-                            field,
-                            &self.column_definitions,
-                        )
-                    })
-                    .collect::<Vec<_>>();
                 let value_refs = values.iter().collect::<Vec<_>>();
                 if let Some(predicate) = self.predicate.as_ref() {
                     if !predicate.keep(&value_refs)? {
@@ -525,21 +519,15 @@ impl ScoredDocumentSource {
                 };
                 document
             };
-            crate::query::generated::materialize_projected_virtual_generated_columns(
-                &self.column_definitions,
-                document.fields_mut(),
+            let values = crate::query::document_projection::project_stored_row(
+                &mut document,
                 &self.projected_fields,
+                &self.column_definitions,
+                crate::query::document_projection::TupleHeaders::Live(
+                    &*self.table,
+                    &self.index_read_control,
+                ),
             )?;
-            let values = fields
-                .iter()
-                .map(|field| {
-                    crate::query::document_projection::project_stored_document_column(
-                        &document,
-                        field,
-                        &self.column_definitions,
-                    )
-                })
-                .collect::<Vec<_>>();
             let value_refs = values.iter().collect::<Vec<_>>();
             if let Some(predicate) = self.predicate.as_ref() {
                 if !predicate.keep(&value_refs)? {

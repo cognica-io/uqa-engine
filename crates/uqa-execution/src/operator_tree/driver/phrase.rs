@@ -65,13 +65,33 @@ impl PhysicalRetrievalDriver<'_> {
                 .validate_text_search_field(self.table, &field)?;
             let mode = match scoring {
                 TextScoringMode::BM25 => ScoringMode::BM25(BM25Params::default()),
-                TextScoringMode::BayesianBM25 => {
-                    ScoringMode::BayesianBM25(self.bayesian_params_for(&field)?)
+                TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_) => {
+                    ScoringMode::default()
                 }
                 TextScoringMode::CustomBM25(params) => ScoringMode::BM25(params),
                 TextScoringMode::CustomBayesianBM25(params) => ScoringMode::BayesianBM25(params),
             };
             let (matches, units) = self.phrase_field(query, &field, &mode, &budget)?;
+            let matches = if matches!(
+                scoring,
+                TextScoringMode::BayesianBM25 | TextScoringMode::BayesianBM25WithCount(_)
+            ) {
+                let model = self.scored_query_params(
+                    Some(&field),
+                    scoring.expected_relevant(),
+                    units,
+                    || matches.iter().map(|entry| entry.score),
+                )?;
+                matches.try_map(|mut entries| -> DriverResult<_> {
+                    for entry in &mut entries {
+                        budget.check_cancelled().map_err(phrase_sql_error)?;
+                        entry.score = model.calibrate_raw_value(entry.score);
+                    }
+                    Ok(entries)
+                })?
+            } else {
+                matches
+            };
             query_units = query_units.max(units);
             budget
                 .append_results(&mut rows, matches)

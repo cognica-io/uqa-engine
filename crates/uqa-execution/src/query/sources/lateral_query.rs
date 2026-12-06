@@ -395,6 +395,9 @@ fn build_lateral_query_source<'a, S: Clone + Send + Sync + 'static>(
     let placement = outer_constants::placement(context, stmt, own_schema, outer_row, scoped_ctes)?;
     let filters = placement.filters.as_ref();
     let child: Box<dyn crate::PhysicalOperator + 'a> = if let Some(from) = stmt.from.as_ref() {
+        let columns = context
+            .planning
+            .column_prune(stmt, from, scoped_ctes, Some(own_schema))?;
         let source_row_locks = crate::query::locking::resolve_row_locks(
             context.locking,
             from,
@@ -408,7 +411,14 @@ fn build_lateral_query_source<'a, S: Clone + Send + Sync + 'static>(
                 source_row_locks,
                 &context.ctes.production_resources()?.control(),
             )?;
-            build_join_operator_with_ctes(context, from, params, &mut source_scope, None, filters)?
+            build_join_operator_with_ctes(
+                context,
+                from,
+                params,
+                &mut source_scope,
+                columns.as_ref(),
+                filters,
+            )?
         };
         child
     } else {

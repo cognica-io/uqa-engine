@@ -8,7 +8,7 @@
 use crate::mutation::output::MutationOutput;
 use crate::{
     mutation::returning::{
-        build_returning_value_row, dml_returning_result, DmlReturningShape,
+        build_returning_value_row, dml_returning_result, DMLReturningShape,
         ReturningExecutionContext, ReturningRows, ReturningValueProjectionRow,
     },
     OwnedPhysicalRow, PhysicalRow, RowSchema,
@@ -37,7 +37,7 @@ impl RuleReturningResult {
     pub fn project<S: Clone + 'static>(
         self,
         context: ReturningExecutionContext<'_, S>,
-        shape: DmlReturningShape<'_, S>,
+        shape: DMLReturningShape<'_, S>,
     ) -> Result<MutationOutput, SQLError> {
         match self {
             Self::Images(images) => images.project(&context, shape),
@@ -69,7 +69,7 @@ impl RuleReturningImages {
     pub fn project<S: Clone + 'static>(
         self,
         context: &ReturningExecutionContext<'_, S>,
-        shape: DmlReturningShape<'_, S>,
+        shape: DMLReturningShape<'_, S>,
     ) -> Result<MutationOutput, SQLError> {
         let mut rows = ReturningRows::new(context.relational.runtime)?;
         for image in self.images.into_rows()? {

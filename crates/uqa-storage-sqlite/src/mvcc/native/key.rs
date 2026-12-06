@@ -197,18 +197,18 @@ impl NativeRecordIdentity {
         Ok(input.is_empty())
     }
 
-    pub(super) fn validate_row(self, values: &[ValueRef<'_>]) -> VersionResult<()> {
+    pub(super) fn validate_row(
+        self,
+        values: &[ValueRef<'_>],
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
         let layout = self.family.layout();
-        layout.validate_values(values)?;
+        layout.validate_controlled_values(values, control)?;
         if self.family.is_standalone_graph() {
             super::standalone_graph::validate_values(self.family, values)?;
         }
-        let generation_column = match self.family {
-            NativeRecordFamily::Tables => "storage_generation",
-            NativeRecordFamily::Sequences | NativeRecordFamily::SequenceValues => {
-                "definition_generation"
-            }
-            _ => return Ok(()),
+        let Some((identity_column, generation_column)) = layout.embedded_owner_columns() else {
+            return Ok(());
         };
         let NativeRecordOwner::Object {
             identity,
@@ -217,12 +217,7 @@ impl NativeRecordIdentity {
         else {
             return Err(invalid("native definition requires an object owner"));
         };
-        for (name, expected) in [("object_id", identity), (generation_column, generation)] {
-            let column = layout
-                .columns
-                .iter()
-                .position(|column| *column == name)
-                .ok_or_else(|| invalid("native definition layout lacks its identity column"))?;
+        for (column, expected) in [(identity_column, identity), (generation_column, generation)] {
             if values[column] != ValueRef::Blob(&expected) {
                 return Err(invalid(
                     "native definition does not match its owner generation",

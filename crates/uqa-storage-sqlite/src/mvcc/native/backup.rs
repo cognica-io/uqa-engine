@@ -211,9 +211,10 @@ impl SQLiteNativeBackupImage {
         header[24..32].copy_from_slice(&snapshot.records().sequence().as_u64().to_be_bytes());
         header[32..48].copy_from_slice(&namespace.as_bytes());
         header[48..52].copy_from_slice(&super::format::CURRENT_VERSION.to_be_bytes());
-        header[52..54]
-            .copy_from_slice(&NativeRecordFamily::ForeignServerMetadata.id().to_be_bytes());
-        header[54..].copy_from_slice(&49u16.to_be_bytes());
+        let last_family = super::format::image_family_ceiling(super::format::CURRENT_VERSION)
+            .expect("current native record image has assigned families");
+        header[52..54].copy_from_slice(&last_family.id().to_be_bytes());
+        header[54..].copy_from_slice(&super::format::NATIVE_CATALOG_VERSION.to_be_bytes());
         let mapping = Mapping {
             header,
             namespace,

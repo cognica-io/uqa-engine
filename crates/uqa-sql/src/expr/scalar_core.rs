@@ -200,30 +200,44 @@ pub(super) fn selection_with_context(
 }
 
 fn concat(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
-    let (separator, values) = if name == "concat_ws" {
-        let (separator, values) = args
-            .split_first()
+    concatenate(
+        &super::text_output::Arguments::untyped(args),
+        name == "concat_ws",
+        control,
+    )
+}
+
+pub(super) fn concatenate(
+    arguments: &super::text_output::Arguments<'_>,
+    with_separator: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let separator = if with_separator {
+        let value = arguments
+            .get(0, control)?
             .ok_or_else(|| SQLError::TypeMismatch("concat_ws needs separator".into()))?;
-        if matches!(separator, Value::Null) {
+        if matches!(value, Value::Null) {
             return plain(Value::Null, control);
         }
-        (
-            Some(super::conversion::argument_text(separator, control)?),
-            values,
-        )
+        Some(arguments.text(0, value, control)?)
     } else {
-        (None, args)
+        None
     };
     let mut output = super::text_size::TextBuffer::new(control);
     let mut first = true;
-    for value in values.iter().filter(|value| !matches!(value, Value::Null)) {
-        if !first {
-            if let Some(separator) = &separator {
-                output.push_str(separator)?;
+    let mut index = usize::from(with_separator);
+    while let Some(value) = arguments.get(index, control)? {
+        control.check()?;
+        if !matches!(value, Value::Null) {
+            if !first {
+                if let Some(separator) = &separator {
+                    output.push_str(separator)?;
+                }
             }
+            output.push_str(&arguments.text(index, value, control)?)?;
+            first = false;
         }
-        first = false;
-        output.push_str(&super::conversion::argument_text(value, control)?)?;
+        index += 1;
     }
     string(output.finish()?, control)
 }

@@ -10,7 +10,7 @@ use crate::mutation::output::MutationOutput;
 use crate::mutation::{
     returning::{
         dml_returning_result_with_projections, returning_row_context, returning_value_context,
-        DmlReturningShape, ReturningExecutionContext, ReturningValueProjectionRow,
+        DMLReturningShape, ReturningExecutionContext, ReturningValueProjectionRow,
     },
     row_images::MutationRowImages,
 };
@@ -232,7 +232,7 @@ pub fn finish_view_merge_returning<S: Clone + 'static>(
     let returning_source_schema = merge_returning_source_schema(source_schema, source_relation);
     dml_returning_result_with_projections(
         *context,
-        DmlReturningShape {
+        DMLReturningShape {
             table: &stmt.target,
             target_qualifier: &stmt.target_qualifier,
             aliases: &stmt.returning_aliases,

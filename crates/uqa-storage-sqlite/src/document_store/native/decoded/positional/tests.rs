@@ -17,13 +17,14 @@ fn positional_compound_failures_keep_field_order_independent_of_projection_order
     let control = StorageReadControl::with_limit(16 << 10);
     let read = NativeDocumentRead::with_control(&snapshot, "docs", &control, None).unwrap();
     let body = br#"{"a":{"$uqa_type":"value_blob","encoding":"f64_list","field":"wrong-a"},"b":{"$uqa_type":"value_blob","encoding":"f64_list","field":"wrong-b"}}"#;
-    let row = [
+    let row = crate::mvcc::native::document_row(
+        "docs",
+        1,
+        body,
         ValueRef::Null,
-        ValueRef::Integer(1),
-        ValueRef::Text(body),
         ValueRef::Null,
         ValueRef::Null,
-    ];
+    );
     let before = control.memory().used();
     let mut errors = Vec::new();
     for fields in [["a", "b"], ["b", "a"]] {
@@ -52,13 +53,14 @@ fn native_positional_body_borrows_names_and_distinguishes_missing_from_null() {
         "x".repeat(64 << 10)
     );
     let fields = [&name[..], "null", "missing", &name];
-    let row = [
+    let row = crate::mvcc::native::document_row(
+        "docs",
+        1,
+        body.as_bytes(),
         ValueRef::Null,
-        ValueRef::Integer(1),
-        ValueRef::Text(body.as_bytes()),
         ValueRef::Null,
         ValueRef::Null,
-    ];
+    );
     let mut result = None;
     let allocated = allocation_counter::measure(|| {
         result = Some(read.decode_positional_body(1, &row, &fields).unwrap());

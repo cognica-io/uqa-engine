@@ -25,8 +25,59 @@ use uqa_core::{
 };
 
 impl BuiltinFunctionOverload {
+    /// Read the argument and result types from a single bootstrap procedure declaration.
+    pub(crate) fn from_catalog_entry(
+        entry: &crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry,
+        supplied: usize,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, SQLError> {
+        let variadic_type = entry.variadic_type();
+        if variadic_type == crate::ast::ExpressionPseudoType::Any as i64
+            && supplied < entry.argument_types.len()
+        {
+            return Ok(None);
+        }
+        let declared_type = |oid: i64| {
+            let oid = u32::try_from(oid)
+                .map_err(|_| SQLError::Internal("invalid bootstrap type OID".into()))?;
+            crate::catalog::type_metadata::builtin_routine_type_with_control(oid, control)?
+                .ok_or_else(|| {
+                    SQLError::Internal(format!("unknown bootstrap routine type OID {oid}"))
+                })
+        };
+        let mut arguments = ProductionVec::new(*control);
+        arguments.reserve(entry.argument_types.len())?;
+        for &oid in entry.argument_types {
+            arguments.push_produced(declared_type(oid)?)?;
+        }
+        Ok(Some(Self::from_catalog_types(
+            entry.name,
+            crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid)
+                .map(crate::ast::FunctionDispatch::TextOutput)
+                .or_else(|| {
+                    crate::catalog::json_path::JsonPathFunction::by_oid(entry.oid)
+                        .map(crate::catalog::json_path::JsonPathFunction::dispatch)
+                })
+                .or_else(|| {
+                    crate::catalog::lock_observation::LockObservation::by_oid(entry.oid)
+                        .map(crate::ast::FunctionDispatch::LockObservation)
+                }),
+            entry.argument_names,
+            arguments.finish()?,
+            declared_type(entry.return_type)?,
+            entry.default_arguments,
+            variadic_type != 0,
+            control,
+        )?))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "copy the catalog signature and its selected implementation into one candidate"
+    )]
     pub(crate) fn from_catalog_types(
         local: &str,
+        dispatch: Option<crate::ast::FunctionDispatch>,
         labels: &[&str],
         arguments: Produced<Vec<ColumnType>>,
         result: Produced<ColumnType>,
@@ -54,6 +105,7 @@ impl BuiltinFunctionOverload {
         let (return_type, result_memory) = result.into_parts();
         control.finish(
             Self {
+                dispatch,
                 variadic,
                 name,
                 argument_names,
@@ -227,6 +279,49 @@ pub(in crate::type_resolution) fn resolve_local_builtin_overload_with_control(
     )
 }
 
+impl RoutineCallDescriptor<'_> {
+    /// Select a catalog-declared variadic text or JSON path scalar together with visible user overloads.
+    pub(crate) fn resolve_variadic_scalar(
+        self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        resolver: Option<&dyn crate::FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
+        if let Some(selected) =
+            super::super::text_output::resolve_call(name, binding, self, resolver, control)?
+        {
+            return Ok(Some(selected));
+        }
+        super::super::json_path::resolve_call(name, binding, self, resolver, control)
+    }
+
+    /// Rank these native declarations with the session's visible routines, or with each other when no catalog supplies a candidate.
+    pub(crate) fn resolve_with_declarations(
+        self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        declarations: &[BuiltinFunctionOverload],
+        resolver: Option<&dyn crate::FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+        if let Some(resolver) = resolver {
+            if let Some(selected) = resolver.resolve_function_overload_with_builtins_and_control(
+                name,
+                binding,
+                self.argument_names,
+                self.argument_types,
+                self.explicit_variadic,
+                declarations,
+                control,
+            )? {
+                return Ok(selected);
+            }
+        }
+        resolve_local_builtin_call_with_control(name, binding, self, declarations, control)
+    }
+}
+
 pub(crate) fn resolve_local_builtin_call_with_control(
     name: &str,
     binding: Option<&FunctionBinding>,
@@ -356,6 +451,17 @@ fn resolved(
     argument_types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+    let value_binding = match matched.builtin.dispatch {
+        Some(crate::ast::FunctionDispatch::TextOutput(_)) => {
+            super::super::text_output::argument_types(
+                argument_types,
+                matched.explicit_variadic,
+                control,
+            )?
+        }
+        _ => control.finish(None, control.empty_reservation())?,
+    };
+    let (value_binding, value_memory) = value_binding.into_parts();
     let invocation = variadic::invocation(&matched, argument_types, control)?;
     let (invocation, invocation_memory) = invocation.into_parts();
     let name = control.copy_text(&matched.builtin.name)?;
@@ -377,9 +483,9 @@ fn resolved(
                     name,
                     argument_types: types,
                     builtin: true,
-                    dispatch: None,
+                    dispatch: matched.builtin.dispatch,
                     invocation,
-                    value_binding: None,
+                    value_binding,
                     resolution_error: None,
                     input_collation: None,
                 },
@@ -390,7 +496,7 @@ fn resolved(
                 precedes_pg_catalog: false,
             },
             control.combine(
-                invocation_memory,
+                control.combine(invocation_memory, value_memory),
                 control.combine(name_memory, control.combine(return_memory, types_memory)),
             ),
         )

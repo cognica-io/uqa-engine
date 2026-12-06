@@ -109,7 +109,7 @@ impl PriorLogit {
                 "prior probability must be strictly between 0 and 1, got {probability}"
             )));
         }
-        Ok(Self(logit(probability)))
+        Ok(Self(probability.ln() - (-probability).ln_1p()))
     }
 
     pub const fn neutral() -> Self {

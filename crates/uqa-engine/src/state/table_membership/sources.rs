@@ -24,16 +24,19 @@ macro_rules! table_sources {
             payload_bytes: usize,
             // This key and its source value share the same immutable membership entry.
             pub(super) _name_memory: Option<uqa_core::memory::MemoryReservation>,
+            pub(super) tuple_versions: MemoryCaptureKey<uqa_storage::mvcc::CapturedTupleVersions>,
             $(pub(super) $field: MemoryCaptureKey<$frozen>,)*
         }
 
         #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
         pub(crate) struct CapturedTable {
             pub(crate) control: uqa_storage::read_control::StorageReadControl,
+            separate_physical_cut: bool,
             pub(crate) object_id: [u8; 16],
             pub(crate) catalog_oids: Option<uqa_sql::catalog::relation_oids::RelationCatalogOids>,
             pub(crate) persistence: uqa_sql::ast::RelationPersistence,
             pub(crate) on_commit: uqa_sql::ast::OnCommitAction,
+            pub(crate) tuple_versions: std::sync::Arc<uqa_core::memory::Budgeted<uqa_storage::mvcc::CapturedTupleVersions>>,
             $(pub(crate) $field: std::sync::Arc<uqa_core::memory::Budgeted<$frozen>>,)*
         }
 
@@ -41,23 +44,29 @@ macro_rules! table_sources {
         #[cfg(test)]
         impl CapturedTable {
             pub(crate) fn assert_original_allowance(&self, memory: &uqa_core::memory::MemoryBudget) {
+                assert!(self.tuple_versions.budget().shares_allowance(memory));
                 $(assert!(self.$field.budget().shares_allowance(memory), stringify!($field));)*
             }
         }
 
         impl TableSources {
             pub(super) fn new(table: &TableState, relation: &RelationIdentity) -> StorageBackendResult<Self> {
-                let mut source = Self {
+                Self {
                     object_id: table.object_id(),
                     catalog_oids: table.recorded_catalog_oids(),
                     persistence: table.persistence,
                     on_commit: table.on_commit,
                     payload_bytes: relation.schema.capacity().checked_add(relation.name.capacity()).ok_or(MemoryError::SizeOverflow)?,
                     _name_memory: None,
+                    tuple_versions: table.tuple_versions.key()?,
                     $($field: table.$field.key()?,)*
-                };
-                $(source.payload_bytes = source.payload_bytes.checked_add(source.$field.retained_source_bytes()).ok_or(MemoryError::SizeOverflow)?;)*
-                Ok(source)
+                }.with_source_bytes()
+            }
+
+            fn with_source_bytes(mut self) -> StorageBackendResult<Self> {
+                self.payload_bytes = self.payload_bytes.checked_add(self.tuple_versions.retained_source_bytes()).ok_or(MemoryError::SizeOverflow)?;
+                $(self.payload_bytes = self.payload_bytes.checked_add(self.$field.retained_source_bytes()).ok_or(MemoryError::SizeOverflow)?;)*
+                Ok(self)
             }
 
             pub(super) fn payload_bytes(&self) -> usize {
@@ -65,59 +74,79 @@ macro_rules! table_sources {
             }
 
             pub(super) fn from_snapshot(table: &crate::TableDataSnapshot, relation: &RelationIdentity) -> StorageBackendResult<Self> {
-                let mut source = Self {
+                Self {
                     object_id: table.object_id,
                     catalog_oids: table.catalog_oids,
                     persistence: table.persistence,
                     on_commit: table.on_commit,
                     payload_bytes: relation.schema.capacity().checked_add(relation.name.capacity()).ok_or(MemoryError::SizeOverflow)?,
                     _name_memory: None,
+                    tuple_versions: table.tuple_versions.clone().ok_or_else(|| uqa_storage::StorageBackendError::Other("original table has no physical version source".into()))?,
                     $($field: table.$field.key()?,)*
-                };
-                $(source.payload_bytes = source.payload_bytes.checked_add(source.$field.retained_source_bytes()).ok_or(MemoryError::SizeOverflow)?;)*
-                Ok(source)
+                }.with_source_bytes()
             }
 
             pub(super) fn select(&self, selection: &MemoryCaptureSources) -> StorageBackendResult<MemoryCaptureSources> {
+                self.select_rows(selection)?.with_source(&self.tuple_versions)
+            }
+
+            pub(super) fn select_rows(&self, selection: &MemoryCaptureSources) -> StorageBackendResult<MemoryCaptureSources> {
                 let mut selected = selection.clone();
                 $(selected = selected.with_source(&self.$field)?;)*
                 Ok(selected)
             }
 
             #[cfg(all(test, any(windows, all(unix, not(target_os = "emscripten")))))]
-            pub(super) fn assert_unread(&self, cut: &uqa_storage::memory_capture::MemoryCapture) {
-                $(assert!(self.$field.retained(cut).unwrap().is_none(), stringify!($field));)*
+            pub(super) fn assert_unread(&self, cut: &super::SnapshotTableCut) {
+                assert!(self.tuple_versions.retained(cut.physical()).unwrap().is_none());
+                $(assert!(self.$field.retained(&cut.cut).unwrap().is_none(), stringify!($field));)*
             }
 
             pub(super) fn with_name(&self, relation: &RelationIdentity) -> StorageBackendResult<Self> {
-                let mut source = Self {
+                Self {
                     object_id: self.object_id,
                     catalog_oids: self.catalog_oids,
                     persistence: self.persistence,
                     on_commit: self.on_commit,
                     payload_bytes: relation.schema.capacity().checked_add(relation.name.capacity()).ok_or(MemoryError::SizeOverflow)?,
                     _name_memory: None,
+                    tuple_versions: self.tuple_versions.clone(),
                     $($field: self.$field.clone(),)*
-                };
-                $(source.payload_bytes = source.payload_bytes.checked_add(source.$field.retained_source_bytes()).ok_or(MemoryError::SizeOverflow)?;)*
-                Ok(source)
+                }.with_source_bytes()
             }
 
             #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            pub(super) fn capture(&self, cut: &uqa_storage::memory_capture::MemoryCapture) -> StorageBackendResult<CapturedTable> {
-                cut.check()?;
+            pub(super) fn capture(&self, rows: &uqa_storage::memory_capture::MemoryCapture, physical: Option<&uqa_storage::memory_capture::MemoryCapture>) -> StorageBackendResult<CapturedTable> {
+                rows.check()?;
                 let value = CapturedTable {
-                    control: cut.read_control().clone(),
+                    control: rows.read_control().clone(),
+                    separate_physical_cut: physical.is_some(),
                     object_id: self.object_id,
                     catalog_oids: self.catalog_oids,
                     persistence: self.persistence,
                     on_commit: self.on_commit,
-                    $($field: self.$field.captured(cut)?,)*
+                    tuple_versions: self.tuple_versions.captured(physical.unwrap_or(rows))?,
+                    $($field: self.$field.captured(rows)?,)*
                 };
-                cut.check()?;
+                rows.check()?;
+                if let Some(physical) = physical {
+                    physical.check()?;
+                }
                 Ok(value)
             }
         }
+    }
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+impl CapturedTable {
+    /// A live cut already covers the entire record. An original row generation needs an immutable owner for any record that also contains independently captured physical state.
+    pub(crate) fn physical_image_owner<T: Send + Sync + 'static>(
+        &self,
+        owner: &std::sync::Arc<T>,
+    ) -> Option<uqa_storage::memory_capture::MemoryImageOwner> {
+        self.separate_physical_cut
+            .then(|| uqa_storage::memory_capture::MemoryImageOwner::from_arc(owner))
     }
 }
 
@@ -132,7 +161,6 @@ table_sources! {
     columns: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::ColumnDef>>>,
     columns_declared: CapturedMemoryValue<bool>,
     next_id: CapturedMemoryValue<u128>,
-    tuple_locations: CapturedMemoryValue<uqa_storage::document_store::TupleLocationCursor>,
     maps_integer_keys: CapturedMemoryValue<bool>,
     analyzer: CapturedMemoryValue<uqa_analysis::AnalyzerConfigurationImage>,
     column_stats: CapturedMemoryValue<uqa_planner::ColumnStatistics>,

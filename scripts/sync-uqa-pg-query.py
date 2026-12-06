@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import pathlib
 import shutil
@@ -20,12 +21,11 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEST = ROOT / "crates" / "uqa-pg-query"
+PARSER_CHAIN = json.loads(
+    (ROOT / "tests/parity/pg18/manifest.json").read_text(encoding="utf-8")
+)["parser_chain"]
+DEST = ROOT / PARSER_CHAIN["crate"]
 CHECKSUMS = DEST / "SHA256SUMS"
-PG_QUERY_REV = "a82f68c87da2e3d67664400a0e958cbc28b58670"
-LIBPG_QUERY_REV = "19b07f4bf8c9e44839025692888ac5207ea9a8ad"
-PG_QUERY_REPO = "https://github.com/jaepil/pg_query.rs"
-LIBPG_QUERY_REPO = "https://github.com/jaepil/libpg_query"
 
 OWNED_FILES = {
     "Cargo.toml",
@@ -100,34 +100,38 @@ def parse_checksums() -> list[tuple[str, str]]:
     return entries
 
 
+def verify_source(source: pathlib.Path) -> None:
+    for directory, expected in (
+        (source, PARSER_CHAIN["wrapper_revision"]),
+        (source / "libpg_query", PARSER_CHAIN["library_revision"]),
+    ):
+        revision = run(["git", "rev-parse", "HEAD"], cwd=directory)
+        if revision != expected:
+            raise RuntimeError(f"{directory} HEAD is {revision}, expected {expected}")
+
+
 def cargo_checkout() -> pathlib.Path | None:
     cargo_home = pathlib.Path(os.environ.get("CARGO_HOME", pathlib.Path.home() / ".cargo"))
     checkouts = cargo_home / "git" / "checkouts"
     if not checkouts.is_dir():
         return None
-    for candidate in checkouts.glob("pg_query.rs-*/516b3a0"):
+    for candidate in checkouts.glob("pg_query.rs-*/*"):
         if not (candidate / "build.rs").is_file():
             continue
         try:
-            revision = run(["git", "rev-parse", "HEAD"], cwd=candidate)
-            lib_revision = run(["git", "rev-parse", "HEAD"], cwd=candidate / "libpg_query")
-        except (OSError, subprocess.CalledProcessError):
+            verify_source(candidate)
+        except (OSError, RuntimeError, subprocess.CalledProcessError):
             continue
-        if revision == PG_QUERY_REV and lib_revision == LIBPG_QUERY_REV:
-            return candidate
+        return candidate
     return None
 
 
 def clone_sources(work_dir: pathlib.Path) -> pathlib.Path:
     source = work_dir / "pg_query.rs"
-    run(["git", "clone", "--no-checkout", PG_QUERY_REPO, str(source)])
-    run(["git", "checkout", "--detach", PG_QUERY_REV], cwd=source)
+    run(["git", "clone", "--no-checkout", PARSER_CHAIN["wrapper_repository"], str(source)])
+    run(["git", "checkout", "--detach", PARSER_CHAIN["wrapper_revision"]], cwd=source)
     run(["git", "submodule", "update", "--init", "libpg_query"], cwd=source)
-    lib_revision = run(["git", "rev-parse", "HEAD"], cwd=source / "libpg_query")
-    if lib_revision != LIBPG_QUERY_REV:
-        raise RuntimeError(
-            f"libpg_query HEAD is {lib_revision}, expected {LIBPG_QUERY_REV}"
-        )
+    verify_source(source)
     return source
 
 
@@ -254,7 +258,9 @@ def main() -> int:
 
     source = args.source
     work_dir: pathlib.Path | None = None
-    if source is None:
+    if source is not None:
+        verify_source(source)
+    else:
         source = cargo_checkout()
     if source is None:
         work_dir = pathlib.Path(os.environ.get("TMPDIR", "/tmp")) / "uqa-pg-query-sync"

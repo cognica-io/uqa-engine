@@ -306,6 +306,13 @@ fn run_from_query_block<'a, S: Clone + Send + Sync + 'static>(
         BlockSourceAccess::Query {
             bindings: sources,
             outer,
+            membership_only: matches!(from, SourcePlan::Table { .. })
+                && stmt
+                    .r#where
+                    .as_ref()
+                    .is_some_and(uqa_sql::semantics::contains_retrieval)
+                && super::table::retrieval_output(stmt, false, &output_mode)
+                    == super::context::RetrievalOutput::Membership,
         },
     )?;
     let rewrite_subqueries = !stmt.deferred_outer_rewrites.is_empty();

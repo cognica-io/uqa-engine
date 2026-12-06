@@ -47,6 +47,17 @@ impl TableFunctionSession for Engine {
     fn listening_channels(&self) -> Vec<String> {
         self.listening_channels()
     }
+    fn lookup_multi_xact(
+        &self,
+        id: std::num::NonZeroU32,
+    ) -> Result<uqa_storage::mvcc::MultiXactLookup, SQLError> {
+        use uqa_execution::storage_errors::storage_error;
+        let control = self.query_retention_control()?;
+        self.storage
+            .multi_xacts()
+            .and_then(|store| store.lookup_multi_xact(id, &control))
+            .map_err(|error| storage_error("read tuple MultiXact", &error))
+    }
     fn sequence_data(&self, args: &[Value]) -> Result<Value, SQLError> {
         self.sequence_introspection_context()
             .pg_get_sequence_data_value(args)

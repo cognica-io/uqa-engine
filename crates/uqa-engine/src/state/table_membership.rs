@@ -42,9 +42,9 @@ use sources::TableSources;
 mod input;
 pub(crate) use input::TableRegistryInput;
 mod snapshot;
-#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-pub(crate) use snapshot::SnapshotTableCut;
 pub(crate) use snapshot::SnapshotTableSources;
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+pub(crate) use snapshot::{SnapshotTableCut, SnapshotTableExpressions};
 
 #[cfg(test)]
 mod tests;

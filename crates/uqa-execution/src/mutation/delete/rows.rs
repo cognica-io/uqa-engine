@@ -58,13 +58,8 @@ impl DeleteRows {
         else {
             return Ok(false);
         };
-        let old_metadata = crate::mutation::rows::existing_tuple_metadata(
-            context.mutation.preparation.referential.assignment.rows,
-            &prepared.table,
-            prepared.doc_id,
-        )?;
-        crate::mutation::staging::stage_prepared_document_delete(
-            context.mutation.preparation.staging,
+        let old_metadata = crate::mutation::staging::stage_delete_with_header(
+            &context.mutation.preparation.staging,
             &prepared,
             self.events.after_rows_mut(),
         )?;

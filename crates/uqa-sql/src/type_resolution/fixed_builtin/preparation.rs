@@ -18,6 +18,7 @@ pub(crate) struct ControlledFixedBuiltinCall {
     pub builtin_argument_positions: Option<Produced<Vec<usize>>>,
     pub builtin_non_immutable: bool,
     pub argument_observation: Option<registry::ArgumentObservation>,
+    pub parameters: Option<&'static [ColumnType]>,
 }
 
 pub(crate) fn resolve_fixed_builtin_call_with_control(
@@ -45,7 +46,7 @@ pub(crate) fn resolve_fixed_builtin_call_with_control(
     }
     let selected =
         resolve_overload_with_control(name, binding, names, types, variadic, resolver, control)?;
-    let (positions, non_immutable, argument_observation) = if selected.binding.builtin {
+    let (positions, non_immutable, argument_observation, parameters) = if selected.binding.builtin {
         let lost = || {
             SQLError::Internal(format!(
                 "resolved fixed built-in `{}` lost its catalog signature",
@@ -61,15 +62,17 @@ pub(crate) fn resolve_fixed_builtin_call_with_control(
             Some(positions.finish()?),
             super::builtin_binding_is_non_immutable(&selected.binding),
             signature.observer(),
+            Some(signature.argument_types),
         )
     } else {
-        (None, false, None)
+        (None, false, None, None)
     };
     Ok(Some(ControlledFixedBuiltinCall {
         selected,
         builtin_argument_positions: positions,
         builtin_non_immutable: non_immutable,
         argument_observation,
+        parameters,
     }))
 }
 
@@ -91,24 +94,14 @@ pub(in crate::type_resolution) fn selected_argument_targets_with_control(
     else {
         return Ok(None);
     };
+    let Some(signature) = registry::bound_signature(&selected.binding, control)? else {
+        return Ok(None);
+    };
     let mut output = ProductionVec::new(*control);
     output.reserve(types.len())?;
-    for (name, actual) in selected.binding.argument_types.iter().zip(types) {
-        let parsed =
-            semantic_optional(ColumnType::from_sql_name_with_control(name, control).map(Some))?;
-        let parsed = if matches!(
-            parsed.as_deref(),
-            Some(ColumnType::AnyArray | ColumnType::Pseudo(_))
-        ) {
-            copy_optional(actual.as_ref(), control)?
-        } else {
-            let (ty, memory) = parsed.map_or((None, control.empty_reservation()), |ty| {
-                let (ty, memory) = ty.into_parts();
-                (Some(ty), memory)
-            });
-            control.finish(ty, memory)?
-        };
-        output.push_produced(parsed)?;
+    for (declared, actual) in signature.argument_types.iter().zip(types) {
+        let target = declared.fixed_parameter_cast_target().or(actual.as_ref());
+        output.push_produced(copy_optional(target, control)?)?;
     }
     if output.len() != types.len() {
         return Ok(None);

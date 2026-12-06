@@ -42,9 +42,10 @@ impl ImageOwner for Properties {
         control: &'a StorageReadControl,
     ) -> StorageBackendResult<ImageReader<'a>> {
         let table = &self.0;
+        let generation = *table.storage_generation.get()?;
         let properties = MemoryTableProperties {
             object_id: table.object_id,
-            storage_generation: *table.storage_generation.get()?,
+            storage_generation: generation,
             catalog_oids: table.catalog_oids.map(|oids| MemoryRelationIdentities {
                 relation: oids.relation,
                 row_type: oids.row_type,
@@ -72,7 +73,12 @@ impl ImageOwner for Properties {
                 dirty: *table.column_stats_dirty.get()?,
             },
             next_id: *table.next_id.get()?,
-            last_tuple_location: table.tuple_locations.get()?.last(),
+            last_tuple_location: table.tuple_versions.allocation_end(
+                uqa_storage::document_store::identifiers::DocumentIdNamespace {
+                    object: table.object_id,
+                    generation,
+                },
+            )?,
             has_row_security: !table.row_security.get()?.is_default(),
         };
         memory_table_metadata_reader(
@@ -110,7 +116,8 @@ pub(super) fn image(
         };
     }
     let reader = match slot {
-        0 => ImageReader::from_owner(Properties(table.clone()), control)?,
+        0 => ImageReader::from_owner(Properties(table.clone()), control)?
+            .with_image_owner(table.physical_image_owner(table)),
         1 => selected(table.security.clone(), control, |value, control| {
             let mut reader = value
                 .image_reader(control.cancellation())

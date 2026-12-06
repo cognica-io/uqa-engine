@@ -19,7 +19,7 @@ pub(super) fn validate_unqualified_column(
     fallback: Option<&RowSchema>,
     column: &str,
 ) -> Result<(), SQLError> {
-    if column == "_score" {
+    if column == crate::semantics::SCORE_COLUMN {
         if schema.score_source_is_ambiguous(None) {
             return Err(SQLError::AmbiguousColumn(column.to_string()));
         }
@@ -31,8 +31,10 @@ pub(super) fn validate_unqualified_column(
         return Err(SQLError::AmbiguousColumn(column.to_string()));
     }
     schema.require_lateral_column(column)?;
-    if is_pseudo_column(column)
-        && !schema.has_unqualified_column(column)
+    if matches!(
+        column,
+        crate::semantics::DOC_ID_COLUMN | crate::semantics::SCORE_COLUMN
+    ) && !schema.has_unqualified_column(column)
         && pseudo_column_qualifiers(schema, column).len() > 1
     {
         return Err(SQLError::AmbiguousColumn(column.to_string()));
@@ -65,6 +67,20 @@ pub(super) fn validate_unqualified_column(
         if let Some(error) = candidate.unavailable_column_error(column) {
             return Err(error);
         }
+        if let Some(error) = candidate.qualified_only_column_error(column) {
+            return Err(error);
+        }
+    }
+    if let Some(hint) = std::iter::once(schema)
+        .chain(fallback)
+        .find_map(|candidate| candidate.unqualified_column_hint(column))
+    {
+        return Err(SQLError::Diagnostic {
+            sqlstate: "42703".into(),
+            message: SQLError::UnknownColumn(column.into()).to_string(),
+            detail: None,
+            hint: Some(hint),
+        });
     }
     Err(SQLError::UnknownColumn(column.to_string()))
 }
@@ -120,10 +136,6 @@ fn schema_qualifiers(schema: &RowSchema) -> BTreeSet<String> {
         )
         .map(str::to_string)
         .collect()
-}
-
-fn is_pseudo_column(column: &str) -> bool {
-    crate::semantics::is_engine_pseudo_column(column)
 }
 
 pub(super) struct ScalarFunctionValidation<'a> {

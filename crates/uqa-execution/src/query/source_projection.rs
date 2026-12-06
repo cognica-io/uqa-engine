@@ -142,6 +142,7 @@ pub fn alias_join_operator<'a>(
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     alias_join_operator_with_control(
         operator,
+        false,
         alias,
         column_aliases,
         &uqa_core::memory::ProductionControl::uncontrolled(),
@@ -150,12 +151,16 @@ pub fn alias_join_operator<'a>(
 
 pub(crate) fn alias_join_operator_with_control<'a>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
+    comma: bool,
     alias: Option<&str>,
     column_aliases: &[String],
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     crate::physical::construction::OperatorBuild::build(operator, |owner| {
         control.check()?;
+        if !comma {
+            owner.attach(|input| crate::JoinOutput::qualify_system_columns(input, control))?;
+        }
         let Some(alias) = alias else {
             if column_aliases.is_empty() {
                 return Ok(());

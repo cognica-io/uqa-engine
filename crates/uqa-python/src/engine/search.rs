@@ -14,7 +14,12 @@ use super::{
 
 #[pymethods]
 impl PyEngine {
-    #[pyo3(signature = (table, field, query, top_k=10, scoring="bm25"))]
+    /// Rank lexical hits. Bayesian scoring defaults to one expected relevant document per query.
+    #[pyo3(signature = (table, field, query, top_k=10, scoring="bm25", expected_relevant=None))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "preserves the positional Python search signature and its optional count"
+    )]
     fn search(
         &self,
         py: Python<'_>,
@@ -23,12 +28,13 @@ impl PyEngine {
         query: &str,
         top_k: usize,
         scoring: &str,
+        expected_relevant: Option<f64>,
     ) -> PyResult<Py<PyAny>> {
         let inner = self.inner()?;
         let entries = py.detach(|| -> PyResult<Vec<ScoredEntry>> {
-            let mode = scoring_mode(inner, table, field, scoring)?;
+            let mode = scoring_mode(scoring, expected_relevant)?;
             inner
-                .search(table, field, query, &mode, top_k)
+                .search_with_scoring_mode(table, field, query, mode, top_k)
                 .map_err(runtime_error)
         })?;
         scored_entries_to_py(py, &entries)
@@ -72,7 +78,7 @@ impl PyEngine {
         scored_entries_to_py(py, &entries)
     }
 
-    #[pyo3(signature = (table, text_field, text_query, vector_field, query_vector, top_k=10, knn_pool=None))]
+    #[pyo3(signature = (table, text_field, text_query, vector_field, query_vector, top_k=10, knn_pool=None, expected_relevant=None))]
     #[expect(
         clippy::too_many_arguments,
         reason = "mirrors the stable binding signature"
@@ -87,6 +93,7 @@ impl PyEngine {
         query_vector: Vec<f32>,
         top_k: usize,
         knn_pool: Option<usize>,
+        expected_relevant: Option<f64>,
     ) -> PyResult<Py<PyAny>> {
         let query_vector = validate_vector(query_vector, "hybrid query vector")?;
         let knn_pool = match knn_pool {
@@ -106,12 +113,12 @@ impl PyEngine {
         };
         let inner = self.inner()?;
         let entries = py
-            .detach(|| inner.hybrid_search(&params))
+            .detach(|| inner.hybrid_search_with_count(&params, expected_relevant))
             .map_err(runtime_error)?;
         scored_entries_to_py(py, &entries)
     }
 
-    #[pyo3(signature = (table, text_field, text_query, vector_field, query_vector, top_k=10, knn_pool=None, alpha=0.5))]
+    #[pyo3(signature = (table, text_field, text_query, vector_field, query_vector, top_k=10, knn_pool=None, alpha=0.5, expected_relevant=None))]
     #[expect(
         clippy::too_many_arguments,
         reason = "mirrors the stable binding signature"
@@ -127,6 +134,7 @@ impl PyEngine {
         top_k: usize,
         knn_pool: Option<usize>,
         alpha: f64,
+        expected_relevant: Option<f64>,
     ) -> PyResult<Py<PyAny>> {
         let query_vector = validate_vector(query_vector, "robust hybrid query vector")?;
         let knn_pool = match knn_pool {
@@ -150,7 +158,7 @@ impl PyEngine {
         };
         let inner = self.inner()?;
         let entries = py
-            .detach(|| inner.robust_hybrid_search(&params))
+            .detach(|| inner.robust_hybrid_search_with_count(&params, expected_relevant))
             .map_err(runtime_error)?;
         scored_entries_to_py(py, &entries)
     }

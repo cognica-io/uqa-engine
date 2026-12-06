@@ -41,14 +41,13 @@ use crate::{
             prepare_document_delete_excluding, prepare_partition_update_route,
             prepare_routed_document_rewrite,
         },
-        returning::{dml_returning_result_with_projections, DmlReturningShape},
+        returning::{dml_returning_result_with_projections, DMLReturningShape},
         row_images::{MutationRowImage, MutationRowImages},
         rows::{
-            existing_tuple_metadata, join_rows as dml_join_rows, new_tuple_metadata,
-            null_target_row as dml_null_target_row,
+            join_rows as dml_join_rows, null_target_row as dml_null_target_row,
             target_row_for_storage as dml_target_row_for_storage,
         },
-        staging::{stage_prepared_document_delete, stage_prepared_document_rewrite},
+        staging::{stage_delete_with_header, stage_rewrite_with_header},
         statement_end,
     },
     query::{sources::build_join_spill_with_ctes, CTEScope},
@@ -511,18 +510,13 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             target_qualifier: &target_qual,
                             doc_id: checked_doc_id,
                             document: &prepared.new_document,
+                            metadata: prepared.new_metadata,
                             checks: &stmt.view_checks,
                             params,
                             scope: &snapshot_ctes,
                         })?;
-                        let old_metadata = existing_tuple_metadata(
-                            assignment.rows,
-                            &prepared.table,
-                            prepared.doc_id,
-                        )?;
-                        let new_metadata = new_tuple_metadata(assignment.rows)?;
-                        let rewritten_doc_id = stage_prepared_document_rewrite(
-                            preparation.staging,
+                        let (rewritten_doc_id, old_metadata) = stage_rewrite_with_header(
+                            &preparation.staging,
                             &mut prepared,
                             params,
                             statement,
@@ -547,7 +541,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                                 storage_table: new_storage_table,
                                                 doc_id: rewritten_doc_id,
                                                 document: &prepared.new_document,
-                                                metadata: new_metadata,
+                                                metadata: prepared.new_metadata,
                                             }),
                                         },
                                         returning_aliases: &stmt.returning_aliases,
@@ -612,13 +606,8 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                         "MERGE delete target `{storage_table}` row {doc_id} is no longer present"
                                     ))
                                 })?;
-                        let old_metadata = existing_tuple_metadata(
-                            assignment.rows,
-                            &prepared.table,
-                            prepared.doc_id,
-                        )?;
-                        stage_prepared_document_delete(
-                            preparation.staging,
+                        let old_metadata = stage_delete_with_header(
+                            &preparation.staging,
                             &prepared,
                             events.after_rows_mut(),
                         )?;
@@ -767,6 +756,10 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             params,
                             None,
                         )?;
+                        let metadata = assignment
+                            .rows
+                            .tuples
+                            .allocate_tuple_version(&storage_table)?;
                         validate_view_checks(ViewCheckContext {
                             services: assignment,
                             constraints,
@@ -776,6 +769,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             target_qualifier: &target_qual,
                             doc_id,
                             document: &document,
+                            metadata,
                             checks: &stmt.view_checks,
                             params,
                             scope: &snapshot_ctes,
@@ -783,7 +777,10 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         preparation.staging.commands.stage_command_document(
                             &storage_table,
                             doc_id,
-                            Some(document.clone()),
+                            Some(uqa_storage::StoredDocument::with_metadata(
+                                document.clone(),
+                                metadata,
+                            )),
                         )?;
                         if let Some(event) =
                             crate::mutation::triggers::AfterRowTriggerEvent::prepare(
@@ -826,7 +823,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                                 storage_table: storage_table.clone(),
                                                 doc_id,
                                                 document: &document,
-                                                metadata: new_tuple_metadata(assignment.rows)?,
+                                                metadata,
                                             }),
                                         },
                                         returning_aliases: &stmt.returning_aliases,
@@ -851,6 +848,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                 table: storage_table,
                                 doc_id,
                                 document,
+                                metadata,
                             }),
                         )?;
                     }
@@ -913,7 +911,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 );
                 return dml_returning_result_with_projections(
                     preparation.returning,
-                    DmlReturningShape {
+                    DMLReturningShape {
                         table: target_table,
                         target_qualifier: &target_qual,
                         aliases: &stmt.returning_aliases,

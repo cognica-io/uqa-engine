@@ -156,9 +156,8 @@ impl<W: Work + Send> Claims<'_, '_, W> {
         if super::SystemRelation::at(schema, &name).is_some()
             || super::type_production::is_system_catalog_type_name(schema, &name)
             || (schema == "pg_catalog"
-                && (super::type_metadata::builtin_scalar_type_by_name(&name).is_some()
-                    || super::type_metadata::routine_pseudo_type_oid(&name).is_some()
-                    || crate::ast::builtin_array_element_name(&name).is_some()))
+                && (super::type_metadata::builtin_catalog_type_name_exists(&name)
+                    || super::type_metadata::routine_pseudo_type_oid(&name).is_some()))
         {
             return Err(invalid("fixed type"));
         }

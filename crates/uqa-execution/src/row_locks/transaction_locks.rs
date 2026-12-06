@@ -97,9 +97,15 @@ pub struct TransactionLock {
     manager: Arc<RowLockManager>,
     session: u64,
     id: TransactionLockId,
+    subcommitted: bool,
 }
 
 impl TransactionLock {
+    /// A released subtransaction stops holding its own XID lock. Its tuple versions and locks remain members of the parent transaction.
+    pub fn subcommit(mut self) {
+        self.subcommitted = true;
+    }
+
     pub const fn assigned_xid(&self) -> Option<u32> {
         match self.id {
             TransactionLockId::Assigned(xid) => Some(xid),
@@ -121,6 +127,34 @@ pub(super) fn wait_claim(xid: u32) -> super::ByteClaim {
 }
 
 impl RowLockManager {
+    /// Whether this tuple member has a live transaction, including a released savepoint whose ancestor still owns an XID lock.
+    pub fn transaction_in_progress(&self, xid: std::num::NonZeroU32) -> Result<bool, SQLError> {
+        if self
+            .state
+            .lock()
+            .backends
+            .values()
+            .any(|backend| backend.active_ancestor(xid.get()).is_some())
+        {
+            return Ok(true);
+        }
+        self.coordinator()?.map_or(Ok(false), |coordinator| {
+            coordinator
+                .transaction_in_progress(xid.get())
+                .map_err(SQLError::Internal)
+        })
+    }
+
+    /// Whether the creator of a visible tuple belongs to this session's running transaction, including a released savepoint.
+    pub fn owns_visible_tuple_xmin(&self, session: u64, xmin: u32) -> bool {
+        self.state
+            .lock()
+            .backends
+            .get(&session)
+            .and_then(|backend| backend.active_ancestor(xmin))
+            .is_some()
+    }
+
     fn own_transaction_lock(
         self: &Arc<Self>,
         session: u64,
@@ -138,6 +172,7 @@ impl RowLockManager {
             manager: Arc::clone(self),
             session,
             id,
+            subcommitted: false,
         })
     }
 
@@ -238,17 +273,14 @@ impl Drop for TransactionLock {
     fn drop(&mut self) {
         let mut state = self.manager.state.lock();
         let coordinator = self.manager.coordinator().ok().flatten();
-        if let Some(coordinator) = coordinator {
-            coordinator.release(self.session, &[native_claim(self.id)]);
-        }
         if let Some(backend) = state.backends.get_mut(&self.session) {
             match self.id {
                 TransactionLockId::Assigned(xid) => {
                     backend.assigned.remove(&xid);
-                    if !backend.subtransactions.is_empty()
-                        && !backend.subtransactions.contains_key(&xid)
-                    {
-                        backend.subtransactions.retain(|_, sub| sub.root != xid);
+                    if !self.subcommitted && !backend.subtransactions.is_empty() {
+                        if backend.subtransactions.remove(&xid).is_none() {
+                            backend.subtransactions.retain(|_, sub| sub.root != xid);
+                        }
                         if let Some(coordinator) = coordinator {
                             coordinator.retire_subtransactions(xid);
                         }
@@ -259,6 +291,9 @@ impl Drop for TransactionLock {
                 }
                 TransactionLockId::Virtual(_) => {}
             }
+        }
+        if let Some(coordinator) = coordinator {
+            coordinator.release(self.session, &[native_claim(self.id)]);
         }
         drop(state);
         self.manager.wake.notify_all();

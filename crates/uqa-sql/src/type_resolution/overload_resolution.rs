@@ -100,86 +100,9 @@ pub(super) async fn implicit_cast_with_work<W: crate::ast::ColumnTypeInputWork>(
     {
         return Ok(true);
     }
-    Ok(scalar_implicit_cast(actual, declared))
-}
-
-fn scalar_implicit_cast(actual: &str, declared: &str) -> bool {
-    matches!(
-        (actual, declared),
-        (
-            "int2",
-            "int4"
-                | "int8"
-                | "float4"
-                | "float8"
-                | "numeric"
-                | "oid"
-                | "regclass"
-                | "regcollation"
-                | "regnamespace"
-                | "regproc"
-                | "regprocedure"
-                | "regrole"
-                | "regtype",
-        ) | (
-            "int4",
-            "int8"
-                | "float4"
-                | "float8"
-                | "numeric"
-                | "oid"
-                | "regclass"
-                | "regcollation"
-                | "regnamespace"
-                | "regproc"
-                | "regprocedure"
-                | "regrole"
-                | "regtype",
-        ) | (
-            "int8",
-            "float4"
-                | "float8"
-                | "numeric"
-                | "oid"
-                | "regclass"
-                | "regcollation"
-                | "regnamespace"
-                | "regproc"
-                | "regprocedure"
-                | "regrole"
-                | "regtype",
-        ) | (
-            "oid",
-            "regclass"
-                | "regcollation"
-                | "regnamespace"
-                | "regproc"
-                | "regprocedure"
-                | "regrole"
-                | "regtype",
-        ) | (
-            "regclass"
-                | "regcollation"
-                | "regnamespace"
-                | "regproc"
-                | "regprocedure"
-                | "regrole"
-                | "regtype",
-            "oid",
-        ) | ("regproc", "regprocedure")
-            | ("regprocedure", "regproc")
-            | ("numeric", "float4" | "float8")
-            | ("float4", "float8")
-            | ("bit", "varbit")
-            | ("varbit", "bit")
-            | ("bpchar", "varchar" | "name" | "text")
-            | ("varchar", "bpchar" | "name" | "text" | "regclass")
-            | ("text", "bpchar" | "varchar" | "name" | "regclass")
-            | ("name" | "\"char\"", "text")
-            | ("date", "timestamp" | "timestamptz")
-            | ("timestamp", "timestamptz")
-            | ("time", "timetz" | "interval")
-    )
+    Ok(super::cast_compatibility::implicit_catalog_cast(
+        actual, declared,
+    ))
 }
 
 #[must_use]
@@ -441,7 +364,7 @@ mod tests {
         )
         .expect("domain signature should match exactly");
         assert_eq!(domain_match.raw_exact_matches, 1);
-        assert_eq!(domain_match.exact_matches, 1);
+        assert_eq!(domain_match.exact_matches, 0);
 
         let base_match = match_function_signature(
             &[parameter("value", "int4", false)],
@@ -490,7 +413,7 @@ mod tests {
             base: Box::new(ColumnType::Integer),
         };
         let mut candidates = vec![
-            candidate(&["public.integer_domain"], 1, 1, 0),
+            candidate(&["public.integer_domain"], 1, 0, 0),
             candidate(&["int4"], 0, 1, 0),
         ];
         assert!(rank_function_matches(

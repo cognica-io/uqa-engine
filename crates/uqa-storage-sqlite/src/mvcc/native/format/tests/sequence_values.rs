@@ -9,6 +9,7 @@
 use super::*;
 use crate::mvcc::native::decode_record;
 use crate::mvcc::native::tests::materialization::{records, replace, with};
+use crate::mvcc::native::use_original_tuple_schema;
 use rusqlite::types::Value;
 use uqa_storage::mvcc::{CommitSequence, PreparedRecordCommit, RecordWrite, VersionedPersistence};
 
@@ -92,17 +93,18 @@ fn downgrade(connection: &ManagedConnection, namespace: uqa_storage::mvcc::Datab
                 rusqlite::params![prefix, i64::try_from(prefix.len()).unwrap()],
             )?;
         }
+        use_original_tuple_schema(&transaction)?;
         transaction.execute_batch(&format!(
-            "DROP TABLE {}; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
+            "DROP TABLE {}; DROP TABLE _uqa_mvcc_native_format",
             Family::SequenceValues.layout().table
         ))?;
-        transaction.execute_batch(FORMAT_THIRTEEN)?;
+        transaction.execute_batch(&format_definition(13))?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES(1,13,49,?1)",
             [namespace.as_bytes().as_slice()],
         )?;
         for action in ["INSERT", "UPDATE", "DELETE"] {
-            transaction.execute_batch(&schema::trigger(TABLES[0].0, action).1)?;
+            transaction.execute_batch(&schema::trigger(FORMAT_TABLE, action).1)?;
         }
         transaction.commit()?;
         validate_format(sqlite, 13)?;

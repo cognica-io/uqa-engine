@@ -158,7 +158,7 @@ fn builtin_types<'a>(
 ) -> Result<Types<'a>, SQLError> {
     let name =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
-    if let Some(outputs) = super::fixed_record_output(name.as_str()) {
+    if let Some(outputs) = super::FixedRecordOutput::for_call(name.as_str(), request.binding) {
         return fixed(outputs.types, control);
     }
     match name.as_str() {

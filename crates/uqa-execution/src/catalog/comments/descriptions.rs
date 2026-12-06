@@ -36,6 +36,13 @@ impl CommentAddress {
             .map(|database| database.description)
     }
 
+    pub(super) fn effective_description(self, stored: Option<&String>) -> Option<&str> {
+        stored
+            .map(String::as_str)
+            .or_else(|| self.bootstrap_description())
+            .filter(|description| !description.is_empty())
+    }
+
     /// An empty override records deletion of a description supplied by the bootstrap catalog.
     pub(super) fn valid_text_length(self, length: usize) -> bool {
         length > 0 || self.bootstrap_description().is_some()
@@ -202,10 +209,7 @@ fn lookup(catalog: &CatalogReadView, arguments: &[Value], shared: bool) -> Resul
         if address.shared() != shared {
             return Ok(Value::Null);
         }
-        comments
-            .get(&address)
-            .map(String::as_str)
-            .or_else(|| address.bootstrap_description())
+        address.effective_description(comments.get(&address))
     } else {
         let last = CommentAddress {
             class_id: u32::MAX,
@@ -215,8 +219,7 @@ fn lookup(catalog: &CatalogReadView, arguments: &[Value], shared: bool) -> Resul
             .range(first..=last)
             .find(|(address, _)| !address.shared())
             .map(|(_, value)| value.as_str())
+            .filter(|value| !value.is_empty())
     };
-    Ok(text
-        .filter(|value| !value.is_empty())
-        .map_or(Value::Null, |value| Value::Str(value.into())))
+    Ok(text.map_or(Value::Null, |value| Value::Str(value.into())))
 }

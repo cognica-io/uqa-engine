@@ -22,7 +22,7 @@ use crate::{OwnedPhysicalRow, RowSchema};
 use uqa_core::Value;
 use uqa_sql::{
     plan::{MergePlan, MergeWhenPlan},
-    semantics::view_mutation::{target_columns, ViewMutationTarget as ViewDmlTarget},
+    semantics::view_mutation::{target_columns, ViewMutationTarget},
     SQLError, SQLParam, ScalarExpr,
 };
 mod codec;
@@ -32,7 +32,7 @@ use codec::{
 
 struct PairingInput<'a, S: Clone + 'static> {
     context: &'a MutationStatementContext<'a, S>,
-    target: &'a ViewDmlTarget,
+    target: &'a ViewMutationTarget,
     plan: &'a MergePlan,
     candidates: &'a crate::SharedSpill,
     source_rows: &'a crate::SharedSpill,
@@ -119,7 +119,7 @@ fn clause_matches_kind(clause: &MergeWhenPlan, kind: MergePairKind) -> bool {
 
 struct ActionSelection<'a, S: Clone + 'static> {
     assignment: MutationAssignmentContext<'a, S>,
-    target: &'a ViewDmlTarget,
+    target: &'a ViewMutationTarget,
     plan: &'a MergePlan,
     pair: &'a ViewMergePair,
     action_row: &'a OwnedPhysicalRow,
@@ -274,7 +274,7 @@ fn build_view_merge_insert<S: Clone + 'static>(
 )]
 fn evaluate_view_assignment<S: Clone + 'static>(
     assignment: MutationAssignmentContext<'_, S>,
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
     position: usize,
     assignment_target: &uqa_sql::ast::AssignmentTarget<ScalarExpr>,
     current: Option<&Value>,
@@ -304,7 +304,7 @@ struct ViewMergeActionContext<'a, S: Clone + 'static> {
     triggers: &'a TriggerContext<'a>,
     checks: TriggerViewChecks<'a, S>,
     returning: &'a ReturningExecutionContext<'a, S>,
-    target: &'a ViewDmlTarget,
+    target: &'a ViewMutationTarget,
     plan: &'a MergePlan,
     source_schema: &'a RowSchema,
     source_relation: uqa_sql::ast::InternalRelationId,
@@ -623,7 +623,7 @@ struct ViewMergeRows<S: Clone + 'static> {
 /// Read the MERGE's source and the view's rows under the statement's snapshot and pair them.
 fn pair_view_merge_rows<S: Clone + Send + Sync + 'static>(
     read_context: &MutationStatementContext<'_, S>,
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
     plan: &MergePlan,
     params: &[SQLParam],
     ctes: &mut CTEScope<S>,
@@ -671,7 +671,7 @@ fn begin_view_merge_statement<S: Clone>(
     inherited_ctes: Option<&CTEScope<S>>,
     triggers: &TriggerContext<'_>,
     events: &super::statement_events::MergeStatementEvents,
-    target: &ViewDmlTarget,
+    target: &ViewMutationTarget,
 ) -> Result<
     (
         std::sync::Arc<StatementCommands>,
@@ -730,7 +730,7 @@ fn initialize_view_merge_scope<S: Clone>(
 }
 
 struct PreparedViewMerge<S> {
-    target: uqa_core::memory::Produced<ViewDmlTarget>,
+    target: uqa_core::memory::Produced<ViewMutationTarget>,
     events: super::statement_events::MergeStatementEvents,
     statement_snapshot: Option<std::sync::Arc<S>>,
 }

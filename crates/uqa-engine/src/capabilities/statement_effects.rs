@@ -38,7 +38,6 @@ impl Engine {
     ) -> uqa_sql::semantics::effects::QueryEffectContext<'_> {
         uqa_sql::semantics::effects::QueryEffectContext {
             catalog: self,
-            optimizer_effects: uqa_planner::optimizer::query_contains_implicit_hybrid_fusion,
             graph_effects: uqa_execution::query::graph_effects::query_is_mutating,
         }
     }

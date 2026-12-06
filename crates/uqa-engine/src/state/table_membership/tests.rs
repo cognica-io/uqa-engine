@@ -44,7 +44,7 @@ fn capture_table(
     snapshot
         .sources
         .get(relation)
-        .map(|source| source.capture(cut))
+        .map(|source| source.capture(cut, None))
         .transpose()
 }
 

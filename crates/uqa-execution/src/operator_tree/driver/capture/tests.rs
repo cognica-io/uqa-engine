@@ -262,6 +262,7 @@ fn complete_exact_fusion_capture_keeps_typed_signal_boundaries() {
         OperatorTree::BayesianScore {
             source: Box::new(term("one")),
             field: Some("body".into()),
+            expected_relevant: None,
         },
     ])));
 }
@@ -289,6 +290,7 @@ fn complete_positive_pool_capture_keeps_typed_signal_boundaries() {
         OperatorTree::BayesianScore {
             source: Box::new(term("one")),
             field: Some("body".into()),
+            expected_relevant: None,
         }
     ])));
 }

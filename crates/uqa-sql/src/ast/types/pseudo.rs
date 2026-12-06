@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 #[repr(u32)]
 pub enum ExpressionPseudoType {
     Unknown = 705,
+    CString = 2275,
     Any = 2276,
     AnyElement = 2283,
     AnyNonArray = 2776,
@@ -25,8 +26,9 @@ pub enum ExpressionPseudoType {
 }
 
 impl ExpressionPseudoType {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Unknown,
+        Self::CString,
         Self::Any,
         Self::AnyElement,
         Self::AnyNonArray,
@@ -51,6 +53,7 @@ impl ExpressionPseudoType {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Unknown => "unknown",
+            Self::CString => "cstring",
             Self::Any => "any",
             Self::AnyElement => "anyelement",
             Self::AnyNonArray => "anynonarray",
@@ -62,6 +65,16 @@ impl ExpressionPseudoType {
             Self::AnyCompatibleArray => "anycompatiblearray",
             Self::AnyCompatibleNonArray => "anycompatiblenonarray",
             Self::AnyCompatibleRange => "anycompatiblerange",
+        }
+    }
+}
+
+impl super::ColumnType {
+    /// A fixed routine coerces concrete parameters to their declaration. Pseudo-type parameters retain their actual operand type.
+    pub(crate) const fn fixed_parameter_cast_target(&self) -> Option<&Self> {
+        match self {
+            Self::AnyArray | Self::Pseudo(_) => None,
+            ty => Some(ty),
         }
     }
 }

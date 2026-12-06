@@ -56,6 +56,34 @@ pub struct NativeRecordLayout {
 
 use NativeColumnType::{Blob, Integer, Real, Text, TextOrBlob};
 
+pub(super) const DOCUMENT_COLUMNS: &[&str] = &[
+    "table_name",
+    "doc_id",
+    "body",
+    "tuple_xmin",
+    "tuple_location",
+    "tuple_command_id",
+];
+
+/// The document family in its declared column order, borrowing the body and header from the same row.
+pub(crate) fn document_row<'a>(
+    table: &'a str,
+    id: i64,
+    body: &'a [u8],
+    xmin: ValueRef<'a>,
+    location: ValueRef<'a>,
+    command: ValueRef<'a>,
+) -> [ValueRef<'a>; DOCUMENT_COLUMNS.len()] {
+    [
+        ValueRef::Text(table.as_bytes()),
+        ValueRef::Integer(id),
+        ValueRef::Text(body),
+        xmin,
+        location,
+        command,
+    ]
+}
+
 pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
     NativeRecordLayout {
         family: NativeRecordFamily::Analyzers,
@@ -175,15 +203,9 @@ pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
     NativeRecordLayout {
         family: NativeRecordFamily::Documents,
         table: "_documents",
-        columns: &[
-            "table_name",
-            "doc_id",
-            "body",
-            "tuple_xmin",
-            "tuple_location",
-        ],
-        column_types: &[Text, Integer, Text, Integer, Blob],
-        nullable: &[false, false, false, true, true],
+        columns: DOCUMENT_COLUMNS,
+        column_types: &[Text, Integer, Text, Integer, Blob, Integer],
+        nullable: &[false, false, false, true, true, true],
         primary_key: &[0, 1],
         identity_columns: &[1],
         object_owned: true,
@@ -758,30 +780,64 @@ pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
 ];
 
 impl NativeRecordLayout {
-    /// Old document versions have no trailing location. Only this known layout can be extended on read.
+    /// Some object-scoped rows store the owner directly. Other object-scoped rows refer to the owner through their table name.
+    pub(super) fn embedded_owner_columns(&self) -> Option<(usize, usize)> {
+        use NativeRecordFamily as Family;
+        let generation = match self.family {
+            Family::Tables | Family::TupleMarks => "storage_generation",
+            Family::Sequences | Family::SequenceValues => "definition_generation",
+            _ => return None,
+        };
+        let column = |name| {
+            self.columns
+                .iter()
+                .position(|column| *column == name)
+                .expect("registered owner column")
+        };
+        Some((column("object_id"), column(generation)))
+    }
+
+    /// The first native document format ends with xmin. Later versions append nullable header attributes.
+    pub(super) const ORIGINAL_DOCUMENT_COLUMNS: usize = 4;
+
+    fn minimum_width(&self) -> usize {
+        if self.family == NativeRecordFamily::Documents {
+            Self::ORIGINAL_DOCUMENT_COLUMNS
+        } else {
+            self.columns.len()
+        }
+    }
+
     pub(crate) fn decode_values<'a>(
         &self,
         bytes: &'a [u8],
         control: &StorageReadControl,
     ) -> VersionResult<BudgetedVec<ValueRef<'a>>> {
-        let legacy_width = (self.family == NativeRecordFamily::Documents).then_some(4);
-        super::row::decode_columns(bytes, self.columns.len(), legacy_width, control)
+        super::row::decode_columns(bytes, self.columns.len(), self.minimum_width(), control)
     }
 
-    /// Keep the original four-column encoding when a document has no stored address. Old backup records then compare byte-for-byte with their restored projection.
+    /// Omit absent trailing attributes so restoring an older record reproduces its encoded bytes.
     pub(super) fn encode_values(
         &self,
         values: &[ValueRef<'_>],
         control: &StorageReadControl,
     ) -> VersionResult<BudgetedVec<u8>> {
-        let stored = match (self.family, values) {
-            (NativeRecordFamily::Documents, [_, _, _, _, ValueRef::Null]) => &values[..4],
-            _ => values,
-        };
+        let mut stored = values;
+        while stored.len() > self.minimum_width() && stored.last() == Some(&ValueRef::Null) {
+            stored = &stored[..stored.len() - 1];
+        }
         super::encode_row(stored, control)
     }
 
     pub fn validate_values(&self, values: &[ValueRef<'_>]) -> VersionResult<()> {
+        self.validate_controlled_values(values, &StorageReadControl::with_limit(0))
+    }
+
+    pub(super) fn validate_controlled_values(
+        &self,
+        values: &[ValueRef<'_>],
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
         if values.len() != self.columns.len() {
             return Err(invalid("native row column count does not match its layout"));
         }
@@ -798,6 +854,9 @@ impl NativeRecordLayout {
             }
         }
         if self.family == NativeRecordFamily::Documents {
+            if matches!(values[5], ValueRef::Integer(command) if u32::try_from(command).is_err()) {
+                return Err(invalid("invalid document tuple command ID"));
+            }
             if let ValueRef::Blob(raw) = values[4] {
                 if raw
                     .try_into()
@@ -808,6 +867,12 @@ impl NativeRecordLayout {
                     return Err(invalid("invalid document tuple location"));
                 }
             }
+        }
+        if self.family == NativeRecordFamily::TupleMarks {
+            super::tuple_marks::decode_values(values)?;
+        }
+        if self.family == NativeRecordFamily::MultiXacts {
+            super::multixact::validate(values, control)?;
         }
         Ok(())
     }

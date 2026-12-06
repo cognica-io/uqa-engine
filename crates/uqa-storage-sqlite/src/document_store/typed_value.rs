@@ -38,6 +38,8 @@ pub(super) enum StoredValue {
     Enum(uqa_core::EnumValue),
     Datum(uqa_core::DatumValue),
     BitString(uqa_core::BitStringValue),
+    /// Self-describing values use the core serialization format, including inside typed containers.
+    Native(Value),
 }
 
 impl StoredValue {
@@ -76,6 +78,7 @@ impl StoredValue {
             ),
             Value::Enum(value) => Self::Enum(value),
             Value::Datum(value) => Self::Datum(value),
+            Value::TupleIdentifier(_) => Self::Native(value),
         }
     }
 
@@ -115,6 +118,7 @@ impl StoredValue {
             ),
             Self::Enum(value) => Value::Enum(value),
             Self::Datum(value) => Value::Datum(value),
+            Self::Native(value) => value,
         }
     }
 }

@@ -174,6 +174,8 @@ impl<S: Clone> CTEScope<S> {
             None => QueryPrivilege::Unchanged,
         };
         Ok(QueryPlanScope {
+            previous_commands: lookup.statement_commands.clone(),
+            previous_snapshot: lookup.command_cte_snapshot.clone(),
             lookup,
             previous_subject,
         })
@@ -474,6 +476,8 @@ impl<S: Clone> Drop for RelationLookupScope<'_, S> {
 pub struct QueryPlanScope<'a, S: Clone> {
     lookup: RelationLookupScope<'a, S>,
     previous_subject: QueryPrivilege,
+    previous_commands: Option<Arc<super::StatementCommands>>,
+    previous_snapshot: Option<Arc<S>>,
 }
 
 enum QueryPrivilege {
@@ -496,6 +500,8 @@ impl<S: Clone> std::ops::DerefMut for QueryPlanScope<'_, S> {
 
 impl<S: Clone> Drop for QueryPlanScope<'_, S> {
     fn drop(&mut self) {
+        self.lookup.statement_commands = self.previous_commands.take();
+        self.lookup.command_cte_snapshot = self.previous_snapshot.take();
         if let QueryPrivilege::Restore(previous) = &mut self.previous_subject {
             self.lookup.privilege_subject = previous.take();
         }

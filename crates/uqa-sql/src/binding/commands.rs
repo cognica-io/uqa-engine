@@ -41,71 +41,15 @@ pub fn analyze_prepared_command_schema_with_control(
     }
     let mut scope = SchemaScope::for_analysis_with_control(ctes, control)?;
     scope.set_command_lookup_mode(command);
-    let previous = scope.bind_cte_schemas(routines, command.ctes(), params, None)?;
-    let result = (|| {
-        let (target, expression, _) =
-            scope.command_expression_schema(routines, command, params, None)?;
-        let excluded =
-            RowSchema::with_relation_qualifier_with_control(&target, "excluded", control)?;
-        let conflict_input = RowSchema::join_with_control(
-            &expression,
-            &excluded,
-            std::iter::empty::<String>(),
-            control,
-        )?;
-        let is_conflict_expression = |scalar: &ScalarExpr| {
-            let CommandPlan::Insert(insert) = command else {
-                return false;
-            };
-            let Some(conflict) = &insert.on_conflict else {
-                return false;
-            };
-            let crate::plan::ConflictActionPlan::Update {
-                assignments,
-                predicate,
-            } = &conflict.action
-            else {
-                return false;
-            };
-            assignments
-                .iter()
-                .flat_map(crate::plan::AssignmentPlan::expressions)
-                .chain(predicate.as_deref())
-                .any(|candidate| std::ptr::eq(candidate, scalar))
-        };
-        if let CommandPlan::Insert(insert) = command {
-            if let Some(source) = &insert.source {
-                scope.bind_query(routines, source, params, None)?;
-            }
-        }
-        for scalar in command.expressions() {
-            control.check()?;
-            if matches!(command, CommandPlan::Merge(_)) {
-                continue;
-            }
-            scope.bind_expression_type(
-                routines,
-                scalar,
-                if is_conflict_expression(scalar) {
-                    &conflict_input
-                } else {
-                    &expression
-                },
-                command.scalar_subqueries(),
-                params,
-            )?;
-        }
-        if let CommandPlan::Merge(merge) = command {
-            scope.bind_merge_expressions(routines, merge, params, &target, &expression)?;
-        }
-        let result = scope.bind_command_returning(routines, command, params)?;
-        Ok(command
-            .returning()
-            .filter(|returning| !returning.is_empty())
-            .map(|_| result))
-    })();
-    scope.restore_cte_schemas(previous);
-    result
+    let output = scope.analyze_command_schema(routines, command, params)?;
+    if let Some(error) = crate::semantics::virtual_relation_mutation_error(
+        scope.catalog.as_ref(),
+        &scope.resolution,
+        command,
+    )? {
+        return Err(error);
+    }
+    Ok(output)
 }
 
 impl SchemaScope {

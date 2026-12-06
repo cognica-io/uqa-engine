@@ -18,6 +18,13 @@ pub fn unassigned_record(name: &str) -> SQLError {
     }
 }
 
+pub fn missing_record_field(name: &str, field: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "42703".into(),
+        message: format!("record \"{name}\" has no field \"{field}\""),
+    }
+}
+
 pub fn return_query_context_error() -> SQLError {
     SQLError::Routine {
         sqlstate: "42601".into(),
@@ -132,9 +139,16 @@ pub fn sqlstate_matches(condition: &str, state: &str) -> bool {
 
 /// Substitute `%` placeholders in a RAISE format string.
 pub fn format_raise_message(format: &str, args: &[Value]) -> Result<String, SQLError> {
+    render_raise_message(format, args.iter().map(raise_text))
+}
+
+/// Consume each argument's SQL output in placeholder order.
+pub fn render_raise_message(
+    format: &str,
+    mut arguments: impl ExactSizeIterator<Item = Result<String, SQLError>>,
+) -> Result<String, SQLError> {
     let mut out = String::with_capacity(format.len() + 16);
     let mut chars = format.chars().peekable();
-    let mut next_arg = 0usize;
     while let Some(c) = chars.next() {
         if c != '%' {
             out.push(c);
@@ -145,16 +159,15 @@ pub fn format_raise_message(format: &str, args: &[Value]) -> Result<String, SQLE
             out.push('%');
             continue;
         }
-        let Some(value) = args.get(next_arg) else {
+        let Some(text) = arguments.next() else {
             return Err(SQLError::Routine {
                 sqlstate: "42601".into(),
                 message: "too few parameters specified for RAISE".into(),
             });
         };
-        next_arg += 1;
-        out.push_str(&raise_text(value)?);
+        out.push_str(&text?);
     }
-    if next_arg < args.len() {
+    if arguments.len() != 0 {
         return Err(SQLError::Routine {
             sqlstate: "42601".into(),
             message: "too many parameters specified for RAISE".into(),
@@ -178,8 +191,10 @@ pub fn raise_text(value: &Value) -> Result<String, SQLError> {
         Value::FixedChar(s) => s.trim_end_matches(' ').to_string(),
         Value::Temporal(t) => t.to_sql_string(),
         Value::Json(text) | Value::JsonB(text) => text.clone(),
-        Value::Array(_) | Value::LegacyVector(_) => crate::expr::value_to_string(value)?,
-        Value::BitString(_) => crate::expr::value_to_string(value)?,
+        Value::Array(_)
+        | Value::LegacyVector(_)
+        | Value::BitString(_)
+        | Value::TupleIdentifier(_) => crate::expr::value_to_string(value)?,
         Value::Enum(value) => return Err(crate::expr::catalog_output_required(value)),
         Value::Bytes(b) => {
             use std::fmt::Write as _;

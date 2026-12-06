@@ -62,6 +62,8 @@ impl Fields<'_> {
             TypeTag::BigInteger => ColumnType::BigInteger,
             TypeTag::Oid => ColumnType::Oid,
             TypeTag::Xid => ColumnType::Xid,
+            TypeTag::CommandId => ColumnType::CommandId,
+            TypeTag::TupleIdentifier => ColumnType::TupleIdentifier,
             TypeTag::Boolean => ColumnType::Boolean,
             TypeTag::Void => ColumnType::Void,
             TypeTag::Text => ColumnType::Text,

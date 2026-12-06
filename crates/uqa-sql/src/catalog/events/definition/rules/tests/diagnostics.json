@@ -206,5 +206,27 @@
       "detail": null,
       "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
     }
+  },
+  {
+    "sql": "CREATE RULE scalar_assignment_width AS ON UPDATE TO items DO INSERT INTO log(c) VALUES ((SELECT OLD.c, NEW.p))",
+    "error": {
+      "sqlstate": "42601",
+      "message": "subquery must return only one column",
+      "detail": null,
+      "hint": null
+    }
+  },
+  {
+    "sql": "CREATE RULE row_assignment_width AS ON UPDATE TO items DO UPDATE items AS target SET (c,p) = (SELECT OLD.c, NEW.p)",
+    "error": null
+  },
+  {
+    "sql": "CREATE RULE short_row_assignment AS ON UPDATE TO items DO UPDATE items AS target SET (c,p) = (SELECT OLD.c)",
+    "error": {
+      "sqlstate": "42601",
+      "message": "number of columns does not match number of values",
+      "detail": null,
+      "hint": null
+    }
   }
 ]

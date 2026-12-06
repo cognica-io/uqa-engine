@@ -69,7 +69,12 @@ fn lower_where_preserves_bayesian_match_scoring_mode() {
 fn lower_where_binds_fts_query_text_terms_after_parsing() {
     let expr = where_of("SELECT id FROM notes WHERE body @@ 'tokio'");
     let lowered = lower_where(&expr, &[]).expect("lowers");
-    let OperatorTree::BayesianScore { source, field } = lowered else {
+    let OperatorTree::BayesianScore {
+        source,
+        field,
+        expected_relevant: None,
+    } = lowered
+    else {
         panic!("expected BayesianScoreQuery");
     };
     assert_eq!(field.as_deref(), Some("body"));

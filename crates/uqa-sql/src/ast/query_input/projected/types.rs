@@ -16,6 +16,8 @@ projected_enum!(ColumnType {
     BigInteger,
     Oid,
     Xid,
+    CommandId,
+    TupleIdentifier,
     Boolean,
     Void,
     Text,
@@ -76,6 +78,7 @@ projected_enum!(ColumnType {
 use crate::ast::ExpressionPseudoType;
 projected_enum!(ExpressionPseudoType {
     Unknown,
+    CString,
     Any,
     AnyElement,
     AnyNonArray,

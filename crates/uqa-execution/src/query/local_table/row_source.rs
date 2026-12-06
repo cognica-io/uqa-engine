@@ -75,7 +75,7 @@ impl LocalTableRowSource {
         if crate::query::generated::projection_contains_virtual_generated_column(
             &self.column_definitions,
             &self.columns,
-        ) || crate::query::document_projection::projections_use_tuple_xmin(
+        ) || crate::query::document_projection::projections_use_tuple_metadata(
             &self.columns,
             &self.column_definitions,
         ) {
@@ -232,22 +232,12 @@ impl LocalTableRowSource {
                 };
                 document
             };
-            crate::query::generated::materialize_projected_virtual_generated_columns(
-                &self.column_definitions,
-                document.fields_mut(),
+            let values = crate::query::document_projection::project_stored_row(
+                &mut document,
                 &self.columns,
+                &self.column_definitions,
+                self.tuple_headers(),
             )?;
-            let values = self
-                .columns
-                .iter()
-                .map(|column| {
-                    crate::query::document_projection::project_stored_document_column(
-                        &document,
-                        column,
-                        &self.column_definitions,
-                    )
-                })
-                .collect::<Vec<_>>();
             let value_refs = values.iter().collect::<Vec<_>>();
             if let Some(predicate) = self.predicate.as_ref() {
                 if !predicate.keep(&value_refs)? {
@@ -293,22 +283,12 @@ impl LocalTableRowSource {
                         self.table_name
                     ))
                 })?;
-                crate::query::generated::materialize_projected_virtual_generated_columns(
-                    &self.column_definitions,
-                    document.fields_mut(),
+                let values = crate::query::document_projection::project_stored_row(
+                    &mut document,
                     &self.columns,
+                    &self.column_definitions,
+                    self.tuple_headers(),
                 )?;
-                let values = self
-                    .columns
-                    .iter()
-                    .map(|column| {
-                        crate::query::document_projection::project_stored_document_column(
-                            &document,
-                            column,
-                            &self.column_definitions,
-                        )
-                    })
-                    .collect::<Vec<_>>();
                 let value_refs = values.iter().collect::<Vec<_>>();
                 if let Some(predicate) = self.predicate.as_ref() {
                     if !predicate.keep(&value_refs)? {

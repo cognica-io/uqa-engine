@@ -20,13 +20,16 @@ impl<'a> Input<'a, '_> {
         let value = if matches!(
             tag.as_str(),
             "NumericOperator"
+                | "TextOutput"
                 | "ObjectPrivilege"
+                | "LockObservation"
                 | "BooleanTest"
                 | "Conditional"
                 | "ArraySlicesWithBounds"
                 | "Pattern"
                 | "Range"
                 | "Enum"
+                | "TypeSupport"
                 | "JsonPath"
                 | "JsonExtract"
                 | "CollationFor"
@@ -59,14 +62,23 @@ impl<'a> Input<'a, '_> {
     ) -> Result<FunctionDispatch, InputError> {
         use FunctionDispatch as D;
         match tag {
+            "TextOutput" => Ok(D::TextOutput(unit(&self.unit_tag(token)?)?)),
             "NumericOperator" => Ok(D::NumericOperator(unit(&self.unit_tag(token)?)?)),
             "ObjectPrivilege" => Ok(D::ObjectPrivilege(unit(&self.unit_tag(token)?)?)),
+            "LockObservation" => Ok(D::LockObservation(unit(&self.unit_tag(token)?)?)),
             "BooleanTest" => Ok(D::BooleanTest(unit(&self.unit_tag(token)?)?)),
             "Conditional" => Ok(D::Conditional(unit(&self.unit_tag(token)?)?)),
             "ArraySlicesWithBounds" => Ok(D::ArraySlicesWithBounds(self.slice_bounds(token)?)),
             "Pattern" => self.pattern_dispatch(token),
             "Range" => self.range_dispatch(token),
-            "Enum" => self.enum_dispatch(token),
+            "Enum" => self.typed_operation(token, |operation, type_oid| D::Enum {
+                operation,
+                type_oid,
+            }),
+            "TypeSupport" => self.typed_operation(token, |operation, type_oid| D::TypeSupport {
+                operation,
+                type_oid,
+            }),
             "JsonPath" | "JsonExtract" => self.json_dispatch(tag, token),
             "CollationFor" => self.collation_dispatch(token),
             "PatternEscape" | "ValueNullTest" => {
@@ -171,7 +183,11 @@ impl<'a> Input<'a, '_> {
         })
     }
 
-    fn enum_dispatch(&mut self, token: JsonToken<'a>) -> Result<FunctionDispatch, InputError> {
+    fn typed_operation<O: serde::de::DeserializeOwned>(
+        &mut self,
+        token: JsonToken<'a>,
+        dispatch: impl FnOnce(O, u32) -> FunctionDispatch,
+    ) -> Result<FunctionDispatch, InputError> {
         let (mut operation, mut type_oid) = (None, 0);
         self.fields(
             token,
@@ -186,10 +202,7 @@ impl<'a> Input<'a, '_> {
                 Ok(())
             },
         )?;
-        Ok(FunctionDispatch::Enum {
-            operation: operation.ok_or_else(invalid)?,
-            type_oid,
-        })
+        Ok(dispatch(operation.ok_or_else(invalid)?, type_oid))
     }
 
     fn json_dispatch(

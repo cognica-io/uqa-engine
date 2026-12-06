@@ -733,12 +733,17 @@ fn string_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-fn value_sql(value: &Value) -> Result<String, SQLError> {
+/// Render a native value as a SQL literal expression with its declared scalar identity.
+pub fn value_sql(value: &Value) -> Result<String, SQLError> {
     Ok(match value {
         Value::Datum(value) => return value_sql(&crate::expr::datums::read(value)?),
         Value::Null => "NULL".into(),
         Value::Void => "''::void".into(),
         Value::Bool(value) => if *value { "true" } else { "false" }.into(),
+        Value::TupleIdentifier(value) => format!(
+            "'{value}'::{}",
+            crate::catalog::operators::OperandType::Tid.catalog_name()
+        ),
         Value::Int(value) => value.to_string(),
         Value::Float(value) if value.is_finite() => value.to_string(),
         Value::Float(value) => format!("{}::double precision", string_literal(&value.to_string())),

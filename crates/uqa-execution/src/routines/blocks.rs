@@ -28,9 +28,10 @@ impl Interpreter<'_> {
     ) -> Result<(), SQLError> {
         for index in &block.initvarnos {
             // Re-entry resets values but does not discard prepared expressions.
-            self.values[*index] = super::Value::Null;
-            self.record_descriptors.remove(index);
-            if let super::PLpgSQLDatum::Var(variable) = &self.datums[*index] {
+            if matches!(self.datums[*index], super::PLpgSQLDatum::Rec { .. }) {
+                self.assign_datum(*index, super::Value::Null)?;
+            } else if let super::PLpgSQLDatum::Var(variable) = &self.datums[*index] {
+                self.values[*index] = super::Value::Null;
                 let (value, source) = match &variable.default {
                     Some(expression) => self.eval_expr_with_type(expression)?,
                     None => (super::Value::Null, None),
@@ -62,10 +63,9 @@ impl Interpreter<'_> {
     }
 
     fn exec_initialized_block(&mut self, block: &PLpgSQLBlock) -> Result<Flow, SQLError> {
-        let result = if block.exceptions.is_empty() {
-            self.exec_stmts(&block.body)
-        } else {
-            self.exec_exception_block(block)
+        let result = match &block.exceptions {
+            Some(handler) => self.exec_exception_block(&block.body, handler),
+            None => self.exec_stmts(&block.body),
         };
         match result {
             Ok(Flow::Exit(Some(label))) if block.label.as_deref() == Some(label.as_str()) => {
@@ -80,14 +80,18 @@ impl Interpreter<'_> {
     /// rolled back before its handler runs, while PL/pgSQL datum values stay
     /// unchanged. The engine's nested transaction frame provides those same
     /// memory-snapshot and persistent-backend savepoint semantics.
-    pub(super) fn exec_exception_block(&mut self, block: &PLpgSQLBlock) -> Result<Flow, SQLError> {
+    fn exec_exception_block(
+        &mut self,
+        body: &[PLpgSQLStmt],
+        handler: &uqa_sql::plpgsql::PLpgSQLExceptionBlock,
+    ) -> Result<Flow, SQLError> {
         if self.services.transactions.depth() == 0 {
             return Err(SQLError::Internal(
                 "PL/pgSQL exception block executed outside a statement transaction".into(),
             ));
         }
         self.services.transactions.begin()?;
-        match self.exec_stmts(&block.body) {
+        match self.exec_stmts(body) {
             Ok(flow) => {
                 self.services.transactions.commit()?;
                 Ok(flow)
@@ -111,9 +115,8 @@ impl Interpreter<'_> {
                         ))
                     })?
                     .to_string();
-                let message = routine_message(&error);
                 let mut arm = None;
-                for candidate in &block.exceptions {
+                for candidate in &handler.arms {
                     if arm_matches(&candidate.conditions, &state)? {
                         arm = Some(candidate);
                         break;
@@ -125,13 +128,19 @@ impl Interpreter<'_> {
                         if let SQLError::Cancelled(cancelled) = error.primary() {
                             self.services.runtime.cancellation.clear(cancelled.reason);
                         }
-                        self.err_stack.push(super::CaughtError {
-                            diagnostics: (state, message),
-                            cause: error,
-                        });
+                        let state_name = self.datum_name(handler.sqlstate_datum)?;
+                        let message_name = self.datum_name(handler.sqlerrm_datum)?;
+                        self.values[handler.sqlstate_datum] = super::Value::Str(state);
+                        self.values[handler.sqlerrm_datum] =
+                            super::Value::Str(routine_message(&error));
+                        self.push_binding(&state_name, handler.sqlstate_datum);
+                        self.push_binding(&message_name, handler.sqlerrm_datum);
+                        self.err_stack.push(error);
                         self.error_context_attached = false;
                         let handled = self.exec_stmts(&arm.body);
                         self.err_stack.pop();
+                        self.pop_binding(&message_name);
+                        self.pop_binding(&state_name);
                         handled
                     }
                     None => Err(error),

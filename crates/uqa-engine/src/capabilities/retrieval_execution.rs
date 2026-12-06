@@ -8,6 +8,7 @@
 
 use crate::{Engine, ScoringMode};
 use uqa_core::{DocId, ScoredEntry};
+use uqa_execution::query::block::context::RetrievalOutput;
 use uqa_execution::query::retrieval::context::{
     RetrievalDocuments, TextRetrieval, VectorPoolRetrieval,
 };
@@ -16,8 +17,14 @@ use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 use uqa_storage::document_store::Document;
 
 impl TextRetrieval for Engine {
-    fn bayesian_params(&self, table: &str, field: &str) -> Result<BayesianBM25Params, SQLError> {
-        self.bayesian_params_for_in_execution(table, field)
+    fn query_params(
+        &self,
+        table: &str,
+        signal_table: &str,
+        field: &str,
+        query: &str,
+    ) -> Result<BayesianBM25Params, SQLError> {
+        self.query_bm25_params(table, signal_table, field, query, None)
     }
     fn search(
         &self,
@@ -81,7 +88,7 @@ impl uqa_execution::query::block::context::RelationRetrieval for Engine {
         signal_table: &'a str,
         predicate: Option<&ScalarExpr>,
         params: &'a [SQLParam],
-        capture_complete_scores: bool,
+        output: RetrievalOutput,
     ) -> Result<Option<uqa_execution::query::scored_input::ScoredEntriesProducer<'a>>, SQLError>
     {
         self.retrieval_query_context().prepare_accelerated(
@@ -89,7 +96,7 @@ impl uqa_execution::query::block::context::RelationRetrieval for Engine {
             signal_table,
             predicate,
             params,
-            capture_complete_scores,
+            output,
         )
     }
     fn optimized(
@@ -97,18 +104,20 @@ impl uqa_execution::query::block::context::RelationRetrieval for Engine {
         table: &str,
         predicate: Option<&ScalarExpr>,
         params: &[SQLParam],
+        output: RetrievalOutput,
     ) -> Result<Option<Vec<ScoredEntry>>, SQLError> {
         self.retrieval_query_context()
-            .optimized(table, predicate, params)
+            .optimized(table, predicate, params, output)
     }
     fn captured(
         &self,
         table: &str,
         predicate: Option<&ScalarExpr>,
         params: &[SQLParam],
+        output: RetrievalOutput,
     ) -> Result<Option<uqa_execution::query::scored_input::ProducedScoredEntries>, SQLError> {
         self.retrieval_query_context()
-            .captured(table, predicate, params)
+            .captured(table, predicate, params, output)
     }
     fn function(
         &self,
@@ -117,9 +126,9 @@ impl uqa_execution::query::block::context::RelationRetrieval for Engine {
         name: &str,
         args: &[ScalarExpr],
         params: &[SQLParam],
-        top_k: Option<usize>,
+        output: RetrievalOutput,
     ) -> Result<Vec<ScoredEntry>, SQLError> {
         self.retrieval_query_context()
-            .function(table, signal_table, name, args, params, top_k)
+            .function(table, signal_table, name, args, params, output)
     }
 }

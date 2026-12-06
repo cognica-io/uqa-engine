@@ -17,8 +17,9 @@ pub(super) fn normalize_plpgsql_type(raw: &str) -> String {
     if let Some(rest) = t.strip_prefix("pg_catalog.") {
         t = rest.to_string();
     }
-    if let Some(element) = crate::ast::builtin_array_element_name(&t) {
-        return format!("{element}[]");
+    if let Some(element) = crate::catalog::type_metadata::builtin_array_element_by_name(&t) {
+        let name = crate::catalog::type_metadata::pg_type_name(element);
+        return format!("{}[]", crate::expr::quote_ident(&name));
     }
     t.replace('"', "")
 }
@@ -160,6 +161,22 @@ pub(super) fn validate_datum<'a>(
             "PL/pgSQL {context} references missing datum {index}"
         ))
     })
+}
+
+/// A compiler-owned scalar slot, including slot zero.
+pub(super) fn variable_slot(
+    obj: &JSONValue,
+    field: &str,
+    datums: &[PLpgSQLDatum],
+) -> Result<usize> {
+    let index = json_optional_usize(obj, field)?
+        .ok_or_else(|| SQLError::Internal(format!("PL/pgSQL node missing `{field}`")))?;
+    if !matches!(validate_datum(datums, index, field)?, PLpgSQLDatum::Var(_)) {
+        return Err(SQLError::Internal(format!(
+            "PL/pgSQL {field} datum {index} is not a variable"
+        )));
+    }
+    Ok(index)
 }
 
 pub(super) fn validate_assignable_datum(

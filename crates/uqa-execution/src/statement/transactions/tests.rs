@@ -189,7 +189,6 @@ impl uqa_sql::semantics::effects::QueryEffectCatalog for Catalog {
 fn read_only_validation_and_catalog_errors_precede_transaction_snapshot_marking() {
     let effects = uqa_sql::semantics::effects::QueryEffectContext {
         catalog: &Catalog,
-        optimizer_effects: |_| false,
         graph_effects: |_| Ok(false),
     };
     let writable = Transactions::new(1);

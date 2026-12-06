@@ -13,6 +13,7 @@ use uqa_core::{DocId, ScoredEntry, Value};
 use uqa_sql::semantics::text_indexes::{validate_text_match_all_fields, validate_text_match_field};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
+pub mod calibration;
 pub mod context;
 mod multi_field;
 pub use multi_field::run_multi_field_match;
@@ -31,9 +32,11 @@ fn run_bayesian_match(
         params,
         TextMatchExecution {
             function_name: "bayesian_match",
-            mode_for_field: &|field| {
+            mode_for_field: &|field, query| {
                 Ok(uqa_scoring::ScoringMode::BayesianBM25(
-                    context.text.bayesian_params(table, field)?,
+                    context
+                        .text
+                        .query_params(table, context.signal_table, field, query)?,
                 ))
             },
             top_k,
@@ -43,7 +46,7 @@ fn run_bayesian_match(
 
 struct TextMatchExecution<'a> {
     function_name: &'a str,
-    mode_for_field: &'a dyn Fn(&str) -> Result<uqa_scoring::ScoringMode, SQLError>,
+    mode_for_field: &'a dyn Fn(&str, &str) -> Result<uqa_scoring::ScoringMode, SQLError>,
     top_k: Option<usize>,
 }
 
@@ -74,7 +77,7 @@ fn run_text_match_scored(
     if field == "_all" || field.is_empty() {
         let mut by_doc: BTreeMap<DocId, f64> = BTreeMap::new();
         for field_name in context.catalog.indexed_fields(table)? {
-            let mode = (execution.mode_for_field)(&field_name)?;
+            let mode = (execution.mode_for_field)(&field_name, &query)?;
             for entry in context
                 .text
                 .search(table, &field_name, &query, &mode, usize::MAX)?
@@ -90,7 +93,7 @@ fn run_text_match_scored(
             .map(|(doc_id, score)| ScoredEntry { doc_id, score })
             .collect());
     }
-    let mode = (execution.mode_for_field)(&field)?;
+    let mode = (execution.mode_for_field)(&field, &query)?;
     context.text.search(
         table,
         &field,

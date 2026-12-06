@@ -40,9 +40,7 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
     "jsonb_each",
     "jsonb_each_text",
     "jsonb_object_keys",
-    "pg_get_wait_events",
     "pg_listening_channels",
-    "pg_lock_status",
     "regexp_matches",
     "regexp_split_to_table",
     "string_to_table",
@@ -51,7 +49,8 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
 ];
 
 pub fn builtin_returns_set(name: &str) -> bool {
-    SET_RETURNING_BUILTINS.binary_search(&name).is_ok()
+    crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+        || SET_RETURNING_BUILTINS.binary_search(&name).is_ok()
 }
 
 pub(super) fn bound_builtin_returns_set(name: &str) -> bool {
@@ -59,13 +58,14 @@ pub(super) fn bound_builtin_returns_set(name: &str) -> bool {
         Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
         _ => name,
     };
-    SET_RETURNING_BUILTINS
-        .binary_search_by(|candidate| {
-            candidate
-                .bytes()
-                .cmp(local.bytes().map(|byte| byte.to_ascii_lowercase()))
-        })
-        .is_ok()
+    crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+        || SET_RETURNING_BUILTINS
+            .binary_search_by(|candidate| {
+                candidate
+                    .bytes()
+                    .cmp(local.bytes().map(|byte| byte.to_ascii_lowercase()))
+            })
+            .is_ok()
 }
 
 pub fn function_may_return_set(
