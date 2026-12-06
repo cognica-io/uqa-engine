@@ -130,6 +130,7 @@ impl EventAnalysisContext<'_> {
     }
 
     pub fn trigger_relation_from_resolution(
+        &self,
         name: &str,
         resolution: RelationResolution,
     ) -> Result<(RelationIdentity, RelationKind), SQLError> {
@@ -142,7 +143,7 @@ impl EventAnalysisContext<'_> {
                 })?;
                 Ok((relation, RelationKind::ForeignTable))
             }
-            resolution => Self::event_relation_from_resolution(name, resolution),
+            resolution => self.event_relation_from_resolution(name, resolution),
         }
     }
 
@@ -155,7 +156,7 @@ impl EventAnalysisContext<'_> {
             RelationLookupMode::Dynamic => self.relations.resolve_visible_relation_kind(name)?,
             RelationLookupMode::Bound => self.relations.resolve_bound_relation_kind(name)?,
         };
-        Self::trigger_relation_from_resolution(name, resolution)
+        self.trigger_relation_from_resolution(name, resolution)
     }
 
     fn resolve_trigger_function_candidate(

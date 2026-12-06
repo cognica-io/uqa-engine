@@ -8,7 +8,7 @@
 
 use super::{
     context::CatalogContext,
-    projection::{resolve_regclass_kind_by_oid, resolve_regclass_oid},
+    projection::{regclass_catalog_kind_by_oid, resolve_regclass_oid},
     security::{roles::persistence::RoleCatalogSnapshot, SequenceSecurity},
     sequence::{snapshot::SequenceSnapshotSource, SequenceState},
 };
@@ -76,7 +76,7 @@ impl SequenceIntrospectionContext<'_> {
         };
         let sequence = match read_sequence(self.snapshots, oid)? {
             Some(sequence) => sequence,
-            None if resolve_regclass_kind_by_oid(&self.catalog, oid)?.is_some() => {
+            None if regclass_catalog_kind_by_oid(&self.catalog, oid)?.is_some() => {
                 return Err(SQLError::Routine {
                     sqlstate: "XX000".into(),
                     message: format!("cache lookup failed for sequence {oid}"),
@@ -138,7 +138,7 @@ impl SequenceIntrospectionContext<'_> {
             return Ok(Value::Null);
         };
         let Some(sequence) = read_sequence(self.snapshots, oid)? else {
-            return if resolve_regclass_kind_by_oid(&self.catalog, oid)?.is_some() {
+            return if regclass_catalog_kind_by_oid(&self.catalog, oid)?.is_some() {
                 Err(SQLError::Routine {
                     sqlstate: "42809".into(),
                     message: format!("cannot open relation with OID {oid}"),

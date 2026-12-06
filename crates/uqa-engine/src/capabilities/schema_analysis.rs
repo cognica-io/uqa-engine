@@ -156,6 +156,7 @@ impl uqa_sql::schema::SchemaExpressionCatalog for Engine {
 impl uqa_sql::schema::inheritance::InheritanceCatalog for Engine {
     fn resolve_parent(&self, name: &str) -> Result<String, SQLError> {
         uqa_sql::schema::inheritance::inheritance_parent_target(
+            self,
             self.resolve_visible_relation_kind(name)?,
             name,
         )

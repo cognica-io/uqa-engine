@@ -71,7 +71,7 @@ impl SequenceValueContext<'_> {
                 })?
             }
             ValueReference::Oid(oid) => resolve_oid_reference(&snapshot, oid, |oid| {
-                crate::catalog::projection::resolve_regclass_kind_by_oid(&self.catalog, oid)
+                crate::catalog::projection::regclass_catalog_kind_by_oid(&self.catalog, oid)
             })?,
         };
         let name = relation.qualified_name();

@@ -12,7 +12,7 @@ use super::roles::{
 };
 use crate::catalog::sequence::registry::{SequenceCatalog, SequenceCatalogWrite};
 use crate::catalog::{
-    context::CatalogContext, projection::resolve_regclass_kind_by_oid, sequence::sequence_row,
+    context::CatalogContext, projection::regclass_catalog_kind_by_oid, sequence::sequence_row,
     sequence_introspection::SequenceIntrospectionCatalog,
 };
 use crate::row_locks::shared_objects::SharedObjectLockSession;
@@ -329,7 +329,7 @@ impl SequencePrivilegeContext<'_> {
         {
             return Ok(Some((relation.qualified_name(), relation.clone())));
         }
-        if let Some((name, _kind)) = resolve_regclass_kind_by_oid(&self.catalog, oid)? {
+        if let Some((name, _kind)) = regclass_catalog_kind_by_oid(&self.catalog, oid)? {
             return Err(SQLError::Routine {
                 sqlstate: "42809".into(),
                 message: format!("\"{name}\" is not a sequence"),

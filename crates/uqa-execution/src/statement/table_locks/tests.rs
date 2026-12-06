@@ -81,6 +81,16 @@ impl RoleCatalogGuards for Fixture {
     }
 }
 
+impl uqa_sql::catalog::resolution::RelationKindCatalog for Fixture {
+    fn bound_relation_catalog_kind(
+        &self,
+        _: &uqa_core::RelationIdentity,
+        kind: uqa_sql::catalog::resolution::RelationKind,
+    ) -> Result<uqa_sql::catalog::resolution::CatalogRelationKind, uqa_sql::SQLError> {
+        Ok(kind.into())
+    }
+}
+
 impl TableLockCatalog for Fixture {
     fn resolve(&self, name: &str, _: bool) -> Result<RelationResolution, SQLError> {
         let canonical = if name.contains('.') {
