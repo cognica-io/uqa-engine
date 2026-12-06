@@ -11,8 +11,8 @@ use crate::{
         assignment::{validate_view_checks, ViewCheckContext},
         conflict::update::{InsertConflictLocks, InsertConflictPreparation},
         constraints::{
-            lock_document_key_dependencies, validate_document_non_key_constraints,
-            validate_key_constraints, validate_key_constraints_with_previous, ConstraintStatement,
+            lock_document_key_dependencies, validate_key_constraints,
+            validate_key_constraints_with_previous, ConstraintStatement,
         },
         identity::IdentityAllocationContext,
         prepared::PreparedInsertConflict,
@@ -59,7 +59,6 @@ pub(super) fn prepare_insert_row<S: Clone + 'static>(
         statement,
         target: &stmt.table,
         storage: &target_table,
-        include_descendants: stmt.include_descendants,
         params,
         id_column,
         identity_source,
@@ -107,7 +106,7 @@ pub(super) fn prepare_insert_row<S: Clone + 'static>(
     )?;
     let prepared_effect = !matches!(&prepared, PreparedInsertConflict::Skip);
     let document = Arc::new(document);
-    let (returning, after_row_events) = stage_prepared_insert_row(
+    let (returning, after_row_events) = stage_insert_effects(
         PreparedInsertRowContext {
             services,
             stmt,
@@ -147,17 +146,30 @@ pub fn attach_prepared_insert_identity(
     })
 }
 
-#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
+type InsertEffects = (
+    Option<crate::OwnedPhysicalRow>,
+    Vec<crate::mutation::triggers::AfterRowTriggerEvent>,
+);
+
 pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
     context: PreparedInsertRowContext<'a, S, impl Borrow<MutationPreparationContext<'a, S>>>,
     prepared: &mut PreparedInsertConflict,
-) -> Result<
-    (
-        Option<crate::OwnedPhysicalRow>,
-        Vec<crate::mutation::triggers::AfterRowTriggerEvent>,
-    ),
-    SQLError,
-> {
+) -> Result<InsertEffects, SQLError> {
+    super::before_row::validate_insert_row(
+        &context.services.borrow().referential,
+        context.statement,
+        context.storage_table,
+        context.document,
+        context.params,
+    )?;
+    stage_insert_effects(context, prepared)
+}
+
+#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
+fn stage_insert_effects<'a, S: Clone + 'static>(
+    context: PreparedInsertRowContext<'a, S, impl Borrow<MutationPreparationContext<'a, S>>>,
+    prepared: &mut PreparedInsertConflict,
+) -> Result<InsertEffects, SQLError> {
     let PreparedInsertRowContext {
         services,
         stmt,
@@ -170,13 +182,6 @@ pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
         scope,
     } = context;
     let services = services.borrow();
-    validate_document_non_key_constraints(
-        services.referential.constraints,
-        Some(statement),
-        storage_table,
-        document,
-        params,
-    )?;
     let (images, after_row_events) = match prepared {
         PreparedInsertConflict::Insert {
             doc_id, metadata, ..

@@ -16,6 +16,8 @@ mod constraint;
 mod foreign_tables;
 #[path = "sql_triggers/instead_of.rs"]
 mod instead_of;
+#[path = "sql_triggers/partitions.rs"]
+mod partitions;
 #[path = "sql_triggers/privileges.rs"]
 mod privileges;
 #[path = "sql_triggers/review_regressions.rs"]

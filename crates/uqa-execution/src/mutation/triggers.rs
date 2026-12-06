@@ -450,6 +450,21 @@ pub struct TriggeredDocument {
     pub(crate) tuple: TriggerTuple,
 }
 
+/// Whether the statement's partition trigger descriptor requires a final bound check on INSERT.
+pub(super) fn has_before_insert_row_trigger(
+    context: &TriggerContext<'_>,
+    table: &str,
+) -> Result<bool> {
+    Ok(!row_triggers::resolve(
+        context,
+        table,
+        TriggerTiming::Before,
+        TriggerEvent::Insert,
+        Some(&[]),
+    )?
+    .is_empty())
+}
+
 pub(crate) fn fire_before_row(
     context: &TriggerContext<'_>,
     table: &str,
@@ -473,7 +488,7 @@ pub(crate) fn fire_before_row(
     };
     if !triggers
         .iter()
-        .any(|trigger| row_triggers::fires(context, trigger))
+        .any(|selected| row_triggers::fires(context, &selected.trigger))
     {
         return Ok(original
             .cloned()
@@ -483,7 +498,8 @@ pub(crate) fn fire_before_row(
     let old = trigger_record(context, table, doc_id, old_document, false)?;
     let mut new = trigger_record(context, table, doc_id, new_document, true)?;
     let mut invoked = false;
-    for trigger in triggers.iter() {
+    for selected in triggers.iter() {
+        let trigger = &selected.trigger;
         // An earlier trigger of this row may have changed the role.
         if !row_triggers::fires(context, trigger)
             || !trigger_condition_matches(
@@ -512,6 +528,9 @@ pub(crate) fn fire_before_row(
         )?;
         if matches!(returned.value, Value::Null) {
             return Ok(None);
+        }
+        if event == TriggerEvent::Insert {
+            row_triggers::check_insert_partition(context, table, selected, &returned)?;
         }
         if event != TriggerEvent::Delete {
             tuple = returned.tuple.following(tuple);
@@ -679,7 +698,7 @@ impl AfterRowTriggerEvent {
         if !capture_transition
             && !candidates
                 .iter()
-                .any(|trigger| row_triggers::fires(context, trigger))
+                .any(|selected| row_triggers::fires(context, &selected.trigger))
         {
             return Ok(Self::foreign_key_checks(table, event, foreign_key_checks));
         }
@@ -687,7 +706,8 @@ impl AfterRowTriggerEvent {
         let old = trigger_record(context, table, old_doc_id, old_document, false)?;
         let new = trigger_record(context, table, new_doc_id, new_document, false)?;
         let mut matching = Vec::new();
-        for trigger in candidates.iter() {
+        for selected in candidates.iter() {
+            let trigger = &selected.trigger;
             if row_triggers::fires(context, trigger)
                 && trigger_condition_matches(
                     context,

@@ -13,6 +13,7 @@ use uqa_sql::ast::{Expr, PartitionBound, TableConstraintSet};
 mod corruption;
 mod preserved;
 mod range_keys;
+mod triggers;
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]

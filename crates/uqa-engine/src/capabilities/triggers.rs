@@ -15,7 +15,7 @@ use uqa_execution::{
 };
 use uqa_sql::{
     ast::{ColumnDef, ForeignKey, TriggerEvent, TriggerTiming},
-    catalog::events::StoredTrigger,
+    catalog::events::{ResolvedTrigger, StoredTrigger},
     semantics::referential::ReferentialCatalog,
     SQLError,
 };
@@ -71,19 +71,26 @@ impl TriggerCatalog for Engine {
         self.event_lookup_context()
             .triggers_for(table, timing, event, row, updated_columns)
     }
-    fn row_trigger_definitions(
+    fn resolve_row_triggers(
         &self,
         table: &str,
         timing: TriggerTiming,
         event: TriggerEvent,
         updated_columns: Option<&[String]>,
-    ) -> Result<Vec<StoredTrigger>, SQLError> {
-        self.event_lookup_context().trigger_definitions_for(
+    ) -> Result<Vec<ResolvedTrigger>, SQLError> {
+        self.event_lookup_context()
+            .resolved_trigger_definitions_for(table, timing, event, true, updated_columns)
+    }
+    fn trigger_partition_accepts_row(
+        &self,
+        table: &str,
+        row: &uqa_storage::document_store::Document,
+    ) -> Result<bool, SQLError> {
+        uqa_sql::semantics::partition::partition_constraint_accepts_row(
+            &self.partition_context(),
             table,
-            timing,
-            event,
-            true,
-            updated_columns,
+            row,
+            &[],
         )
     }
     fn has_trigger_definition(

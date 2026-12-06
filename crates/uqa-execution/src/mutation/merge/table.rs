@@ -22,7 +22,7 @@ use crate::{
         assignment::{validate_view_checks, ViewCheckContext},
         command_scope::MutationOverlayScope,
         constraints::{
-            lock_document_key_dependencies, partition_insert_target, validate_document_constraints,
+            lock_document_key_dependencies, partition_insert_target, validate_key_constraints,
             ConstraintStatement,
         },
         errors::{dml_storage_error, missing_document_error},
@@ -690,7 +690,6 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             statement,
                             target: target_table,
                             storage: &storage_table,
-                            include_descendants: true,
                             params,
                             id_column: &id_column,
                             identity_source,
@@ -716,14 +715,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             &document,
                             None,
                         )?;
-                        validate_document_constraints(
-                            constraints,
-                            Some(statement),
-                            &storage_table,
-                            &document,
-                            params,
-                            None,
-                        )?;
+                        validate_key_constraints(constraints, &storage_table, &document, None)?;
                         let metadata = assignment
                             .rows
                             .tuples

@@ -13,7 +13,7 @@ use crate::{
 };
 use uqa_sql::{
     ast::{ColumnDef, ColumnType, TriggerEvent, TriggerTiming},
-    catalog::events::StoredTrigger,
+    catalog::events::{ResolvedTrigger, StoredTrigger},
     semantics::{partition::PartitionCatalog, referential::ReferentialCatalog},
     SQLError,
 };
@@ -44,7 +44,29 @@ pub trait TriggerCatalog {
         timing: TriggerTiming,
         event: TriggerEvent,
         updated_columns: Option<&[String]>,
-    ) -> Result<Vec<StoredTrigger>, SQLError>;
+    ) -> Result<Vec<StoredTrigger>, SQLError> {
+        Ok(self
+            .resolve_row_triggers(table, timing, event, updated_columns)?
+            .into_iter()
+            .map(|selected| selected.trigger)
+            .collect())
+    }
+
+    fn resolve_row_triggers(
+        &self,
+        table: &str,
+        timing: TriggerTiming,
+        event: TriggerEvent,
+        updated_columns: Option<&[String]>,
+    ) -> Result<Vec<ResolvedTrigger>, SQLError>;
+
+    /// Evaluate the stored partition constraint against the tuple just returned by a trigger.
+    fn trigger_partition_accepts_row(
+        &self,
+        table: &str,
+        row: &uqa_storage::document_store::Document,
+    ) -> Result<bool, SQLError>;
+
     fn has_trigger_definition(
         &self,
         table: &str,
