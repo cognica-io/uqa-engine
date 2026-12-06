@@ -47,11 +47,7 @@ impl EventAnalysisContext<'_> {
                 return Err(crate::catalog::analysis::UnopenableRelation {
                     name: RelationIdentity::from_legacy_name(&canonical)
                         .map_or(canonical, |relation| relation.name),
-                    kinds: if kind == RelationKind::Index {
-                        "indexes"
-                    } else {
-                        "composite types"
-                    },
+                    kind: kind.catalog_kind(false),
                 }
                 .error());
             }

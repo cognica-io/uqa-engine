@@ -50,21 +50,25 @@ fn sequence_oids_use_the_retained_identity_without_another_catalog_lookup() {
 #[test]
 fn other_relation_oids_preserve_the_actual_name_and_relation_kind() {
     for (relkind, kind) in [
-        ("r", "table"),
-        ("p", "partitioned table"),
-        ("v", "view"),
-        ("m", "materialized view"),
-        ("i", "index"),
+        ("r", "tables"),
+        ("p", "partitioned tables"),
+        ("v", "views"),
+        ("m", "materialized views"),
+        ("i", "indexes"),
+        ("I", "partitioned indexes"),
     ] {
         let error = resolve_oid_reference(&snapshot(), 16385, |oid| {
             assert_eq!(oid, 16385);
-            Ok(Some(("not_a_sequence".into(), relkind.into())))
+            Ok(Some((
+                "not_a_sequence".into(),
+                CatalogRelationKind::from_catalog_code(relkind).unwrap(),
+            )))
         })
         .unwrap_err();
         assert!(matches!(
             error,
             SequenceValueError::WrongKind { name, kind: actual }
-                if name == "not_a_sequence" && actual == kind
+                if name == "not_a_sequence" && actual.plural() == kind
         ));
     }
 }

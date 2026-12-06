@@ -7,6 +7,7 @@
 //! Index relation and catalog projection.
 
 use uqa_core::Value;
+use uqa_sql::catalog::resolution::{CatalogRelationKind, RelationKind};
 use uqa_sql::{ResultRow, SQLError};
 
 use crate::catalog::index::{index_definition, IndexDefinition};
@@ -29,7 +30,7 @@ pub struct CatalogIndexRelation {
     pub columns: Vec<uqa_sql::ast::IndexKey>,
     pub definition: IndexDefinition,
     pub primary: bool,
-    pub relkind: &'static str,
+    pub relkind: CatalogRelationKind,
     pub is_partition: bool,
     pub has_children: bool,
     pub parent_index_oid: Option<i64>,
@@ -40,7 +41,13 @@ impl CatalogIndexRelation {
         self.definition.catalog.as_ref().map_or_else(
             || {
                 SystemKey::named(&self.relation.schema, &self.relation.name).map_or_else(
-                    || relation_oid(self.relkind, &self.relation.schema, &self.relation.name),
+                    || {
+                        relation_oid(
+                            self.relkind.catalog_code(),
+                            &self.relation.schema,
+                            &self.relation.name,
+                        )
+                    },
                     |key| key.index_oid,
                 )
             },
@@ -204,11 +211,7 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 index_type: row.index_type.clone(),
                 columns: index_columns(&row.columns_json)?,
                 primary,
-                relkind: if table.hierarchy.partition_spec.is_some() {
-                    "I"
-                } else {
-                    "i"
-                },
+                relkind: RelationKind::Index.catalog_kind(table.hierarchy.partition_spec.is_some()),
                 is_partition: parent_index_oid.is_some(),
                 has_children: parents.contains(&identity.identity.object_id),
                 parent_index_oid,
@@ -408,7 +411,7 @@ pub fn build_pg_indexes(
             }),
             uqa_sql::expr::quote_ident(&table)
         );
-        let index_target = if index.relkind == "I" {
+        let index_target = if index.relkind == CatalogRelationKind::PartitionedIndex {
             format!("ONLY {qualified_table}")
         } else {
             qualified_table

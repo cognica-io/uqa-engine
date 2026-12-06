@@ -45,11 +45,7 @@ pub fn inheritance_parent_target(
             kind @ (RelationKind::Index | RelationKind::CompositeType),
         ) => Err(crate::catalog::analysis::UnopenableRelation {
             name: local_relation_name(&canonical),
-            kinds: if kind == RelationKind::Index {
-                "indexes"
-            } else {
-                "composite types"
-            },
+            kind: kind.catalog_kind(false),
         }
         .error()),
         RelationResolution::Found(

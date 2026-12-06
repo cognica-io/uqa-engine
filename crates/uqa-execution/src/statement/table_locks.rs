@@ -127,9 +127,7 @@ impl TableLockContext<'_> {
                 return Err(SQLError::Diagnostic {
                     sqlstate: "42809".into(),
                     message: format!("cannot lock relation \"{local}\""),
-                    detail: uqa_sql::catalog::analysis::relkind_not_supported_detail(
-                        kind.description(),
-                    ),
+                    detail: Some(kind.catalog_kind(false).unsupported_detail().into()),
                     hint: None,
                 });
             }

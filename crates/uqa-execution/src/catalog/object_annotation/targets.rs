@@ -29,6 +29,7 @@ use uqa_sql::{
             NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS, ROLE_CLASS,
             SUBSCRIPTION_CLASS, TABLESPACE_CLASS, TYPE_CLASS,
         },
+        resolution::CatalogRelationKind,
         temporary_namespace::is_temporary_schema_name,
     },
     routines::{
@@ -53,12 +54,12 @@ impl RelationAnnotation<'_> {
         }
     }
 
-    fn accepts(self, relkind: Option<&str>) -> bool {
+    fn accepts(self, relkind: CatalogRelationKind) -> bool {
         match self {
             Self::Column(_) => true,
-            Self::Relation(kind) => relkind.is_some_and(|code| {
-                code == kind.catalog_code(false) || code == kind.catalog_code(true)
-            }),
+            Self::Relation(kind) => {
+                relkind == kind.catalog_kind(false) || relkind == kind.catalog_kind(true)
+            }
         }
     }
 }
@@ -103,9 +104,10 @@ pub(super) fn relation(
     if let Some(canonical) = &canonical {
         let identity = RelationIdentity::from_legacy_name(canonical).map_err(SQLError::Internal)?;
         if let Some(table) = catalog.snapshot().tables.get(&identity) {
-            if !target.accepts(Some(
-                uqa_sql::catalog::resolution::RelationKind::Table.catalog_code(false),
-            )) {
+            if !target.accepts(
+                uqa_sql::catalog::resolution::RelationKind::Table
+                    .catalog_kind(table.hierarchy.partition_spec.is_some()),
+            ) {
                 return Err(wrong_relation(&identity.name, kind));
             }
             let mut object = AnnotatedObject::new(
@@ -147,7 +149,9 @@ pub(super) fn relation(
         .find(|row| integer(row, "oid") == Some(oid))
         .ok_or_else(missing)?;
     let local = text(&row, "relname").ok_or_else(missing)?;
-    let relkind = text(&row, "relkind");
+    let code = text(&row, "relkind").ok_or_else(missing)?;
+    let relkind = CatalogRelationKind::from_catalog_code(code)
+        .ok_or_else(|| SQLError::Internal(format!("unknown pg_class.relkind {code}")))?;
     if !target.accepts(relkind) {
         return Err(wrong_relation(local, kind));
     }
@@ -160,12 +164,14 @@ pub(super) fn relation(
     )?;
     if let RelationAnnotation::Column(column) = target {
         object.address.sub_id = attribute(context, oid, &display, column)?;
-        object.unsupported_column_kind = match relkind {
-            Some("S") => Some("sequence"),
-            Some("i" | "I") => Some("index"),
-            Some("t") => Some("TOAST table"),
-            _ => None,
-        };
+        object.unsupported_column_kind = matches!(
+            relkind,
+            CatalogRelationKind::Sequence
+                | CatalogRelationKind::Index
+                | CatalogRelationKind::PartitionedIndex
+                | CatalogRelationKind::TOASTTable
+        )
+        .then_some(relkind);
     }
     object.persistence = match text(&row, "relpersistence") {
         Some("t") => RelationPersistence::Temporary,

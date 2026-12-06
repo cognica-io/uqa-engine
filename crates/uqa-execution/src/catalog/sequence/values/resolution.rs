@@ -10,8 +10,8 @@ use super::{NextvalTarget, SequenceValueContext, SequenceValueError};
 use crate::catalog::sequence::snapshot::SequenceReadSnapshot;
 use crate::row_locks::{binding::acquire_relation, RelationLockMode};
 use uqa_core::RelationIdentity;
-use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::resolution::RelationResolution;
+use uqa_sql::catalog::resolution::{CatalogRelationKind, RelationKind};
 
 pub(super) enum ValueAccess {
     Next,
@@ -49,9 +49,10 @@ impl SequenceValueContext<'_> {
             RelationResolution::Found(name, kind) => {
                 let relation = RelationIdentity::from_legacy_name(&name)
                     .map_err(SequenceValueError::Internal)?;
+                let kind = self.catalog.bound_relation_catalog_kind(&relation, kind)?;
                 return Err(SequenceValueError::WrongKind {
                     name: relation.name,
-                    kind: kind.description(),
+                    kind,
                 });
             }
             RelationResolution::MissingRelation | RelationResolution::MissingSchema(_) => {
@@ -147,7 +148,7 @@ impl SequenceValueContext<'_> {
 fn resolve_oid_reference(
     snapshot: &SequenceReadSnapshot,
     oid: i64,
-    other_relation: impl FnOnce(i64) -> Result<Option<(String, String)>, uqa_sql::SQLError>,
+    other_relation: impl FnOnce(i64) -> Result<Option<(String, CatalogRelationKind)>, uqa_sql::SQLError>,
 ) -> Result<RelationIdentity, SequenceValueError> {
     if let Some(relation) = snapshot.relation_with_oid(oid) {
         return Ok(relation);
@@ -155,23 +156,9 @@ fn resolve_oid_reference(
     let Some((name, kind)) = other_relation(oid)? else {
         return Err(SequenceValueError::MissingOid(oid));
     };
-    let kind = match kind.as_str() {
-        "r" => "table",
-        "p" => "partitioned table",
-        "v" => "view",
-        "m" => "materialized view",
-        "f" => "foreign table",
-        "i" => "index",
-        "I" => "partitioned index",
-        "t" => "TOAST table",
-        "c" => "composite type",
-        "S" => return Err(SequenceValueError::MissingOid(oid)),
-        _ => {
-            return Err(SequenceValueError::Internal(format!(
-                "unknown relation kind {kind}"
-            )))
-        }
-    };
+    if kind == CatalogRelationKind::Sequence {
+        return Err(SequenceValueError::MissingOid(oid));
+    }
     Err(SequenceValueError::WrongKind { name, kind })
 }
 
