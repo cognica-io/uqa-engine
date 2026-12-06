@@ -94,9 +94,10 @@ fn evaluate_expression(
             "DEFAULT reached scalar expression evaluation without a mutation target".into(),
         )),
         ScalarExpr::Star => Err(SQLError::Internal("`*` cannot be evaluated".into())),
-        ScalarExpr::QualifiedStar(qualifier) => {
-            ordinary_output(evaluate_qualified_whole_row(qualifier, context), control)
-        }
+        ScalarExpr::QualifiedStar(qualifier) => ordinary_output(
+            evaluate_qualified_whole_row(qualifier, context, control),
+            control,
+        ),
         ScalarExpr::Column(name) => column(expression, name, context, control),
         ScalarExpr::Position(position) => context
             .row_lookup()
@@ -189,6 +190,7 @@ fn evaluate_expression(
 fn evaluate_qualified_whole_row(
     qualifier: &str,
     context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
 ) -> Result<Value, SQLError> {
     if let Some(schema) = context
         .row_schema()
@@ -197,14 +199,26 @@ fn evaluate_qualified_whole_row(
         let row = context
             .row_lookup()
             .ok_or_else(|| SQLError::Internal("whole-row reference without row context".into()))?;
-        return materialize_qualified_whole_row(schema, row, qualifier, context.function_hook());
+        return materialize_qualified_whole_row(
+            schema,
+            row,
+            qualifier,
+            context.function_hook(),
+            control,
+        );
     }
     if let Some((schema, row)) = context
         .physical_outer_row()
         .filter(|(schema, _)| schema.has_qualifier(qualifier))
     {
         let view = schema.view(row);
-        return materialize_qualified_whole_row(schema, &view, qualifier, context.function_hook());
+        return materialize_qualified_whole_row(
+            schema,
+            &view,
+            qualifier,
+            context.function_hook(),
+            control,
+        );
     }
     Err(SQLError::UnknownTable(qualifier.to_string()))
 }
@@ -214,6 +228,7 @@ fn materialize_qualified_whole_row(
     row: &dyn uqa_sql::expr::RowLookup,
     qualifier: &str,
     engine: Option<&dyn uqa_sql::expr::EngineHook>,
+    control: &ProductionControl<'_>,
 ) -> Result<Value, SQLError> {
     if let Some(marker) = schema.whole_row_presence(qualifier) {
         match row.internal_column(marker) {
@@ -226,46 +241,33 @@ fn materialize_qualified_whole_row(
             }
         }
     }
-    let fields = schema
-        .qualified_star_position_layout(qualifier)
-        .into_iter()
-        .filter(|(column, logical, _, _)| {
-            logical.map_or_else(
-                || {
-                    // A whole-row value holds user attributes only; scans expose system columns through qualified aliases.
-                    if uqa_sql::schema::columns::POSTGRES_SYSTEM_COLUMNS.contains(&column.as_str())
-                    {
-                        return false;
-                    }
-                    let mut matching = false;
-                    let mut visible = false;
-                    for (position, identity) in schema.identities().iter().enumerate() {
-                        if identity.column() == column {
-                            matching = true;
-                            visible |= schema.wildcard_position_visible(position);
-                        }
-                    }
-                    !matching || visible
-                },
-                |position| schema.wildcard_position_visible(position),
-            )
-        })
-        .map(|(column, logical, _, _)| {
+    let declared = schema.whole_row_type(qualifier);
+    let registry = engine
+        .filter(|_| !matches!(declared, Some(ColumnType::Composite(_))))
+        .and_then(uqa_sql::expr::EngineHook::composite_types)
+        .and_then(uqa_sql::expr::composites::CompositeTypeCatalog::anonymous_record_types);
+    let layout = schema.whole_row_fields_with_control(qualifier, control)?;
+    let fields = layout
+        .iter()
+        .map(|field| {
             let value = row
-                .qualified_column(qualifier, &column)
-                .or_else(|| logical.and_then(|position| row.positional_column(position)))
+                .qualified_column(qualifier, field.name)
+                .or_else(|| {
+                    field
+                        .position
+                        .and_then(|position| row.positional_column(position))
+                })
                 .cloned()
                 .ok_or_else(|| {
                     SQLError::Internal(format!(
-                        "whole-row attribute {qualifier}.{column} is unavailable"
+                        "whole-row attribute {qualifier}.{} is unavailable",
+                        field.name
                     ))
                 })?;
-            Ok((column, value))
+            Ok((field.name.to_owned(), value))
         })
         .collect::<Result<Vec<_>, SQLError>>()?;
-    if let (Some(ColumnType::Composite(reference)), Some(engine)) =
-        (schema.whole_row_type(qualifier), engine)
-    {
+    if let (Some(ColumnType::Composite(reference)), Some(engine)) = (declared, engine) {
         let catalog = engine.composite_types();
         let descriptor = uqa_sql::expr::composites::descriptor(catalog, reference.oid)?;
         if descriptor.attributes.len() != fields.len() {
@@ -284,6 +286,9 @@ fn materialize_qualified_whole_row(
         )?
         .into_uncontrolled()
         .map_err(|_| SQLError::Internal("ordinary whole-row retention".into()));
+    }
+    if let Some(registry) = registry {
+        registry.assign_whole_row(&layout, control)?;
     }
     Ok(Value::Record(fields.into()))
 }

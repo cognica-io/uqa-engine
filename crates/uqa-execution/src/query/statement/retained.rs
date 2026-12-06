@@ -36,7 +36,7 @@ pub fn try_build_retained_query_operator<'a, S: Clone + Send + Sync + 'static>(
     let prepared =
         crate::query::sources::prepared_queries::prepare(&context.source, plan, params, &scope)?;
     let plan = prepared.as_ref();
-    crate::query::privileges::routine_calls::query(&context.source, plan, params, &scope)?;
+    crate::query::initialization::query(&context.source, plan, params, &scope)?;
     scope.retain_cte_producers_with_control(!plan.ctes.is_empty(), &resources.control(), |scope| {
         build_retained_root(context, plan, params, scope)
     })

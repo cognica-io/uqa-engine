@@ -88,7 +88,9 @@ impl<'a> Interpreter<'a> {
         }
         if let Some(fields) = prepared.analysis.result.record_fields(0) {
             return Ok(Some(uqa_sql::RowSchema::with_types(
-                (1..=fields.len()).map(|i| format!("f{i}")).collect(),
+                (0..fields.len())
+                    .map(|i| uqa_sql::expr::composites::AnonymousFieldName(i).to_string())
+                    .collect(),
                 fields.to_vec(),
             )));
         }

@@ -19,7 +19,19 @@ pub fn explain<S: Clone + Send + Sync + 'static>(
     command: &CommandPlan,
     params: &[SQLParam],
 ) -> Result<(), SQLError> {
-    if routine_calls::required_checks(&context.query.source.catalog).is_none() {
+    let permissions = routine_calls::required_checks(&context.query.source.catalog);
+    if crate::query::initialization::ExpressionStartup::select(
+        &context.query.source,
+        permissions.as_ref(),
+        |control| {
+            crate::query::initialization::records::plan_needs_records(
+                uqa_sql::plan::PlanRef::Command(command),
+                control,
+            )
+        },
+    )?
+    .is_none()
+    {
         return Ok(());
     }
     let (target, bound, include_descendants) = match command {

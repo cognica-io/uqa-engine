@@ -116,6 +116,10 @@ impl Engine {
 }
 
 impl CompositeTypeCatalog for Engine {
+    fn anonymous_record_types(&self) -> Option<&uqa_sql::expr::composites::AnonymousRecordTypes> {
+        Some(&self.session.anonymous_record_types)
+    }
+
     fn composite_type_with_control(
         &self,
         oid: u32,

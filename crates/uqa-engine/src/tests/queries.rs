@@ -880,6 +880,7 @@ mod unified_plan_tests {
     }
 }
 
+mod anonymous_records;
 mod cache;
 mod mutation_recheck;
 mod null_qualifications;

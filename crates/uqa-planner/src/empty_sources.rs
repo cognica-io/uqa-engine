@@ -81,6 +81,41 @@ fn work_table_scan(
 
 pub(crate) mod result;
 
+/// A pulled-up range constructs its whole-row value in the consumer's expression. A retained subquery scan supplies its tuple descriptor on the first read.
+pub fn constructs_whole_row(
+    source: &SourcePlan,
+    routines: &dyn uqa_sql::routines::RoutineResolution,
+    volatility: &dyn uqa_sql::semantics::volatility::VolatilityCatalog,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<bool, uqa_sql::SQLError> {
+    let foldable =
+        |expr: &ScalarExpr| result::scalar_projection(expr, routines, volatility, control);
+    let body = match source {
+        SourcePlan::Values { .. } => return removable_result(source, &foldable),
+        SourcePlan::Subquery { body, .. }
+        | SourcePlan::Table {
+            executable_query: Some(body),
+            ..
+        } => body,
+        _ => return Ok(false),
+    };
+    if !body.ctes.is_empty() {
+        return Ok(false);
+    }
+    match &body.root {
+        RelationalPlan::QueryBlock(block) if result::plain_projection(block) => {
+            for field in &block.projections {
+                if !foldable(&field.expr)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        RelationalPlan::Values { .. } => removable_result(source, &foldable),
+        _ => Ok(false),
+    }
+}
+
 fn removable_result(
     source: &SourcePlan,
     foldable: &impl Fn(&ScalarExpr) -> Result<bool, uqa_sql::SQLError>,

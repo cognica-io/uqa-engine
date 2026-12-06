@@ -144,10 +144,15 @@ pub(super) fn fold_selected(
         {
             permissions.require_execute_with_control(binding, control)?;
         }
-        (
-            evaluate(&expression, control)?,
-            matches!(&*expression, ScalarExpr::Cast { .. }),
-        )
+        let value = evaluate(&expression, control)?;
+        if let (ScalarExpr::Row(_), Value::Row(row)) = (&*expression, &*value) {
+            uqa_sql::expr::composites::TupleType::from_row(
+                row,
+                resolver.and_then(uqa_sql::FunctionTypeResolver::composite_types),
+                control,
+            )?;
+        }
+        (value, matches!(&*expression, ScalarExpr::Cast { .. }))
     };
     let literal = OwnedScalarExpr::literal(value, control)?;
     let untyped = !matches!(
