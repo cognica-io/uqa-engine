@@ -209,6 +209,43 @@ fn a_free_type_identifier_cannot_fold_before_catalog_selection() {
 }
 
 #[test]
+fn immutable_conversions_of_declared_values_keep_the_catalog_for_nested_expressions() {
+    let domain = Catalog.resolve_catalog_column_type("text").unwrap();
+    let source = ColumnType::Array(Box::new(domain));
+    let cast = ScalarExpr::Cast {
+        implicit: false,
+        expr: Box::new(ScalarExpr::TypedLiteral {
+            value: Value::Array(
+                uqa_core::ArrayValue::with_lower_bounds(vec![Value::Str("2".into())], vec![0])
+                    .unwrap(),
+            ),
+            ty: source.catalog_name(),
+            bound_type: Some(source),
+            parameter_index: None,
+            collation_oid: None,
+            composite_source: None,
+        }),
+        ty: ColumnType::Array(Box::new(ColumnType::Integer)).catalog_name(),
+    };
+    let nested = ScalarExpr::IsNull {
+        expr: Box::new(cast.clone()),
+        negated: false,
+    };
+    for expression in [cast, nested] {
+        assert!(matches!(
+            eligibility::evaluation(&expression, None, None, &ProductionControl::uncontrolled())
+                .unwrap(),
+            Some(eligibility::ConstantEvaluation::Catalog)
+        ));
+        let preserved = fold_literal_expression(expression.clone(), |_| {
+            panic!("standalone evaluator received a catalog-dependent conversion")
+        })
+        .unwrap();
+        assert_eq!(preserved, expression);
+    }
+}
+
+#[test]
 fn selected_builtin_identity_keeps_ordinary_constant_folding() {
     for types in [None, Some(&Catalog as &dyn RoutineTypeCatalog)] {
         let cast = ScalarExpr::Cast {

@@ -95,11 +95,25 @@ pub(super) fn fold_selected(
     let strict_null = strict_null_expression(&expression, control)?;
     if matches!(&*expression, ScalarExpr::RetainedLiteral(_))
         || literal_value_with_control(&expression, control)?.is_some()
-        || (!strict_null && !eligibility::is_constant(&expression, types, resolver, control)?)
         || (strict_null && arithmetic_needs_result_type(&expression, result_type))
     {
         return Ok(expression);
     }
+    // A conversion can be immutable and still need the catalog that owns its source descriptor.
+    let catalog = if strict_null {
+        None
+    } else {
+        match eligibility::evaluation(&expression, types, resolver, control)? {
+            Some(eligibility::ConstantEvaluation::Scalar) => None,
+            Some(eligibility::ConstantEvaluation::Catalog) => {
+                let Some(inlining) = config.routine_inlining else {
+                    return Ok(expression);
+                };
+                Some(inlining.expressions)
+            }
+            None => return Ok(expression),
+        }
+    };
     let selected = strict_null_result_type(&expression, strict_null, control)?;
     let ty = match result_type {
         Some(ty) => Some(ty.clone_with_control(control)?),
@@ -123,7 +137,18 @@ pub(super) fn fold_selected(
             false,
         )
     } else {
-        evaluate_constant(expression, production, permissions, resolver, evaluate)?
+        evaluate_constant(
+            expression,
+            production,
+            permissions,
+            resolver,
+            |expression, control| match catalog {
+                Some(catalog) => {
+                    catalog.evaluate_constant_routine_with_control(expression, control)
+                }
+                None => evaluate(expression, control),
+            },
+        )?
     };
     let literal = OwnedScalarExpr::literal(value, control)?;
     let untyped = !matches!(
