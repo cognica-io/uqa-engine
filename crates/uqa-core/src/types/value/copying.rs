@@ -42,7 +42,7 @@ impl Value {
             self,
             ProductionControl::with_budget(budget),
             &mut || check().map_err(Into::into),
-            None,
+            None::<ValueReplacement>,
         )
         .map(|value| value.into_budgeted().expect("controlled value copy"))
     }
@@ -53,9 +53,15 @@ impl Value {
         input: &mut crate::image_io::AsyncImageInput<'_>,
     ) -> Result<Budgeted<Self>, ValueRetentionError> {
         let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
-        copy_with_work(self, control, &mut || control.check(), None, input)
-            .await
-            .map(|value| value.into_budgeted().expect("controlled value copy"))
+        copy_with_work(
+            self,
+            control,
+            &mut || control.check(),
+            None::<ValueReplacement>,
+            input,
+        )
+        .await
+        .map(|value| value.into_budgeted().expect("controlled value copy"))
     }
 
     /// Copy through a retained work channel while preserving the destination allowance and both cancellation owners selected by the enclosing native producer. The channel supplies suspension only; it does not replace the value's allocation owner.
@@ -64,27 +70,39 @@ impl Value {
         control: &ProductionControl<'_>,
         input: &mut impl ValueCopyWork,
     ) -> Result<Produced<Self>, ValueRetentionError> {
-        copy_with_work(self, *control, &mut || control.check(), None, input).await
+        copy_with_work(
+            self,
+            *control,
+            &mut || control.check(),
+            None::<ValueReplacement>,
+            input,
+        )
+        .await
     }
 
     pub(crate) fn copy_with_control(
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, ValueRetentionError> {
-        copy(self, *control, &mut || control.check(), None)
+        copy(
+            self,
+            *control,
+            &mut || control.check(),
+            None::<ValueReplacement>,
+        )
     }
 
     /// Rebuild native containers with an iterative, admitted traversal. Reconstructed records own their field values independently of any procedural binding. A replacement owns its admitted payload under the same control and stops traversal at that node; all other nodes preserve their shape, bounds and descriptors. Replacements are never interpreted by Core. A failed transform releases every partial copy.
     pub fn transform_with_control<E: From<ValueRetentionError>>(
         &self,
         control: &ProductionControl<'_>,
-        mut replace: impl FnMut(&Value) -> Result<Option<Produced<Value>>, E>,
+        replace: impl FnMut(&Value) -> Result<Option<Produced<Value>>, E>,
     ) -> Result<Produced<Value>, E> {
-        copy(self, *control, &mut || control.check(), Some(&mut replace))
+        copy(self, *control, &mut || control.check(), Some(replace))
     }
 }
 
-type Replacement<'a, E> = dyn FnMut(&Value) -> Result<Option<Produced<Value>>, E> + 'a;
+type ValueReplacement = fn(&Value) -> Result<Option<Produced<Value>>, ValueRetentionError>;
 
 struct Copier<'a, C, W> {
     control: ProductionControl<'a>,
@@ -97,7 +115,7 @@ fn copy<E: From<ValueRetentionError>>(
     source: &Value,
     control: ProductionControl<'_>,
     check: &mut impl FnMut() -> Result<(), ValueRetentionError>,
-    replace: Option<&mut Replacement<'_, E>>,
+    replace: Option<impl FnMut(&Value) -> Result<Option<Produced<Value>>, E>>,
 ) -> Result<Produced<Value>, E> {
     inline(copy_with_work(source, control, check, replace, &mut ()))
 }
@@ -106,7 +124,7 @@ async fn copy_with_work<E: From<ValueRetentionError>>(
     source: &Value,
     control: ProductionControl<'_>,
     check: &mut impl FnMut() -> Result<(), ValueRetentionError>,
-    mut replace: Option<&mut Replacement<'_, E>>,
+    mut replace: Option<impl FnMut(&Value) -> Result<Option<Produced<Value>>, E>>,
     work: &mut impl Work,
 ) -> Result<Produced<Value>, E> {
     let mut copier = Copier {
