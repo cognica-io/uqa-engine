@@ -123,6 +123,10 @@ impl QueryTableAccess for Engine {
     }
 }
 impl uqa_execution::query::indexed_filter::QueryIndexRead for Engine {
+    fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        Some(self)
+    }
+
     fn visit_value_index(
         &self,
         table: &str,

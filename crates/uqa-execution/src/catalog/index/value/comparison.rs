@@ -121,12 +121,72 @@ pub(super) fn matches(
             None,
         )
     };
+    matches_comparing(
+        value,
+        predicate,
+        |other| Ok(compare(other)?.is_eq()),
+        compare,
+    )
+}
+
+/// A field predicate bound to the type descriptors of its query.
+#[derive(Clone, Copy)]
+pub struct FieldPredicate<'a> {
+    pub predicate: &'a Predicate,
+    pub catalog: Option<&'a dyn uqa_sql::expr::SQLValueCatalog>,
+}
+
+impl FieldPredicate<'_> {
+    /// Observe retained SQL values only when the selected predicate consumes them.
+    pub(crate) fn matches(self, value: Option<&Value>) -> Result<bool, SQLError> {
+        let Self { predicate, catalog } = self;
+        let Some(value) = value else {
+            return Ok(predicate.evaluate(None));
+        };
+        let control = ProductionControl::uncontrolled();
+        if predicate.is_null_aware() {
+            if let Value::Datum(datum) = value {
+                if let Some(result) = uqa_sql::expr::datums::record_null_test_with_control(
+                    datum,
+                    matches!(predicate, Predicate::IsNotNull),
+                    catalog,
+                    &control,
+                )? {
+                    return Ok(result);
+                }
+            }
+        } else if needs_sql_comparison(predicate, value_comparison_can_fail(value)) {
+            return matches_comparing(
+                value,
+                predicate,
+                |other| {
+                    uqa_sql::expr::equal_typed_values_with_enum_catalog(
+                        value, other, &control, catalog,
+                    )
+                },
+                |other| {
+                    uqa_sql::expr::compare_typed_values_with_enum_catalog(
+                        value, other, &control, catalog, None,
+                    )
+                },
+            );
+        }
+        Ok(predicate.evaluate(Some(value)))
+    }
+}
+
+fn matches_comparing(
+    value: &Value,
+    predicate: &Predicate,
+    equal: impl Fn(&Value) -> Result<bool, SQLError>,
+    compare: impl Fn(&Value) -> Result<std::cmp::Ordering, SQLError>,
+) -> Result<bool, SQLError> {
     if matches!(value, Value::Null) {
         return Ok(matches!(predicate, Predicate::IsNull));
     }
     Ok(match predicate {
-        Predicate::Equals(other) => !matches!(other, Value::Null) && compare(other)?.is_eq(),
-        Predicate::NotEquals(other) => !matches!(other, Value::Null) && !compare(other)?.is_eq(),
+        Predicate::Equals(other) => !matches!(other, Value::Null) && equal(other)?,
+        Predicate::NotEquals(other) => !matches!(other, Value::Null) && !equal(other)?,
         Predicate::GreaterThan(other) => !matches!(other, Value::Null) && compare(other)?.is_gt(),
         Predicate::GreaterThanOrEqual(other) => {
             !matches!(other, Value::Null) && !compare(other)?.is_lt()
@@ -155,7 +215,7 @@ pub(super) fn matches(
         }
         Predicate::InSet(values) => {
             for other in values {
-                if !matches!(other, Value::Null) && compare(other)?.is_eq() {
+                if !matches!(other, Value::Null) && equal(other)? {
                     return Ok(true);
                 }
             }

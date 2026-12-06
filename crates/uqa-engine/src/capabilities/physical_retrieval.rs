@@ -40,6 +40,10 @@ impl RetrievalIndexState for TableIndexState {
 }
 
 impl RetrievalRelations for Engine {
+    fn field_value_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        Some(self)
+    }
+
     fn serializable_read(
         &self,
         table: &str,
@@ -99,11 +103,14 @@ impl RetrievalRelations for Engine {
             changes: changes.as_ref(),
             definitions: &columns,
         }
-        .capture_projection(
+        .capture_bound_projection(
             table,
             ids,
             field,
-            predicate,
+            uqa_execution::catalog::index::value::FieldPredicate {
+                predicate,
+                catalog: Some(self),
+            },
             bytes,
             (
                 cancellation,
