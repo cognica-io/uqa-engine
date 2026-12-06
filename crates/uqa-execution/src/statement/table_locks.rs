@@ -30,7 +30,9 @@ pub struct TableLockMetadata {
 }
 
 pub trait TableLockCatalog:
-    RelationLockCatalog + uqa_sql::catalog::security::system_relations::SystemRelationSecurityCatalog
+    RelationLockCatalog
+    + uqa_sql::catalog::security::system_relations::SystemRelationSecurityCatalog
+    + uqa_sql::catalog::resolution::RelationKindCatalog
 {
     fn resolve(&self, name: &str, bound: bool) -> Result<RelationResolution, SQLError>;
     fn table(
@@ -122,12 +124,12 @@ impl TableLockContext<'_> {
                 .transpose()?,
             _ if view_source => return Ok(None),
             _ => {
-                let (_, local) = uqa_core::RelationIdentity::parse_reference(&canonical)
-                    .map_err(SQLError::Internal)?;
+                let relation = uqa_sql::catalog::resolution::bound_relation_identity(&canonical)?;
+                let kind = self.catalog.bound_relation_catalog_kind(&relation, kind)?;
                 return Err(SQLError::Diagnostic {
                     sqlstate: "42809".into(),
-                    message: format!("cannot lock relation \"{local}\""),
-                    detail: Some(kind.catalog_kind(false).unsupported_detail().into()),
+                    message: format!("cannot lock relation \"{}\"", relation.name),
+                    detail: Some(kind.unsupported_detail().into()),
                     hint: None,
                 });
             }

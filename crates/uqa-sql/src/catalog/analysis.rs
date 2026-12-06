@@ -353,6 +353,20 @@ pub struct UnopenableRelation {
 }
 
 impl UnopenableRelation {
+    /// Produce the table access diagnostic for a name already bound to an index or composite.
+    pub fn from_bound(
+        catalog: &dyn super::resolution::RelationKindCatalog,
+        canonical: &str,
+        kind: super::resolution::RelationKind,
+    ) -> Result<Self, SQLError> {
+        let relation = super::resolution::bound_relation_identity(canonical)?;
+        let kind = catalog.bound_relation_catalog_kind(&relation, kind)?;
+        Ok(Self {
+            name: relation.name,
+            kind,
+        })
+    }
+
     pub fn error_with_control(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

@@ -27,6 +27,7 @@ fn call_origin(lookup_mode: RelationLookupMode) -> StoredCallOrigin {
 
 impl EventAnalysisContext<'_> {
     pub fn event_relation_from_resolution(
+        &self,
         requested: &str,
         resolution: RelationResolution,
     ) -> Result<(RelationIdentity, RelationKind), SQLError> {
@@ -44,11 +45,11 @@ impl EventAnalysisContext<'_> {
                 canonical,
                 kind @ (RelationKind::Index | RelationKind::CompositeType),
             ) => {
-                return Err(crate::catalog::analysis::UnopenableRelation {
-                    name: RelationIdentity::from_legacy_name(&canonical)
-                        .map_or(canonical, |relation| relation.name),
-                    kind: kind.catalog_kind(false),
-                }
+                return Err(crate::catalog::analysis::UnopenableRelation::from_bound(
+                    self.catalog,
+                    &canonical,
+                    kind,
+                )?
                 .error());
             }
             RelationResolution::Found(_, _) | RelationResolution::MissingRelation => {
@@ -78,7 +79,7 @@ impl EventAnalysisContext<'_> {
             RelationLookupMode::Dynamic => self.relations.resolve_visible_relation_kind(name)?,
             RelationLookupMode::Bound => self.relations.resolve_bound_relation_kind(name)?,
         };
-        Self::event_relation_from_resolution(name, resolution)
+        self.event_relation_from_resolution(name, resolution)
     }
 }
 

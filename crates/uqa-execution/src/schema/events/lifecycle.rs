@@ -131,7 +131,10 @@ impl EventLifecycleContext<'_> {
         else {
             return Ok(());
         };
-        let (relation, _) = uqa_sql::catalog::events::definition::EventAnalysisContext::event_relation_from_resolution(&statement.table, resolution)?;
+        let (relation, _) = self
+            .lookup
+            .analysis
+            .event_relation_from_resolution(&statement.table, resolution)?;
         let mut bound = statement.clone();
         bound.table = relation.qualified_name();
         let rule_exists = self
@@ -362,7 +365,10 @@ impl EventLifecycleContext<'_> {
         else {
             return Ok(());
         };
-        let (relation, _) = uqa_sql::catalog::events::definition::EventAnalysisContext::trigger_relation_from_resolution(&statement.table, resolution)?;
+        let (relation, _) = self
+            .lookup
+            .analysis
+            .trigger_relation_from_resolution(&statement.table, resolution)?;
         let mut bound = statement.clone();
         bound.table = relation.qualified_name();
         let trigger_exists = {

@@ -206,6 +206,16 @@ impl DatabasePrivilegeCatalog for Fixture {
         Box::new(&self.database)
     }
 }
+impl uqa_sql::catalog::resolution::RelationKindCatalog for Fixture {
+    fn bound_relation_catalog_kind(
+        &self,
+        _: &uqa_core::RelationIdentity,
+        kind: uqa_sql::catalog::resolution::RelationKind,
+    ) -> Result<uqa_sql::catalog::resolution::CatalogRelationKind, uqa_sql::SQLError> {
+        Ok(kind.into())
+    }
+}
+
 impl CreationRelationGuards for Fixture {
     fn named_type_exists(&self, _: &RelationIdentity) -> bool {
         false
