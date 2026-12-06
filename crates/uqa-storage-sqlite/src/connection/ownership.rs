@@ -28,7 +28,18 @@ use native::{Admission, Owner};
 
 pub(crate) struct DatabaseOwner {
     lease: Owner,
-    _memory: MemoryReservation,
+    memory: MemoryReservation,
+}
+
+/// Keeps the physical catalog generation live until the transaction or read completes.
+pub(super) enum PhysicalCatalogLease {
+    Local {
+        _held: Arc<()>,
+    },
+    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+    Native {
+        _held: crate::mvcc::leases::NativeLease<()>,
+    },
 }
 
 pub(super) struct RestoreAdmission(Admission);
@@ -85,14 +96,34 @@ impl DatabaseOwner {
 }
 
 impl super::ManagedConnection {
+    /// A transaction charges the database owner's allowance. A scoped read charges its caller.
     pub(super) fn retain_physical_catalog(
         &self,
-        control: &StorageReadControl,
-    ) -> Result<Box<dyn Send + Sync>> {
-        control.check()?;
+        request: Option<&StorageReadControl>,
+    ) -> Result<PhysicalCatalogLease> {
+        let cancellation = request.map_or(
+            &self.session.write_cancellation,
+            StorageReadControl::cancellation,
+        );
+        cancellation
+            .check()
+            .map_err(uqa_storage::StorageBackendError::from)?;
         match &self.pool.owner {
-            Some(owner) => owner.lease.retain_physical_catalog(control),
-            None => Ok(Box::new(self.pool.memory_catalog.lock().enter_physical()?)),
+            Some(owner) => {
+                let transaction_control;
+                let control = match request {
+                    Some(control) => control,
+                    None => {
+                        transaction_control =
+                            StorageReadControl::new(owner.memory.budget(), cancellation);
+                        &transaction_control
+                    }
+                };
+                owner.lease.retain_physical_catalog(control)
+            }
+            None => Ok(PhysicalCatalogLease::Local {
+                _held: self.pool.memory_catalog.lock().enter_physical()?,
+            }),
         }
     }
 
@@ -125,10 +156,7 @@ fn retain(admission: &Admission, control: &StorageReadControl) -> Result<Arc<Dat
         .memory()
         .reserve(std::mem::size_of::<DatabaseOwner>() + 2 * std::mem::size_of::<usize>())?;
     let lease = admission.retain(control)?;
-    Ok(Arc::new(DatabaseOwner {
-        lease,
-        _memory: memory,
-    }))
+    Ok(Arc::new(DatabaseOwner { lease, memory }))
 }
 
 pub(super) fn open(path: &Path, control: &StorageReadControl) -> Result<Arc<DatabaseOwner>> {

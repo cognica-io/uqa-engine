@@ -104,14 +104,14 @@ impl Drop for NativeLeaseAdmission {
     }
 }
 
-struct Lease<T> {
+pub(crate) struct NativeLease<T> {
     state: FileHandle,
     slot: u32,
     _retained: T,
     _memory: MemoryReservation,
 }
 
-impl<T> Drop for Lease<T> {
+impl<T> Drop for NativeLease<T> {
     fn drop(&mut self) {
         let mut occupied = self.state.occupied.lock();
         // Lease destruction never takes admission or a physical writer. A failed unlock conservatively retains this slot until its descriptor closes.
@@ -247,9 +247,18 @@ impl NativeLeaseFile {
         retained: T,
         control: &StorageReadControl,
     ) -> VersionResult<Box<dyn Send + Sync>> {
+        Ok(Box::new(self.retain_slot(tag, retained, control)?))
+    }
+
+    pub(crate) fn retain_slot<T>(
+        &self,
+        tag: u64,
+        retained: T,
+        control: &StorageReadControl,
+    ) -> VersionResult<NativeLease<T>> {
         let memory = control
             .memory()
-            .reserve(std::mem::size_of::<Lease<T>>() + std::mem::size_of::<(u32, u64)>())?;
+            .reserve(std::mem::size_of::<NativeLease<T>>() + std::mem::size_of::<(u32, u64)>())?;
         let (_, count) = self.0.header()?;
         let mut occupied = self.0.occupied.lock();
         for slot in 0..SLOT_COUNT {
@@ -280,12 +289,12 @@ impl NativeLeaseFile {
                 return Err(error);
             }
             occupied.insert(slot, tag);
-            return Ok(Box::new(Lease {
+            return Ok(NativeLease {
                 state: self.0.clone(),
                 slot,
                 _retained: retained,
                 _memory: memory,
-            }));
+            });
         }
         Err(VersionError::Storage(
             uqa_storage::StorageBackendError::Other("native lease capacity is exhausted".into()),
