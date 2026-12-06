@@ -161,16 +161,13 @@ impl ColumnType {
             }
             Ok::<_, SQLError>(())
         };
-        let pseudo = if local == "anyarray" {
-            Some(Self::AnyArray)
-        } else {
-            super::ExpressionPseudoType::from_name(local)
-                .filter(|pseudo| {
-                    usage == TypeUse::Expression || *pseudo == super::ExpressionPseudoType::CString
-                })
-                .map(Self::Pseudo)
-        };
-        if let Some(ty) = pseudo {
+        if let Some(ty) = Self::expression_pseudo_type_by_name(local).filter(|ty| {
+            usage == TypeUse::Expression
+                || matches!(
+                    ty,
+                    Self::AnyArray | Self::Pseudo(super::ExpressionPseudoType::CString)
+                )
+        }) {
             validate_modifier(&ty)?;
             return Ok((ty.clone_with_control(control)?, false));
         }
@@ -267,7 +264,6 @@ impl ColumnType {
             "aclitem" => Ok(Self::ACLItem),
             "int2vector" => Ok(Self::Int2Vector),
             "oidvector" => Ok(Self::OidVector),
-            "anyarray" => Ok(Self::AnyArray),
             "record" => Ok(Self::Record),
             "date" => Ok(Self::Date),
             "time" | "time without time zone" => Self::Time

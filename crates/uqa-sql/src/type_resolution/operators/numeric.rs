@@ -87,12 +87,12 @@ impl NumericOperatorTypes {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Vec<String>>, SQLError> {
-        let mut names = uqa_core::memory::ProductionVec::new(*control);
-        names.reserve(self.arguments.len())?;
-        for ty in &self.arguments {
-            names.push_produced(ty.sql_name_with_control(control)?)?;
-        }
-        Ok(names.finish()?)
+        Ok(
+            crate::type_resolution::overload_resolution::declared_argument_type_names(
+                &self.arguments,
+                control,
+            )?,
+        )
     }
 
     pub(crate) fn range_dispatch(

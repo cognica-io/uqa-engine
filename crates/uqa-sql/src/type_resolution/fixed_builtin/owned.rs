@@ -19,7 +19,7 @@ use crate::{
     },
     SQLError, SQLParam,
 };
-use uqa_core::memory::{ProductionControl, ProductionVec};
+use uqa_core::memory::ProductionControl;
 
 pub(in crate::type_resolution) fn bind_owned_call(
     call: OwnedBindingCall,
@@ -224,16 +224,13 @@ fn finish_binding(
     dispatch: Option<FunctionDispatch>,
     control: &ProductionControl<'_>,
 ) -> Result<OwnedBindingCall, SQLError> {
-    let mut types = ProductionVec::new(*control);
-    types.reserve(argument_types.len())?;
-    for ty in argument_types {
-        types.push_produced(ty.sql_name_with_control(control)?)?;
-    }
+    let types =
+        super::super::overload_resolution::declared_argument_type_names(argument_types, control)?;
     let (name, _) = registry::lookup(&binding.name).expect("selected fixed registry descriptor");
     let binding = FunctionBindingParts {
         object_id: None,
         name: control.format(format_args!("pg_catalog.{name}"))?,
-        argument_types: types.finish()?,
+        argument_types: types,
         builtin: true,
         dispatch,
         invocation: None,

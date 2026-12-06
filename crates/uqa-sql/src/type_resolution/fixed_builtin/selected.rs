@@ -9,7 +9,7 @@
 use super::{named_argument_value, named_argument_value_owned, registry};
 use crate::{ast::FunctionBinding, ColumnType, SQLError, ScalarExpr};
 use uqa_core::{
-    memory::{BudgetedVec, MemoryReservation, Produced, ProductionControl, ProductionVec},
+    memory::{BudgetedVec, MemoryReservation, Produced, ProductionControl},
     Value,
 };
 
@@ -184,12 +184,10 @@ pub(super) fn bind_call_in_place_with_control(
     let (name, _) = registry::lookup(&construction.call.binding.name)
         .expect("selected registry descriptor exists");
     let name = control.format(format_args!("pg_catalog.{name}"))?;
-    let mut types = ProductionVec::new(*control);
-    types.reserve(signature.argument_types.len())?;
-    for ty in signature.argument_types {
-        types.push_produced(ty.sql_name_with_control(control)?)?;
-    }
-    let types = types.finish()?;
+    let types = super::super::overload_resolution::declared_argument_type_names(
+        signature.argument_types,
+        control,
+    )?;
     construction.call.binding.name = construction.retain(name.into_boxed_str(control)?);
     construction.call.binding.argument_types = construction.retain(types);
     construction.call.binding.object_id = None;
@@ -235,7 +233,7 @@ pub(crate) fn requires_cast(
         return Ok(true);
     };
     let actual = super::super::overload_resolution::canonical_column_type_name_with_control(
-        super::base_type(actual),
+        super::super::common::base_type(actual),
         control,
     )?;
     let declared = declared.sql_name_with_control(control)?;
