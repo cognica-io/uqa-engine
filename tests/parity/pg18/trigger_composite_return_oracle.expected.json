@@ -232,6 +232,318 @@
       ],
       "notices": [],
       "id": "contents"
+    },
+    {
+      "sql": "SELECT id,value FROM target WHERE id=8",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "8",
+              "changed!"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_trigger_row"
+    },
+    {
+      "sql": "UPDATE target SET value='updated' WHERE id=8 RETURNING id,value",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "8",
+              "updated"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "update_trigger_row"
+    },
+    {
+      "sql": "DELETE FROM target WHERE id=13 RETURNING id,value",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "13",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delete_trigger_row"
+    },
+    {
+      "sql": "DROP TRIGGER make_row ON target",
+      "command_tags": [
+        "DROP TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_trigger"
+    },
+    {
+      "sql": "INSERT INTO target SELECT (r).number,(r).label FROM (VALUES (ROW(80,'direct')::source_row),(ROW(90,'indexed')::source_row)) source(r) ORDER BY (r).number RETURNING id,value",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "80",
+              "direct"
+            ],
+            [
+              "90",
+              "indexed"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "project_composite_fields"
+    },
+    {
+      "sql": "UPDATE target SET value='after projection' WHERE value='direct' RETURNING id,value",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "80",
+              "after projection"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "update_projected_text"
+    },
+    {
+      "sql": "CREATE INDEX target_id_idx ON target (id)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index_fields"
+    },
+    {
+      "sql": "UPDATE target SET value='after index' WHERE id=90 RETURNING id,value",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "90",
+              "after index"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "update_indexed_field"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_private"
+    },
+    {
+      "sql": "INSERT INTO target SELECT (r).number,(r).label FROM (SELECT ROW(100,'private')::source_row AS r) source",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_private"
+    },
+    {
+      "sql": "UPDATE target SET value='private update' WHERE id=100 RETURNING id,value",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "100",
+              "private update"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "update_private"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_private"
+    },
+    {
+      "sql": "SELECT id,value FROM target ORDER BY id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "original"
+            ],
+            [
+              "8",
+              "updated"
+            ],
+            [
+              "80",
+              "after projection"
+            ],
+            [
+              "90",
+              "after index"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "remaining"
     }
   ]
 }

@@ -47,6 +47,58 @@
     {
       "id": "contents",
       "sql": "SELECT id, value FROM target ORDER BY id"
+    },
+    {
+      "id": "read_trigger_row",
+      "sql": "SELECT id,value FROM target WHERE id=8"
+    },
+    {
+      "id": "update_trigger_row",
+      "sql": "UPDATE target SET value='updated' WHERE id=8 RETURNING id,value"
+    },
+    {
+      "id": "delete_trigger_row",
+      "sql": "DELETE FROM target WHERE id=13 RETURNING id,value"
+    },
+    {
+      "id": "drop_trigger",
+      "sql": "DROP TRIGGER make_row ON target"
+    },
+    {
+      "id": "project_composite_fields",
+      "sql": "INSERT INTO target SELECT (r).number,(r).label FROM (VALUES (ROW(80,'direct')::source_row),(ROW(90,'indexed')::source_row)) source(r) ORDER BY (r).number RETURNING id,value"
+    },
+    {
+      "id": "update_projected_text",
+      "sql": "UPDATE target SET value='after projection' WHERE value='direct' RETURNING id,value"
+    },
+    {
+      "id": "index_fields",
+      "sql": "CREATE INDEX target_id_idx ON target (id)"
+    },
+    {
+      "id": "update_indexed_field",
+      "sql": "UPDATE target SET value='after index' WHERE id=90 RETURNING id,value"
+    },
+    {
+      "id": "begin_private",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "insert_private",
+      "sql": "INSERT INTO target SELECT (r).number,(r).label FROM (SELECT ROW(100,'private')::source_row AS r) source"
+    },
+    {
+      "id": "update_private",
+      "sql": "UPDATE target SET value='private update' WHERE id=100 RETURNING id,value"
+    },
+    {
+      "id": "rollback_private",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "remaining",
+      "sql": "SELECT id,value FROM target ORDER BY id"
     }
   ]
 }

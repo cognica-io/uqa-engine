@@ -428,14 +428,15 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
 ) -> Result<(), SQLError> {
     let filter = bind_table_filter(context, table, qualifier, filter, params, ctes)?;
     let filter = &filter;
+    if !uqa_sql::semantics::contains_retrieval(filter) {
+        return scalar::visit(context, table, qualifier, filter, params, ctes, visitor);
+    }
     let relation = SingleRelation {
         relation_name: table,
         reference_name: table,
         qualifier,
     };
-    let output = if uqa_sql::semantics::contains_retrieval(filter)
-        && observes_score(filter, &ctes.scalar_subqueries, false)
-    {
+    let output = if observes_score(filter, &ctes.scalar_subqueries, false) {
         RetrievalOutput::CompleteScores
     } else {
         RetrievalOutput::Membership
@@ -448,9 +449,6 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
             .relation_retrieval
             .optimized(table, Some(filter), params, output)?
     };
-    if optimized.is_none() && !uqa_sql::semantics::contains_retrieval(filter) {
-        return scalar::visit(context, table, qualifier, filter, params, ctes, visitor);
-    }
     let scored = if is_jsonpath_fts_match_filter(filter) {
         execute_mixed_where_expr(context, relation, filter, params, ctes, output)?
     } else if let Some(entries) = optimized {
