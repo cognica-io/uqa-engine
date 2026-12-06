@@ -160,14 +160,7 @@ pub(super) fn observe_values<'a>(
         let selected = if constant_literal(value, types, control)? {
             Some(match value {
                 ScalarExpr::Literal(value @ (Value::Null | Value::Str(_))) => {
-                    OwnedScalarExpr::typed_literal(
-                        control.copy_value(value)?,
-                        control.copy_text("text")?,
-                        Some(ColumnType::Text.clone_with_control(control)?),
-                        None,
-                        None,
-                        control,
-                    )?
+                    output_literal(value, &ColumnType::Text, None, control)?
                 }
                 ScalarExpr::Cast { expr, .. } => expr.copy_for_rewrite(control)?,
                 value => value.copy_for_rewrite(control)?,
@@ -178,6 +171,23 @@ pub(super) fn observe_values<'a>(
         observe(name, selected)?;
     }
     Ok(())
+}
+
+/// A constant replacing a range-table column carries the output type and collation of that column.
+pub(in crate::optimizer) fn output_literal(
+    value: &Value,
+    ty: &ColumnType,
+    collation_oid: Option<u32>,
+    control: &ProductionControl<'_>,
+) -> Result<OwnedScalarExpr, SQLError> {
+    Ok(OwnedScalarExpr::typed_literal(
+        control.copy_value(value)?,
+        ty.catalog_name_with_control(control)?,
+        Some(ty.clone_with_control(control)?),
+        collation_oid,
+        None,
+        control,
+    )?)
 }
 
 pub(super) fn constant_literal(

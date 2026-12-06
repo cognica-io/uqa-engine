@@ -27,6 +27,8 @@ fn restored_triggers_return_decoded_rows_and_independent_record_copies(#[case] p
                  END $$;
                  CREATE TRIGGER keep_article BEFORE INSERT OR UPDATE ON indexed_articles
                  FOR EACH ROW EXECUTE FUNCTION keep_article();
+                 CREATE VIEW article_words AS SELECT a.id, a.words FROM indexed_articles a
+                 CROSS JOIN (VALUES (1 / 0)) AS unused(x);
                  INSERT INTO indexed_articles VALUES (1, 'cat:1 dogs:2'), (2, 'old:3')",
                 &[],
             )
@@ -51,7 +53,7 @@ fn restored_triggers_return_decoded_rows_and_independent_record_copies(#[case] p
                 .unwrap();
             assert_eq!(rows.affected_rows, 1);
             db.sql("ROLLBACK", &[]).unwrap();
-            db.sql("SELECT words::text FROM indexed_articles ORDER BY id", &[])
+            db.sql("SELECT words::text FROM article_words ORDER BY id", &[])
                 .unwrap()
                 .rows
                 .into_iter()
