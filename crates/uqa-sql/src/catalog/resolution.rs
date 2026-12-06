@@ -11,7 +11,7 @@ use crate::SQLError;
 
 mod production;
 mod relkind;
-pub use relkind::CatalogRelationKind;
+pub use relkind::{CatalogRelationKind, RelationKindCatalog};
 
 /// The usable namespace order and creation target of one analysis. An explicitly placed `pg_catalog` can leave the lookup order unchanged while changing the creation namespace, which `SearchPathMatchesCurrentEnvironment` also compares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,15 +138,7 @@ impl RelationKind {
     }
 
     pub const fn description(self) -> &'static str {
-        match self {
-            Self::Table => "table",
-            Self::Index => "index",
-            Self::Sequence => "sequence",
-            Self::View => "view",
-            Self::MaterializedView => "materialized view",
-            Self::ForeignTable => "foreign table",
-            Self::CompositeType => "composite type",
-        }
+        self.catalog_kind(false).description()
     }
 
     /// `get_relkind_objtype` uses the type that owns a composite relation in ownership errors.

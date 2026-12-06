@@ -7,7 +7,7 @@
 //! Physical relation kinds from `pg_class.relkind` and their `PostgreSQL` diagnostics.
 
 macro_rules! relation_kinds {
-    ($($kind:ident => ($code:literal, $plural:literal)),+ $(,)?) => {
+    ($($kind:ident => ($code:literal, $singular:literal, $plural:literal)),+ $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum CatalogRelationKind { $($kind),+ }
 
@@ -25,6 +25,10 @@ macro_rules! relation_kinds {
                 match self { $(Self::$kind => concat!("This operation is not supported for ", $plural, ".")),+ }
             }
 
+            pub const fn description(self) -> &'static str {
+                match self { $(Self::$kind => $singular),+ }
+            }
+
             pub const fn plural(self) -> &'static str {
                 match self { $(Self::$kind => $plural),+ }
             }
@@ -33,16 +37,16 @@ macro_rules! relation_kinds {
 }
 
 relation_kinds! {
-    Table => ("r", "tables"),
-    Index => ("i", "indexes"),
-    Sequence => ("S", "sequences"),
-    TOASTTable => ("t", "TOAST tables"),
-    View => ("v", "views"),
-    MaterializedView => ("m", "materialized views"),
-    CompositeType => ("c", "composite types"),
-    ForeignTable => ("f", "foreign tables"),
-    PartitionedTable => ("p", "partitioned tables"),
-    PartitionedIndex => ("I", "partitioned indexes"),
+    Table => ("r", "table", "tables"),
+    Index => ("i", "index", "indexes"),
+    Sequence => ("S", "sequence", "sequences"),
+    TOASTTable => ("t", "TOAST table", "TOAST tables"),
+    View => ("v", "view", "views"),
+    MaterializedView => ("m", "materialized view", "materialized views"),
+    CompositeType => ("c", "composite type", "composite types"),
+    ForeignTable => ("f", "foreign table", "foreign tables"),
+    PartitionedTable => ("p", "partitioned table", "partitioned tables"),
+    PartitionedIndex => ("I", "partitioned index", "partitioned indexes"),
 }
 
 impl CatalogRelationKind {
@@ -59,4 +63,13 @@ impl From<super::RelationKind> for CatalogRelationKind {
     fn from(kind: super::RelationKind) -> Self {
         kind.catalog_kind(false)
     }
+}
+
+/// Resolve the physical kind of the selected, schema-qualified catalog identity.
+pub trait RelationKindCatalog {
+    fn bound_relation_catalog_kind(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+        kind: super::RelationKind,
+    ) -> Result<CatalogRelationKind, crate::SQLError>;
 }

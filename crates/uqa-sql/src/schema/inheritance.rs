@@ -34,6 +34,7 @@ pub struct InheritanceContext<'a> {
 
 /// The parent relation that `INHERITS` names: `table_openrv` refuses indexes and composite types, and `MergeAttributes` accepts only tables. Foreign tables are not inheritance parents here.
 pub fn inheritance_parent_target(
+    catalog: &dyn crate::catalog::resolution::RelationKindCatalog,
     resolution: crate::catalog::resolution::RelationResolution,
     requested: &str,
 ) -> Result<String, SQLError> {
@@ -43,10 +44,9 @@ pub fn inheritance_parent_target(
         RelationResolution::Found(
             canonical,
             kind @ (RelationKind::Index | RelationKind::CompositeType),
-        ) => Err(crate::catalog::analysis::UnopenableRelation {
-            name: local_relation_name(&canonical),
-            kind: kind.catalog_kind(false),
-        }
+        ) => Err(crate::catalog::analysis::UnopenableRelation::from_bound(
+            catalog, &canonical, kind,
+        )?
         .error()),
         RelationResolution::Found(
             canonical,

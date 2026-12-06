@@ -146,3 +146,31 @@ fn policy_drop_uses_the_bound_relation_kind_before_if_exists() {
     db.sql("DROP POLICY visible ON local_data.entries", &[])
         .unwrap();
 }
+
+#[test]
+fn table_access_diagnostics_keep_the_index_partitioning() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE SCHEMA scoped;
+         CREATE TABLE scoped.entries (n integer) PARTITION BY RANGE (n);
+         CREATE INDEX entry_key ON scoped.entries(n);
+         CREATE SEQUENCE scoped.ids;
+         CREATE FUNCTION scoped.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'",
+        &[],
+    ).unwrap();
+    for sql in [
+        "SELECT nextval('scoped.entry_key'::regclass)",
+        "CREATE INDEX rejected ON scoped.entry_key(n)",
+        "CREATE TABLE rejected() INHERITS (scoped.entry_key)",
+        "CREATE RULE rejected AS ON DELETE TO scoped.entry_key DO NOTHING",
+        "CREATE TRIGGER rejected BEFORE INSERT ON scoped.entry_key FOR EACH ROW EXECUTE FUNCTION scoped.touch()",
+        "ALTER SEQUENCE scoped.ids OWNED BY scoped.entry_key.n",
+        "LOCK TABLE scoped.entry_key IN ACCESS SHARE MODE",
+    ] {
+        db.sql("BEGIN", &[]).unwrap();
+        let error = db.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42809"), "{sql}");
+        assert_eq!(error.detail(), Some("This operation is not supported for partitioned indexes."), "{sql}");
+        db.sql("ROLLBACK", &[]).unwrap();
+    }
+}

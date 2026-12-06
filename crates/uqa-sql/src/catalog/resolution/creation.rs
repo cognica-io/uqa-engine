@@ -23,7 +23,7 @@ use uqa_core::RelationIdentity;
 pub trait CreationRelationNames {
     fn contains(&self, relation: &RelationIdentity) -> bool;
 }
-pub trait CreationRelationGuards {
+pub trait CreationRelationGuards: super::RelationKindCatalog {
     fn named_type_exists(&self, identity: &RelationIdentity) -> bool;
     fn tables(&self) -> Box<dyn CreationRelationNames + '_>;
     fn views(&self) -> Box<dyn CreationRelationNames + '_>;
@@ -275,7 +275,7 @@ pub fn resolve_index_table_name(
         }
         // `table_open` refuses indexes and composite types before `DefineIndex` names the relations it cannot index.
         let unopenable = if catalog.indexes().contains(&relation) {
-            Some(CatalogRelationKind::Index)
+            Some(catalog.bound_relation_catalog_kind(&relation, super::RelationKind::Index)?)
         } else if catalog.composite_types().contains(&relation) {
             Some(CatalogRelationKind::CompositeType)
         } else {

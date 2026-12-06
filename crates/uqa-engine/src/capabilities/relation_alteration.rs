@@ -14,7 +14,7 @@ use uqa_execution::schema::{
     },
     sequences::role_ownership::{OwnedSequenceSecurityCatalog, OwnedSequenceSecurityRead},
 };
-use uqa_sql::catalog::resolution::RelationKind;
+use uqa_sql::catalog::resolution::{CatalogRelationKind, RelationKind, RelationKindCatalog};
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
     catalog::resolution::RelationResolution, schema::relation_alteration::RelationAlterNames,
@@ -32,6 +32,18 @@ impl Engine {
         }
     }
 }
+
+impl RelationKindCatalog for Engine {
+    fn bound_relation_catalog_kind(
+        &self,
+        relation: &RelationIdentity,
+        kind: RelationKind,
+    ) -> Result<CatalogRelationKind, SQLError> {
+        self.catalog_execution()
+            .bound_relation_catalog_kind(relation, kind)
+    }
+}
+
 impl RelationAlterNames for Engine {
     fn resolve_relation_kind(&self, name: &str) -> Result<RelationResolution, SQLError> {
         self.resolve_visible_relation_kind(name)

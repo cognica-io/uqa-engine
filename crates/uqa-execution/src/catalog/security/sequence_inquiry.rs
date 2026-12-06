@@ -8,7 +8,7 @@
 
 use crate::catalog::{
     context::CatalogContext,
-    projection::resolve_regclass_kind_by_oid,
+    projection::regclass_catalog_kind_by_oid,
     sequence::snapshot::{SequenceReadSnapshot, SequenceSnapshotSource},
 };
 use uqa_core::Value;
@@ -30,7 +30,7 @@ pub struct SequencePrivilegeReadContext<'a> {
 impl SequencePrivilegeReadContext<'_> {
     pub fn has_sequence_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
         sequence_privilege_value(&self.inquiry, self.snapshots, arguments, |oid| {
-            resolve_regclass_kind_by_oid(&self.catalog, oid)
+            regclass_catalog_kind_by_oid(&self.catalog, oid)
         })
     }
 }

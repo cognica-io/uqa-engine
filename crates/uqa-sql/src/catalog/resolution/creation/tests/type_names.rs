@@ -21,6 +21,16 @@ impl Names {
         Box::new(Present(self.kind == kind))
     }
 }
+impl crate::catalog::resolution::RelationKindCatalog for Names {
+    fn bound_relation_catalog_kind(
+        &self,
+        _: &uqa_core::RelationIdentity,
+        kind: crate::catalog::resolution::RelationKind,
+    ) -> Result<crate::catalog::resolution::CatalogRelationKind, crate::SQLError> {
+        Ok(kind.into())
+    }
+}
+
 impl CreationRelationGuards for Names {
     fn named_type_exists(&self, identity: &RelationIdentity) -> bool {
         self.kind == "domain" && identity == &self.identity

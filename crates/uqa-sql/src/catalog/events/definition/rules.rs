@@ -101,7 +101,7 @@ impl EventAnalysisContext<'_> {
                 message: format!("\"{}\" is a foreign table", relation.name),
             });
         }
-        Self::event_relation_from_resolution(name, resolution)
+        self.event_relation_from_resolution(name, resolution)
     }
 
     fn resolve_visible_rule_action_relation(

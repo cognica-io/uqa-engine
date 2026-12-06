@@ -97,7 +97,7 @@ pub fn resolve_regclass_oid(
 
 impl CatalogContext<'_> {
     /// Read the physical kind of the already bound identity from the statement's catalog.
-    pub(crate) fn bound_relation_catalog_kind(
+    pub fn bound_relation_catalog_kind(
         &self,
         relation: &uqa_core::RelationIdentity,
         kind: RelationKind,
@@ -124,6 +124,14 @@ impl CatalogContext<'_> {
 }
 
 pub fn resolve_regclass_kind_by_oid(
+    context: &CatalogContext<'_>,
+    oid: i64,
+) -> Result<Option<(String, String)>, SQLError> {
+    Ok(regclass_catalog_kind_by_oid(context, oid)?
+        .map(|(name, kind)| (name, kind.catalog_code().to_owned())))
+}
+
+pub(crate) fn regclass_catalog_kind_by_oid(
     context: &CatalogContext<'_>,
     oid: i64,
 ) -> Result<Option<(String, CatalogRelationKind)>, SQLError> {
