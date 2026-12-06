@@ -91,9 +91,8 @@ impl<'a> Interpreter<'a> {
             out_datums,
             found: parsed.found_datum,
             last_row_count: 0,
-            // Trigger activation returns one event row even when its catalog declaration retains SETOF.
-            is_set: def.returns_set()
-                && !uqa_sql::routines::declaration::routine_returns_trigger(def),
+            // The parser supplies NEW only for a DML trigger, whose activation returns one event row.
+            is_set: def.returns_set() && parsed.new_datum.is_none(),
             returns_void: parsed.scalar_result_oid
                 == Some(uqa_sql::catalog::type_metadata::pg_type_oid(
                     &ColumnType::Void,

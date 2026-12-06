@@ -234,7 +234,7 @@ impl Interpreter<'_> {
             let value = self.eval_return_value(value)?;
             self.validate_record_return(&value, self.ret_record_types.as_deref())?;
             self.ret = match &self.def.returns {
-                FunctionReturns::Scalar { type_name } => {
+                FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name } => {
                     self.coerce_return(type_name, &value, source.as_ref())?
                 }
                 _ => value,

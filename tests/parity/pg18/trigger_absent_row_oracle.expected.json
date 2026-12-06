@@ -1060,6 +1060,51 @@
       "results": [],
       "notices": [],
       "id": "statement_scalar_rejected"
+    },
+    {
+      "sql": "CREATE FUNCTION public.set_scalar_trigger_result() RETURNS SETOF trigger LANGUAGE plpgsql AS $$BEGIN RETURN 42; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_statement_scalar_fn"
+    },
+    {
+      "sql": "CREATE TRIGGER scalar_result BEFORE TRUNCATE ON second_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.set_scalar_trigger_result()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_statement_scalar_trigger"
+    },
+    {
+      "sql": "TRUNCATE second_rows.entries",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "cannot return non-composite value from function returning composite type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "set_statement_scalar_rejected"
     }
   ]
 }

@@ -195,6 +195,18 @@
     {
       "id": "statement_scalar_rejected",
       "sql": "TRUNCATE first_rows.entries"
+    },
+    {
+      "id": "set_statement_scalar_fn",
+      "sql": "CREATE FUNCTION public.set_scalar_trigger_result() RETURNS SETOF trigger LANGUAGE plpgsql AS $$BEGIN RETURN 42; END$$"
+    },
+    {
+      "id": "set_statement_scalar_trigger",
+      "sql": "CREATE TRIGGER scalar_result BEFORE TRUNCATE ON second_rows.entries FOR EACH STATEMENT EXECUTE FUNCTION public.set_scalar_trigger_result()"
+    },
+    {
+      "id": "set_statement_scalar_rejected",
+      "sql": "TRUNCATE second_rows.entries"
     }
   ]
 }
