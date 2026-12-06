@@ -124,6 +124,8 @@ fn validate_table<S: Clone + 'static>(
             .collect(),
     );
     let mut source = LocalTableRowSource::new(LocalTableScanConfig {
+        tuple_header_projection:
+            crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
         cancellation: inputs.cancellation.clone(),
         serializable: inputs.tables.serializable_read(&name)?,
         column_definitions: Arc::new(table.column_definitions()).into(),

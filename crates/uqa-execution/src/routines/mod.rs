@@ -56,6 +56,9 @@ mod state;
 mod statements;
 mod transaction_control;
 pub use records::shape_trigger_outcome;
+mod trigger_tuple;
+pub use trigger_tuple::TriggerResult;
+pub(crate) use trigger_tuple::{TriggerInput, TriggerTuple};
 
 pub struct TriggerRoutineContext {
     pub row_descriptor: std::sync::Arc<uqa_sql::expr::composites::CompositeTypeDescriptor>,

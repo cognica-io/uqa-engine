@@ -72,13 +72,16 @@ impl LocalTableRowSource {
         if self.command_changes.is_some() {
             return self.next_command_physical_rows_batch(max_rows);
         }
-        if crate::query::generated::projection_contains_virtual_generated_column(
-            &self.column_definitions,
-            &self.columns,
-        ) || crate::query::document_projection::projections_use_tuple_metadata(
-            &self.columns,
-            &self.column_definitions,
-        ) {
+        if self.tuple_header_projection.retains_header()
+            || crate::query::generated::projection_contains_virtual_generated_column(
+                &self.column_definitions,
+                &self.columns,
+            )
+            || crate::query::document_projection::projections_use_tuple_metadata(
+                &self.columns,
+                &self.column_definitions,
+            )
+        {
             return self.next_stored_physical_rows_batch(max_rows);
         }
         if let Some(rows) = self.next_borrowed_physical_rows_batch(max_rows)? {
@@ -232,21 +235,13 @@ impl LocalTableRowSource {
                 };
                 document
             };
-            let values = crate::query::document_projection::project_stored_row(
-                &mut document,
-                &self.columns,
-                &self.column_definitions,
-                self.tuple_headers(),
-            )?;
-            let value_refs = values.iter().collect::<Vec<_>>();
+            let row = self.project_stored_document(&mut document)?;
             if let Some(predicate) = self.predicate.as_ref() {
-                if !predicate.keep(&value_refs)? {
+                if !predicate.keep_row(&self.physical_schema.view(&row))? {
                     continue;
                 }
             }
-            rows.push(
-                self.with_lock_identity(crate::PhysicalRow::from_values(values), pin.doc_id)?,
-            );
+            rows.push(self.with_lock_identity(row, pin.doc_id)?);
         }
         Ok(rows)
     }
@@ -283,24 +278,34 @@ impl LocalTableRowSource {
                         self.table_name
                     ))
                 })?;
-                let values = crate::query::document_projection::project_stored_row(
-                    &mut document,
-                    &self.columns,
-                    &self.column_definitions,
-                    self.tuple_headers(),
-                )?;
-                let value_refs = values.iter().collect::<Vec<_>>();
+                let row = self.project_stored_document(&mut document)?;
                 if let Some(predicate) = self.predicate.as_ref() {
-                    if !predicate.keep(&value_refs)? {
+                    if !predicate.keep_row(&self.physical_schema.view(&row))? {
                         continue;
                     }
                 }
-                rows.push(
-                    self.with_lock_identity(crate::PhysicalRow::from_values(values), doc_id)?,
-                );
+                rows.push(self.with_lock_identity(row, doc_id)?);
             }
         }
         Ok(rows)
+    }
+
+    pub(super) fn project_stored_document(
+        &self,
+        document: &mut uqa_storage::StoredDocument,
+    ) -> Result<crate::PhysicalRow, SQLError> {
+        let (values, metadata) = crate::query::document_projection::project_stored_row_image(
+            document,
+            &self.columns,
+            &self.column_definitions,
+            self.tuple_headers(),
+            self.tuple_header_projection,
+        )?;
+        let mut row = crate::PhysicalRow::from_values(values);
+        row.tuple_slot = self
+            .tuple_header_projection
+            .stored_slot(metadata, self.column_definitions.len());
+        Ok(row)
     }
 
     pub(super) fn with_lock_identity(

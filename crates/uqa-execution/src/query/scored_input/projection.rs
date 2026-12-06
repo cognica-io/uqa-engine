@@ -9,6 +9,23 @@
 use crate::ProjectedValueSlot;
 use uqa_sql::ast::ColumnDef;
 
+impl super::ScoredDocumentSource {
+    /// Read the stored header with its row when a downstream consumer observes the complete tuple.
+    pub(in crate::query) fn with_tuple_header_projection(
+        mut self,
+        projection: crate::query::document_projection::TupleHeaderProjection,
+    ) -> Self {
+        self.tuple_header_projection =
+            projection.for_columns(self.schema.columns(), &self.column_definitions);
+        self
+    }
+
+    pub(super) fn requires_materialization(&self) -> bool {
+        self.projection_properties.requires_materialization
+            || self.tuple_header_projection.retains_header()
+    }
+}
+
 pub(super) struct ProjectionProperties {
     pub(super) requires_materialization: bool,
     pub(super) identity: bool,

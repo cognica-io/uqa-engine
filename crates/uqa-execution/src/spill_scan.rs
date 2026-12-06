@@ -10,7 +10,7 @@
 //! `open`, so disk batches are decoded one at a time and the file is removed
 //! even when execution stops early.
 
-use crate::batch::{Batch, RowSchema};
+use crate::batch::{Batch, RowSchema, TupleSlot};
 use crate::physical::{BackwardScanSupport, ExecResult, PhysicalOperator};
 use crate::spill::{SharedSpill, SharedSpillReader, SpillBuffer, SpillDrain};
 
@@ -27,17 +27,19 @@ pub struct SharedSpillScan {
     source: SharedSpill,
     schema: RowSchema,
     reader: Option<SharedSpillReader>,
+    cte_slot: Option<TupleSlot>,
     _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl SharedSpillScan {
-    pub(crate) fn boxed_with_control(
+    pub(crate) fn from_cte_with_control(
         source: SharedSpill,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Box<Self>, uqa_sql::SQLError> {
         let memory = control.reserve(size_of::<Self>())?;
         let schema = source.row_schema().clone();
         Ok(Box::new(Self {
+            cte_slot: Some(TupleSlot::minimal(schema.len())),
             source,
             schema,
             reader: None,
@@ -48,6 +50,7 @@ impl SharedSpillScan {
         let schema = source.row_schema().clone();
         Self {
             _memory: None,
+            cte_slot: None,
             source,
             schema,
             reader: None,
@@ -74,9 +77,19 @@ impl PhysicalOperator for SharedSpillScan {
     }
 
     fn next(&mut self) -> ExecResult<Option<Batch>> {
-        self.reader
+        let Some(mut batch) = self
+            .reader
             .as_mut()
-            .map_or(Ok(None), |reader| reader.next().transpose())
+            .map_or(Ok(None), |reader| reader.next().transpose())?
+        else {
+            return Ok(None);
+        };
+        if let Some(slot) = &self.cte_slot {
+            for row in &mut batch.rows {
+                row.tuple_slot = slot.clone();
+            }
+        }
+        Ok(Some(batch))
     }
 
     fn close(&mut self) -> ExecResult<()> {

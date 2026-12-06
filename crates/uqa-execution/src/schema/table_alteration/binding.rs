@@ -92,6 +92,13 @@ pub(super) fn bind_alteration(
         },
     )?;
     binding
-        .map(|binding| targets::bind_table_alteration(binding.value, statement))
+        .map(|binding| {
+            let target = binding.value;
+            let kind = context
+                .authority
+                .catalog
+                .bound_relation_catalog_kind(&target.relation, target.kind)?;
+            targets::bind_table_alteration(target.with_catalog_kind(kind), statement)
+        })
         .transpose()
 }

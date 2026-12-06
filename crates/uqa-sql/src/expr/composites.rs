@@ -36,7 +36,7 @@ pub(crate) use ownership::begin_descriptor;
 pub use ownership::{
     descriptor_with_control, CompositeDescriptorInput, OwnedCompositeTypeDescriptor,
 };
-pub use retained::CompositeConstantSource;
+pub use retained::{form_tuple_header_with_control, CompositeConstantSource, FormedTupleHeader};
 pub use retention::{
     flatten_value_with_control, retain_expression_value_with_control, retain_value_with_control,
 };

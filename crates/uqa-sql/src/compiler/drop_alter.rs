@@ -392,6 +392,16 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
             }
         };
         let action = match cmd.subtype() {
+            AlterTableType::AtEnableRowSecurity | AlterTableType::AtDisableRowSecurity => {
+                AlterTableAction::SetRowSecurity(crate::ast::RowSecuritySetting::Enabled(
+                    cmd.subtype() == AlterTableType::AtEnableRowSecurity,
+                ))
+            }
+            AlterTableType::AtForceRowSecurity | AlterTableType::AtNoForceRowSecurity => {
+                AlterTableAction::SetRowSecurity(crate::ast::RowSecuritySetting::Forced(
+                    cmd.subtype() == AlterTableType::AtForceRowSecurity,
+                ))
+            }
             AlterTableType::AtSetLogged => AlterTableAction::SetPersistence {
                 persistence: RelationPersistence::Permanent,
             },

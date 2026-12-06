@@ -78,6 +78,7 @@ pub mod cte;
 
 pub(crate) mod initialization;
 pub mod privileges;
+pub(crate) mod row_security;
 
 pub mod table_sources;
 

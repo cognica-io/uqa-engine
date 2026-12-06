@@ -525,6 +525,9 @@ fn run_alter_table_action<S: Clone + 'static>(
                 .events
                 .set_rule_enable_mode(&stmt.table, &name, mode)?;
         }
+        AlterTableAction::SetRowSecurity(setting) => {
+            row_security::set_flags(&context.constraints.publication, &stmt.table, setting)?;
+        }
         AlterTableAction::SetPersistence { persistence } => {
             return Err(SQLError::Unsupported(format!(
                 "ALTER TABLE SET {} is not supported for tables",

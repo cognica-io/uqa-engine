@@ -44,6 +44,8 @@ impl<S: Clone> CTEScope<S> {
             subquery_arena: super::ScalarSubqueryArena::default(),
             source_outer_rewrites: None,
             lock_identities: LockIdentityOptions::default(),
+            tuple_header_projection:
+                crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
             row_lock: None,
             visible_cte_names: BindingNameSet::new(),
             recursive_control_widths: BindingMap::new(),
@@ -56,6 +58,9 @@ impl<S: Clone> CTEScope<S> {
             catalog_revision: None,
             catalog_resolution: None,
             privilege_subject: None,
+            row_security: uqa_sql::catalog::row_security::RowSecurityMode::from_enabled(
+                uqa_sql::semantics::parameters::catalog::ROW_SECURITY_DEFAULT,
+            ),
             command_cte_snapshot: None,
             statement_commands: None,
         })

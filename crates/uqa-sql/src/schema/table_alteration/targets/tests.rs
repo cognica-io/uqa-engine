@@ -151,3 +151,63 @@ fn forbidden_view_actions_match_independent_postgresql_diagnostics() {
         "the captured view action cases must be retained"
     );
 }
+
+#[test]
+fn row_policy_alter_actions_report_the_first_disallowed_command() {
+    for (kind, physical, actions, label, plural) in [
+        (
+            RelationKind::View,
+            CatalogRelationKind::View,
+            "ADD COLUMN n integer, FORCE ROW LEVEL SECURITY",
+            "ADD COLUMN",
+            "views",
+        ),
+        (
+            RelationKind::ForeignTable,
+            CatalogRelationKind::ForeignTable,
+            "ADD COLUMN n integer, FORCE ROW LEVEL SECURITY",
+            "FORCE ROW SECURITY",
+            "foreign tables",
+        ),
+        (
+            RelationKind::Sequence,
+            CatalogRelationKind::Sequence,
+            "DISABLE ROW LEVEL SECURITY, ALTER COLUMN missing SET DEFAULT 1",
+            "DISABLE ROW SECURITY",
+            "sequences",
+        ),
+        (
+            RelationKind::Index,
+            CatalogRelationKind::PartitionedIndex,
+            "NO FORCE ROW LEVEL SECURITY",
+            "NO FORCE ROW SECURITY",
+            "partitioned indexes",
+        ),
+        (
+            RelationKind::Index,
+            CatalogRelationKind::Index,
+            "ENABLE ROW LEVEL SECURITY",
+            "ENABLE ROW SECURITY",
+            "indexes",
+        ),
+    ] {
+        let sql = format!("ALTER TABLE scoped.entries {actions}");
+        let target = RelationAlterTarget::from_name("scoped.entries".into(), kind)
+            .unwrap()
+            .with_catalog_kind(physical);
+        let Err(error) = bind_table_alteration(target, statement(&sql)) else {
+            panic!("expected rejected ALTER action for {sql}");
+        };
+        assert_eq!(error.sqlstate(), Some("42809"), "{sql}");
+        assert_eq!(
+            error.primary().to_string(),
+            format!("ALTER action {label} cannot be performed on relation \"entries\""),
+            "{sql}"
+        );
+        assert_eq!(
+            error.detail(),
+            Some(format!("This operation is not supported for {plural}.").as_str()),
+            "{sql}"
+        );
+    }
+}

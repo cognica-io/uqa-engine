@@ -44,6 +44,9 @@ impl TablePrivilegeRead for TablePrivilegeGuard<'_> {
     }
 }
 impl TablePrivilegeState for TableState {
+    fn row_security(&self) -> uqa_execution::catalog::security::table_inquiry::TablePolicies {
+        self.row_security.snapshot()
+    }
     fn role_owner(&self) -> uqa_sql::catalog::roles::RoleIdentity {
         self.role_owner()
     }

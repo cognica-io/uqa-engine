@@ -1,0 +1,2584 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT oid, relname::text, reltype, relkind, has_table_privilege('public',oid,'SELECT') FROM pg_class WHERE relname IN ('pg_policy','pg_policies') ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "reltype",
+            "relkind",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            26,
+            25,
+            26,
+            18,
+            16
+          ],
+          "rows": [
+            [
+              "3256",
+              "pg_policy",
+              "10084",
+              "r",
+              "t"
+            ],
+            [
+              "12018",
+              "pg_policies",
+              "12020",
+              "v",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalogs"
+    },
+    {
+      "sql": "SELECT c.relname::text, a.attnum, a.attname::text, t.typname::text FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON t.oid=a.atttypid WHERE c.relname IN ('pg_policy','pg_policies') AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.oid, a.attnum",
+      "command_tags": [
+        "SELECT 16"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "typname"
+          ],
+          "type_oids": [
+            25,
+            21,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "pg_policy",
+              "1",
+              "oid",
+              "oid"
+            ],
+            [
+              "pg_policy",
+              "2",
+              "polname",
+              "name"
+            ],
+            [
+              "pg_policy",
+              "3",
+              "polrelid",
+              "oid"
+            ],
+            [
+              "pg_policy",
+              "4",
+              "polcmd",
+              "char"
+            ],
+            [
+              "pg_policy",
+              "5",
+              "polpermissive",
+              "bool"
+            ],
+            [
+              "pg_policy",
+              "6",
+              "polroles",
+              "_oid"
+            ],
+            [
+              "pg_policy",
+              "7",
+              "polqual",
+              "pg_node_tree"
+            ],
+            [
+              "pg_policy",
+              "8",
+              "polwithcheck",
+              "pg_node_tree"
+            ],
+            [
+              "pg_policies",
+              "1",
+              "schemaname",
+              "name"
+            ],
+            [
+              "pg_policies",
+              "2",
+              "tablename",
+              "name"
+            ],
+            [
+              "pg_policies",
+              "3",
+              "policyname",
+              "name"
+            ],
+            [
+              "pg_policies",
+              "4",
+              "permissive",
+              "text"
+            ],
+            [
+              "pg_policies",
+              "5",
+              "roles",
+              "_name"
+            ],
+            [
+              "pg_policies",
+              "6",
+              "cmd",
+              "text"
+            ],
+            [
+              "pg_policies",
+              "7",
+              "qual",
+              "text"
+            ],
+            [
+              "pg_policies",
+              "8",
+              "with_check",
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "columns"
+    },
+    {
+      "sql": "CREATE ROLE policy_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader"
+    },
+    {
+      "sql": "CREATE ROLE policy_observer",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer"
+    },
+    {
+      "sql": "CREATE TABLE policy_entries (v integer PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO policy_entries VALUES (-1), (1), (2), (12)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "GRANT SELECT, UPDATE ON policy_entries TO policy_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_table"
+    },
+    {
+      "sql": "CREATE TABLE private_entries(v integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_private"
+    },
+    {
+      "sql": "CREATE VIEW owner_entries AS SELECT v FROM policy_entries",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_view"
+    },
+    {
+      "sql": "CREATE VIEW caller_entries WITH (security_invoker=true) AS SELECT v FROM policy_entries",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "caller_view"
+    },
+    {
+      "sql": "CREATE VIEW nested_entries AS SELECT v FROM caller_entries",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_view"
+    },
+    {
+      "sql": "GRANT SELECT ON owner_entries,caller_entries,nested_entries TO policy_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_views"
+    },
+    {
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relrowsecurity",
+            "relforcerowsecurity"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "initial_flags"
+    },
+    {
+      "sql": "ALTER TABLE policy_entries ENABLE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "enable"
+    },
+    {
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relrowsecurity",
+            "relforcerowsecurity"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "enabled_flags"
+    },
+    {
+      "sql": "SET ROLE policy_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_default"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_select"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner"
+    },
+    {
+      "sql": "CREATE POLICY positive ON policy_entries AS RESTRICTIVE FOR SELECT TO policy_reader USING (v > 0)",
+      "command_tags": [
+        "CREATE POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restrict"
+    },
+    {
+      "sql": "CREATE POLICY edit ON policy_entries AS PERMISSIVE FOR UPDATE TO PUBLIC USING (v > 1) WITH CHECK (v < 10)",
+      "command_tags": [
+        "CREATE POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "edit"
+    },
+    {
+      "sql": "SELECT polname::text, polrelid::regclass::text, polcmd, polpermissive, polroles = ARRAY[0::oid] AS public_role, polroles = ARRAY['policy_reader'::regrole::oid] AS reader_role, pg_get_expr(polqual,polrelid) AS qual, pg_get_expr(polwithcheck,polrelid) AS with_check FROM pg_policy WHERE polrelid='policy_entries'::regclass ORDER BY polname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "polname",
+            "polrelid",
+            "polcmd",
+            "polpermissive",
+            "public_role",
+            "reader_role",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            18,
+            16,
+            16,
+            16,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "edit",
+              "policy_entries",
+              "w",
+              "t",
+              "t",
+              "f",
+              "(v > 1)",
+              "(v < 10)"
+            ],
+            [
+              "positive",
+              "policy_entries",
+              "r",
+              "f",
+              "f",
+              "t",
+              "(v > 0)",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "role_catalog"
+    },
+    {
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "policyname",
+            "permissive",
+            "roles",
+            "cmd",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "public",
+              "policy_entries",
+              "edit",
+              "PERMISSIVE",
+              "{public}",
+              "UPDATE",
+              "(v > 1)",
+              "(v < 10)"
+            ],
+            [
+              "public",
+              "policy_entries",
+              "positive",
+              "RESTRICTIVE",
+              "{policy_reader}",
+              "SELECT",
+              "(v > 0)",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SET ROLE policy_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_role"
+    },
+    {
+      "sql": "SELECT has_table_privilege('policy_entries','SELECT')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observer_privilege"
+    },
+    {
+      "sql": "SET row_security=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_off"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries WHERE false",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_without_select"
+    },
+    {
+      "sql": "RESET row_security",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_reset"
+    },
+    {
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "policyname",
+            "permissive",
+            "roles",
+            "cmd",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "public",
+              "policy_entries",
+              "edit",
+              "PERMISSIVE",
+              "{public}",
+              "UPDATE",
+              "(v > 1)",
+              "(v < 10)"
+            ],
+            [
+              "public",
+              "policy_entries",
+              "positive",
+              "RESTRICTIVE",
+              "{policy_reader}",
+              "SELECT",
+              "(v > 0)",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observer_view"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observer_done"
+    },
+    {
+      "sql": "CREATE POLICY small ON policy_entries FOR SELECT TO policy_reader USING (v < 10)",
+      "command_tags": [
+        "CREATE POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "permit"
+    },
+    {
+      "sql": "SET ROLE policy_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_role"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "visible_rows"
+    },
+    {
+      "sql": "SELECT x.visible FROM policy_entries AS x(visible) ORDER BY x.visible",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "visible"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliased_columns"
+    },
+    {
+      "sql": "SELECT count(*) FROM policy_entries",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "protected_projection"
+    },
+    {
+      "sql": "SELECT v FROM ONLY policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "root_only"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries WHERE v = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "matching_key"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries WHERE v = 12",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other_key"
+    },
+    {
+      "sql": "SELECT a.v, b.v AS next FROM policy_entries a JOIN policy_entries b ON b.v=a.v+1 ORDER BY a.v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "next"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "self_join"
+    },
+    {
+      "sql": "SELECT input.v, entry.v AS matched FROM (VALUES(-1),(1),(12)) AS input(v) LEFT JOIN policy_entries entry ON entry.v=input.v ORDER BY input.v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "matched"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "-1",
+              null
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "12",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nullable_join_side"
+    },
+    {
+      "sql": "SELECT i.v FROM (VALUES(-1),(1),(12)) AS i(v) WHERE EXISTS (SELECT 1 FROM policy_entries e WHERE e.v=i.v) ORDER BY i.v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "correlated_reader"
+    },
+    {
+      "sql": "WITH visible AS MATERIALIZED (SELECT v FROM policy_entries) SELECT v FROM visible ORDER BY v",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "materialized_reader"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v FOR UPDATE",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "locked_select"
+    },
+    {
+      "sql": "SELECT e.v FROM policy_entries e ORDER BY e.v FOR SHARE OF e",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "locked_share"
+    },
+    {
+      "sql": "SELECT a.v, b.v AS locked FROM policy_entries a CROSS JOIN policy_entries b ORDER BY a.v,b.v FOR NO KEY UPDATE OF b",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "locked"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ],
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "locked_one_alias"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries WHERE v=1 FOR KEY SHARE",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "locked_one_key"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM private_entries)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_pruned"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM private_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table private_entries",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordinary_checked"
+    },
+    {
+      "sql": "WITH hidden AS (SELECT v FROM private_entries) SELECT 1 AS ok",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_unused"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "warm_query"
+    },
+    {
+      "sql": "PREPARE policy_probe AS SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "planning"
+    },
+    {
+      "sql": "EXECUTE policy_probe",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "warm_plan"
+    },
+    {
+      "sql": "SET row_security=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "settings_off"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_query"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries WHERE false",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_empty"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_limit"
+    },
+    {
+      "sql": "SELECT e.v FROM policy_entries e JOIN (VALUES (1)) q(v) ON false",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_pruned_join"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_pruned_subquery"
+    },
+    {
+      "sql": "WITH v AS MATERIALIZED (SELECT v FROM policy_entries) SELECT v FROM v WHERE false",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "off_pruned_cte"
+    },
+    {
+      "sql": "SELECT 1 AS ok",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "off_no_table"
+    },
+    {
+      "sql": "EXECUTE policy_probe",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cached_plan"
+    },
+    {
+      "sql": "PREPARE blocked_probe AS SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "prepare_off"
+    },
+    {
+      "sql": "EXECUTE blocked_probe",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "26000",
+        "message": "prepared statement \"blocked_probe\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "rejected_plan"
+    },
+    {
+      "sql": "WITH unused AS (SELECT v FROM policy_entries) SELECT 1 AS ok",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unreferenced"
+    },
+    {
+      "sql": "SELECT CASE WHEN false THEN (SELECT v FROM policy_entries) ELSE 9 END AS v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "folded_case"
+    },
+    {
+      "sql": "SELECT i FROM (VALUES (1)) q(i) WHERE false AND EXISTS (SELECT v FROM policy_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "dead_from"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM private_entries)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unrelated"
+    },
+    {
+      "sql": "WITH policy_entries AS (SELECT 3 AS v) SELECT v FROM policy_entries",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "WITH policy_entries AS (SELECT 3 AS v) SELECT v FROM public.policy_entries",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_shadow"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT v FROM owner_entries)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "hidden_owner_view"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT v FROM caller_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "hidden_invoker_view"
+    },
+    {
+      "sql": "SELECT 1 AS ok WHERE false AND EXISTS (SELECT v FROM nested_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "hidden_nested_view"
+    },
+    {
+      "sql": "SELECT nonexisting FROM policy_entries",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"nonexisting\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_column"
+    },
+    {
+      "sql": "EXPLAIN (COSTS OFF) SELECT 1 AS ok WHERE false AND EXISTS (SELECT 1 FROM policy_entries)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"policy_entries\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pruned_explain"
+    },
+    {
+      "sql": "RESET row_security",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "settings_reset"
+    },
+    {
+      "sql": "EXECUTE policy_probe",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reused_plan"
+    },
+    {
+      "sql": "DEALLOCATE policy_probe",
+      "command_tags": [
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_plan"
+    },
+    {
+      "sql": "UPDATE policy_entries SET v=3 WHERE v=2 RETURNING v",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "edit_visible"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "updated_rows"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_done"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "-1"
+            ],
+            [
+              "1"
+            ],
+            [
+              "3"
+            ],
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owner_rows"
+    },
+    {
+      "sql": "ALTER TABLE policy_entries FORCE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "force"
+    },
+    {
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relrowsecurity",
+            "relforcerowsecurity"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "forced_flags"
+    },
+    {
+      "sql": "ALTER TABLE policy_entries NO FORCE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "noforce"
+    },
+    {
+      "sql": "ALTER POLICY positive ON policy_entries RENAME TO positive_values",
+      "command_tags": [
+        "ALTER POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "DROP POLICY edit ON policy_entries",
+      "command_tags": [
+        "DROP POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "policyname",
+            "permissive",
+            "roles",
+            "cmd",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "public",
+              "policy_entries",
+              "positive_values",
+              "RESTRICTIVE",
+              "{policy_reader}",
+              "SELECT",
+              "(v > 0)",
+              null
+            ],
+            [
+              "public",
+              "policy_entries",
+              "small",
+              "PERMISSIVE",
+              "{policy_reader}",
+              "SELECT",
+              "(v < 10)",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_rename_drop"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "ALTER POLICY positive_values ON policy_entries TO PUBLIC USING (v > 1)",
+      "command_tags": [
+        "ALTER POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change"
+    },
+    {
+      "sql": "DROP POLICY small ON policy_entries",
+      "command_tags": [
+        "DROP POLICY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_small"
+    },
+    {
+      "sql": "SELECT polname::text, polrelid::regclass::text, polcmd, polpermissive, polroles = ARRAY[0::oid] AS public_role, polroles = ARRAY['policy_reader'::regrole::oid] AS reader_role, pg_get_expr(polqual,polrelid) AS qual, pg_get_expr(polwithcheck,polrelid) AS with_check FROM pg_policy WHERE polrelid='policy_entries'::regclass ORDER BY polname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "polname",
+            "polrelid",
+            "polcmd",
+            "polpermissive",
+            "public_role",
+            "reader_role",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            18,
+            16,
+            16,
+            16,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "positive_values",
+              "policy_entries",
+              "r",
+              "f",
+              "t",
+              "f",
+              "(v > 1)",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "changed_catalog"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "policyname",
+            "permissive",
+            "roles",
+            "cmd",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "public",
+              "policy_entries",
+              "positive_values",
+              "RESTRICTIVE",
+              "{policy_reader}",
+              "SELECT",
+              "(v > 0)",
+              null
+            ],
+            [
+              "public",
+              "policy_entries",
+              "small",
+              "PERMISSIVE",
+              "{policy_reader}",
+              "SELECT",
+              "(v < 10)",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_rollback"
+    },
+    {
+      "sql": "ALTER TABLE policy_entries DISABLE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "disable"
+    },
+    {
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relrowsecurity",
+            "relforcerowsecurity"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "disabled_flags"
+    },
+    {
+      "sql": "SET ROLE policy_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_disable"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "-1"
+            ],
+            [
+              "1"
+            ],
+            [
+              "3"
+            ],
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "all_when_disabled"
+    },
+    {
+      "sql": "SET row_security=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "off_disabled"
+    },
+    {
+      "sql": "SELECT v FROM policy_entries ORDER BY v",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "-1"
+            ],
+            [
+              "1"
+            ],
+            [
+              "3"
+            ],
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "off_disabled_read"
+    },
+    {
+      "sql": "RESET row_security",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "off_disabled_reset"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP VIEW nested_entries, caller_entries, owner_entries",
+      "command_tags": [
+        "DROP VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean_views"
+    },
+    {
+      "sql": "DROP TABLE private_entries",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean_private"
+    },
+    {
+      "sql": "DROP TABLE policy_entries",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "policyname",
+            "permissive",
+            "roles",
+            "cmd",
+            "qual",
+            "with_check"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dropped_view"
+    },
+    {
+      "sql": "DROP ROLE policy_reader, policy_observer",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_roles"
+    },
+    {
+      "sql": "CREATE ROLE policy_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_owner"
+    },
+    {
+      "sql": "CREATE TABLE forced_entries(v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_table"
+    },
+    {
+      "sql": "ALTER TABLE forced_entries OWNER TO policy_owner",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "transfer"
+    },
+    {
+      "sql": "SET ROLE policy_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_role"
+    },
+    {
+      "sql": "ALTER TABLE forced_entries ENABLE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_enable"
+    },
+    {
+      "sql": "SET row_security=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_off"
+    },
+    {
+      "sql": "SELECT v FROM forced_entries",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_bypass"
+    },
+    {
+      "sql": "ALTER TABLE forced_entries FORCE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_force"
+    },
+    {
+      "sql": "SELECT v FROM forced_entries WHERE false",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "query would be affected by row-level security policy for table \"forced_entries\"",
+        "detail": null,
+        "hint": "To disable the policy for the table's owner, use ALTER TABLE NO FORCE ROW LEVEL SECURITY."
+      },
+      "results": [],
+      "notices": [],
+      "id": "owner_error"
+    },
+    {
+      "sql": "ALTER TABLE forced_entries NO FORCE ROW LEVEL SECURITY",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_noforce"
+    },
+    {
+      "sql": "SELECT v FROM forced_entries LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_bypass_again"
+    },
+    {
+      "sql": "RESET row_security",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_reset"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_end"
+    },
+    {
+      "sql": "DROP TABLE forced_entries",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_drop_table"
+    },
+    {
+      "sql": "DROP ROLE policy_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_drop"
+    }
+  ]
+}

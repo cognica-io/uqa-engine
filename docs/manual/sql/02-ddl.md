@@ -472,7 +472,7 @@ REVOKE GRANT OPTION FOR UPDATE ON TABLE orders FROM app_delegate CASCADE;
 
 With the built-in default privileges, an ordinary table starts with a NULL ACL and owner access to `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, and `MAINTAIN`. An owner may revoke these ordinary privileges from itself; subsequent access follows the ACL, including inherited roles and independent grants, while ownership still permits ALTER, DROP and privilege regrant through implicit grant options. A column grant permits access only to the granted columns unless a table-wide grant independently permits it. Table-wide `GRANT` and `REVOKE` support `ALL [PRIVILEGES]`, `PUBLIC`, inherited roles, independent grantors, `WITH GRANT OPTION`, `GRANT OPTION FOR`, `GRANTED BY`, dependency-aware `RESTRICT` and `CASCADE`, owner self-revocation and transfer, role dependencies, read-only transactions, temporary tables, transactions, savepoints, cross-engine refresh, and durable reopen. Explicit `ON TABLE` targets route sequences through their `SELECT`, `UPDATE`, and `USAGE` ACL rules, while `ON ALL TABLES IN SCHEMA` excludes sequences. Parent-targeted inheritance and partition operations check the named parent's privilege rather than each physical child, while relations added by foreign-key `TRUNCATE ... CASCADE` require their own `TRUNCATE` privilege.
 
-The engine enforces table-wide privileges for query sources, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY FROM`, `COPY TO`, `TRUNCATE`, foreign-key references, ordinary-table trigger creation, and `ANALYZE` or `VACUUM (ANALYZE)`. Catalog-wide maintenance processes only tables on which the active role has `MAINTAIN` and emits PostgreSQL-compatible warnings for skipped tables. DML requires `SELECT` only when an expression reads target-table values, matching PostgreSQL's constant-assignment and `RETURNING` boundaries. Ordinary-table column ACLs support `SELECT`, `INSERT`, `UPDATE`, and `REFERENCES`, NULL and explicitly empty `attacl` state, table-to-column privilege implication, independent rooted grant-option paths, dependent `RESTRICT` and `CASCADE`, and exact column checks across direct, joined, correlated, CTE, DML-source, target-expression, `COPY`, `MERGE`, and foreign-key paths. Implicit-width inserts check only supplied positions, `DEFAULT VALUES` accepts any insertable column, system columns require table-wide `SELECT`, and rename, drop, owner transfer, role dependencies, transactions, savepoints, cross-engine refresh, and durable reopen preserve the column ACL state. `pg_class.relacl` and `pg_attribute.attacl` expose PostgreSQL ACL text, all six `has_table_privilege` and all twelve `has_column_privilege` current-user or explicit-role name/OID and column-name/attnum overloads preserve comma-any, grant-option, strict-NULL, missing-object, sequence-column, system-column, and error-precedence behavior, and `information_schema.tables`, `columns`, `column_privileges`, and `role_column_grants` apply PostgreSQL role visibility. Foreign tables use the same relation ACLs, column ACLs, and creation-time privileges. Their built-in wrappers are read-only. Row-level security on foreign tables remains an open compatibility bug.
+The engine enforces table-wide privileges for query sources, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY FROM`, `COPY TO`, `TRUNCATE`, foreign-key references, ordinary-table trigger creation, and `ANALYZE` or `VACUUM (ANALYZE)`. Catalog-wide maintenance processes only tables on which the active role has `MAINTAIN` and emits PostgreSQL-compatible warnings for skipped tables. DML requires `SELECT` only when an expression reads target-table values, matching PostgreSQL's constant-assignment and `RETURNING` boundaries. Ordinary-table column ACLs support `SELECT`, `INSERT`, `UPDATE`, and `REFERENCES`, NULL and explicitly empty `attacl` state, table-to-column privilege implication, independent rooted grant-option paths, dependent `RESTRICT` and `CASCADE`, and exact column checks across direct, joined, correlated, CTE, DML-source, target-expression, `COPY`, `MERGE`, and foreign-key paths. Implicit-width inserts check only supplied positions, `DEFAULT VALUES` accepts any insertable column, system columns require table-wide `SELECT`, and rename, drop, owner transfer, role dependencies, transactions, savepoints, cross-engine refresh, and durable reopen preserve the column ACL state. `pg_class.relacl` and `pg_attribute.attacl` expose PostgreSQL ACL text, all six `has_table_privilege` and all twelve `has_column_privilege` current-user or explicit-role name/OID and column-name/attnum overloads preserve comma-any, grant-option, strict-NULL, missing-object, sequence-column, system-column, and error-precedence behavior, and `information_schema.tables`, `columns`, `column_privileges`, and `role_column_grants` apply PostgreSQL role visibility. Foreign tables use the same relation ACLs, column ACLs, and creation-time privileges. Their built-in wrappers are read-only. Ordinary and partitioned tables support row policies. Defining a policy or enabling row-level security on a foreign table raises SQLSTATE `42809`.
 
 Table and column privilege inquiries bind an explicit role name or OID to that role's identity before resolving the target; a replacement with the same name or OID cannot acquire that subject's authority. The lowercase `public` subject and role OIDs absent from the catalog receive applicable PUBLIC grants, including exact column grants, but no PUBLIC grant options. A quoted role named `"PUBLIC"` remains a distinct ordinary role. Named relation and column lookup errors retain their precedence, while an invalid privilege string is rejected before returning `NULL` for a missing relation OID or invalid attribute number.
 
@@ -500,7 +500,7 @@ REVOKE SELECT ON pg_catalog.pg_authid FROM catalog_acl_reader;
 DROP ROLE catalog_acl_reader;
 ```
 
-## Row policy definitions
+## Row security policies
 
 A table owner can create, alter, rename and drop policies on ordinary and partitioned tables. A policy name is local to its table. `USING` declares a condition on existing rows and `WITH CHECK` declares a condition on proposed rows. A new table starts with row security disabled. Creating a policy records its definition independently of the table's activation setting.
 
@@ -516,6 +516,21 @@ ALTER POLICY editable ON projects RENAME TO active_projects;
 ```
 
 `pg_catalog.pg_policy` exposes the policy OID, owning relation, recipients and stored expression trees. `pg_catalog.pg_policies` displays role names and SQL expressions. Renaming a policy preserves its OID. Renaming a referenced column updates the displayed expression. Full and incremental backups preserve policy identities, role references and predicates.
+
+Use `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` to apply policies to a table. Grant the underlying table privileges to each role that needs access. For a given command and role, at least one permissive policy and every applicable restrictive policy must admit the row. A rejected `USING` condition hides the existing row. A rejected `WITH CHECK` condition fails the statement.
+
+```sql execute
+GRANT SELECT, UPDATE ON projects TO project_editor;
+INSERT INTO projects VALUES (1, false), (2, true);
+CREATE POLICY readable ON projects FOR SELECT TO project_editor USING (archived = false);
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+SET ROLE project_editor;
+SELECT project_id FROM projects ORDER BY project_id;
+UPDATE projects SET project_id = project_id + 10 RETURNING project_id;
+RESET ROLE;
+```
+
+The editor sees project `1` and the update returns `11`. Superusers and roles with `BYPASSRLS` bypass row policies. Table owners ordinarily bypass them as well. `ALTER TABLE ... FORCE ROW LEVEL SECURITY` subjects the owner to the policies. A session with `row_security = off` receives an error when a query would apply row filtering.
 
 ## Inheritance and partitioning
 

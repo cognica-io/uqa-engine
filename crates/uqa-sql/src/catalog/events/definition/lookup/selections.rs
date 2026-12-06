@@ -13,7 +13,7 @@ use crate::SQLError;
 
 use super::EventLookupContext;
 
-use crate::catalog::events::{selection, StoredRule, StoredTrigger};
+use crate::catalog::events::{selection, ResolvedTrigger, StoredRule, StoredTrigger};
 
 impl EventLookupContext<'_> {
     pub fn rule_definitions_for(
@@ -65,6 +65,7 @@ impl EventLookupContext<'_> {
         Ok(self
             .matching_triggers(&relation, timing, event, row, Some(updated_columns))?
             .into_iter()
+            .map(|selected| selected.trigger)
             .filter(|trigger| {
                 if replica {
                     trigger.enabled.fires_in_replica()
@@ -84,6 +85,22 @@ impl EventLookupContext<'_> {
         row: bool,
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<StoredTrigger>, SQLError> {
+        Ok(self
+            .resolved_trigger_definitions_for(table, timing, event, row, updated_columns)?
+            .into_iter()
+            .map(|selected| selected.trigger)
+            .collect())
+    }
+
+    /// Preserve the target partition of each inherited trigger through execution.
+    pub fn resolved_trigger_definitions_for(
+        &self,
+        table: &str,
+        timing: TriggerTiming,
+        event: TriggerEvent,
+        row: bool,
+        updated_columns: Option<&[String]>,
+    ) -> Result<Vec<ResolvedTrigger>, SQLError> {
         let relation = self.analysis.resolve_trigger_table(table)?;
         self.matching_triggers(&relation, timing, event, row, updated_columns)
     }
@@ -95,7 +112,7 @@ impl EventLookupContext<'_> {
         event: TriggerEvent,
         row: bool,
         updated_columns: Option<&[String]>,
-    ) -> Result<Vec<StoredTrigger>, SQLError> {
+    ) -> Result<Vec<ResolvedTrigger>, SQLError> {
         let relations = if row {
             self.partition_trigger_sources(&relation.qualified_name())?
         } else {
@@ -110,17 +127,19 @@ impl EventLookupContext<'_> {
                 .flat_map(|entries| entries.values())
             {
                 let mut trigger = trigger.clone();
-                if source != *relation {
+                let cloned_to = (source != *relation).then(|| {
                     trigger.definition.table = relation.qualified_name();
-                }
+                    relation.clone()
+                });
                 candidates
                     .entry(trigger.definition.name.clone())
-                    .or_insert(trigger);
+                    .or_insert(ResolvedTrigger { trigger, cloned_to });
             }
         }
         Ok(candidates
             .into_values()
-            .filter(|trigger| {
+            .filter(|selected| {
+                let trigger = &selected.trigger;
                 trigger.definition.timing == timing
                     && trigger.definition.row == row
                     && trigger.definition.events.contains(&event)

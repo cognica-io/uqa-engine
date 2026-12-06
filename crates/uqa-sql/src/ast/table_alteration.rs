@@ -34,6 +34,24 @@ impl AlterRelationCommand {
     }
 }
 
+/// The two independent flags stored on a table by ALTER TABLE ROW LEVEL SECURITY.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowSecuritySetting {
+    Enabled(bool),
+    Forced(bool),
+}
+
+impl RowSecuritySetting {
+    pub const fn command_label(self) -> &'static str {
+        match self {
+            Self::Enabled(true) => "ENABLE ROW SECURITY",
+            Self::Enabled(false) => "DISABLE ROW SECURITY",
+            Self::Forced(true) => "FORCE ROW SECURITY",
+            Self::Forced(false) => "NO FORCE ROW SECURITY",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlterTableStmt {
     pub table: String,
@@ -135,6 +153,7 @@ pub enum AlterTableAction {
         from: String,
         to: String,
     },
+    SetRowSecurity(RowSecuritySetting),
     SetPersistence {
         persistence: RelationPersistence,
     },

@@ -5,6 +5,7 @@
 //
 
 //! Physical INSERT row preparation, spill transport and trigger completion.
+pub(super) mod before_row;
 pub mod codec;
 pub mod identity_targets;
 mod known_new;

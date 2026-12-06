@@ -17,6 +17,7 @@ mod tuple;
 pub(crate) use tuple::{
     array_payload, array_payload_with_control, record_bytes, record_bytes_with_control,
 };
+pub use tuple::{form_tuple_header_with_control, FormedTupleHeader};
 
 #[cfg(test)]
 mod tests;

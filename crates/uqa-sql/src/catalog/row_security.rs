@@ -154,8 +154,10 @@ impl PolicyDefinitionChange {
     }
 }
 
+mod access;
 mod changes;
 mod selection;
+pub use access::{RowSecurityMode, RowSecurityStatus};
 pub use changes::missing_drop_policy;
 pub use selection::{PolicyCheckClause, PolicyPredicate, PolicyQualifier, PolicyQualifiers};
 

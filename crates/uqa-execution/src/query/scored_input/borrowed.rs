@@ -15,10 +15,7 @@ impl ScoredDocumentSource {
         &mut self,
         max_rows: usize,
     ) -> ExecResult<Option<crate::spill::SpillBatchRows>> {
-        if self.lock_origin.is_some()
-            || self.recheck_pinned
-            || self.projection_properties.requires_materialization
-        {
+        if self.lock_origin.is_some() || self.recheck_pinned || self.requires_materialization() {
             return Ok(None);
         }
         let ScoredInputCursor::All { mut after } = self.input else {

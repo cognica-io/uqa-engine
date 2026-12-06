@@ -9,7 +9,7 @@
 use super::{CatalogReadView, CatalogTableSnapshot, RelationNameResolution, SQLError};
 use uqa_core::{
     memory::{Produced, ProductionControl},
-    RelationName, RelationReference,
+    RelationIdentity,
 };
 
 mod hierarchy;
@@ -128,13 +128,24 @@ impl CatalogReadView {
         name: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Option<&CatalogTableSnapshot>, SQLError> {
+        Ok(self
+            .table_entry_resolved_with_control(resolution, name, control)?
+            .map(|(_, table)| table))
+    }
+
+    pub(crate) fn table_entry_resolved_with_control(
+        &self,
+        resolution: &RelationNameResolution,
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<(&RelationIdentity, &CatalogTableSnapshot)>, SQLError> {
         let candidates = self
             .relation_names()
             .relation_lookup_candidates_with_control(resolution, name, control)?;
         for relation in candidates.iter() {
             control.check()?;
-            if let Some(table) = self.snapshot.tables.get(relation) {
-                return Ok(Some(table));
+            if let Some(entry) = self.snapshot.tables.get_key_value(relation) {
+                return Ok(Some(entry));
             }
             if self.relation_exists(relation) {
                 return Ok(None);
@@ -149,24 +160,12 @@ impl CatalogReadView {
         name: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Produced<String>>, SQLError> {
-        let candidates = self
-            .relation_names()
-            .relation_lookup_candidates_with_control(resolution, name, control)?;
-        for relation in candidates.iter() {
-            control.check()?;
-            if self.snapshot.tables.contains_key(relation) {
-                return Ok(Some(
-                    RelationReference {
-                        schema: Some(RelationName::decoded(&relation.schema)),
-                        name: RelationName::decoded(&relation.name),
-                    }
-                    .render_with_control(control)?,
-                ));
-            }
-            if self.relation_exists(relation) {
-                return Ok(None);
-            }
-        }
-        Ok(None)
+        self.table_entry_resolved_with_control(resolution, name, control)?
+            .map(|(relation, _)| {
+                relation
+                    .qualified_name_with_control(control)
+                    .map_err(Into::into)
+            })
+            .transpose()
     }
 }

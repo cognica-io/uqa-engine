@@ -113,8 +113,9 @@ pub fn target_row_for_storage_optional_with_metadata(
     doc_id: Option<DocId>,
     document: &Document,
     selected_columns: Option<&BTreeSet<String>>,
-    metadata: uqa_storage::DocumentMetadata,
+    metadata: impl Into<crate::query::document_projection::TupleProjectionMetadata>,
 ) -> Result<OwnedPhysicalRow, SQLError> {
+    let metadata = metadata.into();
     let definitions = context
         .relations
         .column_definitions(table)

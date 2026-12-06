@@ -41,6 +41,59 @@ fn assert_reports(engine: &Engine, cases: &[(&str, &str, &str, Option<&str>)]) {
 }
 
 #[test]
+fn enforced_policies_hide_the_row_unique_key_and_partition_key_in_diagnostics() {
+    let engine = Engine::new();
+    engine
+        .sql(
+            "CREATE ROLE policy_owner;
+        CREATE ROLE policy_reader;
+        CREATE SCHEMA policy_reports AUTHORIZATION policy_owner;
+        GRANT USAGE ON SCHEMA policy_reports TO policy_reader;
+        SET search_path = policy_reports, public;
+        SET ROLE policy_owner;
+        CREATE TABLE checked(n integer PRIMARY KEY, v text NOT NULL);
+        CREATE TABLE routed(n integer) PARTITION BY RANGE (n);
+        INSERT INTO checked VALUES (1, 'present');
+        GRANT SELECT, INSERT ON checked, routed TO policy_reader;
+        CREATE POLICY allowed ON checked USING (true) WITH CHECK (true);
+        CREATE POLICY allowed ON routed USING (true) WITH CHECK (true);
+        ALTER TABLE checked ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE routed ENABLE ROW LEVEL SECURITY",
+            &[],
+        )
+        .unwrap();
+    let reports = |visible: bool| {
+        assert_reports(&engine, &[
+            ("INSERT INTO checked VALUES (2, NULL)", "23502",
+             "null value in column \"v\" of relation \"checked\" violates not-null constraint",
+             visible.then_some("Failing row contains (2, null).")),
+            ("INSERT INTO checked VALUES (1, 'duplicate')", "23505",
+             "duplicate key value violates unique constraint \"checked_pkey\"",
+             visible.then_some("Key (n)=(1) already exists.")),
+            ("INSERT INTO routed VALUES (42)", "23514",
+             "no partition of relation \"routed\" found for row",
+             visible.then_some("Partition key of the failing row contains (n) = (42).")),
+        ]);
+    };
+    reports(true);
+    engine
+        .sql("RESET ROLE; SET ROLE policy_reader", &[])
+        .unwrap();
+    reports(false);
+    engine
+        .sql(
+            "RESET ROLE; SET ROLE policy_owner;
+        ALTER TABLE checked FORCE ROW LEVEL SECURITY;
+        ALTER TABLE routed FORCE ROW LEVEL SECURITY",
+            &[],
+        )
+        .unwrap();
+    reports(false);
+    engine.sql("RESET ROLE", &[]).unwrap();
+    reports(true);
+}
+
+#[test]
 fn violations_name_the_relation_and_describe_the_failing_row() {
     let engine = Engine::new();
     engine

@@ -38,6 +38,7 @@ pub struct LocalTableRowSource {
     estimated_cardinality: u64,
     after: Option<uqa_core::DocId>,
     lock_origin: Option<SharedLockOrigin>,
+    tuple_header_projection: super::document_projection::TupleHeaderProjection,
     recheck_pins: Option<Arc<Vec<crate::row_locks::recheck::RecheckDoc>>>,
     recheck_cursor: usize,
     /// The only identities the scan's filter admits, in ascending order, and the position of the next of them.
@@ -152,6 +153,7 @@ pub struct LocalTableScanConfig {
     pub predicate: Option<crate::ProjectedPredicate>,
     pub estimated_cardinality: u64,
     pub lock_origin: Option<SharedLockOrigin>,
+    pub tuple_header_projection: super::document_projection::TupleHeaderProjection,
     pub recheck_pins: Option<Arc<Vec<crate::row_locks::recheck::RecheckDoc>>>,
     /// The only identities the scan's filter admits, in ascending order.
     pub candidates: Option<super::SelectedIds>,
@@ -160,7 +162,11 @@ pub struct LocalTableScanConfig {
 
 impl LocalTableRowSource {
     pub fn new(config: LocalTableScanConfig) -> Self {
+        let tuple_header_projection = config
+            .tuple_header_projection
+            .for_columns(&config.columns, &config.column_definitions);
         Self {
+            tuple_header_projection,
             memory: None,
             scan_batch_bytes: 64 * 1024 * 1024,
             batch_layout: crate::spill::EncodedBatchLayout::default(),

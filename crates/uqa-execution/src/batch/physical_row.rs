@@ -180,10 +180,17 @@ pub(super) type RowFragments = SmallVec<[RowFragment; INLINE_ROW_FRAGMENTS]>;
 
 /// A physical row owns no column names. Each fragment is created by a scan or
 /// projection and shared thereafter; joining rows copies only `Arc` handles.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct PhysicalRow {
     pub(super) fragments: RowFragments,
     pub(super) lock_origins: Option<Arc<RowLockOrigins>>,
+    pub(crate) tuple_slot: super::TupleSlot,
+}
+
+impl PartialEq for PhysicalRow {
+    fn eq(&self, other: &Self) -> bool {
+        self.fragments == other.fragments && self.lock_origins == other.lock_origins
+    }
 }
 
 /// One output position in a mixed physical projection.
@@ -213,6 +220,7 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins: None,
+            tuple_slot: super::TupleSlot::Virtual,
         }
     }
 
@@ -234,6 +242,7 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins: None,
+            tuple_slot: super::TupleSlot::Virtual,
         }
     }
 
@@ -247,6 +256,7 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins: None,
+            tuple_slot: super::TupleSlot::Virtual,
         }
     }
 
@@ -275,6 +285,7 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins: None,
+            tuple_slot: super::TupleSlot::Virtual,
         }
     }
 
@@ -298,11 +309,13 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins,
+            tuple_slot: super::TupleSlot::Virtual,
         }
     }
 
     pub fn concat_left_owned(mut left: Self, right: &Self) -> Self {
         left.fragments.extend(right.fragments.iter().cloned());
+        left.tuple_slot = super::TupleSlot::Virtual;
         left.lock_origins =
             concat_lock_origins(left.lock_origins.as_ref(), right.lock_origins.as_ref());
         left
@@ -318,6 +331,7 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins,
+            tuple_slot: super::TupleSlot::Virtual,
         }
     }
 
@@ -408,6 +422,7 @@ impl PhysicalRow {
         Self {
             fragments: output,
             lock_origins: self.lock_origins.clone(),
+            tuple_slot: self.tuple_slot.projection(slots.iter().copied()),
         }
     }
 
@@ -437,7 +452,13 @@ impl PhysicalRow {
         let mut fragments = RowFragments::new();
         let mut slots = Vec::new();
         let mut owned = Vec::new();
+        let mut tuple_slot = self.tuple_slot.clone();
+        let mut width = 0;
         for value in values {
+            if !matches!(&value, RowProjectionValue::InputSlot(slot) if *slot == width) {
+                tuple_slot = super::TupleSlot::Virtual;
+            }
+            width += 1;
             match value {
                 RowProjectionValue::InputSlot(slot) => {
                     flush_owned(&mut fragments, &mut owned);
@@ -454,7 +475,13 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins: self.lock_origins.clone(),
+            tuple_slot: tuple_slot.prefix(width),
         }
+    }
+
+    pub(crate) fn with_tuple_slot(mut self, slot: &super::TupleSlot) -> Self {
+        self.tuple_slot = slot.clone();
+        self
     }
 
     pub fn fragment_count(&self) -> usize {
@@ -481,6 +508,7 @@ impl PhysicalRow {
         Self {
             fragments,
             lock_origins: self.lock_origins,
+            tuple_slot: self.tuple_slot.prefix(width),
         }
     }
 }

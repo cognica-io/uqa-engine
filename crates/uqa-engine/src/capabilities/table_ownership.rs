@@ -37,6 +37,9 @@ impl TableOwnerRegistry for Engine {
     }
 }
 impl TablePrivilegeState for OwnedTable<'_> {
+    fn row_security(&self) -> uqa_execution::catalog::security::table_inquiry::TablePolicies {
+        self.state.row_security()
+    }
     fn role_owner(&self) -> uqa_sql::catalog::roles::RoleIdentity {
         self.state.role_owner()
     }

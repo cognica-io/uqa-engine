@@ -274,3 +274,90 @@ fn policy_predicate_diagnostics_use_the_selected_command() {
         }
     }
 }
+
+#[test]
+fn policy_status_uses_role_attributes_inherited_ownership_and_referential_context() {
+    use crate::ast::{RoleAttribute, RoleMembershipOptions};
+    use crate::catalog::roles::{memberships::test_support::insert_membership, RoleMemberships};
+    use uqa_core::memory::ProductionControl;
+
+    let roles = RoleDefinitions::try_from_iter(
+        ["owner", "member", "reader", "bypass", "superuser"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let mut role = RoleDefinition::bootstrap();
+                role.name = name.into();
+                role.oid += i64::try_from(index + 1).unwrap();
+                role.object_id = [u8::try_from(index + 1).unwrap(); 16];
+                role.attributes = match name {
+                    "bypass" => [RoleAttribute::BypassRLS].into_iter().collect(),
+                    "superuser" => [RoleAttribute::Superuser].into_iter().collect(),
+                    _ => uqa_core::memory::OwnedSet::new(),
+                };
+                (role.name.clone(), role)
+            }),
+    )
+    .unwrap();
+    let mut memberships = RoleMemberships::new();
+    insert_membership(
+        &mut memberships,
+        "owner",
+        "member",
+        "superuser",
+        RoleMembershipOptions {
+            inherit: Some(true),
+            ..Default::default()
+        },
+        &roles,
+    )
+    .unwrap();
+    let status = |subject: &str, enabled, forced, referential| {
+        TableRowSecurity {
+            enabled,
+            forced,
+            policies: Vec::new(),
+        }
+        .status(
+            roles["owner"].identity(),
+            subject,
+            &roles,
+            &memberships,
+            referential,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+    };
+    for subject in ["owner", "member", "reader", "bypass", "superuser"] {
+        assert_eq!(
+            status(subject, false, true, false),
+            RowSecurityStatus::Disabled
+        );
+    }
+    for subject in ["owner", "member"] {
+        assert_eq!(
+            status(subject, true, false, false),
+            RowSecurityStatus::Bypassed
+        );
+        assert_eq!(
+            status(subject, true, true, false),
+            RowSecurityStatus::Enforced { owner: true }
+        );
+        assert_eq!(
+            status(subject, true, true, true),
+            RowSecurityStatus::Bypassed
+        );
+    }
+    for subject in ["bypass", "superuser"] {
+        assert_eq!(
+            status(subject, true, true, false),
+            RowSecurityStatus::Bypassed
+        );
+    }
+    for referential in [false, true] {
+        assert_eq!(
+            status("reader", true, true, referential),
+            RowSecurityStatus::Enforced { owner: false }
+        );
+    }
+}

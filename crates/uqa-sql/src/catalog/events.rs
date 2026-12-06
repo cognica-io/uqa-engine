@@ -77,6 +77,13 @@ pub struct StoredTrigger {
     pub constraint_catalog_oid: Option<i64>,
 }
 
+/// A row trigger selected for execution and the partition that inherited it, if any.
+#[derive(Debug, Clone)]
+pub struct ResolvedTrigger {
+    pub trigger: StoredTrigger,
+    pub cloned_to: Option<uqa_core::RelationIdentity>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredRule {
     #[serde(deserialize_with = "deserialize_create_rule")]

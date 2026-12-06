@@ -27,7 +27,9 @@ mod physical_row;
 mod physical_row_view;
 mod row_lock_name;
 mod row_lock_origins;
+mod tuple_slot;
 pub use row_lock_name::RowLockName;
+pub(crate) use tuple_slot::TupleSlot;
 mod schema_runtime;
 
 pub use batches::Batch;

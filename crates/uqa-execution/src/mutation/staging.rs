@@ -8,8 +8,8 @@
 use super::triggers::events::AfterRowEventSink;
 use super::{
     constraints::{
-        context::ConstraintContext, validate_document_non_key_constraints,
-        validate_document_rewrite_constraints, validate_key_constraints, ConstraintStatement,
+        context::ConstraintContext, validate_document_rewrite_constraints, validate_insert_row,
+        validate_key_constraints, ConstraintStatement,
     },
     prepared::{PreparedDocumentDelete, PreparedDocumentRewrite},
     triggers::context::TriggerContext,
@@ -131,9 +131,10 @@ pub(crate) fn stage_rewrite_with_header(
     }
     let (destination_table, rewritten_doc_id) =
         if let Some((destination_table, destination_doc_id)) = prepared.destination.as_ref() {
-            validate_document_non_key_constraints(
+            validate_insert_row(
                 context.constraints,
-                Some(statement),
+                &context.triggers,
+                statement,
                 destination_table,
                 &prepared.new_document,
                 params,

@@ -257,6 +257,24 @@ fn lock_roles<S: Clone + 'static>(
     Ok(())
 }
 
+pub(super) fn set_flags(
+    context: &SchemaPublicationContext<'_>,
+    table: &str,
+    setting: uqa_sql::ast::RowSecuritySetting,
+) -> Result<(), SQLError> {
+    let command = setting.command_label();
+    let relation =
+        uqa_core::RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
+    change_locked(context, &relation, command, |security| {
+        match setting {
+            uqa_sql::ast::RowSecuritySetting::Enabled(enabled) => security.enabled = enabled,
+            uqa_sql::ast::RowSecuritySetting::Forced(forced) => security.forced = forced,
+        }
+        Ok(PolicyChange::Publish)
+    })
+    .map(|_| ())
+}
+
 /// Remove the policy selected by the dependency planner while its table is locked.
 pub(crate) fn remove_dependent(
     context: &SchemaPublicationContext<'_>,

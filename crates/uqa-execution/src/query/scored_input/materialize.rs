@@ -11,11 +11,12 @@ use uqa_core::Value;
 use uqa_sql::ResultRow;
 
 use super::{ScoredDocumentSource, ScoredEntry};
+use crate::batch::TupleSlot;
 use uqa_core::DocId;
 use uqa_sql::SQLError;
 
 type KeptEntryVisitor<'visitor> =
-    dyn FnMut(DocId, &ScoredEntry, &[&str], &[&Value]) -> ExecResult<()> + 'visitor;
+    dyn FnMut(DocId, &ScoredEntry, &[&str], &[&Value], TupleSlot) -> ExecResult<()> + 'visitor;
 
 impl ScoredDocumentSource {
     /// Feed an unranked scan directly from storage-owned values into a projected aggregate that cannot reenter storage. `Some(true)` means the scan reached EOF, `Some(false)` means another batch remains, and `None` selects the backend-neutral fallback.
@@ -24,10 +25,7 @@ impl ScoredDocumentSource {
         max_rows: usize,
         executor: &mut dyn crate::AggregateExecutor,
     ) -> ExecResult<Option<bool>> {
-        if self.lock_origin.is_some()
-            || self.recheck_pinned
-            || self.projection_properties.requires_materialization
-        {
+        if self.lock_origin.is_some() || self.recheck_pinned || self.requires_materialization() {
             return Ok(None);
         }
         let after = match &self.input {
@@ -124,10 +122,7 @@ impl ScoredDocumentSource {
         &mut self,
         max_rows: usize,
     ) -> ExecResult<Option<crate::spill::SpillBatchRows>> {
-        if self.lock_origin.is_some()
-            || self.recheck_pinned
-            || self.projection_properties.requires_materialization
-        {
+        if self.lock_origin.is_some() || self.recheck_pinned || self.requires_materialization() {
             return Ok(None);
         }
         let mut after = match &self.input {
@@ -235,7 +230,7 @@ impl ScoredDocumentSource {
         entries: &[ScoredEntry],
     ) -> ExecResult<Vec<ResultRow>> {
         let mut rows = Vec::with_capacity(entries.len());
-        self.for_each_kept_entry(entries, true, &mut |doc_id, entry, fields, values| {
+        self.for_each_kept_entry(entries, true, &mut |doc_id, entry, fields, values, _| {
             let mut row = fields
                 .iter()
                 .zip(values)
@@ -264,15 +259,20 @@ impl ScoredDocumentSource {
         entries: &[ScoredEntry],
     ) -> ExecResult<Vec<crate::PhysicalRow>> {
         let mut rows = Vec::with_capacity(entries.len());
-        self.for_each_kept_entry(entries, true, &mut |doc_id, entry, _fields, values| {
-            let metadata = self.row_metadata(doc_id, entry.score);
-            let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
-            let row =
-                crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
-            let row = crate::PhysicalRow::from_values(row.into_values());
-            rows.push(self.append_metadata_attributes(row, doc_id, entry.score)?);
-            Ok(())
-        })?;
+        self.for_each_kept_entry(
+            entries,
+            true,
+            &mut |doc_id, entry, _fields, values, slot| {
+                let metadata = self.row_metadata(doc_id, entry.score);
+                let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
+                let row =
+                    crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
+                let mut row = crate::PhysicalRow::from_values(row.into_values());
+                row.tuple_slot = slot;
+                rows.push(self.append_metadata_attributes(row, doc_id, entry.score)?);
+                Ok(())
+            },
+        )?;
         Ok(rows)
     }
 
@@ -284,25 +284,27 @@ impl ScoredDocumentSource {
         storage_name: &crate::RowLockName,
     ) -> ExecResult<Vec<crate::PhysicalRow>> {
         let mut rows = Vec::with_capacity(entries.len());
-        self.for_each_kept_entry(entries, true, &mut |doc_id, entry, _fields, values| {
-            let metadata = self.row_metadata(doc_id, entry.score);
-            let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
-            let row =
-                crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
-            let row = self
-                .append_metadata_attributes(
-                    crate::PhysicalRow::from_values(row.into_values()),
-                    doc_id,
-                    entry.score,
-                )?
-                .with_lock_origin(crate::RowLockOrigin::from_shared(
-                    qualifier.clone(),
-                    storage_name.clone(),
-                    doc_id,
-                ));
-            rows.push(row);
-            Ok(())
-        })?;
+        self.for_each_kept_entry(
+            entries,
+            true,
+            &mut |doc_id, entry, _fields, values, slot| {
+                let metadata = self.row_metadata(doc_id, entry.score);
+                let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
+                let row =
+                    crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
+                let mut row = crate::PhysicalRow::from_values(row.into_values());
+                row.tuple_slot = slot;
+                let row = self
+                    .append_metadata_attributes(row, doc_id, entry.score)?
+                    .with_lock_origin(crate::RowLockOrigin::from_shared(
+                        qualifier.clone(),
+                        storage_name.clone(),
+                        doc_id,
+                    ));
+                rows.push(row);
+                Ok(())
+            },
+        )?;
         Ok(rows)
     }
 
@@ -340,13 +342,13 @@ impl ScoredDocumentSource {
                         continue;
                     }
                 }
-                visitor(entry.doc_id, entry, &fields, &[])?;
+                visitor(entry.doc_id, entry, &fields, &[], TupleSlot::Virtual)?;
             }
             return Ok(());
         }
         let doc_ids = entries.iter().map(|entry| entry.doc_id).collect::<Vec<_>>();
         let store = self.table.read_documents();
-        if self.projection_properties.requires_materialization {
+        if self.requires_materialization() {
             let mut documents =
                 store
                     .get_stored_many(&doc_ids)
@@ -364,22 +366,7 @@ impl ScoredDocumentSource {
                         entry.doc_id, self.table_name
                     ))
                 })?;
-                let values = crate::query::document_projection::project_stored_row(
-                    &mut document,
-                    &self.projected_fields,
-                    &self.column_definitions,
-                    crate::query::document_projection::TupleHeaders::Live(
-                        &*self.table,
-                        &self.index_read_control,
-                    ),
-                )?;
-                let value_refs = values.iter().collect::<Vec<_>>();
-                if let Some(predicate) = self.predicate.as_ref() {
-                    if !predicate.keep(&value_refs)? {
-                        continue;
-                    }
-                }
-                visitor(entry.doc_id, entry, &fields, &value_refs)?;
+                self.visit_stored_entry(entry, &fields, &mut document, visitor)?;
             }
             return Ok(());
         }
@@ -423,7 +410,7 @@ impl ScoredDocumentSource {
                     }
                 }
             }
-            if let Err(error) = visitor(doc_id, entry, &fields, values) {
+            if let Err(error) = visitor(doc_id, entry, &fields, values, TupleSlot::Virtual) {
                 materialization_error = Some(error);
                 return false;
             }
@@ -519,24 +506,38 @@ impl ScoredDocumentSource {
                 };
                 document
             };
-            let values = crate::query::document_projection::project_stored_row(
-                &mut document,
-                &self.projected_fields,
-                &self.column_definitions,
-                crate::query::document_projection::TupleHeaders::Live(
-                    &*self.table,
-                    &self.index_read_control,
-                ),
-            )?;
-            let value_refs = values.iter().collect::<Vec<_>>();
-            if let Some(predicate) = self.predicate.as_ref() {
-                if !predicate.keep(&value_refs)? {
-                    continue;
-                }
-            }
-            visitor(entry.doc_id, entry, &fields, &value_refs)?;
+            self.visit_stored_entry(entry, &fields, &mut document, visitor)?;
         }
         Ok(())
+    }
+
+    fn visit_stored_entry(
+        &self,
+        entry: &ScoredEntry,
+        fields: &[&str],
+        document: &mut uqa_storage::StoredDocument,
+        visitor: &mut KeptEntryVisitor<'_>,
+    ) -> ExecResult<()> {
+        let (values, metadata) = crate::query::document_projection::project_stored_row_image(
+            document,
+            &self.projected_fields,
+            &self.column_definitions,
+            crate::query::document_projection::TupleHeaders::Live(
+                &*self.table,
+                &self.index_read_control,
+            ),
+            self.tuple_header_projection,
+        )?;
+        let values = values.iter().collect::<Vec<_>>();
+        if let Some(predicate) = self.predicate.as_ref() {
+            if !predicate.keep(&values)? {
+                return Ok(());
+            }
+        }
+        let slot = self
+            .tuple_header_projection
+            .stored_slot(metadata, self.column_definitions.len());
+        visitor(entry.doc_id, entry, fields, &values, slot)
     }
 
     pub(super) fn aggregate_entries(
@@ -549,7 +550,7 @@ impl ScoredDocumentSource {
         self.for_each_kept_entry(
             entries,
             allow_borrowed,
-            &mut |doc_id, entry, _fields, values| {
+            &mut |doc_id, entry, _fields, values, _| {
                 let extras = metadata.for_row(doc_id, entry.score)?;
                 let row =
                     crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, extras);

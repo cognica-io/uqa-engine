@@ -37,8 +37,12 @@ use uqa_sql::{
 use uqa_storage::StorageBackendResult;
 
 pub type TableColumnsRead<'a> = Box<dyn Deref<Target = Vec<uqa_sql::ast::ColumnDef>> + 'a>;
+pub type TablePolicies = uqa_sql::catalog::table_definition::SharedTableDefinition<
+    uqa_sql::catalog::row_security::TableRowSecurity,
+>;
 pub trait TablePrivilegeState {
     fn role_owner(&self) -> uqa_sql::catalog::roles::RoleIdentity;
+    fn row_security(&self) -> TablePolicies;
     fn columns(&self) -> TableColumnsRead<'_>;
     fn security(&self) -> BoundTableSecurity;
     /// Native tables retain their immutable authority generation without copying its ACL payloads.

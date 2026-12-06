@@ -88,6 +88,29 @@ impl
 }
 
 impl uqa_sql::binding::statements::StatementAnalysisScopes for Engine {
+    fn check_row_security(
+        &self,
+        input: uqa_sql::plan::PlanRef<'_>,
+        parent: Option<&dyn uqa_sql::binding::statements::StatementBindingScope>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.session.row_security_mode()
+            == uqa_sql::catalog::row_security::RowSecurityMode::ApplyPolicies
+        {
+            return Ok(());
+        }
+        let scope = new_for_current_routine_with_control(self, control)?;
+        let parent = parent
+            .map(|scope| scope.binding_context_with_control(control))
+            .transpose()?;
+        uqa_execution::query::privileges::require_unfiltered_input(
+            input,
+            &scope,
+            parent.as_ref(),
+            control,
+        )
+    }
+
     fn mutation_views(
         &self,
     ) -> Option<uqa_sql::semantics::view_rewrite::context::ViewRewriteContext<'_>> {
@@ -151,6 +174,7 @@ fn finish_statement_scope(
     control: &ProductionControl<'_>,
 ) -> Result<CTEScope, SQLError> {
     scope.set_privilege_subject_with_control(privilege_subject, control)?;
+    scope.set_row_security(engine.session.row_security_mode());
     scope.set_catalog_revision(engine.session_id, revision);
     uqa_execution::mutation::triggers::with_current_transition_relations(|relations| {
         if let Some(relations) = relations {

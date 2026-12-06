@@ -220,6 +220,14 @@ impl LocalTableRowSource {
         if ids.is_empty() {
             return Ok(BTreeMap::new());
         }
+        if self.tuple_header_projection.retains_header() {
+            return source
+                .get_stored_many(ids)
+                .map_err(|error| storage_error("read command-visible tuple headers", &error))?
+                .into_iter()
+                .map(|(id, mut document)| Ok((id, self.project_stored_document(&mut document)?)))
+                .collect();
+        }
         let fields = self.columns.iter().map(String::as_str).collect::<Vec<_>>();
         let computed = crate::query::generated::projection_contains_virtual_generated_column(
             &self.column_definitions,

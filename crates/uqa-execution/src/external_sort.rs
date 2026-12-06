@@ -56,6 +56,7 @@ pub struct ExternalSort<'a> {
     work_mem_bytes: usize,
     spill_directory: Option<PathBuf>,
     schema: RowSchema,
+    output_slot: crate::batch::TupleSlot,
     input_slots: Vec<usize>,
     run_schema: RowSchema,
     ordering: Vec<PhysicalOrder>,
@@ -155,6 +156,7 @@ impl<'a> ExternalSort<'a> {
             keep,
             work_mem_bytes,
             spill_directory: None,
+            output_slot: crate::batch::TupleSlot::minimal(layout.schema.len()),
             schema: layout.schema,
             input_slots: layout.input_slots,
             run_schema: layout.run_schema,
@@ -411,7 +413,10 @@ impl PhysicalOperator for ExternalSort<'_> {
             let rows = batch
                 .rows
                 .into_iter()
-                .map(|row| row.into_prefix(self.input_slots.len()))
+                .map(|row| {
+                    row.into_prefix(self.input_slots.len())
+                        .with_tuple_slot(&self.output_slot)
+                })
                 .collect();
             return Ok(Some(Batch::from_physical_rows(self.schema.clone(), rows)));
         }

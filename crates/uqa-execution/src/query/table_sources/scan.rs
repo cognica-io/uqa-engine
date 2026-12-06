@@ -33,6 +33,25 @@ use uqa_sql::{
 };
 type StreamingLocalTableScan<'a> = (Box<dyn crate::PhysicalOperator + 'a>, bool);
 
+#[derive(Clone, Copy)]
+pub(in crate::query) enum ScanColumns<'a> {
+    Query(Option<&'a ColumnPrune>),
+    /// Policies bind to every declared column under its original name, independently of the query's projection.
+    PolicyRow {
+        requested: Option<&'a SourceProjection>,
+        lock_qualifier: &'a str,
+    },
+}
+
+impl<'a> ScanColumns<'a> {
+    fn requested(self, qualifier: &str) -> Option<&'a SourceProjection> {
+        match self {
+            Self::Query(prune) => prune.and_then(|prune| prune.get(qualifier)),
+            Self::PolicyRow { requested, .. } => requested,
+        }
+    }
+}
+
 pub fn try_streaming_local_table_scan<'a, S: Clone>(
     context: TableScanContext<'_>,
     source: &SourcePlan,
@@ -61,7 +80,16 @@ pub fn try_streaming_local_table_scan_with_control<'a, S: Clone>(
     params: &[SQLParam],
     control: &ProductionControl<'_>,
 ) -> Result<Option<StreamingLocalTableScan<'a>>, SQLError> {
-    local_scan(context, source, ctes, prune, filters, params, None, control)
+    local_scan(
+        context,
+        source,
+        ctes,
+        ScanColumns::Query(prune),
+        filters,
+        params,
+        None,
+        control,
+    )
 }
 
 #[expect(
@@ -76,7 +104,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
     context: TableScanContext<'_>,
     source: &SourcePlan,
     ctes: &CTEScope<S>,
-    prune: Option<&ColumnPrune>,
+    demand: ScanColumns<'_>,
     filters: Option<&QualifierFilters>,
     params: &[SQLParam],
     runtime: Option<&subquery::Runtime<'a, '_, S>>,
@@ -105,7 +133,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             scan,
             qualifier,
             column_aliases,
-            prune.and_then(|prune| prune.get(qualifier)),
+            demand.requested(qualifier),
             ctes.lock_identities.emit,
             control,
         )?;
@@ -129,7 +157,12 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
     let root_table = catalog
         .table_resolved_with_control(&resolution, &root_name, control)?
         .ok_or_else(|| SQLError::UnknownTable(name.clone()))?;
-    let wanted = prune.and_then(|prune| prune.get(qualifier));
+    let wanted = demand.requested(qualifier);
+    let policy_row = matches!(demand, ScanColumns::PolicyRow { .. });
+    let lock_qualifier = match demand {
+        ScanColumns::Query(_) => qualifier,
+        ScanColumns::PolicyRow { lock_qualifier, .. } => lock_qualifier,
+    };
     let metadata = wanted.map(SourceProjection::metadata).unwrap_or_default();
     let table_columns = uqa_sql::semantics::bound_source_column_names_with_control(
         root_table.columns.iter().map(|column| column.name.as_str()),
@@ -167,22 +200,22 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             .get(position)
             .map_or(*physical, String::as_str);
         visible_names.insert_copy(*physical, visible)?;
-        if wanted.is_none_or(|wanted| wanted.contains(visible)) {
+        if policy_row || wanted.is_none_or(|wanted| wanted.contains(visible)) {
             columns.push_produced(control.copy_text(physical)?)?;
             schema.push_produced(control.copy_text(visible)?)?;
         }
     }
-    let include_table_oid = !schema.iter().any(|visible| visible == TABLE_OID_COLUMN)
-        && wanted.as_ref().is_some_and(|wanted| {
-            wanted
-                .requested_columns()
-                .any(|column| column == TABLE_OID_COLUMN)
-        });
+    let requested_attribute = |name: &str| {
+        policy_row
+            || wanted.is_some_and(|wanted| wanted.requested_columns().any(|field| field == name))
+    };
+    let include_table_oid = requested_attribute(TABLE_OID_COLUMN)
+        && !schema.iter().any(|visible| visible == TABLE_OID_COLUMN);
     for attribute in uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES {
         let name = attribute.name();
         if name != TABLE_OID_COLUMN
+            && requested_attribute(name)
             && !schema.iter().any(|visible| visible == name)
-            && wanted.is_some_and(|wanted| wanted.requested_columns().any(|field| field == name))
         {
             columns.push_produced(control.copy_text(name)?)?;
             schema.push_produced(control.copy_text(name)?)?;
@@ -235,7 +268,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             &catalog,
             &resolution,
             table_name,
-            qualifier,
+            lock_qualifier,
             ctes.lock_identities.emit,
             control,
         )?;
@@ -348,6 +381,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
         let (schema, schema_memory) = copied_schema.into_parts();
         let config = control.finish(
             LocalTableScanConfig {
+                tuple_header_projection: ctes.tuple_header_projection,
                 cancellation: context.runtime.cancellation_token(),
                 serializable: context.tables.serializable_read(&table_name)?,
                 table_name,

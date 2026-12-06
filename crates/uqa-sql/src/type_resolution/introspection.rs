@@ -524,6 +524,9 @@ impl Binder<'_, '_> {
                         filter: None,
                     });
                 }
+                if self.context.cast_keeps_column(target.as_deref(), &expr)? {
+                    return Ok(*expr);
+                }
                 if let Some(source) = inputs.source {
                     self.wrap_declared(&mut expr, &source)?;
                 }

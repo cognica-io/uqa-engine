@@ -44,6 +44,7 @@ impl<S: Clone> CTEScope<S> {
             subquery_arena: self.subquery_arena.clone(),
             source_outer_rewrites: self.source_outer_rewrites.clone(),
             lock_identities: self.lock_identities,
+            tuple_header_projection: self.tuple_header_projection,
             row_lock: self.row_lock.clone(),
             visible_cte_names: BindingNameSet::new(),
             recursive_control_widths: BindingMap::new(),
@@ -56,6 +57,7 @@ impl<S: Clone> CTEScope<S> {
             catalog_revision: self.catalog_revision,
             catalog_resolution: self.catalog_resolution.clone(),
             privilege_subject: self.privilege_subject.clone(),
+            row_security: self.row_security,
             command_cte_snapshot: self.command_cte_snapshot.clone(),
             statement_commands: self.statement_commands.clone(),
         })

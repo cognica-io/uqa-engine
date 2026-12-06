@@ -14,7 +14,7 @@ use super::{
     returning::{build_returning_row, ReturningProjectionRow},
     row_images::{MutationRowImage, MutationRowImages},
     staging::stage_rewrite_with_header,
-    triggers::{fire_before_row_triggers, AfterRowTriggerEvent},
+    triggers::{fire_before_row, AfterRowTriggerEvent},
 };
 use crate::query::CTEScope;
 use uqa_sql::{plan::UpdatePlan, SQLError, SQLParam};
@@ -34,6 +34,7 @@ pub struct PreparedUpdateRow {
 #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
 pub fn prepare_update_row<S: Clone + 'static>(
     context: MutationPreparationContext<'_, S>,
+    policies: &super::policies::MutationPolicies<'_>,
     stmt: &UpdatePlan,
     params: &[SQLParam],
     snapshot_ctes: &CTEScope<S>,
@@ -44,7 +45,7 @@ pub fn prepare_update_row<S: Clone + 'static>(
     document: Document,
     source_context: Option<&crate::OwnedPhysicalRow>,
 ) -> Result<Option<PreparedUpdateRow>, SQLError> {
-    let Some(triggered_document) = fire_before_row_triggers(
+    let Some(triggered_document) = fire_before_row(
         &context.referential.triggers,
         storage_table,
         uqa_sql::ast::TriggerEvent::Update,
@@ -71,6 +72,13 @@ pub fn prepare_update_row<S: Clone + 'static>(
     else {
         return Ok(None);
     };
+    policies.check_update_route(
+        context.referential.assignment.rows,
+        &stmt.table,
+        storage_table,
+        doc_id,
+        &route,
+    )?;
     let mut rewrite = prepare_routed_document_rewrite(
         &context.referential,
         storage_table,

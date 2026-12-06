@@ -282,6 +282,7 @@ pub struct ScoredDocumentSource {
     projected_fields: Vec<String>,
     projected_slots: Vec<crate::ProjectedValueSlot>,
     projection_properties: projection::ProjectionProperties,
+    tuple_header_projection: super::document_projection::TupleHeaderProjection,
     predicate: Option<crate::ProjectedPredicate>,
     hidden_columns: HiddenColumns,
     metadata_doc_id_attribute: Option<uqa_sql::ast::InternalColumnRef>,
@@ -619,6 +620,8 @@ impl ScoredDocumentSource {
             projected_fields,
             projected_slots,
             projection_properties,
+            tuple_header_projection:
+                crate::query::document_projection::TupleHeaderProjection::ValuesOnly,
             predicate,
             hidden_columns,
             metadata_doc_id_attribute,
@@ -898,7 +901,7 @@ impl crate::RowSource for ScoredDocumentSource {
         matches!(self.input, ScoredInputCursor::All { .. })
             && self.lock_origin.is_none()
             && !self.recheck_pinned
-            && !self.projection_properties.requires_materialization
+            && !self.requires_materialization()
     }
 
     fn physical_schema(&self) -> Option<&crate::RowSchema> {

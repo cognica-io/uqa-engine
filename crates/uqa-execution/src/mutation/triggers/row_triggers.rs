@@ -10,7 +10,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use uqa_sql::{
     ast::{TriggerEvent, TriggerTiming},
-    catalog::events::StoredTrigger,
+    catalog::events::{ResolvedTrigger, StoredTrigger},
     error::Result,
 };
 
@@ -21,7 +21,7 @@ struct Resolved {
     timing: TriggerTiming,
     event: TriggerEvent,
     updated_columns: Option<Vec<String>>,
-    triggers: Rc<[StoredTrigger]>,
+    triggers: Rc<[ResolvedTrigger]>,
 }
 
 thread_local! {
@@ -49,7 +49,7 @@ pub(super) fn resolve(
     timing: TriggerTiming,
     event: TriggerEvent,
     updated_columns: Option<&[String]>,
-) -> Result<Rc<[StoredTrigger]>> {
+) -> Result<Rc<[ResolvedTrigger]>> {
     let known = STATEMENTS.with(|statements| {
         let statements = statements.borrow();
         statements
@@ -66,9 +66,9 @@ pub(super) fn resolve(
     if let Some(triggers) = known {
         return Ok(triggers);
     }
-    let triggers: Rc<[StoredTrigger]> = context
+    let triggers: Rc<[ResolvedTrigger]> = context
         .catalog
-        .row_trigger_definitions(table, timing, event, updated_columns)?
+        .resolve_row_triggers(table, timing, event, updated_columns)?
         .into();
     STATEMENTS.with(|statements| {
         if let Some(statement) = statements.borrow_mut().last_mut() {
@@ -93,4 +93,40 @@ pub(super) fn fires(context: &TriggerContext<'_>, trigger: &StoredTrigger) -> bo
     } else {
         trigger.enabled.fires_in_origin()
     }
+}
+
+/// Check each partition clone that returns a replacement tuple before firing the next trigger.
+pub(super) fn check_insert_partition(
+    context: &TriggerContext<'_>,
+    table: &str,
+    selected: &ResolvedTrigger,
+    returned: &crate::routines::TriggerResult,
+) -> Result<()> {
+    use crate::routines::{TriggerInput, TriggerTuple};
+    let Some(partition) = &selected.cloned_to else {
+        return Ok(());
+    };
+    if matches!(returned.tuple, TriggerTuple::Original(TriggerInput::New)) {
+        return Ok(());
+    }
+    let Some(document) = super::trigger_document(context, table, returned.value.clone())? else {
+        return Ok(());
+    };
+    if context
+        .catalog
+        .trigger_partition_accepts_row(table, &document)?
+    {
+        return Ok(());
+    }
+    Err(uqa_sql::SQLError::Diagnostic {
+        sqlstate: "0A000".into(),
+        message:
+            "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported"
+                .into(),
+        detail: Some(format!(
+            "Before executing trigger \"{}\", the row was to be in partition \"{}.{}\".",
+            selected.trigger.definition.name, partition.schema, partition.name
+        )),
+        hint: None,
+    })
 }

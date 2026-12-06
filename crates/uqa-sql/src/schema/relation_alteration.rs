@@ -5,7 +5,7 @@
 //
 
 //! Native view and foreign-table alteration targets and relation rename declarations.
-use crate::catalog::resolution::RelationKind;
+use crate::catalog::resolution::{CatalogRelationKind, RelationKind};
 use crate::{
     ast::{
         AlterForeignTableAction, AlterForeignTableStmt, AlterViewAction, AlterViewKind,
@@ -21,10 +21,10 @@ pub trait RelationAlterNames {
     fn relation_kind_at(&self, name: &str) -> Result<Option<RelationKind>, String>;
 }
 
-pub struct RelationAlterTarget {
+pub struct RelationAlterTarget<K = RelationKind> {
     pub canonical: String,
     pub relation: RelationIdentity,
-    pub kind: RelationKind,
+    pub kind: K,
 }
 
 impl RelationAlterTarget {
@@ -50,6 +50,17 @@ impl RelationAlterTarget {
             relation,
             kind,
         })
+    }
+
+    pub fn with_catalog_kind(
+        self,
+        kind: CatalogRelationKind,
+    ) -> RelationAlterTarget<CatalogRelationKind> {
+        RelationAlterTarget {
+            canonical: self.canonical,
+            relation: self.relation,
+            kind,
+        }
     }
 
     /// Execution checks actual ownership and namespace authority before applying the requested kind.

@@ -19,18 +19,17 @@ use crate::mutation::statement::context::MutationStatementContext;
 use crate::mutation::{candidate_ids::CandidateIds, row_membership::PhysicalRowBuffer};
 use crate::{
     mutation::{
-        assignment::{refresh_stored_generated_columns, validate_view_checks, ViewCheckContext},
+        assignment::{validate_view_checks, ViewCheckContext},
         command_scope::MutationOverlayScope,
         constraints::{
-            lock_document_key_dependencies, partition_insert_target, validate_document_constraints,
+            lock_document_key_dependencies, partition_insert_target, validate_key_constraints,
             ConstraintStatement,
         },
         errors::{dml_storage_error, missing_document_error},
         expressions::eval_mutation_expr,
         identity::{
             insert_identity_columns, persist_auto_increment_identity,
-            prepare_auto_increment_identity, prepare_insert_identity,
-            refresh_insert_identity_after_trigger, IdentityAllocationContext,
+            prepare_auto_increment_identity, prepare_insert_identity, IdentityAllocationContext,
         },
         prepared::{
             decode_prepared_mutation_action_row, prepared_mutation_action_schema,
@@ -78,7 +77,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
     let assignment = referential.assignment;
     let constraints = referential.constraints;
     let triggers = referential.triggers;
-    super::analysis::ensure_merge_privileges(mutation, stmt, inherited_ctes)?;
+    let reads_target = super::analysis::authorize_merge_privileges(mutation, stmt, inherited_ctes)?;
     super::analysis::reject_set_valued_inserts(context.query.source.ctes.routines, stmt)?;
     crate::mutation::routine_calls::merge(context, stmt, params, inherited_ctes)?;
     let (statement_commands, _running_statement) =
@@ -190,6 +189,17 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 &source_schema,
                 &crate::query::binding::binding_context(&analysis_scope)?,
             )?;
+            let policies = super::super::policies::MutationPolicies::prepare(
+                &read_context.query.source,
+                &ctes,
+                target_table,
+                stmt.target_privilege_subject.as_ref(),
+                super::super::policies::Command::Merge {
+                    returning: !stmt.returning.is_empty(),
+                },
+                reads_target,
+                &control,
+            )?;
             statement_end::fire_before_statements(
                 &statement_commands,
                 &triggers,
@@ -281,6 +291,9 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         doc_id,
                         &doc,
                     )?;
+                    if !policies.allows_target(&target_row)? {
+                        continue;
+                    }
                     let matched = pairings.pair_target(&target_row, |kind, source| {
                         if kind == MergePairKind::NotMatchedBySource && source_missing_can_mutate {
                             lock_target_ids.insert(storage_table, doc_id)?;
@@ -344,16 +357,17 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                 };
                 let mut joined = dml_join_rows(&target_row, &pair.source_row);
                 if recheck_matches && pair.doc_id.is_some() {
-                    let target_visible = match &stmt.target_predicate {
-                        Some(predicate) => truthy(&eval_mutation_expr(
-                            assignment.expressions,
-                            &snapshot_ctes,
-                            predicate,
-                            Some(&target_row),
-                            params,
-                        )?)?,
-                        None => true,
-                    };
+                    let target_visible = policies.allows_target(&target_row)?
+                        && match &stmt.target_predicate {
+                            Some(predicate) => truthy(&eval_mutation_expr(
+                                assignment.expressions,
+                                &snapshot_ctes,
+                                predicate,
+                                Some(&target_row),
+                                params,
+                            )?)?,
+                            None => true,
+                        };
                     if !target_visible {
                         match pair.kind {
                             MergePairKind::Matched => {
@@ -403,6 +417,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                     pair.doc_id,
                     pair.target_document.as_ref(),
                     action_row,
+                    |kind| policies.check_target(kind, &target_row),
                     params,
                     &snapshot_ctes,
                     &control,
@@ -424,16 +439,15 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             doc_id,
                             uqa_sql::ast::TriggerEvent::Update,
                         )?;
-                        let Some(triggered_document) =
-                            crate::mutation::triggers::fire_before_row_triggers(
-                                &triggers,
-                                storage_table,
-                                uqa_sql::ast::TriggerEvent::Update,
-                                doc_id,
-                                Some(&old_document),
-                                Some(&new_document),
-                                &updated_columns,
-                            )?
+                        let Some(triggered_document) = crate::mutation::triggers::fire_before_row(
+                            &triggers,
+                            storage_table,
+                            uqa_sql::ast::TriggerEvent::Update,
+                            doc_id,
+                            Some(&old_document),
+                            Some(&new_document),
+                            &updated_columns,
+                        )?
                         else {
                             continue;
                         };
@@ -457,6 +471,13 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         else {
                             continue;
                         };
+                        policies.check_update_route(
+                            assignment.rows,
+                            target_table,
+                            storage_table,
+                            doc_id,
+                            &route,
+                        )?;
                         let mut prepared = prepare_routed_document_rewrite(
                             referential,
                             storage_table,
@@ -665,66 +686,36 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                 "prepare MERGE INSERT identity",
                             )?,
                         };
-                        let doc_id = insert_identity.0;
-                        let Some(triggered_document) =
-                            crate::mutation::triggers::fire_before_row_triggers(
-                                &triggers,
-                                &storage_table,
-                                uqa_sql::ast::TriggerEvent::Insert,
-                                doc_id,
-                                None,
-                                Some(&document),
-                                &[],
-                            )?
-                        else {
-                            continue;
+                        let target = crate::mutation::insert::before_row::BeforeInsertRow {
+                            statement,
+                            target: target_table,
+                            storage: &storage_table,
+                            params,
+                            id_column: &id_column,
+                            identity_source,
                         };
-                        document = triggered_document;
-                        refresh_stored_generated_columns(
-                            assignment,
-                            &storage_table,
-                            &mut document,
-                        )?;
-                        refresh_insert_identity_after_trigger(
+                        let Some(document) = target.prepare(
+                            referential,
                             IdentityAllocationContext {
                                 identifiers: mutation.identities.identifiers,
                                 partitions: mutation.identities.partitions,
                             },
-                            &storage_table,
-                            &id_column,
-                            identity_source,
-                            &document,
+                            &policies,
+                            document,
+                            &crate::batch::TupleSlot::Virtual,
                             &mut insert_identity,
-                        )?;
+                        )?
+                        else {
+                            continue;
+                        };
                         let doc_id = insert_identity.0;
-                        let trigger_target = partition_insert_target(
-                            constraints,
-                            statement,
-                            target_table,
-                            &document,
-                            params,
-                            true,
-                        )?;
-                        if trigger_target != storage_table {
-                            return Err(SQLError::Routine {
-                        sqlstate: "0A000".into(),
-                        message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
-                    });
-                        }
                         let _key_locks = lock_document_key_dependencies(
                             constraints,
                             &storage_table,
                             &document,
                             None,
                         )?;
-                        validate_document_constraints(
-                            constraints,
-                            Some(statement),
-                            &storage_table,
-                            &document,
-                            params,
-                            None,
-                        )?;
+                        validate_key_constraints(constraints, &storage_table, &document, None)?;
                         let metadata = assignment
                             .rows
                             .tuples
