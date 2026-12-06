@@ -6,7 +6,6 @@
 
 //! Connect trigger catalog reads, routine entry, and transaction deferral to engine state.
 use crate::Engine;
-use uqa_core::Value;
 use uqa_execution::{
     mutation::triggers::{
         context::{ConstraintTriggerQueue, TriggerCatalog, TriggerContext, TriggerRoutineInvoker},
@@ -118,8 +117,19 @@ impl TriggerRoutineInvoker for Engine {
         &self,
         function: &uqa_sql::routines::SQLRoutine,
         context: &TriggerRoutineContext,
-    ) -> Result<Value, SQLError> {
-        crate::capabilities::routine_invocation::execute_trigger_routine(self, function, context)
+    ) -> Result<uqa_core::Value, SQLError> {
+        Ok(self
+            .execute_trigger_routine_with_tuple(function, context)?
+            .value)
+    }
+    fn execute_trigger_routine_with_tuple(
+        &self,
+        function: &uqa_sql::routines::SQLRoutine,
+        context: &TriggerRoutineContext,
+    ) -> Result<uqa_execution::routines::TriggerResult, SQLError> {
+        crate::capabilities::routine_invocation::execute_trigger_routine_with_tuple(
+            self, function, context,
+        )
     }
 }
 impl ConstraintTriggerQueue for Engine {

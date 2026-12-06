@@ -63,7 +63,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         &self,
         services: InsertSourceContext<'_, S>,
         source_columns: &[String],
-        _schema: &crate::RowSchema,
+        schema: &crate::RowSchema,
     ) -> Result<(), SQLError> {
         let control = self.production.control();
         control.check()?;
@@ -133,11 +133,64 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             supplied_columns.push_produced(control.copy_text(name)?)?;
         }
         let supplied_columns = supplied_columns.finish()?;
+        let tuple_input_columns =
+            if state.snapshot_scope.retain_tuple_headers && discarded_identities.is_empty() {
+                use uqa_sql::catalog::node_tree::expressions::ExpressionRelations;
+                let relation = services
+                    .rows
+                    .referential
+                    .assignment
+                    .rows
+                    .catalog
+                    .range_relation(&state.stmt.table)?;
+                tuple_input_columns(&relation.descriptor, columns, schema, &control)?
+            } else {
+                None
+            };
         state.discarded_identities = discarded_identities;
         state.statement_relation = statement_relation;
         state.supplied_columns = supplied_columns;
         state.columns = Some(selected);
+        state.tuple_input_columns = tuple_input_columns;
         state.result_width = Some(result_width);
         Ok(())
     }
+}
+
+/// Forward a stored header only if every physical target attribute receives an uncoerced source position.
+fn tuple_input_columns(
+    target: &uqa_sql::expr::composites::CompositeTypeDescriptor,
+    assignments: &[AssignmentTarget<ScalarExpr>],
+    source: &crate::RowSchema,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<Vec<usize>>>, SQLError> {
+    if !target.dropped.is_empty()
+        || source.len() != target.attributes.len()
+        || assignments.len() != source.len()
+    {
+        return Ok(None);
+    }
+    let mut by_name = ProductionVec::new(*control);
+    by_name.reserve(assignments.len())?;
+    for (index, assignment) in assignments.iter().enumerate() {
+        if !assignment.indirection.is_empty() {
+            return Ok(None);
+        }
+        by_name.push_copy((assignment.column.as_str(), index))?;
+    }
+    by_name.as_mut_slice().sort_unstable_by_key(|entry| entry.0);
+    let mut positions = ProductionVec::new(*control);
+    positions.reserve(assignments.len())?;
+    for attribute in &target.attributes {
+        let Ok(index) = by_name.binary_search_by_key(&attribute.name.as_str(), |entry| entry.0)
+        else {
+            return Ok(None);
+        };
+        let position = by_name[index].1;
+        if source.column_type(position) != Some(&attribute.ty) {
+            return Ok(None);
+        }
+        positions.push_copy(position)?;
+    }
+    Ok(Some(positions.finish()?))
 }

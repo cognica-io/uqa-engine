@@ -539,6 +539,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                     identity_source,
                     target_table,
                     document,
+                    &crate::batch::TupleSlot::Virtual,
                     insert_identity,
                     &mut conflict_locks,
                 )? {

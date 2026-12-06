@@ -440,16 +440,15 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             doc_id,
                             uqa_sql::ast::TriggerEvent::Update,
                         )?;
-                        let Some(triggered_document) =
-                            crate::mutation::triggers::fire_before_row_triggers(
-                                &triggers,
-                                storage_table,
-                                uqa_sql::ast::TriggerEvent::Update,
-                                doc_id,
-                                Some(&old_document),
-                                Some(&new_document),
-                                &updated_columns,
-                            )?
+                        let Some(triggered_document) = crate::mutation::triggers::fire_before_row(
+                            &triggers,
+                            storage_table,
+                            uqa_sql::ast::TriggerEvent::Update,
+                            doc_id,
+                            Some(&old_document),
+                            Some(&new_document),
+                            &updated_columns,
+                        )?
                         else {
                             continue;
                         };
@@ -689,20 +688,19 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             )?,
                         };
                         let doc_id = insert_identity.0;
-                        let Some(triggered_document) =
-                            crate::mutation::triggers::fire_before_row_triggers(
-                                &triggers,
-                                &storage_table,
-                                uqa_sql::ast::TriggerEvent::Insert,
-                                doc_id,
-                                None,
-                                Some(&document),
-                                &[],
-                            )?
+                        let Some(triggered) = crate::mutation::triggers::fire_before_row(
+                            &triggers,
+                            &storage_table,
+                            uqa_sql::ast::TriggerEvent::Insert,
+                            doc_id,
+                            None,
+                            Some(&document),
+                            &[],
+                        )?
                         else {
                             continue;
                         };
-                        document = triggered_document;
+                        document = triggered.document;
                         refresh_stored_generated_columns(
                             assignment,
                             &storage_table,
@@ -734,13 +732,15 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
                     });
                         }
-                        policies.check_document(
+                        policies.check_document_in_slot(
                             super::super::policies::Check::Insert,
                             assignment.rows,
                             target_table,
                             &storage_table,
                             doc_id,
                             &document,
+                            &crate::batch::TupleSlot::Virtual,
+                            triggered.tuple,
                         )?;
                         let _key_locks = lock_document_key_dependencies(
                             constraints,

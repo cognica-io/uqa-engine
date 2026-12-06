@@ -107,7 +107,7 @@ pub fn prepare_referential_document_rewrite<S: Clone + 'static>(
         proposed_document,
         updated_columns,
     } = preparation;
-    let Some(new_document) = crate::mutation::triggers::fire_before_row_triggers(
+    let Some(new_document) = crate::mutation::triggers::fire_before_row(
         &context.triggers,
         table,
         uqa_sql::ast::TriggerEvent::Update,
@@ -199,13 +199,13 @@ pub fn prepare_partition_update_route<S: Clone + 'static>(
     storage_table: &str,
     doc_id: DocId,
     old_document: &Document,
-    mut document: Document,
+    mut row: crate::mutation::triggers::TriggeredDocument,
     routing_table: &str,
     params: &[SQLParam],
     include_descendants: bool,
     updated_columns: &[String],
 ) -> Result<Option<PartitionUpdateRoute>, SQLError> {
-    refresh_updated_generated_columns(context, storage_table, &mut document, updated_columns)?;
+    refresh_updated_generated_columns(context, storage_table, &mut row.document, updated_columns)?;
     let hierarchy = context
         .constraints
         .partitions
@@ -214,7 +214,7 @@ pub fn prepare_partition_update_route<S: Clone + 'static>(
         .map_err(|error| SQLError::Internal(format!("read rewrite hierarchy: {error}")))?;
     if hierarchy.partition_spec.is_none() && !hierarchy.is_partition() {
         return Ok(Some(PartitionUpdateRoute::Rewrite {
-            document,
+            row,
             destination: None,
             moved_through: None,
         }));
@@ -223,7 +223,7 @@ pub fn prepare_partition_update_route<S: Clone + 'static>(
         context.constraints,
         statement,
         routing_table,
-        &document,
+        &row.document,
         params,
         include_descendants,
     )?;
@@ -233,13 +233,13 @@ pub fn prepare_partition_update_route<S: Clone + 'static>(
             context.constraints,
             statement,
             &destination,
-            &document,
+            &row.document,
             params,
         )?;
     }
     if destination == storage_table {
         return Ok(Some(PartitionUpdateRoute::Rewrite {
-            document,
+            row,
             destination: None,
             moved_through: None,
         }));
@@ -261,31 +261,31 @@ pub fn prepare_partition_update_route<S: Clone + 'static>(
         &destination,
         crate::row_locks::RelationLockMode::RowExclusive,
     )?;
-    let Some(mut triggered_document) = crate::mutation::triggers::fire_before_row_triggers(
+    let Some(mut arriving) = crate::mutation::triggers::fire_before_row(
         &context.triggers,
         &destination,
         uqa_sql::ast::TriggerEvent::Insert,
         doc_id,
         None,
-        Some(&document),
+        Some(&row.document),
         &[],
     )?
     else {
         return Ok(Some(PartitionUpdateRoute::Delete {
-            attempted_document: document,
+            attempted_document: row.document,
         }));
     };
     // A partition move inserts into the destination, whose generated expressions run after its BEFORE INSERT triggers.
-    refresh_stored_generated_columns(context.assignment, &destination, &mut triggered_document)?;
+    refresh_stored_generated_columns(context.assignment, &destination, &mut arriving.document)?;
     validate_partition_constraint(
         context.constraints,
         statement,
         &destination,
-        &triggered_document,
+        &arriving.document,
         params,
     )?;
     Ok(Some(PartitionUpdateRoute::Rewrite {
-        document: triggered_document,
+        row: arriving,
         destination: Some(destination),
         moved_through: Some(routing_table.to_string()),
     }))
@@ -300,7 +300,7 @@ pub fn prepare_routed_document_rewrite<S: Clone + 'static>(
 ) -> Result<PreparedDocumentRewrite, SQLError> {
     match route {
         PartitionUpdateRoute::Rewrite {
-            document,
+            row,
             destination,
             moved_through,
         } => {
@@ -310,7 +310,7 @@ pub fn prepare_routed_document_rewrite<S: Clone + 'static>(
                 moved_through.as_deref().unwrap_or(table),
                 doc_id,
                 old_document,
-                document,
+                row.document,
                 destination.as_deref(),
             )?;
             if destination.is_some() {

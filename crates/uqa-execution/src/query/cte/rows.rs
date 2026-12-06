@@ -35,7 +35,9 @@ impl CTERows {
         control: &ProductionControl<'_>,
     ) -> Result<Box<dyn PhysicalOperator>, SQLError> {
         match self {
-            Self::Complete(rows) => Ok(crate::SharedSpillScan::boxed_with_control(rows, control)?),
+            Self::Complete(rows) => Ok(crate::SharedSpillScan::from_cte_with_control(
+                rows, control,
+            )?),
             Self::Prefix(rows) => {
                 let memory = control.reserve(size_of::<PrefixScan>())?;
                 Ok(Box::new(PrefixScan {
@@ -164,7 +166,12 @@ impl PrefixScan {
         let count = (state.rows.len() - self.position).min(demand.get() as u64);
         let mut rows = Vec::with_capacity(count as usize);
         for _ in 0..count {
-            rows.push(state.rows.get(self.position)?);
+            rows.push(
+                state
+                    .rows
+                    .get(self.position)?
+                    .into_minimal_tuple(self.rows.schema.len()),
+            );
             self.position += 1;
         }
         Ok(Some(Batch::from_physical_rows(

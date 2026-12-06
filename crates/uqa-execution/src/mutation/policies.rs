@@ -9,6 +9,7 @@
 use crate::{
     mutation::rows::{self, context::MutationRowContext},
     query::{row_security, sources::SourceContext, CTEScope},
+    routines::{TriggerInput, TriggerTuple},
     OwnedPhysicalRow, PhysicalRow, RowSchema,
 };
 use uqa_core::{
@@ -53,10 +54,12 @@ impl Check {
 struct Clause<'a> {
     kind: Check,
     policy: Option<Produced<String>>,
+    reads_tuple_header: bool,
     alternatives: Produced<Vec<row_security::PreparedPolicyExpression<'a>>>,
 }
 
 struct TableChecks<'a> {
+    command: Command,
     qualifier: Produced<String>,
     resources: OwnedProductionControl,
     visible: Option<row_security::ReadPolicies<'a>>,
@@ -169,6 +172,10 @@ impl<'a> MutationPolicies<'a> {
             for check in checks.iter() {
                 let clause = Clause {
                     kind,
+                    reads_tuple_header: check
+                        .alternatives
+                        .iter()
+                        .any(|qualifier| qualifier.expression.reads_own_tuple_header()),
                     policy: check
                         .policy
                         .map(|name| control.copy_text(name))
@@ -185,11 +192,21 @@ impl<'a> MutationPolicies<'a> {
             }
         }
         Ok(Self(Some(TableChecks {
+            command,
             qualifier: control.copy_text(&relation.name)?,
             resources: control.capture(),
             visible,
             clauses: clauses.finish()?,
         })))
+    }
+
+    pub(crate) fn reads_tuple_header(&self, kind: Check) -> bool {
+        self.0.as_ref().is_some_and(|checks| {
+            checks
+                .clauses
+                .iter()
+                .any(|clause| clause.kind == kind && clause.reads_tuple_header)
+        })
     }
 
     pub(crate) fn filters_target(&self) -> bool {
@@ -215,29 +232,53 @@ impl<'a> MutationPolicies<'a> {
         id: DocId,
         document: &Document,
     ) -> Result<(), SQLError> {
+        self.check_document_in_slot(
+            kind,
+            context,
+            target,
+            storage,
+            id,
+            document,
+            &crate::batch::TupleSlot::Virtual,
+            TriggerTuple::Original(TriggerInput::New),
+        )
+    }
+
+    pub(crate) fn check_document_in_slot(
+        &self,
+        kind: Check,
+        context: MutationRowContext<'_>,
+        target: &str,
+        storage: &str,
+        id: DocId,
+        document: &Document,
+        slot: &crate::batch::TupleSlot,
+        returned: TriggerTuple,
+    ) -> Result<(), SQLError> {
         let Some(checks) = &self.0 else {
             return Ok(());
         };
-        let row = match kind {
-            Check::Conflict | Check::MergeUpdate | Check::MergeDelete => {
-                rows::target_row_for_storage(
-                    context,
-                    target,
-                    storage,
-                    &checks.qualifier,
-                    id,
-                    document,
-                )?
+        let metadata = match kind {
+            Check::Conflict | Check::MergeUpdate | Check::MergeDelete => context
+                .tuples
+                .document_metadata(storage, id)?
+                .unwrap_or_default()
+                .into(),
+            Check::Insert | Check::Update if self.reads_tuple_header(kind) => {
+                checks.proposed_metadata(kind, context, storage, id, document, slot, returned)?
             }
-            Check::Insert | Check::Update => rows::new_target_row_for_storage(
-                context,
-                target,
-                storage,
-                &checks.qualifier,
-                id,
-                document,
-            )?,
+            Check::Insert | Check::Update => uqa_storage::DocumentMetadata::default().into(),
         };
+        let row = rows::target_row_for_storage_optional_with_metadata(
+            context,
+            target,
+            Some(storage),
+            &checks.qualifier,
+            Some(id),
+            document,
+            None,
+            metadata,
+        )?;
         checks.check(kind, &row.schema, &row.row)
     }
 
@@ -257,18 +298,18 @@ impl<'a> MutationPolicies<'a> {
         route: &super::referential::PartitionUpdateRoute,
     ) -> Result<(), SQLError> {
         if let super::referential::PartitionUpdateRoute::Rewrite {
-            document,
-            destination,
-            ..
+            row, destination, ..
         } = route
         {
-            self.check_document(
+            self.check_document_in_slot(
                 Check::Update,
                 context,
                 target,
                 destination.as_deref().unwrap_or(storage),
                 id,
-                document,
+                &row.document,
+                &crate::batch::TupleSlot::Virtual,
+                row.tuple,
             )?;
         }
         Ok(())
@@ -276,6 +317,64 @@ impl<'a> MutationPolicies<'a> {
 }
 
 impl TableChecks<'_> {
+    fn proposed_metadata(
+        &self,
+        kind: Check,
+        context: MutationRowContext<'_>,
+        storage: &str,
+        id: DocId,
+        document: &Document,
+        slot: &crate::batch::TupleSlot,
+        returned: TriggerTuple,
+    ) -> Result<crate::query::document_projection::TupleProjectionMetadata, SQLError> {
+        use crate::batch::TupleSlot;
+        use crate::query::document_projection::TupleProjectionMetadata;
+        use uqa_sql::catalog::node_tree::expressions::ExpressionRelations;
+        use uqa_sql::expr::composites;
+        let stored = |metadata| match returned {
+            TriggerTuple::Copied(_) => TupleProjectionMetadata::Copied(metadata),
+            _ => TupleProjectionMetadata::Stored(metadata),
+        };
+        let record_type = match returned {
+            TriggerTuple::Original(TriggerInput::Old) | TriggerTuple::Copied(TriggerInput::Old) => {
+                return Ok(stored(
+                    context
+                        .tuples
+                        .document_metadata(storage, id)?
+                        .unwrap_or_default(),
+                ));
+            }
+            TriggerTuple::Original(TriggerInput::New) | TriggerTuple::Copied(TriggerInput::New) => {
+                match slot {
+                    TupleSlot::Heap(heap) => return Ok(stored(heap.metadata)),
+                    TupleSlot::Minimal(_) => {
+                        return Ok(TupleProjectionMetadata::Formed(
+                            composites::FormedTupleHeader::from_minimal_tuple(),
+                        ))
+                    }
+                    TupleSlot::Virtual => match (kind, self.command) {
+                        (Check::Insert, Command::Insert { .. }) => {
+                            Some(composites::TupleType::anonymous())
+                        }
+                        _ => None,
+                    },
+                }
+            }
+            TriggerTuple::Formed(row_type) => Some(row_type),
+        };
+        let layout = context.catalog.range_relation(storage)?;
+        Ok(TupleProjectionMetadata::Formed(
+            composites::form_tuple_header_with_control(
+                &layout.descriptor,
+                record_type
+                    .unwrap_or_else(|| composites::TupleType::unmodified(layout.row_type.oid)),
+                context.catalog.routines.composite_types(),
+                &self.resources.control(),
+                |name| document.get(name),
+            )?,
+        ))
+    }
+
     /// Stored policies see the declaring table name even when the DML statement aliases its target.
     fn target_schema(&self, schema: &RowSchema) -> Result<RowSchema, SQLError> {
         if schema.has_qualifier(&self.qualifier) {

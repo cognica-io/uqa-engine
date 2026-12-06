@@ -381,6 +381,7 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
         let (schema, schema_memory) = copied_schema.into_parts();
         let config = control.finish(
             LocalTableScanConfig {
+                retain_tuple_header: ctes.retain_tuple_headers,
                 cancellation: context.runtime.cancellation_token(),
                 serializable: context.tables.serializable_read(&table_name)?,
                 table_name,

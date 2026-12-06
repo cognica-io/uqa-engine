@@ -14,6 +14,7 @@ use uqa_core::Value;
 mod encoding;
 mod production;
 pub(crate) use encoding::{array_payload, array_payload_with_control};
+pub use encoding::{form_tuple_header_with_control, FormedTupleHeader};
 pub(super) use production::project_with_control;
 
 pub(crate) fn record_bytes_with_control(

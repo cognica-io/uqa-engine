@@ -21,7 +21,7 @@ mod projection;
 mod resolution;
 pub mod scopes;
 pub use anonymous::run_do_block;
-pub use execution::execute_trigger_routine;
+pub use execution::{execute_trigger_routine, execute_trigger_routine_with_tuple};
 pub use handlers::{
     call_bound_user_scalar_function, call_bound_user_scalar_function_with_descriptions,
     call_bound_user_table_function, call_bound_user_table_function_with_descriptions,

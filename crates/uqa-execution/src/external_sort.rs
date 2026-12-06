@@ -411,7 +411,10 @@ impl PhysicalOperator for ExternalSort<'_> {
             let rows = batch
                 .rows
                 .into_iter()
-                .map(|row| row.into_prefix(self.input_slots.len()))
+                .map(|row| {
+                    row.into_prefix(self.input_slots.len())
+                        .into_minimal_tuple(self.schema.len())
+                })
                 .collect();
             return Ok(Some(Batch::from_physical_rows(self.schema.clone(), rows)));
         }

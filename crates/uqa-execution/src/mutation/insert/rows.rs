@@ -40,7 +40,7 @@ pub struct StagedInsertRow {
     clippy::too_many_arguments,
     reason = "keeps DML row-image inputs aligned"
 )]
-pub fn prepare_insert_row<S: Clone + 'static>(
+pub(super) fn prepare_insert_row<S: Clone + 'static>(
     services: MutationPreparationContext<'_, S>,
     stmt: &InsertPlan,
     statement: ConstraintStatement<'_>,
@@ -52,10 +52,11 @@ pub fn prepare_insert_row<S: Clone + 'static>(
     identity_source: crate::mutation::identity::IdentitySource,
     target_table: String,
     mut document: Document,
+    input_slot: &crate::batch::TupleSlot,
     mut insert_identity: (DocId, bool),
     conflict_locks: &mut InsertConflictLocks,
 ) -> Result<Option<StagedInsertRow>, SQLError> {
-    let Some(triggered_document) = crate::mutation::triggers::fire_before_row_triggers(
+    let Some(triggered) = crate::mutation::triggers::fire_before_row(
         &services.referential.triggers,
         &target_table,
         uqa_sql::ast::TriggerEvent::Insert,
@@ -67,7 +68,7 @@ pub fn prepare_insert_row<S: Clone + 'static>(
     else {
         return Ok(None);
     };
-    document = triggered_document;
+    document = triggered.document;
     crate::mutation::assignment::refresh_stored_generated_columns(
         services.referential.assignment,
         &target_table,
@@ -98,13 +99,15 @@ pub fn prepare_insert_row<S: Clone + 'static>(
             message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
         });
     }
-    policies.check_document(
+    policies.check_document_in_slot(
         crate::mutation::policies::Check::Insert,
         services.referential.assignment.rows,
         &stmt.table,
         &target_table,
         insert_identity.0,
         &document,
+        input_slot,
+        triggered.tuple,
     )?;
     let prepared = if let Some(on_conflict) = stmt.on_conflict.as_ref() {
         conflict_locks.prepare_document(InsertConflictPreparation {

@@ -24,7 +24,7 @@ mod tests;
 use uqa_core::RelationIdentity;
 pub mod context;
 
-use crate::routines::TriggerRoutineContext;
+use crate::routines::{TriggerInput, TriggerResult, TriggerRoutineContext, TriggerTuple};
 
 type TransitionCaptureKey = (String, &'static str, Vec<String>);
 type TransitionCaptureStack = Vec<BTreeMap<TransitionCaptureKey, bool>>;
@@ -211,7 +211,7 @@ fn invoke_trigger(
     context: &TriggerContext<'_>,
     invocation: TriggerInvocation<'_>,
     transition_tables: Option<&TransitionTables>,
-) -> Result<Value> {
+) -> Result<TriggerResult> {
     let resolution = context
         .projection
         .session_execution_view()
@@ -245,7 +245,7 @@ fn invoke_trigger(
         }
     };
     let _depth = TriggerDepthScope::enter();
-    context.routines.execute_trigger_routine(
+    context.routines.execute_trigger_routine_with_tuple(
         &function,
         &TriggerRoutineContext {
             row_descriptor,
@@ -361,7 +361,7 @@ pub fn fire_instead_of_row_triggers(
             },
             None,
         )?;
-        let Some(values) = normalize_instead_of_trigger_record(&columns, returned)? else {
+        let Some(values) = normalize_instead_of_trigger_record(&columns, returned.value)? else {
             return Ok(None);
         };
         if event != TriggerEvent::Delete {
@@ -433,6 +433,32 @@ pub fn fire_before_row_triggers(
     new_document: Option<&Document>,
     updated_columns: &[String],
 ) -> Result<Option<Document>> {
+    Ok(fire_before_row(
+        context,
+        table,
+        event,
+        doc_id,
+        old_document,
+        new_document,
+        updated_columns,
+    )?
+    .map(|row| row.document))
+}
+
+pub struct TriggeredDocument {
+    pub document: Document,
+    pub(crate) tuple: TriggerTuple,
+}
+
+pub(crate) fn fire_before_row(
+    context: &TriggerContext<'_>,
+    table: &str,
+    event: TriggerEvent,
+    doc_id: DocId,
+    old_document: Option<&Document>,
+    new_document: Option<&Document>,
+    updated_columns: &[String],
+) -> Result<Option<TriggeredDocument>> {
     let triggers = row_triggers::resolve(
         context,
         table,
@@ -440,16 +466,18 @@ pub fn fire_before_row_triggers(
         event,
         Some(updated_columns),
     )?;
-    let original = if event == TriggerEvent::Delete {
-        old_document
+    let (original, mut tuple) = if event == TriggerEvent::Delete {
+        (old_document, TriggerTuple::Original(TriggerInput::Old))
     } else {
-        new_document
+        (new_document, TriggerTuple::Original(TriggerInput::New))
     };
     if !triggers
         .iter()
         .any(|trigger| row_triggers::fires(context, trigger))
     {
-        return Ok(original.cloned());
+        return Ok(original
+            .cloned()
+            .map(|document| TriggeredDocument { document, tuple }));
     }
     let columns = trigger_column_metadata(context.catalog.trigger_relation_definitions(table)?);
     let old = trigger_record(context, table, doc_id, old_document, false)?;
@@ -482,17 +510,23 @@ pub fn fire_before_row_triggers(
             },
             None,
         )?;
-        if matches!(returned, Value::Null) {
+        if matches!(returned.value, Value::Null) {
             return Ok(None);
         }
         if event != TriggerEvent::Delete {
-            new = returned;
+            tuple = returned.tuple.following(tuple);
+            new = returned.value;
         }
     }
     if event == TriggerEvent::Delete || !invoked {
-        return Ok(original.cloned());
+        return Ok(original
+            .cloned()
+            .map(|document| TriggeredDocument { document, tuple }));
     }
-    trigger_document(context, table, new)
+    Ok(
+        trigger_document(context, table, new)?
+            .map(|document| TriggeredDocument { document, tuple }),
+    )
 }
 
 /// Fire the AFTER ROW triggers of one queued row, and run its foreign key checks and referential actions, which are internal triggers that fire among the user triggers in the order of their names. A referential action queues the events of the rows it writes in `queue`. `transition_table` is the state whose transition tables collected the row, which the first trigger that reads them closes, after the internal triggers that precede it have run.

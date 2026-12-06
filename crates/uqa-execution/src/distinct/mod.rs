@@ -230,7 +230,12 @@ impl PhysicalOperator for Distinct<'_> {
             for row in batch.rows {
                 let key = self.key(&batch.schema, &row)?;
                 if self.seen.insert(key)? {
-                    rows.push(row.without_lock_origins());
+                    let mut group = row.without_lock_origins();
+                    if self.keys.is_none() {
+                        // Hash grouping produces a result tuple from the grouping columns.
+                        group.tuple_slot = crate::batch::TupleSlot::Virtual;
+                    }
+                    rows.push(group);
                 }
             }
             if !rows.is_empty() {

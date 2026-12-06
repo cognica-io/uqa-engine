@@ -11,7 +11,6 @@ use crate::{
     query::runtime::QueryRuntimeView,
     routines::{context::RoutineExpressions, TriggerRoutineContext},
 };
-use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnDef, ColumnType, TriggerEvent, TriggerTiming},
     catalog::events::StoredTrigger,
@@ -70,7 +69,20 @@ pub trait TriggerRoutineInvoker {
         &self,
         function: &uqa_sql::routines::SQLRoutine,
         context: &TriggerRoutineContext,
-    ) -> Result<Value, SQLError>;
+    ) -> Result<uqa_core::Value, SQLError>;
+
+    /// A value-only provider returns a materialized relation row. Interpreters that retain the originating tuple can also supply its header identity.
+    fn execute_trigger_routine_with_tuple(
+        &self,
+        function: &uqa_sql::routines::SQLRoutine,
+        context: &TriggerRoutineContext,
+    ) -> Result<crate::routines::TriggerResult, SQLError> {
+        let value = self.execute_trigger_routine(function, context)?;
+        Ok(crate::routines::TriggerResult::materialized(
+            value,
+            context.row_descriptor.type_oid,
+        ))
+    }
 }
 /// Transaction-owned deferred constraint-trigger queue.
 pub trait ConstraintTriggerQueue {

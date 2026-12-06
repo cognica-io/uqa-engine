@@ -159,10 +159,14 @@ pub(crate) fn call_bound_user_table_function(
         record_definition,
     )
 }
-pub(crate) fn execute_trigger_routine(
+pub(crate) fn execute_trigger_routine_with_tuple(
     engine: &Engine,
     function: &SQLUserFunction,
     context: &TriggerRoutineContext,
-) -> Result<Value, SQLError> {
-    invocation::execute_trigger_routine(&engine.routine_invocation_context(), function, context)
+) -> Result<uqa_execution::routines::TriggerResult, SQLError> {
+    invocation::execute_trigger_routine_with_tuple(
+        &engine.routine_invocation_context(),
+        function,
+        context,
+    )
 }

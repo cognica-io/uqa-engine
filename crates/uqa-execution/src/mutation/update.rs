@@ -14,7 +14,7 @@ use super::{
     returning::{build_returning_row, ReturningProjectionRow},
     row_images::{MutationRowImage, MutationRowImages},
     staging::stage_rewrite_with_header,
-    triggers::{fire_before_row_triggers, AfterRowTriggerEvent},
+    triggers::{fire_before_row, AfterRowTriggerEvent},
 };
 use crate::query::CTEScope;
 use uqa_sql::{plan::UpdatePlan, SQLError, SQLParam};
@@ -45,7 +45,7 @@ pub fn prepare_update_row<S: Clone + 'static>(
     document: Document,
     source_context: Option<&crate::OwnedPhysicalRow>,
 ) -> Result<Option<PreparedUpdateRow>, SQLError> {
-    let Some(triggered_document) = fire_before_row_triggers(
+    let Some(triggered_document) = fire_before_row(
         &context.referential.triggers,
         storage_table,
         uqa_sql::ast::TriggerEvent::Update,

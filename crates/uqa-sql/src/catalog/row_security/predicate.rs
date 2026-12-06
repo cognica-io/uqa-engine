@@ -58,6 +58,19 @@ pub struct StoredPolicyPredicate {
 }
 
 impl StoredPolicyPredicate {
+    pub fn reads_own_tuple_header(&self) -> bool {
+        use crate::schema::columns::SystemAttribute;
+        SystemAttribute::ROW_ATTRIBUTES
+            .into_iter()
+            .any(|attribute| {
+                attribute != SystemAttribute::TableOID
+                    && self.dependencies.contains(&ObjectAddress::column(
+                        self.owner.relation_oid,
+                        i32::from(attribute as i16),
+                    ))
+            })
+    }
+
     /// Capture physical ranges in the same catalog lookups that produce the node's OIDs and attribute numbers.
     pub fn bind<C: ExpressionRelations + crate::catalog::node_tree::ExpressionDependencyCatalog>(
         mut expression: Expr,

@@ -63,6 +63,7 @@ pub struct CTEScope<S: Clone = ()> {
     subquery_arena: ScalarSubqueryArena,
     pub(crate) source_outer_rewrites: Option<SourceOuterRewrites>,
     pub lock_identities: LockIdentityOptions,
+    pub(crate) retain_tuple_headers: bool,
     row_lock: Option<RowLockScopeState>,
     visible_cte_names: BindingNameSet,
     recursive_control_widths: BindingMap<usize>,

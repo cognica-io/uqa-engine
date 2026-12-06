@@ -186,6 +186,7 @@ fn borrowed_local_scan_preserves_lock_identity_and_cancellation() {
         let cancellation = uqa_core::CancellationToken::new();
         let columns = vec!["key".into(), "missing".into()];
         let mut source = LocalTableRowSource::new(LocalTableScanConfig {
+            retain_tuple_header: false,
             cancellation: cancellation.clone(),
             serializable: None,
             table_name: "t".into(),

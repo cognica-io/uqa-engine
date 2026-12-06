@@ -441,6 +441,9 @@ impl OwnedBinder<'_> {
                 control,
             )?);
         }
+        if self.context.cast_keeps_column(target.as_deref(), expr)? {
+            return Ok(expression.select_child(0));
+        }
         if let Some(source) = inputs.source {
             expression =
                 expression.map_child(0, control, |child| self.wrap_declared(child, &source))?;

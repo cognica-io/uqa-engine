@@ -77,6 +77,83 @@ fn restored_correlated_policies_use_the_current_target_tuple(#[case] provider: P
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_policies_observe_the_trigger_row_descriptor_in_the_restored_session(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE entries(id integer PRIMARY KEY, label text);
+                 INSERT INTO entries VALUES (1,'original'),(2,'removed'),(3,'unchanged');
+                 CREATE ROLE entry_writer;
+                 GRANT INSERT, SELECT ON entries TO entry_writer;
+                 CREATE FUNCTION rebuild_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+                     BEGIN RETURN ROW(NEW.id, NEW.label); END $$;
+                 CREATE TRIGGER rebuild_entry BEFORE INSERT ON entries
+                     FOR EACH ROW EXECUTE FUNCTION rebuild_entry();
+                 CREATE FUNCTION observe_entry(modifier xid) RETURNS boolean LANGUAGE plpgsql AS $$
+                     BEGIN RAISE NOTICE 'record modifier %', modifier; RETURN true; END $$;
+                 ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
+                 CREATE POLICY writer ON entries TO entry_writer USING (true)
+                     WITH CHECK (observe_entry(xmax))",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE entries SET label = 'updated' WHERE id = 1;
+                 DELETE FROM entries WHERE id = 2;
+                 CREATE OR REPLACE FUNCTION rebuild_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+                     BEGIN RETURN ROW(NEW.id, upper(NEW.label)); END $$;
+                 INSERT INTO entries VALUES (4,'added')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql("SELECT label FROM entries ORDER BY id", &[])
+                .unwrap();
+            db.sql(
+                "BEGIN; SELECT ROW(true); ROLLBACK; SET ROLE entry_writer",
+                &[],
+            )
+            .unwrap();
+            db.sql("BEGIN", &[]).unwrap();
+            let probe = db
+                .sql(
+                    "INSERT INTO entries VALUES (8,'probe') RETURNING label",
+                    &[],
+                )
+                .unwrap();
+            let notices = db.take_sql_notices();
+            db.sql("ROLLBACK; RESET ROLE", &[]).unwrap();
+            assert_eq!(notices.len(), 1);
+            assert_eq!(notices[0].message, "record modifier 1");
+            rows.rows
+                .into_iter()
+                .chain(probe.rows)
+                .map(|mut row| row.remove("label").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        ["original", "removed", "unchanged", "probe"].map(|s| Value::Str(s.into()))
+    );
+    assert_eq!(
+        changed,
+        ["updated", "unchanged", "ADDED", "PROBE"].map(|s| Value::Str(s.into()))
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn reassign_owned_transfers_the_table_and_preserves_the_policy_recipient(
     #[case] provider: Provider,
 ) {

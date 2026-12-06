@@ -10,7 +10,7 @@ use super::super::Descriptors;
 use super::{align, pg_type_align, pg_type_len, pg_type_storage, CompositeTypeDescriptor, Value};
 use crate::{
     expr::{
-        composites::CompositeTypeCatalog,
+        composites::{CompositeTypeCatalog, TupleType},
         datums::encoding::{append, encode as encode_value, header, invalid, pad_to},
     },
     SQLError,
@@ -26,6 +26,56 @@ pub(super) struct EncodedTuple {
     pub bytes: Produced<Vec<u8>>,
     pub positions: Produced<Vec<Option<usize>>>,
     pub start: usize,
+    pub header: FormedTupleHeader,
+}
+
+/// A materialized heap Datum still has a composite header when write policies inspect it.
+#[derive(Clone, Copy)]
+pub struct FormedTupleHeader {
+    length_word: u32,
+    type_modifier: i32,
+    type_oid: u32,
+}
+
+impl FormedTupleHeader {
+    /// Converting a minimal tuple to a heap tuple clears the transaction words.
+    pub const fn from_minimal_tuple() -> Self {
+        Self {
+            length_word: 0,
+            type_modifier: 0,
+            type_oid: 0,
+        }
+    }
+
+    fn write(self, mut bytes: &mut [u8]) {
+        let length = self.length_word.to_le_bytes();
+        let modifier = self.type_modifier.to_le_bytes();
+        let descriptor = self.type_oid.to_le_bytes();
+        let location = uqa_core::TupleIdentifier::INVALID.to_le_bytes();
+        for field in [length.as_slice(), &modifier, &descriptor, &location] {
+            let (slot, remaining) = bytes.split_at_mut(field.len());
+            slot.copy_from_slice(field);
+            bytes = remaining;
+        }
+    }
+
+    /// Read a system attribute from the heap slot before the table assigns its transaction header.
+    pub fn attribute(self, attribute: crate::schema::columns::SystemAttribute) -> Option<Value> {
+        use crate::schema::columns::SystemAttribute;
+        Some(match attribute {
+            SystemAttribute::TupleLocation => {
+                Value::TupleIdentifier(uqa_core::TupleIdentifier::INVALID)
+            }
+            SystemAttribute::InsertingTransaction => Value::Int(i64::from(self.length_word)),
+            SystemAttribute::DeletingTransaction => {
+                Value::Int(i64::from(self.type_modifier.cast_unsigned()))
+            }
+            SystemAttribute::InsertingCommand | SystemAttribute::DeletingCommand => {
+                Value::Int(i64::from(self.type_oid))
+            }
+            SystemAttribute::TableOID => return None,
+        })
+    }
 }
 
 pub(super) fn encode(
@@ -59,17 +109,59 @@ pub(super) fn encode_with_control(
     catalog: Option<&dyn CompositeTypeCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<EncodedTuple, SQLError> {
+    let has_null = fields.iter().any(|(_, value)| matches!(value, Value::Null));
+    encode_fields(
+        descriptor,
+        TupleType::unmodified(descriptor.type_oid),
+        has_null,
+        catalog,
+        control,
+        |name| {
+            fields
+                .iter()
+                .find(|(key, _)| key.as_str() == name)
+                .map(|(_, value)| value)
+                .ok_or_else(invalid)
+        },
+    )
+}
+
+/// Form the same heap header from a physical row descriptor and its field values. The slot supplies its own row type.
+pub fn form_tuple_header_with_control<'v>(
+    descriptor: &CompositeTypeDescriptor,
+    slot_type: TupleType,
+    catalog: Option<&dyn CompositeTypeCatalog>,
+    control: &ProductionControl<'_>,
+    field: impl Fn(&str) -> Option<&'v Value>,
+) -> Result<FormedTupleHeader, SQLError> {
+    let value = |name: &str| field(name).unwrap_or(&Value::Null);
+    let has_null = descriptor
+        .attributes
+        .iter()
+        .any(|attribute| matches!(value(&attribute.name), Value::Null));
+    Ok(
+        encode_fields(descriptor, slot_type, has_null, catalog, control, |name| {
+            Ok(value(name))
+        })?
+        .header,
+    )
+}
+
+fn encode_fields<'v>(
+    descriptor: &CompositeTypeDescriptor,
+    slot_type: TupleType,
+    has_null: bool,
+    catalog: Option<&dyn CompositeTypeCatalog>,
+    control: &ProductionControl<'_>,
+    field: impl Fn(&str) -> Result<&'v Value, SQLError>,
+) -> Result<EncodedTuple, SQLError> {
     control.check()?;
     let count = usize::try_from(descriptor.physical_width()).map_err(|_| invalid())?;
-    let has_null = !descriptor.dropped.is_empty()
-        || fields.iter().any(|(_, value)| matches!(value, Value::Null));
+    let has_null = has_null || !descriptor.dropped.is_empty();
     let start =
         align(23 + if has_null { count.div_ceil(8) } else { 0 }, b'd').ok_or_else(invalid)?;
     let mut bytes = ProductionVec::new(*control);
     pad_to(&mut bytes, start)?;
-    bytes.as_mut_slice()[4..8].copy_from_slice(&(-1_i32).to_le_bytes());
-    bytes.as_mut_slice()[8..12].copy_from_slice(&descriptor.type_oid.to_le_bytes());
-    bytes.as_mut_slice()[12..16].fill(0xff);
     bytes.as_mut_slice()[18..20]
         .copy_from_slice(&u16::try_from(count).map_err(|_| invalid())?.to_le_bytes());
     bytes.as_mut_slice()[22] = u8::try_from(start).map_err(|_| invalid())?;
@@ -78,10 +170,7 @@ pub(super) fn encode_with_control(
     positions.reserve(descriptor.attributes.len())?;
     for attribute in &descriptor.attributes {
         control.check()?;
-        let (_, value) = fields
-            .iter()
-            .find(|(name, _)| name.as_str() == attribute.name.as_str())
-            .ok_or_else(invalid)?;
+        let value = field(&attribute.name)?;
         if matches!(value, Value::Null) {
             positions.push_copy(None)?;
             continue;
@@ -122,8 +211,14 @@ pub(super) fn encode_with_control(
     }
     bytes.as_mut_slice()[20..22].copy_from_slice(&mask.to_le_bytes());
     let total = header(bytes.len().checked_sub(4).ok_or_else(invalid)?)?;
-    bytes.as_mut_slice()[..4].copy_from_slice(&total);
+    let header = FormedTupleHeader {
+        length_word: u32::from_le_bytes(total),
+        type_modifier: slot_type.modifier,
+        type_oid: slot_type.oid,
+    };
+    header.write(bytes.as_mut_slice());
     Ok(EncodedTuple {
+        header,
         bytes: bytes.finish()?,
         positions: positions.finish()?,
         start,

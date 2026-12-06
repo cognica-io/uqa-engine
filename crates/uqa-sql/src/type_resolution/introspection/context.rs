@@ -75,6 +75,24 @@ impl BinderContext<'_> {
         )
     }
 
+    /// A bound column already supplies its declared type and modifier. An exact coercion keeps the column reference, including its physical slot and collation.
+    pub(super) fn cast_keeps_column(
+        &self,
+        target: Option<&ColumnType>,
+        operand: &ScalarExpr,
+    ) -> Result<bool, SQLError> {
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        if self.literal_binding != LiteralBinding::Ordinary
+            || !crate::type_resolution::field_selection::is_column_reference(operand)
+        {
+            return Ok(false);
+        }
+        let source = self.semantic(self.infer(operand))?.flatten();
+        Ok(source.as_deref() == Some(target))
+    }
+
     pub(super) fn quantified_row_casts(
         &self,
         expr: &ScalarExpr,

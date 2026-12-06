@@ -217,6 +217,14 @@ pub fn execute_trigger_routine(
     function: &SQLUserFunction,
     trigger: &TriggerRoutineContext,
 ) -> Result<Value, SQLError> {
+    Ok(execute_trigger_routine_with_tuple(context, function, trigger)?.value)
+}
+
+pub fn execute_trigger_routine_with_tuple(
+    context: &RoutineInvocationContext<'_>,
+    function: &SQLUserFunction,
+    trigger: &TriggerRoutineContext,
+) -> Result<crate::routines::TriggerResult, SQLError> {
     let _guard = DepthGuard::enter(context.session)?;
     let _transaction_context = RoutineTransactionGuard::enter(context.runtime.session, false);
     super::scopes::with_routine_context(context.session, &function.def, || {
@@ -232,8 +240,12 @@ pub fn execute_trigger_routine(
         };
         let mut interpreter = Interpreter::new(context.runtime, &function.def, parsed, Vec::new())?;
         interpreter.initialize_trigger_context(parsed, trigger)?;
+        let inputs = crate::routines::trigger_tuple::TriggerInputs::capture(&interpreter, parsed);
         interpreter.run(&parsed.action)?;
-        crate::routines::shape_trigger_outcome(interpreter.into_outcome(), trigger, context.types)
+        let outcome = interpreter.into_outcome();
+        let tuple = inputs.returned(&outcome.value, &context.runtime)?;
+        let value = crate::routines::shape_trigger_outcome(outcome, trigger, context.types)?;
+        Ok(crate::routines::TriggerResult { value, tuple })
     })
 }
 

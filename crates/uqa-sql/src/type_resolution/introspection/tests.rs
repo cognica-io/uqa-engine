@@ -114,6 +114,46 @@ fn typeof_distinguishes_unknown_literals_from_resolved_text_inputs() {
 }
 
 #[test]
+fn exact_column_casts_preserve_the_reference_and_modifier_in_both_binders() {
+    let schema = RowSchema::with_types(
+        vec!["input".into()],
+        vec![Some(ColumnType::Varchar(Some(4)))],
+    );
+    let column = Expr::Column("input".into());
+    let cast = |expr: Expr, ty: &str| Expr::Cast {
+        expr: Box::new(expr),
+        ty: ty.into(),
+        implicit: false,
+    };
+    for (expression, direct) in [
+        (cast(column.clone(), "varchar(4)"), true),
+        (cast(cast(column.clone(), "varchar(4)"), "varchar(4)"), true),
+        (cast(column.clone(), "varchar(2)"), false),
+        (cast(column.clone(), "text"), false),
+    ] {
+        let ordinary = bind_type_introspection(
+            ExpressionPlan::lower(expression.clone()).scalar,
+            &schema,
+            &[],
+        );
+        assert_eq!(ordinary == ScalarExpr::Column("input".into()), direct);
+        let budget = MemoryBudget::new(1 << 16);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&budget, &token, &token);
+        let owned = bind_type_introspection_with_control(
+            input(&expression, &budget),
+            &schema,
+            &[],
+            &control,
+        )
+        .unwrap();
+        assert_eq!(*owned, ordinary);
+        drop(owned);
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
 fn controlled_binding_preserves_cast_common_type_and_selected_call_semantics() {
     let schema = RowSchema::with_types(
         vec!["small".into(), "real".into()],

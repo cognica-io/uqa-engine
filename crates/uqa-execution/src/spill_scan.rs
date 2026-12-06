@@ -27,11 +27,12 @@ pub struct SharedSpillScan {
     source: SharedSpill,
     schema: RowSchema,
     reader: Option<SharedSpillReader>,
+    read_minimal_tuples: bool,
     _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl SharedSpillScan {
-    pub(crate) fn boxed_with_control(
+    pub(crate) fn from_cte_with_control(
         source: SharedSpill,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Box<Self>, uqa_sql::SQLError> {
@@ -41,6 +42,7 @@ impl SharedSpillScan {
             source,
             schema,
             reader: None,
+            read_minimal_tuples: true,
             _memory: memory,
         }))
     }
@@ -48,6 +50,7 @@ impl SharedSpillScan {
         let schema = source.row_schema().clone();
         Self {
             _memory: None,
+            read_minimal_tuples: false,
             source,
             schema,
             reader: None,
@@ -74,9 +77,19 @@ impl PhysicalOperator for SharedSpillScan {
     }
 
     fn next(&mut self) -> ExecResult<Option<Batch>> {
-        self.reader
+        let Some(mut batch) = self
+            .reader
             .as_mut()
-            .map_or(Ok(None), |reader| reader.next().transpose())
+            .map_or(Ok(None), |reader| reader.next().transpose())?
+        else {
+            return Ok(None);
+        };
+        if self.read_minimal_tuples {
+            for row in &mut batch.rows {
+                row.tuple_slot = crate::batch::TupleSlot::Minimal(batch.schema.len());
+            }
+        }
+        Ok(Some(batch))
     }
 
     fn close(&mut self) -> ExecResult<()> {

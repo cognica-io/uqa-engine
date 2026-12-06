@@ -363,7 +363,7 @@ impl InsertConflictLocks {
                     .flat_map(|assignment| assignment.target.column_names())
                     .map(str::to_owned)
                     .collect::<Vec<_>>();
-                let Some(triggered_document) = crate::mutation::triggers::fire_before_row_triggers(
+                let Some(triggered) = crate::mutation::triggers::fire_before_row(
                     &context.triggers,
                     &existing.table,
                     uqa_sql::ast::TriggerEvent::Update,
@@ -375,20 +375,22 @@ impl InsertConflictLocks {
                 else {
                     return Ok(PreparedInsertConflict::Skip);
                 };
-                new_document = triggered_document;
+                new_document = triggered.document;
                 refresh_updated_generated_columns(
                     context,
                     &existing.table,
                     &mut new_document,
                     &updated_columns,
                 )?;
-                preparation.policies.check_document(
+                preparation.policies.check_document_in_slot(
                     crate::mutation::policies::Check::Update,
                     context.assignment.rows,
                     preparation.target_table,
                     &existing.table,
                     existing.doc_id,
                     &new_document,
+                    &crate::batch::TupleSlot::Virtual,
+                    triggered.tuple,
                 )?;
                 let prepared = prepare_document_rewrite(
                     context,

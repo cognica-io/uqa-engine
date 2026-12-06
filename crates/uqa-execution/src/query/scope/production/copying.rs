@@ -44,6 +44,7 @@ impl<S: Clone> CTEScope<S> {
             subquery_arena: self.subquery_arena.clone(),
             source_outer_rewrites: self.source_outer_rewrites.clone(),
             lock_identities: self.lock_identities,
+            retain_tuple_headers: self.retain_tuple_headers,
             row_lock: self.row_lock.clone(),
             visible_cte_names: BindingNameSet::new(),
             recursive_control_widths: BindingMap::new(),

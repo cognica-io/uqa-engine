@@ -73,6 +73,7 @@ fn scan(projection: &[&str]) -> LocalTableRowSource {
         .map(|field| (*field).to_string())
         .collect::<Vec<_>>();
     LocalTableRowSource::new(LocalTableScanConfig {
+        retain_tuple_header: false,
         cancellation: CancellationToken::new(),
         serializable: None,
         table_name: "t".into(),

@@ -77,6 +77,8 @@ pub struct InsertSelectConsumerState<S: Clone + 'static> {
     pub identity_source: crate::mutation::identity::IdentitySource,
     pub conflict_update_columns: Produced<Vec<String>>,
     columns: Option<columns::InsertSelectColumns>,
+    /// Logical source positions in the target tuple's physical attribute order.
+    tuple_input_columns: Option<Produced<Vec<usize>>>,
     /// The columns the statement supplies, which its constraint violations show to a role that may not read the table: the target columns the source fills and those `ON CONFLICT DO UPDATE` sets.
     pub supplied_columns: Produced<Vec<String>>,
     /// The catalog name of the relation the statement names.
@@ -147,6 +149,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
                 identity_source: identity.identity_source,
                 conflict_update_columns,
                 columns: None,
+                tuple_input_columns: None,
                 supplied_columns: control.finish(Vec::new(), control.empty_reservation())?,
                 statement_relation: control.copy_text("")?,
                 discarded_identities: uqa_core::memory::OwnedSet::new(),
@@ -210,6 +213,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             identity_source,
             conflict_update_columns,
             columns,
+            tuple_input_columns,
             supplied_columns,
             statement_relation,
             discarded_identities,
@@ -240,6 +244,16 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             SQLError::Internal("INSERT SELECT row consumer has no source width".into())
         })?;
         let source_schema = &source_row.schema;
+        let input_slot =
+            tuple_input_columns
+                .as_ref()
+                .map_or(crate::batch::TupleSlot::Virtual, |positions| {
+                    source_row.row.tuple_slot.projection(
+                        positions
+                            .iter()
+                            .map(|&position| source_schema.layout_slots()[position]),
+                    )
+                });
         let source_row = source_row.view();
         let mut document = Document::new();
         for (index, column) in columns.iter().take(result_width).enumerate() {
@@ -342,6 +356,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             *identity_source,
             target_table,
             document,
+            &input_slot,
             insert_identity,
             locks,
         )?

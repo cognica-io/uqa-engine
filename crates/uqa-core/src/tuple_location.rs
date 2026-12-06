@@ -21,6 +21,12 @@ pub struct TupleIdentifier {
 }
 
 impl TupleIdentifier {
+    /// The item pointer of a heap tuple that has not been stored in a relation.
+    pub const INVALID: Self = Self {
+        block: u32::MAX,
+        offset: 0,
+    };
+
     /// The storage image places the block before the offset, both in little-endian order.
     #[must_use]
     pub const fn to_le_bytes(self) -> TupleIdentifierBytes {

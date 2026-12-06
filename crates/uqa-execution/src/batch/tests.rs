@@ -69,6 +69,40 @@ fn physical_row_stays_within_the_pre_lineage_footprint() {
 }
 
 #[test]
+fn only_a_complete_positional_projection_preserves_the_tuple_header() {
+    use RowProjectionValue::{InputSlot, Owned};
+    let values = vec![Value::Int(1), Value::Int(2)];
+    let width = values.len();
+    let mut row = PhysicalRow::from_values(values).with_lock_origin(RowLockOrigin::new(
+        "source",
+        "public.source",
+        11,
+    ));
+    row.tuple_slot = TupleSlot::heap(uqa_storage::DocumentMetadata::with_tuple_xmin(47), width);
+    let slots = (0..width).collect::<Vec<_>>();
+    for original in [row.clone(), row.clone().into_minimal_tuple(width)] {
+        let identity = original.project_with_values(slots.iter().copied().map(InputSlot));
+        assert_eq!(identity.tuple_slot, original.tuple_slot);
+        let extended = original.clone().append_values(vec![Value::Null]);
+        assert_eq!(
+            extended.project_slots(&slots).tuple_slot,
+            original.tuple_slot
+        );
+        assert_eq!(extended.into_prefix(width).tuple_slot, original.tuple_slot);
+        for rebuilt in [
+            original.project_slots(&[0]),
+            original.project_slots(&[1, 0]),
+            original.project_with_values([InputSlot(0), Owned(Value::Int(2))]),
+            PhysicalRow::concat(&original, &row),
+            PhysicalRow::concat_left_owned(original.clone(), &row),
+        ] {
+            assert_eq!(rebuilt.tuple_slot, TupleSlot::Virtual);
+            assert!(rebuilt.lock_origins.is_some());
+        }
+    }
+}
+
+#[test]
 fn qualified_schema_lookup_reads_positional_values() {
     let schema = RowSchema::with_identities(
         vec!["id".into(), "id".into()],

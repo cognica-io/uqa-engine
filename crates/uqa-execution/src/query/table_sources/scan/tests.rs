@@ -166,6 +166,7 @@ fn document_field_projection_does_not_copy_unrequested_payload() {
         .collect::<Vec<_>>();
     let schema = projected_scan_schema("d", &columns, &columns, &[], false, None).unwrap();
     let mut scan = LocalTableRowSource::new(LocalTableScanConfig {
+        retain_tuple_header: false,
         cancellation: uqa_core::CancellationToken::new(),
         serializable: None,
         table_name: "docs".into(),
