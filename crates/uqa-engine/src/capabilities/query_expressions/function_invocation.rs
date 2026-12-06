@@ -160,7 +160,7 @@ impl uqa_execution::query::set_projection::SetFunctionRuntime for ScopedEngineHo
     ) -> Result<TableFunctionRows, SQLError> {
         let context =
             self.engine
-                .table_function_context(params, self, self, &self.ctes.scalar_subqueries);
+                .table_function_context(params, self, self, self.ctes.scalar_subqueries());
         uqa_execution::query::table_functions::build_table_function_row_stream_with_row(
             &context, call, row,
         )
@@ -175,7 +175,7 @@ impl uqa_execution::query::set_projection::SetFunctionRuntime for ScopedEngineHo
     ) -> Result<uqa_execution::query::table_functions::RetainedTableFunctionRows, SQLError> {
         let context =
             self.engine
-                .table_function_context(params, self, self, &self.ctes.scalar_subqueries);
+                .table_function_context(params, self, self, self.ctes.scalar_subqueries());
         uqa_execution::query::table_functions::build_table_function_row_stream_with_control(
             &context, call, row, control,
         )

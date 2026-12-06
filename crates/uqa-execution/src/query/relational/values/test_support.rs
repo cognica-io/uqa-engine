@@ -163,7 +163,7 @@ impl QueryExpressionFactory<()> for Services {
         Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
     }
     fn bind_scope(&self, scope: &CTEScope) -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError> {
-        assert!(scope.scalar_subqueries.is_empty());
+        assert!(scope.scalar_subqueries().is_empty());
         Ok(Arc::new(Self))
     }
     fn optimize_owned_catalog_scalar(

@@ -48,7 +48,7 @@ pub(crate) fn eval_mutation_expr_with_retrieval<S: Clone + 'static>(
     );
     eval_bound_mutation_expr(
         &expression,
-        &ctes.scalar_subqueries,
+        ctes.scalar_subqueries(),
         hook.as_ref(),
         row,
         params,

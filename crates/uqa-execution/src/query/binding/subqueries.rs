@@ -17,7 +17,7 @@ pub fn resolve_scalar_subquery_type<S: Clone>(
     params: &[SQLParam],
     ctes: &CTEScope<S>,
 ) -> Result<Option<ColumnType>, SQLError> {
-    let plan = ctes.scalar_subqueries.get(subquery).ok_or_else(|| {
+    let plan = ctes.scalar_subqueries().get(subquery).ok_or_else(|| {
         SQLError::Internal(format!(
             "physical scalar subquery slot {subquery} is out of bounds"
         ))

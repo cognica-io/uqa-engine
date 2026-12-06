@@ -23,14 +23,14 @@ fn execution_scope_copies_do_not_duplicate_immutable_plan_payloads() {
     ));
     let mut scope = CTEScope::<()>::new();
     scope.insert_deferred(definition.ctes.remove(0).into());
-    scope.scalar_subqueries = vec![query(&format!("SELECT '{text}'::text"))].into();
+    scope.set_scalar_subqueries(vec![query(&format!("SELECT '{text}'::text"))].into());
 
     let allocation = allocation_counter::measure(|| {
         let copies = (0..16).map(|_| scope.clone()).collect::<Vec<_>>();
         assert_eq!(copies.len(), 16);
         for copy in &copies {
             assert!(copy.deferred_reference("source").is_some());
-            assert_eq!(copy.scalar_subqueries.len(), 1);
+            assert_eq!(copy.scalar_subqueries().len(), 1);
         }
     });
     assert!(
@@ -130,14 +130,14 @@ fn restored_definition_keeps_shared_inputs_and_invoking_scalar_arena() {
     let mut replacement = query("WITH r AS (SELECT 9 AS id) SELECT * FROM r");
     scope.insert_deferred(replacement.ctes.remove(0).into());
     restore_cte_names(&mut scope, saved);
-    scope.scalar_subqueries = vec![query("SELECT 11")].into();
+    scope.set_scalar_subqueries(vec![query("SELECT 11")].into());
     for _ in 0..3 {
         let (_, input) = scope.deferred_input("r").unwrap();
         assert!(std::ptr::eq(
             input.deferred_ctes["q"].as_ref(),
             original.as_ref()
         ));
-        assert!(input.scalar_subqueries.ptr_eq(&scope.scalar_subqueries));
+        assert!(input.scalar_subqueries().ptr_eq(scope.scalar_subqueries()));
     }
 }
 
@@ -162,12 +162,30 @@ fn not_materialized_definition_survives_repeated_scans_and_shadow_restoration() 
 }
 
 #[test]
+fn replacing_scalar_plans_in_a_sibling_starts_a_separate_cache() {
+    use super::subqueries::ScalarSubqueryCacheEntry;
+    use uqa_core::Value;
+
+    let mut parent = CTEScope::<()>::new();
+    parent.set_scalar_subqueries(vec![query("SELECT 7")].into());
+    parent.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
+    let mut sibling = parent.clone();
+    sibling.set_scalar_subqueries(vec![query("SELECT 9")].into());
+    assert!(sibling.cached_subquery(0).is_none());
+    sibling.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(9)));
+    assert!(matches!(
+        parent.cached_subquery(0),
+        Some(ScalarSubqueryCacheEntry::Scalar(Value::Int(7)))
+    ));
+}
+
+#[test]
 fn shared_scalar_plans_preserve_arena_cache_separation_and_restoration() {
     use super::subqueries::ScalarSubqueryCacheEntry;
     use uqa_core::Value;
 
     let mut scope = CTEScope::<()>::new();
-    scope.scalar_subqueries = vec![query("SELECT 7")].into();
+    scope.set_scalar_subqueries(vec![query("SELECT 7")].into());
     scope.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
     let mut child = scope.clone();
     assert!(matches!(

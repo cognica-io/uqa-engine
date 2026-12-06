@@ -33,6 +33,6 @@ pub fn binding_context<S: Clone>(ctes: &CTEScope<S>) -> Result<BindingContext<'_
             .map(|(name, plan)| (name.clone(), plan.clone()))
             .collect(),
         non_returning_ctes: ctes.non_returning_ctes.iter().cloned().collect(),
-        scalar_subqueries: &ctes.scalar_subqueries,
+        scalar_subqueries: ctes.scalar_subqueries(),
     })
 }

@@ -434,7 +434,7 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
         qualifier,
     };
     let output = if uqa_sql::semantics::contains_retrieval(filter)
-        && observes_score(filter, &ctes.scalar_subqueries, false)
+        && observes_score(filter, ctes.scalar_subqueries(), false)
     {
         RetrievalOutput::CompleteScores
     } else {

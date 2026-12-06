@@ -6,7 +6,7 @@
 
 //! CTE lifetime, visibility, and scalar-subquery arena scopes.
 
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::Arc;
 use uqa_sql::binding::production::{BindingMap, BindingNameSet};
 use uqa_sql::catalog::roles::RoleReference;
 
@@ -322,18 +322,13 @@ impl<S: Clone> CTEScope<S> {
         &mut self,
         arena: uqa_sql::plan::RetainedQueryArena,
     ) -> ScalarSubqueryScope<'_, S> {
-        let previous = std::mem::replace(&mut self.scalar_subqueries, arena);
-        let next_arena = self
-            .next_scalar_subquery_arena
-            .fetch_add(1, Ordering::Relaxed);
-        let previous_arena = std::mem::replace(&mut self.scalar_subquery_arena, next_arena);
+        let previous = self.replace_scalar_subqueries(arena);
         let previous_lock_identities = self.lock_identities;
         let previous_outer_row = self.outer_row_binding();
         let previous_source_rewrites = self.source_outer_rewrites.clone();
         ScalarSubqueryScope {
             ctes: self,
             previous: Some(previous),
-            previous_arena,
             previous_lock_identities,
             previous_outer_row,
             previous_source_rewrites,
@@ -515,8 +510,7 @@ impl<S: Clone> Drop for QueryPlanScope<'_, S> {
 
 pub struct ScalarSubqueryScope<'a, S: Clone> {
     ctes: &'a mut CTEScope<S>,
-    previous: Option<uqa_sql::plan::RetainedQueryArena>,
-    previous_arena: u64,
+    previous: Option<super::ScalarSubqueryArena>,
     previous_lock_identities: LockIdentityOptions,
     previous_outer_row: Option<Arc<crate::OwnedPhysicalRow>>,
     previous_source_rewrites: Option<super::SourceOuterRewrites>,
@@ -539,8 +533,7 @@ impl<S: Clone> std::ops::DerefMut for ScalarSubqueryScope<'_, S> {
 impl<S: Clone> Drop for ScalarSubqueryScope<'_, S> {
     fn drop(&mut self) {
         if let Some(previous) = self.previous.take() {
-            self.ctes.scalar_subqueries = previous;
-            self.ctes.scalar_subquery_arena = self.previous_arena;
+            self.ctes.subquery_arena = previous;
             self.ctes.lock_identities = self.previous_lock_identities;
             self.ctes
                 .restore_outer_row_binding(self.previous_outer_row.take());

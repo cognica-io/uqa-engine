@@ -11,7 +11,10 @@ use crate::row_locks::recheck::{
     recheck_storage_names_match, RecheckDoc, RecheckSourceRow, RowLockRecheckPins,
 };
 use std::collections::BTreeMap;
-use std::sync::{atomic::AtomicU64, Arc};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::binding::production::{BindingMap, BindingNameSet};
 use uqa_sql::catalog::resolution::{RelationLookupMode, RelationNameResolution};
@@ -42,6 +45,12 @@ type SourceOuterRewrites =
 
 type ScalarSubqueryCache = parking_lot::Mutex<BTreeMap<(u64, usize), ScalarSubqueryCacheEntry>>;
 
+#[derive(Clone, Default)]
+struct ScalarSubqueryArena {
+    plans: uqa_sql::plan::RetainedQueryArena,
+    cache_id: u64,
+}
+
 #[derive(Clone)]
 pub struct CTEScope<S: Clone = ()> {
     producers: producers::CTEProducers,
@@ -50,13 +59,12 @@ pub struct CTEScope<S: Clone = ()> {
     definition_scopes: BindingMap<Arc<definitions::DefinitionBindings>>,
     folded_ctes: BindingNameSet,
     pub non_returning_ctes: BindingNameSet,
-    pub scalar_subqueries: uqa_sql::plan::RetainedQueryArena,
+    subquery_arena: ScalarSubqueryArena,
     pub(crate) source_outer_rewrites: Option<SourceOuterRewrites>,
     pub lock_identities: LockIdentityOptions,
     row_lock: Option<RowLockScopeState>,
     visible_cte_names: BindingNameSet,
     recursive_control_widths: BindingMap<usize>,
-    scalar_subquery_arena: u64,
     read_command_overlay: bool,
     stream_command_progress: bool,
     scan_backwards: bool,
@@ -109,17 +117,39 @@ impl<S: Clone> CTEScope<S> {
         Ok(())
     }
 
+    pub fn scalar_subqueries(&self) -> &uqa_sql::plan::RetainedQueryArena {
+        &self.subquery_arena.plans
+    }
+
+    /// Replace the subqueries and give their slots a fresh cache namespace.
+    pub fn set_scalar_subqueries(&mut self, plans: uqa_sql::plan::RetainedQueryArena) {
+        self.replace_scalar_subqueries(plans);
+    }
+
+    fn replace_scalar_subqueries(
+        &mut self,
+        plans: uqa_sql::plan::RetainedQueryArena,
+    ) -> ScalarSubqueryArena {
+        let cache_id = self
+            .next_scalar_subquery_arena
+            .fetch_add(1, Ordering::Relaxed);
+        std::mem::replace(
+            &mut self.subquery_arena,
+            ScalarSubqueryArena { plans, cache_id },
+        )
+    }
+
     pub fn cached_subquery(&self, slot: usize) -> Option<ScalarSubqueryCacheEntry> {
         self.scalar_subquery_cache
             .lock()
-            .get(&(self.scalar_subquery_arena, slot))
+            .get(&(self.subquery_arena.cache_id, slot))
             .cloned()
     }
 
     pub fn cache_subquery(&self, slot: usize, entry: ScalarSubqueryCacheEntry) {
         self.scalar_subquery_cache
             .lock()
-            .insert((self.scalar_subquery_arena, slot), entry);
+            .insert((self.subquery_arena.cache_id, slot), entry);
     }
 
     pub fn new() -> Self {
@@ -295,7 +325,7 @@ mod tests {
         };
         let query = *query;
         let mut scope = CTEScope::<()>::new();
-        scope.scalar_subqueries = vec![query.clone()].into();
+        scope.set_scalar_subqueries(vec![query.clone()].into());
 
         let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _guard = scope.enter_scalar_subqueries(&[query.clone(), query]);
@@ -303,7 +333,7 @@ mod tests {
         }));
 
         assert!(unwind.is_err());
-        assert_eq!(scope.scalar_subqueries.len(), 1);
+        assert_eq!(scope.scalar_subqueries().len(), 1);
     }
 }
 

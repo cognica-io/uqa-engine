@@ -215,8 +215,10 @@ fn initialize<'a, S: Clone + Send + Sync + 'static>(
             &control,
         )?;
     }
-    scope.scalar_subqueries =
-        uqa_sql::plan::RetainedQueryArena::capture(inputs.subqueries, &control)?;
+    scope.set_scalar_subqueries(uqa_sql::plan::RetainedQueryArena::capture(
+        inputs.subqueries,
+        &control,
+    )?);
     let mut visible = scope.enter_visible_ctes_with_control(
         inputs.ctes.iter().map(|cte| cte.name.as_str()),
         &control,
