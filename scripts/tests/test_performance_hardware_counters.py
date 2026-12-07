@@ -19,7 +19,10 @@ from performance_qualification import QualificationError
 
 def interval(elapsed=1, coverage=100):
     return (f'{elapsed},1000000,,cycles,900000000,{coverage},,\n'
-            f'{elapsed},2000000,,instructions,900000000,{coverage},2.0,insn per cycle\n')
+            f'{elapsed},2000000,,instructions,900000000,{coverage},2.0,insn per cycle\n'
+            f'{elapsed},,,,,,0.2,stalled cycles per insn\n'
+            f'{elapsed},100000,,stalled-cycles-frontend,900000000,{coverage},10.0,frontend cycles idle\n'
+            f'{elapsed},400000,,stalled-cycles-backend,900000000,{coverage},40.0,backend cycles idle\n')
 
 
 class HardwareCounterTest(unittest.TestCase):
@@ -41,6 +44,9 @@ class HardwareCounterTest(unittest.TestCase):
         self.assertEqual(events['cycles'], {'count': 1000000, 'running_nanoseconds': 900000000,
                                           'running_percent': 75})
         self.assertEqual(events['instructions']['count'], 2000000)
+        self.assertEqual(events['stalled-cycles-frontend']['count'], 100000)
+        self.assertEqual(events['stalled-cycles-backend']['count'], 400000)
+        self.assertEqual(events['stalled-cycles-backend']['running_percent'], 75)
 
     def test_missing_duplicate_unordered_and_unavailable_events_are_not_valid_evidence(self):
         cases = [
@@ -55,6 +61,8 @@ class HardwareCounterTest(unittest.TestCase):
             ('1,1,,cycles,0,100', 'invalid'),
             ('1,1,,cycles,1,nan', 'invalid'),
             ('1,1,,branches,1,100', 'unexpected'),
+            (interval(1) + '2,,,,,,0.3,stalled cycles per insn', 'unexpected'),
+            ('1,,,,,,0.3,stalled cycles per insn', 'unexpected'),
         ]
         for raw, message in cases:
             with self.subTest(raw=raw):
@@ -74,7 +82,7 @@ class HardwareCounterTest(unittest.TestCase):
                     observer.consume(line)
             with self.assertRaisesRegex(QualificationError, 'inventory exceeded'):
                 observer.consume('1,1,,cycles,1,100')
-            for raw in ['x' * (counters.MAX_LINE + 1), '# header\n' * 23]:
+            for raw in ['x' * (counters.MAX_LINE + 1), '# header\n' * 100]:
                 observer = counters.HardwareCounters('8')
                 observer.process = self.process(raw)
                 observer.observe()
@@ -89,7 +97,8 @@ class HardwareCounterTest(unittest.TestCase):
         self.assertIsNone(result['sampling_error'])
         command = launch.call_args.args[0]
         self.assertEqual(command[command.index('-C') + 1], '8-15')
-        self.assertEqual(command[command.index('-e') + 1], '{cycles,instructions}')
+        self.assertEqual(command[command.index('-e') + 1],
+                         '{cycles,instructions,stalled-cycles-frontend,stalled-cycles-backend}')
         self.assertIn('--no-scale', command)
         self.assertIn('--interval-count', command)
         self.assertNotIn('--', command)
