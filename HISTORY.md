@@ -67,6 +67,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - redb verifies committed and aborted transaction receipts with a read while their resolution lease is held. This removes a disk synchronization from completion, including row header updates.
 
+- Local transaction participants release their registry storage and memory allowance when the last handle closes, even if the database stays open.
+
 - Conditional rewrite rules preserve the original `FROM` clause's column names when reading `OLD` or `NEW`. An action can refer to a source table's unqualified `tableoid` after a full or incremental restore.
 
 - Derived tables expand wildcards in their declared column order, including repeated input columns. Anonymous rows retain their field names, types and collations when the optimizer folds their values, including typed `NULL` fields.

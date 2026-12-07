@@ -10,7 +10,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use super::{SerializableLeases, SerializableParticipant, SerializableTransactionId};
+use super::{
+    super::liveness::LocalLeaseRegistry, SerializableLeases, SerializableParticipant,
+    SerializableTransactionId,
+};
 use crate::{
     mvcc::{LocalSerializableLeases, VersionResult},
     read_control::StorageReadControl,
@@ -18,7 +21,16 @@ use crate::{
 
 /// One admission gate for every adapter over an exclusively owned database. Live participants retain both this gate and the physical owner, preventing adapter churn from replacing their liveness registry. The provider separately persists the graph and allocation watermark.
 #[derive(Default)]
-pub struct LocalSerializableState(Mutex<Option<Arc<LocalSerializableLeases>>>);
+pub struct LocalSerializableState {
+    admission: Mutex<()>,
+    leases: LocalSerializableLeases,
+}
+
+impl LocalLeaseRegistry for LocalSerializableState {
+    fn leases(&self) -> &LocalSerializableLeases {
+        &self.leases
+    }
+}
 
 impl LocalSerializableState {
     /// Wait cancellably for shared admission and invoke the operation once. Lease release uses a separate registry lock, so the final participant may be dropped inside this operation without deadlocking. The borrowed owner remains retained throughout admission; native final-close work can run only afterward. The physical owner must enforce exclusive access by other processes.
@@ -28,27 +40,20 @@ impl LocalSerializableState {
         control: &StorageReadControl,
         operation: impl FnOnce(&dyn SerializableLeases) -> VersionResult<T>,
     ) -> VersionResult<T> {
-        let mut held = loop {
+        let _admission = loop {
             control.cancellation().check()?;
-            if let Some(held) = self.0.try_lock() {
+            if let Some(held) = self.admission.try_lock() {
                 break held;
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
         };
         control.cancellation().check()?;
-        let registry =
-            held.get_or_insert_with(|| Arc::new(LocalSerializableLeases::new(control.memory())));
-        operation(&RetainedLeases {
-            state: self,
-            registry,
-            owner,
-        })
+        operation(&RetainedLeases { state: self, owner })
     }
 }
 
 struct RetainedLeases<'a, O> {
     state: &'a Arc<LocalSerializableState>,
-    registry: &'a Arc<LocalSerializableLeases>,
     owner: &'a Arc<O>,
 }
 
@@ -59,7 +64,7 @@ impl<O: Send + Sync + 'static> SerializableLeases for RetainedLeases<'_, O> {
         control: &StorageReadControl,
     ) -> VersionResult<SerializableParticipant> {
         control.check()?;
-        if let Some(lease) = self.registry.shared(id) {
+        if let Some(lease) = self.state.leases.shared(id) {
             return Ok(lease);
         }
         self.retain(id, control)
@@ -70,11 +75,7 @@ impl<O: Send + Sync + 'static> SerializableLeases for RetainedLeases<'_, O> {
         id: SerializableTransactionId,
         control: &StorageReadControl,
     ) -> VersionResult<SerializableParticipant> {
-        self.registry.retain_with(
-            id,
-            (Arc::clone(self.state), Arc::clone(self.owner)),
-            control,
-        )
+        LocalSerializableLeases::retain_from(self.state, id, Arc::clone(self.owner), control)
     }
 
     fn is_alive(
@@ -83,11 +84,11 @@ impl<O: Send + Sync + 'static> SerializableLeases for RetainedLeases<'_, O> {
         control: &StorageReadControl,
     ) -> VersionResult<bool> {
         control.cancellation().check()?;
-        Ok(self.registry.is_alive(id))
+        Ok(self.state.leases.is_alive(id))
     }
 
     fn reclaim(&self) {
-        self.registry.reclaim();
+        self.state.leases.reclaim();
     }
 }
 
