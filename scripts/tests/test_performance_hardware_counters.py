@@ -74,6 +74,14 @@ class HardwareCounterTest(unittest.TestCase):
         observer.consume('1,1,,cycles,1,100')
         self.assertIn('incomplete', observer.finish()['sampling_error'])
 
+    def test_interval_end_is_bounded_by_receipt_of_its_first_counter(self):
+        observer = counters.HardwareCounters('8')
+        with patch.object(counters.time, 'monotonic', side_effect=(10.2, 11.5)):
+            for line in (interval(1) + interval(2)).splitlines():
+                observer.consume(line)
+        self.assertEqual([(row['elapsed_seconds'], row['observed_monotonic_seconds'])
+                          for row in observer.finish()['intervals']], [(1, 10.2), (2, 11.5)])
+
     def test_interval_and_stream_bounds_reject_excess_output(self):
         with patch.object(counters, 'MAX_INTERVALS', 2):
             observer = counters.HardwareCounters('8')

@@ -62,7 +62,10 @@ class HardwareCounters:
                 raise QualificationError('unordered or incomplete hardware counter interval')
             if len(self.intervals) >= MAX_INTERVALS + 1:
                 raise QualificationError('hardware counter inventory exceeded its bound')
-            self.intervals.append({'elapsed_seconds': elapsed, 'events': {}})
+            # perf's elapsed time starts inside the child process. Receipt of
+            # the first event bounds the end of the group's actual read.
+            self.intervals.append({'elapsed_seconds': elapsed,
+                                   'observed_monotonic_seconds': time.monotonic(), 'events': {}})
             self.last_interval_text = elapsed_text
         events = self.intervals[-1]['events']
         if event in events:
