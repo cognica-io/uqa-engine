@@ -8,7 +8,7 @@
 
 use super::{BoundDatabaseSecurity, DatabaseAuthority, DatabasePrivileges};
 use crate::{
-    ast::stored_input::{invalid, InputError, Parts},
+    ast::stored_input::{InputError, Parts},
     catalog::security::projected_input::{Input, ScalarProtocol},
     SQLError,
 };
@@ -47,7 +47,7 @@ impl StoredSecurity<BoundDatabaseSecurity> {
             true,
             |field, bytes| {
                 if field == 0 {
-                    version = input.unsigned(bytes)?.try_into().map_err(|_| invalid())?;
+                    version = input.integer(bytes)?;
                 } else {
                     security = Some(parts.take(input.database(bytes)?));
                 }

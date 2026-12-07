@@ -7,6 +7,18 @@
 use super::{JsonReadError, JsonReadWork};
 use crate::memory::{Budgeted, Produced, ProductionControl, ProductionString};
 
+/// Read a validated generic JSON number as the destination integer type. Its signedness determines whether a leading minus is admissible, including for zero.
+pub fn parse_json_integer<T: std::str::FromStr<Err = std::num::ParseIntError>>(
+    text: &str,
+) -> Option<T> {
+    // The longest primitive integer spelling is i128::MIN, including its sign.
+    const MAX_BYTES: usize = i128::MIN.unsigned_abs().ilog10() as usize + 2;
+    if text.len() > MAX_BYTES {
+        return None;
+    }
+    text.parse().ok()
+}
+
 /// Native integers observed when Serde visits an arbitrary-precision JSON number directly from input.
 pub enum IntegerToken {
     Unsigned(u64),

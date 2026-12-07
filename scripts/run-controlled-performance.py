@@ -21,7 +21,7 @@ import statistics
 import sys
 
 from controlled_performance import scaling_summary
-from controlled_runner_host import CONTROL, ControlledHost, command, file_hash
+from controlled_runner_host import CONTROL, CONTROLLER_MINUTES, REVISION_PATTERN, RUN_ID_PATTERN, ControlledHost, command, file_hash
 from performance_noise import CALIBRATION_PAIRS, COMPARISON_PAIRS, controlled_analytical_protocol, reference_noise_bound
 from performance_qualification import QualificationError, digest, observations, qualify, ratio_decision
 
@@ -197,13 +197,13 @@ def main():
     parser.add_argument("--head", required=True)
     parser.add_argument("--run-id", required=True)
     args = parser.parse_args()
-    if os.geteuid() != 0 or not re.fullmatch(r"[0-9a-f]{40}", args.head) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}", args.run_id):
+    if os.geteuid() != 0 or not re.fullmatch(REVISION_PATTERN, args.head) or not re.fullmatch(RUN_ID_PATTERN, args.run_id):
         parser.error("root controller, exact commit and bounded run identifier are required")
     config = json.loads(Path("/etc/uqa-performance.json").read_text())
     with (CONTROL / "lease").open("a") as lease:
         fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
         # CI stops the instance after SSM reports our exit. Keep this backstop if CI disappears.
-        command("shutdown", "-h", "+180")
+        command("shutdown", "-h", f"+{CONTROLLER_MINUTES + 15}")
         host = ControlledHost(args.run_id, config)
         try:
             result = execute(host, args.head)

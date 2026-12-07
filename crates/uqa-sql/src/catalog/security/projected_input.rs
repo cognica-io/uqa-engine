@@ -9,7 +9,10 @@
 use crate::ast::stored_input::{invalid, InputError};
 use uqa_core::{
     catalog_role::{BoundACLEntry, RoleIdentity},
-    json::{decode_json_string_with_control, JsonObjectProjection, JsonReader, JsonToken},
+    json::{
+        decode_json_string_with_control, parse_json_integer, JsonObjectProjection, JsonReader,
+        JsonToken,
+    },
     memory::{Produced, ProductionControl, ProductionVec},
 };
 
@@ -194,17 +197,16 @@ impl Input<'_> {
         Ok(value)
     }
 
-    pub fn unsigned(&self, bytes: &[u8]) -> Result<u64, InputError> {
+    pub fn integer<T: std::str::FromStr<Err = std::num::ParseIntError>>(
+        &self,
+        bytes: &[u8],
+    ) -> Result<T, InputError> {
         let source = self.source(bytes)?;
         let mut reader = JsonReader::from_slice_with_control(source.bytes(), &self.control);
         let JsonToken::Number(text) = reader.next_event()?.ok_or_else(invalid)?.token else {
             return Err(invalid());
         };
-        let value = text
-            .parse::<u64>()
-            .ok()
-            .or_else(|| text.parse::<i64>().ok().and_then(|n| n.try_into().ok()))
-            .ok_or_else(invalid)?;
+        let value = parse_json_integer(text).ok_or_else(invalid)?;
         if reader.next_event()?.is_some() {
             return Err(invalid());
         }
@@ -216,7 +218,7 @@ impl Input<'_> {
         let mut index = 0;
         self.array(bytes, |bytes| {
             let slot = value.get_mut(index).ok_or_else(invalid)?;
-            *slot = self.unsigned(bytes)?.try_into().map_err(|_| invalid())?;
+            *slot = self.integer(bytes)?;
             index += 1;
             Ok(())
         })?;
@@ -235,7 +237,7 @@ impl Input<'_> {
             false,
             |field, bytes| {
                 if field == 0 {
-                    value.oid = self.unsigned(bytes)?.try_into().map_err(|_| invalid())?;
+                    value.oid = self.integer(bytes)?;
                 } else {
                     value.object_id = self.identity(bytes)?;
                 }

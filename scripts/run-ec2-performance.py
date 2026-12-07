@@ -55,6 +55,22 @@ def ssm_expiry(value):
     return expiry.timestamp()
 
 
+def ssm_document():
+    """Generate the operator-installed performance command for AWS Systems Manager."""
+    from controlled_runner_host import CONTROLLER_MINUTES, REVISION_PATTERN, RUN_ID_PATTERN
+
+    return {
+        "schemaVersion": "2.2",
+        "description": "Run the operator-installed fixed UQA performance controller on the dedicated retained EC2 instance.",
+        "parameters": {name: {"type": "String", "allowedPattern": f"^{pattern}$", "interpolationType": "ENV_VAR"}
+                       for name, pattern in (("headRevision", REVISION_PATTERN), ("runId", RUN_ID_PATTERN))},
+        "mainSteps": [{"action": "aws:runShellScript", "name": "ControlledPerformance", "inputs": {
+            "timeoutSeconds": str(CONTROLLER_MINUTES * 60),
+            "runCommand": ["set -eu", 'exec /usr/bin/python3 /opt/uqa-performance/run-controlled-performance.py '
+                           '--head "$SSM_headRevision" --run-id "$SSM_runId"']}}],
+    }
+
+
 def verify_result(output: Path, key: bytes, head: str, run_id: str):
     result, _ = verified_document(output / "result.json", output / "result.json.sig", key)
     if result.get("head_revision") != head or result.get("run_id") != run_id:
@@ -75,10 +91,21 @@ def verify_result(output: Path, key: bytes, head: str, run_id: str):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--output", type=Path)
+    action.add_argument("--print-ssm-document", action="store_true", help="Print the reviewed SSM command document.")
     parser.add_argument("--phase", choices=("submit", "wait", "finish"),
                         help="Run one workflow step with its own AWS session. The default runs all steps.")
+    parser.add_argument("--wait-window-minutes", type=int,
+                        help="Checkpoint an active wait after this many minutes so a fresh AWS session can continue it.")
     args = parser.parse_args()
+    if args.wait_window_minutes is not None and (args.phase != "wait" or args.wait_window_minutes <= 0):
+        parser.error("--wait-window-minutes requires --phase wait and a positive interval")
+    if args.print_ssm_document:
+        if args.phase is not None:
+            parser.error("--print-ssm-document cannot run a workflow phase")
+        print(json.dumps(ssm_document(), indent=2))
+        return
     finishing = args.phase in (None, "finish")
     instance, bucket = os.environ["PERFORMANCE_INSTANCE_ID"], os.environ["PERFORMANCE_ARTIFACT_BUCKET"]
     revision = os.environ["GITHUB_SHA"]
@@ -151,6 +178,7 @@ def main():
             command_id, expiry = lifecycle["ssm_command_id"], lifecycle["ssm_expires_after"]
             started = time.monotonic()
             deadline = started + (ssm_expiry(expiry) - time.time())
+            checkpoint = started + args.wait_window_minutes * 60 if args.wait_window_minutes else deadline
             while True:
                 try:
                     invocation = aws("ssm", "get-command-invocation", "--command-id", command_id, "--instance-id", instance)
@@ -160,10 +188,12 @@ def main():
                 else:
                     if invocation["Status"] not in {"Pending", "InProgress", "Delayed", "Cancelling"}:
                         break
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
+                current = time.monotonic()
+                if current >= deadline:
                     raise QualificationError(f"SSM command {command_id} did not finish by {expiry}")
-                time.sleep(min(10, remaining))
+                if current >= checkpoint:
+                    break
+                time.sleep(min(10, min(deadline, checkpoint) - current))
         if failure is None and args.phase == "finish":
             stage = "restore-invocation"
             invocation = json.loads((args.output / "ssm-invocation.json").read_text())

@@ -11,11 +11,13 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import pwd
 import shutil
 import subprocess
+import time
 
 from controlled_performance import analytical_observations, claim_observations
 from performance_noise import ANALYTICAL_FILTER
@@ -34,6 +36,12 @@ BINARY_ROOT = Path("/opt/uqa-performance/binaries")
 MIN_BUILD_FREE_BYTES = 32 * 1024 ** 3
 BENCH_CPUS = "8-15"
 MEASUREMENT_SLICE = "uqa_performance.slice"
+REVISION_PATTERN = r"[0-9a-f]{40}"
+RUN_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9-]{0,63}"
+BUILD_MINUTES = 150
+MEASUREMENT_MINUTES = 45
+EVIDENCE_MINUTES = 5
+CONTROLLER_MINUTES = BUILD_MINUTES + MEASUREMENT_MINUTES + EVIDENCE_MINUTES
 
 
 def command(*args: str, cwd: Path | None = None) -> str:
@@ -51,6 +59,8 @@ def file_hash(path: Path) -> str:
 class ControlledHost:
     def __init__(self, run_id: str, config: dict):
         self.run_id, self.config = run_id, config
+        self.phase = "build"
+        self.deadline = time.monotonic() + BUILD_MINUTES * 60
         self.output = CONTROL / "runs" / run_id
         self.output.mkdir(parents=True, exist_ok=False)
         self.workspace = WORK / "measurement" / run_id
@@ -98,13 +108,20 @@ class ControlledHost:
             raise QualificationError("source revision differs from the requested commit")
         return path
 
+    def remaining_seconds(self) -> int:
+        seconds = math.ceil(self.deadline - time.monotonic())
+        if seconds <= 0:
+            raise QualificationError(f"controlled {self.phase} exceeded its time budget")
+        return seconds
+
     def unit(self, label: str, argv: list[str], cwd: Path, *, measurement: bool = False,
              writable: Path | None = None, environment: dict | None = None,
              measurement_cpus: str = BENCH_CPUS) -> Path:
         self.counter += 1
         stdout = self.output / (label + ".stdout")
         stderr = self.output / (label + ".stderr")
-        args = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        runtime = self.remaining_seconds()
+        args = ["systemd-run", "--wait", "--pipe", "--collect",
                 f"--unit=uqa-perf-{self.run_id}-{self.counter}", "--uid=uqa-bench",
                 f"--working-directory={cwd}", "--property=NoNewPrivileges=yes",
                 "--property=KillMode=control-group", "--property=MemorySwapMax=0",
@@ -113,13 +130,13 @@ class ControlledHost:
         if measurement:
             if writable is None:
                 raise QualificationError("measurement output directory is required")
-            args += [f"--slice={MEASUREMENT_SLICE}", f"--property=AllowedCPUs={measurement_cpus}",
+            runtime = min(300, runtime)
+            args += ["--quiet", f"--slice={MEASUREMENT_SLICE}", f"--property=AllowedCPUs={measurement_cpus}",
                      f"--property=CPUAffinity={measurement_cpus}", "--property=PrivateNetwork=yes",
                      "--property=PrivateTmp=yes", "--property=ProtectSystem=strict",
                      "--property=ProtectHome=yes", f"--property=ReadWritePaths={writable}",
-                     "--property=RuntimeMaxSec=300", "--property=TasksMax=256"]
-        else:
-            args += ["--property=RuntimeMaxSec=5400"]
+                     "--property=TasksMax=256"]
+        args.append(f"--property=RuntimeMaxSec={runtime}")
         args += [f"--setenv={name}={value}" for name, value in (environment or {}).items()]
         group = Path("/sys/fs/cgroup") / MEASUREMENT_SLICE / f"uqa-perf-{self.run_id}-{self.counter}.service"
         resources = (MeasurementResources(group, self.output / (label + ".resources.json"), measurement_cpus,
@@ -251,6 +268,9 @@ class ControlledHost:
             )
 
     def isolate(self) -> dict:
+        self.remaining_seconds()
+        self.phase = "measurement"
+        self.deadline = time.monotonic() + MEASUREMENT_MINUTES * 60
         self.progress("establish-host-control")
         response = json.loads(command("aws", "ec2", "describe-instances", "--region", self.config["region"],
                                       "--instance-ids", self.config["instance_id"], "--output", "json"))
@@ -301,6 +321,7 @@ class ControlledHost:
                 if (fields := line.split())[0] in {f"cpu{cpu}" for cpu in range(8, 16)}}
 
     def verify_control(self):
+        self.remaining_seconds()
         verify_workqueues()
         if Path("/proc/sys/kernel/random/boot_id").read_text().strip() != self.boot:
             raise QualificationError("controlled boot changed during measurement")

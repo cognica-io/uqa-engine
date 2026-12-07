@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -113,7 +114,10 @@ class ControlledRunnerTest(unittest.TestCase):
                         self.assertEqual(controller.main(), exit_code)
                 host.sign.assert_called_once_with(root / "result.json")
                 host.upload.assert_called_once_with()
-                command.assert_called_once_with("shutdown", "-h", "+180")
+                command.assert_called_once()
+                executable, halt, delay = command.call_args.args
+                self.assertEqual((executable, halt), ("shutdown", "-h"))
+                self.assertGreater(int(delay), controller.CONTROLLER_MINUTES)
 
     def test_ci_observes_the_ssm_deadline_and_stops_after_the_last_status(self):
         environment = {"PERFORMANCE_INSTANCE_ID": "instance", "PERFORMANCE_ARTIFACT_BUCKET": "bucket",
@@ -165,6 +169,15 @@ class ControlledRunnerTest(unittest.TestCase):
                 self.assertEqual(retained["Status"], observed[-2])
 
     def test_ci_uses_fresh_sessions_for_delivery_wait_and_cleanup(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/controlled-performance.yml").read_text()
+        role_seconds = int(re.search(r"role-duration-seconds: (\d+)", workflow)[1])
+        waits = []
+        for step in workflow.split("\n      - "):
+            if "--phase wait " in step:
+                limit = int(re.search(r"timeout-minutes: (\d+)", step)[1]) * 60
+                window = re.search(r"--wait-window-minutes (\d+)", step)
+                waits.append((["--wait-window-minutes", window[1]] if window else [], limit))
+                self.assertLess(limit, role_seconds)
         environment = {"PERFORMANCE_INSTANCE_ID": "instance", "PERFORMANCE_ARTIFACT_BUCKET": "bucket",
                        "PERFORMANCE_ISSUER_PUBLIC_KEY": "test key", "GITHUB_SHA": "a" * 40,
                        "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1"}
@@ -182,7 +195,8 @@ class ControlledRunnerTest(unittest.TestCase):
             self.assertLess(elapsed, expires, "AWS role session expired")
             calls.append(args[:2])
             if args[:2] == ("ssm", "send-command"):
-                terminal_at = elapsed + 112 * 60
+                delivery_seconds = int(args[args.index("--timeout-seconds") + 1])
+                terminal_at = elapsed + controller.CONTROLLER_MINUTES * 60 + delivery_seconds
                 return {"Command": {"CommandId": "command", "ExpiresAfter": terminal_at}}
             if args[:2] == ("ssm", "get-command-invocation"):
                 done = elapsed >= terminal_at
@@ -197,17 +211,39 @@ class ControlledRunnerTest(unittest.TestCase):
                 patch.object(ci.subprocess, "run", side_effect=lambda *args, **kwargs: advance(9 * 60)), \
                 patch.object(ci, "verify_result", return_value={}) as verify:
             argv = ["runner", "--output", temporary, "--phase"]
-            for phase in ("submit", "wait", "finish"):
-                expires = elapsed + 120 * 60
-                with patch.object(sys, "argv", [*argv, phase]):
+            self.assertTrue(waits)
+            for phase, options, limit in ([("submit", [], role_seconds)] +
+                                          [("wait", opts, budget) for opts, budget in waits] +
+                                          [("finish", [], role_seconds)]):
+                phase_start = elapsed
+                expires = elapsed + role_seconds
+                with patch.object(sys, "argv", [*argv, phase, *options]):
                     ci.main()
+                self.assertLess(elapsed - phase_start, limit)
+                if options:
+                    inv = json.loads((Path(temporary) / "ssm-invocation.json").read_text())
+                    self.assertEqual((inv["CommandId"], inv["Status"]), ("command", "InProgress"))
                 if phase != "finish":
                     self.assertNotIn(("ec2", "stop-instances"), calls)
                     verify.assert_not_called()
             self.assertEqual(calls.count(("ssm", "send-command")), 1)
             self.assertEqual(calls[-2:], [("ec2", "stop-instances"), ("ec2", "wait")])
-            self.assertEqual(elapsed, (15 + 112 + 9) * 60)
+            self.assertEqual(elapsed, terminal_at + 9 * 60)
             verify.assert_called_once()
+
+    def test_ssm_execution_timeout_covers_both_phases_and_result_publication(self):
+        import controlled_runner_host as runner
+
+        document = ci.ssm_document()
+        step, = document["mainSteps"]
+        self.assertEqual(set(document["parameters"]), {"headRevision", "runId"})
+        self.assertEqual(step["action"], "aws:runShellScript")
+        self.assertEqual(int(step["inputs"]["timeoutSeconds"]),
+                         (runner.BUILD_MINUTES + runner.MEASUREMENT_MINUTES + runner.EVIDENCE_MINUTES) * 60)
+        self.assertTrue(all(param["interpolationType"] == "ENV_VAR" for param in document["parameters"].values()))
+        self.assertEqual(step["inputs"]["runCommand"][-1],
+                         'exec /usr/bin/python3 /opt/uqa-performance/run-controlled-performance.py '
+                         '--head "$SSM_headRevision" --run-id "$SSM_runId"')
 
     def test_finish_preserves_an_earlier_failure_and_rejects_another_invocation(self):
         head = "a" * 40
