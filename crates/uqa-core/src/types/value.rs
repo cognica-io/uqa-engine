@@ -364,7 +364,9 @@ impl<'de> serde::de::Visitor<'de> for ValueVisitor {
             map.insert(key, value);
         }
         if map.len() == 1 {
-            if let Some(Value::Str(number)) = map.get("$serde_json::private::Number") {
+            if let Some(Value::Str(number)) =
+                map.get(crate::json::JsonScalarProtocol::installed().number)
+            {
                 if let Some(value) = decoding::primitive_number(number) {
                     return Ok(value);
                 }

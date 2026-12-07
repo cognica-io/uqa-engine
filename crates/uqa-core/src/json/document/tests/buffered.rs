@@ -221,7 +221,10 @@ fn generic_document_buffering_adopts_native_allocations_and_preserves_scalar_map
         .unwrap()
         .collect();
     assert_eq!(values[0].number_text(), Some("1.0"));
-    assert_eq!(values[1].number_text(), Some("1e-6"));
+    assert_eq!(
+        values[1].get(protocol().number).unwrap().as_str(),
+        Some("0.000001")
+    );
     assert_eq!(
         values[2].get(protocol().number).unwrap().as_str(),
         Some("1.00")

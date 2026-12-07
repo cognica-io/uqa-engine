@@ -90,7 +90,7 @@ fn native_json_document_preserves_complete_generic_values_and_number_projection(
     )
     .unwrap();
     assert_eq!(value.root().kind(), JsonValueKind::Object);
-    assert_eq!(value.root().get("n").unwrap().number_text(), Some("0"));
+    assert_eq!(value.root().get("n").unwrap().number_text(), Some("-0"));
     assert_eq!(value.root().get("s").unwrap().as_str(), Some("text"));
     assert_eq!(value.root().get("b").unwrap().as_bool(), Some(true));
     let elements: Vec<_> = value

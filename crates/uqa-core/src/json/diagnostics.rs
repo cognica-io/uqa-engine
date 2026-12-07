@@ -48,6 +48,7 @@ pub enum JsonSyntaxKind {
     TrailingComma,
     TrailingCharacters,
     DepthLimit,
+    NestedRawValue,
 }
 
 impl JsonSyntaxKind {
@@ -82,6 +83,7 @@ impl JsonSyntaxKind {
             Self::TrailingComma => "trailing comma",
             Self::TrailingCharacters => "trailing characters",
             Self::DepthLimit => "recursion limit exceeded",
+            Self::NestedRawValue => "unsupported nesting of RawValue",
         }
     }
 }
@@ -170,6 +172,14 @@ impl JsonReader<'_, '_> {
                 }
             }
         }
+        self.reject_at(kind, position)
+    }
+
+    pub(super) fn reject_at(
+        &mut self,
+        kind: JsonSyntaxKind,
+        position: JsonPosition,
+    ) -> JsonReadError {
         self.syntax_error = Some(JsonSyntaxError { kind, position });
         JsonReadError::InvalidJson
     }

@@ -91,6 +91,9 @@ fn admitted_json_preserves_lexical_casts_and_jsonb_canonical_number_and_key_rule
         r#"{"\u0061":1,"a":2,"é":"\n\uD83D\uDE03"}"#,
         r#"{"a":1e999999,"a":2}"#,
         r#"{"$serde_json::private::Number":"1E02"}"#,
+        r#"{"$serde_json::private::Number":1}"#,
+        r#"{"$serde_json::private::Number":" 1"}"#,
+        r#"{"$serde_json::private::Number":"1","a":2}"#,
         r"[null,true,false,[],{}]",
     ] {
         for jsonb in [false, true] {
@@ -106,6 +109,27 @@ fn admitted_json_preserves_lexical_casts_and_jsonb_canonical_number_and_key_rule
                 assert_eq!(memory.used(), 0);
             }
         }
+    }
+}
+
+#[test]
+fn postgres_json_keeps_object_keys_emitted_by_host_scalar_serializers() {
+    let fields = uqa_core::json::JsonScalarProtocol::installed();
+    for key in [fields.number, fields.raw] {
+        let name = serde_json::to_string(key).unwrap();
+        let input = format!(r#"{{{name}:"1.00"}}"#);
+        let document = parse_json(&input).unwrap();
+        assert_eq!(document.as_object().unwrap()[key].as_str(), Some("1.00"));
+        let value = Value::Str(input.clone());
+        let control = ProductionControl::uncontrolled();
+        assert_eq!(
+            *cast_json_value_with_control(&value, false, &control).unwrap(),
+            Value::Json(input)
+        );
+        assert_eq!(
+            *cast_json_value_with_control(&value, true, &control).unwrap(),
+            Value::JsonB(format!(r#"{{{name}: "1.00"}}"#))
+        );
     }
 }
 
@@ -218,13 +242,7 @@ fn admitted_json_keeps_existing_invalid_input_and_nesting_boundaries() {
     let memory = MemoryBudget::new(1024 * 1024);
     let cancellation = CancellationToken::new();
     let control = ProductionControl::new(&memory, &cancellation, &cancellation);
-    for text in [
-        "[1,]",
-        r#""\uD800""#,
-        r#"{"$serde_json::private::Number":1}"#,
-        r#"{"$serde_json::private::Number":" 1"}"#,
-        r#"{"$serde_json::private::Number":"1","a":2}"#,
-    ] {
+    for text in ["[1,]", r#""\uD800""#] {
         let input = Value::Str(text.into());
         let actual = cast_json_value_with_control(&input, false, &control).unwrap_err();
         assert_eq!(

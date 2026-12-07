@@ -73,11 +73,13 @@ impl std::io::Write for Buffer {
 }
 
 pub(super) fn project(text: &str) -> Text<'_> {
-    let Observation::Float(value) = observe(text) else {
+    // Arbitrary-precision numbers keep their spelling. A signed integer visitor
+    // constructs a fresh integer and therefore writes its canonical decimal.
+    let Observation::Signed(value) = observe(text) else {
         return Text::borrowed(text);
     };
     let mut json = Buffer::new();
-    serde_json::to_writer(&mut json, &value).expect("finite f64 JSON fits fixed scratch");
+    serde_json::to_writer(&mut json, &value).expect("signed integer fits fixed scratch");
     Text {
         original: text,
         formatted: json,
@@ -117,10 +119,7 @@ pub(in crate::json) fn observe(text: &str) -> Observation<'_> {
                 let mut json = Buffer::new();
                 serde_json::to_writer(&mut json, &value)
                     .expect("finite f64 JSON fits fixed scratch");
-                let mut display = Buffer::new();
-                std::fmt::write(&mut display, format_args!("{value}"))
-                    .expect("finite f64 display fits fixed scratch");
-                if text == json.as_str() || text == display.as_str() {
+                if text == json.as_str() {
                     return Observation::Float(value);
                 }
             }

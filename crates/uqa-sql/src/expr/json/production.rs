@@ -20,6 +20,7 @@ mod jsonpath;
 mod lexical_access;
 mod mutation;
 mod parsed;
+pub(super) use parsed::parse_json_value;
 mod pretty;
 mod values;
 mod writer;

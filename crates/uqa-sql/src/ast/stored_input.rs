@@ -252,30 +252,21 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 }
 
-pub(crate) trait Integer: std::str::FromStr {
-    const MAX_LITERAL_BYTES: usize;
-}
-
-impl Integer for u32 {
-    const MAX_LITERAL_BYTES: usize = 10;
-}
-
-impl Integer for i32 {
-    const MAX_LITERAL_BYTES: usize = 11;
-}
-
-pub(crate) fn number<T: Integer>(token: JsonToken<'_>) -> Result<T, InputError> {
+pub(crate) fn number<T: serde::de::DeserializeOwned>(
+    token: JsonToken<'_>,
+) -> Result<T, InputError> {
     let JsonToken::Number(text) = token else {
         return Err(invalid());
     };
-    if text.len() > T::MAX_LITERAL_BYTES || text == "-0" || text.contains(['.', 'e', 'E']) {
-        return Err(invalid());
-    }
-    // The JSON cursor validated the lexical token; typed integers reject fractional/exponent forms and lexical negative zero before allocation-free conversion.
-    text.parse().map_err(|_| invalid())
+    uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
+        .ok_or_else(invalid)?
+        .deserialize()
+        .map_err(|_| invalid())
 }
 
-pub(crate) fn optional<T: Integer>(token: JsonToken<'_>) -> Result<Option<T>, InputError> {
+pub(crate) fn optional<T: serde::de::DeserializeOwned>(
+    token: JsonToken<'_>,
+) -> Result<Option<T>, InputError> {
     if token == JsonToken::Null {
         Ok(None)
     } else {

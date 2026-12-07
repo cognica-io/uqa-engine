@@ -4,33 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, number, Input, InputError, Integer, JsonToken, Produced};
+use super::{invalid, number, Input, InputError, JsonToken, Produced};
 use serde::de::{value::StrDeserializer, DeserializeOwned};
 use uqa_core::memory::ProductionVec;
-
-impl Integer for u8 {
-    const MAX_LITERAL_BYTES: usize = 3;
-}
-
-impl Integer for u16 {
-    const MAX_LITERAL_BYTES: usize = 5;
-}
-
-impl Integer for i16 {
-    const MAX_LITERAL_BYTES: usize = 6;
-}
-
-impl Integer for usize {
-    const MAX_LITERAL_BYTES: usize = usize::MAX.ilog10() as usize + 1;
-}
-
-impl Integer for u64 {
-    const MAX_LITERAL_BYTES: usize = 20;
-}
-
-impl Integer for i64 {
-    const MAX_LITERAL_BYTES: usize = 20;
-}
 
 pub(crate) fn boolean(token: JsonToken<'_>) -> Result<bool, InputError> {
     let JsonToken::Bool(value) = token else {
@@ -192,7 +168,7 @@ impl<'a> Input<'a, '_> {
         self.integer_array(first)
     }
 
-    pub fn integer_array<T: Integer + Copy + Default, const N: usize>(
+    pub fn integer_array<T: DeserializeOwned + Copy + Default, const N: usize>(
         &mut self,
         first: JsonToken<'a>,
     ) -> Result<[T; N], InputError> {

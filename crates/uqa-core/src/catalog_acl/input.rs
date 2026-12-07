@@ -337,7 +337,10 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         })
     }
 
-    fn number<T: serde::de::DeserializeOwned>(&self, token: JsonToken<'_>) -> Result<T> {
+    fn number<T: serde::de::DeserializeOwned + std::str::FromStr>(
+        &self,
+        token: JsonToken<'_>,
+    ) -> Result<T> {
         if self.projection.is_some() {
             projected::integer(token)
         } else {

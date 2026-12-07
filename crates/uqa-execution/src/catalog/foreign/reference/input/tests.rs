@@ -14,13 +14,10 @@ fn compare(text: &str) {
     let expected = serde_json::from_str::<serde_json::Value>(text).map(|value| {
         for version in [1, 2] {
             if value == serde_json::json!({"version":version}) {
-                return Shape::Marker(version);
-            }
-            if value == serde_json::json!(version) {
-                return Shape::Integer(version);
+                return Some(version);
             }
         }
-        Shape::Other
+        None
     });
     let actual = observe(text, control);
     match expected {
@@ -111,7 +108,7 @@ fn foreign_reference_marker_bounds_discarded_values_and_retires_rejected_input()
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&memory, &original, &invoking);
     let measured = allocation_counter::measure(|| {
-        assert_eq!(observe(&text, control).unwrap(), Shape::Marker(2));
+        assert_eq!(observe(&text, control).unwrap(), Some(2));
     });
     assert!(measured.bytes_max < 8192, "{measured:?}");
     assert_eq!(memory.used(), 0);
@@ -128,7 +125,7 @@ fn foreign_reference_marker_bounds_discarded_values_and_retires_rejected_input()
             ProductionControl::new(&budget, &original, &invoking),
         ) {
             Ok(value) => {
-                assert_eq!(value, Shape::Other);
+                assert_eq!(value, None);
                 admitted += 1;
             }
             Err(error) => {

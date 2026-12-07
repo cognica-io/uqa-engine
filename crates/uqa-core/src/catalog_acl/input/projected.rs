@@ -202,20 +202,14 @@ impl<'a, 'c> Input<'a, 'c, '_> {
     }
 }
 
-pub(super) fn integer<T: serde::de::DeserializeOwned>(token: JsonToken<'_>) -> Result<T> {
-    use serde::de::value::{Error, I64Deserializer, U64Deserializer};
+pub(super) fn integer<T: std::str::FromStr>(token: JsonToken<'_>) -> Result<T> {
     let JsonToken::Number(text) = token else {
         return Err(invalid("expected an integer authority field"));
     };
-    // Integer JSON values classify as unsigned first, then signed. In particular, signed negative zero becomes integer zero before the typed conversion.
-    let value = if let Ok(value) = text.parse::<u64>() {
-        T::deserialize(U64Deserializer::<Error>::new(value))
-    } else if let Ok(value) = text.parse::<i64>() {
-        T::deserialize(I64Deserializer::<Error>::new(value))
-    } else {
-        return Err(invalid("invalid integer authority field"));
-    };
-    value.map_err(|error| invalid(error.to_string()))
+    // A typed read from an arbitrary-precision Number parses the preserved
+    // lexeme directly at the destination width.
+    text.parse()
+        .map_err(|_| invalid("invalid integer authority field"))
 }
 
 #[cfg(test)]

@@ -8,17 +8,14 @@
 
 use super::{Error, Input, InputError, JsonReadError, JsonToken, Produced, Scheduler, Value, Work};
 use std::{future::Future, pin::Pin};
-use uqa_core::json::{read_json_number_text, JsonScalarProtocol};
-
-enum Kind {
-    Number,
-    Raw,
-}
+use uqa_core::json::{
+    read_json_number_text, validate_raw_json_text, JsonScalarProtocol, ScalarKind,
+};
 
 enum Frame {
     Array(Vec<Value>),
     Object(serde_json::Map<String, Value>, Option<String>),
-    Scalar(Kind),
+    Scalar(ScalarKind),
 }
 
 impl Input<'_> {
@@ -37,10 +34,7 @@ impl Input<'_> {
         &mut self,
         work: &mut impl Work<E>,
     ) -> Result<Value, Error<E>> {
-        let protocol = JsonScalarProtocol::from_values(
-            &serde_json::Number::from(1u8),
-            serde_json::value::RawValue::NULL,
-        )?;
+        let protocol = JsonScalarProtocol::installed();
         let mut stack = Vec::new();
         loop {
             let value = if matches!(stack.last(), Some(Frame::Scalar(_))) {
@@ -67,13 +61,7 @@ impl Input<'_> {
                         let Some(Frame::Object(values, pending)) = stack.last_mut() else {
                             unreachable!("object key")
                         };
-                        let kind = if values.is_empty() && name == protocol.number {
-                            Some(Kind::Number)
-                        } else if values.is_empty() && name == protocol.raw {
-                            Some(Kind::Raw)
-                        } else {
-                            None
-                        };
+                        let kind = values.is_empty().then(|| protocol.kind(&name)).flatten();
                         if let Some(kind) = kind {
                             *stack.last_mut().expect("object") = Frame::Scalar(kind);
                         } else {
@@ -115,14 +103,14 @@ impl Input<'_> {
 
     async fn scalar<E: InputError>(
         &mut self,
-        kind: Kind,
+        kind: ScalarKind,
         work: &mut impl Work<E>,
     ) -> Result<Value, Error<E>> {
         let owner = work.production_control();
         let control = owner.control();
         let expected = match kind {
-            Kind::Number => "string containing a number",
-            Kind::Raw => "raw value",
+            ScalarKind::Number => "string containing a number",
+            ScalarKind::Raw => "raw value",
         };
         let text = self
             .reader
@@ -134,7 +122,7 @@ impl Input<'_> {
             .await
             .map_err(|error| self.located(error))?;
         let value = match kind {
-            Kind::Number => {
+            ScalarKind::Number => {
                 read_json_number_text(
                     &text,
                     &control,
@@ -144,7 +132,15 @@ impl Input<'_> {
                 .map_err(Error::into_data)?;
                 Value::Number(text.parse()?)
             }
-            Kind::Raw => {
+            ScalarKind::Raw => {
+                validate_raw_json_text(
+                    &text,
+                    &control,
+                    &mut Scheduler(work, std::marker::PhantomData),
+                    self.position(),
+                )
+                .await
+                .map_err(Error::into_data)?;
                 let (future, lease) = raw(&text, work)?.into_parts();
                 let value = future.await.map_err(Error::into_data)?;
                 drop(lease);

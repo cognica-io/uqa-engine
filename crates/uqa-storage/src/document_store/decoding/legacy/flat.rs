@@ -85,10 +85,9 @@ fn primitive_members<'a>(
             .map_err(read_error)?;
         // Serde's private envelopes and nested values require the historical normalization pass, including validation of discarded duplicate subtrees. Stop immediately at a nested container without scanning its payload twice.
         if members.is_empty()
-            && matches!(
-                name.as_str(),
-                "$serde_json::private::Number" | "$serde_json::private::RawValue"
-            )
+            && uqa_core::json::JsonScalarProtocol::installed()
+                .kind(name.as_str())
+                .is_some()
         {
             return Ok(None);
         }

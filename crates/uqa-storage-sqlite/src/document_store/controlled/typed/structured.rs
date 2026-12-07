@@ -85,7 +85,6 @@ pub(super) fn sql_array(
     input: &[u8],
     control: &StorageReadControl,
     depth: usize,
-    buffered: bool,
 ) -> Result<Budgeted<Value>, JsonReadError> {
     let mut container = Container::new(input, control, depth)?;
     let (mut elements, mut bounds, mut element_type_oid) = (None, None, None);
@@ -119,7 +118,6 @@ pub(super) fn sql_array(
         bounds.ok_or(JsonReadError::InvalidJson)?,
         control,
         depth - 1,
-        buffered,
     )?;
     if !matches!(&*elements, Value::List(_)) {
         return Err(JsonReadError::InvalidJson);
@@ -253,13 +251,11 @@ fn lower_bounds(
     input: &[u8],
     control: &StorageReadControl,
     depth: usize,
-    buffered: bool,
 ) -> Result<Budgeted<Value>, JsonReadError> {
     let mut container = array(input, control, depth)?;
     let mut values = BudgetedVec::new(control.memory());
     while let Some(item) = container.next()? {
-        let value = i32::try_from(super::integer(item.value, control, buffered)?)
-            .map_err(|_| JsonReadError::InvalidJson)?;
+        let value = super::integer::<i32>(item.value, control)?;
         values.push(Value::Int(i64::from(value)))?;
     }
     let (values, memory) = values.into_parts();
@@ -271,7 +267,7 @@ fn temporal_number(
     input: &[u8],
     control: &StorageReadControl,
 ) -> Result<Budgeted<Value>, JsonReadError> {
-    let value = super::integer(input, control, true)?;
+    let value = super::integer(input, control)?;
     if !matches!(field, "micros" | "postgres_micros") {
         i32::try_from(value).map_err(|_| JsonReadError::InvalidJson)?;
     }
@@ -319,12 +315,12 @@ pub(super) fn enum_value(
         kind: "enum",
         reason,
     };
-    let type_oid = u32::try_from(super::unsigned(type_oid, control, false)?)
+    let type_oid = u32::try_from(super::integer::<u64>(type_oid, control)?)
         .map_err(|_| malformed("type OID out of range".into()))?;
     let label_oid = label_oid
         .filter(|value| *value != b"null")
         .map(|value| {
-            u32::try_from(super::unsigned(value, control, false)?)
+            u32::try_from(super::integer::<u64>(value, control)?)
                 .map_err(|_| malformed("label OID out of range".into()))
         })
         .transpose()?;

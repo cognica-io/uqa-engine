@@ -216,7 +216,10 @@ impl From<JsonSyntaxError> for JsonDiagnostic {
     fn from(error: JsonSyntaxError) -> Self {
         Self {
             position: error.position,
-            cause: Cause::Syntax(error.kind),
+            cause: match error.kind {
+                super::JsonSyntaxKind::NestedRawValue => Cause::DataSyntax(error.kind),
+                kind => Cause::Syntax(kind),
+            },
         }
     }
 }
@@ -439,18 +442,11 @@ impl JsonDiagnostic {
 }
 
 fn number(bytes: &[u8]) -> Unexpected {
-    if bytes.len() <= 20 {
-        if let Ok(text) = std::str::from_utf8(bytes) {
-            if text.starts_with('-') {
-                if let Ok(value) = text.parse::<i64>() {
-                    return Unexpected::Signed(value);
-                }
-            } else if let Ok(value) = text.parse::<u64>() {
-                return Unexpected::Unsigned(value);
-            }
-        }
+    match super::IntegerToken::from_lexeme(bytes) {
+        Some(super::IntegerToken::Signed(value)) => Unexpected::Signed(value),
+        Some(super::IntegerToken::Unsigned(value)) => Unexpected::Unsigned(value),
+        None => Unexpected::Number,
     }
-    Unexpected::Number
 }
 
 impl std::fmt::Display for JsonDiagnostic {
