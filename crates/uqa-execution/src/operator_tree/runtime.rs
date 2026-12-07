@@ -20,6 +20,11 @@ pub trait RetrievalPlanOptimizer: Sync {
 
 pub trait RetrievalTransactionState: Sync {
     fn transaction_depth(&self) -> usize;
+
+    /// Calibration reads one consistent population, supplied by a live transaction or a retained statement view.
+    fn has_statement_read_view(&self) -> bool {
+        self.transaction_depth() != 0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -29,7 +34,30 @@ pub struct TreeExecutionContext<'a> {
     pub transaction: &'a dyn RetrievalTransactionState,
 }
 
-/// Execute below an existing statement boundary; calibration must already have a transaction.
+impl TreeExecutionContext<'_> {
+    fn physical_driver<'a>(
+        &'a self,
+        table: &'a str,
+        signal_table: &'a str,
+        params: &'a [SQLParam],
+        tree: &OperatorTree,
+    ) -> DriverResult<PhysicalRetrievalDriver<'a>> {
+        validate_text_top_k_placement(tree)?;
+        if !self.transaction.has_statement_read_view() && tree_requires_calibration_snapshot(tree) {
+            return Err(SQLError::Internal(
+                "calibrating operator execution requires a statement read view".into(),
+            ));
+        }
+        Ok(PhysicalRetrievalDriver::new(
+            self.driver,
+            table,
+            signal_table,
+            params,
+        ))
+    }
+}
+
+/// Execute below an existing statement read boundary.
 pub fn execute_tree(
     context: &TreeExecutionContext<'_>,
     table: &str,
@@ -37,11 +65,6 @@ pub fn execute_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<OperatorOutput> {
-    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
-        return Err(SQLError::Internal(
-            "calibrating operator execution requires an active statement transaction".into(),
-        ));
-    }
     optimize_and_execute_tree(context, table, signal_table, params, tree)
 }
 
@@ -64,11 +87,6 @@ pub fn execute_preoptimized_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<OperatorOutput> {
-    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
-        return Err(SQLError::Internal(
-            "calibrating operator execution requires an active statement transaction".into(),
-        ));
-    }
     execute_physical_tree(context, table, signal_table, params, tree)
 }
 
@@ -79,11 +97,6 @@ pub(super) fn execute_captured_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
-    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
-        return Err(SQLError::Internal(
-            "calibrating operator execution requires an active statement transaction".into(),
-        ));
-    }
     validate_text_top_k_placement(tree)?;
     let optimized = context.optimizer.optimize(table, tree)?;
     capture_scored_entries(context, table, table, params, &optimized, true)
@@ -98,11 +111,6 @@ pub(super) fn execute_preoptimized_scored_entries(
     tree: &OperatorTree,
     capture_complete_scores: bool,
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
-    if context.transaction.transaction_depth() == 0 && tree_requires_calibration_snapshot(tree) {
-        return Err(SQLError::Internal(
-            "calibrating operator execution requires an active statement transaction".into(),
-        ));
-    }
     capture_scored_entries(
         context,
         table,
@@ -121,8 +129,7 @@ fn capture_scored_entries(
     tree: &OperatorTree,
     capture_complete_scores: bool,
 ) -> DriverResult<crate::query::scored_input::ProducedScoredEntries> {
-    validate_text_top_k_placement(tree)?;
-    let driver = PhysicalRetrievalDriver::new(context.driver, table, signal_table, params);
+    let driver = context.physical_driver(table, signal_table, params, tree)?;
     if capture_complete_scores {
         if let Some(entries) = driver.capture_scored_input(tree)? {
             return Ok(crate::query::scored_input::ProducedScoredEntries::Captured(
@@ -142,8 +149,7 @@ fn execute_physical_tree(
     params: &[SQLParam],
     tree: &OperatorTree,
 ) -> DriverResult<OperatorOutput> {
-    validate_text_top_k_placement(tree)?;
-    let driver = PhysicalRetrievalDriver::new(context.driver, table, signal_table, params);
+    let driver = context.physical_driver(table, signal_table, params, tree)?;
     let mut executor = PlanExecutor::new(&driver);
     executor.execute(tree)
 }

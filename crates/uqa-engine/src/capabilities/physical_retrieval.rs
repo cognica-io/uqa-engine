@@ -320,4 +320,8 @@ impl uqa_execution::operator_tree::runtime::RetrievalTransactionState for Engine
     fn transaction_depth(&self) -> usize {
         self.transaction_depth()
     }
+
+    fn has_statement_read_view(&self) -> bool {
+        Engine::has_statement_read_view(self)
+    }
 }

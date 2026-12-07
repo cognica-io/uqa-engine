@@ -74,7 +74,9 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     } else {
         super::table_filter_columns(context, table, qualifier, names)?.0
     };
-    let mut candidates = crate::query::key_candidates::key_candidates(
+    let bytes = context.scans.runtime.work_mem_bytes()?;
+    let cancellation = context.scans.runtime.cancellation;
+    let candidates = if let Some(keys) = crate::query::key_candidates::key_candidates(
         filter,
         params,
         crate::query::key_candidates::IdentityColumns::new(
@@ -82,28 +84,23 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
             source.maps_integer_keys(),
             |name| name,
         ),
-    )
-    .map(|ids| {
-        crate::query::SelectedIds::from_sorted(
-            ids,
-            context.scans.runtime.work_mem_bytes()?,
-            context.scans.runtime.cancellation,
-        )
-    })
-    .transpose()?;
-    if candidates.is_none() {
-        candidates = crate::query::index_candidates::IndexCandidates {
+    ) {
+        let keys = crate::query::SelectedIds::from_sorted(keys, bytes, cancellation)?;
+        Some(rows::Candidates::Keys(keys.cursor()))
+    } else {
+        crate::query::index_candidates::IndexCandidates {
             reads: context.scans.tables,
             table,
             columns: &definitions,
             visible: &str::to_owned,
             params,
             command_visible: ctes.reads_command_overlay(),
-            cancellation: context.scans.runtime.cancellation,
-            bytes: context.scans.runtime.work_mem_bytes()?,
+            cancellation,
+            bytes,
         }
-        .select(filter)?;
-    }
+        .select(filter)?
+        .map(|ids| rows::Candidates::Index(ids.cursor()))
+    };
     let rows = rows::ScalarRows::new(
         context,
         table,

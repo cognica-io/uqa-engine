@@ -803,7 +803,6 @@ impl StatementGate {
         }
     }
 
-    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
     pub(super) fn owns_current_operation(&self) -> bool {
         let identity = std::ptr::from_ref(self) as usize;
         self.mutex.is_owned_by_current_thread()

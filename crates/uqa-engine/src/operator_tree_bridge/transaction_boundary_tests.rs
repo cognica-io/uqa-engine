@@ -50,13 +50,38 @@ fn assert_failed_tree_rolls_back_calibration(engine: &Engine) {
         } else {
             execute_operator_tree(engine, "docs", "docs", &[], &calibration_then_failure())
         };
-        result.expect_err("the malformed downstream vector leaf must fail");
+        let error = result.expect_err("the malformed downstream vector leaf must fail");
+        assert!(error.to_string().contains("missing_embedding"), "{error}");
         assert!(
             engine.load_scoring_params("docs.body").unwrap().is_none(),
             "failed operator execution leaked auto-calibration state"
         );
         assert_eq!(engine.transaction_depth(), 0);
     }
+}
+
+#[test]
+fn direct_memory_query_owns_its_unframed_read_view() {
+    let engine = Engine::new();
+    assert!(!engine.has_statement_read_view());
+    engine
+        .with_direct_read_snapshot(|engine| {
+            assert_eq!(engine.transaction_depth(), 0);
+            assert!(engine.has_statement_read_view());
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(|| {
+                        assert!(!engine.has_statement_read_view());
+                        let _operation = engine.runtime.statement_gate.delegate_to_current_thread();
+                        assert!(engine.has_statement_read_view());
+                    })
+                    .join()
+                    .unwrap();
+            });
+            Ok(())
+        })
+        .unwrap();
+    assert!(!engine.has_statement_read_view());
 }
 
 #[test]

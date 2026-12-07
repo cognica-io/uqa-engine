@@ -173,54 +173,66 @@ impl Engine {
         Ok(())
     }
 
-    /// Load persisted scoring parameters for a single signal. Falls back to
-    /// the in-memory cache when the engine is not catalog-backed.
-    pub fn load_scoring_params(&self, name: &str) -> Result<Option<String>, SQLError> {
-        let Some(catalog) = self.storage.catalog.as_ref() else {
-            return Ok(self.durable.scoring_params.read().get(name).cloned());
-        };
-        let value = catalog
-            .load_scoring_params(name)
-            .map_err(|err| SQLError::Internal(format!("catalog load_scoring_params: {err}")))?;
-        let mut cache = self.durable.scoring_params.write();
-        match value.as_ref() {
-            Some(json) => {
-                cache.insert(name.to_string(), json.clone())?;
-            }
-            None => {
-                cache.remove(name)?;
-            }
+    fn read_scoring_parameters<T>(
+        &self,
+        from_generation: impl FnOnce(&uqa_storage::catalog::scoring_params::ScoringParameters) -> T,
+        from_catalog: impl FnOnce(&dyn uqa_storage::CatalogFacade) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        if let Some(snapshot) = &self.query_catalog_snapshot {
+            return Ok(from_generation(&snapshot.scoring_params));
         }
-        Ok(value)
+        match self.storage.catalog.as_deref() {
+            Some(catalog) => from_catalog(catalog),
+            None => Ok(from_generation(&self.durable.scoring_params.read())),
+        }
     }
 
-    /// Fallible scoring-parameter read. Persistent sessions consult their
-    /// own catalog connection instead of trusting an engine-local snapshot;
-    /// this preserves transaction isolation and makes commits from sibling
-    /// sessions visible without reopening the engine.
+    /// Load parameters for a signal from the statement's visible catalog.
+    pub fn load_scoring_params(&self, name: &str) -> Result<Option<String>, SQLError> {
+        self.read_scoring_parameters(
+            |parameters| parameters.get(name).cloned(),
+            |catalog| {
+                let value = catalog.load_scoring_params(name).map_err(|err| {
+                    SQLError::Internal(format!("catalog load_scoring_params: {err}"))
+                })?;
+                let mut cache = self.durable.scoring_params.write();
+                match value.as_ref() {
+                    Some(json) => cache.insert(name.to_string(), json.clone())?,
+                    None => {
+                        cache.remove(name)?;
+                    }
+                }
+                Ok(value)
+            },
+        )
+    }
+
+    /// Read the same statement-visible parameters as [`Self::load_scoring_params`].
     pub fn try_load_scoring_params(&self, name: &str) -> Result<Option<String>, SQLError> {
         self.load_scoring_params(name)
     }
 
     /// Snapshot every persisted `(name, params_json)` pair.
     pub fn load_all_scoring_params(&self) -> Result<Vec<(String, String)>, SQLError> {
-        let mut out = if let Some(catalog) = self.storage.catalog.as_ref() {
-            let rows = catalog.load_all_scoring_params().map_err(|err| {
-                SQLError::Internal(format!("catalog load_all_scoring_params: {err}"))
-            })?;
-            let mut cache = self.durable.scoring_params.write();
-            cache.replace(rows.iter().cloned())?;
-            rows
-        } else {
-            self.durable
-                .scoring_params
-                .read()
-                .iter()
-                .map(|(name, json)| (name.clone(), json.clone()))
-                .collect()
-        };
-        out.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        Ok(out)
+        self.read_scoring_parameters(
+            |parameters| {
+                parameters
+                    .iter()
+                    .map(|(name, json)| (name.clone(), json.clone()))
+                    .collect()
+            },
+            |catalog| {
+                let mut rows = catalog.load_all_scoring_params().map_err(|err| {
+                    SQLError::Internal(format!("catalog load_all_scoring_params: {err}"))
+                })?;
+                self.durable
+                    .scoring_params
+                    .write()
+                    .replace(rows.iter().cloned())?;
+                rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                Ok(rows)
+            },
+        )
     }
 
     /// Drop persisted scoring parameters for a single signal. Returns

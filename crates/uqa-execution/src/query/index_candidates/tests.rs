@@ -139,6 +139,21 @@ fn mapped_columns_bind_parameters_and_skip_unanswerable_conjuncts() {
             .unwrap(),
         None
     );
+    for bytes in [0, select.bytes] {
+        let select = IndexCandidates { bytes, ..select };
+        let unindexed = equal("unindexed", ScalarExpr::Param(1));
+        let overlapping = ScalarExpr::Or(vec![
+            predicate.clone(),
+            ScalarExpr::And(vec![unindexed.clone(), predicate.clone()]),
+        ]);
+        assert_eq!(select.test_ids(&overlapping).unwrap(), Some(vec![42]));
+        assert_eq!(
+            select
+                .test_ids(&ScalarExpr::Or(vec![overlapping, unindexed]))
+                .unwrap(),
+            None
+        );
+    }
     assert_eq!(
         select
             .test_ids(&ScalarExpr::Or(vec![
