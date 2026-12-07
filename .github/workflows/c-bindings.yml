@@ -76,7 +76,8 @@ jobs:
     if: needs.scope.outputs.required == 'true' && inputs.group != 'sanitizers'
     name: C and C++ (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || matrix.os }}
-    timeout-minutes: 120
+    # The combined group builds and executes all nine configurations, including bundled DuckDB.
+    timeout-minutes: ${{ matrix.group == 'consumers' && 150 || 120 }}
     strategy:
       fail-fast: false
       matrix:
