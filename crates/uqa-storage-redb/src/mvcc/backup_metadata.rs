@@ -20,7 +20,7 @@ use uqa_storage::{
     read_control::StorageReadControl,
 };
 
-use super::{codec, identifiers, physical_writer, read, redb_error, RedbRecordStore, METADATA};
+use super::{codec, identifiers, read, redb_error, RedbRecordStore, METADATA};
 
 pub(super) const BIRTHS: TableDefinition<&[u8], (u64, u64)> =
     TableDefinition::new("uqa_mvcc_identifier_epochs");
@@ -81,7 +81,7 @@ pub(super) fn capture(
     let mut metadata_lease = None;
     let records = store.snapshots.capture(control, || {
         metadata_lease = Some(store.metadata_snapshots.capture(control, || {
-            let transaction = physical_writer(&store.database)?;
+            let transaction = store.writer()?;
             let epoch = {
                 let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
                 codec::validate_metadata(&metadata, store.identity)?;

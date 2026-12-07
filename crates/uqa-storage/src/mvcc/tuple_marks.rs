@@ -11,11 +11,16 @@ use uqa_core::{memory::BudgetedVec, TupleLocation};
 
 use super::{MultiXactMember, MultiXactStatus, VersionError, VersionResult};
 mod memory;
+mod publication;
 use crate::{
     document_store::identifiers::DocumentIdNamespace, read_control::StorageReadControl,
     StorageBackendResult,
 };
 pub use memory::{CapturedTupleVersions, MemoryTupleVersions};
+pub use publication::{
+    PreparedTupleRetirement, TupleRetirementCommand, TupleRetirementEntries,
+    TupleRetirementPublication,
+};
 
 /// The raw xmax word names either a single writer/locker or a group of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +181,24 @@ pub trait TupleMarkRecordLayout: Send + Sync {
 
 /// Read or publish the physical header independently of the caller's logical data snapshot. Updating a mark never publishes the caller's private rows.
 pub trait TupleVersionMarks: Send + Sync {
+    /// Open a scope for preparing independent physical retirements. A returned command must publish its prepared prefix before the SQL command reports its outcome.
+    fn begin_retirements(&self) -> Option<TupleRetirementCommand> {
+        None
+    }
+
+    /// Prepare a change against the invoking session's admission and the exact physical header. Ordinary providers publish the change immediately.
+    fn prepare_retirement(
+        &self,
+        _command: &TupleRetirementCommand,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        self.compare_exchange_mark(table, location, expected, replacement, control)
+    }
+
     /// A consecutive run of committed record revisions containing only physical tuple headers or their `MultiXact` members in this database. Logical row and catalog caches can span these commits. Physical readers and backup snapshots still distinguish every revision.
     fn committed_tuple_metadata(
         &self,

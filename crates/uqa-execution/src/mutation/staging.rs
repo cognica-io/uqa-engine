@@ -29,12 +29,15 @@ pub enum TupleRetirement<'a> {
 }
 
 pub trait MutationCommandRows {
+    fn begin_retirements(&self) -> Option<uqa_storage::mvcc::TupleRetirementCommand>;
+
     /// Close the header of the selected source version before publishing its replacement or deletion.
     fn retire_tuple(
         &self,
         table: &str,
         doc_id: DocId,
         operation: TupleRetirement<'_>,
+        retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<DocumentMetadata, SQLError>;
 
     fn stage_shared_command_document(
@@ -59,6 +62,7 @@ pub trait MutationCommandRows {
 #[derive(Clone, Copy)]
 pub struct MutationStagingContext<'a> {
     pub commands: &'a dyn MutationCommandRows,
+    pub retirements: Option<&'a uqa_storage::mvcc::TupleRetirementCommand>,
     pub constraints: ConstraintContext<'a>,
     pub triggers: TriggerContext<'a>,
 }
@@ -170,10 +174,12 @@ pub(crate) fn stage_rewrite_with_header(
     } else {
         TupleRetirement::Delete
     };
-    let old_metadata =
-        context
-            .commands
-            .retire_tuple(&prepared.table, prepared.doc_id, operation)?;
+    let old_metadata = context.commands.retire_tuple(
+        &prepared.table,
+        prepared.doc_id,
+        operation,
+        context.retirements,
+    )?;
     if destination_table != &prepared.table || rewritten_doc_id != prepared.doc_id {
         context
             .commands
@@ -353,10 +359,12 @@ fn stage_document_delete(
     foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
     after_row_events: &mut dyn AfterRowEventSink,
 ) -> Result<DocumentMetadata, SQLError> {
-    let old_metadata =
-        context
-            .commands
-            .retire_tuple(&prepared.table, prepared.doc_id, TupleRetirement::Delete)?;
+    let old_metadata = context.commands.retire_tuple(
+        &prepared.table,
+        prepared.doc_id,
+        TupleRetirement::Delete,
+        context.retirements,
+    )?;
     context
         .commands
         .stage_command_document(&prepared.table, prepared.doc_id, None)?;

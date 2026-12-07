@@ -179,11 +179,20 @@ impl MutationConstraintDeferrals for Engine {
 }
 
 impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
+    fn begin_retirements(&self) -> Option<uqa_storage::mvcc::TupleRetirementCommand> {
+        self.storage
+            .backend
+            .as_ref()?
+            .tuple_version_marks()?
+            .begin_retirements()
+    }
+
     fn retire_tuple(
         &self,
         table: &str,
         doc_id: DocId,
         operation: uqa_execution::mutation::staging::TupleRetirement<'_>,
+        retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
         let state = self.require_query_table(table)?;
         let metadata = self
@@ -193,7 +202,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
                     "document `{table}` row {doc_id} has no tuple metadata"
                 ))
             })?;
-        self.retire_document_version(table, &state, doc_id, metadata, operation)
+        self.retire_document_version(table, &state, doc_id, metadata, operation, retirements)
     }
 
     fn stage_shared_command_document(
@@ -211,6 +220,7 @@ impl Engine {
     ) -> uqa_execution::mutation::staging::MutationStagingContext<'_> {
         uqa_execution::mutation::staging::MutationStagingContext {
             commands: self,
+            retirements: None,
             constraints: self.constraint_execution_context(),
             triggers: self.trigger_execution_context(),
         }

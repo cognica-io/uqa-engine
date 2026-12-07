@@ -159,6 +159,20 @@ pub type CommitResult = Result<CommitReceipt, CommitFailure>;
 
 /// Publish an already evaluated record change whose transaction identity has never been issued. The allocation, revisions and terminal receipt become durable together. A failed native commit can have taken effect, but cannot expose an unconfirmed identity.
 pub trait AutonomousRecordWriter: Send + Sync {
+    fn begin_retirements(&self) -> Option<Arc<dyn super::TupleRetirementPublication>> {
+        None
+    }
+
+    /// A current physical-header reader may observe a prepared key only after its complete group is durable.
+    fn before_tuple_read(&self, _key: &[u8]) -> VersionResult<()> {
+        Ok(())
+    }
+
+    /// Inclusive range of consecutive durable revisions containing only certified tuple records.
+    fn committed_retirements(&self) -> Option<std::ops::RangeInclusive<CommitSequence>> {
+        None
+    }
+
     fn publish(
         &self,
         prepared: &PreparedRecordCommit,

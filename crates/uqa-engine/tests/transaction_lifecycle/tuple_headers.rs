@@ -26,17 +26,23 @@ fn returned_sql_commands_preserve_redb_headers_after_process_loss() {
     use uqa_core::Value;
 
     const CHILD_DATABASE: &str = "UQA_TEST_REDB_TUPLE_COMMAND_DATABASE";
+    const GROUPED: &str = "UQA_TEST_REDB_GROUPED_RETIREMENTS";
     let open_redb = |path: &Path| crate::open_test_provider(3, path);
     if let Some(path) = std::env::var_os(CHILD_DATABASE) {
         let engine = open_redb(Path::new(&path));
         engine.sql("BEGIN", &[]).unwrap();
-        let result = engine.sql(
-            "UPDATE t SET n=n+1 RETURNING old.xmax AS writer, 1/(new.n-12) AS result",
-            &[],
-        );
+        let grouped = std::env::var_os(GROUPED).is_some();
+        let sql = if grouped {
+            "UPDATE t SET n=60/(n-12)"
+        } else {
+            "UPDATE t SET n=n+1 RETURNING old.xmax AS writer, 1/(new.n-12) AS result"
+        };
+        let result = engine.sql(sql, &[]);
         match result {
             Ok(result) => {
-                assert!(matches!(result.rows[0]["writer"], Value::Int(xid) if xid > 0));
+                if !grouped {
+                    assert!(matches!(result.rows[0]["writer"], Value::Int(xid) if xid > 0));
+                }
                 eprintln!("completed tuple command");
             }
             Err(error) => {
@@ -53,36 +59,50 @@ fn returned_sql_commands_preserve_redb_headers_after_process_loss() {
         "::returned_sql_commands_preserve_redb_headers_after_process_loss"
     );
     let (_, test) = test.split_once("::").unwrap();
-    for (initial, outcome) in [
-        (10, "completed tuple command"),
-        (11, "failed tuple command"),
+    for (rows, retired, grouped, outcome) in [
+        (&[10][..], 1, false, "completed tuple command"),
+        (&[11][..], 1, false, "failed tuple command"),
+        (&[10, 11][..], 2, true, "completed tuple command"),
+        (&[10, 11, 12, 13][..], 2, true, "failed tuple command"),
     ] {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("rows.redb");
         let engine = open_redb(&path);
         engine.sql("CREATE TABLE t(n integer)", &[]).unwrap();
+        let values = rows
+            .iter()
+            .map(|n| format!("({n})"))
+            .collect::<Vec<_>>()
+            .join(",");
         engine
-            .sql(&format!("INSERT INTO t VALUES ({initial})"), &[])
+            .sql(&format!("INSERT INTO t VALUES {values}"), &[])
             .unwrap();
         drop(engine);
 
-        let child = Command::new(std::env::current_exe().unwrap())
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
             .args(["--exact", test, "--nocapture"])
             .env(CHILD_DATABASE, &path)
-            .output()
-            .unwrap();
+            .env_remove(GROUPED);
+        if grouped {
+            child.env(GROUPED, "1");
+        }
+        let child = child.output().unwrap();
         let diagnostic = String::from_utf8_lossy(&child.stderr);
         assert!(
             child.status.success() && diagnostic.lines().any(|line| line == outcome),
             "{diagnostic}"
         );
         let reopened = open_redb(&path);
-        let row = reopened
-            .sql("SELECT n,xmax FROM t", &[])
+        let stored = reopened
+            .sql("SELECT n,xmax FROM t ORDER BY n", &[])
             .unwrap()
-            .rows
-            .remove(0);
-        assert_eq!(row["n"], Value::Int(initial));
-        assert!(matches!(row["xmax"], Value::Int(xid) if xid > 0), "{row:?}");
+            .rows;
+        assert_eq!(stored.len(), rows.len());
+        for (index, (row, &original)) in stored.iter().zip(rows).enumerate() {
+            assert_eq!(row["n"], Value::Int(original));
+            let marked = matches!(row["xmax"], Value::Int(xid) if xid > 0);
+            assert_eq!(marked, index < retired, "{row:?}");
+        }
     }
 }

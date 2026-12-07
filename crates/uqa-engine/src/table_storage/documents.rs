@@ -14,6 +14,7 @@ use uqa_execution::mutation::staging::TupleRetirement;
 use uqa_execution::query::document_projection::{
     materialize_tuple_fields_with_headers, TableDocumentProjection, TupleHeaders,
 };
+use uqa_execution::row_locks::tuple_headers::TupleHeaderOperation;
 use uqa_sql::schema::columns::SystemAttribute;
 use uqa_storage::mvcc::{MultiXactMember, MultiXactStatus, TupleVersionMark};
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
@@ -153,7 +154,7 @@ impl Engine {
                 new: document,
                 header: &mut header,
             };
-            self.retire_document_version(table, state, doc_id, source, update)?;
+            self.retire_document_version(table, state, doc_id, source, update, None)?;
         }
         Ok(header)
     }
@@ -165,6 +166,7 @@ impl Engine {
         doc_id: DocId,
         source: DocumentMetadata,
         operation: TupleRetirement<'_>,
+        retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<DocumentMetadata, SQLError> {
         let (status, destination) = match operation {
             TupleRetirement::Delete => (MultiXactStatus::Update, None),
@@ -205,8 +207,17 @@ impl Engine {
                 .map_err(|_| SQLError::Internal("zero retiring transaction ID".into()))?,
             status,
         };
-        let transition =
-            self.change_document_header(table, state, doc_id, source, member, Some(raw))?;
+        let transition = self.change_document_header(
+            table,
+            state,
+            doc_id,
+            source,
+            member,
+            TupleHeaderOperation::Retire {
+                command: raw,
+                retirements,
+            },
+        )?;
         if let (Some(destination), Some(xmax)) = (destination, transition.inherited) {
             *destination = destination.with_tuple_mark(TupleVersionMark {
                 xmax,
@@ -232,7 +243,7 @@ impl Engine {
         doc_id: DocId,
         source: DocumentMetadata,
         member: MultiXactMember,
-        command: Option<u32>,
+        operation: TupleHeaderOperation<'_>,
     ) -> Result<uqa_execution::row_locks::tuple_headers::TupleTransition, SQLError> {
         use uqa_execution::row_locks::tuple_headers::{MemberState, TupleHeaderTarget};
         use uqa_execution::storage_errors::storage_error;
@@ -252,28 +263,34 @@ impl Engine {
             table: state.document_id_namespace(),
             location,
         };
-        target.apply(source.tuple_xmax(), member, command, &control, |previous| {
-            if self
-                .row_locks
-                .owns_visible_tuple_xmin(self.session_id, previous.xid.get())
-            {
-                return Ok(MemberState::Current);
-            }
-            if self.row_locks.transaction_in_progress(previous.xid)? {
-                return Ok(MemberState::Running);
-            }
-            if previous.status.is_update()
-                && !source
-                    .tuple_xmin()
-                    .is_some_and(|xid| self.row_locks.owns_visible_tuple_xmin(self.session_id, xid))
-            {
-                let latest = self.committed_document_metadata(table, state, doc_id)?;
-                if latest.and_then(DocumentMetadata::tuple_location) != Some(location) {
-                    return Ok(MemberState::CommittedUpdate);
+        target.apply(
+            source.tuple_xmax(),
+            member,
+            operation,
+            &control,
+            |previous| {
+                if self
+                    .row_locks
+                    .owns_visible_tuple_xmin(self.session_id, previous.xid.get())
+                {
+                    return Ok(MemberState::Current);
                 }
-            }
-            Ok(MemberState::Finished)
-        })
+                if self.row_locks.transaction_in_progress(previous.xid)? {
+                    return Ok(MemberState::Running);
+                }
+                if previous.status.is_update()
+                    && !source.tuple_xmin().is_some_and(|xid| {
+                        self.row_locks.owns_visible_tuple_xmin(self.session_id, xid)
+                    })
+                {
+                    let latest = self.committed_document_metadata(table, state, doc_id)?;
+                    if latest.and_then(DocumentMetadata::tuple_location) != Some(location) {
+                        return Ok(MemberState::CommittedUpdate);
+                    }
+                }
+                Ok(MemberState::Finished)
+            },
+        )
     }
 
     pub(crate) fn row_wait_target(

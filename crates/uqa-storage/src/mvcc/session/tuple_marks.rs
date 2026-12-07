@@ -9,8 +9,8 @@ use crate::{
     document_store::identifiers::DocumentIdNamespace,
     mvcc::{
         receipts::with_receipt_capacity, BorrowedRecord, CommitSequence, CommittedRecordSnapshot,
-        PreparedRecordCommit, RecordWrite, TupleMarkRecordLayout, TupleVersionMark,
-        TupleVersionMarks, VersionResult,
+        PreparedRecordCommit, PreparedTupleRetirement, RecordWrite, TupleMarkRecordLayout,
+        TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, VersionResult,
     },
     KeyValueStore, StorageBackendError,
 };
@@ -39,6 +39,16 @@ fn write_conflict(error: &StorageBackendError) -> bool {
 }
 
 impl TupleVersionMarks for VersionedKeyValueStore {
+    fn begin_retirements(&self) -> Option<TupleRetirementCommand> {
+        Some(TupleRetirementCommand {
+            persistence: std::sync::Arc::clone(&self.persistence),
+            publication: self
+                .persistence
+                .autonomous_record_writer()?
+                .begin_retirements()?,
+        })
+    }
+
     fn committed_tuple_metadata(
         &self,
         database: crate::mvcc::DatabaseId,
@@ -46,7 +56,14 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         if database != self.persistence.database_id() {
             return None;
         }
-        self.tuple_metadata_commits.lock().clone()
+        let own = self.tuple_metadata_commits.lock().clone();
+        let grouped = self
+            .persistence
+            .autonomous_record_writer()
+            .and_then(super::super::AutonomousRecordWriter::committed_retirements);
+        own.into_iter()
+            .chain(grouped)
+            .max_by_key(|range| *range.end())
     }
 
     fn read_mark(
@@ -59,6 +76,7 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         let key = layout
             .key(table, location, control)
             .map_err(VersionError::into_storage_error)?;
+        self.before_tuple_read(&key)?;
         let mut mark = None;
         self.persistence
             .snapshot(control)
@@ -80,13 +98,59 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
+        self.compare_tuple_mark(None, table, location, expected, replacement, control)
+    }
+
+    fn prepare_retirement(
+        &self,
+        command: &TupleRetirementCommand,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        command
+            .admit(&self.persistence)
+            .map_err(VersionError::into_storage_error)?;
+        self.compare_tuple_mark(
+            Some(command),
+            table,
+            location,
+            expected,
+            replacement,
+            control,
+        )
+    }
+}
+
+impl VersionedKeyValueStore {
+    fn before_tuple_read(&self, key: &[u8]) -> StorageBackendResult<()> {
+        if let Some(writer) = self.persistence.autonomous_record_writer() {
+            writer
+                .before_tuple_read(key)
+                .map_err(VersionError::into_storage_error)?;
+        }
+        Ok(())
+    }
+
+    fn compare_tuple_mark(
+        &self,
+        command: Option<&TupleRetirementCommand>,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
         let _admission = self.admit_autonomous_write()?;
         self.write_cancellation.check()?;
         let layout = self.persistence.tuple_mark_record_layout();
         let key = layout
             .key(table, location, control)
             .map_err(VersionError::into_storage_error)?;
-        let result = self.publish_tuple_metadata(&key, control, |record| {
+        self.before_tuple_read(&key)?;
+        let result = self.publish_tuple_metadata(&key, control, command, |record| {
             let previous = decode_mark(layout, &key, record, control)?;
             if previous != expected {
                 return Ok((false, None));
@@ -109,6 +173,7 @@ impl VersionedKeyValueStore {
         &self,
         key: &[u8],
         control: &StorageReadControl,
+        command: Option<&TupleRetirementCommand>,
         evaluate: impl Fn(Option<BorrowedRecord<'_>>) -> VersionResult<(T, Option<BudgetedVec<u8>>)>,
     ) -> StorageBackendResult<T> {
         let observe = |snapshot: &dyn CommittedRecordSnapshot| {
@@ -137,6 +202,17 @@ impl VersionedKeyValueStore {
             };
             let prepared = PreparedRecordCommit::new_at_snapshot(&[write], &*snapshot, control)
                 .map_err(VersionError::into_storage_error)?;
+            if let Some(command) = command {
+                let retirement = PreparedTupleRetirement {
+                    database: self.persistence.database_id(),
+                    commit: std::sync::Arc::new(prepared),
+                };
+                with_receipt_capacity(&*self.persistence, control, || {
+                    command.publication.prepare(&retirement, control)
+                })
+                .map_err(VersionError::into_storage_error)?;
+                return Ok(result);
+            }
             let sequence = with_receipt_capacity(&*self.persistence, control, || {
                 writer.publish(&prepared, control)
             })

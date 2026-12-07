@@ -28,7 +28,7 @@ impl MultiXactStore for VersionedKeyValueStore {
         let key = layout
             .key(id, control)
             .map_err(VersionError::into_storage_error)?;
-        self.publish_tuple_metadata(&key, control, |row| {
+        self.publish_tuple_metadata(&key, control, None, |row| {
             if row.is_some_and(|row| row.value.is_some()) {
                 return Err(VersionError::InvalidEncoding(
                     "allocated MultiXact already exists",

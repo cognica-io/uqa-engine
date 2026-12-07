@@ -6,7 +6,7 @@
 
 //! Reclaim predecessor histories under common snapshot admission and one physical writer.
 
-use super::{codec, physical_writer, RedbRecordStore, HEADS, METADATA, VERSIONS};
+use super::{codec, RedbRecordStore, HEADS, METADATA, VERSIONS};
 use crate::error::redb_error;
 use redb::ReadableTable;
 use uqa_storage::mvcc::{
@@ -21,7 +21,7 @@ pub(super) fn reclaim(
     control: &StorageReadControl,
 ) -> VersionResult<u64> {
     control.cancellation().check()?;
-    let transaction = physical_writer(&store.database)?;
+    let transaction = store.writer()?;
     let mut removed = 0_u64;
     {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;

@@ -14,7 +14,7 @@ use uqa_storage::mvcc::{
 };
 use uqa_storage::read_control::StorageReadControl;
 
-use super::{codec, physical_writer, redb_error, RedbRecordStore, METADATA};
+use super::{codec, redb_error, RedbRecordStore, METADATA};
 
 pub(super) const TABLE: TableDefinition<&[u8], &[u8]> =
     TableDefinition::new("uqa_mvcc_identifiers");
@@ -98,7 +98,7 @@ pub(super) fn allocate(
     control: &StorageReadControl,
 ) -> VersionResult<IdentifierAllocation> {
     let _workspace = request.reserve_workspace(namespace, control)?;
-    let transaction = physical_writer(&store.database)?;
+    let transaction = store.writer()?;
     let allocation = {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
         codec::validate_metadata(&metadata, store.identity)?;

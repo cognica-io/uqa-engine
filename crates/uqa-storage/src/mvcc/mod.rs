@@ -48,8 +48,9 @@ mod test_support;
 mod tombstones;
 mod tuple_marks;
 pub use tuple_marks::{
-    CapturedTupleVersions, MemoryTupleVersions, TupleMarkChange, TupleMarkRecordLayout,
-    TupleVersionMark, TupleVersionMarks, TupleXmax,
+    CapturedTupleVersions, MemoryTupleVersions, PreparedTupleRetirement, TupleMarkChange,
+    TupleMarkRecordLayout, TupleRetirementCommand, TupleRetirementEntries,
+    TupleRetirementPublication, TupleVersionMark, TupleVersionMarks, TupleXmax,
 };
 mod types;
 mod vector;
@@ -61,6 +62,7 @@ pub use vector_fields::{VectorFieldGuard, VectorFieldGuardLayout};
 
 pub use commit::{
     PreparedRecordCommit, PreparedRecordWrite, PreparedWriteCursor, PreparedWriteMetadata,
+    RecordEncodingBuffer,
 };
 pub use graph::{GraphMutation, GraphRecordKey, GraphRecordLayout};
 pub use guards::verify_revision_guards;

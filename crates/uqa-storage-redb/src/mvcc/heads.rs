@@ -192,13 +192,11 @@ pub(super) fn initialize_empty_heads(
     Ok(())
 }
 
-pub(super) fn write_batch(
-    transaction: &redb::WriteTransaction,
-    heads: &mut redb::Table<'_, &'static [u8], &'static [u8]>,
+pub(super) fn encoding_size(
     sequence: CommitSequence,
     prepared: &PreparedRecordCommit,
     control: &StorageReadControl,
-) -> VersionResult<()> {
+) -> VersionResult<usize> {
     let number = Revision::new(sequence.as_u64());
     let mut maximum = 0;
     let mut writes = prepared.writes();
@@ -210,12 +208,47 @@ pub(super) fn write_batch(
             .map_err(|_| VersionError::InvalidEncoding("record size overflow"))?;
         maximum = maximum.max(number.size(len)?);
     }
+    Ok(maximum)
+}
+
+pub(super) fn write_batch(
+    transaction: &redb::WriteTransaction,
+    heads: &mut redb::Table<'_, &'static [u8], &'static [u8]>,
+    sequence: CommitSequence,
+    prepared: &PreparedRecordCommit,
+    control: &StorageReadControl,
+    reserved: Option<&mut Vec<u8>>,
+) -> VersionResult<()> {
+    let maximum = encoding_size(sequence, prepared, control)?;
+    if let Some(encoded) = reserved {
+        debug_assert!(encoded.capacity() >= maximum);
+        return write_buffered(transaction, heads, sequence, prepared, control, encoded);
+    }
     let mut workspace = control.memory().reserve(maximum)?;
     let mut encoded = Vec::new();
     encoded
         .try_reserve_exact(maximum)
         .map_err(|error| uqa_storage::StorageBackendError::Memory(error.into()))?;
     workspace.grow(encoded.capacity() - maximum)?;
+    write_buffered(
+        transaction,
+        heads,
+        sequence,
+        prepared,
+        control,
+        &mut encoded,
+    )
+}
+
+fn write_buffered(
+    transaction: &redb::WriteTransaction,
+    heads: &mut redb::Table<'_, &'static [u8], &'static [u8]>,
+    sequence: CommitSequence,
+    prepared: &PreparedRecordCommit,
+    control: &StorageReadControl,
+    encoded: &mut Vec<u8>,
+) -> VersionResult<()> {
+    let number = Revision::new(sequence.as_u64());
     let mut versions = transaction.open_table(VERSIONS).map_err(redb_error)?;
     let mut images = VersionWriter::new(transaction, Some(control));
     let mut writes = prepared.writes();
@@ -242,13 +275,13 @@ pub(super) fn write_batch(
         };
         let mut external_head = [0; 9];
         let directory = if inline {
-            number.inline(&mut encoded, fingerprint);
+            number.inline(encoded, fingerprint);
             encoded.as_slice()
         } else {
             let reference = images.large(
                 write.key(),
                 sequence.as_u64(),
-                &encoded,
+                encoded,
                 fingerprint.expect("external live value"),
             )?;
             versions

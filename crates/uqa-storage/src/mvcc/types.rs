@@ -104,6 +104,8 @@ pub enum VersionError {
     /// No transaction handle was issued. Reopen the provider and read the record to observe the recovered outcome.
     #[error("autonomous record publication has an indeterminate outcome: {0}")]
     AutonomousCommitIndeterminate(#[source] crate::StorageBackendError),
+    #[error("tuple retirement publication failed: {0}")]
+    TupleRetirementFailed(#[source] std::sync::Arc<VersionError>),
     #[error("invalid versioned record encoding: {0}")]
     InvalidEncoding(&'static str),
     #[error(transparent)]

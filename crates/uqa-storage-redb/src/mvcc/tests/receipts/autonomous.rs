@@ -6,6 +6,8 @@
 
 use super::*;
 
+mod groups;
+
 fn open(backend: &FaultBackend) -> RedbRecordStore {
     RedbRecordStore::new(Arc::new(
         Database::builder()

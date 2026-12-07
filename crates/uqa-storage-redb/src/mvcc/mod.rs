@@ -25,6 +25,7 @@ mod serializable;
 #[cfg(test)]
 mod tests;
 mod tombstones;
+mod tuple_publication;
 
 use std::sync::Arc;
 
@@ -62,6 +63,7 @@ pub struct RedbRecordStore {
     metadata_snapshots: Arc<uqa_storage::mvcc::SnapshotRegistry<uqa_storage::mvcc::MetadataEpoch>>,
     serializable: Arc<uqa_storage::mvcc::LocalSerializableState>,
     receipts: Arc<uqa_storage::mvcc::LocalSerializableState>,
+    tuple_publication: Arc<tuple_publication::Publication>,
 }
 
 impl RedbRecordStore {
@@ -161,6 +163,7 @@ impl RedbRecordStore {
         let metadata_snapshots = retention::metadata_registry(&database, identity)?;
         let serializable = serializable::registry(&database, identity, false)?;
         let receipts = serializable::registry(&database, identity, true)?;
+        let tuple_publication = retention::tuple_publication(&database, identity)?;
         Ok(Self {
             database,
             identity,
@@ -168,6 +171,7 @@ impl RedbRecordStore {
             metadata_snapshots,
             serializable,
             receipts,
+            tuple_publication,
         })
     }
 
@@ -183,6 +187,7 @@ impl RedbRecordStore {
         id: StorageTransactionId,
         prepared: &PreparedRecordCommit,
         control: &StorageReadControl,
+        encoding: Option<&mut Vec<u8>>,
     ) -> VersionResult<(CommitReceipt, bool)> {
         let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
         codec::validate_metadata(&metadata, id.database())?;
@@ -194,31 +199,28 @@ impl RedbRecordStore {
         }
         let mut heads = transaction.open_table(HEADS).map_err(redb_error)?;
         let current = CommitSequence::from_u64(read_u64(&metadata, "sequence")?);
-        prepared.validate_snapshot(current)?;
-        tombstones::validate(
+        Self::validate_replacements(
             &transaction
                 .open_table(identifiers::TABLE)
                 .map_err(redb_error)?,
+            &heads,
+            current,
             prepared,
             control,
         )?;
-        prepared.validate(control, |key| {
-            heads
-                .get(key)
-                .map_err(redb_error)?
-                .map(|version| {
-                    Ok(CommitSequence::from_u64(
-                        heads::RecordHead::decode(version.value())?.revision,
-                    ))
-                })
-                .transpose()
-        })?;
         let sequence = if prepared.is_empty() {
             current
         } else {
             current.successor()?
         };
-        heads::write_batch(transaction, &mut heads, sequence, prepared, control)?;
+        heads::write_batch(
+            transaction,
+            &mut heads,
+            sequence,
+            prepared,
+            control,
+            encoding,
+        )?;
         let receipt = CommitReceipt {
             transaction: id,
             sequence,
@@ -235,19 +237,57 @@ impl RedbRecordStore {
         control.cancellation().check()?;
         Ok((receipt, true))
     }
+
+    fn validate_replacements(
+        identifiers: &impl ReadableTable<&'static [u8], &'static [u8]>,
+        heads: &impl ReadableTable<&'static [u8], &'static [u8]>,
+        current: CommitSequence,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        prepared.validate_snapshot(current)?;
+        tombstones::validate(identifiers, prepared, control)?;
+        prepared.validate(control, |key| {
+            heads
+                .get(key)
+                .map_err(redb_error)?
+                .map(|version| {
+                    Ok(CommitSequence::from_u64(
+                        heads::RecordHead::decode(version.value())?.revision,
+                    ))
+                })
+                .transpose()
+        })
+    }
+
+    fn writer(&self) -> VersionResult<WriteTransaction> {
+        self.tuple_publication.writer(&self.database)
+    }
 }
 
 impl AutonomousRecordWriter for RedbRecordStore {
+    fn begin_retirements(&self) -> Option<Arc<dyn uqa_storage::mvcc::TupleRetirementPublication>> {
+        Some(tuple_publication::Command::open(self))
+    }
+
+    fn before_tuple_read(&self, key: &[u8]) -> VersionResult<()> {
+        self.tuple_publication.observe(key)
+    }
+
+    fn committed_retirements(&self) -> Option<std::ops::RangeInclusive<CommitSequence>> {
+        self.tuple_publication.committed()
+    }
+
     fn publish(
         &self,
         prepared: &PreparedRecordCommit,
         control: &StorageReadControl,
     ) -> VersionResult<CommitSequence> {
         control.check()?;
-        let transaction = physical_writer(&self.database)?;
+        let transaction = self.writer()?;
         // No identity or lease leaves this native writer. Recovery can reclaim the terminal managed receipt as soon as the complete publication becomes visible.
-        let id = receipts::stage_allocation(self, &transaction, true, |_| Ok(()))?;
-        let (receipt, _) = Self::prepare_commit(&transaction, id, prepared, control)?;
+        let id = receipts::stage_allocation(self.identity, &transaction, true, |_| Ok(()))?;
+        let (receipt, _) = Self::prepare_commit(&transaction, id, prepared, control, None)?;
         transaction
             .commit()
             .map_err(|error| VersionError::AutonomousCommitIndeterminate(redb_error(error)))?;
@@ -399,8 +439,8 @@ impl VersionedPersistence for RedbRecordStore {
     ) -> CommitResult {
         control.cancellation().check().map_err(VersionError::from)?;
         self.check_identity(id)?;
-        let transaction = physical_writer(&self.database)?;
-        let (receipt, changed) = Self::prepare_commit(&transaction, id, prepared, control)?;
+        let transaction = self.writer()?;
+        let (receipt, changed) = Self::prepare_commit(&transaction, id, prepared, control, None)?;
         if !changed {
             return Ok(receipt);
         }
@@ -438,7 +478,7 @@ impl VersionedPersistence for RedbRecordStore {
     ) -> VersionResult<CommitStatus> {
         control.cancellation().check()?;
         self.check_identity(id)?;
-        let transaction = physical_writer(&self.database)?;
+        let transaction = self.writer()?;
         codec::validate_metadata(
             &transaction.open_table(METADATA).map_err(redb_error)?,
             self.identity,
