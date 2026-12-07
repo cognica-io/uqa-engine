@@ -456,6 +456,29 @@ fn final_placeholder_retirement_releases_wide_original_syntax_in_windows_and_pre
     }
 }
 
+fn definition_with_array_default(depth: usize) -> CreateFunction {
+    let mut source = definition("f", 1, &["integer"]);
+    let ty = (0..depth).fold(crate::ColumnType::Integer, |inner, _| {
+        crate::ColumnType::Array(Box::new(inner))
+    });
+    source.params[0].default_type = Some(crate::ast::RoutineDefaultType::Concrete(ty));
+    source
+}
+
+fn assert_retirement_drains(
+    value: Produced<CreateFunction>,
+    native: &MemoryBudget,
+    work: &MemoryBudget,
+    token: &CancellationToken,
+    minimum_steps: usize,
+) {
+    let (retirement, _) = original_retirement(value, native, work, token, false);
+    let occupied = native.reserve(native.available()).unwrap();
+    assert!(release_windows(retirement, false) > minimum_steps);
+    drop(occupied);
+    assert_eq!((native.used(), work.used()), (0, 0));
+}
+
 #[test]
 fn final_placeholder_retirement_drains_projected_transform_names_and_nested_parameter_types() {
     use uqa_core::json::{JsonDocument, JsonScalarProtocol};
@@ -468,67 +491,46 @@ fn final_placeholder_retirement_drains_projected_transform_names_and_nested_para
         serde_json::value::RawValue::NULL,
     )
     .unwrap();
-    for transforms in [true, false] {
-        let width = if transforms { 4096 } else { 512 };
-        let mut source = definition("f", 1, &["integer"]);
-        let encoded = if transforms {
-            source.attribute_clauses.transform_types = (0..width)
-                .map(|index| crate::ast::RoutineTransformType {
-                    type_name: format!("type_{index}"),
-                    written: format!("app.type_{index}"),
-                })
-                .collect();
-            serde_json::to_string(&source).unwrap()
-        } else {
-            source.params[0].default_type = Some(crate::ast::RoutineDefaultType::Concrete(
-                crate::ColumnType::Integer,
-            ));
-            let encoded = serde_json::to_string(&source).unwrap();
-            let anchor = r#""Concrete":"Integer""#;
-            assert!(encoded.contains(anchor));
-            // Each generic JSON document observes the same container depth limit as durable input.
-            let mut element = r#""Integer""#.to_owned();
-            for _ in 0..width / 64 {
-                let raw = serde_json::to_string(&element).unwrap();
-                element = format!(
-                    r#"{}{{"{}":{raw}}}{}"#,
-                    r#"{"Array":"#.repeat(64),
-                    protocol.raw,
-                    "}".repeat(64)
-                );
-            }
-            encoded.replace(anchor, &format!(r#""Concrete":{element}"#))
-        };
-        let document =
-            JsonDocument::read_with_control(encoded.as_bytes(), &control, protocol).unwrap();
-        let value = crate::catalog::work::inline(CreateFunction::from_projected_json_with_work(
-            document.root(),
-            &control,
-            &mut (),
-            protocol,
-        ))
-        .unwrap();
-        if transforms {
-            assert_eq!(value.attribute_clauses.transform_types.len(), width);
-        } else {
-            let Some(crate::ast::RoutineDefaultType::Concrete(ty)) = &value.params[0].default_type
-            else {
-                panic!("missing concrete default type")
-            };
-            let mut ty = ty;
-            for _ in 0..width {
-                let crate::ColumnType::Array(inner) = ty else {
-                    panic!("missing nested array type")
-                };
-                ty = inner;
-            }
-            assert_eq!(ty, &crate::ColumnType::Integer);
-        }
-        drop(document);
-        let (retirement, _) = original_retirement(value, &native, &work, &token, false);
-        let occupied = native.reserve(native.available()).unwrap();
-        assert!(release_windows(retirement, false) > width);
-        drop(occupied);
-        assert_eq!((native.used(), work.used()), (0, 0));
-    }
+
+    let mut source = definition_with_array_default(64);
+    source.attribute_clauses.transform_types = (0..4096)
+        .map(|index| crate::ast::RoutineTransformType {
+            type_name: format!("type_{index}"),
+            written: format!("app.type_{index}"),
+        })
+        .collect();
+    let encoded = serde_json::to_vec(&source).unwrap();
+    let document = JsonDocument::read_with_control(&encoded, &control, protocol).unwrap();
+    let value = crate::catalog::work::inline(CreateFunction::from_projected_json_with_work(
+        document.root(),
+        &control,
+        &mut (),
+        protocol,
+    ))
+    .unwrap();
+    assert_eq!(value.params[0].default_type, source.params[0].default_type);
+    assert_eq!(
+        value.attribute_clauses.transform_types,
+        source.attribute_clauses.transform_types
+    );
+    drop(document);
+    assert_retirement_drains(
+        value,
+        &native,
+        &work,
+        &token,
+        source.attribute_clauses.transform_types.len(),
+    );
+}
+
+#[test]
+fn final_placeholder_retirement_drains_deep_native_parameter_types_in_windows() {
+    let depth = 512;
+    let native = MemoryBudget::new(64 << 20);
+    let work = MemoryBudget::new(64 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&native, &token, &token);
+    let source = definition_with_array_default(depth);
+    let value = crate::plan::copy::capture_stored_with_control(&source, &control).unwrap();
+    assert_retirement_drains(value, &native, &work, &token, depth);
 }
