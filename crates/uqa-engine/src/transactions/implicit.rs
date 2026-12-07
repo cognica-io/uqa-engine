@@ -95,7 +95,21 @@ impl Engine {
         }
     }
 
-    /// Admit a public query through the active transaction or an owned implicit frame. Queries that can persist calibration or create a graph need a writable snapshot, including on memory engines. Attached physical readers retain their existing view and completion owner.
+    /// A persistent session can borrow its open storage transaction. An in-memory database has one session and its statement gate protects a direct read for the lifetime of the operation.
+    fn can_borrow_query_storage(&self, read_only: bool) -> bool {
+        self.storage.backend.as_ref().map_or_else(
+            || read_only && self.runtime.statement_gate.owns_current_operation(),
+            |backend| backend.in_transaction(),
+        )
+    }
+
+    pub(crate) fn has_statement_read_view(&self) -> bool {
+        self.query_table_snapshots.is_some()
+            || self.transaction_depth() != 0
+            || self.can_borrow_query_storage(true)
+    }
+
+    /// Admit a public query through its retained view, an existing read scope or an owned implicit frame. Direct writes need a writable snapshot, including on memory engines.
     pub(crate) fn with_query_transaction_snapshot<R, E: super::TransactionError>(
         &self,
         select_snapshot: bool,
@@ -155,12 +169,7 @@ impl Engine {
             .check()
             .map_err(SQLError::from)
             .map_err(&map_transaction_error)?;
-        if self
-            .storage
-            .backend
-            .as_ref()
-            .map_or(read_only, |backend| backend.in_transaction())
-        {
+        if self.can_borrow_query_storage(read_only) {
             return query(self);
         }
         let scope = TransactionScope::begin_implicit_statement(self, read_only)

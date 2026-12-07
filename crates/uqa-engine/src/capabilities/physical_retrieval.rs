@@ -322,8 +322,6 @@ impl uqa_execution::operator_tree::runtime::RetrievalTransactionState for Engine
     }
 
     fn has_statement_read_view(&self) -> bool {
-        uqa_execution::statement::batch::context::BatchTransactions::has_retained_read_snapshot(
-            self,
-        ) || self.transaction_depth() != 0
+        Engine::has_statement_read_view(self)
     }
 }
