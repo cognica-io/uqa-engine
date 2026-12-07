@@ -72862,8 +72862,21 @@
       "cases": 1,
       "source": "crates/uqa-sql/src/routines/lifecycle/restoration/input/tests/placeholders.rs",
       "capability": "Original routine placeholder retirement",
-      "workload": "Decode typed stored routine JSON with 4,096 owned TRANSFORM name pairs and a 512-layer parameter default type, then retire the last original.",
+      "workload": "Restore a routine with 4,096 TRANSFORM name pairs and a 64-layer array parameter default type from stored JSON, then retire the last original.",
       "invariant": "The existing syntax and type owners retire one bounded field under an exhausted allowance and return all leases.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "final_placeholder_retirement_drains_deep_native_parameter_types_in_windows",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/routines/lifecycle/restoration/input/tests/placeholders.rs",
+      "capability": "Original routine placeholder retirement",
+      "workload": "Capture a native routine with a 512-layer array parameter default type and retire the last original with its native memory budget exhausted.",
+      "invariant": "Each step allocates nothing and releases at most 32 allocations. Retirement spans more steps than the array depth and leaves zero bytes charged to either memory budget.",
       "case_names": [
         ""
       ]
