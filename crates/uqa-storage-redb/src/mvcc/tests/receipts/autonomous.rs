@@ -81,13 +81,26 @@ fn rejected_autonomous_publication_leaves_no_allocation_or_record_revision() {
     let published = store.publish(&prepared, &control).unwrap();
     let allocation = allocated(&store);
     let before = backend.write_counts().1;
+    let second = RecordWrite {
+        key: b"another-header",
+        expected: None,
+        value: Some(b"another retirement"),
+    };
+    let stale =
+        PreparedRecordCommit::new_at_snapshot(&[second, write], &*snapshot, &control).unwrap();
     assert!(matches!(
-        store.publish(&prepared, &control),
+        store.publish(&stale, &control),
         Err(VersionError::WriteConflict { .. })
     ));
     assert_eq!(backend.write_counts().1, before);
     assert_eq!(allocated(&store), allocation);
     assert_eq!(store.snapshot(&control).unwrap().sequence(), published);
+    assert!(store
+        .snapshot(&control)
+        .unwrap()
+        .get(second.key, &control)
+        .unwrap()
+        .is_none());
     assert!(snapshot.get(write.key, &control).unwrap().is_none());
     assert_eq!(store.reclaim_transaction_receipts(&control).unwrap(), 1);
     assert_eq!(
@@ -103,7 +116,7 @@ fn rejected_autonomous_publication_leaves_no_allocation_or_record_revision() {
 }
 
 #[test]
-fn autonomous_tuple_publication_syncs_once_and_unchanged_headers_do_no_io() {
+fn changed_tuple_headers_sync_once_and_unchanged_headers_do_no_writes() {
     use std::num::NonZeroU32;
     use uqa_core::TupleLocation;
     use uqa_storage::{
