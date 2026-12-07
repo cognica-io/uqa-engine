@@ -70341,7 +70341,7 @@
       "cases": 1,
       "source": "crates/uqa-core/src/json/value/tests.rs",
       "capability": "Retained generic JSON observation",
-      "workload": "Public scalar encodings, duplicate and overwritten fields, depth limits, long strings and nested raw values through bounded work.",
+      "workload": "Compare public scalar encodings, duplicate and overwritten fields, malformed values and container depth boundaries with the generic value reader.",
       "invariant": "Native validation matches the public generic value oracle, retains original input and retires every admitted temporary on cancellation, failure or abandonment.",
       "case_names": [
         ""
@@ -70350,11 +70350,11 @@
     {
       "package": "uqa-core",
       "kind": "lib",
-      "test": "generic_json_observation_resumes_long_strings_and_nested_raw_values_without_a_tree",
+      "test": "generic_json_observation_resumes_long_strings_in_raw_values_without_a_tree",
       "cases": 1,
       "source": "crates/uqa-core/src/json/value/tests.rs",
       "capability": "Retained generic JSON observation",
-      "workload": "Public scalar encodings, duplicate and overwritten fields, depth limits, long strings and nested raw values through bounded work.",
+      "workload": "Read a raw JSON object containing a long escaped string and duplicate fields across multiple work windows.",
       "invariant": "Native validation matches the public generic value oracle, retains original input and retires every admitted temporary on cancellation, failure or abandonment.",
       "case_names": [
         ""
@@ -70367,7 +70367,7 @@
       "cases": 1,
       "source": "crates/uqa-core/src/json/value/tests.rs",
       "capability": "Retained generic JSON observation",
-      "workload": "Public scalar encodings, duplicate and overwritten fields, depth limits, long strings and nested raw values through bounded work.",
+      "workload": "Interrupt a partially read long string through cancellation, memory exhaustion, a zero work window, drop and unwinding.",
       "invariant": "Native validation matches the public generic value oracle, retains original input and retires every admitted temporary on cancellation, failure or abandonment.",
       "case_names": [
         ""
@@ -71471,7 +71471,7 @@
       "cases": 1,
       "source": "crates/uqa-core/src/json/value/tests.rs",
       "capability": "Stored generic JSON diagnostics",
-      "workload": "Inject admission failure or cancellation at every observed work boundary of nested raw and long numeric scalar input.",
+      "workload": "Inject admission failure or cancellation at every observed work boundary of a raw value containing a long numeric scalar.",
       "invariant": "The first resource failure retains its original type, prevents later work and retires every temporary allowance.",
       "case_names": [
         ""
