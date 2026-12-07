@@ -4367,6 +4367,7 @@ version = "0.7.0"
 dependencies = [
  "allocation-counter",
  "getrandom 0.3.4",
+ "parking_lot",
  "redb",
  "serde_json",
  "sha2",

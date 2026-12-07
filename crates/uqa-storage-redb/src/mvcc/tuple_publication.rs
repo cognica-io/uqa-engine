@@ -10,11 +10,9 @@ use super::{
     codec, identifiers, physical_writer, read_u64, receipts, redb_error, RedbRecordStore, HEADS,
     METADATA, TRANSACTIONS,
 };
+use parking_lot::Mutex;
 use redb::{Database, ReadTransaction, ReadableDatabase, WriteTransaction};
-use std::{
-    ops::RangeInclusive,
-    sync::{Arc, Mutex, MutexGuard},
-};
+use std::{ops::RangeInclusive, sync::Arc};
 use uqa_storage::{
     mvcc::{
         CommitSequence, DatabaseId, PreparedTupleRetirement, TupleRetirementEntries,
@@ -75,12 +73,6 @@ struct Group {
 pub(super) struct Command {
     store: RedbRecordStore,
     owner: Arc<Owner>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Group {
@@ -179,7 +171,7 @@ impl State {
         let owner = Arc::clone(&group.owner);
         match group.publish() {
             Ok(range) => {
-                *lock(&owner.0) = CommandState::Open(Some(*range.end()));
+                *owner.0.lock() = CommandState::Open(Some(*range.end()));
                 let first = self
                     .committed
                     .as_ref()
@@ -192,7 +184,7 @@ impl State {
             }
             Err(error) => {
                 let error = Arc::new(error);
-                *lock(&owner.0) = CommandState::Failed(Arc::clone(&error));
+                *owner.0.lock() = CommandState::Failed(Arc::clone(&error));
                 Err(VersionError::TupleRetirementFailed(error))
             }
         }
@@ -201,13 +193,13 @@ impl State {
 
 impl Publication {
     pub(super) fn writer(&self, database: &Database) -> VersionResult<WriteTransaction> {
-        let mut state = lock(&self.0);
+        let mut state = self.0.lock();
         state.publish()?;
         physical_writer(database)
     }
 
     pub(super) fn observe(&self, key: &[u8]) -> VersionResult<()> {
-        let mut state = lock(&self.0);
+        let mut state = self.0.lock();
         if state
             .pending
             .as_ref()
@@ -219,7 +211,7 @@ impl Publication {
     }
 
     pub(super) fn committed(&self) -> Option<RangeInclusive<CommitSequence>> {
-        lock(&self.0).committed.clone()
+        self.0.lock().committed.clone()
     }
 }
 
@@ -234,7 +226,7 @@ impl Command {
 
 impl TupleRetirementPublication for Command {
     fn published_through(&self) -> VersionResult<Option<CommitSequence>> {
-        lock(&self.owner.0).published_through()
+        self.owner.0.lock().published_through()
     }
 
     fn prepare(
@@ -246,7 +238,7 @@ impl TupleRetirementPublication for Command {
         if retirement.database() != self.store.identity {
             return Err(VersionError::WrongDatabase);
         }
-        let mut state = lock(&self.store.tuple_publication.0);
+        let mut state = self.store.tuple_publication.0.lock();
         self.published_through()?;
         if state.pending.as_ref().is_some_and(|group| {
             !Arc::ptr_eq(&group.owner, &self.owner) || group.contains(retirement.key())
@@ -265,7 +257,7 @@ impl TupleRetirementPublication for Command {
     }
 
     fn release_workspace(&self, previous: Option<CommitSequence>) -> VersionResult<bool> {
-        let mut state = lock(&self.store.tuple_publication.0);
+        let mut state = self.store.tuple_publication.0.lock();
         if state.pending.as_ref().is_some_and(|group| {
             Arc::ptr_eq(&group.owner, &self.owner) && !group.entries.is_empty()
         }) {
@@ -275,7 +267,7 @@ impl TupleRetirementPublication for Command {
     }
 
     fn finish(&self) -> VersionResult<()> {
-        let mut state = lock(&self.store.tuple_publication.0);
+        let mut state = self.store.tuple_publication.0.lock();
         if state
             .pending
             .as_ref()
@@ -283,7 +275,7 @@ impl TupleRetirementPublication for Command {
         {
             state.publish()?;
         }
-        let mut owner = lock(&self.owner.0);
+        let mut owner = self.owner.0.lock();
         if let CommandState::Failed(error) = &*owner {
             return Err(VersionError::TupleRetirementFailed(Arc::clone(error)));
         }

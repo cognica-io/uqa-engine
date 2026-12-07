@@ -48,6 +48,18 @@ fn prepare_rows(
 }
 
 #[test]
+fn observing_an_idle_publication_keeps_no_heap_allocation() {
+    let records = open(&FaultBackend::default());
+    let allocation = allocation_counter::measure(|| {
+        records
+            .tuple_publication
+            .observe(b"unmodified header")
+            .unwrap();
+    });
+    assert_eq!((allocation.count_current, allocation.bytes_current), (0, 0));
+}
+
+#[test]
 fn a_reader_publishes_the_complete_group_in_one_sync_and_old_snapshots_remain_pinned() {
     let backend = FaultBackend::default();
     let records = Arc::new(open(&backend));

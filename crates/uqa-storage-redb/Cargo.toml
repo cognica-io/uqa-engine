@@ -19,6 +19,7 @@ test-support = []
 uqa-storage = { workspace = true }
 redb = { workspace = true }
 getrandom = { workspace = true }
+parking_lot = { workspace = true }
 
 [dev-dependencies]
 uqa-graph = { workspace = true }
