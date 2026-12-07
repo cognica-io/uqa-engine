@@ -157,6 +157,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Security
 
+- The workspace and the standalone PostgreSQL parser now require `serde_json` 1.0.157 or later to address RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 - The ICU collation data generator now reads the official ICU 76.1 export with `zip` 9.9.0, resolving three advisories in its previous ZIP reader. The generated SQL collation tables are byte-for-byte identical.
 
 ## [0.7.0] - 2026-11-29

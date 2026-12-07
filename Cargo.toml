@@ -82,7 +82,7 @@ uqa-cli = { version = "0.7.0", path = "crates/uqa-cli", default-features = false
 
 # Shared external dependencies (versions added when first consumer pulls them in)
 serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0", features = ["arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision"] }
 ciborium = "0.2"
 thiserror = "1.0"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
