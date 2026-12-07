@@ -88,16 +88,20 @@ fn stored_constraint_content_preserves_original_fields_and_untyped_numbers() {
     ] {
         compare(text, read_stored_relation_oids_content_json);
     }
-    let attributes = r#"[{"number":-0,"type_length":-1,"type_modifier":-1,"dimensions":0,"by_value":false,"alignment":"i","storage":"x","collation":0,"identity":"","is_local":true,"inheritance_count":0}]"#;
+    let attributes = r#"[{"number":0,"type_length":-1,"type_modifier":-1,"dimensions":0,"by_value":false,"alignment":"i","storage":"x","collation":0,"identity":"","is_local":true,"inheritance_count":0}]"#;
     assert!(compare(
         attributes,
         read_stored_dropped_attributes_content_json
     ));
+    assert!(!compare(
+        &attributes.replace(r#""number":0"#, r#""number":-0"#),
+        read_stored_dropped_attributes_content_json
+    ));
     for extra in [r#""number":1,"#, r#""unknown":true,"#] {
-        compare(
+        assert!(!compare(
             &attributes.replacen('{', &format!("{{{extra}"), 1),
             read_stored_dropped_attributes_content_json,
-        );
+        ));
     }
 }
 

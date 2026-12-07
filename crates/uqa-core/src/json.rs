@@ -19,7 +19,7 @@ mod lexical;
 pub use diagnostics::{JsonPosition, JsonSyntaxError, JsonSyntaxKind};
 pub use input::{JsonDiagnostic, JsonInputError, JsonMessageFormat};
 mod numbers;
-pub use numbers::{copy_json_number_with_work, IntegerToken};
+pub use numbers::{copy_json_number_with_control, copy_json_number_with_work, IntegerToken};
 mod object;
 mod raw;
 pub use raw::validate_raw_json_text;

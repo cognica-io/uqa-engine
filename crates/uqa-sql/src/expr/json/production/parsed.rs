@@ -6,7 +6,10 @@
 
 use super::{normalize_fields, Field, Node, Values};
 use crate::error::Result;
-use uqa_core::json::{decode_json_string_with_control, JsonReadError, JsonReader, JsonToken};
+use uqa_core::json::{
+    copy_json_number_with_control, decode_json_string_with_control, JsonReadError, JsonReader,
+    JsonToken,
+};
 use uqa_core::memory::ProductionControl;
 
 pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
@@ -79,7 +82,7 @@ fn consume(
     Ok(match token {
         JsonToken::Null => Node::Null,
         JsonToken::Bool(value) => Node::Bool(value),
-        JsonToken::Number(text) => Node::Number(control.copy_text(text)?),
+        JsonToken::Number(text) => Node::Number(copy_json_number_with_control(text, control)?),
         JsonToken::String(text) => Node::String(decode_json_string_with_control(text, control)?),
         JsonToken::StartArray => {
             let mut values = Values::new(control);

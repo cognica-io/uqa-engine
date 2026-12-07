@@ -24,7 +24,7 @@ pub enum ScalarKind {
 }
 
 impl JsonScalarProtocol {
-    /// The field names emitted by the installed public Number and RawValue serializers.
+    /// The field names emitted by the installed public `Number` and `RawValue` serializers.
     pub fn installed() -> Self {
         static PROTOCOL: std::sync::LazyLock<JsonScalarProtocol> = std::sync::LazyLock::new(|| {
             JsonScalarProtocol::from_values(

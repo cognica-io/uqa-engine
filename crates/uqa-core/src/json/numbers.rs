@@ -5,7 +5,7 @@
 //
 
 use super::{JsonReadError, JsonReadWork};
-use crate::memory::{Budgeted, ProductionControl, ProductionString};
+use crate::memory::{Budgeted, Produced, ProductionControl, ProductionString};
 
 /// Native integers observed when Serde visits an arbitrary-precision JSON number directly from input.
 pub enum IntegerToken {
@@ -39,12 +39,31 @@ impl IntegerToken {
     }
 }
 
-/// Copy a validated number token under its allocation and work owners. Arbitrary-precision JSON preserves the mantissa and normalizes the exponent marker and sign.
+/// Copy a validated number token using the public arbitrary-precision spelling. The mantissa stays lexical and the exponent has a lowercase marker and an explicit sign.
+pub fn copy_json_number_with_control(
+    text: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>, JsonReadError> {
+    super::work::inline(copy_number(text.as_bytes(), control, &mut ()))
+}
+
+/// Copy the same numeric spelling within the enclosing read's memory and work allowances.
 pub async fn copy_json_number_with_work<W: JsonReadWork<Error = JsonReadError>>(
     text: &[u8],
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Budgeted<String>, JsonReadError> {
+    Ok(copy_number(text, control, work)
+        .await?
+        .into_budgeted()
+        .unwrap_or_else(|_| unreachable!("admitted JSON number")))
+}
+
+async fn copy_number<W: JsonReadWork<Error = JsonReadError>>(
+    text: &[u8],
+    control: &ProductionControl<'_>,
+    work: &mut W,
+) -> Result<Produced<String>, JsonReadError> {
     let mut output = ProductionString::new(*control);
     let mut offset = 0;
     for bytes in text.chunks(4096) {
@@ -62,8 +81,5 @@ pub async fn copy_json_number_with_work<W: JsonReadWork<Error = JsonReadError>>(
         }
         offset += bytes.len();
     }
-    Ok(output
-        .finish()?
-        .into_budgeted()
-        .unwrap_or_else(|_| unreachable!("admitted JSON number")))
+    Ok(output.finish()?)
 }
