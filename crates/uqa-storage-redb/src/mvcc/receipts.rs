@@ -54,33 +54,39 @@ pub(super) fn allocate(
 ) -> VersionResult<StorageTransactionId> {
     control.cancellation().check()?;
     let transaction = physical_writer(&store.database)?;
-    let id = {
-        let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
-        let allocation = codec::read_u64(&metadata, "allocated")?
-            .checked_add(1)
-            .ok_or(VersionError::TransactionIdsExhausted)?;
-        let mut receipts = transaction.open_table(TRANSACTIONS).map_err(redb_error)?;
-        let limit = codec::receipt_limit(&metadata)?;
-        if receipts.len().map_err(redb_error)? >= limit {
-            return Err(VersionError::ReceiptRetentionExhausted { limit });
-        }
-        let id = StorageTransactionId::new(store.identity, allocation)?;
-        // The managed lease is published under receipt admission before Pending can become durable. Allocation failure releases it without publishing a partial receipt.
-        retain(id)?;
-        receipts
-            .insert(
-                allocation,
-                [if managed { codec::MANAGED_RECEIPT } else { 0 }].as_slice(),
-            )
-            .map_err(redb_error)?;
-        metadata
-            .insert("allocated", allocation.to_be_bytes().as_slice())
-            .map_err(redb_error)?;
-        id
-    };
+    let id = stage_allocation(store, &transaction, managed, retain)?;
     control.cancellation().check()?;
     transaction.commit().map_err(redb_error)?;
+    Ok(id)
+}
+
+pub(super) fn stage_allocation(
+    store: &RedbRecordStore,
+    transaction: &redb::WriteTransaction,
+    managed: bool,
+    retain: impl FnOnce(StorageTransactionId) -> VersionResult<()>,
+) -> VersionResult<StorageTransactionId> {
+    let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
+    codec::validate_metadata(&metadata, store.identity)?;
+    let allocation = codec::read_u64(&metadata, "allocated")?
+        .checked_add(1)
+        .ok_or(VersionError::TransactionIdsExhausted)?;
+    let mut receipts = transaction.open_table(TRANSACTIONS).map_err(redb_error)?;
+    let limit = codec::receipt_limit(&metadata)?;
+    if receipts.len().map_err(redb_error)? >= limit {
+        return Err(VersionError::ReceiptRetentionExhausted { limit });
+    }
+    let id = StorageTransactionId::new(store.identity, allocation)?;
+    retain(id)?;
+    receipts
+        .insert(
+            allocation,
+            [if managed { codec::MANAGED_RECEIPT } else { 0 }].as_slice(),
+        )
+        .map_err(redb_error)?;
+    metadata
+        .insert("allocated", allocation.to_be_bytes().as_slice())
+        .map_err(redb_error)?;
     Ok(id)
 }
 

@@ -81,9 +81,9 @@ pub use overlay::{
     PrivateRecordReadScope, PrivateRecordRevision, PrivateRecordSnapshot, PrivateRevisionScope,
 };
 pub use persistence::{
-    resolve_prepared_receipt, CommitErrorOutcome, CommitFailure, CommitFingerprint, CommitReceipt,
-    CommitResult, CommitStatus, DatabaseId, RecordPage, StorageMutationOrigin,
-    StorageTransactionId, VersionedPersistence,
+    resolve_prepared_receipt, AutonomousRecordWriter, CommitErrorOutcome, CommitFailure,
+    CommitFingerprint, CommitReceipt, CommitResult, CommitStatus, DatabaseId, RecordPage,
+    StorageMutationOrigin, StorageTransactionId, VersionedPersistence,
 };
 pub use populations::{
     DiskANNPopulationHeader, DiskANNPopulationOrigin, DiskANNPopulationRecordLayout,

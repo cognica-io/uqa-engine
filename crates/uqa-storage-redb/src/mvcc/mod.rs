@@ -33,8 +33,8 @@ use redb::{
     TableHandle, WriteTransaction,
 };
 use uqa_storage::mvcc::{
-    resolve_prepared_receipt, CommitFailure, CommitReceipt, CommitResult, CommitSequence,
-    CommitStatus, CommittedRecordSnapshot, DatabaseId, PreparedRecordCommit,
+    resolve_prepared_receipt, AutonomousRecordWriter, CommitFailure, CommitReceipt, CommitResult,
+    CommitSequence, CommitStatus, CommittedRecordSnapshot, DatabaseId, PreparedRecordCommit,
     ReceiptAcknowledgement, RetainedTransactionAllocation, StorageTransactionId, VersionError,
     VersionResult, VersionedPersistence, DEFAULT_RECEIPT_RETENTION_LIMIT,
 };
@@ -237,7 +237,29 @@ impl RedbRecordStore {
     }
 }
 
+impl AutonomousRecordWriter for RedbRecordStore {
+    fn publish(
+        &self,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> VersionResult<CommitSequence> {
+        control.check()?;
+        let transaction = physical_writer(&self.database)?;
+        // No identity or lease leaves this native writer. Recovery can reclaim the terminal managed receipt as soon as the complete publication becomes visible.
+        let id = receipts::stage_allocation(self, &transaction, true, |_| Ok(()))?;
+        let (receipt, _) = Self::prepare_commit(&transaction, id, prepared, control)?;
+        transaction
+            .commit()
+            .map_err(|error| VersionError::AutonomousCommitIndeterminate(redb_error(error)))?;
+        Ok(receipt.sequence)
+    }
+}
+
 impl VersionedPersistence for RedbRecordStore {
+    fn autonomous_record_writer(&self) -> Option<&dyn AutonomousRecordWriter> {
+        Some(self)
+    }
+
     fn diskann_population_record_layout(
         &self,
     ) -> Option<&dyn uqa_storage::mvcc::DiskANNPopulationRecordLayout> {

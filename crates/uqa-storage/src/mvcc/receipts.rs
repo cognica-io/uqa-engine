@@ -17,6 +17,21 @@ use uqa_core::memory::BudgetedVec;
 /// Default maximum number of durable receipt entries, including pending allocations. Providers persist this database-wide limit and expose configuration independently of session byte allowances. A receipt has a fixed-size identity, outcome and ownership flag; physical page and index overhead remain provider-owned.
 pub const DEFAULT_RECEIPT_RETENTION_LIMIT: u64 = 65_536;
 
+/// Reclaim abandoned terminal receipts once when the allocating operation reaches the database limit.
+pub(super) fn with_receipt_capacity<T>(
+    persistence: &dyn super::VersionedPersistence,
+    control: &StorageReadControl,
+    mut allocate: impl FnMut() -> VersionResult<T>,
+) -> VersionResult<T> {
+    match allocate() {
+        Err(VersionError::ReceiptRetentionExhausted { .. }) => {
+            persistence.reclaim_transaction_receipts(control)?;
+            allocate()
+        }
+        result => result,
+    }
+}
+
 /// A durable change selected under both SSI and receipt lease admission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReceiptReclamation {

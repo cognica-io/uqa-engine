@@ -6,6 +6,7 @@
 
 //! Receipt ownership, admission limits and SSI references remain independent of history cleanup.
 
+mod autonomous;
 mod completion;
 mod failure;
 mod process;
