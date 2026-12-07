@@ -15,6 +15,15 @@ At `d9415810a`, the dedicated ARM64 host measured Q1 on 20,000 rows against anal
 
 On macOS ARM64, resolving the aggregate’s CAST target repeatedly entered the PostgreSQL parser. Reusing parsed type names under matching scanner settings reduced median retired instructions for the public Q1 query and result decoding from 17,403,141 at `d9415810a` to 16,615,911 at `bca35cdcd` (4.52% fewer). Each build ran 11 warmed calls on the same data. The six ordered groups, counts and sums matched PostgreSQL 18.4. [Query and fixture parameters](../../benchmarks/analytical/manifest.json) · [Type-name regression tests](../../crates/uqa-sql/src/compiler/types/tests.rs)
 
+With parsed CAST targets reused at `2469e983f`, Q1 passed on the same dedicated host. Its calibrated upper bound fell from 1.107481 to 1.068287 against the 1.10 limit. Q6, both result scans and all 16 lock comparisons also passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47816034709) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47816034709/artifacts/16064738017)
+
+| Workload | Reference median (ms) | UQA median (ms) | Paired ratio | Calibrated interval | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Q1 grouped aggregate | 3.8500 | 4.0969 | 1.064072 | 1.059874–1.068287 | Pass |
+| Q6 filtered aggregate | 3.5548 | 2.7267 | 0.767276 | 0.762354–0.772229 | Pass |
+| Materialized scan | 9.8820 | 10.6801 | 1.078947 | 1.065544–1.092520 | Pass |
+| Cursor scan | 4.8638 | 5.2309 | 1.074871 | 1.067164–1.082633 | Pass |
+
 ## Q1 grouped aggregate (2026-12-03 UTC)
 
 The dedicated ARM64 host measured the same 20,000-row workload against analytical reference `0e8be6892` with eight comparison pairs and 32 independent calibration pairs. At `ef7cb526a` the entire Q1 interval exceeded the 1.10 limit. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836/artifacts/15693084186)
