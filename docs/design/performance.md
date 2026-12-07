@@ -2,6 +2,19 @@
 
 This document records dated UQA Engine measurements, including controlled CI qualification and historical developer-machine comparisons. Each section identifies its source and measurement boundary; absolute times remain specific to the measured host. Controlled qualification uses independently authenticated host control and reference-only noise calibration. Unless a section explicitly compares another engine, its ratios compare UQA revisions. Measurements use the `bench` profile (release + debug symbols, thin LTO, `codegen-units = 1`) unless a section explicitly records a package-scoped `release` runner or a published package.
 
+## Q1 cast target resolution (2026-12-07 UTC)
+
+At `d9415810a`, the dedicated ARM64 host measured Q1 on 20,000 rows against analytical reference `0e8be6892`. Its calibrated interval crossed the 1.10 limit. Q6, both result scans and all 16 lock comparisons passed. The host ran eight counterbalanced comparison pairs per workload and 32 independent reference pairs for calibration. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47771288218) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47771288218/artifacts/16044167328)
+
+| Workload | Reference median (ms) | UQA median (ms) | Paired ratio | Calibrated interval | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Q1 grouped aggregate | 3.8516 | 4.2481 | 1.103480 | 1.099494–1.107481 | Inconclusive |
+| Q6 filtered aggregate | 3.5544 | 2.8486 | 0.801606 | 0.795282–0.807980 | Pass |
+| Materialized scan | 9.8659 | 10.5947 | 1.072549 | 1.066554–1.078577 | Pass |
+| Cursor scan | 4.8680 | 5.2277 | 1.076394 | 1.067418–1.085445 | Pass |
+
+On macOS ARM64, resolving the aggregate’s CAST target repeatedly entered the PostgreSQL parser. Reusing parsed type names under matching scanner settings reduced median retired instructions for the public Q1 query and result decoding from 17,403,141 at `d9415810a` to 16,615,911 at `bca35cdcd` (4.52% fewer). Each build ran 11 warmed calls on the same data. The six ordered groups, counts and sums matched PostgreSQL 18.4. [Query and fixture parameters](../../benchmarks/analytical/manifest.json) · [Type-name regression tests](../../crates/uqa-sql/src/compiler/types/tests.rs)
+
 ## Q1 grouped aggregate (2026-12-03 UTC)
 
 The dedicated ARM64 host measured the same 20,000-row workload against analytical reference `0e8be6892` with eight comparison pairs and 32 independent calibration pairs. At `ef7cb526a` the entire Q1 interval exceeded the 1.10 limit. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836/artifacts/15693084186)

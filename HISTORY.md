@@ -69,6 +69,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - `UPDATE` and `DELETE` use the union of indexed scalar predicates and report a storage inconsistency if an index points to a missing row.
 
+- Repeated casts reuse parsed type names under matching scanner settings. Each session resolves the type against its own catalog and receives identifier-truncation notices when it parses the name.
+
 - redb verifies committed and aborted transaction receipts with a read while their resolution lease is held. This removes a disk synchronization from completion, including row header updates.
 
 - Large redb `UPDATE` and `DELETE` statements can synchronize multiple physical row headers in one disk write transaction. A reader or backup that observes a changed header can recover it after power loss.
