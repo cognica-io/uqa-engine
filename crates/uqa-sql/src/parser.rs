@@ -115,6 +115,14 @@ pub(crate) fn settings() -> ParserSettings {
     })
 }
 
+/// A cached syntax result can replace a parse only when the caller does not collect its diagnostics.
+pub(crate) fn silent_settings() -> Option<ParserSettings> {
+    CONTEXT.with(|context| match context.borrow().as_ref() {
+        Some(context) => (!context.report).then_some(context.settings),
+        None => Some(ParserSettings::default()),
+    })
+}
+
 /// Internal lowering can revisit text which the original parser already checked. Keep lexical values without duplicating its notices.
 pub(crate) fn without_notices<T>(
     compile: impl FnOnce() -> Result<T, SQLError>,
