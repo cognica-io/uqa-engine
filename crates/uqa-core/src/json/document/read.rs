@@ -7,10 +7,11 @@
 use super::{JsonDocument, Value};
 use crate::{
     json::{
-        decode_json_string_with_work, read_json_number_text, JsonDiagnostic, JsonInputError,
-        JsonReadError, JsonReadWork, JsonReader, JsonScalarProtocol, JsonToken,
+        copy_json_number_with_work, decode_json_string_with_work, read_json_number_text,
+        JsonDiagnostic, JsonInputError, JsonReadError, JsonReadWork, JsonReader,
+        JsonScalarProtocol, JsonToken,
     },
-    memory::{Budgeted, BudgetedVec, MapKeyInput, OwnedMap, ProductionControl, ProductionString},
+    memory::{Budgeted, BudgetedVec, MapKeyInput, OwnedMap, ProductionControl},
 };
 use std::{cmp::Ordering, future::Future, pin::Pin};
 
@@ -176,9 +177,9 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
                             .unwrap_or_else(|_| unreachable!("admitted JSON string")),
                     ))?,
                 ),
-                JsonToken::Number(bytes) => {
-                    Some(document.insert(Value::Number(number_text(bytes, control, work).await?))?)
-                }
+                JsonToken::Number(bytes) => Some(document.insert(Value::Number(
+                    copy_json_number_with_work(bytes, control, work).await?,
+                ))?),
             }
         };
         if let Some(index) = completed {
@@ -225,17 +226,18 @@ async fn scalar<W: JsonReadWork<Error = JsonReadError>>(
         .into());
     };
     let text = decode_json_string_with_work(encoded, control, work).await?;
+    let scalar_error = |error| crate::json::value::scalar_error(error, reader.position());
     let index = if number {
         read_json_number_text(&text, control, &mut crate::json::work::InputWork(work))
             .await
-            .map_err(crate::json::value::scalar_error)?;
+            .map_err(scalar_error)?;
         document.insert(Value::Number(
-            number_text(text.as_bytes(), control, work).await?,
+            copy_json_number_with_work(text.as_bytes(), control, work).await?,
         ))?
     } else {
         raw(document, &text, *control, work, protocol)?
             .await
-            .map_err(crate::json::value::scalar_error)?
+            .map_err(scalar_error)?
     };
     reader
         .finish_scalar_object(work)
@@ -256,36 +258,6 @@ async fn next<'a, W: JsonReadWork<Error = JsonReadError>>(
         .ok_or(JsonInputError::Invalid)
 }
 
-pub(super) async fn number_text<W: JsonReadWork<Error = JsonReadError>>(
-    text: &[u8],
-    control: &ProductionControl<'_>,
-    work: &mut W,
-) -> Result<Budgeted<String>> {
-    let mut output = ProductionString::new(*control);
-    if text == b"-0" {
-        output.push_str("0").map_err(JsonReadError::from)?;
-    } else {
-        for (chunk_index, chunk) in text.chunks(4096).enumerate() {
-            work.checkpoint().await?;
-            for (index, &byte) in chunk.iter().enumerate() {
-                if matches!(byte, b'E' | b'e') {
-                    output.push('e').map_err(JsonReadError::from)?;
-                    if !matches!(text.get(chunk_index * 4096 + index + 1), Some(b'+' | b'-')) {
-                        output.push('+').map_err(JsonReadError::from)?;
-                    }
-                } else {
-                    output.push(char::from(byte)).map_err(JsonReadError::from)?;
-                }
-            }
-        }
-    }
-    Ok(output
-        .finish()
-        .map_err(JsonReadError::from)?
-        .into_budgeted()
-        .unwrap_or_else(|_| unreachable!("admitted JSON number")))
-}
-
 type Raw<'a> = Budgeted<Pin<Box<dyn Future<Output = Result<usize>> + Send + 'a>>>;
 fn raw<'a, W: JsonReadWork<Error = JsonReadError> + 'a>(
     document: &'a mut JsonDocument,
@@ -294,8 +266,16 @@ fn raw<'a, W: JsonReadWork<Error = JsonReadError> + 'a>(
     work: &'a mut W,
     protocol: JsonScalarProtocol,
 ) -> Result<Raw<'a>> {
-    let future =
-        async move { self::text(document, text.as_bytes(), &control, work, protocol).await };
+    let future = async move {
+        crate::json::validate_raw_json_text(
+            text,
+            &control,
+            &mut crate::json::work::InputWork(work),
+            crate::json::JsonPosition::unlocated(),
+        )
+        .await?;
+        self::text(document, text.as_bytes(), &control, work, protocol).await
+    };
     let memory = control
         .budget()
         .expect("admitted JSON raw value")

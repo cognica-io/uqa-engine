@@ -100,8 +100,8 @@ fn payload(
             JsonToken::Bool(value) => Value::Bool(value),
             _ => return Err(JsonReadError::InvalidJson),
         },
-        "int" => Value::Int(integer(content, control, buffered)?),
-        "float_bits" => Value::Float(f64::from_bits(unsigned(content, control, buffered)?)),
+        "int" => Value::Int(integer(content, control)?),
+        "float_bits" => Value::Float(f64::from_bits(integer(content, control)?)),
         "str" | "fixed_char" | "json" | "json_b" => {
             let (text, memory) = string(content, control)?.into_parts();
             let value = match kind {
@@ -113,13 +113,12 @@ fn payload(
             return Ok(Budgeted::new(value, memory));
         }
         "decimal" => return decimal::decode(content, control, depth),
-        "bit_string" => return bit_string::decode(content, control, depth, buffered),
+        "bit_string" => return bit_string::decode(content, control, depth),
         "bytes" => {
             let mut container = array(content, control, depth)?;
             let mut values = BudgetedVec::new(control.memory());
             while let Some(item) = container.next()? {
-                let value = u8::try_from(unsigned(item.value, control, buffered)?)
-                    .map_err(|_| JsonReadError::InvalidJson)?;
+                let value = integer::<u8>(item.value, control)?;
                 values.push(value)?;
             }
             let (values, memory) = values.into_parts();
@@ -150,7 +149,7 @@ fn payload(
         }
         "record" => return structured::record(content, control, depth, buffered),
         "map" => return structured::map(content, control, depth, buffered),
-        "array" => return structured::sql_array(content, control, depth, buffered),
+        "array" => return structured::sql_array(content, control, depth),
         "native" | "legacy_vector" | "typed_row" | "typed_record" | "datum" => {
             let value = modern(content, control, depth)?;
             return if kind == "native"
@@ -178,33 +177,17 @@ fn string(input: &[u8], control: &StorageReadControl) -> Result<Budgeted<String>
     decode_json_string(encoded, control.memory(), control.cancellation())
 }
 
-fn integer(
+fn integer<T: serde::de::DeserializeOwned>(
     input: &[u8],
     control: &StorageReadControl,
-    buffered: bool,
-) -> Result<i64, JsonReadError> {
+) -> Result<T, JsonReadError> {
     let JsonToken::Number(text) = scalar(input, control)? else {
         return Err(JsonReadError::InvalidJson);
     };
-    // serde's concrete integer deserializer receives negative zero as a float even when arbitrary-precision Value numbers retain their lexical string.
-    if text == "-0" && !buffered {
-        return Err(JsonReadError::InvalidJson);
-    }
-    text.parse().map_err(|_| JsonReadError::InvalidJson)
-}
-
-fn unsigned(
-    input: &[u8],
-    control: &StorageReadControl,
-    buffered: bool,
-) -> Result<u64, JsonReadError> {
-    let JsonToken::Number(text) = scalar(input, control)? else {
-        return Err(JsonReadError::InvalidJson);
-    };
-    if buffered && text == "-0" {
-        return Ok(0);
-    }
-    text.parse().map_err(|_| JsonReadError::InvalidJson)
+    uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
+        .ok_or(JsonReadError::InvalidJson)?
+        .deserialize()
+        .map_err(|_| JsonReadError::InvalidJson)
 }
 
 fn array<'a, 'c>(

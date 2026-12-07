@@ -39,8 +39,7 @@ pub fn quote_json_string_with_control(
 }
 
 pub(super) fn parse_json(s: &str) -> Result<serde_json::Value> {
-    serde_json::from_str::<serde_json::Value>(s)
-        .map_err(|_| super::json_strip::invalid_json_input(s))
+    production::parse_json_value(s)
 }
 
 /// Render a parsed JSON value in `PostgreSQL`'s compact result format. JSONB
@@ -471,7 +470,7 @@ pub(super) fn value_to_json(v: &Value) -> serde_json::Value {
         }
         Value::Temporal(t) => serde_json::Value::String(t.to_sql_string()),
         Value::Json(text) | Value::JsonB(text) => {
-            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
+            parse_json(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
         }
         Value::LegacyVector(vector) => legacy_vector_json(vector),
         Value::Array(array) => {

@@ -139,7 +139,7 @@ const USIZE: Shape = Shape::Scalar(integer::<usize>);
 const I16: Shape = Shape::Scalar(integer::<i16>);
 const ASSIGNMENTS: Shape = array!(Shape::Tuple(&[node!(Targets), EXPR]));
 
-fn integer<T: crate::ast::stored_input::Integer>(
+fn integer<T: DeserializeOwned>(
     _: &mut Input<'_, '_>,
     token: JsonToken<'_>,
 ) -> Result<(), InputError> {

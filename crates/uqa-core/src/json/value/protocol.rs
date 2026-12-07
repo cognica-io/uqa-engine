@@ -17,7 +17,35 @@ pub struct JsonScalarProtocol {
     pub raw: &'static str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScalarKind {
+    Number,
+    Raw,
+}
+
 impl JsonScalarProtocol {
+    /// The field names emitted by the installed public `Number` and `RawValue` serializers.
+    pub fn installed() -> Self {
+        static PROTOCOL: std::sync::LazyLock<JsonScalarProtocol> = std::sync::LazyLock::new(|| {
+            JsonScalarProtocol::from_values(
+                &serde_json::Number::from(0u8),
+                serde_json::value::RawValue::NULL,
+            )
+            .expect("JSON scalar serializers have a single field")
+        });
+        *PROTOCOL
+    }
+
+    pub fn kind(self, name: &str) -> Option<ScalarKind> {
+        if name == self.number {
+            Some(ScalarKind::Number)
+        } else if name == self.raw {
+            Some(ScalarKind::Raw)
+        } else {
+            None
+        }
+    }
+
     /// Observe the single-field public serialization of a numeric and raw JSON scalar. Callers supply the representations enabled by their own dependency features.
     pub fn from_values<N: ?Sized + Serialize, R: ?Sized + Serialize>(
         number: &N,

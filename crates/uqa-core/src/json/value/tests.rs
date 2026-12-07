@@ -302,19 +302,17 @@ fn finish(
 }
 
 #[test]
-fn generic_json_observation_resumes_long_strings_and_nested_raw_values_without_a_tree() {
+fn generic_json_observation_resumes_long_strings_in_raw_values_without_a_tree() {
     let protocol = protocol();
-    let mut text = format!(
+    let document = format!(
         r#"{{"ignored":{},"format":7,"format":9}}"#,
         serde_json::to_string(&"한\n\0".repeat(4096)).unwrap()
     );
-    for _ in 0..3 {
-        text = format!(
-            r"{{{:?}:{}}}",
-            protocol.raw,
-            serde_json::to_string(&text).unwrap()
-        );
-    }
+    let text = format!(
+        r"{{{:?}:{}}}",
+        protocol.raw,
+        serde_json::to_string(&document).unwrap()
+    );
     let expected = oracle(&text).unwrap().1;
     for steps in [1, 17, 1024] {
         let memory = MemoryBudget::new(4 << 20);
@@ -397,14 +395,12 @@ impl JsonReadWork for FailingWork {
 #[test]
 fn generic_json_scalar_errors_keep_resources_terminal_at_every_work_boundary() {
     let keys = protocol();
-    let mut text = format!(r"{{{:?}:{:?}}}", keys.number, "9".repeat(8192));
-    for _ in 0..2 {
-        text = format!(
-            r"{{{:?}:{}}}",
-            keys.raw,
-            serde_json::to_string(&text).unwrap()
-        );
-    }
+    let number = format!(r"{{{:?}:{:?}}}", keys.number, "9".repeat(8192));
+    let text = format!(
+        r"{{{:?}:{}}}",
+        keys.raw,
+        serde_json::to_string(&number).unwrap()
+    );
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);

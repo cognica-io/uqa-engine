@@ -59,11 +59,6 @@ impl<'a> Input<'a, '_> {
         let JsonToken::Number(text) = token else {
             return false;
         };
-        self.content_numbers
-            && if text.starts_with('-') {
-                text.len() > 20 || text.parse::<i64>().is_err()
-            } else {
-                text.len() > 20 || text.parse::<u64>().is_err()
-            }
+        self.content_numbers && uqa_core::json::IntegerToken::from_lexeme(text.as_bytes()).is_none()
     }
 }

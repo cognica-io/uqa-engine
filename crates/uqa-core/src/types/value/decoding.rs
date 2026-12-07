@@ -167,7 +167,9 @@ impl<'a> JsonValueDecoder<'a> {
         fields: Budgeted<BTreeMap<String, Value>>,
     ) -> Result<Budgeted<Value>, JsonReadError> {
         if fields.len() == 1 {
-            if let Some(Value::Str(text)) = fields.get("$serde_json::private::Number") {
+            if let Some(Value::Str(text)) =
+                fields.get(crate::json::JsonScalarProtocol::installed().number)
+            {
                 return self.number(text);
             }
         }

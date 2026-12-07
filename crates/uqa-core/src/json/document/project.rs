@@ -247,17 +247,26 @@ async fn scalar<W: JsonReadWork<Error = JsonReadError>>(
         .await?
         .into());
     };
+    let scalar_error = |error| crate::json::value::scalar_error(error, JsonPosition::unlocated());
     if number {
         read_json_number_text(text, control, &mut crate::json::work::InputWork(work))
             .await
-            .map_err(crate::json::value::scalar_error)?;
+            .map_err(scalar_error)?;
         output.insert(Value::Number(
-            read::number_text(text.as_bytes(), control, work).await?,
+            crate::json::copy_json_number_with_work(text.as_bytes(), control, work).await?,
         ))
     } else {
+        crate::json::validate_raw_json_text(
+            text,
+            control,
+            &mut crate::json::work::InputWork(work),
+            JsonPosition::unlocated(),
+        )
+        .await
+        .map_err(scalar_error)?;
         read::text(output, text.as_bytes(), control, work, protocol)
             .await
-            .map_err(crate::json::value::scalar_error)
+            .map_err(scalar_error)
     }
 }
 

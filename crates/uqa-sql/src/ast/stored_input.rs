@@ -107,7 +107,7 @@ impl<'a, 'c> Input<'a, 'c> {
         }
     }
 
-    /// Flattened fields are typed from Serde's generic content, whose signed integer zero has already lost its lexical minus sign.
+    /// Flattened and untagged fields are typed after Serde buffers their generic representation.
     pub fn from_content(text: &'a str, control: ProductionControl<'c>) -> Self {
         let mut input = Self::new(text, control);
         input.content_numbers = true;
@@ -158,13 +158,7 @@ impl<'a, 'c> Input<'a, 'c> {
             .map_err(error)?
             .ok_or_else(invalid)?;
         self.range = event.range;
-        Ok(
-            if self.content_numbers && event.token == JsonToken::Number("-0") {
-                JsonToken::Number("0")
-            } else {
-                event.token
-            },
-        )
+        Ok(event.token)
     }
 
     pub fn end(&mut self) -> Result<(), InputError> {
@@ -252,30 +246,21 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 }
 
-pub(crate) trait Integer: std::str::FromStr {
-    const MAX_LITERAL_BYTES: usize;
-}
-
-impl Integer for u32 {
-    const MAX_LITERAL_BYTES: usize = 10;
-}
-
-impl Integer for i32 {
-    const MAX_LITERAL_BYTES: usize = 11;
-}
-
-pub(crate) fn number<T: Integer>(token: JsonToken<'_>) -> Result<T, InputError> {
+pub(crate) fn number<T: serde::de::DeserializeOwned>(
+    token: JsonToken<'_>,
+) -> Result<T, InputError> {
     let JsonToken::Number(text) = token else {
         return Err(invalid());
     };
-    if text.len() > T::MAX_LITERAL_BYTES || text == "-0" || text.contains(['.', 'e', 'E']) {
-        return Err(invalid());
-    }
-    // The JSON cursor validated the lexical token; typed integers reject fractional/exponent forms and lexical negative zero before allocation-free conversion.
-    text.parse().map_err(|_| invalid())
+    uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
+        .ok_or_else(invalid)?
+        .deserialize()
+        .map_err(|_| invalid())
 }
 
-pub(crate) fn optional<T: Integer>(token: JsonToken<'_>) -> Result<Option<T>, InputError> {
+pub(crate) fn optional<T: serde::de::DeserializeOwned>(
+    token: JsonToken<'_>,
+) -> Result<Option<T>, InputError> {
     if token == JsonToken::Null {
         Ok(None)
     } else {

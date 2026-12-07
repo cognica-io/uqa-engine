@@ -18,14 +18,17 @@ mod input;
 mod lexical;
 pub use diagnostics::{JsonPosition, JsonSyntaxError, JsonSyntaxKind};
 pub use input::{JsonDiagnostic, JsonInputError, JsonMessageFormat};
+mod numbers;
+pub use numbers::{copy_json_number_with_control, copy_json_number_with_work, IntegerToken};
 mod object;
 mod raw;
+pub use raw::validate_raw_json_text;
 mod string;
 mod typed;
 mod value;
 pub use value::{
-    observe_json_text, observe_json_value, read_json_number_text, read_json_unsigned,
-    JsonFieldProjection, JsonScalarProtocol, JsonValueObservation,
+    observe_json_text, observe_json_text_with_control, observe_json_value, read_json_number_text,
+    read_json_unsigned, JsonFieldProjection, JsonScalarProtocol, JsonValueObservation, ScalarKind,
 };
 mod work;
 pub use object::JsonObjectProjection;

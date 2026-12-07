@@ -7,7 +7,7 @@
 //! Packed bit payloads keep the typed codec's field rules and original read allowance.
 
 use super::{
-    array, string, unsigned, Budgeted, BudgetedVec, Container, JsonReadError, Kind,
+    array, integer, string, Budgeted, BudgetedVec, Container, JsonReadError, Kind,
     StorageReadControl, Value,
 };
 
@@ -15,7 +15,6 @@ pub(super) fn decode(
     input: &[u8],
     control: &StorageReadControl,
     depth: usize,
-    buffered: bool,
 ) -> Result<Budgeted<Value>, JsonReadError> {
     let mut container = Container::new(input, control, depth)?;
     let (mut bytes, mut length) = (None, None);
@@ -38,17 +37,11 @@ pub(super) fn decode(
             }
         }
     }
-    let length = u32::try_from(unsigned(
-        length.ok_or(JsonReadError::InvalidJson)?,
-        control,
-        buffered,
-    )?)
-    .map_err(|_| JsonReadError::InvalidJson)?;
+    let length = integer::<u32>(length.ok_or(JsonReadError::InvalidJson)?, control)?;
     let mut bytes = array(bytes.ok_or(JsonReadError::InvalidJson)?, control, depth - 1)?;
     let mut packed = BudgetedVec::new(control.memory());
     while let Some(item) = bytes.next()? {
-        let byte = u8::try_from(unsigned(item.value, control, buffered)?)
-            .map_err(|_| JsonReadError::InvalidJson)?;
+        let byte = integer::<u8>(item.value, control)?;
         packed.push(byte)?;
     }
     let (packed, mut memory) = packed.into_parts();

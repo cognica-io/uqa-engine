@@ -6,11 +6,11 @@
 
 use super::{normalize_fields, Field, Node, Values};
 use crate::error::Result;
-use uqa_core::json::{decode_json_string_with_control, JsonReadError, JsonReader, JsonToken};
-use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionString},
-    ValueRetentionError,
+use uqa_core::json::{
+    copy_json_number_with_control, decode_json_string_with_control, JsonReadError, JsonReader,
+    JsonToken,
 };
+use uqa_core::memory::ProductionControl;
 
 pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
     let mut reader = JsonReader::with_control(text, control).with_depth_limit(127);
@@ -20,6 +20,33 @@ pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node>
         }
         JsonReadError::Memory(error) => error.into(),
         JsonReadError::Cancelled(error) => error.into(),
+    })
+}
+
+pub(in crate::expr::json) fn parse_json_value(text: &str) -> Result<serde_json::Value> {
+    let node = parse(text, &ProductionControl::uncontrolled())?;
+    into_json_value(node).map_err(|_| crate::expr::json_strip::invalid_json_input(text))
+}
+
+fn into_json_value(node: Node) -> serde_json::Result<serde_json::Value> {
+    use serde_json::Value;
+    Ok(match node {
+        Node::Null => Value::Null,
+        Node::Bool(value) => Value::Bool(value),
+        Node::Number(text) => Value::Number(text.parse()?),
+        Node::String(text) => Value::String(text.into_parts().0),
+        Node::Array(values) => Value::Array(
+            values
+                .into_owned_iter()
+                .map(into_json_value)
+                .collect::<serde_json::Result<_>>()?,
+        ),
+        Node::Object(fields) => Value::Object(
+            fields
+                .into_owned_iter()
+                .map(|field| Ok((field.key.into_parts().0, into_json_value(field.value)?)))
+                .collect::<serde_json::Result<_>>()?,
+        ),
     })
 }
 
@@ -55,7 +82,7 @@ fn consume(
     Ok(match token {
         JsonToken::Null => Node::Null,
         JsonToken::Bool(value) => Node::Bool(value),
-        JsonToken::Number(text) => Node::Number(number_text(text, control)?),
+        JsonToken::Number(text) => Node::Number(copy_json_number_with_control(text, control)?),
         JsonToken::String(text) => Node::String(decode_json_string_with_control(text, control)?),
         JsonToken::StartArray => {
             let mut values = Values::new(control);
@@ -97,36 +124,6 @@ fn object(
             .next_event()?
             .ok_or(JsonReadError::InvalidJson)?
             .token;
-        // Preserve serde_json's arbitrary-precision private-number interpretation at the first object key.
-        if values.is_empty() && key.as_str() == "$serde_json::private::Number" {
-            let JsonToken::String(text) = token else {
-                return Err(JsonReadError::InvalidJson);
-            };
-            let text = decode_json_string_with_control(text, control)?;
-            let mut number_reader = JsonReader::with_control(&text, control);
-            let event = number_reader
-                .next_event()?
-                .ok_or(JsonReadError::InvalidJson)?;
-            let JsonToken::Number(number) = event.token else {
-                return Err(JsonReadError::InvalidJson);
-            };
-            if event.range.start != 0
-                || event.range.end != text.len()
-                || number_reader.next_event()?.is_some()
-            {
-                return Err(JsonReadError::InvalidJson);
-            }
-            let value = Node::Number(number_text(number, control)?);
-            if reader
-                .next_event()?
-                .ok_or(JsonReadError::InvalidJson)?
-                .token
-                != JsonToken::EndObject
-            {
-                return Err(JsonReadError::InvalidJson);
-            }
-            return Ok(value);
-        }
         let value = consume(reader, token, control)?;
         values.push(
             Field {
@@ -139,38 +136,4 @@ fn object(
     }
     normalize_fields(&mut values, control)?;
     Ok(Node::Object(values))
-}
-
-/// Match `serde_json`'s arbitrary-precision number carrier: signed integer zero normalizes, and exponents use lower-case e with an explicit sign. Fractional digits and exponent zero padding stay lexical.
-fn number_text(
-    text: &str,
-    control: &ProductionControl<'_>,
-) -> std::result::Result<Produced<String>, ValueRetentionError> {
-    control.check()?;
-    if text == "-0" {
-        return control.copy_text("0");
-    }
-    let mut output = ProductionString::new(*control);
-    let mut exponent = None;
-    for (index, byte) in text.bytes().enumerate() {
-        if index.is_multiple_of(4096) {
-            control.check()?;
-        }
-        if matches!(byte, b'e' | b'E') {
-            exponent = Some(index);
-            break;
-        }
-    }
-    if let Some(index) = exponent {
-        output.push_str(&text[..index])?;
-        output.push('e')?;
-        let suffix = &text[index + 1..];
-        if !suffix.starts_with(['+', '-']) {
-            output.push('+')?;
-        }
-        output.push_str(suffix)?;
-    } else {
-        output.push_str(text)?;
-    }
-    output.finish()
 }

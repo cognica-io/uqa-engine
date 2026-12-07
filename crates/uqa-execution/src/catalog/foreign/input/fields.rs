@@ -133,16 +133,19 @@ pub(super) fn text(
     Ok(value)
 }
 
-pub(super) fn number<T: std::str::FromStr>(token: JsonToken<'_>) -> StorageBackendResult<T> {
+pub(super) fn number<T: serde::de::DeserializeOwned>(
+    token: JsonToken<'_>,
+) -> StorageBackendResult<T> {
     let JsonToken::Number(text) = token else {
         return Err(invalid());
     };
-    // Generic content retains integer signed zero as an integer, while fractional/exponent forms remain private-number maps.
-    let text = if text == "-0" { "0" } else { text };
-    text.parse().map_err(|_| invalid())
+    uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
+        .ok_or_else(invalid)?
+        .deserialize()
+        .map_err(|_| invalid())
 }
 
-pub(super) fn integer<T: std::str::FromStr>(
+pub(super) fn integer<T: serde::de::DeserializeOwned>(
     text: &str,
     control: ProductionControl<'_>,
 ) -> StorageBackendResult<T> {

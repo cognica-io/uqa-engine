@@ -70,11 +70,17 @@ impl<'a> JsonReader<'a, '_> {
             match byte {
                 b'"' => {
                     let encoded = &self.input[start..self.position];
-                    if !ignored_escapes
-                        && !self.validated_utf8
-                        && !validate_utf8(encoded, work).await?
-                    {
-                        return Err(self.reject(JsonSyntaxKind::InvalidUnicode, false).into());
+                    if !ignored_escapes && !self.validated_utf8 {
+                        let contents = &encoded[1..encoded.len() - 1];
+                        if let Some(invalid) = invalid_utf8(contents, work).await? {
+                            let mut position = self.position();
+                            position.byte_offset = start + invalid + 2;
+                            position.column -=
+                                decoded_suffix_length(&contents[invalid..], work).await?;
+                            return Err(self
+                                .reject_at(JsonSyntaxKind::InvalidUnicode, position)
+                                .into());
+                        }
                     }
                     return Ok(encoded);
                 }
@@ -226,7 +232,8 @@ fn number_eof(raw: bool) -> JsonSyntaxKind {
     }
 }
 
-async fn validate_utf8<W: Work>(mut bytes: &[u8], work: &mut W) -> Result<bool, W::Error> {
+async fn invalid_utf8<W: Work>(mut bytes: &[u8], work: &mut W) -> Result<Option<usize>, W::Error> {
+    let mut offset = 0;
     while !bytes.is_empty() {
         work.checkpoint().await?;
         let length = bytes.len().min(4096);
@@ -235,9 +242,33 @@ async fn validate_utf8<W: Work>(mut bytes: &[u8], work: &mut W) -> Result<bool, 
             Err(error) if error.error_len().is_none() && length < bytes.len() => {
                 error.valid_up_to()
             }
-            Err(_) => return Ok(false),
+            Err(error) => return Ok(Some(offset + error.valid_up_to())),
         };
+        offset += consumed;
         bytes = &bytes[consumed..];
     }
-    Ok(true)
+    Ok(None)
+}
+
+// The public JSON diagnostic counts bytes of decoded string content back from
+// the closing quote. The original invalid input offset is retained separately.
+async fn decoded_suffix_length<W: Work>(bytes: &[u8], work: &mut W) -> Result<usize, W::Error> {
+    let mut offset = 0;
+    let mut length = 0;
+    while offset < bytes.len() {
+        work.checkpoint().await?;
+        let window_end = offset.saturating_add(4096).min(bytes.len());
+        while offset < window_end {
+            let byte = bytes[offset];
+            offset += 1;
+            length += if byte == b'\\' {
+                super::string::escaped_character(bytes, &mut offset)
+                    .expect("validated JSON escape")
+                    .len_utf8()
+            } else {
+                1
+            };
+        }
+    }
+    Ok(length)
 }

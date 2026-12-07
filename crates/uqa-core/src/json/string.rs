@@ -88,34 +88,46 @@ async fn decode<W: Work>(
             break;
         }
         position += 1;
-        let escape = token[position];
-        position += 1;
-        let character = match escape {
-            b'"' => '"',
-            b'\\' => '\\',
-            b'/' => '/',
-            b'b' => '\u{0008}',
-            b'f' => '\u{000c}',
-            b'n' => '\n',
-            b'r' => '\r',
-            b't' => '\t',
-            b'u' => {
-                let mut code = hex_unit(token, &mut position);
-                if (0xd800..=0xdbff).contains(&code) {
-                    position += 2;
-                    let low = hex_unit(token, &mut position);
-                    code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
-                }
-                char::from_u32(code).expect("validated JSON Unicode escape")
-            }
-            _ => unreachable!("validated JSON escape"),
-        };
+        let character = escaped_character(token, &mut position).expect("validated JSON escape");
         output.push(character).map_err(JsonReadError::from)?;
     }
     output
         .finish()
         .map_err(JsonReadError::from)
         .map_err(Into::into)
+}
+
+// The scanner has validated the escape grammar. Raw spans additionally allow
+// unpaired UTF-16 code units, which do not denote a Unicode character.
+pub(super) fn escaped_character(token: &[u8], position: &mut usize) -> Option<char> {
+    let escape = *token.get(*position)?;
+    *position += 1;
+    Some(match escape {
+        b'"' => '"',
+        b'\\' => '\\',
+        b'/' => '/',
+        b'b' => '\u{0008}',
+        b'f' => '\u{000c}',
+        b'n' => '\n',
+        b'r' => '\r',
+        b't' => '\t',
+        b'u' => {
+            let mut code = hex_unit(token, position);
+            if (0xd800..=0xdbff).contains(&code) {
+                if !token.get(*position..)?.starts_with(b"\\u") {
+                    return None;
+                }
+                *position += 2;
+                let low = hex_unit(token, position);
+                if !(0xdc00..=0xdfff).contains(&low) {
+                    return None;
+                }
+                code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+            }
+            char::from_u32(code)?
+        }
+        _ => unreachable!("validated JSON escape"),
+    })
 }
 
 async fn copy_literal<W: Work>(

@@ -173,10 +173,12 @@ impl<'a> JsonReader<'a, '_> {
             }
         };
         if self.peek() != Some(b'"') {
-            return Err(self
-                .type_error_with_work("variant identifier", control, work)
-                .await?
-                .into());
+            let kind = match self.peek() {
+                Some(b'}') => JsonSyntaxKind::ExpectedValue,
+                Some(_) => JsonSyntaxKind::ExpectedKey,
+                None => JsonSyntaxKind::EndOfObject,
+            };
+            return Err(self.reject(kind, true).into());
         }
         let event = self.value(work, false).await?;
         let JsonToken::String(encoded) = event.token else {

@@ -13,7 +13,7 @@ use crate::{
 };
 use uqa_core::CancellationToken;
 
-/// Decode original column content with the enclosing declaration's remaining container allowance. Generic content validates discarded fields and preserves signed integer zero before typed selection.
+/// Decode original column content with the enclosing declaration's remaining container allowance. Generic content validates discarded fields and retains the numeric visitor's representation before typed selection.
 pub fn read_stored_columns_content_json(
     text: &str,
     remaining_depth: usize,

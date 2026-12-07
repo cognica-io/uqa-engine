@@ -18,7 +18,9 @@ use uqa_sql::{catalog::foreign_server::ForeignServerDefinition, SQLError};
 use uqa_storage::{CatalogFacade, StorageBackendError, StorageBackendResult};
 
 const FORMAT_KEY: &str = "foreign-table-server-reference-format";
-const FORMAT_MARKER: &str = r#"{"version":2}"#;
+const VERSION_FIELD: &str = "version";
+const CURRENT_VERSION: u32 = 2;
+const SUPPORTED_VERSIONS: [u32; 2] = [1, CURRENT_VERSION];
 
 impl StoredForeignTable {
     pub fn server_oid(&self) -> Result<u32, SQLError> {
@@ -88,8 +90,8 @@ pub(crate) fn check_format(catalog: &dyn CatalogFacade) -> StorageBackendResult<
         return Ok(None);
     };
     let marker: serde_json::Value = serde_json::from_str(&marker)?;
-    for version in [1, 2] {
-        if marker == serde_json::json!({"version":version}) {
+    for version in SUPPORTED_VERSIONS {
+        if marker == serde_json::json!({(VERSION_FIELD):version}) {
             return Ok(Some(version));
         }
     }
@@ -99,7 +101,10 @@ pub(crate) fn check_format(catalog: &dyn CatalogFacade) -> StorageBackendResult<
 }
 
 pub(super) fn initialize_format(catalog: &dyn CatalogFacade) -> StorageBackendResult<()> {
-    catalog.set_metadata(FORMAT_KEY, FORMAT_MARKER)
+    catalog.set_metadata(
+        FORMAT_KEY,
+        &serde_json::json!({(VERSION_FIELD): CURRENT_VERSION}).to_string(),
+    )
 }
 
 pub(super) fn restore_format(
@@ -107,7 +112,7 @@ pub(super) fn restore_format(
     allow_migration: bool,
 ) -> StorageBackendResult<Option<u32>> {
     let version = check_format(catalog)?;
-    if version != Some(2) && !allow_migration {
+    if version != Some(CURRENT_VERSION) && !allow_migration {
         return Err(invalid(
             "foreign-table option order requires an initial-open migration",
         ));
@@ -120,7 +125,7 @@ pub(super) fn validate_schema_format(
     legacy: bool,
     name: &str,
 ) -> StorageBackendResult<()> {
-    if version == Some(2) && legacy {
+    if version == Some(CURRENT_VERSION) && legacy {
         return Err(invalid(format!(
             "foreign table `{name}` has a legacy schema under the current option-order marker"
         )));

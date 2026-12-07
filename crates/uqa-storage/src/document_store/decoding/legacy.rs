@@ -7,7 +7,7 @@
 //! Unversioned documents retain the historical JSON normalization, tagged-value conversion and byte-array preference in that order.
 
 use uqa_core::{
-    json::{decode_json_string, JsonReader, JsonToken},
+    json::{decode_json_string, JsonReader, JsonToken, ScalarKind},
     memory::{Budgeted, BudgetedVec},
     Value,
 };
@@ -20,7 +20,7 @@ use super::{
 
 mod flat;
 mod normalized;
-use normalized::{private_text, PrivateKind};
+use normalized::private_text;
 
 #[derive(Clone, Copy)]
 pub(super) enum Mode {
@@ -103,8 +103,8 @@ fn with_document_members<R>(
     };
     if let Some((kind, text)) = private_text(&members, control)? {
         return match kind {
-            PrivateKind::Raw => with_document_members(&text, control, visit),
-            PrivateKind::Number => Err(other_error(
+            ScalarKind::Raw => with_document_members(&text, control, visit),
+            ScalarKind::Number => Err(other_error(
                 "persisted KeyValue document is not a JSON object",
             )),
         };
@@ -143,8 +143,8 @@ fn object(
     };
     if let Some((kind, text)) = private_text(&members, control)? {
         return match kind {
-            PrivateKind::Raw => value(&text, mode, control),
-            PrivateKind::Number => number(&text, mode, control),
+            ScalarKind::Raw => value(&text, mode, control),
+            ScalarKind::Number => number(&text, mode, control),
         };
     }
     deduplicate(&mut members, control)?;
@@ -243,7 +243,7 @@ pub(super) fn number(
     } else if let Ok(value) = text.parse::<u64>() {
         Value::Float(value as f64)
     } else if matches!(mode, Mode::Modern) {
-        // serde_json 1.0.149's Number deserializer tries 128-bit integer visitors before its private number map. Value's ordinary visitor rejects those integer widths; preserve that from_value boundary inside historical tags.
+        // The arbitrary-precision Number deserializer tries 128-bit integer visitors before its private number map. Value's ordinary visitor rejects those integer widths; preserve that from_value boundary inside historical tags.
         if text.parse::<u128>().is_ok() || text.parse::<i128>().is_ok() {
             return Err(invalid_json(
                 "legacy tagged value has an unsupported 128-bit integer",

@@ -109,10 +109,9 @@ fn ordered_primitives<'a>(
         let name = text(&encoded[1..encoded.len() - 1])?;
         if previous.is_some_and(|previous| previous >= name)
             || (previous.is_none()
-                && matches!(
-                    name,
-                    "$serde_json::private::Number" | "$serde_json::private::RawValue"
-                ))
+                && uqa_core::json::JsonScalarProtocol::installed()
+                    .kind(name)
+                    .is_some())
         {
             return Ok(None);
         }
