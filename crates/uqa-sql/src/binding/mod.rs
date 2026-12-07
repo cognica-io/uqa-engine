@@ -268,7 +268,13 @@ impl SchemaScope {
         self.restore_cte_schemas(previous);
         let output = result?;
         self.collations.validate_query(plan)?;
-        Ok(output)
+        // Folding a ROW constructor preserves its value, while the statement's original analysis owns its selectable field descriptor.
+        match &plan.analyzed_output {
+            Some(analyzed) => {
+                output.with_record_fields_from_with_control(analyzed, &self.control())
+            }
+            None => Ok(output),
+        }
     }
 
     fn bind_recursive_seed(

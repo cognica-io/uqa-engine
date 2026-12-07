@@ -243,6 +243,10 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
         resjunk,
         context.relational.runtime,
     )?;
-    crate::ColumnSelection::with_analyzed_records(operator, &analyzed_output, &resources.control())
-        .map(Some)
+    crate::ColumnSelection::with_analyzed_records(
+        operator,
+        body.analyzed_output.as_ref().unwrap_or(&analyzed_output),
+        &resources.control(),
+    )
+    .map(Some)
 }

@@ -221,11 +221,11 @@ fn row_star_expansion_matches_postgresql_and_reopen(#[case] provider: usize) {
     drop(engine);
     let engine = open(provider, &path);
     let mut restored: serde_json::Value = serde_json::from_str(transcript).unwrap();
-    restored["cases"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|case| !matches!(case["id"].as_str().unwrap(), "version" | "create_view"));
-    assert_eq!(restored["cases"].as_array().unwrap().len(), 15);
+    let cases = restored["cases"].as_array_mut().unwrap();
+    for setup in ["version", "create_view"] {
+        let position = cases.iter().position(|case| case["id"] == setup).unwrap();
+        cases.remove(position);
+    }
     crate::pg18_oracle::verify(&engine, &restored.to_string());
 }
 

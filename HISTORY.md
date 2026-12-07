@@ -69,7 +69,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Conditional rewrite rules preserve the original `FROM` clause's column names when reading `OLD` or `NEW`. An action can refer to a source table's unqualified `tableoid` after a full or incremental restore.
 
-- Derived tables retain the field names and types of computed anonymous rows, including typed `NULL` fields.
+- Derived tables expand wildcards in their declared column order, including repeated input columns. Anonymous rows retain their field names, types and collations when the optimizer folds their values, including typed `NULL` fields.
 
 - Nested queries in SQL-standard function bodies keep their definition-time relation bindings after schema privileges change.
 

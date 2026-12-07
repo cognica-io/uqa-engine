@@ -299,13 +299,18 @@ impl<'a> ColumnSelection<'a> {
             .transpose()?;
         let (ordering, memory) = ordering.finish()?.into_parts();
         let memory = control.combine(memory, control.reserve(size_of::<Self>())?);
-        Ok(PreparedProjection {
+        let layout = PreparedProjection {
             schema,
             ordering,
             rebind_lock_qualifier,
             discard_lock_origins: matches!(columns, ProjectionColumns::Source(_)) && !rebind_locks,
+            compact_slots: None,
             memory,
-        })
+        };
+        match columns {
+            ProjectionColumns::Scan => Ok(layout),
+            ProjectionColumns::Source(_) => layout.in_relation_namespace(control),
+        }
     }
 
     pub(crate) fn with_join_alias_with_control(
@@ -321,14 +326,6 @@ impl<'a> ColumnSelection<'a> {
                 columns,
                 control,
             )?;
-            let (schema, slots) = relation_namespace(schema, control)?;
-            let (compact_slots, slot_memory) = match slots {
-                Some(slots) => {
-                    let (slots, memory) = slots.into_parts();
-                    (Some(slots), memory)
-                }
-                None => (None, control.empty_reservation()),
-            };
             let mut ordering = ProductionVec::new(*control);
             for order in owner.output_ordering() {
                 control.check()?;
@@ -339,21 +336,16 @@ impl<'a> ColumnSelection<'a> {
                     .push_produced(control.finish(order.clone(), control.empty_reservation())?)?;
             }
             let (ordering, ordering_memory) = ordering.finish()?.into_parts();
-            let memory = control.combine(
-                control.combine(ordering_memory, slot_memory),
-                control.reserve(size_of::<Self>())?,
-            );
-            owner.wrap(|child| {
-                Box::new(Self {
-                    child,
-                    schema,
-                    ordering,
-                    rebind_lock_qualifier: None,
-                    discard_lock_origins: false,
-                    compact_slots,
-                    _memory: memory,
-                })
-            });
+            let layout = PreparedProjection {
+                schema,
+                ordering,
+                rebind_lock_qualifier: None,
+                discard_lock_origins: false,
+                compact_slots: None,
+                memory: control.combine(ordering_memory, control.reserve(size_of::<Self>())?),
+            }
+            .in_relation_namespace(control)?;
+            owner.wrap(|child| layout.attach(child));
             Ok(())
         })
     }
@@ -389,10 +381,22 @@ pub(crate) struct PreparedProjection {
     ordering: Vec<crate::PhysicalOrder>,
     rebind_lock_qualifier: Option<crate::RowLockName>,
     discard_lock_origins: bool,
+    compact_slots: Option<Vec<Option<usize>>>,
     memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl PreparedProjection {
+    fn in_relation_namespace(mut self, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
+        let (schema, slots) = relation_namespace(self.schema, control)?;
+        self.schema = schema;
+        if let Some(slots) = slots {
+            let (slots, memory) = slots.into_parts();
+            self.compact_slots = Some(slots);
+            self.memory = control.combine(self.memory, memory);
+        }
+        Ok(self)
+    }
+
     pub(crate) fn attach<'a>(
         self,
         child: Box<dyn PhysicalOperator + 'a>,
@@ -403,7 +407,7 @@ impl PreparedProjection {
             ordering: self.ordering,
             rebind_lock_qualifier: self.rebind_lock_qualifier,
             discard_lock_origins: self.discard_lock_origins,
-            compact_slots: None,
+            compact_slots: self.compact_slots,
             _memory: self.memory,
         })
     }
