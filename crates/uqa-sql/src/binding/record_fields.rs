@@ -206,6 +206,30 @@ mod tests {
     impl RoutineResolution for Routines {}
 
     #[test]
+    fn fresh_analysis_reads_record_fields_from_the_current_scope() {
+        let crate::plan::UnifiedPlan::Query(mut query) = crate::plan::UnifiedPlan::lower(
+            crate::compile("SELECT ROW(t.n) AS r").unwrap().remove(0),
+        ) else {
+            panic!("query");
+        };
+        let context = crate::binding::fixture::empty_binding_context();
+        for ty in [ColumnType::SmallInteger, ColumnType::Text] {
+            let outer =
+                RowSchema::with_qualified_types("t", vec!["n".into()], vec![Some(ty.clone())]);
+            let output = crate::binding::analyze_query_plan_schema(
+                &Routines,
+                &query,
+                &[],
+                &context,
+                Some(&outer),
+            )
+            .unwrap();
+            assert_eq!(output.record_fields(0).unwrap().as_ref(), &[Some(ty)]);
+            query.analyzed_output = Some(output);
+        }
+    }
+
+    #[test]
     fn record_fields_follow_ctes_derived_columns_and_identical_case_branches() {
         for sql in [
             "SELECT ROW(1,2::bigint)",

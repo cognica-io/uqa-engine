@@ -268,12 +268,12 @@ impl SchemaScope {
         self.restore_cte_schemas(previous);
         let output = result?;
         self.collations.validate_query(plan)?;
-        // Folding a ROW constructor preserves its value, while the statement's original analysis owns its selectable field descriptor.
+        // Execution can receive a folded ROW value whose selectable descriptor belongs to this statement's analysis. Fresh analysis derives fields from the current scope.
         match &plan.analyzed_output {
-            Some(analyzed) => {
+            Some(analyzed) if !self.validate_references => {
                 output.with_record_fields_from_with_control(analyzed, &self.control())
             }
-            None => Ok(output),
+            _ => Ok(output),
         }
     }
 
