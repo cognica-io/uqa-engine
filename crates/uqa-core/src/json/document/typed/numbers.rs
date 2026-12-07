@@ -9,21 +9,21 @@
 use super::super::JsonValue;
 use crate::{
     json::{
-        JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork, JsonSyntaxError,
-        JsonSyntaxKind,
+        parse_json_integer, JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError,
+        JsonReadWork, JsonSyntaxError, JsonSyntaxKind,
     },
     memory::ProductionControl,
 };
 
 macro_rules! integer {
-    ($name:ident, $ty:ty, $length:expr) => {
+    ($name:ident, $ty:ty) => {
         #[doc = concat!("Read a typed `", stringify!($ty), "` from a complete generic value without allocating scalar storage or a physical source position.")]
         pub async fn $name<W: JsonReadWork<Error = JsonReadError>>(
             self,
             control: &ProductionControl<'_>,
             work: &mut W,
         ) -> Result<$ty, JsonInputError> {
-            self.integer_with_work($length, stringify!($ty), control, work).await
+            self.integer_with_work(stringify!($ty), control, work).await
         }
     };
 }
@@ -54,17 +54,19 @@ impl JsonValue<'_> {
         )
     }
 
-    integer!(read_u8_with_work, u8, 3);
-    integer!(read_u32_with_work, u32, 10);
-    integer!(read_u64_with_work, u64, 20);
-    integer!(read_usize_with_work, usize, 20);
-    integer!(read_i16_with_work, i16, 6);
-    integer!(read_i32_with_work, i32, 11);
-    integer!(read_i64_with_work, i64, 20);
+    integer!(read_u8_with_work, u8);
+    integer!(read_u32_with_work, u32);
+    integer!(read_u64_with_work, u64);
+    integer!(read_usize_with_work, usize);
+    integer!(read_i16_with_work, i16);
+    integer!(read_i32_with_work, i32);
+    integer!(read_i64_with_work, i64);
 
-    async fn integer_with_work<T: std::str::FromStr, W: JsonReadWork<Error = JsonReadError>>(
+    async fn integer_with_work<
+        T: std::str::FromStr<Err = std::num::ParseIntError>,
+        W: JsonReadWork<Error = JsonReadError>,
+    >(
         self,
-        maximum_length: usize,
         expected: &'static str,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -73,10 +75,8 @@ impl JsonValue<'_> {
         work.checkpoint().await?;
         control.check().map_err(JsonReadError::from)?;
         if let Some(text) = self.number_text() {
-            if text.len() <= maximum_length {
-                if let Ok(value) = text.parse() {
-                    return Ok(value);
-                }
+            if let Some(value) = parse_json_integer(text) {
+                return Ok(value);
             }
             return Err(JsonDiagnostic::from(JsonSyntaxError {
                 kind: JsonSyntaxKind::InvalidNumber,
@@ -183,7 +183,7 @@ impl JsonValue<'_> {
         work: &mut W,
     ) -> Result<std::num::NonZeroU32, JsonInputError> {
         let value = self
-            .integer_with_work::<u32, _>(10, "a nonzero u32", control, work)
+            .integer_with_work::<u32, _>("a nonzero u32", control, work)
             .await?;
         std::num::NonZeroU32::new(value).ok_or_else(|| {
             JsonDiagnostic::invalid_unsigned(0, "a nonzero u32", JsonPosition::unlocated()).into()

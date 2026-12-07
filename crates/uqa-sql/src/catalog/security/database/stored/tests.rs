@@ -93,6 +93,25 @@ fn stored_database_fields_preserve_projected_defaults_duplicates_and_positional_
             1,
         ));
     }
+    for field in [
+        "/security/role_owner/oid",
+        "/security/role_owner/object_id/0",
+    ] {
+        for number in [
+            "-9223372036854775808",
+            "-1",
+            "-0",
+            "0",
+            "255",
+            "256",
+            "9223372036854775807",
+            "9223372036854775808",
+        ] {
+            let mut changed = original.clone();
+            *changed.pointer_mut(field).unwrap() = serde_json::from_str(number).unwrap();
+            equivalent(&changed.to_string());
+        }
+    }
     equivalent(&text.replacen("\"role_owner\":", "\"role_owner\":null,\"role_owner\":", 1));
     equivalent(&text.replacen("\"role\":null", "\"role\":{},\"role\":null", 1));
     let mut positional = original.clone();

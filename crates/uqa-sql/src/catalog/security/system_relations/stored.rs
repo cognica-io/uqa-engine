@@ -64,7 +64,7 @@ impl StoredSystemACL<SystemACL> {
             true,
             |field, bytes| {
                 if field == 0 {
-                    version = input.unsigned(bytes)?.try_into().map_err(|_| invalid())?;
+                    version = input.integer(bytes)?;
                 } else {
                     entry = Some(parts.take(input.system_acl(bytes)?));
                 }
@@ -114,7 +114,7 @@ impl Input<'_> {
         let mut values = [0_u64; 2];
         let mut fields = values.iter_mut();
         self.array(bytes, |value| {
-            *fields.next().ok_or_else(invalid)? = self.unsigned(value)?;
+            *fields.next().ok_or_else(invalid)? = self.integer(value)?;
             Ok(())
         })?;
         if fields.next().is_some() {

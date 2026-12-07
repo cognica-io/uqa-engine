@@ -192,7 +192,14 @@ fn persistent_database_authority_preserves_public_scalar_representations_and_dis
             &original.to_string().replacen(&owner, &late, 1),
         );
     }
-    for number in ["10", "10.0", "-0"] {
+    for number in [
+        "10",
+        "10.0",
+        "-0",
+        "-1",
+        "-9223372036854775808",
+        "9223372036854775808",
+    ] {
         let value = wrapper(keys.number, number);
         let changed = original
             .to_string()
