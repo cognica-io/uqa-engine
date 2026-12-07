@@ -404,43 +404,67 @@ class ResourceEvidenceTest(unittest.TestCase):
                 with monitor:
                     self.fail('failed observer must not start the workload')
 
-    def test_benchmark_markers_follow_complete_log_lines_and_keep_observation_times(self):
-        with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
-            root = Path(temporary)
-            log = root / 'workload.stderr'
-            monitor = resources.MeasurementResources(root, root / 'result.json', '8', benchmark_log=log)
-            monitor.sample_benchmark_marker()
-            self.assertEqual(monitor.benchmark_markers, [])
-            log.write_text('Benchmarking q1: Warming up\nBenchmarking q1: Collec')
-            with patch.object(resources.time, 'monotonic', return_value=12.5):
-                monitor.sample_benchmark_marker()
-                monitor.sample_benchmark_marker()
-            self.assertEqual(monitor.benchmark_markers, [
-                {'observed_monotonic_seconds': 12.5, 'message': 'Benchmarking q1: Warming up'}])
-            with log.open('a') as stream:
-                stream.write('ting 20 samples\nWarning: an unrelated line\n')
-            with patch.object(resources.time, 'monotonic', return_value=13.0):
-                monitor.sample_benchmark_marker()
-            self.assertEqual(monitor.benchmark_markers[-1], {
-                'observed_monotonic_seconds': 13.0, 'message': 'Benchmarking q1: Collecting 20 samples'})
-            log.write_text('discarded prefix\n' * 2000 + 'Benchmarking q1: Analyzing\n')
-            monitor.sample_benchmark_marker()
-            self.assertEqual(monitor.benchmark_markers[-1]['message'], 'Benchmarking q1: Analyzing')
+    def test_phase_markers_keep_file_order_and_poll_bounds_including_the_final_write(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(resources.time, 'monotonic') as clock:
+            log = Path(temporary) / 'workload.stderr'
+            clock.return_value = 10
+            observer = resources.BenchmarkMarkers(log)
+            clock.return_value = 11
+            observer.poll()
+            log.write_bytes(b'Benchmarking q1: Warming up\nBenchmarking q1: Collec')
+            clock.return_value = 12
+            observer.poll()
+            clock.return_value = 13
+            observer.poll()  # No new bytes. The next complete line must be later.
+            with log.open('ab') as stream:
+                stream.write(b'ting\r\nBenchmarking q1: Analyzing\nBenchmarking q6: Warming up\n')
+            clock.return_value = 16
+            observer.poll()
+            with log.open('ab') as stream:
+                stream.write(b'Benchmarking q6: Warming up\nBenchmarking q6: Collecting\n')
+                stream.write(b'Benchmarking unfinished')
+            clock.return_value = 23
+            result = observer.collect()
+            self.assertEqual([(m['message'], m['previous_poll_monotonic_seconds'],
+                               m['observed_monotonic_seconds']) for m in result], [
+                ('Benchmarking q1: Warming up', 11, 12),
+                ('Benchmarking q1: Collecting', 13, 16),
+                ('Benchmarking q1: Analyzing', 13, 16),
+                ('Benchmarking q6: Warming up', 13, 16),
+                ('Benchmarking q6: Collecting', 16, 23),
+            ])
 
-    def test_benchmark_marker_size_and_inventory_are_bounded(self):
+    def test_markers_survive_large_unrelated_output_and_validate_complete_line_bounds(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / 'workload.stderr'
+            prefix = b'Benchmarking '
+            longest = prefix.ljust(resources.MAX_MARKER_BYTES, b'x')
+            log.write_bytes(b'Benchmarking first\n' + b'noise' * 20000 + b'Benchmarking ignored\n'
+                            + longest + b'\r\n' + b'Benchmarking incomplete' * 100)
+            result = resources.BenchmarkMarkers(log).collect()
+            self.assertEqual([m['message'].encode() for m in result], [b'Benchmarking first', longest])
+            for too_long in (longest + b'x\n', longest + b'x' * 40000 + b'\n'):
+                log.write_bytes(too_long)
+                with self.assertRaisesRegex(QualificationError, 'marker exceeded'):
+                    resources.BenchmarkMarkers(log).collect()
+            with log.open('w') as stream:
+                for index in range(resources.MAX_BENCHMARK_MARKERS + 1):
+                    stream.write(f'Benchmarking q{index}: Analyzing\n')
+            with self.assertRaisesRegex(QualificationError, 'inventory exceeded'):
+                resources.BenchmarkMarkers(log).collect()
+
+    def test_truncated_observed_log_is_rejected_even_if_the_workload_exits(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
             root = Path(temporary)
             log = root / 'workload.stderr'
             monitor = resources.MeasurementResources(root, root / 'result.json', '8', benchmark_log=log)
-            log.write_text('Benchmarking ' + 'x' * 1024 + '\n')
-            with self.assertRaisesRegex(QualificationError, 'marker exceeded'):
-                monitor.sample_benchmark_marker()
-            for index in range(64):
-                log.write_text(f'Benchmarking q{index}: Analyzing\n')
-                monitor.sample_benchmark_marker()
-            log.write_text('Benchmarking q65: Analyzing\n')
-            with self.assertRaisesRegex(QualificationError, 'inventory exceeded'):
-                monitor.sample_benchmark_marker()
+            with patch.object(monitor, 'sample'), self.assertRaisesRegex(QualificationError, 'shrank'):
+                with monitor:
+                    log.write_bytes(b'Benchmarking first\n')
+                    monitor.benchmark_markers.poll()
+                    log.write_bytes(b'')
+            record = json.loads((root / 'result.json').read_text())
+            self.assertIn('shrank', record['sampling_error'])
 
 
 if __name__ == '__main__':

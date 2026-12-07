@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import errno
 import json
+from bisect import bisect_left
 from pathlib import Path
 import threading
 import time
@@ -23,6 +24,8 @@ ADMIN_MASK = 0xff
 PROC = Path('/proc')
 ADDR_NO_RANDOMIZE = 0x40000
 MAX_MAP_BYTES = 256 * 1024
+MAX_MARKER_BYTES = 1024
+MAX_BENCHMARK_MARKERS = 64
 
 
 def workqueue_mask() -> int:
@@ -76,6 +79,66 @@ def snapshot() -> dict:
     }
 
 
+class BenchmarkMarkers:
+    """Bracket completed stderr lines with monotonic observations of the writer's file size."""
+
+    def __init__(self, path: Path | None):
+        self.path = path
+        self.extents: list[tuple[int, float, float]] = []
+        self.previous_poll = time.monotonic()
+
+    def poll(self):
+        if self.path is None:
+            return
+        started = time.monotonic()
+        try:
+            size = self.path.stat().st_size
+        except FileNotFoundError:
+            size = 0  # The controller opens the output before starting the workload.
+        last_size = self.extents[-1][0] if self.extents else 0
+        if size < last_size:
+            raise QualificationError('benchmark log shrank during observation')
+        if size > last_size:
+            self.extents.append((size, self.previous_poll, time.monotonic()))
+        self.previous_poll = started
+
+    def collect(self) -> list[dict]:
+        self.poll()  # The writer may have finished between polls.
+        if not self.extents:
+            return []
+        markers = []
+        sizes = [size for size, _, _ in self.extents]
+        with self.path.open('rb') as stream:
+            while line := stream.readline(MAX_MARKER_BYTES + 2):
+                marker = line.startswith(b'Benchmarking ')
+                if not line.endswith(b'\n'):
+                    # Skip long non-marker lines without retaining their contents.
+                    while line and not line.endswith(b'\n'):
+                        line = stream.readline(16 * 1024)
+                    if marker and line:
+                        raise QualificationError('benchmark marker exceeded its bound')
+                    continue
+                if not marker:
+                    continue
+                message = line[:-1].removesuffix(b'\r')
+                if len(message) > MAX_MARKER_BYTES:
+                    raise QualificationError('benchmark marker exceeded its bound')
+                message = message.decode('utf-8', errors='replace')
+                if markers and markers[-1]['message'] == message:
+                    continue
+                if len(markers) >= MAX_BENCHMARK_MARKERS:
+                    raise QualificationError('benchmark marker inventory exceeded its bound')
+                index = bisect_left(sizes, stream.tell())
+                if index == len(self.extents):
+                    raise QualificationError('benchmark log grew after the writer finished')
+                _, previous, observed = self.extents[index]
+                markers.append({'previous_poll_monotonic_seconds': previous,
+                                'observed_monotonic_seconds': observed, 'message': message})
+            if stream.tell() != self.extents[-1][0]:
+                raise QualificationError('benchmark log size changed after the writer finished')
+        return markers
+
+
 class MeasurementResources:
     """Sample resource diagnostics; these are not query timings or acceptance limits."""
 
@@ -91,37 +154,7 @@ class MeasurementResources:
         self.error = None
         self.before = snapshot()
         self.hardware = HardwareCounters(cpus)
-        self.benchmark_log = benchmark_log
-        self.benchmark_markers = []
-
-    def sample_benchmark_marker(self):
-        if self.benchmark_log is None:
-            return
-        try:
-            with self.benchmark_log.open('rb') as stream:
-                end = stream.seek(0, 2)
-                offset = max(0, end - 16 * 1024)
-                stream.seek(offset)
-                raw = stream.read(16 * 1024)
-        except FileNotFoundError:
-            return  # The resource observer starts before the workload log opens.
-        lines = raw.splitlines()
-        if offset:
-            lines = lines[1:]  # Never interpret a truncated first line as a marker.
-        if raw and not raw.endswith(b'\n'):
-            lines = lines[:-1]  # Wait until the writer finishes its current line.
-        marker = next((line for line in reversed(lines) if line.startswith(b'Benchmarking ')), None)
-        if marker is None:
-            return
-        if len(marker) > 1024:
-            raise QualificationError('benchmark marker exceeded its bound')
-        marker = marker.decode('utf-8', errors='replace')
-        if self.benchmark_markers and self.benchmark_markers[-1]['message'] == marker:
-            return
-        if len(self.benchmark_markers) >= 64:
-            raise QualificationError('benchmark marker inventory exceeded its bound')
-        self.benchmark_markers.append({'observed_monotonic_seconds': time.monotonic(),
-                                       'message': marker})
+        self.benchmark_markers = BenchmarkMarkers(benchmark_log)
 
     def sample_layout(self, process: str):
         if self.executable is None:
@@ -172,7 +205,7 @@ class MeasurementResources:
             return
 
     def sample(self):
-        self.sample_benchmark_marker()
+        self.benchmark_markers.poll()
         try:
             processes = (self.group / 'cgroup.procs').read_text().split()
             effective = (self.group / 'cpuset.cpus.effective').read_text().strip()
@@ -233,13 +266,19 @@ class MeasurementResources:
         except Exception as error:
             hardware = {'sampling_error': f'hardware counter cleanup failed: {error}'}
         self.error = self.error or hardware['sampling_error']
+        after = snapshot()
+        markers = []
+        try:
+            markers = self.benchmark_markers.collect()
+        except Exception as error:
+            self.error = self.error or str(error)
         record = {'schema_version': 1, 'allowed_cpus': self.cpus, 'before': self.before,
-                  'after': snapshot(), 'sample_interval_seconds': 0.25,
+                  'after': after, 'sample_interval_seconds': 0.25,
                   'samples': self.samples, 'last_observed_tasks': self.tasks,
                   'fixed_layout_executable': str(self.executable) if self.executable else None,
                   'fixed_layout_processes': self.layouts,
                   'hardware_counters': hardware,
-                  'benchmark_markers': self.benchmark_markers,
+                  'benchmark_markers': markers,
                   'sampling_error': self.error,
                   'scope': 'whole invocation including fixture, warmup and analysis; task counters end at their last observed sample, not necessarily exit'}
         if not self.tasks and not self.error:
