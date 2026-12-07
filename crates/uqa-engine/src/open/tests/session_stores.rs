@@ -202,7 +202,20 @@ fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] kind: us
         .unwrap()
         .rows
         .is_empty());
-    let hits = session.sql("SELECT id FROM items WHERE text_match(body, 'ready now') AND knn_match(embedding, ARRAY[1.0, 0.0, 0.0], 1)", &[]).unwrap();
+    let hybrid = "SELECT id FROM items WHERE text_match(body, 'ready now')
+                  AND knn_match(embedding, ARRAY[1.0, 0.0, 0.0], 1)";
+    assert!(session
+        .sql(hybrid, &[])
+        .unwrap_err()
+        .to_string()
+        .contains("expected_relevant"));
+    let hits = session
+        .sql(
+            "SELECT id FROM items WHERE bayesian_match(body, 'ready now', expected_relevant => 0.5)
+             AND knn_match(embedding, ARRAY[1.0, 0.0, 0.0], 1)",
+            &[],
+        )
+        .unwrap();
     assert_eq!(hits.rows.len(), 1);
     assert_eq!(hits.value_at(0, 0), Some(&uqa_core::Value::Int(1)));
     root.sql(
@@ -211,6 +224,7 @@ fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] kind: us
     )
     .unwrap();
     assert_eq!(count(&session), uqa_core::Value::Int(2));
+    assert_eq!(session.sql(hybrid, &[]).unwrap().rows, hits.rows);
     session
         .sql("BEGIN; DELETE FROM items WHERE id = 1; ROLLBACK", &[])
         .unwrap();
