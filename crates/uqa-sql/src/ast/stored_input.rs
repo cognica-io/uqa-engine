@@ -107,7 +107,7 @@ impl<'a, 'c> Input<'a, 'c> {
         }
     }
 
-    /// Flattened fields are typed from Serde's generic content, whose signed integer zero has already lost its lexical minus sign.
+    /// Flattened and untagged fields are typed after Serde buffers their generic representation.
     pub fn from_content(text: &'a str, control: ProductionControl<'c>) -> Self {
         let mut input = Self::new(text, control);
         input.content_numbers = true;
@@ -158,13 +158,7 @@ impl<'a, 'c> Input<'a, 'c> {
             .map_err(error)?
             .ok_or_else(invalid)?;
         self.range = event.range;
-        Ok(
-            if self.content_numbers && event.token == JsonToken::Number("-0") {
-                JsonToken::Number("0")
-            } else {
-                event.token
-            },
-        )
+        Ok(event.token)
     }
 
     pub fn end(&mut self) -> Result<(), InputError> {
