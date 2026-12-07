@@ -60,22 +60,59 @@ impl IndexCandidates<'_> {
                 },
             },
         );
-        let Some(RetrievalExpr::Filter {
-            field,
-            predicate,
-            source: None,
-        }) = lowered
-        else {
-            return Ok(None);
-        };
-        let Some(column) = self
-            .columns
-            .iter()
-            .find(|column| (self.visible)(&column.name) == field)
-        else {
-            return Ok(None);
-        };
-        capture::capture(self, &column.name, &predicate)
+        match lowered {
+            Some(tree) => self.select_tree(&tree),
+            None => Ok(None),
+        }
+    }
+
+    fn select_tree(&self, tree: &RetrievalExpr) -> Result<Option<SelectedIds>, SQLError> {
+        match tree {
+            RetrievalExpr::Filter {
+                field,
+                predicate,
+                source: None,
+            } => {
+                let Some(column) = self
+                    .columns
+                    .iter()
+                    .find(|column| (self.visible)(&column.name) == *field)
+                else {
+                    return Ok(None);
+                };
+                capture::capture(self, &column.name, predicate)
+            }
+            RetrievalExpr::Union(branches) => {
+                // An unindexed disjunct can contribute rows outside every indexed branch. Keep at most one branch alongside the union while capturing its complete support.
+                let branch = Self {
+                    bytes: self.bytes / 2,
+                    ..*self
+                };
+                let mut union =
+                    ids::IdentityBuilder::new(self.bytes - branch.bytes, self.cancellation);
+                for tree in branches {
+                    let Some(selected) = branch.select_tree(tree)? else {
+                        return Ok(None);
+                    };
+                    for id in selected.cursor() {
+                        union.push(id?)?;
+                    }
+                }
+                union.finish(true).map(Some)
+            }
+            RetrievalExpr::Intersect(branches) => {
+                for tree in branches {
+                    if let Some(ids) = self.select_tree(tree)? {
+                        return Ok(Some(ids));
+                    }
+                }
+                Ok(None)
+            }
+            RetrievalExpr::Empty => {
+                SelectedIds::from_sorted(Vec::new(), self.bytes, self.cancellation).map(Some)
+            }
+            _ => Ok(None),
+        }
     }
 }
 

@@ -20,6 +20,12 @@ use uqa_storage::{document_store::Document, DocumentMetadata, DocumentStore, Sto
 mod captured;
 pub use captured::FilterProjection;
 
+pub(crate) fn missing_candidate(table: &str, id: DocId) -> SQLError {
+    SQLError::Internal(format!(
+        "Filter consistency error: candidate {id} is missing from the document-field snapshot for table `{table}`"
+    ))
+}
+
 /// Physical metadata describes the whole declared row in storage order. A scan may append executor-only columns after it.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum TupleHeaderProjection {

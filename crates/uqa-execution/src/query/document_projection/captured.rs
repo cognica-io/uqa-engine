@@ -169,9 +169,7 @@ impl FilterProjection<'_> {
             }
         }
         if let Some(id) = diagnostics.missing {
-            return Err(SQLError::Internal(format!(
-                "Filter consistency error: candidate {id} is missing from the document-field snapshot for table `{table}`"
-            )));
+            return Err(super::missing_candidate(table, id));
         }
         let mut output = ScoredEntryCapture::new(bytes / 4, cancellation.clone())?;
         for id in matched.cursor() {

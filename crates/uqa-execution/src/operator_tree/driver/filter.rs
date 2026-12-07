@@ -8,6 +8,7 @@
 
 use super::context::RetrievalRelations;
 use crate::catalog::index::value::FieldPredicate;
+use crate::query::document_projection::missing_candidate;
 use uqa_core::{
     CancellationToken, DocId, Payload, PostingEntry, PostingList, Predicate, ScoredEntry,
 };
@@ -44,7 +45,7 @@ pub(super) fn evaluate(
         check_cancelled()?;
         let Some(value) = values.get(&doc_id) else {
             if require_documents {
-                return Err(missing_document(table, doc_id));
+                return Err(missing_candidate(table, doc_id));
             }
             // A standalone relational filter has no posting for an absent row.
             // Restricting its work to another operand's support must preserve that absence.
@@ -85,7 +86,7 @@ pub(super) fn capture(
         }
         let result = values
             .get(&id)
-            .ok_or_else(|| missing_document(table, id))
+            .ok_or_else(|| missing_candidate(table, id))
             .and_then(|value| predicate.matches(Some(value)));
         match result {
             Ok(true) => {
@@ -103,12 +104,6 @@ pub(super) fn capture(
         return Err(error);
     }
     output.finish()
-}
-
-fn missing_document(table: &str, doc_id: DocId) -> SQLError {
-    SQLError::Internal(format!(
-        "Filter consistency error: candidate {doc_id} is missing from the document-field snapshot for table `{table}`"
-    ))
 }
 
 impl super::PhysicalRetrievalDriver<'_> {

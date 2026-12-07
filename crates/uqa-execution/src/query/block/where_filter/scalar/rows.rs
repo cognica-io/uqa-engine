@@ -9,13 +9,22 @@
 use super::{DocId, SQLError, SourceContext};
 use crate::query::block::context::{DocumentFieldReader, QueryDocumentRead};
 use crate::query::document_changes::{DocumentChanges, VisibleDocumentIds};
+use crate::query::document_projection::missing_candidate;
 use crate::query::table_read::TableRead;
+use crate::query::SelectedIdCursor;
 use crate::serializable::SerializableScan;
 use crate::storage_errors::storage_error;
 use std::sync::Arc;
 use uqa_core::memory::{BudgetedVec, MemoryBudget};
 use uqa_core::Value;
 use uqa_storage::read_control::StorageReadControl;
+
+pub(super) enum Candidates {
+    /// A key named by the predicate may have no visible row.
+    Keys(SelectedIdCursor),
+    /// A value index refers to an actual row in the selected snapshot.
+    Index(SelectedIdCursor),
+}
 
 pub(super) struct ScalarRows<'a> {
     documents: &'a dyn QueryDocumentRead,
@@ -24,7 +33,7 @@ pub(super) struct ScalarRows<'a> {
     changes: DocumentChanges,
     control: StorageReadControl,
     serializable: SerializableScan,
-    candidates: Option<crate::query::SelectedIdCursor>,
+    candidates: Option<Candidates>,
     after: Option<DocId>,
     page: BudgetedVec<DocId>,
     position: usize,
@@ -50,7 +59,7 @@ impl<'a> ScalarRows<'a> {
         projected: bool,
         metadata: bool,
         table_oid: Option<Value>,
-        candidates: Option<crate::query::SelectedIds>,
+        candidates: Option<Candidates>,
         command_visible: bool,
     ) -> Result<Self, SQLError> {
         // Identity and provider decode scratch have a fixed allowance independent of relation cardinality and projected row width.
@@ -74,7 +83,7 @@ impl<'a> ScalarRows<'a> {
             page: BudgetedVec::new(control.memory()),
             control,
             serializable: SerializableScan::new(context.scans.tables.serializable_read(table)?),
-            candidates: candidates.map(|ids| ids.cursor()),
+            candidates,
             after: None,
             position: 0,
             columns,
@@ -91,7 +100,11 @@ impl<'a> ScalarRows<'a> {
             .check()
             .map_err(|error| storage_error("read WHERE candidates", &error))?;
         if let Some(candidates) = &mut self.candidates {
-            for id in candidates {
+            let (cursor, indexed) = match candidates {
+                Candidates::Keys(cursor) => (cursor, false),
+                Candidates::Index(cursor) => (cursor, true),
+            };
+            for id in cursor {
                 let id = id?;
                 self.control
                     .check()
@@ -111,6 +124,9 @@ impl<'a> ScalarRows<'a> {
                 };
                 if present {
                     return Ok(Some(id));
+                }
+                if indexed && changed.is_none() {
+                    return Err(missing_candidate(self.table, id));
                 }
             }
             return Ok(None);
@@ -175,6 +191,9 @@ impl<'a> ScalarRows<'a> {
     }
 
     fn disappeared(&self, id: DocId) -> SQLError {
+        if matches!(self.candidates, Some(Candidates::Index(_))) {
+            return missing_candidate(self.table, id);
+        }
         SQLError::Internal(format!(
             "WHERE scan: document {id} listed by table `{}` disappeared during the statement",
             self.table
