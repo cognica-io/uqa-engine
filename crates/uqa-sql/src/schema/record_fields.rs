@@ -127,13 +127,11 @@ impl RowSchema {
 
     /// Preserve descriptors when a namespace boundary rebuilds the same logical columns in a compact physical row.
     pub fn with_record_fields_from(self, input: &Self) -> Self {
-        let width = self.len().min(input.len());
-        self.with_record_metadata((0..width).filter_map(|index| {
-            input
-                .record_metadata(index)
-                .cloned()
-                .map(|fields| (index, fields))
-        }))
+        self.with_record_fields_from_with_control(
+            input,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary record metadata transfer")
     }
 
     pub(super) fn joined_record_fields(

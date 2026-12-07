@@ -116,12 +116,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         preserve_unknown: bool,
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
-        let mode = if plan.relations_bound {
-            crate::catalog::resolution::RelationLookupMode::Bound
-        } else {
-            crate::catalog::resolution::RelationLookupMode::Dynamic
-        };
-        let lookup = self.scope.resolution.set_lookup_mode(mode);
+        let lookup = self
+            .scope
+            .resolution
+            .set_lookup_mode(plan.relation_lookup_mode());
         let result = async {
             use super::aggregate_levels::QueryField;
             if let Some(levels) = self.schema_expression.aggregate_levels() {

@@ -60,11 +60,9 @@ impl SchemaScope {
             CommandPlan::Delete(plan) => plan.relations_bound,
             _ => false,
         };
-        self.resolution.set_lookup_mode(if bound {
-            crate::catalog::resolution::RelationLookupMode::Bound
-        } else {
-            crate::catalog::resolution::RelationLookupMode::Dynamic
-        });
+        self.resolution.set_lookup_mode(
+            crate::catalog::resolution::RelationLookupMode::from_bound(bound),
+        );
     }
 
     pub(super) fn bind_cte_body(

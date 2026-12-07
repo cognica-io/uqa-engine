@@ -296,7 +296,16 @@ impl VersionedPersistence for RedbRecordStore {
         acknowledgement: ReceiptAcknowledgement,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        receipts::acknowledge(self, acknowledgement, control)
+        receipts::acknowledge(self, None, acknowledgement, control)
+    }
+
+    fn acknowledge_retained_transaction(
+        &self,
+        owner: &RetainedTransactionAllocation,
+        acknowledgement: ReceiptAcknowledgement,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        receipts::acknowledge(self, Some(owner), acknowledgement, control)
     }
 
     fn reclaim_transaction_receipts(&self, control: &StorageReadControl) -> VersionResult<u64> {

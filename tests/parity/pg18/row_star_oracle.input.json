@@ -17,6 +17,26 @@
       "sql": "SELECT ROW(s.*) FROM (VALUES(2,5))s(k,k)"
     },
     {
+      "id": "derived_attribute_order",
+      "sql": "SELECT t.* FROM (SELECT v.b, v.a FROM (VALUES (7,'beta'::text)) AS v(a,b)) AS t"
+    },
+    {
+      "id": "reordered_record_fields",
+      "sql": "SELECT (s.a).f1 AS n, (s.b).f1 AS label, (s.b).f2 AS total, (s.b).f3 AS flag FROM (SELECT t.* FROM (SELECT base.b, base.a FROM (SELECT ROW(v.x::smallint,'alpha'::text) AS a, ROW('beta'::text,44::bigint,true) AS b FROM (VALUES (7)) AS v(x)) AS base) AS t) AS s"
+    },
+    {
+      "id": "repeated_and_renamed_records",
+      "sql": "SELECT (s.x).f1 AS n, (s.y).f1 AS label, (s.z).f1 AS repeated FROM (SELECT t.* FROM (SELECT q.a AS r, q.b AS r, q.a AS r FROM (SELECT ROW(v.x::smallint) AS a, ROW(v.x::text,true) AS b FROM (VALUES (7),(8)) AS v(x)) AS q) AS t) AS s(x,y,z) ORDER BY n"
+    },
+    {
+      "id": "materialized_folded_record",
+      "sql": "WITH q AS MATERIALIZED (SELECT ROW(NULL::smallint,'alpha'::text COLLATE \"C\") AS r) SELECT (r).f1 AS n, pg_typeof((r).f1)::text AS ty, pg_collation_for((r).f2) AS coll FROM q"
+    },
+    {
+      "id": "missing_field_after_reordering",
+      "sql": "SELECT (s.a).f3 FROM (SELECT t.* FROM (SELECT q.b, q.a FROM (SELECT ROW(1,2) AS a, ROW(3,4,5) AS b) AS q) AS t) AS s"
+    },
+    {
       "id": "column_shadow",
       "sql": "SELECT ROW(s.*),ROW(s) FROM (VALUES(2,5))s(s,z)"
     },

@@ -110,7 +110,7 @@ class ConfigurationTests(unittest.TestCase):
                 for command in commands[:2]:
                     self.assertEqual(command[:2], ["cargo", "+nightly"])
                     setting = "profile.test.package.uqa-sql.opt-level=0"
-                    if target == "x86_64-unknown-linux-gnu" and name == "arrow-export":
+                    if target == "x86_64-unknown-linux-gnu":
                         self.assertIn(setting, command)
                         self.assertEqual(command[command.index(setting) - 1], "--config")
                     else:

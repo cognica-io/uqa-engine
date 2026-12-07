@@ -195,14 +195,14 @@ fn attach_query(
     Ok(query)
 }
 
-fn prepend(
+pub(super) fn prepend(
     original: Option<MutableSourcePlan>,
     input: Option<MutableSourcePlan>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<MutableSourcePlan>, SQLError> {
     Ok(match (original, input) {
-        (Some(original), Some(input)) => Some(MutableSourcePlan::cross_join(
-            input, original, true, control,
+        (Some(original), Some(input)) => Some(MutableSourcePlan::prepend_from_item(
+            input, original, control,
         )?),
         (original, None) => original,
         (None, input) => input,

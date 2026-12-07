@@ -203,3 +203,65 @@ fn restored_rule_bindings_preserve_correlated_rows_and_live_column_layout(
         );
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn incremental_rule_actions_retain_their_own_system_column_namespace(#[case] provider: Provider) {
+    let (initial, changed) = super::super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE target(id integer);
+                 CREATE TABLE feed(label text);
+                 CREATE TABLE rule_log(entry text);
+                 INSERT INTO target VALUES (7);
+                 INSERT INTO feed VALUES ('keep'), ('remove');
+                 CREATE RULE report AS ON UPDATE TO target DO ALSO
+                     INSERT INTO rule_log SELECT tableoid::regclass::text || ':' || label FROM feed",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DELETE FROM feed WHERE label='remove';
+                 INSERT INTO feed VALUES ('added');
+                 DROP RULE report ON target;
+                 CREATE RULE revised AS ON UPDATE TO target DO ALSO
+                     INSERT INTO rule_log SELECT label || ':' || tableoid::regclass::text FROM feed AS f",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql(
+                    "BEGIN; UPDATE target SET id=id WHERE id=7; SELECT entry FROM rule_log ORDER BY entry",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            db.sql("ROLLBACK", &[]).unwrap();
+            rows.into_iter()
+                .map(|row| row["entry"].clone())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            Value::Str("feed:keep".into()),
+            Value::Str("feed:remove".into())
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            Value::Str("added:feed".into()),
+            Value::Str("keep:feed".into())
+        ]
+    );
+}

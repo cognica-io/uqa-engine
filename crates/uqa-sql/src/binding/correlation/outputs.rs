@@ -86,7 +86,10 @@ pub(super) fn source_scope_in_namespace(
             column_aliases,
             ..
         } => {
-            let mut columns = relation_columns(context, name, ctes)?;
+            let mut columns = context.in_lookup_mode(
+                source.relation_lookup_mode(context.resolution.lookup_mode()),
+                |context| relation_columns(context, name, ctes),
+            )?;
             if let Some(bound) = bound_columns {
                 let mut declared = RelationColumns::known(
                     copy_names(bound.iter().map(String::as_str), control)?,
@@ -428,6 +431,17 @@ pub(super) fn cte_output_columns(
 }
 
 pub(super) fn query_output_columns(
+    context: Analysis<'_, '_>,
+    plan: &QueryPlan,
+    parent_ctes: &CTEs,
+    scopes: &[QueryScope],
+) -> Result<RelationColumns, SQLError> {
+    context.in_lookup_mode(plan.relation_lookup_mode(), |context| {
+        query_output_in_scope(context, plan, parent_ctes, scopes)
+    })
+}
+
+fn query_output_in_scope(
     context: Analysis<'_, '_>,
     plan: &QueryPlan,
     parent_ctes: &CTEs,

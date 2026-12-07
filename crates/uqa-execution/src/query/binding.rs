@@ -155,7 +155,19 @@ pub fn validate_query_block_references<S: Clone>(
     outer: Option<&RowSchema>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    uqa_sql::binding::validate_query_block_references_with_control(
+    analyze_query_block_output(routines, statement, schema, params, ctes, outer, control).map(drop)
+}
+
+pub(super) fn analyze_query_block_output<S: Clone>(
+    routines: &dyn RoutineResolution,
+    statement: &QueryBlockPlan,
+    schema: &RowSchema,
+    params: &[SQLParam],
+    ctes: &CTEScope<S>,
+    outer: Option<&RowSchema>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
+    uqa_sql::binding::analyze_query_block_output_with_control(
         routines,
         statement,
         schema,

@@ -7,7 +7,7 @@
 //! Inline relation capture uses the shared scoped binder and admitted catalog names.
 
 use super::RoutineInliningContext;
-use crate::{catalog::resolution::RelationLookupMode, plan::MutableQueryPlan, SQLError};
+use crate::{plan::MutableQueryPlan, SQLError};
 use uqa_core::memory::ProductionControl;
 
 impl RoutineInliningContext<'_> {
@@ -17,11 +17,7 @@ impl RoutineInliningContext<'_> {
         control: &ProductionControl<'_>,
     ) -> Result<MutableQueryPlan, SQLError> {
         let namespace = self.catalog.stored_query_namespace_with_control(control)?;
-        let mode = if query.relations_bound {
-            RelationLookupMode::Bound
-        } else {
-            RelationLookupMode::Dynamic
-        };
+        let mode = query.relation_lookup_mode();
         crate::binding::view_dependencies::bind_query_relation_targets_owned(
             query,
             &|name| namespace.transition_relations.contains(name),

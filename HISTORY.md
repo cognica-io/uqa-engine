@@ -65,6 +65,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- redb verifies committed and aborted transaction receipts with a read while their resolution lease is held. This removes a disk synchronization from completion, including row header updates.
+
+- Conditional rewrite rules preserve the original `FROM` clause's column names when reading `OLD` or `NEW`. An action can refer to a source table's unqualified `tableoid` after a full or incremental restore.
+
+- Derived tables expand wildcards in their declared column order, including repeated input columns. Anonymous rows retain their field names, types and collations when the optimizer folds their values, including typed `NULL` fields.
+
+- Nested queries in SQL-standard function bodies keep their definition-time relation bindings after schema privileges change.
+
+- Prepared statements can cast an array of a domain to its base type's array. Constant folding uses the catalog that owns the domain.
+
 - PL/pgSQL row triggers preserve decoded fields when copying `OLD` or `NEW` to a local record. An UPDATE trigger can return a record containing a `tsvector` column with its lexemes and positions intact.
 
 - Eligible single-row joins preserve the surviving input tuple. The planner discards unused scalar expressions in the removed input and retains the privileges required by its column references.

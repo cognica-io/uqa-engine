@@ -63,3 +63,53 @@ fn restored_views_initialize_anonymous_record_types_in_the_reading_session(
         ["(1,CHANGED)", "(3,UNCHANGED)", "(4,ADDED)"].map(|s| Value::Str(s.into()))
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_views_read_fields_of_folded_rows(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE entries(id integer PRIMARY KEY, label text);
+                 INSERT INTO entries VALUES (1,'first'), (2,'removed'), (3,'unchanged');
+                 CREATE VIEW entry_fields AS SELECT s.id, s.label, (s.r).f1 AS tag, (s.r).f2 AS n
+                     FROM (SELECT id, label, ROW('folded'::text, NULL::smallint) AS r FROM entries) AS s",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE entries SET label='updated' WHERE id=1;
+                 DELETE FROM entries WHERE id=2;
+                 INSERT INTO entries VALUES (4,'added')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT label FROM entry_fields
+                 WHERE tag='folded' AND n IS NULL AND pg_typeof(n)::text='smallint' ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|mut row| row.remove("label").unwrap())
+            .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        ["first", "removed", "unchanged"].map(|s| Value::Str(s.into()))
+    );
+    assert_eq!(
+        changed,
+        ["updated", "unchanged", "added"].map(|s| Value::Str(s.into()))
+    );
+}

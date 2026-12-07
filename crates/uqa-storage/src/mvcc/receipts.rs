@@ -156,6 +156,19 @@ impl RetainedTransactionAllocation {
         self.transaction
     }
 
+    /// Check that this owner's retry rights cover the receipt being released.
+    pub fn validate_acknowledgement(
+        &self,
+        acknowledgement: ReceiptAcknowledgement,
+    ) -> VersionResult<()> {
+        if self.transaction != acknowledgement.transaction() {
+            return Err(VersionError::InvalidEncoding(
+                "receipt acknowledgement owner mismatch",
+            ));
+        }
+        Ok(())
+    }
+
     /// Whether this owner retains a resolution lease. Providers must also verify their durable managed-owner flag before using lease death to reclaim a receipt.
     pub fn has_resolution_lease(&self) -> bool {
         self.lease.is_some()

@@ -9,7 +9,7 @@
 use crate::{
     ast::{Expr, InternalRelationId, Statement},
     plan::{
-        AccessPathPlan, AggregateClassifier, CommandPlan, ComputePlan, JoinExecutionStrategy,
+        AccessPathPlan, AggregateClassifier, CommandPlan, ComputePlan, MutableSourcePlan,
         ProjectionPlan, QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
     },
     plpgsql::{ResolvedVariable, VariableResolver},
@@ -167,7 +167,8 @@ impl RuleQueryInput {
                     )
                 }
                 CommandPlan::Update(update) => {
-                    update.source = prepend(update.source.take().map(|s| *s), source).map(Box::new);
+                    update.source =
+                        prepend(update.source.take().map(|s| *s), source)?.map(Box::new);
                     add_native_condition(&mut update.predicate, &mut update.subqueries, predicate);
                     add_native_condition(
                         &mut update.predicate,
@@ -177,7 +178,8 @@ impl RuleQueryInput {
                     Ok(())
                 }
                 CommandPlan::Delete(delete) => {
-                    delete.source = prepend(delete.source.take().map(|s| *s), source).map(Box::new);
+                    delete.source =
+                        prepend(delete.source.take().map(|s| *s), source)?.map(Box::new);
                     add_native_condition(&mut delete.predicate, &mut delete.subqueries, predicate);
                     add_native_condition(
                         &mut delete.predicate,
@@ -239,7 +241,7 @@ fn attach_query(
     }
     match &mut query.root {
         RelationalPlan::QueryBlock(block) => {
-            block.from = prepend(block.from.take(), source);
+            block.from = prepend(block.from.take(), source)?;
             add_native_condition(&mut block.r#where, &mut block.subqueries, predicate);
             add_native_condition(&mut block.r#where, &mut block.subqueries, condition);
             Ok(())
@@ -306,26 +308,18 @@ fn add_native_condition(
     }
 }
 
-fn prepend(existing: Option<SourcePlan>, source: Option<SourcePlan>) -> Option<SourcePlan> {
-    let Some(source) = source else {
-        return existing;
-    };
-    Some(match existing {
-        Some(right) => SourcePlan::Join {
-            comma: false,
-            left: Box::new(source),
-            right: Box::new(right),
-            kind: crate::ast::JoinKind::Cross,
-            on: None,
-            using: None,
-            natural: false,
-            alias: None,
-            column_aliases: Vec::new(),
-            lateral: true,
-            strategy: JoinExecutionStrategy::Auto,
-        },
-        None => source,
-    })
+fn prepend(
+    existing: Option<SourcePlan>,
+    input: Option<SourcePlan>,
+) -> Result<Option<SourcePlan>, SQLError> {
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    owned::prepend(
+        existing.map(MutableSourcePlan::uncontrolled),
+        input.map(MutableSourcePlan::uncontrolled),
+        &control,
+    )?
+    .map(|source| Ok(source.into_rewrite_parts(&control)?.0))
+    .transpose()
 }
 
 fn projection_block(projections: Vec<ProjectionPlan>) -> QueryBlockPlan {

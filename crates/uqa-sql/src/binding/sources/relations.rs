@@ -28,22 +28,11 @@ impl SchemaScope {
     ) -> Result<RowSchema, SQLError> {
         #[cfg(test)]
         crate::binding::SOURCE_BINDINGS.with(|count| count.set(count.get() + 1));
-        let previous = matches!(
-            source,
-            SourcePlan::Table {
-                bound_columns: Some(_),
-                ..
-            }
-        )
-        .then(|| {
-            self.resolution
-                .set_lookup_mode(crate::catalog::resolution::RelationLookupMode::Bound)
-        });
+        let mode = source.relation_lookup_mode(self.resolution.lookup_mode());
+        let previous = self.resolution.set_lookup_mode(mode);
         let result =
             self.bind_selected_relation_source(routines, source, params, outer, observe_cte);
-        if let Some(previous) = previous {
-            self.resolution.set_lookup_mode(previous);
-        }
+        self.resolution.set_lookup_mode(previous);
         result
     }
 

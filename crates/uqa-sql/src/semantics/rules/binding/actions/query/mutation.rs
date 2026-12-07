@@ -273,7 +273,7 @@ impl MutationRuleInput {
             || (None, Vec::new(), None),
             |source| (Some(source.source), source.context, Some(source.schema)),
         );
-        block.from = prepend(target, source);
+        block.from = prepend(target, source)?;
         super::add_native_condition(&mut block.r#where, &mut block.subqueries, predicate);
         Ok(Self {
             resolver,

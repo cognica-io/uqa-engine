@@ -101,12 +101,20 @@ impl RelationNameResolution {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, SQLError> {
+        self.copy_with_lookup_mode(self.lookup_mode, control)
+    }
+
+    pub(crate) fn copy_with_lookup_mode(
+        &self,
+        mode: RelationLookupMode,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>, SQLError> {
         Self::from_inputs_with_control(
             self.search_path.iter().map(String::as_str),
             control.copy_text(&self.temporary_schema)?,
             self.temporary_namespace_allocated,
             &self.current_user,
-            self.lookup_mode,
+            mode,
             control,
         )
     }

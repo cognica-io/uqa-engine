@@ -102,13 +102,53 @@ pub(super) fn is_constant(
     resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
+    Ok(evaluation(expression, types, resolver, control)?.is_some())
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ConstantEvaluation {
+    Scalar,
+    Catalog,
+}
+
+pub(super) fn evaluation(
+    expression: &ScalarExpr,
+    types: Option<&dyn RoutineTypeCatalog>,
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<ConstantEvaluation>, SQLError> {
+    let mut evaluation = ConstantEvaluation::Scalar;
+    let constant = analyze(expression, types, resolver, control, &mut evaluation)?;
+    Ok(constant.then_some(evaluation))
+}
+
+fn all_constant(
+    operands: &[ScalarExpr],
+    mut check: impl FnMut(&ScalarExpr) -> Result<bool, SQLError>,
+) -> Result<bool, SQLError> {
+    for operand in operands {
+        if !check(operand)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn analyze(
+    expression: &ScalarExpr,
+    types: Option<&dyn RoutineTypeCatalog>,
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+    evaluation: &mut ConstantEvaluation,
+) -> Result<bool, SQLError> {
     control.check()?;
     if uqa_sql::catalog::collations::expression::scalar_clause(expression)
         .is_ok_and(|clause| clause.is_some())
     {
         return Ok(false);
     }
-    let constant = |expression: &ScalarExpr| is_constant(expression, types, resolver, control);
+    let mut constant =
+        |expression: &ScalarExpr| analyze(expression, types, resolver, control, evaluation);
     Ok(match expression {
         ScalarExpr::RetainedLiteral(literal) => immutable_retained(literal, types, control)?,
         ScalarExpr::Collated { expr, .. } => constant(expr)?,
@@ -125,10 +165,10 @@ pub(super) fn is_constant(
         ScalarExpr::Array(items)
         | ScalarExpr::Row(items)
         | ScalarExpr::And(items)
-        | ScalarExpr::Or(items) => items
-            .iter()
-            .try_fold(true, |all, item| Ok::<_, SQLError>(all && constant(item)?))?,
-        ScalarExpr::Cast { expr, ty, .. } => immutable_cast(expr, ty, types, resolver, control)?,
+        | ScalarExpr::Or(items) => all_constant(items, constant)?,
+        ScalarExpr::Cast { expr, ty, .. } => {
+            constant(expr)? && immutable_cast(expr, ty, types, resolver, control, evaluation)?
+        }
         ScalarExpr::CompositeRow { .. } => false,
         ScalarExpr::Binary { op, lhs, rhs } => {
             constant(lhs)? && constant(rhs)? && immutable_binary(*op, lhs, rhs, resolver, control)?
@@ -145,11 +185,9 @@ pub(super) fn is_constant(
         }
         ScalarExpr::InList { expr, list, .. } => {
             constant(expr)?
-                && list.iter().try_fold(true, |all, item| {
-                    Ok::<_, SQLError>(
-                        all && constant(item)?
-                            && immutable_binary(BinaryOp::Equal, expr, item, resolver, control)?,
-                    )
+                && all_constant(list, |item| {
+                    Ok(constant(item)?
+                        && immutable_binary(BinaryOp::Equal, expr, item, resolver, control)?)
                 })?
         }
         ScalarExpr::Case {
@@ -157,7 +195,10 @@ pub(super) fn is_constant(
             when,
             else_branch,
         } => {
-            base.as_deref().map(constant).transpose()?.unwrap_or(true)
+            base.as_deref()
+                .map(&mut constant)
+                .transpose()?
+                .unwrap_or(true)
                 && when.iter().try_fold(true, |all, (condition, result)| {
                     Ok::<_, SQLError>(all && constant(condition)? && constant(result)?)
                 })?
@@ -172,9 +213,7 @@ pub(super) fn is_constant(
             binding,
             args,
             ..
-        } if super::is_coalesce(name, binding.as_ref()) => args
-            .iter()
-            .try_fold(true, |all, item| Ok::<_, SQLError>(all && constant(item)?))?,
+        } if super::is_coalesce(name, binding.as_ref()) => all_constant(args, constant)?,
         ScalarExpr::Func {
             name,
             binding: Some(binding),
@@ -196,9 +235,7 @@ pub(super) fn is_constant(
                     Some(binding),
                     args.len(),
                 ) == FunctionVolatility::Immutable
-                && args
-                    .iter()
-                    .try_fold(true, |all, item| Ok::<_, SQLError>(all && constant(item)?))?
+                && all_constant(args, constant)?
         }
         _ => false,
     })
@@ -210,10 +247,8 @@ fn immutable_cast(
     types: Option<&dyn RoutineTypeCatalog>,
     resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
+    evaluation: &mut ConstantEvaluation,
 ) -> Result<bool, SQLError> {
-    if !is_constant(expr, types, resolver, control)? {
-        return Ok(false);
-    }
     let Some(target) = cast_type(ty, types, control)? else {
         return Ok(false);
     };
@@ -225,6 +260,9 @@ fn immutable_cast(
     };
     Ok(match source {
         Some(source) => {
+            if source.is_catalog_dependent() {
+                *evaluation = ConstantEvaluation::Catalog;
+            }
             uqa_sql::type_resolution::cast_volatility_with_control(&source, &target, control)?
                 == FunctionVolatility::Immutable
         }

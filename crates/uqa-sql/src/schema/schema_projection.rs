@@ -46,7 +46,8 @@ impl RowSchema {
         let mut removed = uqa_core::memory::ProductionVec::new(*control);
         removed.extend_from_slice(columns)?;
         removed.as_mut_slice().sort_unstable();
-        let metadata = super::production::copy::metadata_excluding(input, Some(&removed), control)?;
+        let metadata =
+            super::production::copy::metadata_for_layout(input, Some(&removed), None, control)?;
         super::production::copy::with_metadata(input, metadata, control)
     }
 

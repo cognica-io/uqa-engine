@@ -171,12 +171,7 @@ pub(super) fn action_query(
     subject: &RoleReference,
     control: &ProductionControl<'_>,
 ) -> Result<MutableQueryPlan, SQLError> {
-    let source = match (target, source) {
-        (Some(target), Some(source)) => Some(MutableSourcePlan::cross_join(
-            source, target, true, control,
-        )?),
-        (target, source) => target.or(source),
-    };
+    let source = super::super::super::owned::prepend(target, source, control)?;
     let mut query = query(
         MutableQueryPlan::projected(std::iter::empty(), control)?
             .replace_source(source, control)?,

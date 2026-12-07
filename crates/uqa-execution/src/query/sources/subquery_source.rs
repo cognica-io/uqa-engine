@@ -43,33 +43,12 @@ pub(super) fn build_subquery_source_operator<'a, S: Clone + Send + Sync + 'stati
             let body = specialized.as_deref().unwrap_or(body);
             let mut recheck_scope = ctes.enter_recheck_storage_pins(&visible_qualifier);
             let ctes: &mut CTEScope<S> = &mut recheck_scope;
-            if let Some(operator) =
-                try_build_streaming_subquery_with_sources(context, body, params, ctes, bindings)?
-            {
-                if let SourcePlan::Subquery {
-                    captured_output: Some(relation),
-                    ..
-                } = from
-                {
-                    return Ok(Box::new(crate::ColumnSelection::capturing_output(
-                        operator, *relation,
-                    )));
-                }
-                let source_columns = operator.schema().to_vec();
-                let qualifier = alias.as_deref().unwrap_or_default();
-                let operator = qualify_source_operator_with_columns(
-                    operator,
-                    &source_columns,
-                    qualifier,
-                    prune,
-                    column_aliases,
-                    ctes.lock_identities.emit,
-                );
-                return attach_closed_qualifier_filter(
-                    operator, qualifier, filters, context, params, ctes,
-                );
-            }
-            let operator = deferred_subquery_operator(context, body, params, ctes)?;
+            let operator = match try_build_streaming_subquery_with_sources(
+                context, body, params, ctes, bindings,
+            )? {
+                Some(operator) => operator,
+                None => deferred_subquery_operator(context, body, params, ctes)?,
+            };
             if let SourcePlan::Subquery {
                 captured_output: Some(relation),
                 ..

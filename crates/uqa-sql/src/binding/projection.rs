@@ -291,6 +291,22 @@ pub fn validate_query_block_references_with_control(
     outer: Option<&RowSchema>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
+    analyze_query_block_output_with_control(
+        routines, statement, schema, params, ctes, outer, control,
+    )
+    .map(drop)
+}
+
+/// Return the same public descriptor used for clause validation so a row producer can retain its analyzed field types.
+pub fn analyze_query_block_output_with_control(
+    routines: &dyn RoutineResolution,
+    statement: &QueryBlockPlan,
+    schema: &RowSchema,
+    params: &[SQLParam],
+    ctes: ControlledBindingContext<'_>,
+    outer: Option<&RowSchema>,
+    control: &ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
     let output = analyze_projection_output_schema_with_control(
         routines,
         &statement.projections,
@@ -309,7 +325,8 @@ pub fn validate_query_block_references_with_control(
         }
     }
     SchemaScope::for_analysis_with_control(ctes, control)?
-        .validate_query_block_clauses(routines, statement, schema, &output, params, outer)
+        .validate_query_block_clauses(routines, statement, schema, &output, params, outer)?;
+    Ok(output)
 }
 
 pub(super) fn visit_projection_star_metadata<'a>(

@@ -33,6 +33,7 @@ BINDINGS = (
     "scripts/verify-c-configurations.py", "scripts/tests/test_c_configurations.py",
     "scripts/tests/test_c_consumer_execution.py",
     ".github/scripts/c-sanitizer-cc.sh",
+    ".github/scripts/prepare-linux-sanitizer-memory.sh",
 )
 PACKAGES = (
     "scripts/*c-bindings*", "scripts/c_bindings_licenses.py", "scripts/c_bindings_native.py",

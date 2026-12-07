@@ -87,9 +87,28 @@ impl MutableSourcePlan {
         lateral: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::cross_product(left, right, lateral, false, control)
+    }
+
+    /// Add a preceding range item while retaining the original FROM item's namespace. The right input can refer to captured values on the left.
+    pub(crate) fn prepend_from_item(
+        left: Self,
+        right: Self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::cross_product(left, right, true, true, control)
+    }
+
+    fn cross_product(
+        left: Self,
+        right: Self,
+        lateral: bool,
+        comma: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         control.check()?;
         if let Some(mut copying) = Copying::for_rewrite(*control) {
-            let source = copying.cross_join_source(left, right, lateral)?;
+            let source = copying.cross_join_source(left, right, lateral, comma)?;
             return Ok(Self {
                 source,
                 memory: Some(copying.into_rewrite_memory()).into(),
@@ -103,7 +122,7 @@ impl MutableSourcePlan {
         );
         Ok(Self {
             source: SourcePlan::Join {
-                comma: false,
+                comma,
                 left: Box::new(left),
                 right: Box::new(right),
                 kind: JoinKind::Cross,

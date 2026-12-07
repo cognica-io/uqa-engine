@@ -86,10 +86,10 @@ pub use cte_controls::{analyze_recursive_control_step, extend_cte_generated_sche
 pub use preparation::resolve_variable_sites_owned;
 pub use projection::{
     analyze_projection_output_schema, analyze_projection_output_schema_with_control,
-    bind_projection_output_schema, bind_projection_output_schema_with_control,
-    validate_query_block_expression_types, validate_query_block_expression_types_with_control,
-    validate_query_block_references, validate_query_block_references_with_control,
-    ProjectionSchemas,
+    analyze_query_block_output_with_control, bind_projection_output_schema,
+    bind_projection_output_schema_with_control, validate_query_block_expression_types,
+    validate_query_block_expression_types_with_control, validate_query_block_references,
+    validate_query_block_references_with_control, ProjectionSchemas,
 };
 pub use routine_binding::{
     bind_expression_plan_routines_for_storage, bind_query_plan_routines_for_storage,
@@ -244,12 +244,7 @@ impl SchemaScope {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
-        let lookup_mode = if plan.relations_bound {
-            crate::catalog::resolution::RelationLookupMode::Bound
-        } else {
-            crate::catalog::resolution::RelationLookupMode::Dynamic
-        };
-        let previous = self.resolution.set_lookup_mode(lookup_mode);
+        let previous = self.resolution.set_lookup_mode(plan.relation_lookup_mode());
         let result = self
             .bind_query_inner_with_work(routines, plan, params, outer, work)
             .await;
@@ -273,7 +268,13 @@ impl SchemaScope {
         self.restore_cte_schemas(previous);
         let output = result?;
         self.collations.validate_query(plan)?;
-        Ok(output)
+        // Execution can receive a folded ROW value whose selectable descriptor belongs to this statement's analysis. Fresh analysis derives fields from the current scope.
+        match &plan.analyzed_output {
+            Some(analyzed) if !self.validate_references => {
+                output.with_record_fields_from_with_control(analyzed, &self.control())
+            }
+            _ => Ok(output),
+        }
     }
 
     fn bind_recursive_seed(

@@ -120,7 +120,7 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
         ctes,
         &context.ctes.production_resources()?.control(),
     )?;
-    crate::query::binding::validate_query_block_references(
+    let analyzed_output = crate::query::binding::analyze_query_block_output(
         context.ctes.routines,
         block,
         &source_schema,
@@ -243,5 +243,10 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
         resjunk,
         context.relational.runtime,
     )?;
-    Ok(Some(operator))
+    crate::ColumnSelection::with_analyzed_records(
+        operator,
+        body.analyzed_output.as_ref().unwrap_or(&analyzed_output),
+        &resources.control(),
+    )
+    .map(Some)
 }

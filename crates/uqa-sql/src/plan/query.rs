@@ -80,7 +80,30 @@ impl QueryBlockPlan {
     }
 }
 
+impl SourcePlan {
+    /// A range item whose columns were fixed at definition time keeps its catalog identity after a rewrite into another query.
+    pub(crate) fn relation_lookup_mode(
+        &self,
+        inherited: crate::catalog::resolution::RelationLookupMode,
+    ) -> crate::catalog::resolution::RelationLookupMode {
+        if matches!(
+            self,
+            Self::Table {
+                bound_columns: Some(_),
+                ..
+            }
+        ) {
+            crate::catalog::resolution::RelationLookupMode::Bound
+        } else {
+            inherited
+        }
+    }
+}
+
 impl QueryPlan {
+    pub fn relation_lookup_mode(&self) -> crate::catalog::resolution::RelationLookupMode {
+        crate::catalog::resolution::RelationLookupMode::from_bound(self.relations_bound)
+    }
     /// Rewrite every physical scalar node owned by this query exactly once,
     /// including CTEs, relational sources, and scalar-subquery plans.
     pub fn rewrite_scalar_expressions(&mut self, rewrite: &mut dyn FnMut(&mut ScalarExpr)) {

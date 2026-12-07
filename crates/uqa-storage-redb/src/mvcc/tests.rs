@@ -126,6 +126,15 @@ struct FaultBackend {
     syncs: Arc<AtomicUsize>,
 }
 
+impl FaultBackend {
+    fn write_counts(&self) -> (usize, usize) {
+        (
+            self.writes.load(Ordering::Relaxed),
+            self.syncs.load(Ordering::Relaxed),
+        )
+    }
+}
+
 impl StorageBackend for FaultBackend {
     fn len(&self) -> io::Result<u64> {
         self.storage.len()

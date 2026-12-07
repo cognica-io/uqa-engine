@@ -17,6 +17,26 @@ pub(super) struct Analysis<'a, 'c> {
     pub control: ProductionControl<'c>,
 }
 
+impl<'c> Analysis<'_, 'c> {
+    pub(super) fn in_lookup_mode<T>(
+        self,
+        mode: crate::catalog::resolution::RelationLookupMode,
+        analyze: impl FnOnce(Analysis<'_, 'c>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        if self.resolution.lookup_mode() == mode {
+            return analyze(self);
+        }
+        let resolution = self.resolution.copy_with_lookup_mode(mode, &self.control)?;
+        analyze(Analysis {
+            context: CorrelationContext {
+                resolution: &resolution,
+                ..self.context
+            },
+            control: self.control,
+        })
+    }
+}
+
 impl<'a> std::ops::Deref for Analysis<'a, '_> {
     type Target = CorrelationContext<'a>;
     fn deref(&self) -> &Self::Target {
