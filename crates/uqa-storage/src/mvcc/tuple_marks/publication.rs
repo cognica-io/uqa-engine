@@ -7,7 +7,8 @@
 //! A command prepares physical retirements privately. Reading a prepared header, taking a backup, opening a competing writer or finishing the command can publish its complete prefix.
 
 use super::super::{
-    DatabaseId, PreparedRecordCommit, VersionError, VersionResult, VersionedPersistence,
+    CommitSequence, DatabaseId, PreparedRecordCommit, VersionError, VersionResult,
+    VersionedPersistence,
 };
 use crate::read_control::StorageReadControl;
 use std::sync::Arc;
@@ -42,11 +43,15 @@ pub type TupleRetirementEntries = BudgetedVec<PreparedTupleRetirement>;
 
 /// A command owns preparation, while the provider serializes publication with other observers and writers. Completing a command permanently closes its admission.
 pub trait TupleRetirementPublication: Send + Sync {
+    /// Admit a header operation and identify the last prefix this command has published.
+    fn published_through(&self) -> VersionResult<Option<CommitSequence>>;
     fn prepare(
         &self,
         retirement: &PreparedTupleRetirement,
         control: &StorageReadControl,
     ) -> VersionResult<()>;
+    /// Release this command's working memory by publishing its prefix. A concurrent reader can already have published it since admission.
+    fn release_workspace(&self, previous: Option<CommitSequence>) -> VersionResult<bool>;
     fn finish(&self) -> VersionResult<()>;
 }
 
@@ -57,14 +62,30 @@ pub struct TupleRetirementCommand {
 }
 
 impl TupleRetirementCommand {
-    pub(in crate::mvcc) fn admit(
+    pub(in crate::mvcc) fn prepare_header(
         &self,
         persistence: &Arc<dyn VersionedPersistence>,
-    ) -> VersionResult<()> {
+        prepare: impl Fn() -> crate::StorageBackendResult<bool>,
+    ) -> crate::StorageBackendResult<bool> {
         if !Arc::ptr_eq(&self.persistence, persistence) {
-            return Err(VersionError::WrongDatabase);
+            return Err(VersionError::WrongDatabase.into_storage_error());
         }
-        Ok(())
+        let previous = self
+            .publication
+            .published_through()
+            .map_err(VersionError::into_storage_error)?;
+        match prepare() {
+            Err(crate::StorageBackendError::Memory(uqa_core::memory::MemoryError::Limit {
+                ..
+            })) if self
+                .publication
+                .release_workspace(previous)
+                .map_err(VersionError::into_storage_error)? =>
+            {
+                prepare()
+            }
+            result => result,
+        }
     }
 
     pub fn finish(&self) -> VersionResult<()> {

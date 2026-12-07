@@ -110,17 +110,16 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
-        command
-            .admit(&self.persistence)
-            .map_err(VersionError::into_storage_error)?;
-        self.compare_tuple_mark(
-            Some(command),
-            table,
-            location,
-            expected,
-            replacement,
-            control,
-        )
+        command.prepare_header(&self.persistence, || {
+            self.compare_tuple_mark(
+                Some(command),
+                table,
+                location,
+                expected,
+                replacement,
+                control,
+            )
+        })
     }
 }
 

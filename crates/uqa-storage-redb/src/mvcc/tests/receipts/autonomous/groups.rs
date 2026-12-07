@@ -71,7 +71,7 @@ fn a_reader_publishes_the_complete_group_in_one_sync_and_old_snapshots_remain_pi
                 assert_eq!(
                     peer.read_mark(TABLE, location(2), &control).unwrap(),
                     Some(mark(0))
-                )
+                );
             })
             .join()
             .unwrap();
@@ -106,6 +106,9 @@ fn a_reader_publishes_the_complete_group_in_one_sync_and_old_snapshots_remain_pi
     );
     assert!(session
         .prepare_retirement(&group, TABLE, location(6), None, mark(1), &control)
+        .is_err());
+    assert!(session
+        .prepare_retirement(&group, TABLE, location(5), Some(mark(0)), mark(0), &control)
         .is_err());
     assert_eq!(backend.write_counts().1, syncs + 2);
 }
@@ -244,9 +247,6 @@ fn prepared_headers_can_finish_with_no_unreserved_statement_memory() {
     prepare_rows(&session, &group, 1..=3, &control);
     let remaining = control.memory().available();
     let held = control.memory().reserve(remaining).unwrap();
-    assert!(session
-        .prepare_retirement(&group, TABLE, location(4), None, mark(0), &control)
-        .is_err());
     group.finish().unwrap();
     drop(held);
     for offset in 1..=4 {
@@ -317,4 +317,44 @@ fn a_command_cannot_prepare_a_header_for_an_independently_opened_database_copy()
     for store in [first, second] {
         assert_eq!(store.read_mark(TABLE, location(1), &control).unwrap(), None);
     }
+}
+
+#[test]
+fn one_row_of_workspace_handles_many_retirements() {
+    let backend = FaultBackend::default();
+    let records = Arc::new(open(&backend));
+    let session = VersionedKeyValueStore::new(records, None, VersionedSessionOptions::default());
+    let sizing = StorageReadControl::with_limit(1 << 20);
+    let single = session.begin_retirements().unwrap();
+    prepare_rows(&session, &single, 1..=1, &sizing);
+    single.finish().unwrap();
+    let tight = StorageReadControl::with_limit(sizing.memory().peak());
+    let command = session.begin_retirements().unwrap();
+    for offset in 2..=30 {
+        let previous = session.read_mark(TABLE, location(offset), &tight).unwrap();
+        assert!(session
+            .prepare_retirement(&command, TABLE, location(offset), previous, mark(0), &tight)
+            .unwrap());
+    }
+    command.finish().unwrap();
+    assert_eq!(tight.memory().used(), 0);
+    for offset in 2..=30 {
+        assert_eq!(
+            session.read_mark(TABLE, location(offset), &tight).unwrap(),
+            Some(mark(0))
+        );
+    }
+    let no_room = StorageReadControl::with_limit(0);
+    let command = session.begin_retirements().unwrap();
+    assert!(matches!(
+        session.prepare_retirement(&command, TABLE, location(31), None, mark(0), &no_room),
+        Err(uqa_storage::StorageBackendError::Memory(
+            uqa_core::memory::MemoryError::Limit { .. }
+        ))
+    ));
+    command.finish().unwrap();
+    assert_eq!(
+        session.read_mark(TABLE, location(31), &tight).unwrap(),
+        None
+    );
 }

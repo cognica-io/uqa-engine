@@ -38,12 +38,26 @@ struct State {
 #[derive(Default)]
 struct Owner(Mutex<CommandState>);
 
-#[derive(Default)]
 enum CommandState {
-    #[default]
-    Open,
+    Open(Option<CommitSequence>),
     Finished,
     Failed(Arc<VersionError>),
+}
+
+impl Default for CommandState {
+    fn default() -> Self {
+        Self::Open(None)
+    }
+}
+
+impl CommandState {
+    fn published_through(&self) -> VersionResult<Option<CommitSequence>> {
+        match self {
+            Self::Open(sequence) => Ok(*sequence),
+            Self::Finished => Err(VersionError::TransactionFinished),
+            Self::Failed(error) => Err(VersionError::TupleRetirementFailed(Arc::clone(error))),
+        }
+    }
 }
 
 struct Group {
@@ -165,6 +179,7 @@ impl State {
         let owner = Arc::clone(&group.owner);
         match group.publish() {
             Ok(range) => {
+                *lock(&owner.0) = CommandState::Open(Some(*range.end()));
                 let first = self
                     .committed
                     .as_ref()
@@ -218,6 +233,10 @@ impl Command {
 }
 
 impl TupleRetirementPublication for Command {
+    fn published_through(&self) -> VersionResult<Option<CommitSequence>> {
+        lock(&self.owner.0).published_through()
+    }
+
     fn prepare(
         &self,
         retirement: &PreparedTupleRetirement,
@@ -228,13 +247,7 @@ impl TupleRetirementPublication for Command {
             return Err(VersionError::WrongDatabase);
         }
         let mut state = lock(&self.store.tuple_publication.0);
-        match &*lock(&self.owner.0) {
-            CommandState::Open => (),
-            CommandState::Finished => return Err(VersionError::TransactionFinished),
-            CommandState::Failed(error) => {
-                return Err(VersionError::TupleRetirementFailed(Arc::clone(error)))
-            }
-        }
+        self.published_through()?;
         if state.pending.as_ref().is_some_and(|group| {
             !Arc::ptr_eq(&group.owner, &self.owner) || group.contains(retirement.key())
         }) {
@@ -249,6 +262,16 @@ impl TupleRetirementPublication for Command {
             state.publish()?;
         }
         Ok(())
+    }
+
+    fn release_workspace(&self, previous: Option<CommitSequence>) -> VersionResult<bool> {
+        let mut state = lock(&self.store.tuple_publication.0);
+        if state.pending.as_ref().is_some_and(|group| {
+            Arc::ptr_eq(&group.owner, &self.owner) && !group.entries.is_empty()
+        }) {
+            state.publish()?;
+        }
+        Ok(self.published_through()? != previous)
     }
 
     fn finish(&self) -> VersionResult<()> {
