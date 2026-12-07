@@ -435,8 +435,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             | ScalarExpr::QualifiedStar(_)
             | ScalarExpr::Default => return self.leaf_expression(expression, input, subqueries),
         };
-        self.catalog_operands(operands, expression, input, subqueries, work)
-            .await
+        // Construct operand analysis after dispatch. A parent observing a nested call has no catalog operand to retain.
+        let owner = self.scope.control().capture();
+        let analyze = || self.catalog_operands(operands, expression, input, subqueries, work);
+        if W::MAY_SUSPEND {
+            crate::construction::retain_with(owner.control(), analyze)?.await
+        } else {
+            crate::catalog::work::inline_with(analyze)
+        }
     }
 
     async fn catalog_operands<W: crate::catalog::work::Work + Send>(
