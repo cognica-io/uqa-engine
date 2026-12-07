@@ -470,7 +470,7 @@ pub(super) fn value_to_json(v: &Value) -> serde_json::Value {
         }
         Value::Temporal(t) => serde_json::Value::String(t.to_sql_string()),
         Value::Json(text) | Value::JsonB(text) => {
-            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
+            parse_json(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
         }
         Value::LegacyVector(vector) => legacy_vector_json(vector),
         Value::Array(array) => {

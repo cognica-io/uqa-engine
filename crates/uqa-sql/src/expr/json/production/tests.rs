@@ -120,6 +120,16 @@ fn postgres_json_keeps_object_keys_emitted_by_host_scalar_serializers() {
         let input = format!(r#"{{{name}:"1.00"}}"#);
         let document = parse_json(&input).unwrap();
         assert_eq!(document.as_object().unwrap()[key].as_str(), Some("1.00"));
+        for carrier in [
+            Value::Str(input.clone()),
+            Value::Json(input.clone()),
+            Value::JsonB(input.clone()),
+        ] {
+            assert_eq!(
+                crate::expr::json_carrier::core_value_to_json(&carrier).unwrap(),
+                document
+            );
+        }
         let value = Value::Str(input.clone());
         let control = ProductionControl::uncontrolled();
         assert_eq!(

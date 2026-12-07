@@ -36,17 +36,14 @@ pub fn core_value_to_json(value: &Value) -> crate::error::Result<serde_json::Val
                 || serde_json::Value::String(d.to_sql_string()),
                 serde_json::Value::Number,
             ),
-        Value::Str(s) => serde_json::from_str::<serde_json::Value>(s)
-            .unwrap_or_else(|_| serde_json::Value::String(s.clone())),
+        Value::Str(text) | Value::Json(text) | Value::JsonB(text) => super::json::parse_json(text)
+            .unwrap_or_else(|_| serde_json::Value::String(text.clone())),
         Value::FixedChar(s) => serde_json::Value::String(s.trim_end_matches(' ').to_string()),
         Value::Bytes(bytes) => serde_json::Value::String(String::from_utf8_lossy(bytes).into()),
         Value::BitString(_) | Value::TupleIdentifier(_) => {
             serde_json::Value::String(super::value_to_string(value)?)
         }
         Value::Temporal(t) => serde_json::Value::String(t.to_sql_string()),
-        Value::Json(text) | Value::JsonB(text) => {
-            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
-        }
         Value::Enum(value) => return Err(super::catalog_output_required(value)),
         Value::Datum(value) => return core_value_to_json(&super::datums::read(value)?),
         Value::Array(array) => serde_json::Value::Array(
