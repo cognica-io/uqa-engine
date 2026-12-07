@@ -8,13 +8,6 @@
 
 use super::*;
 
-fn counts(backend: &FaultBackend) -> (usize, usize) {
-    (
-        backend.writes.load(Ordering::Relaxed),
-        backend.syncs.load(Ordering::Relaxed),
-    )
-}
-
 #[test]
 fn empty_initialization_is_retained_but_repeated_observations_do_not_publish() {
     let backend = FaultBackend::default();
@@ -26,21 +19,21 @@ fn empty_initialization_is_retained_but_repeated_observations_do_not_publish() {
     .unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
     let coordinator = graph(&store, &control, |graph| Ok(graph.coordinator())).unwrap();
-    let before = counts(&backend);
+    let before = backend.write_counts();
     graph(&store, &control, |graph| {
         assert_eq!(graph.coordinator(), coordinator);
         assert!(!graph.checkpoint_changed());
         Ok(())
     })
     .unwrap();
-    assert_eq!(counts(&backend), before);
+    assert_eq!(backend.write_counts(), before);
     let participant = actor(&store, &control);
     let predicate = SerializablePredicate::object([5; 16]);
     graph(&store, &control, |graph| {
         graph.observe_read(participant.id(), predicate, &control)
     })
     .unwrap();
-    let before = counts(&backend);
+    let before = backend.write_counts();
     for _ in 0..3 {
         store.recover_serializable_participants(&control).unwrap();
         graph(&store, &control, |graph| {
@@ -49,7 +42,7 @@ fn empty_initialization_is_retained_but_repeated_observations_do_not_publish() {
         })
         .unwrap();
     }
-    assert_eq!(counts(&backend), before);
+    assert_eq!(backend.write_counts(), before);
     // A failed operation also leaves the durable pages untouched when it changed nothing.
     assert!(matches!(
         graph(&store, &control, |_| Err::<(), _>(
@@ -57,7 +50,7 @@ fn empty_initialization_is_retained_but_repeated_observations_do_not_publish() {
         )),
         Err(VersionError::TransactionSealed)
     ));
-    assert_eq!(counts(&backend), before);
+    assert_eq!(backend.write_counts(), before);
     graph(&store, &control, |graph| {
         graph.observe_read(
             participant.id(),
@@ -66,7 +59,7 @@ fn empty_initialization_is_retained_but_repeated_observations_do_not_publish() {
         )
     })
     .unwrap();
-    let after = counts(&backend);
+    let after = backend.write_counts();
     assert!(after.0 > before.0 && after.1 > before.1);
 }
 

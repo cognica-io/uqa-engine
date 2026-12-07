@@ -689,11 +689,7 @@ impl VersionedPersistence for SQLiteRecordStore {
         control: &StorageReadControl,
     ) -> VersionResult<()> {
         self.check_transaction(acknowledgement.transaction())?;
-        if owner.transaction() != acknowledgement.transaction() {
-            return Err(VersionError::InvalidEncoding(
-                "receipt acknowledgement owner mismatch",
-            ));
-        }
+        owner.validate_acknowledgement(acknowledgement)?;
         self.with_admission(control, |connection| {
             if owner.has_resolution_lease()
                 && receipts::validate_retained(connection, self.native, acknowledgement, control)?

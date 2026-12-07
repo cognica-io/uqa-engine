@@ -6,6 +6,7 @@
 
 //! Receipt ownership, admission limits and SSI references remain independent of history cleanup.
 
+mod completion;
 mod failure;
 mod process;
 
@@ -349,7 +350,11 @@ fn acknowledged_commits_survive_overlapping_history_after_their_terminal_owner_d
         })
         .unwrap();
     store
-        .acknowledge_transaction(ReceiptAcknowledgement::Committed(receipt), &control)
+        .acknowledge_retained_transaction(
+            &allocation,
+            ReceiptAcknowledgement::Committed(receipt),
+            &control,
+        )
         .unwrap();
     drop((publisher, publisher_view, allocation));
     assert_eq!(store.reclaim_transaction_receipts(&control).unwrap(), 0);

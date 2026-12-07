@@ -342,11 +342,7 @@ pub trait VersionedPersistence: Send + Sync {
         acknowledgement: super::ReceiptAcknowledgement,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        if owner.transaction() != acknowledgement.transaction() {
-            return Err(VersionError::InvalidEncoding(
-                "receipt acknowledgement owner mismatch",
-            ));
-        }
+        owner.validate_acknowledgement(acknowledgement)?;
         self.acknowledge_transaction(acknowledgement, control)
     }
 

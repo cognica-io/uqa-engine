@@ -6,7 +6,7 @@
 
 //! Bounded receipt admission and explicit resolution ownership share short durable writes.
 
-use redb::{ReadableTable, ReadableTableMetadata};
+use redb::{ReadableDatabase, ReadableTable, ReadableTableMetadata};
 use uqa_storage::{
     mvcc::{
         receipt_lease_id, ReceiptAcknowledgement, ReceiptReclamation, ReceiptReclamationBatch,
@@ -105,21 +105,34 @@ pub(super) fn allocate_managed(
 
 pub(super) fn acknowledge(
     store: &RedbRecordStore,
+    owner: Option<&RetainedTransactionAllocation>,
     acknowledgement: ReceiptAcknowledgement,
     control: &StorageReadControl,
 ) -> VersionResult<()> {
+    if let Some(owner) = owner {
+        owner.validate_acknowledgement(acknowledgement)?;
+    }
     control.cancellation().check()?;
     let id = acknowledgement.transaction();
     store.check_identity(id)?;
+    if owner.is_some_and(RetainedTransactionAllocation::has_resolution_lease) {
+        let read = store.database.begin_read().map_err(redb_error)?;
+        let managed = validate_acknowledgement(
+            &read.open_table(METADATA).map_err(redb_error)?,
+            &read.open_table(TRANSACTIONS).map_err(redb_error)?,
+            acknowledgement,
+        )?;
+        if managed {
+            // The lease protects this exact outcome until its last owner releases it for reclamation.
+            control.cancellation().check()?;
+            return Ok(());
+        }
+    }
     let transaction = physical_writer(&store.database)?;
     {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
-        if id.allocation() > codec::read_u64(&metadata, "allocated")? {
-            return Err(VersionError::UnknownTransaction);
-        }
         let mut receipts = transaction.open_table(TRANSACTIONS).map_err(redb_error)?;
-        acknowledgement.validate(codec::status(&receipts, id)?)?;
+        validate_acknowledgement(&metadata, &receipts, acknowledgement)?;
         if !acknowledge_row(&mut receipts, id.allocation())? {
             return Ok(());
         }
@@ -127,6 +140,22 @@ pub(super) fn acknowledge(
     control.cancellation().check()?;
     transaction.commit().map_err(redb_error)?;
     Ok(())
+}
+
+/// Read the durable ownership flag and validate the complete outcome at one physical snapshot.
+fn validate_acknowledgement(
+    metadata: &impl ReadableTable<&'static str, &'static [u8]>,
+    receipts: &impl ReadableTable<u64, &'static [u8]>,
+    acknowledgement: ReceiptAcknowledgement,
+) -> VersionResult<bool> {
+    let id = acknowledgement.transaction();
+    codec::validate_metadata(metadata, id.database())?;
+    if id.allocation() > codec::read_u64(metadata, "allocated")? {
+        return Err(VersionError::UnknownTransaction);
+    }
+    let (status, managed) = codec::status_and_owner(receipts, id)?;
+    acknowledgement.validate(status)?;
+    Ok(managed)
 }
 
 /// Mark terminal state without changing its receipt bytes or managed ownership. Recovery alone may change a pending abandoned owner to acknowledged-aborted.

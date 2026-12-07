@@ -97,10 +97,21 @@ pub(super) fn status(
     table: &impl ReadableTable<u64, &'static [u8]>,
     transaction: StorageTransactionId,
 ) -> VersionResult<CommitStatus> {
+    status_and_owner(table, transaction).map(|(status, _)| status)
+}
+
+pub(super) fn status_and_owner(
+    table: &impl ReadableTable<u64, &'static [u8]>,
+    transaction: StorageTransactionId,
+) -> VersionResult<(CommitStatus, bool)> {
     let Some(bytes) = table.get(transaction.allocation()).map_err(redb_error)? else {
-        return Ok(CommitStatus::Unknown);
+        return Ok((CommitStatus::Unknown, false));
     };
-    decode_status(transaction, bytes.value())
+    let bytes = bytes.value();
+    Ok((
+        decode_status(transaction, bytes)?,
+        bytes[0] & MANAGED_RECEIPT != 0,
+    ))
 }
 
 pub(super) const MANAGED_RECEIPT: u8 = 0x08;
