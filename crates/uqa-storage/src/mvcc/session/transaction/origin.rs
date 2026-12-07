@@ -38,13 +38,9 @@ impl Transaction {
         if let Some(transaction) = self.allocation {
             return Ok(transaction);
         }
-        let owner = match persistence.allocate_managed_transaction(control) {
-            Err(VersionError::ReceiptRetentionExhausted { .. }) => {
-                persistence.reclaim_transaction_receipts(control)?;
-                persistence.allocate_managed_transaction(control)?
-            }
-            result => result?,
-        };
+        let owner = crate::mvcc::receipts::with_receipt_capacity(persistence, control, || {
+            persistence.allocate_managed_transaction(control)
+        })?;
         let transaction = owner.transaction();
         self.allocation = Some(transaction);
         self.receipt_owner = Some(owner);

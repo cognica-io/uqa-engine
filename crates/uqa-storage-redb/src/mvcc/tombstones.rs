@@ -16,7 +16,7 @@ use uqa_storage::mvcc::{
 };
 use uqa_storage::read_control::StorageReadControl;
 
-use super::{codec, identifiers, physical_writer, RedbRecordStore, HEADS, METADATA, VERSIONS};
+use super::{codec, identifiers, RedbRecordStore, HEADS, METADATA, VERSIONS};
 use crate::error::redb_error;
 
 pub(super) fn epoch(
@@ -61,7 +61,7 @@ pub(super) fn reclaim(
     control: &StorageReadControl,
 ) -> VersionResult<TombstoneReclamationStep> {
     request.validate(control)?;
-    let transaction = physical_writer(&store.database)?;
+    let transaction = store.writer()?;
     let result = {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
         codec::validate_metadata(&metadata, store.identity)?;

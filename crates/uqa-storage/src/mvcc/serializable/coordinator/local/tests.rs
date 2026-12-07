@@ -12,6 +12,22 @@ fn id(allocation: u64) -> SerializableTransactionId {
 }
 
 #[test]
+fn releasing_the_last_local_participant_releases_its_allocations_and_allowance() {
+    let state = Arc::new(LocalSerializableState::default());
+    let owner = Arc::new(());
+    let allocation = allocation_counter::measure(|| {
+        let control = StorageReadControl::with_limit(4096);
+        let participant = state
+            .with_admission(&owner, &control, |leases| leases.retain(id(1), &control))
+            .unwrap();
+        drop(participant);
+        assert_eq!(control.memory().used(), 0);
+    });
+    assert!(allocation.count_total > 0);
+    assert_eq!((allocation.count_current, allocation.bytes_current), (0, 0));
+}
+
+#[test]
 fn participants_retain_the_database_and_gate_after_all_adapters_close() {
     let state = Arc::new(LocalSerializableState::default());
     let owner = Arc::new(());

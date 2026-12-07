@@ -68,7 +68,7 @@ impl Engine {
                     xid,
                     status: locker_status(strength),
                 },
-                None,
+                uqa_execution::row_locks::tuple_headers::TupleHeaderOperation::Lock,
             )?;
         }
         Ok(())

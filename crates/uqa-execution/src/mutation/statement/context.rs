@@ -29,6 +29,53 @@ pub struct MutationStatementContext<'a, S: Clone + 'static> {
 impl<S: Clone + 'static> Copy for MutationStatementContext<'_, S> {}
 
 impl<'a, S: Clone + 'static> MutationStatementContext<'a, S> {
+    /// Row preparation can share a physical publication while all output stays inside the command. A completed prefix is durable even when a later row fails.
+    pub(crate) fn with_tuple_retirements<'expr, T>(
+        &self,
+        private_rows: bool,
+        mut expressions: impl Iterator<Item = &'expr crate::ScalarExpr>,
+        tables: &[String],
+        event: uqa_sql::ast::TriggerEvent,
+        prepare: impl FnOnce(&MutationStatementContext<'_, S>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        if !private_rows {
+            return prepare(self);
+        }
+        let Some(command) = self
+            .mutation
+            .preparation
+            .staging
+            .commands
+            .begin_retirements()
+        else {
+            return prepare(self);
+        };
+        if expressions.any(|expression| {
+            uqa_sql::semantics::volatility::expr_contains_volatile_function(
+                self.query.source.volatility,
+                expression,
+            )
+        }) {
+            return prepare(self);
+        }
+        let triggers = self.mutation.preparation.referential.triggers.catalog;
+        for table in tables {
+            if triggers.has_row_triggers(table, event)? {
+                return prepare(self);
+            }
+        }
+        let mut scoped = *self;
+        scoped.mutation.preparation.staging.retirements = Some(&command);
+        let result = prepare(&scoped);
+        command.finish().map_err(|error| {
+            crate::storage_errors::storage_error(
+                "publish prepared tuple headers",
+                &error.into_storage_error(),
+            )
+        })?;
+        result
+    }
+
     pub fn with_destination<'b>(
         self,
         destination: Option<crate::mutation::returning::ReturningDestination<'b>>,

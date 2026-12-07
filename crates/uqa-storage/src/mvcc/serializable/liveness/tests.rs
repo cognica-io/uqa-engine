@@ -263,7 +263,8 @@ fn inline_lease_payload_drops_before_its_allowance_after_the_last_clone() {
 
 #[test]
 fn failed_local_lease_publication_returns_every_admitted_buffer() {
-    let payload = size_of::<Participant<LocalLeaseOwner<()>>>() + 2 * size_of::<usize>();
+    let payload = size_of::<Participant<LocalLeaseOwner<LocalSerializableLeases, ()>>>()
+        + 2 * size_of::<usize>();
     for limit in [
         0,
         payload - 1,

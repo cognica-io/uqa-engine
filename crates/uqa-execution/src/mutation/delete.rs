@@ -251,149 +251,173 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 cancel.clone(),
                 "deleted-row membership",
             );
-            for candidate_id in candidates.read_rows()? {
-                let (table_index, doc_id) = candidate_id?;
-                let storage_table = target_tables
-                    .get(table_index)
-                    .ok_or_else(|| {
-                        SQLError::Internal("mutation candidate has an invalid table ordinal".into())
-                    })?
-                    .clone();
-                cancel.check()?;
-                let Some(candidate_document) = read_context
-                    .mutation
-                    .preparation
-                    .referential
-                    .constraints
-                    .reads
-                    .get_document(&storage_table, doc_id)?
-                else {
-                    continue;
-                };
-                let target_row = crate::mutation::rows::target_row_for_storage(
-                    read_context
-                        .mutation
-                        .preparation
-                        .referential
-                        .assignment
-                        .rows,
-                    &stmt.table,
-                    &storage_table,
-                    &stmt.target_qualifier,
-                    doc_id,
-                    &candidate_document,
-                )?;
-                if !policies.allows_target(&target_row)? {
-                    continue;
-                }
-                for source_context in DeleteSourceRows::new(using_rows.as_ref())? {
-                    let source_context = source_context?;
-                    if !preselected {
-                        let joined = source_context
-                            .as_ref()
-                            .map(|source| crate::mutation::rows::join_rows(&target_row, source));
-                        if !qualification.qualifies(joined.as_ref().unwrap_or(&target_row))? {
-                            continue;
-                        }
-                    }
-                    let target = crate::mutation::locking::lock_physical_mutation_target(
-                        context.mutation.preparation.referential.locking.session,
-                        &storage_table,
-                        &stmt.target_qualifier,
-                        doc_id,
-                        uqa_sql::ast::LockStrength::ForUpdate,
-                    )?;
-                    let PhysicalMutationLockTarget::Present { identity, recheck } = target else {
-                        continue;
-                    };
-                    // Another command of the statement already wrote the row, which `PostgreSQL`'s `ExecDelete` skips as `TM_SelfModified`.
-                    if ctes.statement_wrote(&identity) {
-                        continue;
-                    }
-                    // A statement that the command's triggers or functions started wrote the row under a later command id; a BEFORE ROW trigger fetches the row through `GetTupleForTrigger`, whose error names an update.
-                    if ctes.statement_triggered_write(&identity) {
-                        let operation = if crate::mutation::triggers::has_before_row_triggers(
-                            &context.mutation.preparation.referential.triggers,
-                            &identity.table,
-                            uqa_sql::ast::TriggerEvent::Delete,
-                        )? {
-                            "updated"
-                        } else {
-                            "deleted"
-                        };
-                        return Err(crate::mutation::errors::triggered_modification_error(
-                            operation,
-                        ));
-                    }
-                    let storage_table = identity.table;
-                    let doc_id = identity.doc_id;
-                    let qualified = if recheck {
-                        context
+            let private_rows = stmt.returning.is_empty()
+                && stmt.source.is_none()
+                && !has_runtime_scope
+                && !policies.applies();
+            context.with_tuple_retirements(
+                private_rows,
+                stmt.expressions(),
+                &target_tables,
+                uqa_sql::ast::TriggerEvent::Delete,
+                |context| {
+                    for candidate_id in candidates.read_rows()? {
+                        let (table_index, doc_id) = candidate_id?;
+                        let storage_table = target_tables
+                            .get(table_index)
+                            .ok_or_else(|| {
+                                SQLError::Internal(
+                                    "mutation candidate has an invalid table ordinal".into(),
+                                )
+                            })?
+                            .clone();
+                        cancel.check()?;
+                        let Some(candidate_document) = read_context
                             .mutation
                             .preparation
                             .referential
                             .constraints
-                            .transactions
-                            .refresh_explicit_statement_snapshot()?;
-                        recheck_delete_candidate(DeleteCandidateRecheck {
-                            policies: &policies,
-                            reads: context.mutation.preparation.referential.constraints.reads,
-                            rows: context.mutation.preparation.referential.assignment.rows,
-                            expressions: read_context
+                            .reads
+                            .get_document(&storage_table, doc_id)?
+                        else {
+                            continue;
+                        };
+                        let target_row = crate::mutation::rows::target_row_for_storage(
+                            read_context
                                 .mutation
                                 .preparation
                                 .referential
                                 .assignment
-                                .expressions,
-                            stmt,
-                            storage_table: &storage_table,
-                            params,
-                            ctes: &snapshot_ctes,
+                                .rows,
+                            &stmt.table,
+                            &storage_table,
+                            &stmt.target_qualifier,
                             doc_id,
-                            source_context: source_context.as_ref(),
-                        })?
-                    } else {
-                        Some((candidate_document.clone(), source_context))
-                    };
-                    let Some((doc, returning_context)) = qualified else {
-                        continue;
-                    };
-                    if completed_ids.contains(&storage_table, doc_id)? {
-                        continue;
-                    }
-                    if crate::mutation::triggers::fire_before_row_triggers(
-                        &context.mutation.preparation.referential.triggers,
-                        &storage_table,
-                        uqa_sql::ast::TriggerEvent::Delete,
-                        doc_id,
-                        Some(&doc),
-                        None,
-                        &[],
-                    )?
-                    .is_some()
-                    {
-                        let removed = deleted.prepare(
-                            context,
-                            stmt,
-                            params,
-                            &snapshot_ctes,
-                            MutationCandidate {
-                                identity: PhysicalDocumentIdentity {
-                                    table: storage_table.clone(),
-                                    doc_id,
-                                },
-                                document: doc,
-                                context: returning_context,
-                            },
-                            &|_, _| Ok(false),
+                            &candidate_document,
                         )?;
-                        if removed {
-                            completed_ids.insert(&storage_table, doc_id)?;
-                            affected += 1;
+                        if !policies.allows_target(&target_row)? {
+                            continue;
+                        }
+                        for source_context in DeleteSourceRows::new(using_rows.as_ref())? {
+                            let source_context = source_context?;
+                            if !preselected {
+                                let joined = source_context.as_ref().map(|source| {
+                                    crate::mutation::rows::join_rows(&target_row, source)
+                                });
+                                if !qualification
+                                    .qualifies(joined.as_ref().unwrap_or(&target_row))?
+                                {
+                                    continue;
+                                }
+                            }
+                            let target = crate::mutation::locking::lock_physical_mutation_target(
+                                context.mutation.preparation.referential.locking.session,
+                                &storage_table,
+                                &stmt.target_qualifier,
+                                doc_id,
+                                uqa_sql::ast::LockStrength::ForUpdate,
+                            )?;
+                            let PhysicalMutationLockTarget::Present { identity, recheck } = target
+                            else {
+                                continue;
+                            };
+                            // Another command of the statement already wrote the row, which `PostgreSQL`'s `ExecDelete` skips as `TM_SelfModified`.
+                            if ctes.statement_wrote(&identity) {
+                                continue;
+                            }
+                            // A statement that the command's triggers or functions started wrote the row under a later command id; a BEFORE ROW trigger fetches the row through `GetTupleForTrigger`, whose error names an update.
+                            if ctes.statement_triggered_write(&identity) {
+                                let operation =
+                                    if crate::mutation::triggers::has_before_row_triggers(
+                                        &context.mutation.preparation.referential.triggers,
+                                        &identity.table,
+                                        uqa_sql::ast::TriggerEvent::Delete,
+                                    )? {
+                                        "updated"
+                                    } else {
+                                        "deleted"
+                                    };
+                                return Err(crate::mutation::errors::triggered_modification_error(
+                                    operation,
+                                ));
+                            }
+                            let storage_table = identity.table;
+                            let doc_id = identity.doc_id;
+                            let qualified = if recheck {
+                                context
+                                    .mutation
+                                    .preparation
+                                    .referential
+                                    .constraints
+                                    .transactions
+                                    .refresh_explicit_statement_snapshot()?;
+                                recheck_delete_candidate(DeleteCandidateRecheck {
+                                    policies: &policies,
+                                    reads: context
+                                        .mutation
+                                        .preparation
+                                        .referential
+                                        .constraints
+                                        .reads,
+                                    rows: context.mutation.preparation.referential.assignment.rows,
+                                    expressions: read_context
+                                        .mutation
+                                        .preparation
+                                        .referential
+                                        .assignment
+                                        .expressions,
+                                    stmt,
+                                    storage_table: &storage_table,
+                                    params,
+                                    ctes: &snapshot_ctes,
+                                    doc_id,
+                                    source_context: source_context.as_ref(),
+                                })?
+                            } else {
+                                Some((candidate_document.clone(), source_context))
+                            };
+                            let Some((doc, returning_context)) = qualified else {
+                                continue;
+                            };
+                            if completed_ids.contains(&storage_table, doc_id)? {
+                                continue;
+                            }
+                            if crate::mutation::triggers::fire_before_row_triggers(
+                                &context.mutation.preparation.referential.triggers,
+                                &storage_table,
+                                uqa_sql::ast::TriggerEvent::Delete,
+                                doc_id,
+                                Some(&doc),
+                                None,
+                                &[],
+                            )?
+                            .is_some()
+                            {
+                                let removed = deleted.prepare(
+                                    context,
+                                    stmt,
+                                    params,
+                                    &snapshot_ctes,
+                                    MutationCandidate {
+                                        identity: PhysicalDocumentIdentity {
+                                            table: storage_table.clone(),
+                                            doc_id,
+                                        },
+                                        document: doc,
+                                        context: returning_context,
+                                    },
+                                    &|_, _| Ok(false),
+                                )?;
+                                if removed {
+                                    completed_ids.insert(&storage_table, doc_id)?;
+                                    affected += 1;
+                                }
+                            }
                         }
                     }
-                }
-            }
+                    Ok(())
+                },
+            )?;
             let published = overlay.finish();
             if deleted.prepared.rows() != 0 {
                 context.mutation.state.prepare_writer()?;

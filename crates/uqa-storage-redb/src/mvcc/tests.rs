@@ -120,6 +120,7 @@ fn remove_backup_metadata_for_predecessor(transaction: &WriteTransaction) {
 #[derive(Clone, Debug, Default)]
 struct FaultBackend {
     storage: Arc<InMemoryBackend>,
+    synced_image: Option<Arc<std::sync::Mutex<Vec<u8>>>>,
     fail_sync: Arc<AtomicBool>,
     read_bytes: Arc<AtomicUsize>,
     writes: Arc<AtomicUsize>,
@@ -155,7 +156,13 @@ impl StorageBackend for FaultBackend {
         if self.fail_sync.swap(false, Ordering::Relaxed) {
             Err(io::Error::other("injected synchronization failure"))
         } else {
-            self.storage.sync_data()
+            self.storage.sync_data()?;
+            if let Some(image) = &self.synced_image {
+                let mut image = image.lock().unwrap();
+                image.resize(usize::try_from(self.storage.len()?).unwrap(), 0);
+                self.storage.read(0, &mut image)?;
+            }
+            Ok(())
         }
     }
 }

@@ -227,6 +227,10 @@ impl<'a> MutationPolicies<'a> {
         }
     }
 
+    pub(crate) fn applies(&self) -> bool {
+        self.0.is_some()
+    }
+
     pub(crate) fn filters_target(&self) -> bool {
         self.0.as_ref().is_some_and(|table| table.visible.is_some())
     }

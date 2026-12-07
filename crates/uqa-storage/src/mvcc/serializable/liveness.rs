@@ -74,24 +74,36 @@ struct LocalEntry {
     lease: Weak<dyn ParticipantLease>,
 }
 
-struct LocalLeaseOwner<T> {
-    registry: Arc<LocalSerializableLeases>,
+pub(super) trait LocalLeaseRegistry: Send + Sync + 'static {
+    fn leases(&self) -> &LocalSerializableLeases;
+}
+
+struct LocalLeaseOwner<R: LocalLeaseRegistry, T> {
+    registry: Arc<R>,
     _retained: T,
 }
 
-impl<T> Drop for LocalLeaseOwner<T> {
+impl<R: LocalLeaseRegistry, T> Drop for LocalLeaseOwner<R, T> {
     fn drop(&mut self) {
         // This private list lock never enters SSI/provider admission or closes physical owners. Participant construction occurs outside it, so failed publication can release its lease here too.
-        self.registry.reclaim();
+        self.registry.leases().reclaim();
     }
 }
 
 /// Liveness for an exclusively owned database or one browser/in-memory owner. File-backed multiprocess providers must use native leases instead. The entries and their capacity share the owner's allowance; live handles retain the registry through their lease payload.
-pub struct LocalSerializableLeases(Mutex<BudgetedVec<LocalEntry>>);
+#[derive(Default)]
+pub struct LocalSerializableLeases(Mutex<Option<BudgetedVec<LocalEntry>>>);
+
+impl LocalLeaseRegistry for LocalSerializableLeases {
+    fn leases(&self) -> &LocalSerializableLeases {
+        self
+    }
+}
 
 impl LocalSerializableLeases {
     pub(super) fn shared(&self, id: SerializableTransactionId) -> Option<SerializableParticipant> {
         let entries = self.0.lock();
+        let entries = entries.as_ref()?;
         let position = entries
             .binary_search_by_key(&key(id), |entry| key(entry.id))
             .ok()?;
@@ -102,7 +114,7 @@ impl LocalSerializableLeases {
     }
 
     pub fn new(memory: &MemoryBudget) -> Self {
-        Self(Mutex::new(BudgetedVec::new(memory)))
+        Self(Mutex::new(Some(BudgetedVec::new(memory))))
     }
 
     pub fn retain(
@@ -120,20 +132,27 @@ impl LocalSerializableLeases {
         retained: T,
         control: &StorageReadControl,
     ) -> VersionResult<SerializableParticipant> {
+        Self::retain_from(self, id, retained, control)
+    }
+
+    pub(super) fn retain_from<R: LocalLeaseRegistry, T: Send + Sync + 'static>(
+        registry: &Arc<R>,
+        id: SerializableTransactionId,
+        retained: T,
+        control: &StorageReadControl,
+    ) -> VersionResult<SerializableParticipant> {
         control.check()?;
         let participant = SerializableParticipant::retain_value(
             id,
             LocalLeaseOwner {
-                registry: Arc::clone(self),
+                registry: Arc::clone(registry),
                 _retained: retained,
             },
             control,
         )?;
-        let mut entries = self.0.lock();
+        let mut entries = registry.leases().0.lock();
         prune(&mut entries);
-        if entries.is_empty() {
-            *entries = BudgetedVec::new(control.memory());
-        }
+        let entries = entries.get_or_insert_with(|| BudgetedVec::new(control.memory()));
         let position = entries
             .binary_search_by_key(&key(id), |entry| key(entry.id))
             .err()
@@ -151,6 +170,9 @@ impl LocalSerializableLeases {
 
     pub fn is_alive(&self, id: SerializableTransactionId) -> bool {
         let entries = self.0.lock();
+        let Some(entries) = entries.as_ref() else {
+            return false;
+        };
         entries
             .binary_search_by_key(&key(id), |entry| key(entry.id))
             .is_ok_and(|position| entries[position].lease.strong_count() != 0)
@@ -161,7 +183,10 @@ impl LocalSerializableLeases {
     }
 }
 
-fn prune(entries: &mut BudgetedVec<LocalEntry>) {
+fn prune(registry: &mut Option<BudgetedVec<LocalEntry>>) {
+    let Some(entries) = registry.as_mut() else {
+        return;
+    };
     let mut kept = 0;
     for index in 0..entries.len() {
         if entries[index].lease.strong_count() != 0 {
@@ -171,7 +196,7 @@ fn prune(entries: &mut BudgetedVec<LocalEntry>) {
     }
     entries.truncate(kept);
     if entries.is_empty() {
-        *entries = BudgetedVec::new(entries.budget());
+        *registry = None;
     }
 }
 

@@ -219,6 +219,9 @@ pub struct PreparedRecordCommit {
     reclamation_epoch: Option<u64>,
 }
 
+/// Provider encoding workspace charged to the same allowance as the prepared record.
+pub type RecordEncodingBuffer = BudgetedVec<u8>;
+
 impl PreparedRecordCommit {
     pub fn new(writes: &[RecordWrite<'_>], control: &StorageReadControl) -> VersionResult<Self> {
         control.cancellation().check()?;

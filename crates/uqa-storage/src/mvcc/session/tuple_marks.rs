@@ -8,11 +8,13 @@ use super::{StorageBackendResult, StorageReadControl, VersionError, VersionedKey
 use crate::{
     document_store::identifiers::DocumentIdNamespace,
     mvcc::{
-        BorrowedRecord, TupleMarkRecordLayout, TupleVersionMark, TupleVersionMarks, VersionResult,
+        receipts::with_receipt_capacity, BorrowedRecord, CommitSequence, CommittedRecordSnapshot,
+        PreparedRecordCommit, PreparedTupleRetirement, RecordWrite, TupleMarkRecordLayout,
+        TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, VersionResult,
     },
     KeyValueStore, StorageBackendError,
 };
-use uqa_core::TupleLocation;
+use uqa_core::{memory::BudgetedVec, TupleLocation};
 
 fn decode_mark(
     layout: &dyn TupleMarkRecordLayout,
@@ -26,7 +28,27 @@ fn decode_mark(
         .transpose()
 }
 
+fn write_conflict(error: &StorageBackendError) -> bool {
+    let StorageBackendError::Backend { source, .. } = error else {
+        return false;
+    };
+    matches!(
+        source.downcast_ref::<VersionError>(),
+        Some(VersionError::WriteConflict { .. })
+    )
+}
+
 impl TupleVersionMarks for VersionedKeyValueStore {
+    fn begin_retirements(&self) -> Option<TupleRetirementCommand> {
+        Some(TupleRetirementCommand {
+            persistence: std::sync::Arc::clone(&self.persistence),
+            publication: self
+                .persistence
+                .autonomous_record_writer()?
+                .begin_retirements()?,
+        })
+    }
+
     fn committed_tuple_metadata(
         &self,
         database: crate::mvcc::DatabaseId,
@@ -34,7 +56,14 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         if database != self.persistence.database_id() {
             return None;
         }
-        self.tuple_metadata_commits.lock().clone()
+        let own = self.tuple_metadata_commits.lock().clone();
+        let grouped = self
+            .persistence
+            .autonomous_record_writer()
+            .and_then(super::super::AutonomousRecordWriter::committed_retirements);
+        own.into_iter()
+            .chain(grouped)
+            .max_by_key(|range| *range.end())
     }
 
     fn read_mark(
@@ -47,6 +76,7 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         let key = layout
             .key(table, location, control)
             .map_err(VersionError::into_storage_error)?;
+        self.before_tuple_read(&key)?;
         let mut mark = None;
         self.persistence
             .snapshot(control)
@@ -68,60 +98,155 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
+        self.compare_tuple_mark(None, table, location, expected, replacement, control)
+    }
+
+    fn prepare_retirement(
+        &self,
+        command: &TupleRetirementCommand,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        command.prepare_header(&self.persistence, || {
+            self.compare_tuple_mark(
+                Some(command),
+                table,
+                location,
+                expected,
+                replacement,
+                control,
+            )
+        })
+    }
+}
+
+impl VersionedKeyValueStore {
+    fn before_tuple_read(&self, key: &[u8]) -> StorageBackendResult<()> {
+        if let Some(writer) = self.persistence.autonomous_record_writer() {
+            writer
+                .before_tuple_read(key)
+                .map_err(VersionError::into_storage_error)?;
+        }
+        Ok(())
+    }
+
+    fn compare_tuple_mark(
+        &self,
+        command: Option<&TupleRetirementCommand>,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: Option<TupleVersionMark>,
+        replacement: TupleVersionMark,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
         let _admission = self.admit_autonomous_write()?;
         self.write_cancellation.check()?;
         let layout = self.persistence.tuple_mark_record_layout();
         let key = layout
             .key(table, location, control)
             .map_err(VersionError::into_storage_error)?;
-        let writer = self.new_controlled_session(control);
-        let result = writer.with_versioned_record_mutation(|_, view, batch| {
-            let mut previous = None;
-            view.visit_value(&key, control, &mut |record| {
-                previous = decode_mark(layout, &key, record, control)?;
-                Ok(())
-            })
-            .map_err(VersionError::into_storage_error)?;
+        self.before_tuple_read(&key)?;
+        let result = self.publish_tuple_metadata(&key, control, command, |record| {
+            let previous = decode_mark(layout, &key, record, control)?;
             if previous != expected {
-                return Ok(false);
+                return Ok((false, None));
             }
-            if previous != Some(replacement) {
-                let value = layout
-                    .encode(table, location, replacement, control)
-                    .map_err(VersionError::into_storage_error)?;
-                batch.put(&key, &value)?;
-            }
-            Ok(true)
+            let value = (previous != Some(replacement))
+                .then(|| layout.encode(table, location, replacement, control))
+                .transpose()?;
+            Ok((true, value))
         });
         match result {
-            Ok(true) if expected != Some(replacement) => {
-                self.record_tuple_metadata_commit(&writer);
-                Ok(true)
-            }
-            Err(StorageBackendError::Backend { source, .. })
-                if matches!(
-                    source.downcast_ref::<VersionError>(),
-                    Some(VersionError::WriteConflict { .. })
-                ) =>
-            {
-                writer.rollback_transaction()?;
-                Ok(false)
-            }
+            Err(error) if write_conflict(&error) => Ok(false),
             other => other,
         }
     }
 }
 
 impl VersionedKeyValueStore {
-    /// The invoking session holds autonomous-write admission. The independent writer's own receipt proves the exact revision even if another session has already committed.
-    pub(super) fn record_tuple_metadata_commit(&self, writer: &Self) {
-        if let Some(receipt) = writer.completed_commit() {
-            let mut commits = self.tuple_metadata_commits.lock();
-            let first = commits
-                .as_ref()
-                .filter(|range| range.end().successor().ok() == Some(receipt.sequence))
-                .map_or(receipt.sequence, |range| *range.start());
-            *commits = Some(first..=receipt.sequence);
+    /// The invoking session holds autonomous-write admission. Evaluate against committed rows only, including a tombstone's revision, and certify the sequence returned by this publication.
+    pub(super) fn publish_tuple_metadata<T>(
+        &self,
+        key: &[u8],
+        control: &StorageReadControl,
+        command: Option<&TupleRetirementCommand>,
+        evaluate: impl Fn(Option<BorrowedRecord<'_>>) -> VersionResult<(T, Option<BudgetedVec<u8>>)>,
+    ) -> StorageBackendResult<T> {
+        let observe = |snapshot: &dyn CommittedRecordSnapshot| {
+            let mut observed = None;
+            snapshot.visit_value(key, control, &mut |record| {
+                let (result, value) = evaluate(record)?;
+                observed = Some((result, value, record.and_then(|row| row.revision)));
+                Ok(())
+            })?;
+            observed.ok_or(VersionError::InvalidEncoding("missing record observation"))
+        };
+        let (result, sequence) = if let Some(writer) = self.persistence.autonomous_record_writer() {
+            let snapshot = self
+                .persistence
+                .snapshot(control)
+                .map_err(VersionError::into_storage_error)?;
+            let (result, value, expected) =
+                observe(&*snapshot).map_err(VersionError::into_storage_error)?;
+            let Some(value) = value else {
+                return Ok(result);
+            };
+            let write = RecordWrite {
+                key,
+                expected,
+                value: Some(&value),
+            };
+            let prepared = PreparedRecordCommit::new_at_snapshot(&[write], &*snapshot, control)
+                .map_err(VersionError::into_storage_error)?;
+            if let Some(command) = command {
+                let retirement = PreparedTupleRetirement {
+                    database: self.persistence.database_id(),
+                    commit: std::sync::Arc::new(prepared),
+                };
+                with_receipt_capacity(&*self.persistence, control, || {
+                    command.publication.prepare(&retirement, control)
+                })
+                .map_err(VersionError::into_storage_error)?;
+                return Ok(result);
+            }
+            let sequence = with_receipt_capacity(&*self.persistence, control, || {
+                writer.publish(&prepared, control)
+            })
+            .map_err(VersionError::into_storage_error)?;
+            (result, Some(sequence))
+        } else {
+            let writer = self.new_controlled_session(control);
+            match writer.write_with_receipt(|transaction| {
+                let (result, value, _) = observe(&*transaction.committed_snapshot())?;
+                if let Some(value) = value {
+                    transaction.replace(key, Some(&value), control)?;
+                }
+                Ok(result)
+            }) {
+                Ok((result, receipt)) => (result, receipt.map(|receipt| receipt.sequence)),
+                Err(error) => {
+                    if write_conflict(&error) {
+                        writer.rollback_transaction()?;
+                    }
+                    return Err(error);
+                }
+            }
+        };
+        if let Some(sequence) = sequence {
+            self.record_tuple_metadata_sequence(sequence);
         }
+        Ok(result)
+    }
+
+    fn record_tuple_metadata_sequence(&self, sequence: CommitSequence) {
+        let mut commits = self.tuple_metadata_commits.lock();
+        let first = commits
+            .as_ref()
+            .filter(|range| range.end().successor().ok() == Some(sequence))
+            .map_or(sequence, |range| *range.start());
+        *commits = Some(first..=sequence);
     }
 }

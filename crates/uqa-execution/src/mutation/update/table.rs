@@ -357,182 +357,200 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                 cancel.clone(),
                 "UPDATE locked rows",
             );
-            for candidate_id in candidates.read_rows()? {
-                let (table_index, doc_id) = candidate_id?;
-                let storage_table = target_tables
-                    .get(table_index)
-                    .ok_or_else(|| {
-                        SQLError::Internal("mutation candidate has an invalid table ordinal".into())
-                    })?
-                    .clone();
-                cancel.check()?;
-                let Some(candidate) = read_context
-                    .mutation
-                    .preparation
-                    .referential
-                    .constraints
-                    .reads
-                    .raw_document(&storage_table, doc_id)?
-                else {
-                    continue;
-                };
-                let candidate_row = crate::mutation::rows::target_row_for_storage(
-                    read_context
-                        .mutation
-                        .preparation
-                        .referential
-                        .assignment
-                        .rows,
-                    &stmt.table,
-                    &storage_table,
-                    &stmt.target_qualifier,
-                    doc_id,
-                    &candidate,
-                )?;
-                if !policies.allows_target(&candidate_row)? {
-                    continue;
-                }
-                if let Some(filter) = stmt.predicate.as_ref() {
-                    if !qualification.evaluate(
-                        read_context,
-                        &snapshot_ctes,
-                        filter,
-                        &candidate_row,
-                        (&storage_table, doc_id),
-                        params,
-                    )? {
-                        continue;
-                    }
-                }
-                let projected = super::projection::project_update_row(
-                    read_context.mutation.preparation.referential.assignment,
-                    stmt,
-                    params,
-                    &snapshot_ctes,
-                    candidate.clone(),
-                    &candidate_row,
-                )?;
-                let target = crate::mutation::locking::lock_physical_mutation_target(
-                    context.mutation.preparation.referential.locking.session,
-                    &storage_table,
-                    &stmt.target_qualifier,
-                    doc_id,
-                    crate::query::locking::context::update_lock_strength(
-                        context.mutation.preparation.referential.locking.catalog,
-                        &storage_table,
-                        &assigned_columns,
-                    ),
-                )?;
-                let PhysicalMutationLockTarget::Present { identity, recheck } = target else {
-                    continue;
-                };
-                // Another command of the statement already wrote the row, which `PostgreSQL`'s `ExecUpdate` skips as `TM_SelfModified`.
-                if ctes.statement_wrote(&identity) {
-                    continue;
-                }
-                // A statement that the command's triggers or functions started wrote the row under a later command id.
-                if ctes.statement_triggered_write(&identity) {
-                    return Err(crate::mutation::errors::triggered_modification_error(
-                        "updated",
-                    ));
-                }
-                let storage_table = identity.table;
-                let doc_id = identity.doc_id;
-                if completed_ids.contains(&storage_table, doc_id)? {
-                    continue;
-                }
-                if recheck {
-                    context
-                        .mutation
-                        .preparation
-                        .referential
-                        .constraints
-                        .transactions
-                        .refresh_explicit_statement_snapshot()?;
-                }
-                let Some(original_doc) = context
-                    .mutation
-                    .preparation
-                    .referential
-                    .locking
-                    .rows
-                    .get_document_for_mutation(&storage_table, doc_id)?
-                else {
-                    continue;
-                };
-                let doc = if recheck {
-                    let target_row = crate::mutation::rows::target_row_for_storage(
-                        context.mutation.preparation.referential.assignment.rows,
-                        &stmt.table,
-                        &storage_table,
-                        &stmt.target_qualifier,
-                        doc_id,
-                        &original_doc,
-                    )?;
-                    if !policies.allows_target(&target_row)? {
-                        continue;
-                    }
-                    if let Some(filter) = stmt.predicate.as_ref() {
-                        let refreshed = MutationStatementContext {
-                            query: context.query,
-                            mutation: read_context.mutation,
-                            snapshots: read_context.snapshots,
+            let private_rows = stmt.returning.is_empty()
+                && stmt.source.is_none()
+                && !has_runtime_scope
+                && !policies.applies();
+            context.with_tuple_retirements(
+                private_rows,
+                stmt.expressions(),
+                &target_tables,
+                uqa_sql::ast::TriggerEvent::Update,
+                |context| {
+                    for candidate_id in candidates.read_rows()? {
+                        let (table_index, doc_id) = candidate_id?;
+                        let storage_table = target_tables
+                            .get(table_index)
+                            .ok_or_else(|| {
+                                SQLError::Internal(
+                                    "mutation candidate has an invalid table ordinal".into(),
+                                )
+                            })?
+                            .clone();
+                        cancel.check()?;
+                        let Some(candidate) = read_context
+                            .mutation
+                            .preparation
+                            .referential
+                            .constraints
+                            .reads
+                            .raw_document(&storage_table, doc_id)?
+                        else {
+                            continue;
                         };
-                        if !crate::mutation::qualification::RowQualification::new(None).evaluate(
-                            &refreshed,
-                            &snapshot_ctes,
-                            filter,
-                            &target_row,
-                            (&storage_table, doc_id),
-                            params,
-                        )? {
+                        let candidate_row = crate::mutation::rows::target_row_for_storage(
+                            read_context
+                                .mutation
+                                .preparation
+                                .referential
+                                .assignment
+                                .rows,
+                            &stmt.table,
+                            &storage_table,
+                            &stmt.target_qualifier,
+                            doc_id,
+                            &candidate,
+                        )?;
+                        if !policies.allows_target(&candidate_row)? {
                             continue;
                         }
-                    }
-                    super::projection::project_update_row(
-                        read_context.mutation.preparation.referential.assignment,
-                        stmt,
-                        params,
-                        &snapshot_ctes,
-                        original_doc.clone(),
-                        &target_row,
-                    )?
-                } else {
-                    projected
-                };
-
-                if let Some(prepared) = crate::mutation::update::prepare_update_row(
-                    context.mutation.preparation,
-                    &policies,
-                    stmt,
-                    params,
-                    &snapshot_ctes,
-                    statement,
-                    &storage_table,
-                    doc_id,
-                    original_doc,
-                    doc,
-                    None,
-                )? {
-                    completed_ids.insert(&storage_table, doc_id)?;
-                    if let Some(returning) = prepared.returning {
-                        returning_rows.push_to(
-                            returning,
-                            context.mutation.preparation.returning.destination,
+                        if let Some(filter) = stmt.predicate.as_ref() {
+                            if !qualification.evaluate(
+                                read_context,
+                                &snapshot_ctes,
+                                filter,
+                                &candidate_row,
+                                (&storage_table, doc_id),
+                                params,
+                            )? {
+                                continue;
+                            }
+                        }
+                        let projected = super::projection::project_update_row(
+                            read_context.mutation.preparation.referential.assignment,
+                            stmt,
+                            params,
+                            &snapshot_ctes,
+                            candidate.clone(),
+                            &candidate_row,
                         )?;
+                        let target = crate::mutation::locking::lock_physical_mutation_target(
+                            context.mutation.preparation.referential.locking.session,
+                            &storage_table,
+                            &stmt.target_qualifier,
+                            doc_id,
+                            crate::query::locking::context::update_lock_strength(
+                                context.mutation.preparation.referential.locking.catalog,
+                                &storage_table,
+                                &assigned_columns,
+                            ),
+                        )?;
+                        let PhysicalMutationLockTarget::Present { identity, recheck } = target
+                        else {
+                            continue;
+                        };
+                        // Another command of the statement already wrote the row, which `PostgreSQL`'s `ExecUpdate` skips as `TM_SelfModified`.
+                        if ctes.statement_wrote(&identity) {
+                            continue;
+                        }
+                        // A statement that the command's triggers or functions started wrote the row under a later command id.
+                        if ctes.statement_triggered_write(&identity) {
+                            return Err(crate::mutation::errors::triggered_modification_error(
+                                "updated",
+                            ));
+                        }
+                        let storage_table = identity.table;
+                        let doc_id = identity.doc_id;
+                        if completed_ids.contains(&storage_table, doc_id)? {
+                            continue;
+                        }
+                        if recheck {
+                            context
+                                .mutation
+                                .preparation
+                                .referential
+                                .constraints
+                                .transactions
+                                .refresh_explicit_statement_snapshot()?;
+                        }
+                        let Some(original_doc) = context
+                            .mutation
+                            .preparation
+                            .referential
+                            .locking
+                            .rows
+                            .get_document_for_mutation(&storage_table, doc_id)?
+                        else {
+                            continue;
+                        };
+                        let doc = if recheck {
+                            let target_row = crate::mutation::rows::target_row_for_storage(
+                                context.mutation.preparation.referential.assignment.rows,
+                                &stmt.table,
+                                &storage_table,
+                                &stmt.target_qualifier,
+                                doc_id,
+                                &original_doc,
+                            )?;
+                            if !policies.allows_target(&target_row)? {
+                                continue;
+                            }
+                            if let Some(filter) = stmt.predicate.as_ref() {
+                                let refreshed = MutationStatementContext {
+                                    query: context.query,
+                                    mutation: read_context.mutation,
+                                    snapshots: read_context.snapshots,
+                                };
+                                if !crate::mutation::qualification::RowQualification::new(None)
+                                    .evaluate(
+                                        &refreshed,
+                                        &snapshot_ctes,
+                                        filter,
+                                        &target_row,
+                                        (&storage_table, doc_id),
+                                        params,
+                                    )?
+                                {
+                                    continue;
+                                }
+                            }
+                            super::projection::project_update_row(
+                                read_context.mutation.preparation.referential.assignment,
+                                stmt,
+                                params,
+                                &snapshot_ctes,
+                                original_doc.clone(),
+                                &target_row,
+                            )?
+                        } else {
+                            projected
+                        };
+
+                        if let Some(prepared) = crate::mutation::update::prepare_update_row(
+                            context.mutation.preparation,
+                            &policies,
+                            stmt,
+                            params,
+                            &snapshot_ctes,
+                            statement,
+                            &storage_table,
+                            doc_id,
+                            original_doc,
+                            doc,
+                            None,
+                        )? {
+                            completed_ids.insert(&storage_table, doc_id)?;
+                            if let Some(returning) = prepared.returning {
+                                returning_rows.push_to(
+                                    returning,
+                                    context.mutation.preparation.returning.destination,
+                                )?;
+                            }
+                            affected += u64::from(prepared.affected);
+                            push_prepared_mutation_action(
+                                &mut prepared_updates,
+                                &action_schema,
+                                PreparedMutationAction::Rewrite(prepared.rewrite),
+                            )?;
+                            events.append_after_rows(
+                                prepared.after_row_events,
+                                &context.mutation.preparation.referential.triggers,
+                            )?;
+                        }
                     }
-                    affected += u64::from(prepared.affected);
-                    push_prepared_mutation_action(
-                        &mut prepared_updates,
-                        &action_schema,
-                        PreparedMutationAction::Rewrite(prepared.rewrite),
-                    )?;
-                    events.append_after_rows(
-                        prepared.after_row_events,
-                        &context.mutation.preparation.referential.triggers,
-                    )?;
-                }
-            }
+                    Ok(())
+                },
+            )?;
             let published = overlay.finish();
             if prepared_updates.rows() != 0 {
                 context.mutation.state.prepare_writer()?;

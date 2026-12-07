@@ -12,7 +12,7 @@ use uqa_storage::{
     read_control::StorageReadControl,
 };
 
-use super::super::{codec, physical_writer, RedbRecordStore, METADATA};
+use super::super::{codec, RedbRecordStore, METADATA};
 use crate::error::redb_error;
 
 const LEGACY: TableDefinition<u8, &[u8]> = TableDefinition::new("uqa_mvcc_serializable");
@@ -106,7 +106,7 @@ pub(super) fn persist(
     if !loaded.graph.checkpoint_records_changed() {
         return Ok(());
     }
-    let transaction = physical_writer(&store.database)?;
+    let transaction = store.writer()?;
     {
         let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
         codec::validate_metadata(&metadata, store.identity)?;

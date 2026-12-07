@@ -157,8 +157,36 @@ pub enum CommitFailure {
 
 pub type CommitResult = Result<CommitReceipt, CommitFailure>;
 
+/// Publish an already evaluated record change whose transaction identity has never been issued. The allocation, revisions and terminal receipt become durable together. A failed native commit can have taken effect, but cannot expose an unconfirmed identity.
+pub trait AutonomousRecordWriter: Send + Sync {
+    fn begin_retirements(&self) -> Option<Arc<dyn super::TupleRetirementPublication>> {
+        None
+    }
+
+    /// A current physical-header reader may observe a prepared key only after its complete group is durable.
+    fn before_tuple_read(&self, _key: &[u8]) -> VersionResult<()> {
+        Ok(())
+    }
+
+    /// Inclusive range of consecutive durable revisions containing only certified tuple records.
+    fn committed_retirements(&self) -> Option<std::ops::RangeInclusive<CommitSequence>> {
+        None
+    }
+
+    fn publish(
+        &self,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> VersionResult<CommitSequence>;
+}
+
 /// Versioned record persistence. Every mutation of the current sequence, records and receipt must share one physical commit. Implementations retain no physical writer between calls and must distinguish rejection from an uncertain native commit outcome.
 pub trait VersionedPersistence: Send + Sync {
+    /// Providers that can allocate and publish in one native transaction may do so for autonomous records. Other providers use an independent versioned session.
+    fn autonomous_record_writer(&self) -> Option<&dyn AutonomousRecordWriter> {
+        None
+    }
+
     /// Select autonomous sequence publication whose WAL synchronization is completed by the consuming transaction. Unsupported providers keep ordinary durable commits. Implementations may defer only recognized sequence value replacements, must retain `owner.with_publication` admission across physical publication, and must implement `synchronize_sequence_values` on ordinary sessions over the same database. An expired owner requires ordinary synchronous publication.
     fn sequence_value_persistence(
         &self,

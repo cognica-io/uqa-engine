@@ -14,7 +14,7 @@ use uqa_storage::{
     read_control::StorageReadControl,
 };
 
-use super::{codec, physical_writer, serializable, RedbRecordStore, METADATA, TRANSACTIONS};
+use super::{codec, serializable, RedbRecordStore, METADATA, TRANSACTIONS};
 use crate::error::redb_error;
 
 /// The caller opens this Database exclusively and has not exposed any sessions, snapshots or participants from it.
@@ -51,7 +51,7 @@ pub(super) fn publish(
         return Ok(());
     }
     serializable::validate_restore(store, control)?;
-    let transaction = physical_writer(&store.database)?;
+    let transaction = store.writer()?;
     {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
         codec::validate_metadata(&metadata, request.source())?;
