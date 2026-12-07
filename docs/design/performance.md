@@ -24,6 +24,8 @@ With parsed CAST targets reused at `2469e983f`, Q1 passed on the same dedicated 
 | Materialized scan | 9.8820 | 10.6801 | 1.078947 | 1.065544–1.092520 | Pass |
 | Cursor scan | 4.8638 | 5.2309 | 1.074871 | 1.067164–1.082633 | Pass |
 
+The next run at `2b4a578c1` stopped while compiling the candidate. Its signed result records a build failure before calibration, with no latency or throughput observations for that revision. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47830022604) · [Signed build result](https://github.com/cognica-io/uqa-engine/actions/runs/47830022604/artifacts/16074350804)
+
 ## Q1 grouped aggregate (2026-12-03 UTC)
 
 The dedicated ARM64 host measured the same 20,000-row workload against analytical reference `0e8be6892` with eight comparison pairs and 32 independent calibration pairs. At `ef7cb526a` the entire Q1 interval exceeded the 1.10 limit. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836/artifacts/15693084186)

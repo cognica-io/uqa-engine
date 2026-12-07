@@ -29,8 +29,8 @@ jobs:
   measure:
     name: Dedicated EC2 latency and throughput
     runs-on: ubuntu-24.04
-    # Cover EC2 startup, the 112-minute SSM command, evidence collection and shutdown.
-    timeout-minutes: 200
+    # Include instance startup, the complete SSM invocation, evidence collection and shutdown.
+    timeout-minutes: 285
     env:
       AWS_REGION: ${{ vars.PERFORMANCE_AWS_REGION }}
       PERFORMANCE_INSTANCE_ID: ${{ vars.PERFORMANCE_INSTANCE_ID }}
@@ -53,7 +53,14 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         timeout-minutes: 3
         with: *controller-role
-      - name: Wait for the submitted command
+      - name: Observe the submitted command before credential renewal
+        timeout-minutes: 110
+        run: python3 scripts/run-ec2-performance.py --phase wait --wait-window-minutes 100 --output target/controlled-performance
+      - name: Renew the role to finish observing the same command
+        uses: aws-actions/configure-aws-credentials@v4
+        timeout-minutes: 3
+        with: *controller-role
+      - name: Wait for the controller's terminal status
         timeout-minutes: 115
         run: python3 scripts/run-ec2-performance.py --phase wait --output target/controlled-performance
       - name: Assume the role for evidence collection and shutdown

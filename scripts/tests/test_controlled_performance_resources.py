@@ -29,6 +29,13 @@ class ResourceEvidenceTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     @staticmethod
+    def host(root):
+        host = runner.ControlledHost.__new__(runner.ControlledHost)
+        host.output, host.run_id, host.counter, host.rust_bin = root, 'test', 0, root
+        host.phase, host.deadline = 'build', runner.time.monotonic() + runner.BUILD_MINUTES * 60
+        return host
+
+    @staticmethod
     def write_layout_stat(process, start_code, end_code):
         fields = ['0'] * 50
         fields[0], fields[19] = 'S', '123'
@@ -155,8 +162,7 @@ class ResourceEvidenceTest(unittest.TestCase):
     def test_only_measurement_processes_disable_address_randomization(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            host = runner.ControlledHost.__new__(runner.ControlledHost)
-            host.output, host.run_id, host.counter, host.rust_bin = root, 'test', 0, root
+            host = self.host(root)
             with patch.object(runner, 'MeasurementResources', return_value=nullcontext()) as capture, \
                     patch.object(runner.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run:
                 host.unit('measured', ['/program', '--verify'], root, measurement=True, writable=root)
@@ -174,8 +180,7 @@ class ResourceEvidenceTest(unittest.TestCase):
                     patch.object(resources, 'snapshot', return_value={}), \
                     patch.object(resources.MeasurementResources, 'sample'):
                 root = Path(temporary)
-                host = runner.ControlledHost.__new__(runner.ControlledHost)
-                host.output, host.run_id, host.counter, host.rust_bin = root, 'test', 0, root
+                host = self.host(root)
 
                 def finish():
                     if cleanup_raises:
@@ -200,14 +205,42 @@ class ResourceEvidenceTest(unittest.TestCase):
     def test_failed_build_retains_exit_status_without_a_resource_observer(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            host = runner.ControlledHost.__new__(runner.ControlledHost)
-            host.output, host.run_id, host.counter, host.rust_bin = root, 'test', 0, root
+            host = self.host(root)
             with patch.object(runner, 'MeasurementResources') as observer, \
                     patch.object(runner.subprocess, 'run', return_value=SimpleNamespace(returncode=23)), \
                     self.assertRaisesRegex(QualificationError, r'build failed \(23\)'):
                 host.unit('build', ['/compiler'], root)
             observer.assert_not_called()
             self.assertFalse((root / 'build.resources.json').exists())
+
+    def test_child_units_share_their_phase_budget_and_measurements_keep_the_invocation_limit(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, 'monotonic') as clock, \
+                patch.object(runner, 'MeasurementResources', return_value=nullcontext()), \
+                patch.object(runner.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run:
+            root = Path(temporary)
+            clock.return_value = 0
+            host = self.host(root)
+            for elapsed in (0, 91 * 60):
+                clock.return_value = elapsed
+                host.unit('compile', ['/compiler'], root)
+                self.assertIn(f'--property=RuntimeMaxSec={runner.BUILD_MINUTES * 60 - elapsed}', run.call_args.args[0])
+                self.assertNotIn('--quiet', run.call_args.args[0])
+            # Stop at the first host operation after the real transition into isolation.
+            with patch.object(host, 'progress', side_effect=RuntimeError('isolating')), self.assertRaisesRegex(RuntimeError, 'isolating'):
+                host.isolate()
+            self.assertEqual(host.deadline, elapsed + runner.MEASUREMENT_MINUTES * 60)
+            for remaining, limit in ((450, 300), (7, 7)):
+                clock.return_value = host.deadline - remaining
+                host.unit('measure', ['/benchmark'], root, measurement=True, writable=root)
+                self.assertIn(f'--property=RuntimeMaxSec={limit}', run.call_args.args[0])
+            clock.return_value = host.deadline
+            with self.assertRaisesRegex(QualificationError, 'measurement exceeded'):
+                host.unit('expired', ['/benchmark'], root, measurement=True, writable=root)
+            self.assertEqual(run.call_count, 4)
+            host = self.host(root)
+            clock.return_value = host.deadline
+            with self.assertRaisesRegex(QualificationError, 'build exceeded'):
+                host.isolate()
 
     def test_kernel_work_is_excluded_and_a_restored_broad_mask_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
