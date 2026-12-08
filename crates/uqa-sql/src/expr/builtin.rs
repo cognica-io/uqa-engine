@@ -336,9 +336,13 @@ pub(super) fn eval_dispatched_builtin_with_control(
         return result;
     }
     match dispatch {
-        FunctionDispatch::Conditional(kind) => {
-            super::scalar_core::selection_with_context(kind, evaluated, control, context)
-        }
+        FunctionDispatch::Conditional(kind) => super::scalar_core::selection_with_context(
+            kind,
+            evaluated,
+            control,
+            context,
+            binding.input_collation,
+        ),
         FunctionDispatch::MergeAction => {
             crate::semantics::runtime_scalars::merge_action_value_with_control(
                 evaluated.len(),

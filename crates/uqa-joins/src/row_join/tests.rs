@@ -149,6 +149,45 @@ fn sort_merge_matches_hash_join() {
 }
 
 #[test]
+fn sort_merge_uses_the_selected_comparison_for_sorting_and_matching() {
+    use uqa_sql::catalog::collations::{builtin_collation_oid, CollationSelection};
+
+    let side = |column: &str, values: &[(&str, i64)]| {
+        values
+            .iter()
+            .map(|(key, id)| row([("k", Value::Str((*key).into())), (column, Value::Int(*id))]))
+            .collect::<Vec<_>>()
+    };
+    let left = side("l", &[("B", 1), ("a", 2), ("B", 3)]);
+    let right = side("r", &[("a", 4), ("B", 5), ("B", 6)]);
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let join = |oid| {
+        sort_merge_inner_join_by(&left, &right, "k", "k", |a, b| {
+            uqa_sql::expr::compare_typed_values_with_catalog_and_collation(
+                a, b, oid, &control, None,
+            )
+        })
+    };
+    for (name, expected) in [
+        ("unicode", [(2, 4), (1, 5), (1, 6), (3, 5), (3, 6)]),
+        ("C", [(1, 5), (1, 6), (3, 5), (3, 6), (2, 4)]),
+    ] {
+        let oid = u32::try_from(builtin_collation_oid(name).unwrap()).unwrap();
+        let rows = join(oid).unwrap();
+        assert_eq!(rows.len(), expected.len());
+        for (row, (l, r)) in rows.iter().zip(expected) {
+            assert_eq!((&row["l"], &row["r"]), (&Value::Int(l), &Value::Int(r)));
+        }
+    }
+    assert_eq!(
+        join(CollationSelection::INDETERMINATE.oid())
+            .unwrap_err()
+            .sqlstate(),
+        Some("42P22")
+    );
+}
+
+#[test]
 fn sort_merge_never_matches_null_or_missing_keys() {
     let left = vec![
         row([("k", Value::Null), ("left", Value::Str("null".into()))]),

@@ -8,6 +8,7 @@
 
 use crate::{
     ast::BinaryOp,
+    catalog::collations::CollationSelection,
     error::{Result, SQLError},
     expr::{eval_value_comparison_truth_with_engine, EvalContext},
 };
@@ -119,9 +120,16 @@ pub(super) fn unbound_selection(
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    collation: u32,
 ) -> Option<Result<Produced<Value>>> {
     let kind = crate::ast::ConditionalExpression::from_name(identity)?;
-    Some(selection_with_context(kind, args, control, context))
+    Some(selection_with_context(
+        kind,
+        args,
+        control,
+        context,
+        CollationSelection::from_oid(collation),
+    ))
 }
 
 pub(super) fn selection_with_context(
@@ -129,6 +137,7 @@ pub(super) fn selection_with_context(
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    collation: Option<CollationSelection>,
 ) -> Result<Produced<Value>> {
     use crate::ast::ConditionalExpression as C;
     control.check()?;
@@ -149,7 +158,7 @@ pub(super) fn selection_with_context(
                 return Err(SQLError::TypeMismatch("nullif takes 2 args".into()));
             }
             if eval_value_comparison_truth_with_engine(
-                BinaryOp::Equal,
+                BinaryOp::Equal.with_input_collation(collation),
                 &args[0],
                 &args[1],
                 control,
@@ -163,6 +172,12 @@ pub(super) fn selection_with_context(
             }
         }
         C::Greatest | C::Least => {
+            let op = if kind == C::Greatest {
+                BinaryOp::Less
+            } else {
+                BinaryOp::Greater
+            }
+            .with_input_collation(collation);
             let mut selected: Option<&Value> = None;
             for value in args {
                 control.check()?;
@@ -172,11 +187,6 @@ pub(super) fn selection_with_context(
                 selected = Some(match selected {
                     None => value,
                     Some(previous) => {
-                        let op = if kind == C::Greatest {
-                            BinaryOp::Less
-                        } else {
-                            BinaryOp::Greater
-                        };
                         if eval_value_comparison_truth_with_engine(
                             op,
                             previous,

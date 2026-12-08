@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "definitions",
+      "sql": "CREATE TABLE ordered_words (id integer PRIMARY KEY, word text COLLATE \"unicode\", bytes text COLLATE \"C\")"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO ordered_words VALUES (1,'a','a'), (2,'B','B'), (3,'b','b'), (4,'A','A'), (5,NULL,NULL), (6,'B','B')"
+    },
+    {
+      "id": "root_range",
+      "sql": "CREATE TYPE word_bounds AS RANGE (subtype=text, collation=\"unicode\")"
+    },
+    {
+      "id": "byte_range",
+      "sql": "CREATE TYPE byte_bounds AS RANGE (subtype=text, collation=\"C\")"
+    },
+    {
+      "id": "folded",
+      "sql": "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE INDEX ordered_word_idx ON ordered_words (word, id)"
+    },
+    {
+      "id": "selected_index",
+      "sql": "CREATE INDEX selected_word_idx ON ordered_words ((greatest(word, 'b')), id)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW word_limits AS SELECT id, word, greatest(word, 'b') AS hi, least(word, 'b') AS lo FROM ordered_words"
+    },
+    {
+      "id": "reopen_comparisons",
+      "sql": "SELECT word, word < 'B' AS lt, word >= 'A' AS ge, word BETWEEN 'A' AND 'B' AS in_range FROM ordered_words ORDER BY id"
+    },
+    {
+      "id": "reopen_explicit",
+      "sql": "SELECT 'a' < 'B' COLLATE \"unicode\" AS lt, 'a' = 'A' COLLATE \"unicode\" AS eq, greatest('a' COLLATE \"unicode\", 'B') AS hi, least('a' COLLATE \"unicode\", 'B') AS lo, greatest('a' COLLATE \"C\", 'B') AS byte_hi"
+    },
+    {
+      "id": "reopen_extrema",
+      "sql": "SELECT min(word) AS lo, max(word) AS hi, min(word COLLATE \"C\") AS byte_lo, max(word COLLATE \"C\") AS byte_hi, string_agg(word, ',' ORDER BY word) AS sorted FROM ordered_words"
+    },
+    {
+      "id": "reopen_index_range",
+      "sql": "SELECT id, word FROM ordered_words WHERE word >= 'A' ORDER BY word, id"
+    },
+    {
+      "id": "reopen_index_expression",
+      "sql": "SELECT id, hi, lo FROM word_limits WHERE hi > 'b' ORDER BY hi, id"
+    },
+    {
+      "id": "reopen_view",
+      "sql": "SELECT id, lo, hi, COLLATION FOR (hi) AS locale FROM word_limits ORDER BY id"
+    },
+    {
+      "id": "reopen_distinct_on",
+      "sql": "SELECT DISTINCT ON (word) word, id FROM ordered_words WHERE word IS NOT NULL ORDER BY word, id DESC"
+    },
+    {
+      "id": "reopen_windows",
+      "sql": "SELECT id, word, row_number() OVER (ORDER BY word, id) AS pos, dense_rank() OVER (ORDER BY word) AS rank FROM ordered_words ORDER BY pos"
+    },
+    {
+      "id": "reopen_arrays_rows",
+      "sql": "SELECT ARRAY['a' COLLATE \"unicode\"] < ARRAY['B'] AS array_lt, ROW(1,'a' COLLATE \"unicode\") < ROW(1,'B') AS row_lt, ARRAY['a' COLLATE \"C\"] < ARRAY['B'] AS byte_lt"
+    },
+    {
+      "id": "reopen_ranges",
+      "sql": "SELECT word_bounds('a','c') < word_bounds('B','c') AS root_lt, byte_bounds('a','c') < byte_bounds('B','c') AS byte_lt"
+    },
+    {
+      "id": "reopen_range_sort",
+      "sql": "SELECT string_agg(span::text, ',' ORDER BY span) AS sorted FROM (VALUES ('[B,c)'::word_bounds), ('[a,c)'::word_bounds)) AS v(span)"
+    },
+    {
+      "id": "reopen_join",
+      "sql": "SELECT l.id AS lid, r.id AS rid FROM ordered_words AS l JOIN ordered_words AS r ON l.word = r.word WHERE l.id <> r.id ORDER BY l.word, l.id, r.id"
+    },
+    {
+      "id": "reopen_nulls_and_arity",
+      "sql": "SELECT greatest(NULL::text COLLATE \"unicode\", 'a', NULL, 'B', 'A') AS hi, least(NULL::text COLLATE \"unicode\", 'B','A','a') AS lo, least(NULL::text COLLATE \"unicode\", NULL) AS absent"
+    },
+    {
+      "id": "reopen_ties",
+      "sql": "SELECT nullif('e' COLLATE folded, 'É') AS equal, greatest('e' COLLATE folded,'É') AS first_hi, least('É' COLLATE folded,'e') AS first_lo"
+    },
+    {
+      "id": "reopen_indeterminate",
+      "sql": "SELECT greatest(word, bytes) FROM ordered_words WHERE id = 1"
+    },
+    {
+      "id": "reopen_null_skips_comparison",
+      "sql": "SELECT least(word, bytes) AS empty FROM ordered_words WHERE id = 5"
+    },
+    {
+      "id": "reopen_order_unicode",
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"unicode\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
+    },
+    {
+      "id": "reopen_order_c",
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"C\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
+    },
+    {
+      "id": "reopen_order_posix",
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"POSIX\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
+    },
+    {
+      "id": "reopen_order_ucs_basic",
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"ucs_basic\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
+    },
+    {
+      "id": "reopen_order_pg_c_utf8",
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"pg_c_utf8\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
+    },
+    {
+      "id": "reopen_order_pg_unicode_fast",
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"pg_unicode_fast\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
+    },
+    {
+      "id": "prepared",
+      "sql": "PREPARE choose_word(text,text) AS SELECT greatest($1 COLLATE \"unicode\", $2) AS hi, least($1 COLLATE \"unicode\", $2) AS lo"
+    },
+    {
+      "id": "execute_prepared",
+      "sql": "EXECUTE choose_word('a','B')"
+    },
+    {
+      "id": "deallocate",
+      "sql": "DEALLOCATE choose_word"
+    }
+  ]
+}

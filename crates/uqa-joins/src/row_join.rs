@@ -498,10 +498,6 @@ pub fn cross_join(left: &[ResultRow], right: &[ResultRow]) -> Vec<ResultRow> {
 // Sort merge
 // -------------------------------------------------------------------------
 
-fn key_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
-    a.cmp(b)
-}
-
 /// Sort-merge inner join. The caller supplies the column projections
 /// to extract the join key from each side; ties on the merge axis
 /// produce a Cartesian product of the equal-key blocks (textbook
@@ -512,53 +508,62 @@ pub fn sort_merge_inner_join(
     left_col: &str,
     right_col: &str,
 ) -> Vec<ResultRow> {
-    // SQL NULL never equals another value, including NULL. Missing join
-    // columns have the same non-match semantics instead of being synthesized
-    // into a shared `Value::Null` key.
-    let mut left_sorted: Vec<(&Value, &ResultRow)> = left
-        .iter()
-        .filter_map(|row| {
-            row.get(left_col)
-                .filter(|value| **value != Value::Null)
-                .map(|key| (key, row))
-        })
-        .collect();
-    let mut right_sorted: Vec<(&Value, &ResultRow)> = right
-        .iter()
-        .filter_map(|row| {
-            row.get(right_col)
-                .filter(|value| **value != Value::Null)
-                .map(|key| (key, row))
-        })
-        .collect();
-    left_sorted.sort_by(|(a, _), (b, _)| key_cmp(a, b));
-    right_sorted.sort_by(|(a, _), (b, _)| key_cmp(a, b));
+    let Ok(rows) = sort_merge_inner_join_by(left, right, left_col, right_col, |a, b| {
+        Ok::<_, std::convert::Infallible>(a.cmp(b))
+    });
+    rows
+}
 
+fn sorted_keys<'a, E>(
+    rows: &'a [ResultRow],
+    column: &str,
+    compare: &mut impl FnMut(&Value, &Value) -> Result<std::cmp::Ordering, E>,
+) -> Result<Vec<(usize, &'a Value)>, E> {
+    let mut keys: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(index, row)| {
+            row.get(column)
+                .filter(|value| **value != Value::Null)
+                .map(|key| (index, key))
+        })
+        .collect();
+    uqa_core::ordering::sort_by_with_control(&mut keys, &mut || Ok(()), |(i, a), (j, b), _| {
+        Ok(compare(a, b)?.then_with(|| i.cmp(j)))
+    })?;
+    Ok(keys)
+}
+
+/// Sort both inputs and match equal-key groups with the same selected ordering. Rows with equal keys keep their input order within the group.
+pub fn sort_merge_inner_join_by<E>(
+    left: &[ResultRow],
+    right: &[ResultRow],
+    left_col: &str,
+    right_col: &str,
+    mut compare: impl FnMut(&Value, &Value) -> Result<std::cmp::Ordering, E>,
+) -> Result<Vec<ResultRow>, E> {
+    let left_sorted = sorted_keys(left, left_col, &mut compare)?;
+    let right_sorted = sorted_keys(right, right_col, &mut compare)?;
     let mut out: Vec<ResultRow> = Vec::new();
     let (mut i, mut j) = (0usize, 0usize);
     while i < left_sorted.len() && j < right_sorted.len() {
-        let lk = left_sorted[i].0;
-        let rk = right_sorted[j].0;
-        match key_cmp(lk, rk) {
+        let lk = left_sorted[i].1;
+        let rk = right_sorted[j].1;
+        match compare(lk, rk)? {
             std::cmp::Ordering::Less => i += 1,
             std::cmp::Ordering::Greater => j += 1,
             std::cmp::Ordering::Equal => {
-                let key = lk.clone();
-                let mut li = i;
-                while li < left_sorted.len()
-                    && key_cmp(left_sorted[li].0, &key) == std::cmp::Ordering::Equal
-                {
+                let mut li = i + 1;
+                while li < left_sorted.len() && compare(left_sorted[li].1, lk)?.is_eq() {
                     li += 1;
                 }
-                let mut rj = j;
-                while rj < right_sorted.len()
-                    && key_cmp(right_sorted[rj].0, &key) == std::cmp::Ordering::Equal
-                {
+                let mut rj = j + 1;
+                while rj < right_sorted.len() && compare(right_sorted[rj].1, lk)?.is_eq() {
                     rj += 1;
                 }
-                for (_, l) in &left_sorted[i..li] {
-                    for (_, r) in &right_sorted[j..rj] {
-                        out.push(merge(l, r));
+                for (l, _) in &left_sorted[i..li] {
+                    for (r, _) in &right_sorted[j..rj] {
+                        out.push(merge(&left[*l], &right[*r]));
                     }
                 }
                 i = li;
@@ -566,7 +571,7 @@ pub fn sort_merge_inner_join(
             }
         }
     }
-    out
+    Ok(out)
 }
 
 // -------------------------------------------------------------------------

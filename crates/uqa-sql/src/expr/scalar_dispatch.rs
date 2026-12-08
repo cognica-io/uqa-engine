@@ -178,7 +178,9 @@ fn evaluate_with_context(
     collation: u32,
     session_functions: bool,
 ) -> Result<Produced<Value>> {
-    if let Some(value) = super::scalar_core::unbound_selection(name, args, control, context) {
+    if let Some(value) =
+        super::scalar_core::unbound_selection(name, args, control, context, collation)
+    {
         return value;
     }
     let name = crate::semantics::native_routine_candidate(name);

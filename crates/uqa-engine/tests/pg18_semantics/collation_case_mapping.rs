@@ -180,3 +180,13 @@ fn expression_index_arbiters_keep_typed_constants_after_reopen(
         |case| case["id"].as_str().unwrap().starts_with("reopen_"),
     );
 }
+
+#[rstest::rstest]
+fn unicode_ordering_matches_postgresql_after_reopen(#[values(0, 1, 2, 3)] provider: usize) {
+    verify_collations(
+        provider,
+        include_str!("../../../../tests/parity/pg18/unicode_ordering.expected.json"),
+        22,
+        |case| case["id"].as_str().unwrap().starts_with("reopen_"),
+    );
+}
