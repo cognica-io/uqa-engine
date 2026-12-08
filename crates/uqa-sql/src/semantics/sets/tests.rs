@@ -37,6 +37,7 @@ impl crate::plan::AggregateClassifier for NoRoutines {
 fn builtin(name: &str) -> FunctionBinding {
     FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: name.into(),
         argument_types: vec!["text".into(), "text".into()],
         builtin: true,

@@ -11,6 +11,20 @@ use super::{
     SessionPortalTableSnapshots,
 };
 
+/// Detached table readers and the transaction horizon selected with their data.
+pub(crate) struct RetainedStatementTables {
+    tables: crate::state::TableRegistryMap,
+    pub(crate) horizon: std::sync::Arc<crate::row_locks::RegisteredTransactionSnapshot>,
+}
+
+impl std::ops::Deref for RetainedStatementTables {
+    type Target = crate::state::TableRegistryMap;
+
+    fn deref(&self) -> &Self::Target {
+        &self.tables
+    }
+}
+
 /// Frozen table and catalog handles with no session, transaction, or mutation capability.
 #[derive(Clone)]
 pub(crate) struct StatementReadSnapshot {
@@ -44,12 +58,16 @@ impl Engine {
         let transaction_overlay =
             self.capture_session_portal_transaction_overlay(&table_sources)?;
         snapshot_gate.baseline()?;
+        let horizon = self.activate_statement_snapshot()?.retain();
         drop(snapshot_gate);
         let table_snapshots =
             self.detach_session_portal_table_snapshots(table_sources, transaction_overlay)?;
         let catalog_snapshot = self.capture_session_portal_catalog_snapshot(dependencies)?;
         Ok(StatementReadSnapshot {
-            tables: table_snapshots,
+            tables: std::sync::Arc::new(RetainedStatementTables {
+                tables: table_snapshots,
+                horizon,
+            }),
             catalog: catalog_snapshot,
             transaction_origin: self.allocate_session_portal_transaction_origin(),
         })
@@ -86,6 +104,7 @@ mod tests {
         let source = provider.open(&directory.path().join("statement.db"));
         source.sql("CREATE TABLE items(v integer); INSERT INTO items VALUES (7); CREATE VIEW saved AS SELECT v FROM items", &[]).unwrap();
         let snapshot = source.capture_statement_read_snapshot().unwrap();
+        let horizon = std::sync::Arc::downgrade(&snapshot.tables.horizon);
         let reader = source.statement_read_snapshot_engine(&snapshot);
         let query = "SELECT v FROM saved";
         source.sql("UPDATE items SET v = 15; CREATE OR REPLACE VIEW saved AS SELECT v + 1 AS v FROM items", &[]).unwrap();
@@ -96,13 +115,19 @@ mod tests {
         source.close().unwrap();
         drop((source, snapshot));
 
+        let nested = reader.capture_statement_read_snapshot().unwrap();
+        assert!(horizon.ptr_eq(&std::sync::Arc::downgrade(&nested.tables.horizon)));
+        let nested_reader = reader.statement_read_snapshot_engine(&nested);
         assert_eq!(
             reader.sql(query, &[]).unwrap().value_at(0, 0),
             Some(&Value::Int(7))
         );
-        let mut cursor = reader.sql_cursor(query, &[]).unwrap();
+        drop((reader, nested));
+        let mut cursor = nested_reader.sql_cursor(query, &[]).unwrap();
         let batch = cursor.next().unwrap().unwrap();
         assert_eq!(batch.columns()[0].values, [Value::Int(7)]);
         assert!(cursor.next().is_none());
+        drop((cursor, nested_reader));
+        assert!(horizon.upgrade().is_none());
     }
 }

@@ -19,12 +19,9 @@ fn roles() -> RoleDefinitions {
     reader.oid = 41;
     reader.object_id = [41; 16];
     reader.attributes.clear();
-    RoleDefinitions::try_from_iter(
-        [RoleDefinition::bootstrap(), reader]
-            .into_iter()
-            .map(|role| (role.name.clone(), role)),
-    )
-    .unwrap()
+    let mut roles = RoleDefinitions::initial_catalog();
+    roles.insert(reader.name.clone(), reader).unwrap();
+    roles
 }
 
 fn entry(role: Option<RoleIdentity>, select: bool) -> BoundTableACLEntry {

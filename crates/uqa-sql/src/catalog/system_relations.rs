@@ -153,8 +153,13 @@ impl SystemRelation {
             privileges: TablePrivileges::ALL,
             grant_options: TablePrivileges::default(),
         };
-        let public_entry = BoundTableACLEntry {
-            role: None,
+        let read_entry = BoundTableACLEntry {
+            role: match self {
+                Self::Projected(view) if view.shared_memory_view().is_some() => {
+                    Some(super::shared_memory::READER)
+                }
+                _ => None,
+            },
             grantor: owner,
             privileges: TablePrivileges {
                 select: true,
@@ -178,7 +183,7 @@ impl SystemRelation {
         } else {
             2
         };
-        ([owner_entry, public_entry], count)
+        ([owner_entry, read_entry], count)
     }
 
     /// `PostgreSQL` 18 view range-table order, followed by expression and range-table subqueries. Repeated references preserve that order; consumers own recursion and lock retention.

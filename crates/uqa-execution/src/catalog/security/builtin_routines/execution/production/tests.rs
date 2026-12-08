@@ -13,18 +13,25 @@ fn controlled_builtin_authority_preserves_selected_identity_and_denial_diagnosti
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
-    for (name, types) in [
-        ("pg_catalog.lower", &["text"][..]),
-        ("\"pg_catalog\".\"lower\"", &["text"][..]),
-        ("sum", &["integer"][..]),
-        ("lower", &["integer"][..]),
-        ("upper", &["text"][..]),
-        ("public.lower", &["text"][..]),
+    for (name, types, sqlstate) in [
+        ("pg_catalog.lower", &["text"][..], Some("42501")),
+        (r#""pg_catalog"."lower""#, &["text"][..], Some("42501")),
+        (r#"PG_CATALOG."lower""#, &["text"][..], Some("42501")),
+        ("sum", &["integer"][..], Some("42501")),
+        ("lower", &["integer"][..], None),
+        ("upper", &["text"][..], None),
+        ("public.lower", &["text"][..], None),
+        (r#""PG_CATALOG"."lower""#, &["text"][..], None),
+        (r#""pg_catalog"."LOWER""#, &["text"][..], None),
     ] {
         let binding = super::super::tests::binding(name, types);
-        let expected = permissions
-            .require_execute(&binding)
-            .map_err(|error| error.to_string());
+        let ordinary = permissions.require_execute(&binding);
+        assert_eq!(
+            ordinary.as_ref().err().and_then(SQLError::sqlstate),
+            sqlstate,
+            "{name}"
+        );
+        let expected = ordinary.map_err(|error| error.to_string());
         let actual = permissions
             .require_with_control(&binding, &control)
             .map_err(|error| error.to_string());

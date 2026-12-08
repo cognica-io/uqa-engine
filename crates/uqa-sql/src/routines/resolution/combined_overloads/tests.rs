@@ -102,6 +102,7 @@ impl RoutineOverloadCatalog for Catalog {
 
 fn md5() -> BuiltinFunctionOverload {
     BuiltinFunctionOverload {
+        oid: None,
         dispatch: None,
         variadic: false,
         name: "pg_catalog.md5".into(),
@@ -115,6 +116,7 @@ fn md5() -> BuiltinFunctionOverload {
 #[test]
 fn typed_variadic_builtins_preserve_catalog_precedence_and_same_schema_fixed_priority() {
     let builtins = [BuiltinFunctionOverload {
+        oid: None,
         dispatch: None,
         variadic: true,
         name: "pg_catalog.jsonb_extract_path".into(),
@@ -355,6 +357,7 @@ fn concrete_sql_overload_wins_over_polymorphic_builtin_without_false_exact_match
         &["pg_catalog", "app"],
     );
     let builtins = [BuiltinFunctionOverload {
+        oid: None,
         dispatch: None,
         variadic: false,
         name: "pg_catalog.mode".into(),

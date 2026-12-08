@@ -506,16 +506,14 @@ pub(crate) fn routine_result_type_oid(
 
 fn builtin_acl_value(catalog: &CatalogReadView, oid: u32) -> Result<Value, SQLError> {
     let definitions = &catalog.snapshot().definitions;
-    let Some(entry) = definitions.builtin_routine_security.get(&oid) else {
+    let Some(acl) = uqa_sql::catalog::security::builtin_routines::execute_acl(
+        oid,
+        &definitions.builtin_routine_security,
+    ) else {
         return Ok(Value::Null);
     };
     catalog_array(
-        object_acl_items(
-            &definitions.roles,
-            &entry.execute_acl,
-            'X',
-            "builtin routine",
-        )?,
+        object_acl_items(&definitions.roles, acl, 'X', "builtin routine")?,
         "pg_proc.proacl",
     )
 }

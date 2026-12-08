@@ -122,13 +122,16 @@ projected_enum!(LockObservation {
     Locks,
     WaitEvents,
     MultiXactMembers,
-    Activity
+    Activity,
+    SharedMemoryAllocations,
+    SharedMemoryAllocationsNUMA
 });
 
 projected_enum!(BackendFunction {
     CurrentPID,
     BlockingPIDs,
-    ClearStatisticsSnapshot
+    ClearStatisticsSnapshot,
+    NUMAAvailable
 });
 
 projected_enum!(ObjectPrivilegeFunction {

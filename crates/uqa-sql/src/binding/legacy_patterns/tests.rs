@@ -131,6 +131,7 @@ fn retained_ordinary_calls_and_registered_callbacks_are_not_native_patterns() {
             argument_types: vec!["text".into(), "text".into()],
             builtin,
             object_id: (!builtin).then_some([7; 16]),
+            builtin_oid: None,
             dispatch: None,
             invocation: None,
             value_binding: None,

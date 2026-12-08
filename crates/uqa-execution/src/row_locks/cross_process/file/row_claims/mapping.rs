@@ -18,6 +18,8 @@ use uqa_storage::native_file::SharedFileMapping;
 pub(in crate::row_locks::cross_process::file) struct Mapping {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     window: Option<SharedFileMapping>,
+    #[cfg(target_os = "linux")]
+    numa_touched: bool,
     unavailable: bool,
 }
 
@@ -30,10 +32,65 @@ const MAXIMUM_BYTES: u64 = 64 * 1024 * 1024;
     allow(clippy::unused_self)
 )]
 impl Mapping {
+    pub(super) fn mapped_bytes(&self) -> u64 {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.window
+                .as_ref()
+                .map_or(0, |window| window.mapped_len() as u64)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            0
+        }
+    }
+
     pub(super) fn clear(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            self.numa_touched = false;
+        }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             self.window = None;
+        }
+    }
+
+    #[cfg_attr(not(target_os = "linux"), allow(clippy::unused_self))] // Only Linux can query the mapping's NUMA placement.
+    #[allow(unsafe_code)] // TableLock holds the underlying file extent and excludes peer writes.
+    pub(super) fn placement(
+        &mut self,
+        layout: crate::row_locks::shared_memory::SharedMemoryLayout,
+        topology: &uqa_storage::numa::NUMATopology,
+        check: &dyn Fn() -> Result<(), uqa_core::QueryCancelled>,
+    ) -> Result<Vec<crate::row_locks::shared_memory::RegionPlacement>, uqa_sql::SQLError> {
+        #[cfg(target_os = "linux")]
+        {
+            use crate::row_locks::shared_memory::{numa_error, RegionPlacement};
+            let Some(window) = &self.window else {
+                return Ok(Vec::new());
+            };
+            let mut result = Vec::with_capacity(layout.named.len());
+            for region in layout.named {
+                // SAFETY: the caller owns TableLock and layout was read from this same mapping.
+                let bytes = unsafe {
+                    window.numa_page_bytes(region.bytes, topology, !self.numa_touched, check)
+                }
+                .map_err(numa_error)?;
+                result.push(RegionPlacement {
+                    name: region.name,
+                    bytes,
+                });
+            }
+            self.numa_touched = true;
+            Ok(result)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (layout, topology, check);
+            Err(crate::row_locks::shared_memory::numa_error(
+                uqa_storage::numa::NUMAError::Unavailable,
+            ))
         }
     }
 

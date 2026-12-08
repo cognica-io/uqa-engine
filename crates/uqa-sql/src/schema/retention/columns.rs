@@ -204,6 +204,7 @@ impl<'a> Walker<'a> {
     pub(super) fn binding(&mut self, binding: &'a FunctionBinding) -> Result<()> {
         let FunctionBinding {
             object_id: _,
+            builtin_oid: _,
             name,
             argument_types,
             builtin: _,

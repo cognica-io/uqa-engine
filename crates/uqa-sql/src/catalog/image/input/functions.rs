@@ -177,7 +177,12 @@ impl Fields<'_> {
         let (error, reservation) = self.function_resolution_error().await?.into_parts();
         value.resolution_error = error;
         memory.absorb(reservation);
-        Ok(Budgeted::new(value.with_stored_dispatch(), memory))
+        let control = uqa_core::memory::ProductionControl::new(
+            self.binary.memory,
+            self.binary.cancellation,
+            self.binary.cancellation,
+        );
+        Ok(Budgeted::new(value.with_stored_dispatch(&control)?, memory))
     }
 
     async fn function_binding_image(&mut self) -> Result<Budgeted<FunctionBinding>, SQLError> {

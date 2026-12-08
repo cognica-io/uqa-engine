@@ -11,6 +11,7 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 fn prepared_numeric_results_resolve_once_and_preserve_width_budget_and_cancellation() {
     let binding = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.abs".into(),
         argument_types: vec!["integer".into()],
         builtin: true,

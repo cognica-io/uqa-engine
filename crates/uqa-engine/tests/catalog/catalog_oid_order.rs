@@ -299,8 +299,19 @@ fn every_declared_virtual_relation_can_be_scanned() {
     let engine = Engine::new();
     for relation in uqa_sql::catalog::VirtualRelation::ALL {
         let name = relation.qualified_name();
-        engine
-            .sql(&format!("SELECT * FROM {name} LIMIT 1"), &[])
-            .unwrap_or_else(|error| panic!("reading {name}: {error}"));
+        let result = engine.sql(&format!("SELECT * FROM {name} LIMIT 1"), &[]);
+        if relation.shared_memory_view()
+            == Some(uqa_sql::catalog::shared_memory::SharedMemoryView::NUMA)
+            && !uqa_storage::numa::available()
+        {
+            let error = result.unwrap_err();
+            assert_eq!(error.sqlstate(), Some("XX000"));
+            assert_eq!(
+                error.to_string(),
+                uqa_storage::numa::NUMAError::Unavailable.to_string()
+            );
+        } else {
+            result.unwrap_or_else(|error| panic!("reading {name}: {error}"));
+        }
     }
 }

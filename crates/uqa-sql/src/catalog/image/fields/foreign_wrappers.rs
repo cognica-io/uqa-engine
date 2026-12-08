@@ -57,12 +57,13 @@ impl<'a> Fields<'a> {
         }
         let ForeignWrapperFunction { oid, binding } = value;
         self.scalar(oid.to_le_bytes());
-        self.function_binding(binding);
+        self.function_binding(binding, Some(*oid));
         Ok(())
     }
-    pub fn function_binding(&mut self, binding: &'a FunctionBinding) {
+    pub fn function_binding(&mut self, binding: &'a FunctionBinding, enclosing_oid: Option<u32>) {
         let FunctionBinding {
             object_id,
+            builtin_oid,
             name,
             argument_types,
             builtin,
@@ -77,7 +78,13 @@ impl<'a> Fields<'a> {
             self.scalar(*id);
         }
         self.text(name);
-        self.flag(*builtin);
+        match builtin_oid.filter(|oid| Some(oid.get()) != enclosing_oid) {
+            Some(oid) => {
+                self.scalar([2]);
+                self.scalar(oid.get().to_le_bytes());
+            }
+            None => self.flag(*builtin),
+        }
         self.optional_u32(input_collation.map(|value| value.oid()));
         self.count(argument_types.len());
     }

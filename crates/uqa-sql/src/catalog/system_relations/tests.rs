@@ -253,11 +253,8 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
     reader.oid = 20_001;
     reader.object_id = [1; 16];
     reader.attributes.clear();
-    let roles = RoleDefinitions::try_from_iter([
-        ("uqa".into(), RoleDefinition::bootstrap()),
-        ("reader".into(), reader),
-    ])
-    .unwrap();
+    let mut roles = RoleDefinitions::initial_catalog();
+    roles.insert(reader.name.clone(), reader).unwrap();
     for relation in SystemRelation::all() {
         let security = relation.bootstrap_security().resolve(&roles).unwrap();
         for privilege in TableACLPrivilege::ALL {
@@ -278,6 +275,8 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                                 | VirtualRelation::PgShadow
                                 | VirtualRelation::PgUserMapping
                                 | VirtualRelation::PgStatistic
+                                | VirtualRelation::PgShmemAllocations
+                                | VirtualRelation::PgShmemAllocationsNUMA
                                 | VirtualRelation::AgGraph
                                 | VirtualRelation::AgLabel
                         )

@@ -623,6 +623,7 @@ mod tests {
             name: dispatch.into(),
             binding: Some(uqa_sql::ast::FunctionBinding {
                 object_id: None,
+                builtin_oid: None,
                 name: if dispatch == "__any_op" {
                     "ANY operator"
                 } else {

@@ -22,6 +22,7 @@ pub use uqa_sql::catalog::domain::domain_object_oid;
 pub mod activity;
 mod identity_claims;
 mod locks;
+pub mod shared_memory;
 pub(crate) mod wait_events;
 pub use identity_claims::{
     catalog_oid_in_use, largest_catalog_oid, validate_catalog_identity_claim,
@@ -221,6 +222,12 @@ fn select_relation_rows(
         | VirtualRelation::PgStatSSL
         | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
+        VirtualRelation::PgShmemAllocations | VirtualRelation::PgShmemAllocationsNUMA => {
+            shared_memory::rows(
+                context,
+                relation.shared_memory_view().expect("shared memory view"),
+            )?
+        }
         VirtualRelation::PgCursors => cursors::rows(projection.session),
         VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),

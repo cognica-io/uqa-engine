@@ -163,6 +163,7 @@ impl ScalarExpressionContext for Context {
 fn binding(builtin: bool) -> FunctionBinding {
     FunctionBinding {
         object_id: (!builtin).then_some([7; 16]),
+        builtin_oid: None,
         name: if builtin {
             "pg_catalog.pg_get_viewdef"
         } else {

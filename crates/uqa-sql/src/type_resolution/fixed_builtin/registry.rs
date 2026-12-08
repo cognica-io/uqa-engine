@@ -54,6 +54,7 @@ mod type_support;
 pub(super) use index::Overloads;
 
 pub(super) struct Signature {
+    pub(super) oid: Option<std::num::NonZeroU32>,
     pub(super) argument_types: &'static [ColumnType],
     pub(super) argument_names: &'static [&'static str],
     pub(super) defaults: &'static [ScalarExpr],
@@ -87,6 +88,7 @@ impl Signature {
             argument_types,
             argument_names,
             defaults,
+            oid: None,
             implementation: Implementation::Routine,
             return_type,
         }
@@ -105,6 +107,23 @@ impl Signature {
     pub(super) const fn with_dispatch(mut self, dispatch: FunctionDispatch) -> Self {
         self.implementation = Implementation::Fixed(dispatch);
         self
+    }
+
+    pub(super) fn with_catalog_oid(mut self, oid: std::num::NonZeroU32) -> Self {
+        self.oid = Some(oid);
+        self
+    }
+
+    pub(super) fn selected_oid(
+        &self,
+        name: &str,
+        types: &[String],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<std::num::NonZeroU32>, crate::SQLError> {
+        match self.oid {
+            Some(oid) => Ok(Some(oid)),
+            None => crate::catalog::builtin_routines::declaration_oid(name, types, control),
+        }
     }
 
     pub(super) fn default_argument(&self, position: usize) -> Option<&'static ScalarExpr> {

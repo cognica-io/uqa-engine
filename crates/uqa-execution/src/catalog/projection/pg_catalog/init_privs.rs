@@ -8,7 +8,7 @@
 
 use super::super::{
     helpers::{
-        acl::acl_identifier,
+        acl::{acl_identifier, object_acl_items},
         rows::{catalog_array, int_value, row, str_value},
     },
     relation_catalog::table_acl_catalog_value,
@@ -16,7 +16,7 @@ use super::super::{
 use crate::catalog::CatalogReadView;
 use uqa_sql::{
     catalog::{
-        dependencies::{NAMESPACE_CLASS, RELATION_CLASS},
+        dependencies::{NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS},
         oids::schema_oid,
         security::BoundSchemaSecurity,
         SystemRelation,
@@ -94,6 +94,23 @@ pub(in crate::catalog::projection) fn rows(
                 table_acl_catalog_value(&security.role_owner, security.acl.as_ref())?,
             ),
         ]));
+    }
+    for routine in uqa_sql::catalog::lock_observation::LockObservation::ALL {
+        if let Some(acl) = routine.bootstrap_execute_acl() {
+            out.push(row([
+                ("objoid", int_value(i64::from(routine.identity().oid))),
+                ("classoid", int_value(i64::from(PROCEDURE_CLASS))),
+                ("objsubid", int_value(0)),
+                ("privtype", str_value("i")),
+                (
+                    "initprivs",
+                    catalog_array(
+                        object_acl_items(roles, acl, 'X', "builtin routine")?,
+                        "pg_init_privs.initprivs",
+                    )?,
+                ),
+            ]));
+        }
     }
     Ok(out)
 }

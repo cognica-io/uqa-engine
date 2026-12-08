@@ -43,6 +43,7 @@ fn fixture() -> (
     let binding = FunctionBinding {
         name: function.def.name.as_str().into(),
         object_id: function.def.object_id,
+        builtin_oid: None,
         argument_types: Vec::new(),
         builtin: false,
         dispatch: None,

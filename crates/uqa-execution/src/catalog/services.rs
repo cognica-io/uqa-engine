@@ -15,6 +15,9 @@ use uqa_sql::{
 };
 
 pub trait CatalogSession: Sync {
+    fn check_interrupt(&self) -> Result<(), uqa_core::QueryCancelled> {
+        Ok(())
+    }
     /// The session registered with the database lock manager. A catalog-only reader has no transaction.
     fn backend_session_id(&self) -> Option<u64> {
         None

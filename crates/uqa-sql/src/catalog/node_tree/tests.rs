@@ -462,6 +462,7 @@ fn quoted_nullif_keeps_the_catalog_routine_identity() {
         if retained {
             *binding = Some(crate::ast::FunctionBinding {
                 object_id: Some([1; 16]),
+                builtin_oid: None,
                 name: name.as_str().into(),
                 argument_types: vec!["integer".into(); 2],
                 builtin: false,

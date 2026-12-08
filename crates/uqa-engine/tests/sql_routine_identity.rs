@@ -601,6 +601,7 @@ fn builtin_set_projection_binding_survives_same_named_user_routine_family() {
     };
     *binding = Some(FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.generate_series".into(),
         argument_types: vec!["integer".into(), "integer".into()],
         builtin: true,

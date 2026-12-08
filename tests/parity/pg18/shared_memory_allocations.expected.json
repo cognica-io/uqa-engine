@@ -1,0 +1,1465 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_shmem_allocations'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relacl"
+          ],
+          "type_oids": [
+            26,
+            18,
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "12134",
+              "v",
+              "12136",
+              "12135",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "relation_0"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_shmem_allocations'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "name",
+              "25",
+              "f"
+            ],
+            [
+              "2",
+              "off",
+              "20",
+              "f"
+            ],
+            [
+              "3",
+              "size",
+              "20",
+              "f"
+            ],
+            [
+              "4",
+              "allocated_size",
+              "20",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "attributes_0"
+    },
+    {
+      "sql": "SELECT oid,prorettype,pronargs,proretset,proisstrict,provolatile,proparallel,proallargtypes::text,proargmodes::text,proargnames::text,proacl::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_shmem_allocations()'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prorettype",
+            "pronargs",
+            "proretset",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "proallargtypes",
+            "proargmodes",
+            "proargnames",
+            "proacl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            21,
+            16,
+            16,
+            18,
+            18,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "5052",
+              "2249",
+              "0",
+              "t",
+              "t",
+              "v",
+              "s",
+              "{25,20,20,20}",
+              "{o,o,o,o}",
+              "{name,off,size,allocated_size}",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "routine_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "off",
+            "size",
+            "allocated_size"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "qualified_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_shmem_allocations LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "off",
+            "size",
+            "allocated_size"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "unqualified_0"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_shmem_allocations() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "off",
+            "size",
+            "allocated_size"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "function_0"
+    },
+    {
+      "sql": "SELECT c.oid,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_shmem_allocations_numa'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relacl"
+          ],
+          "type_oids": [
+            26,
+            18,
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "12138",
+              "v",
+              "12140",
+              "12139",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "relation_1"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_shmem_allocations_numa'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "name",
+              "25",
+              "f"
+            ],
+            [
+              "2",
+              "numa_node",
+              "23",
+              "f"
+            ],
+            [
+              "3",
+              "size",
+              "20",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "attributes_1"
+    },
+    {
+      "sql": "SELECT oid,prorettype,pronargs,proretset,proisstrict,provolatile,proparallel,proallargtypes::text,proargmodes::text,proargnames::text,proacl::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_shmem_allocations_numa()'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prorettype",
+            "pronargs",
+            "proretset",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "proallargtypes",
+            "proargmodes",
+            "proargnames",
+            "proacl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            21,
+            16,
+            16,
+            18,
+            18,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "4100",
+              "2249",
+              "0",
+              "t",
+              "t",
+              "v",
+              "s",
+              "{25,23,20}",
+              "{o,o,o}",
+              "{name,numa_node,size}",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "routine_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "numa_node",
+            "size"
+          ],
+          "type_oids": [
+            25,
+            23,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "qualified_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_shmem_allocations_numa LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "numa_node",
+            "size"
+          ],
+          "type_oids": [
+            25,
+            23,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "unqualified_1"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_shmem_allocations_numa() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "numa_node",
+            "size"
+          ],
+          "type_oids": [
+            25,
+            23,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "function_1"
+    },
+    {
+      "sql": "SELECT oid,prorettype,proisstrict,provolatile,proparallel,proacl::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_numa_available()'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prorettype",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "proacl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            16,
+            18,
+            18,
+            25
+          ],
+          "rows": [
+            [
+              "4099",
+              "16",
+              "t",
+              "s",
+              "s",
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "numa_function"
+    },
+    {
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_proc'::regclass AND objoid IN ('pg_catalog.pg_get_shmem_allocations()'::regprocedure,'pg_catalog.pg_get_shmem_allocations_numa()'::regprocedure)) OR (classoid='pg_catalog.pg_class'::regclass AND objoid IN ('pg_catalog.pg_shmem_allocations'::regclass,'pg_catalog.pg_shmem_allocations_numa'::regclass)) ORDER BY classoid,objoid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "classoid",
+            "objoid",
+            "initprivs"
+          ],
+          "type_oids": [
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1255",
+              "4100",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ],
+            [
+              "1255",
+              "5052",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ],
+            [
+              "1259",
+              "12134",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ],
+            [
+              "1259",
+              "12138",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "initial_privileges"
+    },
+    {
+      "sql": "SELECT count(*) FILTER (WHERE name IS NULL AND off IS NOT NULL)=1 AS unused, count(*) FILTER (WHERE name='<anonymous>' AND off IS NULL)=1 AS anonymous, bool_and(size>=0 AND allocated_size>=size) AS valid_size, bool_and(off>=0 OR name='<anonymous>') AS valid_offset FROM pg_catalog.pg_shmem_allocations",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unused",
+            "anonymous",
+            "valid_size",
+            "valid_offset"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "allocation_bounds"
+    },
+    {
+      "sql": "SELECT (SELECT off FROM pg_catalog.pg_shmem_allocations WHERE name IS NULL)=(SELECT sum(allocated_size) FROM pg_catalog.pg_shmem_allocations WHERE name IS NOT NULL) AS accounted",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "accounted"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "accounted"
+    },
+    {
+      "sql": "SELECT NOT EXISTS (SELECT * FROM pg_catalog.pg_shmem_allocations EXCEPT ALL SELECT * FROM pg_catalog.pg_get_shmem_allocations()) AND NOT EXISTS (SELECT * FROM pg_catalog.pg_get_shmem_allocations() EXCEPT ALL SELECT * FROM pg_catalog.pg_shmem_allocations) AS identical",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "identical"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "same_view_and_function"
+    },
+    {
+      "sql": "CREATE ROLE shmem_observer",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "make_reader"
+    },
+    {
+      "sql": "CREATE ROLE shmem_viewer",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "make_viewer"
+    },
+    {
+      "sql": "CREATE ROLE shmem_monitor",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "make_monitor"
+    },
+    {
+      "sql": "GRANT pg_read_all_stats TO shmem_monitor",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "monitor_membership"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_shmem_allocations TO shmem_viewer",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "view_grant"
+    },
+    {
+      "sql": "SET ROLE shmem_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shmem_observer_start"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_shmem_allocations','SELECT') AS table_read,has_function_privilege('pg_catalog.pg_get_shmem_allocations()','EXECUTE') AS regular_call,has_function_privilege('pg_catalog.pg_get_shmem_allocations_numa()','EXECUTE') AS numa_call",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "table_read",
+            "regular_call",
+            "numa_call"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "shmem_observer_acl"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shmem_observer_read"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_get_shmem_allocations()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shmem_observer_call"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_shmem_allocations_numa",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shmem_observer_numa"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shmem_observer_end"
+    },
+    {
+      "sql": "SET ROLE shmem_viewer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shmem_viewer_start"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_shmem_allocations','SELECT') AS table_read,has_function_privilege('pg_catalog.pg_get_shmem_allocations()','EXECUTE') AS regular_call,has_function_privilege('pg_catalog.pg_get_shmem_allocations_numa()','EXECUTE') AS numa_call",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "table_read",
+            "regular_call",
+            "numa_call"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "shmem_viewer_acl"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shmem_viewer_read"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_get_shmem_allocations()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shmem_viewer_call"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_shmem_allocations_numa",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shmem_viewer_numa"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shmem_viewer_end"
+    },
+    {
+      "sql": "SET ROLE shmem_monitor",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shmem_monitor_start"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_shmem_allocations','SELECT') AS table_read,has_function_privilege('pg_catalog.pg_get_shmem_allocations()','EXECUTE') AS regular_call,has_function_privilege('pg_catalog.pg_get_shmem_allocations_numa()','EXECUTE') AS numa_call",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "table_read",
+            "regular_call",
+            "numa_call"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "shmem_monitor_acl"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "present"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "shmem_monitor_read"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_get_shmem_allocations()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "present"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "shmem_monitor_call"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "numa_node",
+            "size"
+          ],
+          "type_oids": [
+            25,
+            23,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "shmem_monitor_numa"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shmem_monitor_end"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_shmem_allocations() TO shmem_viewer",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "function_grant"
+    },
+    {
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_proc'::regclass AND objoid IN ('pg_catalog.pg_get_shmem_allocations()'::regprocedure,'pg_catalog.pg_get_shmem_allocations_numa()'::regprocedure)) OR (classoid='pg_catalog.pg_class'::regclass AND objoid IN ('pg_catalog.pg_shmem_allocations'::regclass,'pg_catalog.pg_shmem_allocations_numa'::regclass)) ORDER BY classoid,objoid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "classoid",
+            "objoid",
+            "initprivs"
+          ],
+          "type_oids": [
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1255",
+              "4100",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ],
+            [
+              "1255",
+              "5052",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ],
+            [
+              "1259",
+              "12134",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ],
+            [
+              "1259",
+              "12138",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "initial_privileges_after_grants"
+    },
+    {
+      "sql": "SET ROLE shmem_viewer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_viewer_after_grant"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "present"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "read_after_grant"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_after_grant"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_shmem_allocations FROM shmem_viewer",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "revoke_view"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_shmem_allocations() FROM shmem_viewer",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "revoke_function"
+    },
+    {
+      "sql": "CREATE SCHEMA shmem_app",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "GRANT USAGE ON SCHEMA shmem_app TO shmem_viewer",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_usage"
+    },
+    {
+      "sql": "CREATE FUNCTION shmem_app.pg_get_shmem_allocations() RETURNS integer LANGUAGE SQL AS 'SELECT 41'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_routine"
+    },
+    {
+      "sql": "CREATE FUNCTION shmem_app.pg_get_shmem_allocations(integer) RETURNS integer LANGUAGE SQL AS 'SELECT $1 + 1'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_overload"
+    },
+    {
+      "sql": "SET ROLE shmem_viewer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_reader"
+    },
+    {
+      "sql": "SET search_path TO shmem_app, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_path"
+    },
+    {
+      "sql": "SELECT pg_get_shmem_allocations() AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "id": "shadow_scalar"
+    },
+    {
+      "sql": "SELECT value FROM pg_get_shmem_allocations() AS t(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "id": "shadow_from"
+    },
+    {
+      "sql": "SELECT pg_get_shmem_allocations(7) AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "8"
+            ]
+          ]
+        }
+      ],
+      "id": "shadow_argument"
+    },
+    {
+      "sql": "SELECT count(*) AS present FROM pg_catalog.pg_get_shmem_allocations()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shadow_catalog_denied"
+    },
+    {
+      "sql": "SELECT count(*) AS present FROM \"pg_catalog\".\"pg_get_shmem_allocations\"()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "quoted_catalog_denied"
+    },
+    {
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"() AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "id": "quoted_shadow_selected"
+    },
+    {
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"(7) AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "8"
+            ]
+          ]
+        }
+      ],
+      "id": "quoted_overload_selected"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_reset_path"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_reset_role"
+    },
+    {
+      "sql": "DROP FUNCTION shmem_app.pg_get_shmem_allocations()",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_drop_plain"
+    },
+    {
+      "sql": "DROP FUNCTION shmem_app.pg_get_shmem_allocations(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_drop_overload"
+    },
+    {
+      "sql": "DROP SCHEMA shmem_app",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_drop_schema"
+    },
+    {
+      "sql": "DROP ROLE shmem_viewer, shmem_observer, shmem_monitor",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "remove_roles"
+    }
+  ],
+  "provenance": {
+    "reference": "PostgreSQL 18.4 on Linux ARM64",
+    "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
+    "input_sha256": "80e329bcf5be8aeab3ca93c7a7f9feecad582f8d1a898067a31b40f2de024183",
+    "options": [
+      "--rows",
+      "--details"
+    ]
+  }
+}

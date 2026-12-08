@@ -28,6 +28,7 @@ fn callback() -> ForeignWrapperFunction {
         oid: 65537,
         binding: FunctionBinding {
             object_id: Some([14; 16]),
+            builtin_oid: None,
             name: "old.f".into(),
             argument_types: vec!["int4".into()],
             builtin: false,

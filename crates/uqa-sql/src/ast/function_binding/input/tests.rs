@@ -83,6 +83,114 @@ fn stored_call_input_retains_complete_selected_metadata_and_legacy_defaults() {
 }
 
 #[test]
+fn stored_catalog_bindings_retain_the_selected_oid_and_upgrade_older_signatures() {
+    let name = "pg_catalog.pg_get_shmem_allocations";
+    let oid = crate::catalog::lock_observation::LockObservation::SharedMemoryAllocations
+        .identity()
+        .nonzero_oid();
+    let legacy = serde_json::json!({"builtin":true, "name":name, "argument_types":[]});
+    assert_eq!(
+        serde_json::from_value::<FunctionBinding>(legacy.clone())
+            .unwrap()
+            .builtin_oid,
+        Some(oid)
+    );
+    assert!(compare(&legacy.to_string()));
+    for (spelling, expected) in [
+        (r#""pg_catalog"."pg_get_shmem_allocations""#, Some(oid)),
+        (r#"PG_CATALOG."pg_get_shmem_allocations""#, Some(oid)),
+        (r#""PG_CATALOG"."pg_get_shmem_allocations""#, None),
+        (r#""pg_catalog"."PG_GET_SHMEM_ALLOCATIONS""#, None),
+        (r#""pg_catalog.pg_get_shmem_allocations""#, None),
+    ] {
+        let mut quoted = legacy.clone();
+        quoted["name"] = serde_json::json!(spelling);
+        assert!(compare(&quoted.to_string()));
+        assert_eq!(
+            serde_json::from_value::<FunctionBinding>(quoted)
+                .unwrap()
+                .builtin_oid,
+            expected,
+            "{spelling}"
+        );
+    }
+    let mut selected = legacy;
+    selected["builtin_oid"] = serde_json::json!(oid);
+    selected["name"] = serde_json::json!("a display spelling");
+    assert!(compare(&selected.to_string()));
+    let retained = serde_json::from_value::<FunctionBinding>(selected.clone()).unwrap();
+    assert_eq!(retained.builtin_oid, Some(oid));
+    assert_eq!(
+        retained.dispatch,
+        Some(crate::ast::FunctionDispatch::LockObservation(
+            crate::catalog::lock_observation::LockObservation::SharedMemoryAllocations,
+        ))
+    );
+    selected["builtin"] = serde_json::json!(false);
+    assert!(!compare(&selected.to_string()));
+    selected["builtin"] = serde_json::json!(true);
+    selected["builtin_oid"] = serde_json::json!(0);
+    assert!(!compare(&selected.to_string()));
+}
+
+#[test]
+fn stored_typed_calls_preserve_their_procedure_or_operator_identity() {
+    use crate::{
+        ast::{FunctionDispatch, PatternOperator},
+        catalog::{builtin_routines::BackendFunction, lock_observation::LockObservation},
+    };
+    let operation = LockObservation::SharedMemoryAllocations;
+    let dispatch = FunctionDispatch::LockObservation(operation);
+    let oid = operation.identity().nonzero_oid();
+    let mut binding = FunctionBinding::dispatched(dispatch);
+    assert_eq!(binding.builtin_oid, Some(oid));
+    binding.name = "display name".into();
+    let mut saved = serde_json::to_value(&binding).unwrap();
+    saved.as_object_mut().unwrap().remove("builtin_oid");
+    assert!(compare(&saved.to_string()));
+    assert_eq!(
+        serde_json::from_value::<FunctionBinding>(saved.clone()).unwrap(),
+        binding
+    );
+
+    saved["builtin_oid"] = serde_json::json!(BackendFunction::CurrentPID.entry().oid);
+    assert!(!compare(&saved.to_string()));
+    saved["dispatch"] = serde_json::json!(FunctionDispatch::NamedArgument);
+    assert!(!compare(&saved.to_string()));
+
+    let typed = serde_json::json!({
+        "name":"pg_catalog.to_hex", "argument_types":["integer"], "builtin":true,
+        "dispatch":FunctionDispatch::ToHexInt4,
+    });
+    let procedure = crate::catalog::builtin_routines::declaration_oid(
+        "pg_catalog.to_hex",
+        &["integer".into()],
+        &ProductionControl::uncontrolled(),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(compare(&typed.to_string()));
+    assert_eq!(
+        serde_json::from_value::<FunctionBinding>(typed)
+            .unwrap()
+            .builtin_oid,
+        Some(procedure)
+    );
+
+    let operator = serde_json::json!({
+        "name":"LIKE", "argument_types":["text","text"], "builtin":true,
+        "dispatch":FunctionDispatch::Pattern { operator: PatternOperator::Like, oid: None },
+    });
+    assert!(compare(&operator.to_string()));
+    assert_eq!(
+        serde_json::from_value::<FunctionBinding>(operator)
+            .unwrap()
+            .builtin_oid,
+        None
+    );
+}
+
+#[test]
 fn stored_call_input_preserves_all_native_dispatch_shapes() {
     for tag in [
         "NamedArgument",

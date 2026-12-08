@@ -325,6 +325,14 @@ fn lock_observation_rows(
     use uqa_sql::catalog::operators::OperandType;
     use uqa_storage::mvcc::MultiXactLookup;
     match (operation, arguments) {
+        (LockObservation::SharedMemoryAllocations, []) => context.session.shared_memory_rows(
+            uqa_sql::catalog::shared_memory::SharedMemoryView::Allocations,
+            control,
+        ),
+        (LockObservation::SharedMemoryAllocationsNUMA, []) => context.session.shared_memory_rows(
+            uqa_sql::catalog::shared_memory::SharedMemoryView::NUMA,
+            control,
+        ),
         (LockObservation::Locks, []) => context.session.lock_status_rows(),
         (LockObservation::Activity, [(_, Value::Null)]) => {
             context.session.backend_activity_rows(None)

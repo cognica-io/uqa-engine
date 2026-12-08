@@ -130,6 +130,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
     let (return_type, result_memory) = result.into_parts();
     output.push_produced(control.finish(
         BuiltinFunctionOverload {
+            oid: None,
             dispatch: None,
             variadic: false,
             name,

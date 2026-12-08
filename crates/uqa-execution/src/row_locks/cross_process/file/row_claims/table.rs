@@ -204,6 +204,29 @@ pub(super) struct Header {
 }
 
 impl Header {
+    pub(super) fn shared_memory_layout(
+        &self,
+        mapping: &Mapping,
+    ) -> crate::row_locks::shared_memory::SharedMemoryLayout {
+        use crate::row_locks::shared_memory::{SharedMemoryLayout, SharedMemoryRegion};
+        let claims_end = slot_offset(slots(self.capacity_log2));
+        SharedMemoryLayout::from_mapping(
+            mapping.mapped_bytes(),
+            claims_end,
+            [
+                SharedMemoryRegion {
+                    name: "Row lock process slots",
+                    bytes: PROCESS_SLOT_BASE
+                        ..PROCESS_SLOT_BASE + u64::from(PROCESS_SLOT_COUNT) * PROCESS_SLOT_SIZE,
+                },
+                SharedMemoryRegion {
+                    name: "Row lock claims",
+                    bytes: TABLE_BASE..claims_end,
+                },
+            ],
+        )
+    }
+
     fn decode(bytes: &[u8; HEADER_SIZE]) -> Result<Self> {
         let word =
             |offset: usize| u32::from_be_bytes(bytes[offset..offset + 4].try_into().expect("word"));

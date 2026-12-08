@@ -40,7 +40,8 @@ macro_rules! declaration {
                         &ENTRY.argument_names[..ENTRY.argument_names.len().min(INPUTS.len())],
                         routine_type(ENTRY.return_type),
                     )
-                    .with_dispatch(FunctionDispatch::$variant($operation))]
+                    .with_dispatch(FunctionDispatch::$variant($operation))
+                    .with_catalog_oid(ENTRY.identity().nonzero_oid())]
                 });
                 overloads!(&*SIGNATURES, 1)
             },
@@ -52,7 +53,13 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(LockObservation, LockObservation::WaitEvents),
     declaration!(LockObservation, LockObservation::MultiXactMembers),
     declaration!(LockObservation, LockObservation::Activity),
+    declaration!(LockObservation, LockObservation::SharedMemoryAllocations),
+    declaration!(
+        LockObservation,
+        LockObservation::SharedMemoryAllocationsNUMA
+    ),
     declaration!(Backend, BackendFunction::CurrentPID),
     declaration!(Backend, BackendFunction::BlockingPIDs),
     declaration!(Backend, BackendFunction::ClearStatisticsSnapshot),
+    declaration!(Backend, BackendFunction::NUMAAvailable),
 ];

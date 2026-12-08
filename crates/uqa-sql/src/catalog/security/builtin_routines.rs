@@ -18,6 +18,12 @@ pub struct BuiltinRoutineIdentity {
     pub argument_types: &'static [i64],
 }
 
+impl BuiltinRoutineIdentity {
+    pub fn nonzero_oid(self) -> std::num::NonZeroU32 {
+        std::num::NonZeroU32::new(self.oid).expect("catalog builtin OID")
+    }
+}
+
 use super::object_acl;
 use crate::catalog::roles::RoleDefinitions;
 use crate::{ast::RoutineACLEntry, catalog::roles::RoleIdentity, SQLError};
@@ -34,6 +40,15 @@ pub use validation::validate_from_input;
 pub struct BuiltinRoutineSecurity {
     pub revision: [u8; 16],
     pub execute_acl: Vec<RoutineACLEntry>,
+}
+
+/// Explicit bootstrap privileges survive until a GRANT or REVOKE publishes an override.
+pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[RoutineACLEntry]> {
+    if let Some(entry) = overrides.get(&oid) {
+        return Some(&entry.execute_acl);
+    }
+    let declaration = crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))?;
+    declaration.bootstrap_execute_acl()
 }
 
 pub type BuiltinRoutineSecurityRead<'a> = Box<dyn Deref<Target = BuiltinRoutineSecurities> + 'a>;

@@ -354,6 +354,7 @@ pub(in crate::compiler) fn compile_sql_value_function(
     .map_or_else(
         || FunctionBinding {
             object_id: None,
+            builtin_oid: None,
             name: name.into(),
             argument_types: Vec::new(),
             builtin: true,

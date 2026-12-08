@@ -23,6 +23,7 @@ impl Root {
         Self {
             binding: FunctionBinding {
                 object_id: None,
+                builtin_oid: None,
                 name: name.into_boxed_str(),
                 argument_types: Vec::new(),
                 builtin: true,

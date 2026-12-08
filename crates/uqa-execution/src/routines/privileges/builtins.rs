@@ -31,9 +31,7 @@ pub(super) fn prepare(
     let memberships = context.memberships;
     let current = context.current_user;
     let owner = RoleIdentity::BOOTSTRAP;
-    let before = registry
-        .get(&target.oid)
-        .map(|entry| entry.execute_acl.as_slice());
+    let before = uqa_sql::catalog::security::builtin_routines::execute_acl(target.oid, registry);
     let grantor = object_acl::select_grantor(owner, before, current, roles, memberships);
     if grantor.is_none()
         && !object_acl::privilege_allowed(&owner, before, false, false, |role| {

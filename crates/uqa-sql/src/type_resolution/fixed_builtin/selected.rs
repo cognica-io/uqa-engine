@@ -26,6 +26,7 @@ impl SelectedCall {
                 binding,
                 FunctionBinding {
                     object_id: None,
+                    builtin_oid: None,
                     name: Box::default(),
                     argument_types: Vec::new(),
                     builtin: true,
@@ -188,6 +189,7 @@ pub(super) fn bind_call_in_place_with_control(
         signature.argument_types,
         control,
     )?;
+    construction.call.binding.builtin_oid = signature.selected_oid(&name, &types, control)?;
     construction.call.binding.name = construction.retain(name.into_boxed_str(control)?);
     construction.call.binding.argument_types = construction.retain(types);
     construction.call.binding.object_id = None;

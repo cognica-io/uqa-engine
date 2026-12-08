@@ -105,6 +105,9 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn check_interrupt(&self) -> Result<(), uqa_core::QueryCancelled> {
+        self.runtime.cancellation.check()
+    }
     fn backend_session_id(&self) -> Option<u64> {
         Some(self.session_id)
     }
@@ -297,12 +300,11 @@ impl uqa_execution::catalog::services::CatalogSnapshotSource for Engine {
         if let Some(snapshot) = &self.query_catalog_snapshot {
             return BuiltinRoutinePermissions::new(snapshot.read_view.clone(), current_role);
         }
-        BuiltinRoutinePermissions::try_unrestricted(
-            &self.durable.builtin_routine_security.snapshot(),
-            &self.durable.roles.snapshot(),
-            &current_role,
+        BuiltinRoutinePermissions::from_roles(
+            self.durable.role_catalog_snapshot(),
+            self.durable.builtin_routine_security.snapshot(),
+            current_role,
         )
-        .unwrap_or_else(|| BuiltinRoutinePermissions::new(self.catalog_read_view(), current_role))
     }
 
     fn sql_routines_require_execute_checks(&self, role: &RoleReference) -> bool {

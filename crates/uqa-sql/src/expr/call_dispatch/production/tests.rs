@@ -168,6 +168,7 @@ fn bound_generated_dispatch_keeps_structural_identity_and_fixed_integer_overflow
     );
     let fixed = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.abs".into(),
         argument_types: vec!["integer".into()],
         builtin: true,

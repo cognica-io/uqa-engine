@@ -6,17 +6,19 @@
 
 //! Authorize immutable routine identities against one retained ACL and role snapshot.
 
+use crate::catalog::security::roles::persistence::RoleCatalogSnapshot;
 use crate::catalog::{
-    context::CatalogContext,
-    projection::{builtin_routine_identities, BuiltinRoutineIdentity},
-    CatalogReadView,
+    context::CatalogContext, projection::BuiltinRoutineIdentity, CatalogReadView,
 };
-use uqa_sql::catalog::roles::RoleDefinitions;
+use uqa_core::memory::RetainedValue;
+use uqa_sql::catalog::{
+    roles::RoleDefinitions, security::builtin_routines::BuiltinRoutineSecurities,
+};
 use uqa_sql::{
     ast::FunctionBinding,
     catalog::{
         roles::{identity::RoleSubject, RoleReference},
-        security::builtin_routines::{BuiltinRoutineExecution, BuiltinRoutineSecurities},
+        security::builtin_routines::BuiltinRoutineExecution,
     },
     SQLError,
 };
@@ -30,7 +32,8 @@ pub struct BuiltinRoutinePermissions {
 
 #[derive(Clone)]
 struct RestrictedAuthority {
-    catalog: CatalogReadView,
+    roles: RoleCatalogSnapshot,
+    overrides: RetainedValue<BuiltinRoutineSecurities>,
     current_role: RoleReference,
 }
 
@@ -46,19 +49,30 @@ impl BuiltinRoutinePermissions {
     #[must_use]
     pub fn new(catalog: CatalogReadView, current_role: RoleReference) -> Self {
         let definitions = &catalog.snapshot().definitions;
-        if let Some(authority) = Self::try_unrestricted(
-            &definitions.builtin_routine_security,
-            &definitions.roles,
-            &current_role,
-        ) {
-            return authority;
-        }
-        Self {
+        Self::from_roles(
+            RoleCatalogSnapshot {
+                roles: definitions.roles.clone(),
+                memberships: definitions.role_memberships.clone(),
+                database: definitions.database_security.clone(),
+            },
+            definitions.builtin_routine_security.clone(),
+            current_role,
+        )
+    }
+
+    #[must_use]
+    pub fn from_roles(
+        roles: RoleCatalogSnapshot,
+        overrides: RetainedValue<BuiltinRoutineSecurities>,
+        current_role: RoleReference,
+    ) -> Self {
+        Self::try_unrestricted(&roles.roles, &current_role).unwrap_or_else(|| Self {
             restricted: Some(RestrictedAuthority {
-                catalog,
+                roles,
+                overrides,
                 current_role,
             }),
-        }
+        })
     }
 
     #[must_use]
@@ -73,19 +87,16 @@ impl BuiltinRoutinePermissions {
         self.restricted.is_none()
     }
 
-    /// The unrestricted decision uses only immutable ACL overrides and role attributes; table and type definitions cannot change it.
+    /// A superuser bypasses both bootstrap ACLs and grants in the retained catalog.
     #[must_use]
-    pub fn try_unrestricted(
-        security: &BuiltinRoutineSecurities,
-        roles: &RoleDefinitions,
-        current_role: &RoleReference,
-    ) -> Option<Self> {
-        (security.is_empty()
-            || current_role.role_definition(roles).is_some_and(|role| {
+    pub fn try_unrestricted(roles: &RoleDefinitions, current_role: &RoleReference) -> Option<Self> {
+        current_role
+            .role_definition(roles)
+            .is_some_and(|role| {
                 role.attributes
                     .contains(&uqa_sql::ast::RoleAttribute::Superuser)
-            }))
-        .then_some(Self { restricted: None })
+            })
+            .then_some(Self { restricted: None })
     }
 
     pub fn require_analyzed_set_call(
@@ -94,15 +105,32 @@ impl BuiltinRoutinePermissions {
         arguments: &[Option<uqa_sql::ColumnType>],
         window: bool,
     ) -> Result<(), SQLError> {
-        if self.unrestricted() {
+        self.require_set_call(name, arguments.len(), window, || Ok(arguments))
+    }
+
+    pub(crate) fn require_set_call<A: AsRef<[Option<uqa_sql::ColumnType>]>>(
+        &self,
+        name: &str,
+        arity: usize,
+        window: bool,
+        argument_types: impl FnOnce() -> Result<A, SQLError>,
+    ) -> Result<(), SQLError> {
+        let Some(authority) = &self.restricted else {
             return Ok(());
-        }
+        };
         if let Some(routine) =
-            uqa_sql::catalog::security::builtin_routines::selection::select_set_call(
+            uqa_sql::catalog::security::builtin_routines::selection::select_restricted_set_call(
                 name,
-                arguments,
+                arity,
                 window,
-                builtin_routine_identities(),
+                |oid| {
+                    uqa_sql::catalog::security::builtin_routines::execute_acl(
+                        oid,
+                        &authority.overrides,
+                    )
+                    .is_some()
+                },
+                argument_types,
             )?
         {
             self.require_selected(routine)?;

@@ -337,6 +337,21 @@ mod fallback {
             u32::try_from(session).map_err(|_| "backend number exhausted".to_owned())
         }
 
+        pub(in crate::row_locks) fn shared_memory_layout(
+            &self,
+        ) -> Result<crate::row_locks::shared_memory::SharedMemoryLayout, String> {
+            Ok(crate::row_locks::shared_memory::SharedMemoryLayout::default())
+        }
+
+        pub(in crate::row_locks) fn shared_memory_placement(
+            &self,
+            _: &uqa_storage::numa::NUMATopology,
+            _: &dyn Fn() -> Result<(), uqa_core::QueryCancelled>,
+        ) -> Result<Vec<crate::row_locks::shared_memory::RegionPlacement>, uqa_sql::SQLError>
+        {
+            Ok(Vec::new())
+        }
+
         pub(in crate::row_locks) fn observed_locks(
             &self,
         ) -> Result<Vec<crate::row_locks::ObservedLock>, String> {

@@ -17,6 +17,7 @@ fn callback() -> ForeignWrapperFunction {
         oid: 24001,
         binding: FunctionBinding {
             object_id: Some([9; 16]),
+            builtin_oid: None,
             name: "\"Quoted.Schema\".callback".into(),
             argument_types: vec!["text[]".into(), "oid".into()],
             builtin: false,

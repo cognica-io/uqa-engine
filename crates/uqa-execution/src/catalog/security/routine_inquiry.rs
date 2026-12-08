@@ -13,6 +13,7 @@ use crate::catalog::{
 };
 use uqa_core::Value;
 use uqa_sql::{
+    catalog::roles::identity::RoleSubject,
     routines::privilege_inquiry::{
         RoutinePrivilegeCatalog, RoutinePrivilegeInquiry, RoutinePrivileges,
     },
@@ -42,17 +43,17 @@ impl RoutinePrivilegeCatalog for RoutineCatalog<'_, '_> {
         if !routine_oid_exists(self.context, oid)? {
             return Ok(None);
         }
-        let owner = definitions
-            .roles
-            .values()
-            .find(|role| role.oid == 10)
+        let owner = uqa_core::catalog_role::RoleIdentity::BOOTSTRAP
+            .role_definition(&definitions.roles)
             .ok_or_else(|| SQLError::Internal("routine catalog has no bootstrap owner".into()))?;
         Ok(Some(RoutinePrivileges {
             owner: owner.identity(),
-            execute_acl: u32::try_from(oid)
-                .ok()
-                .and_then(|oid| definitions.builtin_routine_security.get(&oid))
-                .map(|entry| entry.execute_acl.as_slice()),
+            execute_acl: u32::try_from(oid).ok().and_then(|oid| {
+                uqa_sql::catalog::security::builtin_routines::execute_acl(
+                    oid,
+                    &definitions.builtin_routine_security,
+                )
+            }),
         }))
     }
 }

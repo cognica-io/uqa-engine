@@ -31,6 +31,7 @@ impl Lowering<'_> {
         self.checkpoint(work).await?;
         let FunctionBinding {
             object_id,
+            builtin_oid,
             name,
             argument_types,
             builtin,
@@ -44,6 +45,7 @@ impl Lowering<'_> {
         let name = work.text(name, &control).await?.into_boxed_str(&control)?;
         Ok(FunctionBinding {
             object_id: *object_id,
+            builtin_oid: *builtin_oid,
             input_collation: *input_collation,
             name: self.take_input(name),
             argument_types: map_from!(self, argument_types.iter(), work, |text| self

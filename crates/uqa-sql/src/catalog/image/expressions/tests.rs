@@ -201,6 +201,7 @@ fn function_expression_images_keep_binding_arguments_order_and_filter_separate()
     let token = CancellationToken::new();
     let binding = FunctionBinding {
         object_id: Some([9; 16]),
+        builtin_oid: None,
         name: "old.f".into(),
         argument_types: vec!["text".into()],
         builtin: false,

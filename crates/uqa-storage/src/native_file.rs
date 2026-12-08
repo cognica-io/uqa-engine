@@ -16,6 +16,50 @@ mod shared_mapping;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use shared_mapping::SharedFileMapping;
 
+#[cfg(target_os = "linux")]
+fn supports_local_coordination(filesystem: &libc::statfs) -> bool {
+    use linux_raw_sys::general::{
+        BTRFS_SUPER_MAGIC, EXT4_SUPER_MAGIC, RAMFS_MAGIC, TMPFS_MAGIC, XFS_SUPER_MAGIC,
+    };
+    // The Linux UAPI defines 32-bit magic values. Some libc ABIs return them in a signed word.
+    let magic = i128::from(filesystem.f_type);
+    [
+        EXT4_SUPER_MAGIC,
+        XFS_SUPER_MAGIC,
+        BTRFS_SUPER_MAGIC,
+        TMPFS_MAGIC,
+        RAMFS_MAGIC,
+    ]
+    .into_iter()
+    .any(|kind| magic == i128::from(kind) || magic == i128::from(kind.cast_signed()))
+}
+
+#[cfg(target_os = "macos")]
+fn supports_local_coordination(filesystem: &libc::statfs) -> bool {
+    let name = filesystem.f_fstypename.map(|byte| byte as u8);
+    filesystem.f_flags & libc::MNT_LOCAL as u32 != 0
+        && std::ffi::CStr::from_bytes_until_nul(&name)
+            .is_ok_and(|name| matches!(name.to_bytes(), b"apfs" | b"hfs"))
+}
+
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn temporary_mapping_file() -> std::io::Result<std::fs::File> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::FromRawFd;
+        // A memfd uses the kernel's memory filesystem even when the temporary directory uses overlayfs.
+        // SAFETY: the name is NUL-terminated and live for the call.
+        let fd = unsafe { libc::memfd_create(c"uqa-mapping-test".as_ptr(), libc::MFD_CLOEXEC) };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // SAFETY: this call transfers the newly created descriptor's sole ownership.
+        Ok(unsafe { std::fs::File::from_raw_fd(fd) })
+    }
+    #[cfg(target_os = "macos")]
+    tempfile::tempfile()
+}
+
 #[cfg(windows)]
 use std::os::windows::{fs::FileExt, io::AsRawHandle};
 #[cfg(unix)]

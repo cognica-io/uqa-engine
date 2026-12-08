@@ -427,6 +427,7 @@ mod rule_bindings;
 mod security_labels;
 mod sequence_catalog;
 mod shared_descriptions;
+mod shared_memory;
 mod statistics_and_catalogs;
 mod table_placement;
 mod text_search_catalogs;

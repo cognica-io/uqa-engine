@@ -15,6 +15,7 @@ fn wrapper(index: u32) -> ForeignWrapperDefinition {
         binding: crate::ast::FunctionBinding {
             name: "Exact.Schema.callback".into(),
             object_id: Some([9; 16]),
+            builtin_oid: None,
             argument_types: vec!["text[]".into(), "oid".into()],
             builtin: false,
             dispatch: None,

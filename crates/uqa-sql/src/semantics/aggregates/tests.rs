@@ -89,6 +89,7 @@ fn builtin_aggregate_identity_distinguishes_qualification_and_scalar_overloads()
     assert!(!is_builtin_aggregate(&call("public.sum", None)));
     let mut binding = crate::ast::FunctionBinding {
         object_id: Some([1; 16]),
+        builtin_oid: None,
         name: "public.sum".into(),
         argument_types: vec!["integer".into()],
         builtin: false,

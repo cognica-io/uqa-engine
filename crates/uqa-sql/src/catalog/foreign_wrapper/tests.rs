@@ -116,6 +116,7 @@ pub(super) fn callback_fixture() -> (ForeignWrapperDefinition, crate::routines::
     let binding = crate::ast::FunctionBinding {
         name: definition.name.as_str().into(),
         object_id: definition.object_id,
+        builtin_oid: None,
         argument_types: crate::routines::routine_signature_types(&definition),
         builtin: false,
         dispatch: None,

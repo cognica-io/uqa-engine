@@ -18,6 +18,7 @@ mod windows;
 fn binding() -> FunctionBinding {
     FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "f".into(),
         argument_types: vec![],
         builtin: true,
@@ -46,6 +47,7 @@ fn assert_restored(value: &FunctionBinding, bytes: &[u8]) {
 fn retained_binding() -> FunctionBinding {
     FunctionBinding {
         object_id: Some([17; 16]),
+        builtin_oid: None,
         name: "\"original.schema\".\"f\"".into(),
         argument_types: vec!["numeric(13,-2)".into(), "old.type[]".into()],
         builtin: false,

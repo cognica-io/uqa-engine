@@ -7,16 +7,117 @@
 //! The immutable identities exposed by `pg_proc`, without constructing catalog rows.
 
 use super::PG18_BUILTIN_ROUTINE_GROUPS;
-use crate::ast::{FunctionBinding, FunctionDispatch};
-use crate::catalog::{lock_observation::LockObservation, operators::OperandType};
+use crate::ast::FunctionDispatch;
+use crate::catalog::lock_observation::LockObservation;
+use std::num::NonZeroU32;
+use uqa_core::memory::ProductionControl;
 
 pub use crate::catalog::security::builtin_routines::BuiltinRoutineIdentity;
 
-pub(crate) fn local_catalog_name(name: &str) -> Option<&str> {
-    match name.split_once('.') {
-        Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => Some(local),
-        Some(_) => None,
-        None => Some(name),
+/// Resolve a declared signature at a catalog boundary, including the input of older stored calls.
+pub fn declaration_oid(
+    name: &str,
+    types: &[String],
+    control: &ProductionControl<'_>,
+) -> Result<Option<NonZeroU32>, crate::SQLError> {
+    with_catalog_name(name, control, |local| signature_oid(local, types, control))
+}
+
+fn signature_oid(
+    local: &str,
+    types: &[String],
+    control: &ProductionControl<'_>,
+) -> Result<Option<NonZeroU32>, crate::SQLError> {
+    for entry in super::bootstrap_routines_named(local) {
+        if entry.argument_types.len() != types.len() {
+            continue;
+        }
+        let mut matches = true;
+        for (name, expected) in types.iter().zip(entry.argument_types) {
+            if crate::catalog::type_metadata::routine_type_oid_with_control(name, control)?
+                != *expected
+            {
+                matches = false;
+                break;
+            }
+        }
+        if matches {
+            return Ok(Some(entry.identity().nonzero_oid()));
+        }
+    }
+    Ok(if types.is_empty() {
+        additional_routine_oid(local)
+    } else {
+        None
+    })
+}
+
+/// A registry call selected by name has its published registry identity.
+pub(crate) fn named_routine_oid(name: &str) -> Option<NonZeroU32> {
+    lookup_catalog_name(name, additional_routine_oid)
+}
+
+pub(crate) fn named_routine_oid_with_control(
+    name: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<NonZeroU32>, crate::SQLError> {
+    with_catalog_name(name, control, |local| Ok(additional_routine_oid(local)))
+}
+
+fn additional_routine_oid(local: &str) -> Option<NonZeroU32> {
+    additional_identities()
+        .find(|routine| routine.name == local)
+        .map(BuiltinRoutineIdentity::nonzero_oid)
+}
+
+pub(crate) fn lookup_catalog_name<T>(
+    name: &str,
+    select: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    with_catalog_name(name, &ProductionControl::uncontrolled(), |local| {
+        Ok(select(local))
+    })
+    .expect("uncontrolled catalog name lookup")
+}
+
+fn with_catalog_name<T>(
+    name: &str,
+    control: &ProductionControl<'_>,
+    select: impl FnOnce(&str) -> Result<Option<T>, crate::SQLError>,
+) -> Result<Option<T>, crate::SQLError> {
+    control.check()?;
+    // Built-in set and scalar classification also runs before overload binding. Keep ordinary identifiers allocation-free, including mixed-case and qualified lookup.
+    if name.len() <= 2 * crate::catalog::name::MAX_BYTES + 1
+        && !name
+            .bytes()
+            .any(|byte| byte == b'"' || byte.is_ascii_whitespace())
+    {
+        let local = match name.split_once('.') {
+            Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
+            Some(_) => return Ok(None),
+            None => name,
+        };
+        if local.is_empty() || local.contains('.') {
+            return Ok(None);
+        }
+        let local = crate::catalog::name::prefix(local, 0);
+        if !local.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return select(local);
+        }
+        let mut bytes = [0; crate::catalog::name::MAX_BYTES];
+        let bytes = &mut bytes[..local.len()];
+        bytes.copy_from_slice(local.as_bytes());
+        let folded = std::str::from_utf8_mut(bytes).expect("borrowed UTF-8 identifier");
+        folded.make_ascii_lowercase();
+        return select(folded);
+    }
+    let Some(parts) = crate::parse_regobject_name_with_control(name, control)? else {
+        return Ok(None);
+    };
+    match parts.as_slice() {
+        [local] => select(local),
+        [schema, local] if schema == "pg_catalog" => select(local),
+        _ => Ok(None),
     }
 }
 
@@ -26,40 +127,8 @@ pub(crate) fn backend_dispatch(oid: i64) -> Option<FunctionDispatch> {
         .or_else(|| super::BackendFunction::by_oid(oid).map(FunctionDispatch::Backend))
 }
 
-/// Restore the selected bootstrap overload from a binding that predates its typed operation.
-pub(crate) fn stored_backend_dispatch(binding: &FunctionBinding) -> Option<FunctionDispatch> {
-    if !binding.builtin || binding.object_id.is_some() || binding.resolution_error.is_some() {
-        return None;
-    }
-    let (dispatch, types) = if let Some(operation) = LockObservation::lookup(&binding.name) {
-        (
-            FunctionDispatch::LockObservation(operation),
-            operation.identity().argument_types,
-        )
-    } else {
-        let function = super::BackendFunction::lookup(&binding.name)?;
-        (
-            FunctionDispatch::Backend(function),
-            function.entry().argument_types,
-        )
-    };
-    if types.len() != binding.argument_types.len() {
-        return None;
-    }
-    types
-        .iter()
-        .zip(&binding.argument_types)
-        .all(|(&oid, stored)| {
-            u32::try_from(oid)
-                .ok()
-                .and_then(OperandType::from_oid)
-                .is_some_and(|ty| ty.catalog_name().eq_ignore_ascii_case(stored))
-        })
-        .then_some(dispatch)
-}
-
 impl super::BuiltinRoutineCatalogEntry {
-    fn identity(&self) -> BuiltinRoutineIdentity {
+    pub(crate) fn identity(&self) -> BuiltinRoutineIdentity {
         BuiltinRoutineIdentity {
             oid: u32::try_from(self.oid).expect("builtin catalog OID"),
             name: self.name,

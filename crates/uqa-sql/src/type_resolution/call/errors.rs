@@ -24,6 +24,7 @@ impl OwnedBindingCall {
         )?;
         let binding = FunctionBindingParts {
             object_id: None,
+            builtin_oid: None,
             name: control.copy_text(self.name())?,
             argument_types: control.finish(Vec::new(), control.empty_reservation())?,
             builtin: false,

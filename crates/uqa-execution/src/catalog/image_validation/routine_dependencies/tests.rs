@@ -22,6 +22,7 @@ fn call(identity: u8) -> Expr {
         name: "public.original".into(),
         binding: Some(FunctionBinding {
             object_id: Some([identity; 16]),
+            builtin_oid: None,
             name: "public.original".into(),
             argument_types: vec!["int4".into()],
             builtin: false,

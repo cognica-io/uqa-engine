@@ -88,6 +88,7 @@ fn opaque_revisions_preserve_exact_equality_and_identity_lifetime() {
 fn builtin_bindings_do_not_become_mutable_routine_dependencies() {
     let mut binding = FunctionBinding {
         object_id: Some([3; 16]),
+        builtin_oid: None,
         name: "public.clock".into(),
         argument_types: vec![],
         builtin: false,

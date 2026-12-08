@@ -12,7 +12,7 @@ mod table_snapshot;
 #[cfg(test)]
 mod tests;
 mod worker;
-pub(crate) use statement_snapshot::StatementReadSnapshot;
+pub(crate) use statement_snapshot::{RetainedStatementTables, StatementReadSnapshot};
 pub(crate) use table_snapshot::RetainedCatalogSnapshot;
 
 use crate::{
@@ -65,7 +65,6 @@ impl Engine {
         let holdable = metadata.is_holdable;
         let table_dependencies =
             uqa_sql::binding::portals::prepare_query(&self.portal_binding_context(), &mut query)?;
-        let snapshot = self.activate_statement_snapshot()?;
         let StatementReadSnapshot {
             tables: table_snapshots,
             catalog: catalog_snapshot,
@@ -87,7 +86,7 @@ impl Engine {
         portals.insert(
             name,
             SessionPortalState {
-                snapshot: Some(snapshot.retain()),
+                snapshot: Some(std::sync::Arc::clone(&table_snapshots.horizon)),
                 data: SessionPortalData::Pending {
                     query,
                     params,
@@ -346,7 +345,7 @@ impl Engine {
         &self,
         sources: Vec<SessionPortalTableSource>,
         mut transaction_overlay: std::collections::BTreeMap<String, DocumentChanges>,
-    ) -> Result<SessionPortalTableSnapshots, SQLError> {
+    ) -> Result<crate::state::TableRegistryMap, SQLError> {
         let mut snapshots = crate::state::TableRegistryMap::new();
         for (relation, data, metadata) in sources {
             let canonical = relation.qualified_name();
@@ -363,12 +362,12 @@ impl Engine {
                 self.detach_query_table(&data, &metadata, changes)?,
             );
         }
-        Ok(std::sync::Arc::new(snapshots))
+        Ok(snapshots)
     }
 
     pub(crate) fn capture_detached_fixed_transaction_snapshot(
         &self,
-    ) -> Result<SessionPortalTableSnapshots, SQLError> {
+    ) -> Result<std::sync::Arc<crate::state::TableRegistryMap>, SQLError> {
         let mut snapshots = crate::state::TableRegistryMap::new();
         let live_tables = self
             .storage

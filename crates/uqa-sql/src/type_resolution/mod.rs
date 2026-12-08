@@ -491,6 +491,8 @@ pub trait FunctionTypeResolver: Send + Sync {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuiltinFunctionOverload {
+    /// Identity from the `pg_proc` declaration, when the candidate has one.
+    pub oid: Option<std::num::NonZeroU32>,
     /// Operation supplied by the catalog signature selected for this overload.
     pub dispatch: Option<crate::ast::FunctionDispatch>,
     /// The final declared array parameter accepts expanded elements or an explicit VARIADIC array.

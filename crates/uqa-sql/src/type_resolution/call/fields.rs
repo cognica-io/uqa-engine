@@ -20,6 +20,7 @@ use uqa_core::memory::{MemoryReservation, Produced, ProductionControl};
 #[derive(Debug)]
 pub struct FunctionBindingParts {
     pub object_id: Option<[u8; 16]>,
+    pub builtin_oid: Option<std::num::NonZeroU32>,
     pub name: Produced<String>,
     pub argument_types: Produced<Vec<String>>,
     pub builtin: bool,
@@ -38,6 +39,7 @@ impl FunctionBindingParts {
     ) -> Result<Self, SQLError> {
         Ok(Self {
             object_id: None,
+            builtin_oid: None,
             name: control.copy_text(dispatch.label())?,
             argument_types: control.finish(Vec::new(), control.empty_reservation())?,
             builtin: true,
@@ -61,6 +63,7 @@ impl FunctionBindingParts {
         let mut memory = control.reserve(bytes)?;
         let binding = FunctionBinding {
             object_id: self.object_id,
+            builtin_oid: self.builtin_oid,
             name: take(self.name.into_boxed_str(control)?, &mut memory, control),
             argument_types: take(self.argument_types, &mut memory, control),
             builtin: self.builtin,

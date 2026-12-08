@@ -361,23 +361,24 @@ pub(crate) fn expression_calls<S: Clone + Send + Sync + 'static>(
                     let Some(permissions) = startup.permissions else {
                         return Ok(true);
                     };
-                    let resolver = context.relational.expression_scope(ctes)?;
-                    let arguments = args
-                        .iter()
-                        .filter(|arg| !matches!(arg, ScalarExpr::Star))
-                        .map(|arg| {
-                            uqa_sql::scalar_type_with_resolver(
-                                arg,
-                                schema,
-                                params,
-                                resolver.as_ref(),
-                            )
-                        })
-                        .collect::<Result<Vec<_>, _>>()?;
-                    permissions.require_analyzed_set_call(
+                    let arguments = args.iter().filter(|arg| !matches!(arg, ScalarExpr::Star));
+                    permissions.require_set_call(
                         name,
-                        &arguments,
+                        arguments.clone().count(),
                         matches!(part, ScalarExpr::WindowCall { .. }),
+                        || {
+                            let resolver = context.relational.expression_scope(ctes)?;
+                            arguments
+                                .map(|arg| {
+                                    uqa_sql::scalar_type_with_resolver(
+                                        arg,
+                                        schema,
+                                        params,
+                                        resolver.as_ref(),
+                                    )
+                                })
+                                .collect::<Result<Vec<_>, _>>()
+                        },
                     )?;
                 }
                 ScalarExpr::ScalarSubquery(index)

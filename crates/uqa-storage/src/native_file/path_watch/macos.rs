@@ -53,15 +53,7 @@ impl Watch {
                 return Err(io::Error::last_os_error());
             }
             let filesystem = unsafe { filesystem.assume_init() };
-            let name: Vec<_> = filesystem
-                .f_fstypename
-                .iter()
-                .take_while(|byte| **byte != 0)
-                .map(|byte| *byte as u8)
-                .collect();
-            if filesystem.f_flags & libc::MNT_LOCAL as u32 == 0
-                || !matches!(name.as_slice(), b"apfs" | b"hfs")
-            {
+            if !crate::native_file::supports_local_coordination(&filesystem) {
                 return Err(super::unsupported());
             }
             let flags = libc::NOTE_RENAME

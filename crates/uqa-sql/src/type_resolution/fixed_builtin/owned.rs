@@ -177,7 +177,7 @@ fn normalize(
         call = coerce_normalized(call, signature.argument_types, infer, control)?;
     }
     Ok((
-        finish_binding(call, binding, signature.argument_types, dispatch, control)?,
+        finish_binding(call, binding, signature, dispatch, control)?,
         true,
     ))
 }
@@ -220,15 +220,18 @@ fn coerce_normalized(
 fn finish_binding(
     call: OwnedBindingCall,
     binding: &FunctionBinding,
-    argument_types: &[crate::ColumnType],
+    signature: &registry::Signature,
     dispatch: Option<FunctionDispatch>,
     control: &ProductionControl<'_>,
 ) -> Result<OwnedBindingCall, SQLError> {
-    let types =
-        super::super::overload_resolution::declared_argument_type_names(argument_types, control)?;
+    let types = super::super::overload_resolution::declared_argument_type_names(
+        signature.argument_types,
+        control,
+    )?;
     let (name, _) = registry::lookup(&binding.name).expect("selected fixed registry descriptor");
     let binding = FunctionBindingParts {
         object_id: None,
+        builtin_oid: signature.selected_oid(name, &types, control)?,
         name: control.format(format_args!("pg_catalog.{name}"))?,
         argument_types: types,
         builtin: true,

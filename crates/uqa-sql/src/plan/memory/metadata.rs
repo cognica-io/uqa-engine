@@ -63,6 +63,7 @@ impl ObserveAllocations for FunctionBinding {
     ) -> Result<(), ValueRetentionError> {
         let Self {
             object_id: _,
+            builtin_oid: _,
             name,
             argument_types,
             builtin: _,

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_shmem_allocations` and `pg_shmem_allocations_numa` to inspect the database's shared memory. `pg_numa_available()` reports whether the host supports NUMA queries.
+
 - Installed the PostgreSQL predefined roles and the three default grants to `pg_monitor`. The database owner is an implicit member of `pg_database_owner`. The read, write and maintenance roles grant their corresponding object privileges.
 
 - Enabled row security for table reads, row locks, inserts, updates, deletes and merges. Policy checks use the row selected by the command, including changes made by a `BEFORE` trigger.
@@ -66,6 +68,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 
 ### Fixed
+
+- Corrected the catalog tuple locations of `pg_stat_activity` and `pg_stat_ssl`, which overlapped the indexes of `pg_policy`.
 
 - `GREATEST`, `LEAST`, and `NULLIF` compare text with the input collation selected by the SQL expression. A simple `CASE` uses the comparison collation of its base and each reached `WHEN` operand. Equal inputs keep their original spelling in `GREATEST` and `LEAST`.
 

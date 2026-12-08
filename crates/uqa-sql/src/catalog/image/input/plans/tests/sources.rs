@@ -40,6 +40,7 @@ fn native_query_input_keeps_source_bindings_and_internal_value_descriptors() {
     };
     *binding = Some(crate::ast::FunctionBinding {
         object_id: Some([71; 16]),
+        builtin_oid: None,
         name: "selected.function".into(),
         argument_types: vec!["int4".into()],
         builtin: false,

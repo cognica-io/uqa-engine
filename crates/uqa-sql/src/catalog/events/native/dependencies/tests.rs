@@ -346,6 +346,7 @@ fn native_rule_dependencies_preserve_captured_source_columns_after_layout_change
 fn native_rule_dependencies_match_selected_routine_identity_name_and_signature() {
     let binding = FunctionBinding {
         object_id: Some([3; 16]),
+        builtin_oid: None,
         name: "public.selected".into(),
         argument_types: vec!["int4".into()],
         builtin: false,

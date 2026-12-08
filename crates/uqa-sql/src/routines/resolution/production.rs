@@ -120,6 +120,7 @@ impl RoutineOverloadContext<'_> {
         check_invocation_result(self, invocation, control)?;
         let selected = FunctionBindingParts {
             object_id: function.def.object_id,
+            builtin_oid: None,
             name: control.copy_text(&function.def.name)?,
             argument_types: crate::plan::copy::copy_syntax_with_control(
                 &binding.argument_types,
@@ -342,6 +343,7 @@ impl crate::routines::SQLUserFunction {
         }
         FunctionBindingParts {
             object_id: self.def.object_id,
+            builtin_oid: None,
             name: control.copy_text(&self.def.name)?,
             argument_types: arguments.finish()?,
             builtin: false,

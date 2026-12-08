@@ -1,0 +1,272 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "relation_0",
+      "sql": "SELECT c.oid,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_shmem_allocations'::regclass"
+    },
+    {
+      "id": "attributes_0",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_shmem_allocations'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "routine_0",
+      "sql": "SELECT oid,prorettype,pronargs,proretset,proisstrict,provolatile,proparallel,proallargtypes::text,proargmodes::text,proargnames::text,proacl::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_shmem_allocations()'::regprocedure"
+    },
+    {
+      "id": "qualified_0",
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations LIMIT 0"
+    },
+    {
+      "id": "unqualified_0",
+      "sql": "SELECT * FROM pg_shmem_allocations LIMIT 0"
+    },
+    {
+      "id": "function_0",
+      "sql": "SELECT * FROM pg_catalog.pg_get_shmem_allocations() LIMIT 0"
+    },
+    {
+      "id": "relation_1",
+      "sql": "SELECT c.oid,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_shmem_allocations_numa'::regclass"
+    },
+    {
+      "id": "attributes_1",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_shmem_allocations_numa'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "routine_1",
+      "sql": "SELECT oid,prorettype,pronargs,proretset,proisstrict,provolatile,proparallel,proallargtypes::text,proargmodes::text,proargnames::text,proacl::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_shmem_allocations_numa()'::regprocedure"
+    },
+    {
+      "id": "qualified_1",
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0"
+    },
+    {
+      "id": "unqualified_1",
+      "sql": "SELECT * FROM pg_shmem_allocations_numa LIMIT 0"
+    },
+    {
+      "id": "function_1",
+      "sql": "SELECT * FROM pg_catalog.pg_get_shmem_allocations_numa() LIMIT 0"
+    },
+    {
+      "id": "numa_function",
+      "sql": "SELECT oid,prorettype,proisstrict,provolatile,proparallel,proacl::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_numa_available()'::regprocedure"
+    },
+    {
+      "id": "initial_privileges",
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_proc'::regclass AND objoid IN ('pg_catalog.pg_get_shmem_allocations()'::regprocedure,'pg_catalog.pg_get_shmem_allocations_numa()'::regprocedure)) OR (classoid='pg_catalog.pg_class'::regclass AND objoid IN ('pg_catalog.pg_shmem_allocations'::regclass,'pg_catalog.pg_shmem_allocations_numa'::regclass)) ORDER BY classoid,objoid"
+    },
+    {
+      "id": "allocation_bounds",
+      "sql": "SELECT count(*) FILTER (WHERE name IS NULL AND off IS NOT NULL)=1 AS unused, count(*) FILTER (WHERE name='<anonymous>' AND off IS NULL)=1 AS anonymous, bool_and(size>=0 AND allocated_size>=size) AS valid_size, bool_and(off>=0 OR name='<anonymous>') AS valid_offset FROM pg_catalog.pg_shmem_allocations"
+    },
+    {
+      "id": "accounted",
+      "sql": "SELECT (SELECT off FROM pg_catalog.pg_shmem_allocations WHERE name IS NULL)=(SELECT sum(allocated_size) FROM pg_catalog.pg_shmem_allocations WHERE name IS NOT NULL) AS accounted"
+    },
+    {
+      "id": "same_view_and_function",
+      "sql": "SELECT NOT EXISTS (SELECT * FROM pg_catalog.pg_shmem_allocations EXCEPT ALL SELECT * FROM pg_catalog.pg_get_shmem_allocations()) AND NOT EXISTS (SELECT * FROM pg_catalog.pg_get_shmem_allocations() EXCEPT ALL SELECT * FROM pg_catalog.pg_shmem_allocations) AS identical"
+    },
+    {
+      "id": "make_reader",
+      "sql": "CREATE ROLE shmem_observer"
+    },
+    {
+      "id": "make_viewer",
+      "sql": "CREATE ROLE shmem_viewer"
+    },
+    {
+      "id": "make_monitor",
+      "sql": "CREATE ROLE shmem_monitor"
+    },
+    {
+      "id": "monitor_membership",
+      "sql": "GRANT pg_read_all_stats TO shmem_monitor"
+    },
+    {
+      "id": "view_grant",
+      "sql": "GRANT SELECT ON pg_catalog.pg_shmem_allocations TO shmem_viewer"
+    },
+    {
+      "id": "shmem_observer_start",
+      "sql": "SET ROLE shmem_observer"
+    },
+    {
+      "id": "shmem_observer_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_shmem_allocations','SELECT') AS table_read,has_function_privilege('pg_catalog.pg_get_shmem_allocations()','EXECUTE') AS regular_call,has_function_privilege('pg_catalog.pg_get_shmem_allocations_numa()','EXECUTE') AS numa_call"
+    },
+    {
+      "id": "shmem_observer_read",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations"
+    },
+    {
+      "id": "shmem_observer_call",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_get_shmem_allocations()"
+    },
+    {
+      "id": "shmem_observer_numa",
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0"
+    },
+    {
+      "id": "shmem_observer_end",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "shmem_viewer_start",
+      "sql": "SET ROLE shmem_viewer"
+    },
+    {
+      "id": "shmem_viewer_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_shmem_allocations','SELECT') AS table_read,has_function_privilege('pg_catalog.pg_get_shmem_allocations()','EXECUTE') AS regular_call,has_function_privilege('pg_catalog.pg_get_shmem_allocations_numa()','EXECUTE') AS numa_call"
+    },
+    {
+      "id": "shmem_viewer_read",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations"
+    },
+    {
+      "id": "shmem_viewer_call",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_get_shmem_allocations()"
+    },
+    {
+      "id": "shmem_viewer_numa",
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0"
+    },
+    {
+      "id": "shmem_viewer_end",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "shmem_monitor_start",
+      "sql": "SET ROLE shmem_monitor"
+    },
+    {
+      "id": "shmem_monitor_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_shmem_allocations','SELECT') AS table_read,has_function_privilege('pg_catalog.pg_get_shmem_allocations()','EXECUTE') AS regular_call,has_function_privilege('pg_catalog.pg_get_shmem_allocations_numa()','EXECUTE') AS numa_call"
+    },
+    {
+      "id": "shmem_monitor_read",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations"
+    },
+    {
+      "id": "shmem_monitor_call",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_get_shmem_allocations()"
+    },
+    {
+      "id": "shmem_monitor_numa",
+      "sql": "SELECT * FROM pg_catalog.pg_shmem_allocations_numa LIMIT 0"
+    },
+    {
+      "id": "shmem_monitor_end",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "function_grant",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_shmem_allocations() TO shmem_viewer"
+    },
+    {
+      "id": "initial_privileges_after_grants",
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_proc'::regclass AND objoid IN ('pg_catalog.pg_get_shmem_allocations()'::regprocedure,'pg_catalog.pg_get_shmem_allocations_numa()'::regprocedure)) OR (classoid='pg_catalog.pg_class'::regclass AND objoid IN ('pg_catalog.pg_shmem_allocations'::regclass,'pg_catalog.pg_shmem_allocations_numa'::regclass)) ORDER BY classoid,objoid"
+    },
+    {
+      "id": "set_viewer_after_grant",
+      "sql": "SET ROLE shmem_viewer"
+    },
+    {
+      "id": "read_after_grant",
+      "sql": "SELECT count(*)>0 AS present FROM pg_catalog.pg_shmem_allocations"
+    },
+    {
+      "id": "reset_after_grant",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_view",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_shmem_allocations FROM shmem_viewer"
+    },
+    {
+      "id": "revoke_function",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_shmem_allocations() FROM shmem_viewer"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA shmem_app"
+    },
+    {
+      "id": "shadow_usage",
+      "sql": "GRANT USAGE ON SCHEMA shmem_app TO shmem_viewer"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION shmem_app.pg_get_shmem_allocations() RETURNS integer LANGUAGE SQL AS 'SELECT 41'"
+    },
+    {
+      "id": "shadow_overload",
+      "sql": "CREATE FUNCTION shmem_app.pg_get_shmem_allocations(integer) RETURNS integer LANGUAGE SQL AS 'SELECT $1 + 1'"
+    },
+    {
+      "id": "shadow_reader",
+      "sql": "SET ROLE shmem_viewer"
+    },
+    {
+      "id": "shadow_path",
+      "sql": "SET search_path TO shmem_app, pg_catalog"
+    },
+    {
+      "id": "shadow_scalar",
+      "sql": "SELECT pg_get_shmem_allocations() AS value"
+    },
+    {
+      "id": "shadow_from",
+      "sql": "SELECT value FROM pg_get_shmem_allocations() AS t(value)"
+    },
+    {
+      "id": "shadow_argument",
+      "sql": "SELECT pg_get_shmem_allocations(7) AS value"
+    },
+    {
+      "id": "shadow_catalog_denied",
+      "sql": "SELECT count(*) AS present FROM pg_catalog.pg_get_shmem_allocations()"
+    },
+    {
+      "id": "quoted_catalog_denied",
+      "sql": "SELECT count(*) AS present FROM \"pg_catalog\".\"pg_get_shmem_allocations\"()"
+    },
+    {
+      "id": "quoted_shadow_selected",
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"() AS value"
+    },
+    {
+      "id": "quoted_overload_selected",
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"(7) AS value"
+    },
+    {
+      "id": "shadow_reset_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "shadow_reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "shadow_drop_plain",
+      "sql": "DROP FUNCTION shmem_app.pg_get_shmem_allocations()"
+    },
+    {
+      "id": "shadow_drop_overload",
+      "sql": "DROP FUNCTION shmem_app.pg_get_shmem_allocations(integer)"
+    },
+    {
+      "id": "shadow_drop_schema",
+      "sql": "DROP SCHEMA shmem_app"
+    },
+    {
+      "id": "remove_roles",
+      "sql": "DROP ROLE shmem_viewer, shmem_observer, shmem_monitor"
+    }
+  ]
+}

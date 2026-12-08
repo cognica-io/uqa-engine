@@ -16425,12 +16425,12 @@
     {
       "package": "uqa-engine",
       "kind": "lib",
-      "test": "unrestricted_builtin_authority_avoids_catalog_captures",
+      "test": "builtin_authority_avoids_unrelated_catalog_captures",
       "cases": 4,
       "source": "crates/uqa-engine/src/capabilities/tests/builtin_authority.rs",
       "capability": "Builtin routine authority",
       "workload": "Superuser and ordinary roles, zero/sixty unrelated tables, plain SELECT and a revoked builtin on all four providers.",
-      "invariant": "Unrestricted authority captures zero catalogs; plain SELECT captures at most its analysis/execution views; a revoked ordinary role still receives 42501.",
+      "invariant": "Capturing routine authority for either role reads no unrelated tables. A plain SELECT stays within its catalog capture bound, and the ordinary role receives 42501 after revocation.",
       "case_names": [
         "case_1_memory",
         "case_2_sqlite",

@@ -140,6 +140,7 @@ fn function_type_dispatch_preserves_unknown_common_types_fixed_overloads_and_bin
     }
     let binding = FunctionBinding {
         object_id: Some([1; 16]),
+        builtin_oid: None,
         name: "app.array_sort".into(),
         argument_types: Vec::new(),
         builtin: false,

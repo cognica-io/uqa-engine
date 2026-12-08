@@ -53,6 +53,7 @@ fn scalar_sequence_observation_preserves_selected_builtins_and_runtime_inputs() 
         argument_types: vec!["regclass".into()],
         builtin: true,
         object_id: None,
+        builtin_oid: None,
         dispatch: None,
         invocation: None,
         value_binding: None,

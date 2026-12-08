@@ -165,6 +165,9 @@ impl ForeignWrapperFunction {
     pub(super) fn has_valid_identity(&self) -> bool {
         let function = &self.binding;
         self.oid != 0
+            && function
+                .builtin_oid
+                .is_none_or(|oid| function.builtin && oid.get() == self.oid)
             && (function.builtin || self.oid >= super::oids::FIRST_NORMAL_OBJECT_ID)
             && !function.name.is_empty()
             && function.resolution_error.is_none()

@@ -52,6 +52,7 @@ impl BuiltinFunctionOverload {
         }
         Ok(Some(Self::from_catalog_types(
             entry.name,
+            Some(entry.identity().nonzero_oid()),
             crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid)
                 .map(crate::ast::FunctionDispatch::TextOutput)
                 .or_else(|| {
@@ -74,6 +75,7 @@ impl BuiltinFunctionOverload {
     )]
     pub(crate) fn from_catalog_types(
         local: &str,
+        oid: Option<std::num::NonZeroU32>,
         dispatch: Option<crate::ast::FunctionDispatch>,
         labels: &[&str],
         arguments: Produced<Vec<ColumnType>>,
@@ -102,6 +104,7 @@ impl BuiltinFunctionOverload {
         let (return_type, result_memory) = result.into_parts();
         control.finish(
             Self {
+                oid,
                 dispatch,
                 variadic,
                 name,
@@ -170,6 +173,9 @@ pub(crate) fn builtin_binding_matches_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<bool, ValueRetentionError> {
     control.check()?;
+    if let (Some(candidate), Some(selected)) = (builtin.oid, binding.builtin_oid) {
+        return Ok(candidate == selected);
+    }
     if !builtin.name.eq_ignore_ascii_case(&binding.name)
         || builtin.argument_types.len() != binding.argument_types.len()
     {
@@ -464,6 +470,14 @@ fn resolved(
     let name = control.copy_text(&matched.builtin.name)?;
     let return_type = matched.builtin.return_type.clone_with_control(control)?;
     let types = super::declared_argument_type_names(&matched.builtin.argument_types, control)?;
+    let builtin_oid = match matched.builtin.oid {
+        Some(oid) => Some(oid),
+        None => crate::catalog::builtin_routines::declaration_oid(
+            &matched.builtin.name,
+            &types,
+            control,
+        )?,
+    };
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();
@@ -472,6 +486,7 @@ fn resolved(
             ResolvedFunctionOverload {
                 binding: FunctionBinding {
                     object_id: None,
+                    builtin_oid,
                     name,
                     argument_types: types,
                     builtin: true,

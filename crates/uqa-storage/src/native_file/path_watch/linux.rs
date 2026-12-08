@@ -47,10 +47,7 @@ impl Watch {
             let filesystem = unsafe { filesystem.assume_init() };
             // Known local filesystems. Network, FUSE and overlay filesystems can
             // change behind fsnotify; they retain direct identity checks.
-            if !matches!(
-                filesystem.f_type as u64,
-                0xef53 | 0x5846_5342 | 0x9123_683e | 0x0102_1994 | 0x8584_58f6
-            ) {
+            if !crate::native_file::supports_local_coordination(&filesystem) {
                 return Err(super::unsupported());
             }
             let mask = libc::IN_ONLYDIR

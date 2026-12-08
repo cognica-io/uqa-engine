@@ -41,6 +41,7 @@ fn sequence_reference_rewriting_respects_selected_routines() {
             name: name.into(),
             binding: Some(FunctionBinding {
                 object_id: (!builtin).then_some([7; 16]),
+                builtin_oid: None,
                 name: selected.into(),
                 argument_types: vec!["text".into()],
                 builtin,

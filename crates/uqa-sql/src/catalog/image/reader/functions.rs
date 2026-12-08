@@ -79,7 +79,7 @@ impl<'a> Binding<'a> {
         if let Some(function) = self.callback {
             fields.foreign_callback(function)?;
         } else {
-            fields.function_binding(self.value);
+            fields.function_binding(self.value, None);
         }
         self.step = BindingStep::Arguments(0);
         Ok(())

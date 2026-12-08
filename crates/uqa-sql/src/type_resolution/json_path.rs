@@ -26,6 +26,12 @@ use uqa_core::memory::{Produced, ProductionControl};
 static DECLARATIONS: std::sync::LazyLock<[BuiltinFunctionOverload; 4]> =
     std::sync::LazyLock::new(|| {
         JSON_PATH_FUNCTIONS.map(|entry| BuiltinFunctionOverload {
+            oid: Some(
+                u32::try_from(entry.oid)
+                    .ok()
+                    .and_then(std::num::NonZeroU32::new)
+                    .expect("catalog routine OID"),
+            ),
             dispatch: Some(entry.dispatch()),
             variadic: true,
             name: format!("pg_catalog.{}", entry.name),
