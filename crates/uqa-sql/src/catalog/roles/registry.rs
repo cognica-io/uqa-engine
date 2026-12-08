@@ -17,16 +17,9 @@ use crate::{
 use uqa_core::memory::{Produced, ProductionControl};
 
 pub type RoleDefinitions = DefinitionRegistry<String, RoleDefinition>;
-pub type RoleMemberships = DefinitionRegistry<RoleMembershipKey, RoleMembership>;
+pub use super::membership_registry::RoleMemberships;
 pub type CapturedRoleDefinitions = CapturedDefinitions<String, RoleDefinition>;
 pub type CapturedRoleMemberships = CapturedDefinitions<RoleMembershipKey, RoleMembership>;
-
-impl RoleDefinitions {
-    pub fn initial_catalog() -> Self {
-        let role = RoleDefinition::bootstrap();
-        Self::try_from_iter([(role.name.clone(), role)]).expect("fixed bootstrap role catalog")
-    }
-}
 
 impl sealed::Key for RoleMembershipKey {}
 impl DefinitionKey for RoleMembershipKey {

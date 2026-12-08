@@ -60,7 +60,7 @@ fn role_record_migration_preserves_legacy_oids_and_rolls_back_on_later_restore_f
                 .get_metadata("sql_roles_json")
                 .unwrap()
                 .as_deref(),
-            Some(r#"{"role_catalog_format":3}"#)
+            Some(r#"{"role_catalog_format":4}"#)
         );
     }
 }

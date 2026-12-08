@@ -46,8 +46,10 @@ fn membership(roles: &RoleDefinitions, target: &str, member: &str, oid: i64) -> 
 fn independent_membership_changes_preserve_unrelated_committed_records() {
     let (catalog, roles) = fixture();
     let first = membership(&roles, "target", "member", 30_001);
-    let baseline = RoleMemberships::try_from_iter([(first.key(), first.clone())]).unwrap();
-    persist(&catalog, &RoleMemberships::new(), &baseline).unwrap();
+    let initial = RoleMemberships::initial_catalog();
+    let mut baseline = initial.clone();
+    baseline.insert(first.key(), first.clone()).unwrap();
+    persist(&catalog, &initial, &baseline).unwrap();
     let second = membership(&roles, "other_target", "other_member", 30_002);
     let mut peer = baseline.clone();
     peer.insert(second.key(), second.clone()).unwrap();
@@ -63,15 +65,14 @@ fn independent_membership_changes_preserve_unrelated_committed_records() {
         .unwrap();
     persist(&catalog, &baseline, &private).unwrap();
     let latest = super::super::restore(&catalog).unwrap();
-    assert_eq!(latest.memberships.len(), 2);
+    assert_eq!(latest.memberships.len(), initial.len() + 2);
     assert!(latest.memberships[&first.key()].admin_option);
     assert_eq!(latest.memberships[&second.key()], second);
-    persist(&catalog, &private, &RoleMemberships::new()).unwrap();
+    persist(&catalog, &private, &initial).unwrap();
     let latest = super::super::restore(&catalog).unwrap();
-    assert_eq!(
-        latest.memberships,
-        RoleMemberships::try_from_iter([(second.key(), second)]).unwrap()
-    );
+    let mut expected = initial;
+    expected.insert(second.key(), second).unwrap();
+    assert_eq!(latest.memberships, expected);
     assert!(catalog.get_metadata(&oid_key(first.oid)).unwrap().is_none());
     assert_eq!(
         catalog

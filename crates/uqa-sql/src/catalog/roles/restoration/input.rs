@@ -9,7 +9,6 @@
 use super::{validation::MembershipChecks, RoleDefinitions, RoleMemberships};
 use crate::{
     catalog::roles::{RoleDefinition, RoleMembership},
-    plan::copy::SyntaxProduction,
     SQLError,
 };
 use uqa_core::memory::{Budgeted, BudgetedVec, OwnedProductionControl, ProductionControl};
@@ -48,12 +47,17 @@ impl RoleDefinitionInput {
         self.control.control().check()?;
         let (old_oid, old_name) = self.values.get(name.as_str()).map_or((0, 0), |previous| {
             (
-                usize::from(previous.oid == 10),
-                usize::from(previous.oid == 10 && previous.name == *name),
+                usize::from(previous.oid == super::super::RoleIdentity::BOOTSTRAP.oid),
+                usize::from(
+                    previous.oid == super::super::RoleIdentity::BOOTSTRAP.oid
+                        && previous.name == *name,
+                ),
             )
         });
-        let next_oid = usize::from(role.oid == 10);
-        let next_name = usize::from(role.oid == 10 && role.name == *name);
+        let next_oid = usize::from(role.oid == super::super::RoleIdentity::BOOTSTRAP.oid);
+        let next_name = usize::from(
+            role.oid == super::super::RoleIdentity::BOOTSTRAP.oid && role.name == *name,
+        );
         self.values.insert_image_entry(name, role)?;
         self.bootstrap_oids = self.bootstrap_oids - old_oid + next_oid;
         self.bootstrap_names = self.bootstrap_names - old_name + next_name;
@@ -68,42 +72,18 @@ impl RoleDefinitionInput {
             .map_err(SQLError::Internal)?
         {
             let name = control
-                .copy_text("uqa")?
+                .copy_text(uqa_core::catalog_role::INITIAL_ROLE_NAME)?
                 .into_budgeted()
                 .unwrap_or_else(|_| unreachable!("admitted role input"));
-            let role = RoleDefinition::bootstrap_with_control(&control)?
-                .into_budgeted()
-                .unwrap_or_else(|_| unreachable!("admitted role input"));
+            let role = super::super::predefined::definition(
+                uqa_core::catalog_role::PredefinedRole::BOOTSTRAP,
+                &control,
+            )?
+            .into_budgeted()
+            .unwrap_or_else(|_| unreachable!("admitted role input"));
             self.values.insert_image_entry(name, role)?;
         }
         Ok(self.values)
-    }
-}
-
-impl RoleDefinition {
-    pub(in crate::catalog::roles) fn bootstrap_with_control(
-        control: &ProductionControl<'_>,
-    ) -> Result<uqa_core::memory::Produced<Self>, SQLError> {
-        use crate::ast::RoleAttribute;
-        let output = SyntaxProduction::new(*control);
-        let value = Self {
-            oid: 10,
-            object_id: super::super::RoleIdentity::BOOTSTRAP.object_id,
-            revision: 1,
-            name: output.text("uqa")?,
-            attributes: output.set_copy([
-                RoleAttribute::Superuser,
-                RoleAttribute::Inherit,
-                RoleAttribute::CreateRole,
-                RoleAttribute::CreateDatabase,
-                RoleAttribute::Login,
-                RoleAttribute::BypassRLS,
-            ])?,
-            connection_limit: -1,
-            password: None,
-            valid_until: None,
-        };
-        output.finish(value)
     }
 }
 

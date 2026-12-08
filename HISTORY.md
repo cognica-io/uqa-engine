@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Installed the PostgreSQL predefined roles and the three default grants to `pg_monitor`. The database owner is an implicit member of `pg_database_owner`. The read, write and maintenance roles grant their corresponding object privileges.
+
 - Enabled row security for table reads, row locks, inserts, updates, deletes and merges. Policy checks use the row selected by the command, including changes made by a `BEFORE` trigger.
 
 - Added table-owned row policy declarations and the `pg_policy` and `pg_policies` catalogs. Full and incremental backups preserve policy identities, role references and predicates.

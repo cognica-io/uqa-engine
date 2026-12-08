@@ -6,28 +6,28 @@
 
 //! Persist schema ownership and ACL metadata.
 
-use super::super::super::{Catalog, Result};
+use super::super::super::{role_security, Catalog, Result, SchemaRow};
+use uqa_core::catalog_role::INITIAL_ROLE_NAME;
 
 pub(super) fn migrate(tx: &rusqlite::Connection) -> Result<()> {
     let columns = Catalog::table_columns(tx, "_schemas")?.unwrap_or_default();
     if !columns.contains_key("role_owner") {
-        tx.execute_batch(
-            "ALTER TABLE _schemas ADD COLUMN role_owner TEXT NOT NULL DEFAULT 'uqa';",
-        )?;
+        let default: String =
+            tx.query_row("SELECT quote(?1)", [INITIAL_ROLE_NAME], |row| row.get(0))?;
+        tx.execute_batch(&format!(
+            "ALTER TABLE _schemas ADD COLUMN role_owner TEXT NOT NULL DEFAULT {default}"
+        ))?;
     }
     if !columns.contains_key("acl_json") {
-        tx.execute_batch("ALTER TABLE _schemas ADD COLUMN acl_json TEXT;")?;
+        tx.execute_batch("ALTER TABLE _schemas ADD COLUMN acl_json TEXT")?;
     }
-    let public_acl = serde_json::to_string(&public_schema_acl())?;
-    tx.execute(
-        "UPDATE _schemas SET acl_json = ?1 WHERE name = 'public' AND acl_json IS NULL",
-        [public_acl],
-    )?;
+    if !columns.contains_key("role_owner") {
+        let public = SchemaRow::bootstrap("public");
+        let (owner, acl) = role_security::encode_schema(&public)?;
+        tx.execute(
+            "UPDATE _schemas SET role_owner = ?1, acl_json = ?2 WHERE name = ?3 AND acl_json IS NULL",
+            rusqlite::params![owner, acl, public.name()],
+        )?;
+    }
     Ok(())
-}
-
-fn public_schema_acl() -> Vec<uqa_storage::catalog::SchemaACLEntry> {
-    uqa_core::catalog_schema::SchemaRow::legacy("public")
-        .acl
-        .expect("public schema has an explicit default ACL")
 }

@@ -6,7 +6,7 @@
 
 //! Role reachability keeps the queue and visited identities in the invoking allowance.
 
-use super::{RoleAttribute, RoleIdentity};
+use super::{RoleAttribute, RoleIdentity, RoleMembership};
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{catalog::roles::identity::RoleSubject, SQLError};
 use uqa_core::memory::{ProductionControl, ProductionMap, ProductionVec};
@@ -52,9 +52,57 @@ pub(crate) async fn role_reaches_from(
     control: &ProductionControl<'_>,
     work: &mut impl crate::catalog::work::Work,
 ) -> Result<bool, SQLError> {
+    visit_reachable_roles_from(
+        memberships,
+        member,
+        |edge| edge.inherit_option,
+        |parent| parent == role,
+        control,
+        work,
+    )
+    .await
+}
+
+pub(super) async fn visit_reachable_roles_from(
+    memberships: &RoleMemberships,
+    member: RoleIdentity,
+    usable: impl Fn(&RoleMembership) -> bool,
+    mut visit: impl FnMut(RoleIdentity) -> bool,
+    control: &ProductionControl<'_>,
+    work: &mut impl crate::catalog::work::Work,
+) -> Result<bool, SQLError> {
+    Ok(find_membership(
+        memberships,
+        member,
+        usable,
+        |entry| match entry {
+            MembershipVisit::Role(identity) => visit(identity).then_some(()),
+            MembershipVisit::Grant(_) => None,
+        },
+        control,
+        work,
+    )
+    .await?
+    .is_some())
+}
+
+pub(super) enum MembershipVisit<'a> {
+    Role(RoleIdentity),
+    Grant(&'a RoleMembership),
+}
+
+/// Walk grants in breadth-first order. Inspect direct ADMIN options before filtering the edges that lead to the next role.
+pub(super) async fn find_membership<T>(
+    memberships: &RoleMemberships,
+    member: RoleIdentity,
+    usable: impl Fn(&RoleMembership) -> bool,
+    mut select: impl FnMut(MembershipVisit<'_>) -> Option<T>,
+    control: &ProductionControl<'_>,
+    work: &mut impl crate::catalog::work::Work,
+) -> Result<Option<T>, SQLError> {
     control.check()?;
-    if member == role {
-        return Ok(true);
+    if let Some(found) = select(MembershipVisit::Role(member)) {
+        return Ok(Some(found));
     }
     let mut queue = ProductionVec::new(*control);
     let mut visited = ProductionMap::new(*control);
@@ -63,24 +111,40 @@ pub(crate) async fn role_reaches_from(
     let mut head = 0;
     while let Some(&current) = queue.get(head) {
         head += 1;
-        for membership in memberships.values() {
-            control.check()?;
+        let grants = memberships.values().map(MembershipVisit::Grant);
+        let implicit = memberships
+            .implicit_role(current)
+            .map(MembershipVisit::Role);
+        for entry in grants.chain(implicit) {
             work.checkpoint().await?;
             control.check()?;
-            if membership.member.identity() != current || !membership.inherit_option {
+            let parent = match entry {
+                MembershipVisit::Grant(grant) => {
+                    if grant.member.identity() != current {
+                        continue;
+                    }
+                    if let Some(found) = select(MembershipVisit::Grant(grant)) {
+                        return Ok(Some(found));
+                    }
+                    if !usable(grant) {
+                        continue;
+                    }
+                    grant.role.identity()
+                }
+                MembershipVisit::Role(owner_role) => owner_role,
+            };
+            if visited.get(&parent).is_some() {
                 continue;
             }
-            let inherited = membership.role.identity();
-            if inherited == role {
-                return Ok(true);
+            if let Some(found) = select(MembershipVisit::Role(parent)) {
+                return Ok(Some(found));
             }
-            if visited.insert_copy(inherited, ())?.is_none() {
-                queue.push_copy(inherited)?;
-            }
+            visited.insert_copy(parent, ())?;
+            queue.push_copy(parent)?;
         }
     }
     control.check()?;
-    Ok(false)
+    Ok(None)
 }
 
 #[cfg(test)]

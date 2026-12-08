@@ -47,7 +47,8 @@ impl<'a> MembershipChecks<'a> {
             let oid = i64::from(binding.oid);
             if binding.oid == 0
                 || binding.object_id == [0; 16]
-                || (binding.oid == 10 && binding.object_id != RoleIdentity::BOOTSTRAP.object_id)
+                || (oid == RoleIdentity::BOOTSTRAP.oid
+                    && binding.object_id != RoleIdentity::BOOTSTRAP.object_id)
                 || self
                     .identities
                     .insert_copy(binding.object_id, oid)?

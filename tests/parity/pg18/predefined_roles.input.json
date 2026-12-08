@@ -1,0 +1,408 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "roles",
+      "sql": "SELECT oid,rolname::text,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls,rolconnlimit,rolvaliduntil IS NULL AS unexpired FROM pg_catalog.pg_roles ORDER BY oid"
+    },
+    {
+      "id": "initial_memberships",
+      "sql": "SELECT m.oid,r.rolname::text AS parent,c.rolname::text AS member,g.rolname::text AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_catalog.pg_auth_members m JOIN pg_roles r ON r.oid=m.roleid JOIN pg_roles c ON c.oid=m.member JOIN pg_roles g ON g.oid=m.grantor ORDER BY m.oid"
+    },
+    {
+      "id": "public_owner",
+      "sql": "SELECT pg_get_userbyid(nspowner)::text AS owner,nspacl::text FROM pg_catalog.pg_namespace WHERE nspname='public'"
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE data_reader"
+    },
+    {
+      "id": "writer",
+      "sql": "CREATE ROLE data_writer"
+    },
+    {
+      "id": "indirect",
+      "sql": "CREATE ROLE indirect1584"
+    },
+    {
+      "id": "dbmember",
+      "sql": "CREATE ROLE database_delegate"
+    },
+    {
+      "id": "case_sensitive",
+      "sql": "CREATE ROLE \"PG_monitor\""
+    },
+    {
+      "id": "reserved_create",
+      "sql": "CREATE ROLE pg_unknown1584"
+    },
+    {
+      "id": "reserved_duplicate",
+      "sql": "CREATE ROLE pg_monitor"
+    },
+    {
+      "id": "reserved_alter",
+      "sql": "ALTER ROLE pg_monitor LOGIN"
+    },
+    {
+      "id": "reserved_missing_alter",
+      "sql": "ALTER ROLE pg_unknown1584 LOGIN"
+    },
+    {
+      "id": "reserved_setting",
+      "sql": "ALTER ROLE pg_monitor SET work_mem='9MB'"
+    },
+    {
+      "id": "reserved_rename",
+      "sql": "ALTER ROLE pg_monitor RENAME TO ordinaryname"
+    },
+    {
+      "id": "reserved_destination",
+      "sql": "ALTER ROLE data_reader RENAME TO pg_unknown1584"
+    },
+    {
+      "id": "protected_drop",
+      "sql": "DROP ROLE pg_monitor"
+    },
+    {
+      "id": "drop_owned",
+      "sql": "DROP OWNED BY pg_read_all_data"
+    },
+    {
+      "id": "reassign_owned",
+      "sql": "REASSIGN OWNED BY pg_read_all_data TO data_writer"
+    },
+    {
+      "id": "dbowner_target",
+      "sql": "GRANT pg_database_owner TO data_reader"
+    },
+    {
+      "id": "dbowner_recipient",
+      "sql": "GRANT pg_read_all_data TO pg_database_owner"
+    },
+    {
+      "id": "db_inherit",
+      "sql": "GRANT uqa TO database_delegate WITH SET FALSE"
+    },
+    {
+      "id": "db_implicit",
+      "sql": "SELECT pg_has_role('database_delegate','pg_database_owner','MEMBER') AS member,pg_has_role('database_delegate','pg_database_owner','USAGE') AS inherited,pg_has_role('database_delegate','pg_database_owner','SET') AS can_set,pg_has_role('database_delegate','pg_database_owner','USAGE WITH ADMIN OPTION') AS admin"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA roledata"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE roledata.items(id integer)"
+    },
+    {
+      "id": "records",
+      "sql": "INSERT INTO roledata.items VALUES (1),(2)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW roledata.shown AS SELECT id FROM roledata.items"
+    },
+    {
+      "id": "sequence",
+      "sql": "CREATE SEQUENCE roledata.seq"
+    },
+    {
+      "id": "ordinary",
+      "sql": "SELECT has_schema_privilege('data_reader','roledata','USAGE') AS schema_usage,has_table_privilege('data_reader','roledata.items','SELECT') AS table_read"
+    },
+    {
+      "id": "read_grant",
+      "sql": "GRANT pg_read_all_data TO data_reader"
+    },
+    {
+      "id": "write_grant",
+      "sql": "GRANT pg_write_all_data TO data_writer"
+    },
+    {
+      "id": "nested_grant",
+      "sql": "GRANT data_reader TO indirect1584 WITH INHERIT FALSE, SET TRUE"
+    },
+    {
+      "id": "reopen_reader",
+      "sql": "SELECT pg_has_role('data_reader','pg_read_all_data','USAGE') AS reader,pg_has_role('data_reader','pg_read_all_stats','USAGE') AS statistics,pg_has_role('data_reader','pg_write_all_data','USAGE') AS writer"
+    },
+    {
+      "id": "nested_options",
+      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_data','MEMBER') AS member,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS inherited,pg_has_role('indirect1584','pg_read_all_data','SET') AS can_set"
+    },
+    {
+      "id": "initial_monitor",
+      "sql": "SELECT pg_has_role('pg_monitor','pg_read_all_stats','USAGE') AS statistics,pg_has_role('pg_monitor','pg_read_all_settings','USAGE') AS settings,pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan,pg_has_role('pg_monitor','pg_read_all_data','USAGE') AS data"
+    },
+    {
+      "id": "reopen_schema",
+      "sql": "SELECT has_schema_privilege('data_reader','roledata','USAGE') AS can_read,has_schema_privilege('data_writer','roledata','USAGE') AS can_write,has_schema_privilege('data_reader','roledata','CREATE') AS can_create,has_schema_privilege('data_reader','roledata','USAGE WITH GRANT OPTION') AS grantable"
+    },
+    {
+      "id": "reopen_rights",
+      "sql": "SELECT has_table_privilege('data_reader','roledata.items','SELECT') AS can_read,has_table_privilege('data_reader','roledata.items','SELECT WITH GRANT OPTION') AS grantable,has_column_privilege('data_reader','roledata.items','id','SELECT') AS column_read,has_table_privilege('data_reader','roledata.shown','SELECT') AS view_read"
+    },
+    {
+      "id": "writer_rights",
+      "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_insert,has_table_privilege('data_writer','roledata.items','UPDATE') AS can_update,has_table_privilege('data_writer','roledata.items','DELETE') AS can_delete,has_table_privilege('data_writer','roledata.items','SELECT') AS can_read,has_table_privilege('data_writer','roledata.items','TRUNCATE') AS can_truncate,has_table_privilege('data_writer','roledata.items','UPDATE WITH GRANT OPTION') AS grantable"
+    },
+    {
+      "id": "sequence_rights",
+      "sql": "SELECT has_sequence_privilege('data_reader','roledata.seq','SELECT') AS can_read,has_sequence_privilege('data_reader','roledata.seq','USAGE') AS reader_usage,has_sequence_privilege('data_writer','roledata.seq','UPDATE') AS can_write,has_sequence_privilege('data_writer','roledata.seq','USAGE') AS writer_usage"
+    },
+    {
+      "id": "maintenance",
+      "sql": "SELECT has_table_privilege('pg_maintain','roledata.items','MAINTAIN') AS allowed,has_table_privilege('data_reader','roledata.items','MAINTAIN') AS reader,has_table_privilege('pg_maintain','roledata.items','MAINTAIN WITH GRANT OPTION') AS grantable"
+    },
+    {
+      "id": "system_catalog_rights",
+      "sql": "SELECT has_table_privilege('pg_read_all_data','pg_authid','SELECT') AS can_read,has_table_privilege('pg_write_all_data','pg_authid','UPDATE') AS can_write"
+    },
+    {
+      "id": "read_as",
+      "sql": "SET ROLE data_reader"
+    },
+    {
+      "id": "read_rows",
+      "sql": "SELECT id FROM roledata.items ORDER BY id"
+    },
+    {
+      "id": "read_view",
+      "sql": "SELECT id FROM roledata.shown ORDER BY id"
+    },
+    {
+      "id": "read_no_insert",
+      "sql": "INSERT INTO roledata.items VALUES (3)"
+    },
+    {
+      "id": "restore_actor",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "write_as",
+      "sql": "SET ROLE data_writer"
+    },
+    {
+      "id": "writer_add",
+      "sql": "INSERT INTO roledata.items VALUES (4)"
+    },
+    {
+      "id": "writer_replace",
+      "sql": "UPDATE roledata.items SET id=5"
+    },
+    {
+      "id": "writer_no_select",
+      "sql": "SELECT id FROM roledata.items ORDER BY id"
+    },
+    {
+      "id": "writer_delete",
+      "sql": "DELETE FROM roledata.items"
+    },
+    {
+      "id": "writer_setval",
+      "sql": "SELECT setval('roledata.seq',10)"
+    },
+    {
+      "id": "writer_reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "private_rows",
+      "sql": "INSERT INTO roledata.items VALUES (7),(8)"
+    },
+    {
+      "id": "rls",
+      "sql": "ALTER TABLE roledata.items ENABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "policy",
+      "sql": "CREATE POLICY predefined_reader ON roledata.items FOR SELECT TO data_reader USING(id=7)"
+    },
+    {
+      "id": "rls_actor",
+      "sql": "SET ROLE data_reader"
+    },
+    {
+      "id": "rls_filtered",
+      "sql": "SELECT id FROM roledata.items ORDER BY id"
+    },
+    {
+      "id": "rls_reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "monitor_grant",
+      "sql": "GRANT pg_monitor TO indirect1584"
+    },
+    {
+      "id": "reopen_monitor_user",
+      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS data"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "remove_default",
+      "sql": "REVOKE pg_read_all_stats FROM pg_monitor"
+    },
+    {
+      "id": "monitor_revoked",
+      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "monitor_restored",
+      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats"
+    },
+    {
+      "id": "revoke_default",
+      "sql": "REVOKE pg_stat_scan_tables FROM pg_monitor"
+    },
+    {
+      "id": "reopen_revoked_default",
+      "sql": "SELECT pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan"
+    },
+    {
+      "id": "revoke_writer",
+      "sql": "REVOKE pg_write_all_data FROM data_writer"
+    },
+    {
+      "id": "reopen_revoked_writer",
+      "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_write,has_schema_privilege('data_writer','roledata','USAGE') AS schema_usage"
+    },
+    {
+      "id": "reopen_public_owner",
+      "sql": "SELECT pg_get_userbyid(nspowner)::text AS owner FROM pg_namespace WHERE nspname='public'"
+    },
+    {
+      "id": "membership_columns",
+      "sql": "SELECT a.attnum,a.attname::text,a.atttypid,a.attnotnull FROM pg_catalog.pg_attribute a WHERE a.attrelid='pg_catalog.pg_auth_members'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "implicit_owner_has_no_row",
+      "sql": "SELECT count(*) AS explicit_members FROM pg_catalog.pg_auth_members WHERE roleid='pg_database_owner'::regrole"
+    },
+    {
+      "id": "create_first_manager",
+      "sql": "CREATE ROLE first_manager"
+    },
+    {
+      "id": "create_second_manager",
+      "sql": "CREATE ROLE second_manager"
+    },
+    {
+      "id": "create_dual_member",
+      "sql": "CREATE ROLE dual_member"
+    },
+    {
+      "id": "create_manager_delegate",
+      "sql": "CREATE ROLE manager_delegate"
+    },
+    {
+      "id": "create_managed_member",
+      "sql": "CREATE ROLE managed_member"
+    },
+    {
+      "id": "two_admins",
+      "sql": "GRANT pg_maintain TO first_manager,second_manager WITH ADMIN TRUE"
+    },
+    {
+      "id": "first_grant",
+      "sql": "GRANT pg_maintain TO dual_member WITH INHERIT TRUE, SET FALSE GRANTED BY first_manager"
+    },
+    {
+      "id": "second_grant",
+      "sql": "GRANT pg_maintain TO dual_member WITH INHERIT FALSE, SET TRUE GRANTED BY second_manager"
+    },
+    {
+      "id": "two_grantor_rows",
+      "sql": "SELECT g.rolname::text AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles g ON g.oid=m.grantor WHERE m.roleid='pg_maintain'::regrole AND m.member='dual_member'::regrole ORDER BY g.rolname"
+    },
+    {
+      "id": "separate_option_paths",
+      "sql": "SELECT pg_has_role('dual_member','pg_maintain','MEMBER') AS member,pg_has_role('dual_member','pg_maintain','USAGE') AS inherits,pg_has_role('dual_member','pg_maintain','SET') AS can_set,pg_has_role('dual_member','pg_maintain','MEMBER WITH ADMIN OPTION') AS admin"
+    },
+    {
+      "id": "change_second_options",
+      "sql": "GRANT pg_maintain TO dual_member WITH SET FALSE GRANTED BY second_manager"
+    },
+    {
+      "id": "option_changed_rows",
+      "sql": "SELECT g.rolname::text AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles g ON g.oid=m.grantor WHERE m.roleid='pg_maintain'::regrole AND m.member='dual_member'::regrole ORDER BY g.rolname"
+    },
+    {
+      "id": "option_changed_rights",
+      "sql": "SELECT pg_has_role('dual_member','pg_maintain','MEMBER') AS member,pg_has_role('dual_member','pg_maintain','USAGE') AS inherits,pg_has_role('dual_member','pg_maintain','SET') AS can_set,pg_has_role('dual_member','pg_maintain','MEMBER WITH ADMIN OPTION') AS admin"
+    },
+    {
+      "id": "restore_second_option",
+      "sql": "GRANT pg_maintain TO dual_member WITH SET TRUE GRANTED BY second_manager"
+    },
+    {
+      "id": "admin_without_privileges",
+      "sql": "GRANT first_manager TO manager_delegate WITH INHERIT FALSE, SET TRUE"
+    },
+    {
+      "id": "delegated_admin",
+      "sql": "SELECT pg_has_role('manager_delegate','pg_maintain','MEMBER WITH ADMIN OPTION') AS admin,pg_has_role('manager_delegate','first_manager','USAGE') AS inherits"
+    },
+    {
+      "id": "as_manager_delegate",
+      "sql": "SET SESSION AUTHORIZATION manager_delegate"
+    },
+    {
+      "id": "unusable_admin_grant",
+      "sql": "GRANT pg_maintain TO managed_member"
+    },
+    {
+      "id": "unusable_named_grantor",
+      "sql": "GRANT pg_maintain TO managed_member GRANTED BY first_manager"
+    },
+    {
+      "id": "set_first_manager",
+      "sql": "SET ROLE first_manager"
+    },
+    {
+      "id": "grant_as_first_manager",
+      "sql": "GRANT pg_maintain TO managed_member"
+    },
+    {
+      "id": "manager_reset",
+      "sql": "RESET SESSION AUTHORIZATION"
+    },
+    {
+      "id": "restrict_admin",
+      "sql": "REVOKE ADMIN OPTION FOR pg_maintain FROM first_manager RESTRICT"
+    },
+    {
+      "id": "restrict_kept_rows",
+      "sql": "SELECT g.rolname::text AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles g ON g.oid=m.grantor WHERE m.roleid='pg_maintain'::regrole AND m.member='dual_member'::regrole ORDER BY g.rolname"
+    },
+    {
+      "id": "cascade_admin",
+      "sql": "REVOKE ADMIN OPTION FOR pg_maintain FROM first_manager CASCADE"
+    },
+    {
+      "id": "reopen_surviving_grantor",
+      "sql": "SELECT g.rolname::text AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles g ON g.oid=m.grantor WHERE m.roleid='pg_maintain'::regrole AND m.member='dual_member'::regrole ORDER BY g.rolname"
+    },
+    {
+      "id": "reopen_surviving_options",
+      "sql": "SELECT pg_has_role('dual_member','pg_maintain','MEMBER') AS member,pg_has_role('dual_member','pg_maintain','USAGE') AS inherits,pg_has_role('dual_member','pg_maintain','SET') AS can_set,pg_has_role('dual_member','pg_maintain','MEMBER WITH ADMIN OPTION') AS admin"
+    },
+    {
+      "id": "reopen_dependent_removed",
+      "sql": "SELECT pg_has_role('managed_member','pg_maintain','MEMBER') AS member,pg_has_role('first_manager','pg_maintain','MEMBER') AS manager_member,pg_has_role('first_manager','pg_maintain','MEMBER WITH ADMIN OPTION') AS admin"
+    }
+  ]
+}

@@ -16,10 +16,13 @@ pub mod validation;
 pub fn restore_role_definitions(roles: &mut RoleDefinitions) -> Result<(), String> {
     let bootstrap = roles
         .iter()
-        .any(|(name, role)| role.oid == 10 && role.name == *name);
+        .any(|(name, role)| role.oid == super::RoleIdentity::BOOTSTRAP.oid && role.name == *name);
     if needs_bootstrap(roles, bootstrap)? {
         roles
-            .insert("uqa".into(), RoleDefinition::bootstrap())
+            .insert(
+                uqa_core::catalog_role::INITIAL_ROLE_NAME.into(),
+                RoleDefinition::bootstrap(),
+            )
             .map_err(|error| error.to_string())?;
     }
     validation::finish(roles, validation::RoleValidationMode::Definitions)
@@ -27,10 +30,13 @@ pub fn restore_role_definitions(roles: &mut RoleDefinitions) -> Result<(), Strin
 
 fn needs_bootstrap(roles: &RoleDefinitions, bootstrap: bool) -> Result<bool, String> {
     if !bootstrap {
-        if roles.get("uqa").is_some_and(|role| role.oid != 10) {
+        if roles
+            .get(uqa_core::catalog_role::INITIAL_ROLE_NAME)
+            .is_some_and(|role| role.oid != super::RoleIdentity::BOOTSTRAP.oid)
+        {
             return Err("persisted bootstrap role must have OID 10".into());
         }
-        return Ok(!roles.contains_key("uqa"));
+        return Ok(!roles.contains_key(uqa_core::catalog_role::INITIAL_ROLE_NAME));
     }
     Ok(false)
 }

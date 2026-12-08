@@ -66,7 +66,7 @@ impl Engine {
             catalog: self.durable.sequences.snapshot(),
             roles: RoleCatalogSnapshot {
                 roles: self.durable.roles.snapshot(),
-                memberships: self.durable.role_memberships.snapshot(),
+                memberships: self.durable.database_membership_snapshot(),
             },
         }
     }

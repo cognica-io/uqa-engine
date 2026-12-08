@@ -27,9 +27,8 @@ pub fn creator_membership(
     let creator = current
         .role_definition(roles)
         .ok_or_else(|| super::insufficient_privilege("permission denied to create role"))?;
-    let bootstrap = roles
-        .values()
-        .find(|role| role.oid == 10)
+    let bootstrap = super::RoleIdentity::BOOTSTRAP
+        .role_definition(roles)
         .ok_or_else(|| SQLError::Internal("role catalog has no bootstrap superuser".into()))?;
     Ok(MembershipInsertion {
         role: RoleBinding::from_definition(created)?,

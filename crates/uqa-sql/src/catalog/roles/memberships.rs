@@ -11,7 +11,6 @@ use super::{
 use crate::ast::RoleAttribute;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::SQLError;
-use std::collections::{BTreeSet, VecDeque};
 use uqa_core::Value;
 
 pub mod command;
@@ -182,22 +181,34 @@ pub fn role_has_transitive_admin(
     member: RoleIdentity,
     role: RoleIdentity,
 ) -> bool {
-    let mut queue = VecDeque::from([member]);
-    let mut visited = BTreeSet::from([member]);
-    while let Some(current) = queue.pop_front() {
-        for membership in memberships
-            .values()
-            .filter(|membership| membership.member.identity() == current)
-        {
-            if membership.role.identity() == role && membership.admin_option {
-                return true;
-            }
-            if visited.insert(membership.role.identity()) {
-                queue.push_back(membership.role.identity());
-            }
-        }
+    find_admin(memberships, member, role, |_| true).is_some()
+}
+
+fn find_admin(
+    memberships: &RoleMemberships,
+    member: RoleIdentity,
+    role: RoleIdentity,
+    usable: impl Fn(&RoleMembership) -> bool,
+) -> Option<RoleIdentity> {
+    if member == role {
+        return None;
     }
-    false
+    crate::catalog::work::inline(production::find_membership(
+        memberships,
+        member,
+        usable,
+        |entry| match entry {
+            production::MembershipVisit::Grant(grant)
+                if grant.role.identity() == role && grant.admin_option =>
+            {
+                Some(grant.member.identity())
+            }
+            _ => None,
+        },
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+        &mut (),
+    ))
+    .expect("uncontrolled role traversal")
 }
 
 pub fn role_reaches(
@@ -214,28 +225,17 @@ pub(crate) fn visit_reachable_roles(
     memberships: &RoleMemberships,
     member: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
-    mut visit: impl FnMut(RoleIdentity) -> bool,
+    visit: impl FnMut(RoleIdentity) -> bool,
 ) -> bool {
-    if visit(member) {
-        return true;
-    }
-    let mut queue = VecDeque::from([member]);
-    let mut visited = BTreeSet::from([member]);
-    while let Some(current) = queue.pop_front() {
-        for membership in memberships
-            .values()
-            .filter(|membership| membership.member.identity() == current && usable(membership))
-        {
-            let inherited = membership.role.identity();
-            if visited.insert(inherited) {
-                if visit(inherited) {
-                    return true;
-                }
-                queue.push_back(inherited);
-            }
-        }
-    }
-    false
+    crate::catalog::work::inline(production::visit_reachable_roles_from(
+        memberships,
+        member,
+        usable,
+        visit,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+        &mut (),
+    ))
+    .expect("uncontrolled role traversal")
 }
 
 pub fn role_can_set(
@@ -399,6 +399,55 @@ mod tests {
             roles,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn database_owner_membership_follows_the_owning_database_without_a_grant_row() {
+        use uqa_core::catalog_role::PredefinedRole;
+        let mut roles = RoleDefinitions::initial_catalog();
+        for (index, name) in ["old_owner", "new_owner", "delegate"]
+            .into_iter()
+            .enumerate()
+        {
+            roles.insert(name.into(), role(name, index)).unwrap();
+        }
+        let mut grants = RoleMemberships::initial_catalog();
+        membership(
+            &mut grants,
+            &roles,
+            "old_owner",
+            "delegate",
+            (false, true, false),
+        );
+        let previous = grants.for_database(roles["old_owner"].identity());
+        let next = grants.for_database(roles["new_owner"].identity());
+        let has = |graph: &RoleMemberships, subject: &str, privilege| {
+            pg_has_role_privilege(
+                &roles,
+                graph,
+                Some(subject),
+                Some(PredefinedRole::DATABASE_OWNER.name),
+                privilege,
+            )
+        };
+        for privilege in [
+            RolePrivilegeCheck::Member,
+            RolePrivilegeCheck::Usage,
+            RolePrivilegeCheck::Set,
+        ] {
+            assert!(has(&previous, "old_owner", privilege));
+            assert!(!has(&previous, "new_owner", privilege));
+            assert!(!has(&next, "old_owner", privilege));
+            assert!(has(&next, "new_owner", privilege));
+        }
+        assert!(has(&previous, "delegate", RolePrivilegeCheck::Usage));
+        assert!(!has(&previous, "delegate", RolePrivilegeCheck::Set));
+        assert!(!has(&previous, "old_owner", RolePrivilegeCheck::Admin));
+        assert!(!has(&next, "delegate", RolePrivilegeCheck::Usage));
+        assert!(previous.shares_roots(&next));
+        assert!(grants
+            .values()
+            .all(|grant| grant.role.identity() != PredefinedRole::DATABASE_OWNER.identity));
     }
 
     #[test]

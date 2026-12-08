@@ -6,7 +6,7 @@
 
 //! Capture role identities without loading unrelated relation or sequence definitions.
 
-use super::persistence::{self, RoleCatalogSnapshot};
+use super::persistence::RoleCatalogSnapshot;
 use crate::catalog::snapshot_read::with_read_transaction;
 use uqa_storage::{CatalogFacade, PersistentStorageSession, StorageBackendResult};
 
@@ -20,11 +20,7 @@ pub fn read_role_snapshot(
         return Ok(current);
     };
     with_read_transaction(independent, |catalog| {
-        let restored = persistence::restore(catalog)?;
-        let snapshot = RoleCatalogSnapshot {
-            roles: uqa_core::memory::RetainedValue::new(restored.roles),
-            memberships: uqa_core::memory::RetainedValue::new(restored.memberships),
-        };
+        let snapshot = RoleCatalogSnapshot::read(catalog)?;
         if preserve_private {
             snapshot.merge_private(bound, &current)
         } else {

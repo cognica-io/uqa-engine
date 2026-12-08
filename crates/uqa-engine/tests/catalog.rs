@@ -38,6 +38,8 @@ mod legacy_type_names;
 mod lock_status;
 #[path = "catalog/pg18_constraint_lifecycle.rs"]
 mod pg18_constraint_lifecycle;
+#[path = "catalog/predefined_roles.rs"]
+mod predefined_roles;
 #[path = "catalog/regcollation.rs"]
 mod regcollation;
 #[path = "catalog/relation_creation_namespaces.rs"]

@@ -195,18 +195,7 @@ pub struct GrantRoleStmt {
     pub cascade: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum RoleAttribute {
-    Superuser,
-    Inherit,
-    CreateRole,
-    #[serde(rename = "CreateDb")]
-    CreateDatabase,
-    Login,
-    Replication,
-    #[serde(rename = "BypassRls")]
-    BypassRLS,
-}
+pub use uqa_core::catalog_role::RoleAttribute;
 
 /// Options carried by CREATE and ALTER ROLE until the catalog writer resolves them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

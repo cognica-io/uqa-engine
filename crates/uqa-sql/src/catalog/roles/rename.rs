@@ -41,12 +41,10 @@ pub fn rename_candidate(
         }
     }
     for name in [&existing.name, &statement.new_name] {
-        if name.starts_with("pg_") {
-            return Err(SQLError::Routine {
-                sqlstate: "42939".into(),
-                message: format!("role name \"{name}\" is reserved"),
-            });
-        }
+        super::definition::require_unreserved_name(
+            name,
+            super::definition::RESERVED_ROLE_PREFIX_DETAIL,
+        )?;
     }
     require_available_name(roles, &statement.new_name, false)?;
     let current = context.names.current_role();

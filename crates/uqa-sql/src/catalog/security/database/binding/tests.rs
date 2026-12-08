@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinition, RoleDefinitions, RoleMemberships};
 use crate::{
     ast::{DatabasePrivilege, DatabaseRevokeBehavior, GrantDatabaseStmt},
     catalog::{

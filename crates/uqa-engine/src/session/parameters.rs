@@ -125,7 +125,7 @@ impl Engine {
         );
         let current = self.current_role();
         let roles = self.durable.roles.read();
-        let memberships = self.durable.role_memberships.read();
+        let memberships = self.durable.database_memberships();
         self.durable.parameter_grants.read().permits_set(
             name,
             &roles,

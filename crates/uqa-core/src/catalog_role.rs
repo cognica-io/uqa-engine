@@ -8,6 +8,22 @@
 
 use serde::{Deserialize, Serialize};
 
+mod predefined;
+pub use predefined::{PredefinedRole, INITIAL_ROLE_NAME};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum RoleAttribute {
+    Superuser,
+    Inherit,
+    CreateRole,
+    #[serde(rename = "CreateDb")]
+    CreateDatabase,
+    Login,
+    Replication,
+    #[serde(rename = "BypassRls")]
+    BypassRLS,
+}
+
 /// A catalog reference retains both the public OID and the role incarnation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct RoleIdentity {
@@ -16,10 +32,7 @@ pub struct RoleIdentity {
 }
 
 impl RoleIdentity {
-    pub const BOOTSTRAP: Self = Self {
-        oid: 10,
-        object_id: *b"UQA:role00000010",
-    };
+    pub const BOOTSTRAP: Self = PredefinedRole::BOOTSTRAP.identity;
 
     pub fn is_valid(self) -> bool {
         self.oid > 0 && u32::try_from(self.oid).is_ok() && self.object_id != [0; 16]

@@ -12,7 +12,7 @@ use crate::{
     catalog::{
         roles::{
             identity::{find_identity, RoleSubject},
-            memberships::{role_inherits_with_control, role_reaches_from},
+            memberships::role_reaches_from,
             RoleIdentity, RoleReference,
         },
         security::BoundSchemaSecurity,
@@ -48,33 +48,15 @@ pub fn role_has_schema_privilege_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     crate::catalog::work::inline(validate(security, roles, control, &mut ()))?;
-    if subject
-        .role_definition_with_control(roles, control)?
-        .is_some_and(|role| role.has(RoleAttribute::Superuser))
-    {
-        return Ok(true);
-    }
-    match security.acl {
-        None => {
-            role_inherits_with_control(roles, memberships, subject, &security.role_owner, control)
-        }
-        Some(acl) => {
-            for entry in acl {
-                control.check()?;
-                if entry.privileges.intersects(privilege.mask())
-                    && match entry.role {
-                        None => true,
-                        Some(role) => {
-                            role_inherits_with_control(roles, memberships, subject, &role, control)?
-                        }
-                    }
-                {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
-    }
+    let subject = subject.role_definition_with_control(roles, control)?;
+    crate::catalog::work::inline(allowed(
+        security,
+        subject,
+        privilege,
+        memberships,
+        control,
+        &mut (),
+    ))
 }
 
 /// Check one native session subject under retained work, after validating the complete persisted ACL in its original order.
@@ -125,12 +107,12 @@ async fn allowed(
         return Ok(true);
     }
     let subject = subject.map(crate::catalog::roles::RoleDefinition::identity);
-    match security.acl {
+    let acl_allowed = match security.acl {
         None => match subject {
             Some(subject) => {
-                role_reaches_from(memberships, subject, security.role_owner, control, work).await
+                role_reaches_from(memberships, subject, security.role_owner, control, work).await?
             }
-            None => Ok(false),
+            None => false,
         },
         Some(acl) => {
             for entry in acl {
@@ -148,9 +130,20 @@ async fn allowed(
                     return Ok(true);
                 }
             }
-            Ok(false)
+            false
+        }
+    };
+    if acl_allowed {
+        return Ok(true);
+    }
+    if let Some(subject) = subject {
+        for role in privilege.predefined_roles() {
+            if role_reaches_from(memberships, subject, role.identity, control, work).await? {
+                return Ok(true);
+            }
         }
     }
+    Ok(false)
 }
 
 async fn require_role(

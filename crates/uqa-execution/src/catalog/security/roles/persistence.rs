@@ -34,6 +34,18 @@ pub struct RoleCatalogSnapshot {
 }
 
 impl RoleCatalogSnapshot {
+    pub(crate) fn read(catalog: &dyn CatalogFacade) -> StorageBackendResult<Self> {
+        let restored = restore(catalog)?;
+        let owner = super::super::database_lifecycle::snapshot_owner(catalog)?;
+        Ok(Self {
+            roles: RetainedValue::new(restored.roles),
+            memberships: RoleMemberships::snapshot_for_database(
+                RetainedValue::new(restored.memberships),
+                owner,
+            ),
+        })
+    }
+
     /// Preserve private role and membership records, including deletions, while taking untouched records from the latest committed catalog.
     pub fn merge_private(
         mut self,
@@ -80,6 +92,14 @@ impl RoleCatalogSnapshot {
                     }
                 }
             }
+            if catalog.metadata_has_private_changes(
+                super::super::database_lifecycle::DATABASE_SECURITY_METADATA_KEY,
+            )? {
+                memberships = RoleMemberships::snapshot_for_database(
+                    memberships,
+                    current.memberships.database_owner(),
+                );
+            }
             self.memberships = memberships;
         }
         Ok(self)
@@ -112,7 +132,8 @@ fn restore_catalog(
         for (name, role) in &roles {
             if role.object_id == [0; 16] {
                 let mut role = role.clone();
-                role.object_id = if role.oid == 10 {
+                role.object_id = if role.oid == uqa_sql::catalog::roles::RoleIdentity::BOOTSTRAP.oid
+                {
                     RoleDefinition::bootstrap().object_id
                 } else {
                     crate::catalog::identity::new_nonzero_catalog_identity("role", "identity")?
@@ -125,7 +146,10 @@ fn restore_catalog(
         roles = restored;
     }
     restoration::validate_role_identities(&roles).map_err(StorageBackendError::Other)?;
-    if format != records::RoleRecordFormat::Revisions {
+    if !matches!(
+        format,
+        records::RoleRecordFormat::Revisions | records::RoleRecordFormat::Predefined
+    ) {
         let mut restored = roles.clone();
         for (name, role) in &roles {
             let mut role = role.clone();
@@ -138,19 +162,35 @@ fn restore_catalog(
     }
     uqa_sql::catalog::roles::tuple::validate_revisions(&roles)
         .map_err(StorageBackendError::Other)?;
-    let (memberships, membership_format) = memberships::read(catalog, &roles)?;
-    if !allow_migration
-        && (format != records::RoleRecordFormat::Revisions
-            || membership_format != memberships::MembershipFormat::Records)
+    let install = format != records::RoleRecordFormat::Predefined;
+    let (mut memberships, membership_format) = memberships::read(catalog, &roles)?;
+    if !allow_migration && (install || membership_format != memberships::MembershipFormat::Records)
     {
         return Err(StorageBackendError::Other(
             "role metadata requires initial-open record migration".into(),
         ));
     }
-    if format != records::RoleRecordFormat::Revisions {
+    if install {
+        roles
+            .install_predefined()
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        restoration::restore_role_definitions(&mut roles).map_err(StorageBackendError::Other)?;
+        restoration::validate_role_identities(&roles).map_err(StorageBackendError::Other)?;
+        memberships
+            .install_initial_grants(&roles)
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        let mut validation = restoration::validation::begin_membership_validation(
+            &roles,
+            memberships.values(),
+            uqa_core::memory::ProductionControl::uncontrolled(),
+        );
+        while !validation
+            .advance()
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?
+        {}
         records::migrate(catalog, &roles)?;
     }
-    if membership_format != memberships::MembershipFormat::Records {
+    if install || membership_format != memberships::MembershipFormat::Records {
         memberships::migrate(catalog, &memberships)?;
     }
     Ok(RoleCatalogValues { roles, memberships })

@@ -6,7 +6,7 @@
 
 //! Durable schema ownership and access-control metadata shared by catalog consumers.
 
-use crate::catalog_role::{BoundACLEntry, RoleIdentity};
+use crate::catalog_role::{BoundACLEntry, PredefinedRole, RoleIdentity};
 use serde::{Deserialize, Serialize};
 
 /// A namespace lifetime and one replacement of its catalog tuple.
@@ -54,8 +54,13 @@ pub struct BoundSchemaRow {
 impl BoundSchemaRow {
     pub fn bootstrap(name: impl Into<String>) -> Self {
         let name = name.into();
-        let owner = RoleIdentity::BOOTSTRAP;
-        let acl = (name == "public").then(|| {
+        let public = name == "public";
+        let owner = if public {
+            PredefinedRole::DATABASE_OWNER.identity
+        } else {
+            RoleIdentity::BOOTSTRAP
+        };
+        let acl = public.then(|| {
             vec![
                 BoundACLEntry {
                     role: Some(owner),
@@ -193,7 +198,7 @@ impl SchemaRow {
     }
 }
 
-pub(crate) const DEFAULT_SCHEMA_ROLE_OWNER: &str = "uqa";
+pub(crate) use crate::catalog_role::INITIAL_ROLE_NAME as DEFAULT_SCHEMA_ROLE_OWNER;
 
 fn default_schema_role_owner() -> String {
     DEFAULT_SCHEMA_ROLE_OWNER.into()

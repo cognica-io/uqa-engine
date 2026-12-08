@@ -7,38 +7,14 @@
 //! Membership authorization, grantor selection and administration graph integrity.
 
 use super::{
-    insufficient_privilege, membership_error, revoke_membership, role_has_admin, role_is_superuser,
-    role_reaches, RoleBinding, RoleIdentity, RoleSubject, SQLError,
+    find_admin, insufficient_privilege, membership_error, revoke_membership, role_has_admin,
+    role_has_transitive_admin, role_is_superuser, role_reaches, RoleBinding, RoleIdentity,
+    RoleSubject, SQLError,
 };
 use crate::ast::RoleMembershipOptions;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
-use std::collections::{BTreeSet, VecDeque};
-
-fn nearest_admin(
-    memberships: &RoleMemberships,
-    member: RoleIdentity,
-    role: RoleIdentity,
-) -> Option<RoleBinding> {
-    if member == role {
-        return None;
-    }
-    let mut queue = VecDeque::from([member]);
-    let mut visited = BTreeSet::from([member]);
-    while let Some(current) = queue.pop_front() {
-        for membership in memberships
-            .values()
-            .filter(|edge| edge.member.identity() == current)
-        {
-            if membership.role.identity() == role && membership.admin_option {
-                return Some(membership.member.clone());
-            }
-            if membership.inherit_option && visited.insert(membership.role.identity()) {
-                queue.push_back(membership.role.identity());
-            }
-        }
-    }
-    None
-}
+use std::collections::BTreeSet;
+use uqa_core::catalog_role::PredefinedRole;
 
 pub(super) fn require_group_authority(
     roles: &RoleDefinitions,
@@ -49,7 +25,7 @@ pub(super) fn require_group_authority(
     if role_is_superuser(roles, current)
         || (!role_is_superuser(roles, target)
             && current.role_definition(roles).is_some_and(|role| {
-                nearest_admin(memberships, role.identity(), target.identity()).is_some()
+                role_has_transitive_admin(memberships, role.identity(), target.identity())
             }))
     {
         Ok(())
@@ -67,13 +43,21 @@ pub(super) fn select_grantor(
     is_grant: bool,
 ) -> Result<RoleBinding, SQLError> {
     let role = &target.name;
+    if is_grant && target.identity() == PredefinedRole::DATABASE_OWNER.identity {
+        return Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: format!("role \"{role}\" cannot have explicit members"),
+        });
+    }
     let action = if is_grant { "grant" } else { "revoke" };
     let denied =
         || insufficient_privilege(&format!("permission denied to {action} role \"{role}\""));
     let current_role = current.role_definition(roles).ok_or_else(denied)?;
     let superuser = role_is_superuser(roles, current);
-    let inherited_admin = nearest_admin(memberships, current_role.identity(), target.identity());
-    if !superuser && (role_is_superuser(roles, target) || inherited_admin.is_none()) {
+    if !superuser
+        && (role_is_superuser(roles, target)
+            || !role_has_transitive_admin(memberships, current_role.identity(), target.identity()))
+    {
         return Err(denied());
     }
     if let Some(grantor) = requested_grantor {
@@ -84,7 +68,7 @@ pub(super) fn select_grantor(
                 grantor.identity(),
                 |edge| edge.inherit_option,
             );
-        let may_grant = grantor.oid == 10
+        let may_grant = grantor.identity() == RoleIdentity::BOOTSTRAP
             || (grantor.identity() != target.identity()
                 && role_has_admin(memberships, grantor.identity(), target.identity()));
         let name = &grantor.name;
@@ -97,14 +81,24 @@ pub(super) fn select_grantor(
         }
         return Ok(grantor.clone());
     }
-    if superuser {
-        return roles
-            .values()
-            .find(|role| role.oid == 10)
-            .ok_or_else(|| SQLError::Internal("role catalog has no bootstrap superuser".into()))
-            .and_then(RoleBinding::from_definition);
-    }
-    inherited_admin.ok_or_else(denied)
+    let grantor = if superuser {
+        RoleIdentity::BOOTSTRAP
+    } else {
+        find_admin(
+            memberships,
+            current_role.identity(),
+            target.identity(),
+            |edge| edge.inherit_option,
+        )
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "XX000".into(),
+            message: "no possible grantors".into(),
+        })?
+    };
+    let definition = grantor.role_definition(roles).ok_or_else(|| {
+        SQLError::Internal(format!("cache lookup failed for role {}", grantor.oid))
+    })?;
+    RoleBinding::from_definition(definition)
 }
 
 pub(super) fn validate_grant(
@@ -115,6 +109,12 @@ pub(super) fn validate_grant(
     options: RoleMembershipOptions,
 ) -> Result<(), SQLError> {
     for member in members {
+        if member.identity() == PredefinedRole::DATABASE_OWNER.identity {
+            return Err(SQLError::Routine {
+                sqlstate: "0A000".into(),
+                message: format!("role \"{}\" cannot be a member of any role", member.name),
+            });
+        }
         if role_reaches(memberships, role.identity(), member.identity(), |_| true) {
             return Err(membership_error(format!(
                 "role \"{}\" is a member of role \"{}\"",
@@ -122,11 +122,14 @@ pub(super) fn validate_grant(
             )));
         }
     }
-    if options.admin != Some(true) || grantor.oid == 10 {
+    if options.admin != Some(true) || grantor.identity() == RoleIdentity::BOOTSTRAP {
         return Ok(());
     }
     let circular = || membership_error("ADMIN option cannot be granted back to your own grantor");
-    if members.iter().any(|member| member.oid == 10) {
+    if members
+        .iter()
+        .any(|member| member.identity() == RoleIdentity::BOOTSTRAP)
+    {
         return Err(circular());
     }
     // Remove every proposed recipient and its dependent grants together. A separate surviving ADMIN source is required for the grantor.

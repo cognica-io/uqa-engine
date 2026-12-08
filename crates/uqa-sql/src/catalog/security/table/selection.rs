@@ -184,7 +184,21 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
         if table_allowed {
             return Ok(true);
         }
-        column.map_or(Ok(false), |acl| self.acl_allowed(acl, privilege))
+        if let Some(acl) = column {
+            if self.acl_allowed(acl, privilege)? {
+                return Ok(true);
+            }
+        }
+        match privilege.predefined_role() {
+            Some(role) => role_inherits_with_control(
+                self.roles,
+                self.memberships,
+                self.subject,
+                &role,
+                &self.control,
+            ),
+            None => Ok(false),
+        }
     }
 
     fn acl_allowed(
