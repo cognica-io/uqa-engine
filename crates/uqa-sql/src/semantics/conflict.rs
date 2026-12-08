@@ -477,6 +477,8 @@ mod tests {
 
     #[test]
     fn arbiter_identity_discards_only_casts_to_the_literals_selected_type() {
+        use crate::ColumnType;
+
         let literal = |ty: &ColumnType| Expr::TypedLiteral {
             value: Value::Str("a".into()),
             ty: ty.catalog_name(),

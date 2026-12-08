@@ -8,6 +8,38 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 #[test]
+fn case_initialization_defers_catalog_dependent_literal_equality() {
+    use crate::catalog::{collations::C_COLLATION_OID, oids::FIRST_NORMAL_OBJECT_ID};
+    let literal = |text: &str, oid| ScalarExpr::TypedLiteral {
+        value: Value::Str(text.into()),
+        ty: crate::ColumnType::Text.catalog_name(),
+        bound_type: Some(crate::ColumnType::Text),
+        collation_oid: Some(oid),
+        composite_source: None,
+        parameter_index: None,
+    };
+    let control = ProductionControl::uncontrolled();
+    for (oid, expected) in [
+        (C_COLLATION_OID, Some(false)),
+        (FIRST_NORMAL_OBJECT_ID, None),
+    ] {
+        assert_eq!(
+            literal_case_match(&literal("e", oid), &literal("É", oid), &control).unwrap(),
+            expected
+        );
+        assert_eq!(
+            literal_case_match(
+                &literal("e", oid),
+                &ScalarExpr::Literal(Value::Null),
+                &control
+            )
+            .unwrap(),
+            Some(false)
+        );
+    }
+}
+
+#[test]
 fn short_circuit_initialization_follows_the_selected_operation() {
     use crate::ast::{ConditionalExpression, FunctionBinding, FunctionDispatch};
 

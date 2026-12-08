@@ -9,6 +9,7 @@
 use super::super::enums::{EnumComparisonState, EnumLabelCatalog};
 use super::{BinaryOp, Result, SQLError, Value};
 use std::cmp::Ordering;
+use std::ops::ControlFlow;
 use uqa_core::memory::ProductionControl;
 
 mod eligibility;
@@ -80,6 +81,30 @@ pub fn eval_value_comparison_truth_with_engine(
     }
 }
 
+/// Compare a simple CASE's evaluated base and reached WHEN operand. The expressions retain the collation coercibility that their scalar values cannot represent.
+pub fn case_values_match(
+    left: &Value,
+    right: &Value,
+    control: &ProductionControl<'_>,
+    engine: Option<&dyn crate::expr::EngineHook>,
+    state: Option<&EnumComparisonState>,
+    fields: impl FnOnce() -> Result<[Option<crate::type_resolution::RowExpressionField>; 2]>,
+) -> Result<bool> {
+    control.check()?;
+    if let ControlFlow::Break(order) = primitive_order(left, right) {
+        return Ok(order.is_some_and(Ordering::is_eq));
+    }
+    let [left_field, right_field] = fields()?;
+    let collation = rows::FieldComparison::from_operands(left_field, right_field)?.collation;
+    let op = BinaryOp::Equal.with_input_collation(
+        collation.and_then(crate::catalog::collations::CollationSelection::from_oid),
+    );
+    Ok(
+        eval_value_comparison_truth_with_engine(op, left, right, control, engine, state)?
+            == Some(true),
+    )
+}
+
 /// Compare record operands selected by SQL syntax. A record-valued column, cast or parameter retains record field operators even when its carrier is an anonymous `Row`; only two uncast ROW constructors select three-valued row comparison.
 pub fn eval_record_comparison_truth_with_engine(
     op: BinaryOp,
@@ -147,14 +172,7 @@ pub fn eval_comparison_truth_with_deferred_state<'a>(
     state: impl FnOnce() -> Option<&'a EnumComparisonState>,
 ) -> Result<Option<bool>> {
     control.check()?;
-    let primitive = match (left, right) {
-        (Value::Null, _) | (_, Value::Null) => Some(None),
-        (Value::Int(_), Value::Int(_))
-        | (Value::Float(_), Value::Float(_))
-        | (Value::Bool(_), Value::Bool(_)) => Some(Some(left.cmp(right))),
-        _ => None,
-    };
-    if let Some(order) = primitive {
+    if let ControlFlow::Break(order) = primitive_order(left, right) {
         return apply_order(op, order);
     }
     let catalog = engine.map(crate::expr::value_catalog::EngineValueCatalog);
@@ -169,6 +187,16 @@ pub fn eval_comparison_truth_with_deferred_state<'a>(
             .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog),
         state(),
     )
+}
+
+fn primitive_order(left: &Value, right: &Value) -> ControlFlow<Option<Ordering>> {
+    match (left, right) {
+        (Value::Null, _) | (_, Value::Null) => ControlFlow::Break(None),
+        (Value::Int(_), Value::Int(_))
+        | (Value::Float(_), Value::Float(_))
+        | (Value::Bool(_), Value::Bool(_)) => ControlFlow::Break(Some(left.cmp(right))),
+        _ => ControlFlow::Continue(()),
+    }
 }
 
 /// Observe scalar and nested enums through the caller's catalog, preserving private scalar/row call state, shared type support state and ordinary three-valued rules.

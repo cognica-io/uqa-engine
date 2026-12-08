@@ -125,6 +125,42 @@
       "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"pg_unicode_fast\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)"
     },
     {
+      "id": "case_table",
+      "sql": "CREATE TABLE case_words (id int, folded_word text COLLATE folded, bytes text COLLATE \"C\")"
+    },
+    {
+      "id": "case_rows",
+      "sql": "INSERT INTO case_words VALUES (1,'e','É'), (2,'f','f'), (3,NULL,'É')"
+    },
+    {
+      "id": "case_view",
+      "sql": "CREATE VIEW matched_words AS SELECT id, CASE folded_word WHEN 'É' THEN 'accent' WHEN 'f' THEN 'f' ELSE 'other' END AS chosen FROM case_words"
+    },
+    {
+      "id": "reopen_case_explicit",
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN 'É' THEN 1 ELSE 0 END AS base, CASE 'e' WHEN 'É' COLLATE folded THEN 1 ELSE 0 END AS arm, CASE 'a' COLLATE \"unicode\" WHEN 'A' THEN 1 ELSE 0 END AS tertiary"
+    },
+    {
+      "id": "reopen_case_view",
+      "sql": "SELECT id, chosen FROM matched_words ORDER BY id"
+    },
+    {
+      "id": "reopen_case_override",
+      "sql": "SELECT id, CASE folded_word WHEN bytes COLLATE \"C\" THEN 1 ELSE 0 END AS byte_match FROM case_words ORDER BY id"
+    },
+    {
+      "id": "reopen_case_indeterminate",
+      "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1"
+    },
+    {
+      "id": "reopen_case_null",
+      "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END AS found FROM case_words WHERE id = 3"
+    },
+    {
+      "id": "reopen_case_short_circuit",
+      "sql": "SELECT CASE folded_word WHEN 'É' THEN 1 WHEN bytes THEN 2 ELSE 0 END AS found FROM case_words WHERE id = 1"
+    },
+    {
       "id": "prepared",
       "sql": "PREPARE choose_word(text,text) AS SELECT greatest($1 COLLATE \"unicode\", $2) AS hi, least($1 COLLATE \"unicode\", $2) AS lo"
     },

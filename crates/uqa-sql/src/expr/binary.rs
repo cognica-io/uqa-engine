@@ -30,7 +30,7 @@ mod production_tests;
 #[cfg(test)]
 pub(super) use comparison::eval_comparison_op;
 pub use comparison::{
-    compare_grouping_values_with_enum_catalog, compare_nullable_with_control,
+    case_values_match, compare_grouping_values_with_enum_catalog, compare_nullable_with_control,
     compare_record_images_with_catalog, compare_typed_values_with_catalog_and_collation,
     compare_typed_values_with_control, compare_typed_values_with_enum_catalog,
     compare_with_control, equal_typed_values_with_catalog_and_collation,

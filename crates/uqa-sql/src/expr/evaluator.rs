@@ -299,21 +299,24 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
             else_branch,
         } => {
             let base_value = match base {
-                Some(b) => Some(eval(b, ctx)?),
+                Some(b) => Some((b, eval(b, ctx)?)),
                 None => None,
             };
             for (cond, result) in when {
                 let matched = match &base_value {
-                    Some(bv) => {
-                        super::eval_value_comparison_truth_with_engine(
-                            BinaryOp::Equal,
-                            bv,
-                            &eval(cond, ctx)?,
-                            &uqa_core::memory::ProductionControl::uncontrolled(),
-                            ctx.engine,
-                            ctx.enum_comparison_state_at(0),
-                        )? == Some(true)
-                    }
+                    Some((base, bv)) => super::case_values_match(
+                        bv,
+                        &eval(cond, ctx)?,
+                        &uqa_core::memory::ProductionControl::uncontrolled(),
+                        ctx.engine,
+                        ctx.enum_comparison_state_at(0),
+                        || {
+                            Ok([
+                                row_expression_field(base, ctx)?,
+                                row_expression_field(cond, ctx)?,
+                            ])
+                        },
+                    )?,
                     None => truthy(&eval(cond, ctx)?)?,
                 };
                 if matched {

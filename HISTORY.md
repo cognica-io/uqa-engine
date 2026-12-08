@@ -65,7 +65,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- `GREATEST`, `LEAST`, and `NULLIF` compare text with the input collation selected by the SQL expression. Equal inputs keep their original spelling in `GREATEST` and `LEAST`.
+- `GREATEST`, `LEAST`, and `NULLIF` compare text with the input collation selected by the SQL expression. A simple `CASE` uses the comparison collation of its base and each reached `WHEN` operand. Equal inputs keep their original spelling in `GREATEST` and `LEAST`.
 
 - `ON CONFLICT` matches a unique expression index when its expression and the inference clause use equivalent explicit or inferred literal types or different qualifications for the same function.
 

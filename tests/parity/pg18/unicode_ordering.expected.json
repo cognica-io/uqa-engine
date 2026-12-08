@@ -850,6 +850,206 @@
       "id": "reopen_order_pg_unicode_fast"
     },
     {
+      "sql": "CREATE TABLE case_words (id int, folded_word text COLLATE folded, bytes text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "case_table"
+    },
+    {
+      "sql": "INSERT INTO case_words VALUES (1,'e','É'), (2,'f','f'), (3,NULL,'É')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "case_rows"
+    },
+    {
+      "sql": "CREATE VIEW matched_words AS SELECT id, CASE folded_word WHEN 'É' THEN 'accent' WHEN 'f' THEN 'f' ELSE 'other' END AS chosen FROM case_words",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "case_view"
+    },
+    {
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN 'É' THEN 1 ELSE 0 END AS base, CASE 'e' WHEN 'É' COLLATE folded THEN 1 ELSE 0 END AS arm, CASE 'a' COLLATE \"unicode\" WHEN 'A' THEN 1 ELSE 0 END AS tertiary",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "base",
+            "arm",
+            "tertiary"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_explicit"
+    },
+    {
+      "sql": "SELECT id, chosen FROM matched_words ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "chosen"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "accent"
+            ],
+            [
+              "2",
+              "f"
+            ],
+            [
+              "3",
+              "other"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_view"
+    },
+    {
+      "sql": "SELECT id, CASE folded_word WHEN bytes COLLATE \"C\" THEN 1 ELSE 0 END AS byte_match FROM case_words ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "byte_match"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "0"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_override"
+    },
+    {
+      "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "id": "reopen_case_indeterminate"
+    },
+    {
+      "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END AS found FROM case_words WHERE id = 3",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_null"
+    },
+    {
+      "sql": "SELECT CASE folded_word WHEN 'É' THEN 1 WHEN bytes THEN 2 ELSE 0 END AS found FROM case_words WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_short_circuit"
+    },
+    {
       "sql": "PREPARE choose_word(text,text) AS SELECT greatest($1 COLLATE \"unicode\", $2) AS hi, least($1 COLLATE \"unicode\", $2) AS lo",
       "command_tags": [
         "PREPARE"
@@ -909,7 +1109,7 @@
   "provenance": {
     "reference": "PostgreSQL 18.4 with PG_UNICODE_FAST",
     "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
-    "input_sha256": "19939c5ab08e0f84096664f64b9dfafa098a1c2a53b8dc7aec74f9bda24b5727",
+    "input_sha256": "dbdf63e7add9b8f6b0592a64c424233ed69e30d330ced861d9d19ddce4c7f616",
     "options": [
       "--rows",
       "--details"
