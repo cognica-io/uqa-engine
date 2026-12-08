@@ -116,12 +116,22 @@ impl Engine {
                 .finish_session_termination();
             return;
         }
-        let transaction_start = self
-            .session
-            .transactions
-            .lock()
-            .first()
-            .map(|frame| frame.started_at_micros);
+        let (transaction_start, idle_state) = {
+            use uqa_execution::catalog::activity::BackendState;
+            let frames = self.session.transactions.lock();
+            let state = match frames.last() {
+                None => BackendState::Idle,
+                Some(frame) if frame.status.failed() => BackendState::IdleInFailedTransaction,
+                Some(_) => BackendState::IdleInTransaction,
+            };
+            (frames.first().map(|frame| frame.started_at_micros), state)
+        };
+        self.session.report_activity(
+            idle_state,
+            uqa_core::clock_timestamp_micros(),
+            transaction_start,
+            None,
+        );
         let (name, reason) = if let Some(started) = transaction_start {
             self.schedule_transaction_termination(started);
             (

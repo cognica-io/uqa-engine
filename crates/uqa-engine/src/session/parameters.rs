@@ -142,6 +142,13 @@ impl Engine {
                 sqlstate: "55P02".into(),
                 message: format!("parameter \"{}\" cannot be changed", definition.name),
             }),
+            ParameterContext::Postmaster => Err(SQLError::Routine {
+                sqlstate: "55P02".into(),
+                message: format!(
+                    "parameter \"{}\" cannot be changed without restarting the server",
+                    definition.name
+                ),
+            }),
             ParameterContext::Superuser if !self.may_set_parameter(definition.name)? => {
                 Err(SQLError::Routine {
                     sqlstate: "42501".into(),
@@ -338,7 +345,6 @@ impl Engine {
                     value.to_owned(),
                     source,
                 );
-                Ok(())
             }
             Some(SessionParameter::Defined(definition)) => {
                 // Catalog entries were authorized when the default was written.
@@ -379,7 +385,6 @@ impl Engine {
                 {
                     self.session_became_idle();
                 }
-                Ok(())
             }
             Some(SessionParameter::Placeholder(placeholder)) => {
                 self.session.parameters.lock().set_startup_setting(
@@ -387,7 +392,6 @@ impl Engine {
                     value.to_owned(),
                     source,
                 );
-                Ok(())
             }
             None => {
                 self.create_placeholder(name)?;
@@ -395,9 +399,10 @@ impl Engine {
                     .parameters
                     .lock()
                     .set_startup_setting(name, value.to_owned(), source);
-                Ok(())
             }
         }
+        self.session.refresh_application_default();
+        Ok(())
     }
 
     /// Load `library` into the session: its parameters become defined, its prefix is reserved, and each placeholder under the prefix either becomes the setting of the parameter it names or, naming none, is removed with a warning (`MarkGUCPrefixReserved`).

@@ -56,10 +56,10 @@ impl Engine {
             let notification_result = notification_commit.map_or(Ok(()), |notification_commit| {
                 self.commit_notification_state(notification_commit, &committed)
             });
-            self.session
-                .portals
-                .lock()
-                .retain(|_, portal| portal.holdable);
+            self.session.portals.lock().retain(|_, portal| {
+                portal.snapshot = None;
+                portal.holdable
+            });
             publication_result?;
             notification_result?;
         }

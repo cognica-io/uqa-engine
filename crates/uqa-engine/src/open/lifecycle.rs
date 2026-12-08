@@ -92,7 +92,7 @@ impl Engine {
             memory,
         ));
         let session_id = row_locks
-            .allocate_backend_session(session.backend_process_id())
+            .register_backend_activity(session.backend_process_id(), &session)
             .expect("new in-memory lock manager");
         let client_level = session.state.client_level();
         let runtime = super::QueryRuntime::new(
@@ -120,7 +120,7 @@ impl Engine {
             query_transaction_overlay: None,
             query_transaction_origin: None,
         };
-        engine.apply_login_settings();
+        engine.complete_client_login(crate::ClientConnection::default());
         engine
     }
 
@@ -243,7 +243,7 @@ impl Engine {
     /// so every durable mutation commits atomically.
     pub fn new_session(&self) -> StorageBackendResult<Self> {
         let session = self.new_login_session()?;
-        session.apply_login_settings();
+        session.complete_client_login(crate::ClientConnection::default());
         Ok(session)
     }
 
@@ -402,7 +402,7 @@ impl Engine {
         let notification_hub =
             crate::notifications::shared_provider_notification_hub(identity, provider);
         self.install_database_services(row_locks, notification_hub)?;
-        self.apply_login_settings();
+        self.complete_client_login(crate::ClientConnection::default());
         self.start_automatic_statistics();
         Ok(())
     }
@@ -424,7 +424,7 @@ impl Engine {
             Some(provider),
         )?;
         engine.install_database_services(row_locks, notification_hub)?;
-        engine.apply_login_settings();
+        engine.complete_client_login(crate::ClientConnection::default());
         engine.start_automatic_statistics();
         Ok(engine)
     }
@@ -445,7 +445,10 @@ impl Engine {
             .unregister_backend_session(self.session_id)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
         self.session_id = locks
-            .allocate_backend_session(process_id.unwrap_or_else(|| self.backend_process_id()))
+            .register_backend_activity(
+                process_id.unwrap_or_else(|| self.backend_process_id()),
+                &self.session,
+            )
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
         if let Some(process_id) = process_id {
             self.session.install_database_backend_process_id(process_id);
@@ -491,6 +494,8 @@ impl Engine {
             .session
             .statistics_worker
             .store(true, std::sync::atomic::Ordering::Release);
+        *engine.session.activity_connection.write() =
+            Some(uqa_execution::catalog::activity::BackendConnection::AutomaticAnalyze);
         engine.install_database_services(row_locks, notification_hub)?;
         Ok(engine)
     }
@@ -529,7 +534,7 @@ impl Engine {
             retention,
         ));
         let session_id = row_locks
-            .allocate_backend_session(session.backend_process_id())
+            .register_backend_activity(session.backend_process_id(), &session)
             .expect("new in-memory lock manager");
         let client_level = session.state.client_level();
         let runtime = super::QueryRuntime::with_cancellation(

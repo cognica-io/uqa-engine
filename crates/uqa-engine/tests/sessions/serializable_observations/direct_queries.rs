@@ -6,7 +6,7 @@
 
 //! Direct retrieval and graph queries share SQL admission, retained views and failure cleanup.
 
-use super::admission::{observed_fixture, participant, pending_snapshot};
+use super::admission::{next_candidate, observed_fixture, participant, pending_snapshot};
 use super::*;
 use std::collections::BTreeMap;
 use uqa_core::{Value, Vertex};
@@ -17,7 +17,6 @@ use uqa_scoring::{
     VectorProbabilityTransform,
 };
 use uqa_sql::SQLError;
-use uqa_storage::mvcc::SerializableTransactionId;
 
 fn prepare(engine: &Engine) {
     engine.sql("CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT, embedding VECTOR(2)); CREATE INDEX docs_body ON docs USING gin(body); INSERT INTO docs VALUES (1, 'indexed document', ARRAY[1.0, 0.0]), (2, NULL, NULL)", &[]).unwrap();
@@ -369,12 +368,7 @@ fn default_deferrable_query(cancel: bool) {
             reader.sql("SET default_transaction_isolation = 'serializable'; SET default_transaction_read_only = on; SET default_transaction_deferrable = on");
             writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
             let previous = participant(&writer).unwrap();
-            let candidate = SerializableTransactionId::new(
-                previous.database(),
-                previous.coordinator(),
-                previous.allocation() + 1,
-            )
-            .unwrap();
+            let candidate = next_candidate(previous);
             let cancellation = reader.engine.cancellation_token();
             std::thread::scope(|scope| {
                 let read = scope.spawn(|| query.run(&reader.engine, provider, "docs"));

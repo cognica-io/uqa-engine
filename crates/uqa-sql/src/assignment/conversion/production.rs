@@ -139,6 +139,12 @@ pub fn convert_value_to_column_type_with_control(
         }
         ColumnType::Name => cast_value_from_with_control(&value, "name", None, control),
         ColumnType::Uuid => cast_value_from_with_control(&value, "uuid", None, control),
+        ColumnType::Inet => cast_value_from_with_control(
+            &value,
+            crate::catalog::operators::OperandType::Inet.catalog_name(),
+            None,
+            control,
+        ),
         ColumnType::Varchar(Some(length)) => character_value(&value, *length, false, control),
         ColumnType::Bpchar => {
             text_value(value_to_text_with_control(&value, control)?, true, control)

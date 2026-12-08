@@ -752,7 +752,7 @@ impl Engine {
         &self,
     ) -> Result<crate::row_locks::RowChangeBaseline, SQLError> {
         if let Some(frame) = self.session.transactions.lock().first() {
-            return Ok(frame.snapshot_change_baseline.clone());
+            return Ok(frame.snapshot_baseline.row_changes.clone());
         }
         self.row_locks
             .begin_change_snapshot(&self.runtime.cancellation)?

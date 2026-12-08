@@ -207,7 +207,7 @@ impl CatalogContext<'_> {
                     role,
                     privilege,
                     &definitions.roles,
-                    &definitions.role_memberships,
+                    definitions,
                 )
             })
         {

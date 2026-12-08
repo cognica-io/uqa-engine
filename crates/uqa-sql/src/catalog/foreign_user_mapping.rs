@@ -116,7 +116,7 @@ impl UserMappingKey {
         server: &super::foreign_server::ForeignServerDefinition,
         current: &super::roles::RoleReference,
         roles: &super::roles::RoleDefinitions,
-        memberships: &super::roles::RoleMemberships,
+        memberships: &dyn super::roles::RoleMembershipCatalog,
     ) -> bool {
         use super::roles::{identity::RoleSubject, memberships::role_is_superuser, role_inherits};
         if role_is_superuser(roles, current) {

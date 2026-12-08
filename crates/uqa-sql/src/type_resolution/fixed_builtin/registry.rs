@@ -195,19 +195,6 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
 
 static DYNAMIC_SIGNATURES: &[Declaration] = &[
     Declaration {
-        names: &["pg_blocking_pids"],
-        overloads: || {
-            static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
-                std::sync::LazyLock::new(|| {
-                    [Signature::new(
-                        const { &[ColumnType::Integer] },
-                        ColumnType::Array(Box::new(ColumnType::Integer)),
-                    )]
-                });
-            overloads!(&*SIGNATURES, 1)
-        },
-    },
-    Declaration {
         names: &["pg_collation_for"],
         overloads: || {
             static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
@@ -394,7 +381,6 @@ declarations! { static LOCAL;
             Signature::named(const { &[ColumnType::Oid] }, &["parser_oid"], ColumnType::Record),
             Signature::named(const { &[ColumnType::Text] }, &["parser_name"], ColumnType::Record),
         ],
-        "pg_backend_pid" => &[Signature::new(&[], ColumnType::Integer)],
         "pg_my_temp_schema" => &[Signature::new(&[], ColumnType::Oid)],
         "pg_is_other_temp_schema" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Boolean)],
         "pg_trigger_depth" => &[Signature::new(&[], ColumnType::Integer)],

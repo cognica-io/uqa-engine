@@ -8,7 +8,7 @@
 
 use super::{
     table_error, ByteClaim, Change, ClaimIdentity, CoordinatorState, FileLockCoordinator,
-    LockStrength, Mode, Owner, Slot,
+    LockStrength, Mode, Owner, RowClaims, Slot, TableLock,
 };
 use crate::row_locks::{row_transactions::first_conflicting_xid, TransactionLockId};
 
@@ -23,7 +23,103 @@ pub(super) const STRENGTHS: [LockStrength; 4] = [
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct RowMembers(pub(super) [u32; 4]);
 
+pub(in crate::row_locks::cross_process::file) struct LiveBackend {
+    pub(in crate::row_locks::cross_process::file) xid: Option<u32>,
+}
+
 impl FileLockCoordinator {
+    /// Probe only registered backend XIDs. Tuple locks and subtransaction counts do not affect the work to take a snapshot.
+    pub(in crate::row_locks::cross_process::file) fn oldest_backend_xid(
+        &self,
+        next: u32,
+    ) -> Result<u32, String> {
+        let mut state = self.state.lock();
+        let candidates = Self::backend_xid_candidates(&state)?;
+        if candidates.is_empty() {
+            return Ok(next);
+        }
+        let lock = self.lock_row_claim_table(&mut state.rows)?;
+        let mut oldest = next;
+        for backend in candidates {
+            let xid = backend.xid;
+            let candidate = crate::row_locks::transaction_locks::older_xid(oldest, xid);
+            if candidate != oldest
+                && self.has_backend_claim(
+                    &mut state.rows,
+                    &lock,
+                    ClaimIdentity::Transaction(TransactionLockId::Assigned(xid)),
+                    Some((backend.owner.process, backend.owner.session)),
+                )?
+            {
+                oldest = candidate;
+            }
+        }
+        Ok(oldest)
+    }
+
+    fn has_backend_claim(
+        &self,
+        rows: &mut RowClaims,
+        lock: &TableLock<'_>,
+        identity: ClaimIdentity,
+        owner: Option<(Owner, u64)>,
+    ) -> Result<bool, String> {
+        let mut alive = false;
+        lock.table()
+            .probe(identity, &mut |_, slot| {
+                if let Slot::Live(entry) = slot {
+                    if entry.identity == identity
+                        && entry.row == Mode::Exclusive
+                        && owner.is_none_or(|owner| owner == (entry.owner, entry.session))
+                    {
+                        alive |= self.row_claim_owner_alive(rows, entry.owner)?;
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| table_error("read backend claim from", &e))?;
+        Ok(alive)
+    }
+
+    /// A live publication lease covers the registered process generation and session. A missing owner retires the row.
+    pub(in crate::row_locks::cross_process::file) fn published_backend_xid(
+        &self,
+        rows: &mut RowClaims,
+        key: crate::row_locks::activity_publication::BackendIdentity,
+        xid: Option<u32>,
+    ) -> Result<Option<LiveBackend>, String> {
+        let lock = self.lock_row_claim_table(rows)?;
+        let owner = key.owner.process;
+        if !self
+            .row_claim_owner_alive(rows, owner)
+            .map_err(|error| table_error("observe backend in", &error))?
+        {
+            return Ok(None);
+        }
+        let holder = Some((owner, key.owner.session));
+        if !self.has_backend_claim(
+            rows,
+            &lock,
+            ClaimIdentity::BackendActivity(key.number),
+            holder,
+        )? {
+            // The SQL row can also have been removed between reading it and taking the native lock.
+            return Ok(None);
+        }
+        let assigned = if let Some(xid) = xid {
+            self.has_backend_claim(
+                rows,
+                &lock,
+                ClaimIdentity::Transaction(TransactionLockId::Assigned(xid)),
+                holder,
+            )?
+            .then_some(xid)
+        } else {
+            None
+        };
+        Ok(Some(LiveBackend { xid: assigned }))
+    }
+
     pub(in crate::row_locks) fn transaction_in_progress(&self, xid: u32) -> Result<bool, String> {
         Ok(self
             .active_xid_ancestor(&mut self.state.lock(), xid, None)?
@@ -37,23 +133,13 @@ impl FileLockCoordinator {
         owner: Option<(Owner, u64)>,
     ) -> Result<Option<u32>, String> {
         loop {
-            let identity = ClaimIdentity::Transaction(TransactionLockId::Assigned(xid));
             let lock = self.lock_row_claim_table(&mut state.rows)?;
-            let mut alive = false;
-            lock.table()
-                .probe(identity, &mut |_, slot| {
-                    if let Slot::Live(entry) = slot {
-                        if entry.identity == identity
-                            && entry.row == Mode::Exclusive
-                            && owner.is_none_or(|owner| owner == (entry.owner, entry.session))
-                        {
-                            alive |= self.row_claim_owner_alive(&mut state.rows, entry.owner)?;
-                        }
-                    }
-                    Ok(())
-                })
-                .map_err(|e| table_error("read transaction owner from", &e))?;
-            if alive {
+            if self.has_backend_claim(
+                &mut state.rows,
+                &lock,
+                ClaimIdentity::Transaction(TransactionLockId::Assigned(xid)),
+                owner,
+            )? {
                 return Ok(Some(xid));
             }
             drop(lock);

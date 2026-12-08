@@ -7,6 +7,7 @@
 //! Take one snapshot of native wait leases and live claims across independently opened sessions.
 
 use super::super::wait_registry::WaitTarget;
+use super::super::BackendOwner;
 use super::{table_error, ClaimIdentity, FileLockCoordinator};
 use crate::row_locks::{LockTarget, ObservedLock};
 use rusqlite::{Connection, OptionalExtension};
@@ -54,9 +55,10 @@ impl FileLockCoordinator {
                 ) {
                     return Ok(());
                 }
-                let Some(&pid) =
-                    backends.get(&(entry.owner.slot, entry.owner.generation, entry.session))
-                else {
+                let Some(&pid) = backends.get(&BackendOwner {
+                    process: entry.owner,
+                    session: entry.session,
+                }) else {
                     return Ok(());
                 };
                 if self.row_claim_owner_alive(&mut state.rows, entry.owner)? {

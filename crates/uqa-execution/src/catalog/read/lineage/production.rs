@@ -115,7 +115,7 @@ pub(super) fn select(
     let privileges = uqa_sql::catalog::security::table::selection::SelectPrivileges {
         subject,
         roles: &definitions.roles,
-        memberships: &definitions.role_memberships,
+        memberships: definitions,
         control: *control,
     };
     match relation.kind {

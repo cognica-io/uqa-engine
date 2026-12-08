@@ -8,41 +8,97 @@
 
 use super::BuiltinRoutineCatalogEntry;
 use crate::catalog::lock_observation::LockObservation;
+use serde::{Deserialize, Serialize};
+
+/// Scalar operations on a database backend and its statistics snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BackendFunction {
+    CurrentPID,
+    BlockingPIDs,
+    ClearStatisticsSnapshot,
+}
+
+impl BackendFunction {
+    const ALL: [Self; 3] = [
+        Self::CurrentPID,
+        Self::BlockingPIDs,
+        Self::ClearStatisticsSnapshot,
+    ];
+
+    pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
+        match self {
+            Self::CurrentPID => CURRENT_PID,
+            Self::BlockingPIDs => BLOCKING_PIDS,
+            Self::ClearStatisticsSnapshot => CLEAR_STATISTICS_SNAPSHOT,
+        }
+    }
+
+    pub fn by_oid(oid: i64) -> Option<Self> {
+        Self::ALL.into_iter().find(|op| op.entry().oid == oid)
+    }
+
+    pub fn lookup(name: &str) -> Option<Self> {
+        let local = super::local_catalog_name(name)?;
+        Self::ALL
+            .into_iter()
+            .find(|op| op.entry().name.eq_ignore_ascii_case(local))
+    }
+}
+
+const CURRENT_PID: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    oid: 2026,
+    name: "pg_backend_pid",
+    kind: "f",
+    strict: true,
+    volatility: "s",
+    parallel: "r",
+    leakproof: false,
+    return_type: 23,
+    argument_types: &[],
+    argument_names: &[],
+    default_arguments: 0,
+    argument_defaults: None,
+    source: "pg_backend_pid",
+};
+const BLOCKING_PIDS: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    oid: 2561,
+    name: "pg_blocking_pids",
+    kind: "f",
+    strict: true,
+    volatility: "v",
+    parallel: "s",
+    leakproof: false,
+    return_type: 1007,
+    argument_types: &[23],
+    argument_names: &[],
+    default_arguments: 0,
+    argument_defaults: None,
+    source: "pg_blocking_pids",
+};
+const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    oid: 2230,
+    name: "pg_stat_clear_snapshot",
+    kind: "f",
+    strict: false,
+    volatility: "v",
+    parallel: "r",
+    leakproof: false,
+    return_type: 2278,
+    argument_types: &[],
+    argument_names: &[],
+    default_arguments: 0,
+    argument_defaults: None,
+    source: "pg_stat_clear_snapshot",
+};
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     LockObservation::WaitEvents.entry(),
     LockObservation::Locks.entry(),
     LockObservation::MultiXactMembers.entry(),
-    BuiltinRoutineCatalogEntry {
-        oid: 2026,
-        name: "pg_backend_pid",
-        kind: "f",
-        strict: true,
-        volatility: "s",
-        parallel: "r",
-        leakproof: false,
-        return_type: 23,
-        argument_types: &[],
-        argument_names: &[],
-        default_arguments: 0,
-        argument_defaults: None,
-        source: "pg_backend_pid",
-    },
-    BuiltinRoutineCatalogEntry {
-        oid: 2561,
-        name: "pg_blocking_pids",
-        kind: "f",
-        strict: true,
-        volatility: "v",
-        parallel: "s",
-        leakproof: false,
-        return_type: 1007,
-        argument_types: &[23],
-        argument_names: &[],
-        default_arguments: 0,
-        argument_defaults: None,
-        source: "pg_blocking_pids",
-    },
+    LockObservation::Activity.entry(),
+    CURRENT_PID,
+    BLOCKING_PIDS,
+    CLEAR_STATISTICS_SNAPSHOT,
     BuiltinRoutineCatalogEntry {
         oid: 3035,
         name: "pg_listening_channels",

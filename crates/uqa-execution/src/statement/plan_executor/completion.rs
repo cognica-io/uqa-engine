@@ -34,7 +34,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                         | CommandPlan::Merge(_)
                 ) =>
             {
-                crate::statement::validation::validate_plan(
+                let _snapshot = crate::statement::validation::validate_plan(
                     &self.context.validation,
                     self.context.runtime.cancellation,
                     plan,
@@ -86,7 +86,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
     }
 
     pub fn execute(&mut self, plan: &UnifiedPlan) -> Result<SQLResult, SQLError> {
-        crate::statement::validation::validate_plan(
+        let _snapshot = crate::statement::validation::validate_plan(
             &self.context.validation,
             self.context.runtime.cancellation,
             plan,

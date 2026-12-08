@@ -205,6 +205,7 @@ impl ColumnType {
             "refcursor" => Ok(Self::RefCursor),
             "name" => Ok(Self::Name),
             "uuid" => Ok(Self::Uuid),
+            "inet" => Ok(Self::Inet),
             "varchar" | "character varying" => Ok(Self::Varchar(
                 numbers::character_length(modifier, control, work).await?,
             )),

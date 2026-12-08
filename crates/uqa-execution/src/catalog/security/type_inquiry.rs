@@ -111,7 +111,7 @@ pub fn has_type_privilege_value(
     TypePrivilegeInquiry {
         current_user: &context.current_role(),
         roles: &definitions.roles,
-        memberships: &definitions.role_memberships,
+        memberships: definitions,
         catalog: &catalog,
     }
     .has_type_privilege_value(arguments)
@@ -135,7 +135,7 @@ pub fn require_type_oid_usage(context: &CatalogContext<'_>, oid: u32) -> Result<
     TypePrivilegeInquiry {
         current_user: &context.current_role(),
         roles: &definitions.roles,
-        memberships: &definitions.role_memberships,
+        memberships: definitions,
         catalog: &catalog,
     }
     .require_usage(oid, || {

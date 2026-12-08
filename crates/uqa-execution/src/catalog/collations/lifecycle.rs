@@ -124,13 +124,7 @@ impl CollationContext<'_> {
         let definitions = &view.snapshot().definitions;
         let current = self.catalog.current_role();
         let owns = |owner: &RoleIdentity| {
-            role_inherits_with_control(
-                &definitions.roles,
-                &definitions.role_memberships,
-                &current,
-                owner,
-                control,
-            )
+            role_inherits_with_control(&definitions.roles, definitions, &current, owner, control)
         };
         if owns(&entry.owner)? {
             return Ok(());
@@ -245,7 +239,7 @@ impl CollationContext<'_> {
             self.require_owner(row, row.name, false, control)?;
             require_set_role(
                 &definitions.roles,
-                &definitions.role_memberships,
+                definitions,
                 &current,
                 new_owner.require_name(&definitions.roles)?,
             )?;

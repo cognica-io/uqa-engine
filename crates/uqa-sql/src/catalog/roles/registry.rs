@@ -17,7 +17,7 @@ use crate::{
 use uqa_core::memory::{Produced, ProductionControl};
 
 pub type RoleDefinitions = DefinitionRegistry<String, RoleDefinition>;
-pub use super::membership_registry::RoleMemberships;
+pub type RoleMemberships = DefinitionRegistry<RoleMembershipKey, RoleMembership>;
 pub type CapturedRoleDefinitions = CapturedDefinitions<String, RoleDefinition>;
 pub type CapturedRoleMemberships = CapturedDefinitions<RoleMembershipKey, RoleMembership>;
 

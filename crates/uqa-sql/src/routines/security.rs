@@ -8,7 +8,7 @@
 
 use super::{registration::RoutineSupportAuthority, routine_kind, routine_local_name};
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::catalog::roles::{RoleIdentity, RoleReference};
 
 pub mod binding;
@@ -138,7 +138,7 @@ pub fn select_routine_acl_grantor(
     definition: &CreateFunction,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Result<Option<RoleIdentity>, SQLError> {
     let owner = bound_routine_owner(definition)?;
     let grantor = object_acl::select_grantor(

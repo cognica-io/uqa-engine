@@ -31,6 +31,11 @@ impl<'a> Fields<'a> {
             D::Conditional(kind) => self.scalar([kind.image_tag()]),
             D::ObjectPrivilege(function) => self.scalar([function.image_tag()]),
             D::LockObservation(call) => self.scalar(call.identity().oid.to_le_bytes()),
+            D::Backend(call) => self.scalar(
+                u32::try_from(call.entry().oid)
+                    .expect("bootstrap procedure OID")
+                    .to_le_bytes(),
+            ),
             D::Collate { oid } | D::Concat { oid } => self.optional_u32(oid),
             D::CollationFor {
                 collation_oid,

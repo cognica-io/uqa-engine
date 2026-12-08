@@ -29,8 +29,6 @@ fn graph_namespace_lookup_uses_the_same_public_owner_as_the_catalog_declaration(
         )
         .unwrap();
     for (owner, expected) in [(RoleIdentity::BOOTSTRAP, false), (reader.identity(), true)] {
-        snapshot.definitions.role_memberships =
-            RetainedValue::new(snapshot.definitions.role_memberships.for_database(owner));
         let authority = &snapshot.definitions.database_security;
         let mut database = authority.as_ref().as_ref().clone();
         database.role_owner = owner;

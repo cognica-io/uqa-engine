@@ -1,0 +1,1545 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_activity LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "pid",
+            "leader_pid",
+            "usesysid",
+            "usename",
+            "application_name",
+            "client_addr",
+            "client_hostname",
+            "client_port",
+            "backend_start",
+            "xact_start",
+            "query_start",
+            "state_change",
+            "wait_event_type",
+            "wait_event",
+            "state",
+            "backend_xid",
+            "backend_xmin",
+            "query_id",
+            "query",
+            "backend_type"
+          ],
+          "type_oids": [
+            26,
+            19,
+            23,
+            23,
+            26,
+            19,
+            25,
+            869,
+            25,
+            23,
+            1184,
+            1184,
+            1184,
+            1184,
+            25,
+            25,
+            25,
+            28,
+            28,
+            20,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "id": "activity_shape"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_ssl LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "ssl",
+            "version",
+            "cipher",
+            "bits",
+            "client_dn",
+            "client_serial",
+            "issuer_dn"
+          ],
+          "type_oids": [
+            23,
+            16,
+            25,
+            25,
+            23,
+            25,
+            1700,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "id": "ssl_shape"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_gssapi LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "gss_authenticated",
+            "principal",
+            "encrypted",
+            "credentials_delegated"
+          ],
+          "type_oids": [
+            23,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "gss_shape"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_get_activity(NULL::int4) LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "pid",
+            "usesysid",
+            "application_name",
+            "state",
+            "query",
+            "wait_event_type",
+            "wait_event",
+            "xact_start",
+            "query_start",
+            "backend_start",
+            "state_change",
+            "client_addr",
+            "client_hostname",
+            "client_port",
+            "backend_xid",
+            "backend_xmin",
+            "backend_type",
+            "ssl",
+            "sslversion",
+            "sslcipher",
+            "sslbits",
+            "ssl_client_dn",
+            "ssl_client_serial",
+            "ssl_issuer_dn",
+            "gss_auth",
+            "gss_princ",
+            "gss_enc",
+            "gss_delegation",
+            "leader_pid",
+            "query_id"
+          ],
+          "type_oids": [
+            26,
+            23,
+            26,
+            25,
+            25,
+            25,
+            25,
+            25,
+            1184,
+            1184,
+            1184,
+            1184,
+            869,
+            25,
+            23,
+            28,
+            28,
+            25,
+            16,
+            25,
+            25,
+            23,
+            25,
+            1700,
+            25,
+            16,
+            25,
+            16,
+            16,
+            23,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "activity_record_shape"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_activity','pg_stat_ssl','pg_stat_gssapi') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relnatts"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21
+          ],
+          "rows": [
+            [
+              "12226",
+              "pg_stat_activity",
+              "v",
+              "12228",
+              "12227",
+              "22"
+            ],
+            [
+              "12253",
+              "pg_stat_ssl",
+              "v",
+              "12255",
+              "12254",
+              "8"
+            ],
+            [
+              "12257",
+              "pg_stat_gssapi",
+              "v",
+              "12259",
+              "12258",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON a.attrelid=c.oid WHERE c.relname IN ('pg_stat_activity','pg_stat_ssl','pg_stat_gssapi') AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 35"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "atttypmod",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            21,
+            23,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_stat_activity",
+              "1",
+              "datid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "2",
+              "datname",
+              "19",
+              "64",
+              "-1",
+              "f",
+              "950"
+            ],
+            [
+              "pg_stat_activity",
+              "3",
+              "pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "4",
+              "leader_pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "5",
+              "usesysid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "6",
+              "usename",
+              "19",
+              "64",
+              "-1",
+              "f",
+              "950"
+            ],
+            [
+              "pg_stat_activity",
+              "7",
+              "application_name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_activity",
+              "8",
+              "client_addr",
+              "869",
+              "-1",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "9",
+              "client_hostname",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_activity",
+              "10",
+              "client_port",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "11",
+              "backend_start",
+              "1184",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "12",
+              "xact_start",
+              "1184",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "13",
+              "query_start",
+              "1184",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "14",
+              "state_change",
+              "1184",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "15",
+              "wait_event_type",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_activity",
+              "16",
+              "wait_event",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_activity",
+              "17",
+              "state",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_activity",
+              "18",
+              "backend_xid",
+              "28",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "19",
+              "backend_xmin",
+              "28",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "20",
+              "query_id",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_activity",
+              "21",
+              "query",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_activity",
+              "22",
+              "backend_type",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_ssl",
+              "1",
+              "pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_ssl",
+              "2",
+              "ssl",
+              "16",
+              "1",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_ssl",
+              "3",
+              "version",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_ssl",
+              "4",
+              "cipher",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_ssl",
+              "5",
+              "bits",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_ssl",
+              "6",
+              "client_dn",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_ssl",
+              "7",
+              "client_serial",
+              "1700",
+              "-1",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_ssl",
+              "8",
+              "issuer_dn",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_gssapi",
+              "1",
+              "pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_gssapi",
+              "2",
+              "gss_authenticated",
+              "16",
+              "1",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_gssapi",
+              "3",
+              "principal",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_gssapi",
+              "4",
+              "encrypted",
+              "16",
+              "1",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_gssapi",
+              "5",
+              "credentials_delegated",
+              "16",
+              "1",
+              "-1",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT oid,pronargs,proretset,prorettype,provolatile,proparallel,proisstrict,procost,prorows,proargtypes::text,proallargtypes::text,proargnames::text,proargmodes::text FROM pg_proc WHERE proname='pg_stat_get_activity'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "pronargs",
+            "proretset",
+            "prorettype",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "procost",
+            "prorows",
+            "proargtypes",
+            "proallargtypes",
+            "proargnames",
+            "proargmodes"
+          ],
+          "type_oids": [
+            26,
+            21,
+            16,
+            26,
+            18,
+            18,
+            16,
+            700,
+            700,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "2022",
+              "1",
+              "t",
+              "2249",
+              "s",
+              "r",
+              "f",
+              "1",
+              "100",
+              "23",
+              "{23,26,23,26,25,25,25,25,25,1184,1184,1184,1184,869,25,23,28,28,25,16,25,25,23,25,1700,25,16,25,16,16,23,20}",
+              "{pid,datid,pid,usesysid,application_name,state,query,wait_event_type,wait_event,xact_start,query_start,backend_start,state_change,client_addr,client_hostname,client_port,backend_xid,backend_xmin,backend_type,ssl,sslversion,sslcipher,sslbits,ssl_client_dn,ssl_client_serial,ssl_issuer_dn,gss_auth,gss_princ,gss_enc,gss_delegation,leader_pid,query_id}",
+              "{i,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}"
+            ]
+          ]
+        }
+      ],
+      "id": "procedure"
+    },
+    {
+      "sql": "SELECT name,setting,unit,context,vartype,min_val,max_val,boot_val FROM pg_settings WHERE name IN ('track_activities','track_activity_query_size') ORDER BY name",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting",
+            "unit",
+            "context",
+            "vartype",
+            "min_val",
+            "max_val",
+            "boot_val"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "track_activities",
+              "on",
+              null,
+              "superuser",
+              "bool",
+              null,
+              null,
+              "on"
+            ],
+            [
+              "track_activity_query_size",
+              "1024",
+              "B",
+              "postmaster",
+              "integer",
+              "100",
+              "1048576",
+              "1024"
+            ]
+          ]
+        }
+      ],
+      "id": "monitor_settings"
+    },
+    {
+      "sql": "SET track_activity_query_size = 4096",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55P02",
+        "message": "parameter \"track_activity_query_size\" cannot be changed without restarting the server"
+      },
+      "results": [],
+      "id": "startup_only"
+    },
+    {
+      "sql": "SET application_name = 'catalog activity'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "application_name"
+    },
+    {
+      "sql": "SELECT datname=current_database() AS db,usename=current_user AS login,application_name,state,backend_type,client_port,pg_typeof(client_addr)::text AS addr_type,client_addr IS NULL AS local,client_hostname IS NULL AS unnamed,leader_pid IS NULL AS leader,query_id IS NULL AS automatic,backend_start<=query_start AS started,xact_start=transaction_timestamp() AS xact,query_start=statement_timestamp() AS stmt,state_change>=query_start AS changed,query LIKE 'SELECT datname=%' AS my_query FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "db",
+            "login",
+            "application_name",
+            "state",
+            "backend_type",
+            "client_port",
+            "addr_type",
+            "local",
+            "unnamed",
+            "leader",
+            "automatic",
+            "started",
+            "xact",
+            "stmt",
+            "changed",
+            "my_query"
+          ],
+          "type_oids": [
+            16,
+            16,
+            25,
+            25,
+            25,
+            23,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "catalog activity",
+              "active",
+              "client backend",
+              "-1",
+              "inet",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "self_activity"
+    },
+    {
+      "sql": "SELECT ssl,version,cipher,bits,client_dn,client_serial,issuer_dn FROM pg_stat_ssl WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ssl",
+            "version",
+            "cipher",
+            "bits",
+            "client_dn",
+            "client_serial",
+            "issuer_dn"
+          ],
+          "type_oids": [
+            16,
+            25,
+            25,
+            23,
+            25,
+            1700,
+            25
+          ],
+          "rows": [
+            [
+              "f",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "local_ssl"
+    },
+    {
+      "sql": "SELECT gss_authenticated,principal,encrypted,credentials_delegated FROM pg_stat_gssapi WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gss_authenticated",
+            "principal",
+            "encrypted",
+            "credentials_delegated"
+          ],
+          "type_oids": [
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              null,
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "local_gss"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_stat_get_activity(pid => pg_backend_pid()) WHERE state='active' AND usesysid=(SELECT oid FROM pg_roles WHERE rolname=current_user)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "raw_pid"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_stat_get_activity(-1) WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "raw_all"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_stat_get_activity(0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "raw_missing"
+    },
+    {
+      "sql": "SELECT c.relname,pg_get_viewdef(c.oid) LIKE '%pg_stat_get_activity(%' AS reads_backend FROM pg_class c WHERE c.relname IN ('pg_stat_activity','pg_stat_ssl','pg_stat_gssapi') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "reads_backend"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_activity",
+              "t"
+            ],
+            [
+              "pg_stat_ssl",
+              "t"
+            ],
+            [
+              "pg_stat_gssapi",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "view_definition"
+    },
+    {
+      "sql": "SET track_activities=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "disable"
+    },
+    {
+      "sql": "SELECT state,query,query_start IS NULL AS no_query_start,state_change IS NULL AS no_change,xact_start IS NULL AS no_xact,wait_event IS NULL AS no_wait FROM pg_stat_activity WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "state",
+            "query",
+            "no_query_start",
+            "no_change",
+            "no_xact",
+            "no_wait"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "disabled",
+              "",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "disabled"
+    },
+    {
+      "sql": "RESET track_activities",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "enable"
+    },
+    {
+      "sql": "SELECT state,query_start=statement_timestamp() AS tracked FROM pg_stat_activity WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "state",
+            "tracked"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "active",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "enabled"
+    },
+    {
+      "sql": "CREATE ROLE activity_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "ordinary"
+    },
+    {
+      "sql": "SET ROLE activity_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_reader"
+    },
+    {
+      "sql": "SELECT datname=current_database() AS db,usename=session_user AS login,application_name,state,query,query_start,wait_event,backend_type,client_port FROM pg_stat_activity WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "db",
+            "login",
+            "application_name",
+            "state",
+            "query",
+            "query_start",
+            "wait_event",
+            "backend_type",
+            "client_port"
+          ],
+          "type_oids": [
+            16,
+            16,
+            25,
+            25,
+            25,
+            1184,
+            25,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "catalog activity",
+              null,
+              "<insufficient privilege>",
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "masked"
+    },
+    {
+      "sql": "SELECT count(*) AS visible FROM pg_stat_ssl WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "visible"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "masked_ssl"
+    },
+    {
+      "sql": "SELECT count(*) AS visible FROM pg_stat_gssapi WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "visible"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "masked_gss"
+    },
+    {
+      "sql": "SET track_activities=off",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to set parameter \"track_activities\""
+      },
+      "results": [],
+      "id": "ordinary_setting"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_reader"
+    },
+    {
+      "sql": "GRANT pg_monitor TO activity_reader",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "grant_monitor"
+    },
+    {
+      "sql": "SET ROLE activity_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_monitor"
+    },
+    {
+      "sql": "SELECT usename=session_user AS login,state,backend_type,client_port FROM pg_stat_activity WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "login",
+            "state",
+            "backend_type",
+            "client_port"
+          ],
+          "type_oids": [
+            16,
+            25,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "t",
+              "active",
+              "client backend",
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "id": "inherited_monitor"
+    },
+    {
+      "sql": "SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ssl"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "monitor_ssl"
+    },
+    {
+      "sql": "SELECT gss_authenticated FROM pg_stat_gssapi WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gss_authenticated"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "monitor_gss"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_monitor"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_stat_get_activity(integer) FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "revoke_routine"
+    },
+    {
+      "sql": "SET ROLE activity_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_denied"
+    },
+    {
+      "sql": "SELECT pid FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_get_activity"
+      },
+      "results": [],
+      "id": "revoked_activity"
+    },
+    {
+      "sql": "SELECT pid FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_get_activity"
+      },
+      "results": [],
+      "id": "revoked_ssl"
+    },
+    {
+      "sql": "SELECT pid FROM pg_catalog.pg_stat_gssapi WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_get_activity"
+      },
+      "results": [],
+      "id": "revoked_gss"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_denied"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_stat_get_activity(integer) TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "restore_routine"
+    },
+    {
+      "sql": "SELECT '10.8/16'::inet AS v4, '001.002.003.004'::inet::text AS host,'2001:0db8:0:0::c/64'::inet AS v6, '::ffff:192.0.2.10'::inet::text AS mapped",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v4",
+            "host",
+            "v6",
+            "mapped"
+          ],
+          "type_oids": [
+            869,
+            25,
+            869,
+            25
+          ],
+          "rows": [
+            [
+              "10.8.0.0/16",
+              "1.2.3.4/32",
+              "2001:db8::c/64",
+              "::ffff:192.0.2.10/128"
+            ]
+          ]
+        }
+      ],
+      "id": "addr_input"
+    },
+    {
+      "sql": "SELECT '127.0.0.999'::inet",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type inet: \"127.0.0.999\""
+      },
+      "results": [],
+      "id": "invalid_addr"
+    }
+  ]
+}

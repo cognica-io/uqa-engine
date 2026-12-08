@@ -17,7 +17,7 @@ use super::{
 };
 use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::catalog::stored_view::StoredView;
 use crate::{
     ast::{GrantTableStmt, SequencePrivilege, TableRevokeBehavior},
@@ -58,7 +58,7 @@ fn apply_table_acl(
     privileges: &[TableACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &TableSecurity,
 ) -> Result<(TableSecurity, usize), SQLError> {
     let grantors = privileges
@@ -182,7 +182,7 @@ pub struct TableGrantApplication<'a> {
     pub requested: &'a RequestedTablePrivileges,
     pub current_user: &'a dyn RoleSubject,
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
 }
 
 /// A catalog operation on relation and column ACL tuples. Each relation provider uses the same change and persists exactly the selected tuples.

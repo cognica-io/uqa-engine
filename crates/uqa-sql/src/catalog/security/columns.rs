@@ -7,7 +7,7 @@
 //! Table-shaped relation column ACL grant paths and privilege checks.
 
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use std::collections::BTreeSet;
 use uqa_core::catalog_acl::ACLGrantee;
 
@@ -42,7 +42,7 @@ pub fn select_column_acl_grantor(
     privilege: TableACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Option<String> {
     let current_user = current_user.role_name(roles)?;
     if role_inherits(roles, memberships, current_user, &security.role_owner) {
@@ -64,7 +64,7 @@ pub fn role_has_column_privilege(
     subject: &(impl RoleSubject + ?Sized),
     check: TablePrivilegeCheck,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     if subject
         .role_definition(roles)

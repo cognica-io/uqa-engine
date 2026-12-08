@@ -293,3 +293,14 @@ fn every_exposed_pg_catalog_relation_has_one_pg_class_row() {
         }
     }
 }
+
+#[test]
+fn every_declared_virtual_relation_can_be_scanned() {
+    let engine = Engine::new();
+    for relation in uqa_sql::catalog::VirtualRelation::ALL {
+        let name = relation.qualified_name();
+        engine
+            .sql(&format!("SELECT * FROM {name} LIMIT 1"), &[])
+            .unwrap_or_else(|error| panic!("reading {name}: {error}"));
+    }
+}

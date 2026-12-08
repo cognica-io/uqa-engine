@@ -114,7 +114,10 @@ pub trait BatchTransactions: StatementTransactions {
         &self,
         operation: &mut dyn FnMut() -> Result<(), SQLError>,
     ) -> Result<(), SQLError>;
-    fn prepare_explicit_statement_snapshot(&self, sets_snapshot: bool) -> Result<(), SQLError>;
+    fn prepare_explicit_statement_snapshot(
+        &self,
+        sets_snapshot: bool,
+    ) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError>;
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError>;
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError>;
     /// Run a standalone read with transaction-scoped locks and deferred data capture.

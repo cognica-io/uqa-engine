@@ -28,6 +28,15 @@ pub(super) fn participant(session: &Session) -> Option<SerializableTransactionId
         .map(|context| context.id())
 }
 
+pub(super) fn next_candidate(previous: SerializableTransactionId) -> SerializableTransactionId {
+    SerializableTransactionId::new(
+        previous.database(),
+        previous.coordinator(),
+        previous.allocation() + 1,
+    )
+    .unwrap()
+}
+
 pub(super) fn pending_snapshot(
     records: &dyn VersionedPersistence,
     id: SerializableTransactionId,
@@ -243,7 +252,21 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
             let (writer, records) =
                 observed_fixture(provider, &directory.path().join("admission.redb"));
             let reader = writer.sibling();
+            let observer = writer.sibling();
+            let status = || {
+                observer.engine.sql(
+                    "SELECT backend_xmin,wait_event_type,wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer",
+                    &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
+                        reader.engine.backend_process_id(),
+                    )))],
+                )
+            };
+            writer.sql("CREATE TABLE horizon_scratch(v integer)");
             writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
+            let oldest = writer
+                .sql("INSERT INTO horizon_scratch VALUES (1) RETURNING xmin")
+                .rows[0]["xmin"]
+                .clone();
             let mut previous = participant(&writer).unwrap();
             if unsafe_candidate {
                 let first = writer.sibling();
@@ -253,12 +276,7 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                 previous = participant(&first).unwrap();
                 first.sql("COMMIT");
             }
-            let candidate = SerializableTransactionId::new(
-                previous.database(),
-                previous.coordinator(),
-                previous.allocation() + 1,
-            )
-            .unwrap();
+            let candidate = next_candidate(previous);
             let calls = Arc::new(AtomicUsize::new(0));
             let observed_calls = Arc::clone(&calls);
             reader
@@ -282,14 +300,38 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                 });
                 pending_snapshot(records.as_ref(), candidate, &cancellation);
                 assert_eq!(calls.load(Ordering::SeqCst), 0);
+                let event = Value::Str("SafeSnapshot".into());
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut waiting = status();
+                while waiting.as_ref().is_ok_and(|result| {
+                    result
+                        .rows
+                        .first()
+                        .is_none_or(|row| row["wait_event"] != event)
+                }) && Instant::now() < deadline
+                {
+                    std::thread::yield_now();
+                    waiting = status();
+                }
                 let publication = writer
                     .engine
                     .sql("UPDATE right_t SET v = 2 WHERE id = 1; COMMIT", &[]);
                 if publication.is_err() {
                     cancellation.cancel();
                 }
-                publication.unwrap();
+                publication.unwrap_or_else(|error| {
+                    panic!("provider={provider} unsafe={unsafe_candidate}: {error}")
+                });
                 let result = query.join().unwrap().unwrap();
+                let waiting = &waiting.unwrap().rows[0];
+                assert_eq!(waiting["backend_xmin"], oldest);
+                assert_eq!(waiting["wait_event_type"], Value::Str("IPC".into()));
+                assert_eq!(waiting["wait_event"], event);
+                let idle = &status().unwrap().rows[0];
+                assert_eq!(idle["wait_event"], Value::Str("ClientRead".into()));
+                let retained = &idle["backend_xmin"];
+                assert!(matches!(retained, Value::Int(_)));
+                assert_eq!(retained == &oldest, !unsafe_candidate);
                 assert_eq!(
                     result.rows[0]["v"],
                     Value::Int(if unsafe_candidate { 2 } else { 1 })
@@ -300,6 +342,7 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                     !unsafe_candidate
                 );
                 reader.sql("COMMIT");
+                assert_eq!(status().unwrap().rows[0]["backend_xmin"], Value::Null);
             });
         }
     }
@@ -313,12 +356,7 @@ fn safe_snapshot_keeps_old_rows_with_catalogs_committed_during_admission_wait() 
         let reader = writer.sibling();
         writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
         let previous = participant(&writer).unwrap();
-        let candidate = SerializableTransactionId::new(
-            previous.database(),
-            previous.coordinator(),
-            previous.allocation() + 1,
-        )
-        .unwrap();
+        let candidate = next_candidate(previous);
         reader.sql("BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE");
         let cancellation = reader.engine.cancellation_token();
         std::thread::scope(|scope| {
@@ -363,12 +401,7 @@ fn cancelling_deferrable_sql_releases_admission_and_preserves_query_cancellation
         let reader = writer.sibling();
         writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
         let previous = participant(&writer).unwrap();
-        let candidate = SerializableTransactionId::new(
-            previous.database(),
-            previous.coordinator(),
-            previous.allocation() + 1,
-        )
-        .unwrap();
+        let candidate = next_candidate(previous);
         reader.sql("BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE");
         let cancellation = reader.engine.cancellation_token();
         std::thread::scope(|scope| {

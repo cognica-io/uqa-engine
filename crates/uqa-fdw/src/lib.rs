@@ -79,6 +79,7 @@ pub enum ColumnType {
     TsVector,
     Name,
     Uuid,
+    Inet,
     Varchar(Option<u32>),
     Bpchar,
     Character(u32),

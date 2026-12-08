@@ -47,6 +47,12 @@ impl TableFunctionSession for Engine {
     fn listening_channels(&self) -> Vec<String> {
         self.listening_channels()
     }
+    fn backend_activity_rows(
+        &self,
+        pid: Option<i32>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::activity::stream(&self.catalog_execution(), pid)
+    }
     fn lookup_multi_xact(
         &self,
         id: std::num::NonZeroU32,

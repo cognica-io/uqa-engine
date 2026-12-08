@@ -36,6 +36,10 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::PgNodeTree, "pg_node_tree"),
     (ColumnType::Real, "float4"),
     (ColumnType::DoublePrecision, "float8"),
+    (
+        ColumnType::Inet,
+        crate::catalog::operators::OperandType::Inet.catalog_name(),
+    ),
     (ColumnType::ACLItem, "aclitem"),
     (ColumnType::Bpchar, "bpchar"),
     (ColumnType::Varchar(None), "varchar"),

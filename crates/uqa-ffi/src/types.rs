@@ -88,6 +88,7 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::Json => UQA_TYPE_JSON,
         ColumnType::JsonB => UQA_TYPE_JSONB,
         ColumnType::Uuid => UQA_TYPE_UUID,
+        ColumnType::Inet => crate::abi::UQA_TYPE_INET,
         ColumnType::Bit(_) => UQA_TYPE_BIT,
         ColumnType::VarBit(_) => UQA_TYPE_VARBIT,
         ColumnType::Array(_) => UQA_TYPE_ARRAY,

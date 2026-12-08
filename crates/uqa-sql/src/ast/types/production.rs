@@ -124,6 +124,7 @@ impl ColumnType {
             Self::RefCursor => Self::RefCursor,
             Self::Name => Self::Name,
             Self::Uuid => Self::Uuid,
+            Self::Inet => Self::Inet,
             Self::Bpchar => Self::Bpchar,
             Self::Real => Self::Real,
             Self::DoublePrecision => Self::DoublePrecision,

@@ -18,23 +18,32 @@ mod cross_process;
 mod deadlock;
 mod fastpath;
 pub(crate) use fastpath::relation_database;
+mod activity_publication;
 mod grants;
 mod identity;
 mod identity_registry;
 mod observation;
+pub use activity_publication::BackendActivityPublisher;
 mod physical_changes;
 mod registry;
 mod relation;
 mod relation_queue;
 mod row_transactions;
 mod sequence_positions;
+mod snapshots;
+pub use snapshots::{
+    ActiveTransactionSnapshot, RegisteredTransactionSnapshot, TransactionSnapshot,
+    TransactionSnapshotBaseline,
+};
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;
 mod transaction_locks;
 pub use status::{LockTarget, ObservedLock};
 mod waits;
-pub use transaction_locks::{TransactionLock, TransactionLockId, VirtualTransactionId};
+pub use transaction_locks::{
+    TransactionLock, TransactionLockId, VirtualTransaction, VirtualTransactionId,
+};
 
 pub use change_gate::{RowChangePreparation, RowChangePublication};
 use change_resolution::{
@@ -96,7 +105,7 @@ pub struct RowLockManager {
     /// A retained baseline keeps the registered manager, and therefore its single native lock descriptor, alive until the reader finishes.
     baseline_owner: Weak<Self>,
     next_session: AtomicU64,
-    next_transaction_xid: AtomicU64,
+    next_transaction_xid: std::sync::atomic::AtomicU32,
     /// The OID counter of a database whose storage does not reserve identifiers durably.
     catalog_oids: crate::catalog::identity::CatalogOidCounter,
     namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap,

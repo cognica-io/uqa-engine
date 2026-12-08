@@ -13,7 +13,7 @@ use super::{
 };
 use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     ast::{GrantSequenceStmt, SequenceRevokeBehavior},
     catalog::resolution::RelationResolution,
@@ -89,7 +89,7 @@ pub fn apply_sequence_acl(
     privileges: &[ACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &SequenceSecurity,
 ) -> Result<(SequenceSecurity, usize), SQLError> {
     let grantors = privileges

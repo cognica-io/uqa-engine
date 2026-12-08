@@ -181,7 +181,7 @@ impl SequenceIntrospectionContext<'_> {
     ) -> bool {
         let current_user = self.catalog.current_role();
         let roles = &sequence.authority.roles;
-        let memberships = &sequence.authority.memberships;
+        let memberships = &sequence.authority;
         match access {
             SequenceAccess::Any => super::security::sequence::role_has_any_sequence_privilege(
                 &sequence.security,

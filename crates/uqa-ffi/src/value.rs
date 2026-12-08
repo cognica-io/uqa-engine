@@ -269,6 +269,7 @@ impl UQAValue {
                     | ColumnType::RefCursor
                     | ColumnType::Xml
                     | ColumnType::TsVector
+                    | ColumnType::Inet
                     | ColumnType::PgNodeTree
                     | ColumnType::ACLItem
             ),

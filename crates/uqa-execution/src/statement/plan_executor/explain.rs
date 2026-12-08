@@ -318,7 +318,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             .privilege_subject
             .clone_from(&self.privilege_subject);
         let (affected_rows, serialization) = if let Some(destination) = destination {
-            crate::statement::validation::validate_plan(
+            let _snapshot = crate::statement::validation::validate_plan(
                 &self.context.validation,
                 self.context.runtime.cancellation,
                 body,

@@ -257,6 +257,10 @@ pub struct Engine {
     query_transaction_origin: Option<u64>,
 }
 
+pub use uqa_execution::catalog::activity::{
+    ClientConnection, ClientPeer, GSSAPIConnection, SSLConnection,
+};
+
 pub use uqa_execution::catalog::sequence::SequenceState;
 
 #[derive(Clone, Copy, Default)]
@@ -287,6 +291,15 @@ enum TransactionStatus {
     FailedBackendAborted,
     CommitPending(uqa_storage::mvcc::TransactionOutcomeId),
     RollbackPending(uqa_storage::mvcc::TransactionOutcomeId),
+}
+
+impl TransactionStatus {
+    fn failed(self) -> bool {
+        matches!(
+            self,
+            Self::Failed | Self::FailedBackendAborted | Self::RollbackPending(_)
+        )
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -352,7 +365,7 @@ struct TransactionFrame {
     /// The outer transaction's tuple command sequence, shared across all of its savepoints.
     tuple_commands: Option<Arc<uqa_execution::query::scope::TransactionCommandCounter>>,
     /// The outer frame owns the virtual transaction until completion or top-level abort.
-    virtual_transaction: Option<Arc<row_locks::TransactionLock>>,
+    virtual_transaction: Option<Arc<row_locks::VirtualTransaction>>,
     savepoints: Vec<TransactionSavepoint>,
     session_snapshot: SessionStateSnapshot,
     data_snapshot: transactions::FrameDataSnapshot,
@@ -362,7 +375,7 @@ struct TransactionFrame {
     begin_lock_mark: u32,
     lock_mark: u32,
     next_lock_mark: u32,
-    snapshot_change_baseline: row_locks::RowChangeBaseline,
+    snapshot_baseline: row_locks::TransactionSnapshotBaseline,
     row_changes: Vec<TransactionRowChange>,
     /// The index of the rows the transaction changed, which reads at a fixed snapshot take views of; only the outer frame keeps one.
     fixed_identities: Option<uqa_execution::query::document_changes::ChangedIdentities>,
@@ -504,6 +517,7 @@ enum PinnedPortalTransactionControl {
 
 struct SessionPortalState {
     data: SessionPortalData,
+    snapshot: Option<Arc<row_locks::RegisteredTransactionSnapshot>>,
     schema: uqa_sql::RowSchema,
     transaction_origin: u64,
     position: SessionPortalPosition,

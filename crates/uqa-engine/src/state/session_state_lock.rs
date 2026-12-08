@@ -29,6 +29,13 @@ pub(crate) struct SessionStateLock {
     /// Physical I/O can run while session state is locked. Its clock reads the effective setting published with every completed state write.
     io_timing: Arc<AtomicBool>,
     reset_io_timing: AtomicBool,
+    activity: OnceLock<RwLock<Option<PublishedApplication>>>,
+}
+
+struct PublishedApplication {
+    publisher: Arc<uqa_execution::row_locks::BackendActivityPublisher>,
+    parameter: &'static str,
+    reset: String,
 }
 
 impl SessionStateLock {
@@ -45,6 +52,7 @@ impl SessionStateLock {
             reset_lock_timeout_ms: AtomicU64::new(0),
             io_timing: Arc::new(AtomicBool::new(io_timing)),
             reset_io_timing: AtomicBool::new(false),
+            activity: OnceLock::new(),
         }
     }
 
@@ -111,6 +119,55 @@ impl SessionStateLock {
         self.reset_io_timing.store(enabled, Ordering::Release);
         drop(self.write());
     }
+
+    pub(crate) fn bind_activity(
+        &self,
+        publisher: Option<Arc<uqa_execution::row_locks::BackendActivityPublisher>>,
+        parameter: &'static str,
+        reset: String,
+    ) {
+        if let Some(publisher) = publisher {
+            *self.activity.get_or_init(RwLock::default).write() = Some(PublishedApplication {
+                publisher,
+                parameter,
+                reset,
+            });
+            self.publish_application(&self.read());
+        } else if let Some(binding) = self.activity.get() {
+            *binding.write() = None;
+        }
+    }
+
+    pub(crate) fn activity_publisher(
+        &self,
+    ) -> Option<Arc<uqa_execution::row_locks::BackendActivityPublisher>> {
+        self.activity
+            .get()?
+            .read()
+            .as_ref()
+            .map(|application| Arc::clone(&application.publisher))
+    }
+
+    pub(crate) fn set_activity_reset(&self, value: String) {
+        if let Some(binding) = self.activity.get() {
+            if let Some(application) = binding.write().as_mut() {
+                application.reset = value;
+            }
+            self.publish_application(&self.read());
+        }
+    }
+
+    fn publish_application(&self, state: &SessionState) {
+        if let Some(binding) = self.activity.get() {
+            if let Some(application) = binding.read().as_ref() {
+                let name = state
+                    .session_vars
+                    .get(application.parameter)
+                    .unwrap_or(&application.reset);
+                application.publisher.set_application_name(name);
+            }
+        }
+    }
 }
 
 /// Exclusive access to the session's values; dropping it publishes the effective settings to consumers outside the lock.
@@ -135,6 +192,7 @@ impl DerefMut for SessionStateWriteGuard<'_> {
 
 impl Drop for SessionStateWriteGuard<'_> {
     fn drop(&mut self) {
+        self.lock.publish_application(&self.guard);
         let io_timing = self.guard.session_vars.get("track_io_timing").map_or_else(
             || self.lock.reset_io_timing.load(Ordering::Acquire),
             |setting| setting == "on",

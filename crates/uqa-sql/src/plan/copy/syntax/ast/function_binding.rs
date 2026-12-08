@@ -54,6 +54,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
     LockObservation(value0),
+    Backend(value0),
     TextOutput(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
@@ -118,7 +119,14 @@ syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
 syntax_enum!(crate::catalog::lock_observation::LockObservation {
     Locks,
     WaitEvents,
-    MultiXactMembers
+    MultiXactMembers,
+    Activity
+});
+
+syntax_enum!(crate::catalog::builtin_routines::BackendFunction {
+    CurrentPID,
+    BlockingPIDs,
+    ClearStatisticsSnapshot
 });
 
 syntax_enum!(crate::ast::ConditionalExpression {

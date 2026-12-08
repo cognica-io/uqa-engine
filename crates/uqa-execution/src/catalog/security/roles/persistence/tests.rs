@@ -236,10 +236,33 @@ fn role_metadata_restoration_validates_definitions_before_loading_memberships() 
 }
 
 #[test]
+fn attached_role_snapshot_requires_the_database_catalog_record() {
+    use crate::catalog::security::database_lifecycle;
+    let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
+    let values = restore_and_migrate(&catalog).unwrap();
+    let database = DatabaseAuthority::bootstrap();
+    assert!(
+        matches!(RoleCatalogSnapshot::read(&catalog, &database), Err(StorageBackendError::Other(message)) if message.contains("initial catalog migration"))
+    );
+    assert!(catalog
+        .get_metadata(database_lifecycle::DATABASE_SECURITY_METADATA_KEY)
+        .unwrap()
+        .is_none());
+
+    let initialized =
+        database_lifecycle::restore(&catalog, &values.roles, true, &database).unwrap();
+    let snapshot = RoleCatalogSnapshot::read(&catalog, &database).unwrap();
+    assert_eq!(snapshot.current_database(), Some(initialized.as_ref()));
+}
+
+#[test]
 fn unchanged_role_metadata_uses_the_committed_catalog_instead_of_stale_session_values() {
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     let values = restore_and_migrate(&catalog).unwrap();
     let current = RoleCatalogSnapshot {
+        database: uqa_core::memory::RetainedValue::new(
+            uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+        ),
         roles: uqa_core::memory::RetainedValue::new(values.roles),
         memberships: uqa_core::memory::RetainedValue::new(values.memberships),
     };
@@ -252,6 +275,9 @@ fn unchanged_role_metadata_uses_the_committed_catalog_instead_of_stale_session_v
     persist_roles(Some(&catalog), &current.roles, &roles).unwrap();
     let values = restore(&catalog).unwrap();
     let latest = RoleCatalogSnapshot {
+        database: uqa_core::memory::RetainedValue::new(
+            uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+        ),
         roles: uqa_core::memory::RetainedValue::new(values.roles),
         memberships: uqa_core::memory::RetainedValue::new(values.memberships),
     }

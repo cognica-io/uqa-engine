@@ -57,7 +57,7 @@ fn usable_namespace(
             role,
             SchemaACLPrivilege::Usage,
             &definitions.roles,
-            &definitions.role_memberships,
+            definitions,
         )
     })
 }

@@ -25,6 +25,9 @@ impl Engine {
         self.durable
             .role_memberships
             .restore(&snapshot.roles.memberships);
+        self.durable
+            .database_security
+            .restore(&snapshot.roles.database);
         self.durable.sequences.restore(&snapshot.catalog);
     }
 }
@@ -46,6 +49,7 @@ impl crate::DurableCatalogSnapshot {
             roles: uqa_execution::catalog::security::roles::persistence::RoleCatalogSnapshot {
                 roles: self.roles.clone(),
                 memberships: self.role_memberships.clone(),
+                database: self.database_security.clone(),
             },
         }
     }

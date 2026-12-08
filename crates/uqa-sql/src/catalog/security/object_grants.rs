@@ -16,7 +16,7 @@ use crate::{
     catalog::roles::{
         identity::RoleSubject,
         memberships::{role_inherits_with_control, visit_reachable_roles},
-        RoleDefinitions, RoleMemberships,
+        RoleDefinitions, RoleMembershipCatalog,
     },
     SQLError, SQLNotice,
 };
@@ -39,7 +39,7 @@ impl<P: Copy + Into<ObjectRights>> ObjectGrants<'_, P> {
     pub(super) fn allows(
         &self,
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         subject: &(impl RoleSubject + ?Sized),
         right: Privilege,
         grant_option: bool,

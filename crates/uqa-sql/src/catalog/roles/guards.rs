@@ -5,13 +5,13 @@
 //
 
 //! Retained read guards for role and membership catalogs during authorization and publication.
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use std::ops::Deref;
 pub type RoleDefinitionRead<'a> = Box<dyn Deref<Target = RoleDefinitions> + 'a>;
-pub type RoleMembershipRead<'a> = Box<dyn Deref<Target = RoleMemberships> + 'a>;
+pub type RoleMembershipRead<'a> = Box<dyn RoleMembershipCatalog + 'a>;
 /// Observe role definitions and memberships under the owning catalog's original lock order.
 pub type RoleCatalogVisitor<'a> =
-    dyn FnMut(&RoleDefinitions, &RoleMemberships) -> Result<(), crate::SQLError> + 'a;
+    dyn FnMut(&RoleDefinitions, &dyn RoleMembershipCatalog) -> Result<(), crate::SQLError> + 'a;
 
 /// Roles and memberships are acquired separately so validation can retain its original error and lock order.
 pub trait RoleCatalogGuards {

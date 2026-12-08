@@ -72,7 +72,8 @@ projected_enum!(ColumnType {
     Tensor(value),
     Domain { schema: required, name: required, oid: required, array_oid: defaulted, collation_oid: defaulted, base: required },
     Enum(value),
-    Composite(value)
+    Composite(value),
+    Inet
 });
 
 use crate::ast::ExpressionPseudoType;

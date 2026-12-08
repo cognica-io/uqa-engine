@@ -7,13 +7,13 @@
 //! Role reachability keeps the queue and visited identities in the invoking allowance.
 
 use super::{RoleAttribute, RoleIdentity, RoleMembership};
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{catalog::roles::identity::RoleSubject, SQLError};
 use uqa_core::memory::{ProductionControl, ProductionMap, ProductionVec};
 
 pub fn role_inherits_with_control(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     member: &(impl RoleSubject + ?Sized),
     role: &(impl RoleSubject + ?Sized),
     control: &ProductionControl<'_>,
@@ -31,7 +31,7 @@ pub fn role_inherits_with_control(
 }
 
 fn role_reaches_with_control(
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     member: RoleIdentity,
     role: RoleIdentity,
     control: &ProductionControl<'_>,
@@ -46,7 +46,7 @@ fn role_reaches_with_control(
 }
 
 pub(crate) async fn role_reaches_from(
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     member: RoleIdentity,
     role: RoleIdentity,
     control: &ProductionControl<'_>,
@@ -64,7 +64,7 @@ pub(crate) async fn role_reaches_from(
 }
 
 pub(super) async fn visit_reachable_roles_from(
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     member: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
     mut visit: impl FnMut(RoleIdentity) -> bool,
@@ -93,7 +93,7 @@ pub(super) enum MembershipVisit<'a> {
 
 /// Walk grants in breadth-first order. Inspect direct ADMIN options before filtering the edges that lead to the next role.
 pub(super) async fn find_membership<T>(
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     member: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
     mut select: impl FnMut(MembershipVisit<'_>) -> Option<T>,
@@ -108,14 +108,18 @@ pub(super) async fn find_membership<T>(
     let mut visited = ProductionMap::new(*control);
     queue.push_copy(member)?;
     visited.insert_copy(member, ())?;
+    let database_owner = memberships
+        .current_database()
+        .map(|database| database.role_owner);
+    let grants = memberships.grants();
     let mut head = 0;
     while let Some(&current) = queue.get(head) {
         head += 1;
-        let grants = memberships.values().map(MembershipVisit::Grant);
-        let implicit = memberships
-            .implicit_role(current)
-            .map(MembershipVisit::Role);
-        for entry in grants.chain(implicit) {
+        let explicit = grants.values().map(MembershipVisit::Grant);
+        let implicit = (Some(current) == database_owner).then_some(MembershipVisit::Role(
+            uqa_core::catalog_role::PredefinedRole::DATABASE_OWNER.identity,
+        ));
+        for entry in explicit.chain(implicit) {
             work.checkpoint().await?;
             control.check()?;
             let parent = match entry {

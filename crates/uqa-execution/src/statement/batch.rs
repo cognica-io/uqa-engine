@@ -445,13 +445,15 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     if has_row_locks {
                         context.row_locks.statement_row_lock_cache()?;
                     }
-                    if !empty_statement {
+                    let _snapshot = if empty_statement {
+                        None
+                    } else {
                         context.transactions.prepare_explicit_statement_snapshot(
                             uqa_sql::semantics::effects::read_only::plan_sets_transaction_snapshot(
                                 initial_plan.as_ref(),
                             ),
-                        )?;
-                    }
+                        )?
+                    };
                     drop(initial_plan);
                     // Earlier BEGIN or catalog changes precede this statement's admitted snapshot.
                     let mut plan = analysis::lower(statement, context.aggregates, &control)?;
@@ -704,12 +706,10 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                 context
                     .transactions
                     .begin_implicit_statement_transaction(is_read_query)?;
-                if let Err(error) = context
+                let mut snapshot = context
                     .transactions
                     .prepare_explicit_statement_snapshot(sets_snapshot)
-                {
-                    return rollback_after_statement_error(context.transactions, error);
-                }
+                    .or_else(|error| rollback_after_statement_error(context.transactions, error))?;
                 // Catalog/table refresh intentionally invalidates cached logical
                 // plans even when the in-process generation did not move: a
                 // sibling SQLite writer can release its lock immediately before
@@ -754,6 +754,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                         false
                     };
                 if must_restart_as_writer {
+                    drop(snapshot);
                     rollback_implicit_statement(
                         context.transactions,
                         "restart read transaction as writer",
@@ -761,12 +762,12 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     context
                         .transactions
                         .begin_implicit_statement_transaction(false)?;
-                    if let Err(error) = context
+                    snapshot = context
                         .transactions
                         .prepare_explicit_statement_snapshot(sets_snapshot)
-                    {
-                        return rollback_after_statement_error(context.transactions, error);
-                    }
+                        .or_else(|error| {
+                            rollback_after_statement_error(context.transactions, error)
+                        })?;
                     drop(plan);
                     plan = analysis::lower(statement, context.aggregates, &control).or_else(
                         |error| rollback_after_statement_error(context.transactions, error),
@@ -847,7 +848,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     nested_statement || simple_query_batch,
                 )
                 .with_optional_source_sql(source_sql);
-                match execute_plan(&mut executor, &optimized, consumer, source.prepared) {
+                let executed = execute_plan(&mut executor, &optimized, consumer, source.prepared);
+                drop(snapshot);
+                match executed {
                     Ok(result) => {
                         // Commit failure cleanup is owned by the transaction
                         // layer, including cache restoration and stack reset.

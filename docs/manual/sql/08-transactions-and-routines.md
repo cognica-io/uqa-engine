@@ -69,6 +69,24 @@ For a relation lock, `relation` contains the OID the owner locked. Another sessi
 
 When sessions contend for a stored row, the first waiter can hold a `tuple` lock while waiting for a `ShareLock` on the transaction ID that locked the row. Later incompatible waiters queue on that tuple's relation, page and item offset. A schema change identifies its row in `pg_namespace`. Concurrent grants on a table, view or foreign table identify its row in `pg_class`, and column grants identify the column in `pg_attribute`. The first waiter and later waiters report the same page and item offset for a given row version. A row locked under a savepoint can show the subtransaction's ID. Releasing the savepoint moves the wait to its parent. Rolling it back releases the row marks acquired within it.
 
+### Observing sessions
+
+`pg_catalog.pg_stat_activity` shows the login role, current or last SQL command, transaction state and wait of a database session. For SQLite native and SQLite Key/Value databases, it includes sessions in other processes that have opened the same database. The following query selects the session running the query.
+
+```sql execute
+SELECT usename, state, query_start, wait_event_type, wait_event
+FROM pg_catalog.pg_stat_activity
+WHERE pid = pg_backend_pid();
+```
+
+A role can inspect its own sessions and sessions whose login role it inherits. Superusers and roles that inherit `pg_read_all_stats` can see all sessions. Other readers see the login and application name, a null state and the query text `<insufficient privilege>`.
+
+Join `pg_catalog.pg_stat_ssl` or `pg_catalog.pg_stat_gssapi` on `pid` to inspect the security properties supplied by the connection manager. For a local connection, `client_port` is `-1`, `client_addr` is null, and the SSL and GSS encryption flags are false.
+
+The first activity query in a transaction captures the session list, command text and state for subsequent reads. Wait events remain live. Call `pg_catalog.pg_stat_clear_snapshot()` to see new or disconnected sessions and updated commands within the same transaction. A new transaction reads a fresh snapshot.
+
+`backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
+
 ## Savepoints
 
 ```sql
@@ -761,7 +779,7 @@ DROP ROLE manual_rename_target;
 
 Role OIDs are assigned when a role is created and retained through attribute changes, renaming, rollback restoration, catalog refresh and reopen. Dropping and recreating a name creates a new role identity. Owner fields in `pg_class`, `pg_namespace`, `pg_proc` and `pg_database`, membership references in `pg_auth_members`, `pg_roles.oid`, `pg_user.usesysid` and `regrole` conversion use the stored identity. Opening an existing database preserves its role OIDs and rejects invalid or duplicate persisted OIDs; the bootstrap identity remains OID 10 even after renaming. Catalog refresh during `REPEATABLE READ` and `SERIALIZABLE` preserves uncommitted role definitions and memberships, including when a direct Rust API read triggers the refresh; savepoint and full rollback restore the corresponding role state. On native SQLite, SQLite Key/Value and redb, independent role creation and attribute changes can commit while another session retains private role changes. Concurrent creators of the same role name wait for the first transaction; its commit produces a unique-constraint error (`23505`) in the waiter, while rollback permits creation. A name already visible before creation still produces `42710`. Name and OID reservations follow transaction and savepoint rollback. Refresh combines the committed and private role records; committing, rolling back or undoing a savepoint retains the other session's committed roles.
 
-A fresh database installs the PostgreSQL 18 predefined roles alongside the bootstrap login. The current database owner is the sole implicit member of `pg_database_owner`, which initially owns the `public` schema. Its membership follows changes of database ownership. The three initial memberships of `pg_monitor` in `pg_read_all_settings`, `pg_read_all_stats` and `pg_stat_scan_tables` appear as ordinary grants in `pg_auth_members`. They can be revoked and survive reopening and backup restoration in their committed state.
+A fresh database installs the PostgreSQL 18 predefined roles alongside the bootstrap login. The role identified by the current database's `pg_database.datdba` is the sole implicit member of `pg_database_owner`, which initially owns the `public` schema. Changing the database owner transfers that membership automatically. The three initial memberships of `pg_monitor` in `pg_read_all_settings`, `pg_read_all_stats` and `pg_stat_scan_tables` appear as ordinary grants in `pg_auth_members`. They can be revoked and survive reopening and backup restoration in their committed state.
 
 Membership in `pg_read_all_data` provides `SELECT` on tables, views and sequences. Membership in `pg_write_all_data` provides `INSERT`, `UPDATE` and `DELETE` on tables and views and `UPDATE` on sequences. Both roles provide schema `USAGE`. Row security continues to apply to reads and writes. Membership in `pg_maintain` provides the table's `MAINTAIN` privilege.
 

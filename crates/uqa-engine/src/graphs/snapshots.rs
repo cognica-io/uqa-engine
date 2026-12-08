@@ -67,7 +67,8 @@ impl Engine {
         if self.transaction_depth() != 0 {
             return self.run_existing_transaction_operation(
                 || {
-                    self.prepare_explicit_statement_snapshot(true)
+                    let _snapshot = self
+                        .prepare_explicit_statement_snapshot(true)
                         .map_err(super::graph_store_error)?;
                     self.with_implicit_storage_transaction(operation)
                 },

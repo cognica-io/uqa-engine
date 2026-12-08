@@ -25,22 +25,6 @@ fn require_version(version: u32) -> StorageBackendResult<()> {
     )))
 }
 
-/// Read only the owning incarnation in the same transaction as the membership rows.
-pub(crate) fn snapshot_owner(
-    catalog: &dyn CatalogFacade,
-) -> StorageBackendResult<uqa_core::catalog_role::RoleIdentity> {
-    #[derive(serde::Deserialize)]
-    struct Owner {
-        role_owner: uqa_core::catalog_role::RoleIdentity,
-    }
-    let Some(json) = catalog.get_metadata(DATABASE_SECURITY_METADATA_KEY)? else {
-        return Ok(BoundDatabaseSecurity::INITIAL_OWNER);
-    };
-    let stored: StoredDatabaseSecurity<Owner> = serde_json::from_str(&json)?;
-    require_version(stored.database_security_format)?;
-    Ok(stored.security.role_owner)
-}
-
 pub(super) fn encode(
     security: &BoundDatabaseSecurity,
     roles: &RoleDefinitions,
@@ -54,7 +38,7 @@ pub(super) fn encode(
     })?)
 }
 
-pub(super) fn restore(
+pub(crate) fn restore(
     catalog: &dyn CatalogFacade,
     roles: &RoleDefinitions,
     allow_migration: bool,

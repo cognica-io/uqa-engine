@@ -8,7 +8,7 @@
 
 use super::locking::{RoleBinding, RoleDependencyLocks, RoleLockContext};
 use std::collections::BTreeSet;
-use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
+use uqa_sql::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use uqa_sql::{
     catalog::roles::guards::{RoleDefinitionRead, RoleMembershipRead},
     SQLError, SQLNotice,
@@ -62,7 +62,11 @@ pub fn prepare_role_owner<'a, T>(
     context: RoleLockContext<'a>,
     owner: &RoleBinding,
     prepare_writer: impl FnMut() -> Result<(), SQLError>,
-    mut prepare: impl FnMut(&RoleDefinitions, &RoleMemberships, &str) -> Result<Option<T>, SQLError>,
+    mut prepare: impl FnMut(
+        &RoleDefinitions,
+        &dyn RoleMembershipCatalog,
+        &str,
+    ) -> Result<Option<T>, SQLError>,
 ) -> Result<RoleDependencyCandidate<'a, Option<T>>, SQLError> {
     prepare_dependencies(
         &context,

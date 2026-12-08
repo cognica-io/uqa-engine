@@ -9,6 +9,7 @@
 mod array;
 mod binary_oid;
 mod bit_string;
+mod inet;
 mod legacy_vector;
 pub(crate) mod numeric;
 pub(crate) mod resolved;
@@ -339,6 +340,7 @@ pub fn cast_value_from_with_control(
             return Ok(super::internal_char::carrier_with_control(byte, control)?);
         }
         "uuid" => return cast_uuid(v, control),
+        "inet" => return inet::cast(v, control),
         // Every row is a record; `record_in` cannot read text without a composite type to read it as.
         "record" => {
             return match v {
@@ -787,7 +789,7 @@ fn cast_text(
     if source == Some("\"char\"") {
         return cast_text_from_type(value, Some(&crate::ColumnType::InternalChar), control);
     }
-    if let (Value::Float(_) | Value::Array(_), Some(source)) = (value, source) {
+    if let (Value::Float(_) | Value::Array(_) | Value::Str(_), Some(source)) = (value, source) {
         let source = crate::ast::ColumnType::from_sql_name_with_control(source, control);
         match source {
             Ok(source) => return cast_text_from_type(value, Some(&source), control),
@@ -803,6 +805,9 @@ fn cast_text_from_type(
     source: Option<&crate::ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>> {
+    if matches!(source, Some(crate::ColumnType::Inet)) {
+        return inet::text(value, control);
+    }
     if matches!(source, Some(crate::ColumnType::InternalChar)) {
         let byte = super::internal_char::value_byte(value)
             .ok_or_else(|| SQLError::Internal("invalid internal char carrier".into()))?;

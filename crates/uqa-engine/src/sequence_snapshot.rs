@@ -38,6 +38,7 @@ pub(crate) struct SequenceSnapshotMemo {
 
 fn same_registries(left: &SequenceReadSnapshot, right: &SequenceReadSnapshot) -> bool {
     left.catalog.shares_generation(&right.catalog)
+        && uqa_core::memory::RetainedValue::ptr_eq(&left.roles.database, &right.roles.database)
         && uqa_core::memory::RetainedValue::ptr_eq(&left.roles.roles, &right.roles.roles)
         && uqa_core::memory::RetainedValue::ptr_eq(
             &left.roles.memberships,
@@ -66,7 +67,8 @@ impl Engine {
             catalog: self.durable.sequences.snapshot(),
             roles: RoleCatalogSnapshot {
                 roles: self.durable.roles.snapshot(),
-                memberships: self.durable.database_membership_snapshot(),
+                memberships: self.durable.role_memberships.snapshot(),
+                database: self.durable.database_security.snapshot(),
             },
         }
     }

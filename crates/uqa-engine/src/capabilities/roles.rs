@@ -14,7 +14,8 @@ use uqa_execution::catalog::security::role_lifecycle::context::{
 };
 use uqa_sql::catalog::roles::identity::RoleBinding;
 use uqa_sql::catalog::roles::RoleReference;
-use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
+use uqa_sql::catalog::roles::{RoleDefinitions, RoleMembershipCatalog, RoleMemberships};
+use uqa_sql::catalog::security::database::DatabaseAuthority;
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::{
     catalog::{
@@ -57,31 +58,23 @@ impl uqa_execution::catalog::security::role_lifecycle::owned::ReassignOwnedTrans
 /// Keep the stored membership read guard while authorization observes this database's owner.
 pub(crate) struct DatabaseMembershipRead<'a> {
     grants: parking_lot::MappedRwLockReadGuard<'a, RoleMemberships>,
-    database: Option<RoleMemberships>,
+    database: DatabaseAuthority,
 }
 
-impl std::ops::Deref for DatabaseMembershipRead<'_> {
-    type Target = RoleMemberships;
-    fn deref(&self) -> &Self::Target {
-        self.database.as_ref().unwrap_or(&self.grants)
+impl RoleMembershipCatalog for DatabaseMembershipRead<'_> {
+    fn grants(&self) -> &RoleMemberships {
+        &self.grants
+    }
+    fn current_database(&self) -> Option<&BoundDatabaseSecurity> {
+        Some(&self.database)
     }
 }
 
 impl crate::DurableCatalogState {
     pub(crate) fn database_memberships(&self) -> DatabaseMembershipRead<'_> {
         let grants = self.role_memberships.read();
-        let owner = self.database_security.read().role_owner;
-        let database = (grants.database_owner() != owner).then(|| grants.for_database(owner));
+        let database = self.database_security.read().clone();
         DatabaseMembershipRead { grants, database }
-    }
-
-    pub(crate) fn database_membership_snapshot(
-        &self,
-    ) -> uqa_core::memory::RetainedValue<RoleMemberships> {
-        RoleMemberships::snapshot_for_database(
-            self.role_memberships.snapshot(),
-            self.database_security.read().role_owner,
-        )
     }
 }
 
@@ -115,7 +108,8 @@ impl uqa_execution::catalog::security::roles::RoleCatalogGuards for Engine {
         let snapshot = read_role_snapshot(
             RoleCatalogSnapshot {
                 roles: self.durable.roles.snapshot(),
-                memberships: self.durable.database_membership_snapshot(),
+                memberships: self.durable.role_memberships.snapshot(),
+                database: self.durable.database_security.snapshot(),
             },
             self.storage.catalog.as_deref(),
             session.as_ref(),

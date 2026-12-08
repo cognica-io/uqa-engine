@@ -87,7 +87,9 @@ impl RowLockManager {
         Self {
             baseline_owner: Weak::new(),
             next_session: AtomicU64::new(1),
-            next_transaction_xid: AtomicU64::new(3),
+            next_transaction_xid: std::sync::atomic::AtomicU32::new(
+                super::transaction_locks::FIRST_TRANSACTION_XID,
+            ),
             catalog_oids,
             relation_heaps: crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
                 relation_ends,
@@ -163,26 +165,15 @@ impl RowLockManager {
             }
             None => {}
         }
-        loop {
-            let current = self.next_transaction_xid.load(Ordering::Relaxed);
-            let xid = if (3..=u64::from(u32::MAX)).contains(&current) {
-                u32::try_from(current).expect("validated transaction XID fits u32")
-            } else {
-                3
-            };
-            let following = if xid == u32::MAX {
-                3
-            } else {
-                u64::from(xid + 1)
-            };
-            if self
-                .next_transaction_xid
-                .compare_exchange(current, following, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-            {
-                return Ok(xid);
-            }
-        }
+        Ok(self.allocate_local_transaction_xid())
+    }
+
+    pub(super) fn allocate_local_transaction_xid(&self) -> u32 {
+        self.next_transaction_xid
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |xid| {
+                Some(super::transaction_locks::following_xid(xid))
+            })
+            .expect("a normal transaction ID always has a successor")
     }
 
     /// The database's OID counter for storage without durable identifier reservations; storage with them keeps the counter's position itself.

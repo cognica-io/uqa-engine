@@ -87,6 +87,26 @@ class PublicHygieneTest(unittest.TestCase):
                 "example.rs:3:pub struct FreshQzWriter;", "example.rs:4:pub struct ReadQz;",
             ])
 
+    def test_imported_rust_types_keep_their_declared_spelling(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text("XY readers\n")
+            (root / "types.rs").write_text("// Unified Query Algebra\npub struct XYWriter;\n")
+            (root / "consumer.rs").write_text(
+                "// Unified Query Algebra\n"
+                "use external::{net::{XyListener, XyStream}, buffer::XyInput as XyReader};\n"
+                "fn receive(listener: XyListener, stream: XyStream, reader: XyReader) {}\n"
+                "use crate::XyWriter;\n"
+                "pub struct XyPacket;\n"
+            )
+            self.assertEqual(
+                [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
+                [["consumer.rs", str(line)] for line in (2, 3, 4, 5)],
+            )
+            self.assertEqual(HYGIENE.imported_rust_names((root / "consumer.rs").read_text()),
+                             {"XyListener", "XyStream", "XyInput"})
+
     def test_documented_expansion_supplies_a_spelling_without_a_correct_type(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)

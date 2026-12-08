@@ -8,10 +8,10 @@
 
 use super::{context::RoleExecutionContext, identity};
 use crate::{
-    catalog::security::roles::{locking::ROLE_CATALOG_CLASS_ID, persistence::RoleCatalogValues},
+    catalog::security::roles::locking::ROLE_CATALOG_CLASS_ID,
     row_locks::{shared_objects::SharedCatalogLock, RelationLockMode},
 };
-use uqa_sql::catalog::roles::RoleDefinitions;
+use uqa_sql::catalog::roles::{DatabaseRoleView, RoleDefinitions, RoleMembershipCatalog};
 use uqa_sql::{
     ast::{AlterRoleStmt, CreateRoleStmt, GrantRoleStmt, RoleMembershipOptions, RoleSpecification},
     catalog::roles::{
@@ -51,13 +51,17 @@ impl MembershipWork<'_, '_> {
         }
     }
 
-    fn view(&self) -> Result<RoleCatalogValues, SQLError> {
+    fn with_view<T>(
+        &self,
+        visit: impl FnOnce(&RoleDefinitions, DatabaseRoleView<'_>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
         let roles = self.context.analysis.roles.role_definitions();
         let memberships = self.context.analysis.roles.role_memberships();
-        Ok(RoleCatalogValues {
-            roles: self.with_created(&roles)?,
-            memberships: self.memberships.apply(&memberships)?,
-        })
+        let grants = self.memberships.apply(memberships.grants())?;
+        visit(
+            &self.with_created(&roles)?,
+            grants.for_database(memberships.current_database()),
+        )
     }
 
     fn lock_target(&self, role: &RoleBinding) -> Result<(), SQLError> {
@@ -79,7 +83,7 @@ impl MembershipWork<'_, '_> {
         let oid = identity::reserve_membership_oid(context, &self.memberships.oids(), || {
             identity::allocate_oid(context)
         })?;
-        if insertion.grantor.oid != 10 {
+        if insertion.grantor.identity() != uqa_sql::catalog::roles::RoleIdentity::BOOTSTRAP {
             let guard = self.context.locks.acquire_shared_catalog(
                 SharedCatalogLock::Object {
                     class_id: ROLE_CATALOG_CLASS_ID,
@@ -97,7 +101,7 @@ impl MembershipWork<'_, '_> {
             guard.retain();
         }
         let membership = insertion.with_oid(oid)?;
-        if self.view()?.memberships.contains_key(&membership.key()) {
+        if self.with_view(|_, catalog| Ok(catalog.grants().contains_key(&membership.key())))? {
             return Err(SQLError::Routine {
                 sqlstate: "23505".into(),
                 message: "duplicate role membership".into(),
@@ -115,17 +119,16 @@ impl MembershipWork<'_, '_> {
         let recipients =
             MembershipRecipients::bind(self.context.analysis.names, &self.roles()?, statement)?;
         for target in targets {
-            let bound = {
-                let RoleCatalogValues { roles, memberships } = self.view()?;
+            let bound = self.with_view(|roles, memberships| {
                 MembershipTarget::authorize(
-                    &roles,
+                    roles,
                     &memberships,
                     &self.current,
                     &target,
                     &recipients,
                     statement,
-                )?
-            };
+                )
+            })?;
             self.target(bound)?;
         }
         Ok(())
@@ -134,8 +137,12 @@ impl MembershipWork<'_, '_> {
     fn target(&mut self, bound: MembershipTarget) -> Result<(), SQLError> {
         self.lock_target(&bound.role)?;
         if !bound.is_grant {
-            let RoleCatalogValues { roles, memberships } = self.view()?;
-            let mut plan = MembershipRevocation::new(&bound, &memberships);
+            let (roles, mut plan) = self.with_view(|roles, catalog| {
+                Ok((
+                    roles.clone(),
+                    MembershipRevocation::new(&bound, catalog.grants()),
+                ))
+            })?;
             for member in &bound.members {
                 if let Some(notice) = plan.member(&roles, member)? {
                     self.context.analysis.notices.notice(notice);
@@ -146,12 +153,11 @@ impl MembershipWork<'_, '_> {
             }
             return Ok(());
         }
-        bound.validate_graph(&self.view()?.memberships)?;
+        self.with_view(|_, catalog| bound.validate_graph(&catalog))?;
         for member in &bound.members {
-            let change = {
-                let RoleCatalogValues { roles, memberships } = self.view()?;
-                bound.change_for_member(&roles, &memberships, member)?
-            };
+            let change = self.with_view(|roles, catalog| {
+                bound.change_for_member(roles, catalog.grants(), member)
+            })?;
             match change {
                 MembershipChange::Insert(insertion) => self.insert(insertion)?,
                 MembershipChange::Update(updates) => {
@@ -209,14 +215,15 @@ pub(super) fn alter_group(
         created: None,
         memberships: MembershipOverlay::default(),
     };
-    let RoleCatalogValues { roles, memberships } = work.view()?;
-    let bound = MembershipTarget::authorize_group(
-        context.analysis.names,
-        &roles,
-        &memberships,
-        &work.current,
-        statement,
-    )?;
+    let bound = work.with_view(|roles, catalog| {
+        MembershipTarget::authorize_group(
+            context.analysis.names,
+            roles,
+            &catalog,
+            &work.current,
+            statement,
+        )
+    })?;
     work.target(bound)?;
     work.publish()
 }

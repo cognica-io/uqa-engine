@@ -47,6 +47,8 @@ pub enum ColumnType {
     RefCursor,
     Name,
     Uuid,
+    /// An IPv4 or IPv6 host address with its network prefix.
+    Inet,
     Varchar(Option<u32>),
     /// Internal unconstrained `bpchar` type used after common-type selection.
     Bpchar,

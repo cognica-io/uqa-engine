@@ -11,7 +11,8 @@ use std::time::Duration;
 use uqa_storage::{
     mvcc::{
         DatabaseId, SerializablePredicate, SerializableReadContext, SerializableSession,
-        SerializableSnapshotCapture, SerializableSnapshotOptions, VersionError, VersionResult,
+        SerializableSnapshotCapture, SerializableSnapshotOptions, SerializableSnapshotScope,
+        VersionError, VersionResult,
     },
     read_control::StorageReadControl,
     PersistentStorageIdentity, StorageBackendResult,
@@ -37,6 +38,17 @@ impl SerializableSession for ManagedConnection {
 
     fn serializable_read_context(&self) -> StorageBackendResult<Option<SerializableReadContext>> {
         self.with_serializable_session(|session| session.serializable_read_context())
+    }
+
+    fn establish_observed_serializable_snapshot(
+        &self,
+        options: SerializableSnapshotOptions,
+        capture: &mut SerializableSnapshotCapture<'_>,
+        wait: &mut SerializableSnapshotScope<'_>,
+    ) -> StorageBackendResult<SerializableReadContext> {
+        self.with_serializable_session(|session| {
+            session.establish_observed_serializable_snapshot(options, capture, wait)
+        })
     }
 
     fn observe_serializable_write(

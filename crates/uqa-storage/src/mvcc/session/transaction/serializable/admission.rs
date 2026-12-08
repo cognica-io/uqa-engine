@@ -11,7 +11,8 @@ use std::{sync::Arc, time::Duration};
 use super::Transaction;
 use crate::mvcc::{
     SafeSnapshot, SerializableReadContext, SerializableSnapshotCapture,
-    SerializableSnapshotOptions, VersionError, VersionResult, VersionedPersistence,
+    SerializableSnapshotOptions, SerializableSnapshotScope, VersionError, VersionResult,
+    VersionedPersistence,
 };
 use crate::read_control::StorageReadControl;
 
@@ -28,6 +29,7 @@ impl Transaction {
                 deferrable: false,
             },
             &mut |capture| capture(),
+            &mut |wait| wait(),
             control,
         )
     }
@@ -37,6 +39,7 @@ impl Transaction {
         persistence: &Arc<dyn VersionedPersistence>,
         options: SerializableSnapshotOptions,
         capture: &mut SerializableSnapshotCapture<'_>,
+        wait: &mut SerializableSnapshotScope<'_>,
         control: &StorageReadControl,
     ) -> VersionResult<SerializableReadContext> {
         self.unsealed()?;
@@ -79,7 +82,7 @@ impl Transaction {
                 safe: false,
             };
             if options.read_only && options.deferrable {
-                if !context.wait_for_safe_snapshot(control)? {
+                if !context.wait_for_safe_snapshot(control, wait)? {
                     context.with_graph(control, |graph| graph.rollback(context.id()))?;
                     continue;
                 }
@@ -99,16 +102,28 @@ impl Transaction {
 }
 
 impl SerializableReadContext {
-    fn wait_for_safe_snapshot(&self, control: &StorageReadControl) -> VersionResult<bool> {
-        loop {
-            match self.safe_snapshot(control)? {
-                SafeSnapshot::Safe => return Ok(true),
-                SafeSnapshot::Unsafe => return Ok(false),
-                SafeSnapshot::Pending => {
+    fn wait_for_safe_snapshot(
+        &self,
+        control: &StorageReadControl,
+        wait: &mut SerializableSnapshotScope<'_>,
+    ) -> VersionResult<bool> {
+        let mut state = self.safe_snapshot(control)?;
+        if state == SafeSnapshot::Pending {
+            wait(&mut || {
+                while state == SafeSnapshot::Pending {
                     // Neither caller snapshot guards nor provider admission remain held while an overlapping writer finishes.
                     std::thread::sleep(Duration::from_millis(1));
+                    state = self.safe_snapshot(control)?;
                 }
-            }
+                Ok(())
+            })?;
+        }
+        match state {
+            SafeSnapshot::Safe => Ok(true),
+            SafeSnapshot::Unsafe => Ok(false),
+            SafeSnapshot::Pending => Err(VersionError::InvalidEncoding(
+                "safe snapshot wait was not invoked",
+            )),
         }
     }
 }

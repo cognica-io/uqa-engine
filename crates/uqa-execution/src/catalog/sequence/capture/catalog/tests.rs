@@ -71,6 +71,9 @@ fn fixture() -> SequenceReadSnapshot {
     SequenceReadSnapshot {
         catalog: uqa_core::memory::RetainedValue::new(catalog),
         roles: RoleCatalogSnapshot {
+            database: uqa_core::memory::RetainedValue::new(
+                uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+            ),
             roles: uqa_core::memory::RetainedValue::default(),
             memberships: uqa_core::memory::RetainedValue::default(),
         },

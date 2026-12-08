@@ -1,0 +1,180 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "activity_shape",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_activity LIMIT 0"
+    },
+    {
+      "id": "ssl_shape",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_ssl LIMIT 0"
+    },
+    {
+      "id": "gss_shape",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_gssapi LIMIT 0"
+    },
+    {
+      "id": "activity_record_shape",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_get_activity(NULL::int4) LIMIT 0"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_activity','pg_stat_ssl','pg_stat_gssapi') ORDER BY c.oid"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON a.attrelid=c.oid WHERE c.relname IN ('pg_stat_activity','pg_stat_ssl','pg_stat_gssapi') AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "procedure",
+      "sql": "SELECT oid,pronargs,proretset,prorettype,provolatile,proparallel,proisstrict,procost,prorows,proargtypes::text,proallargtypes::text,proargnames::text,proargmodes::text FROM pg_proc WHERE proname='pg_stat_get_activity'"
+    },
+    {
+      "id": "monitor_settings",
+      "sql": "SELECT name,setting,unit,context,vartype,min_val,max_val,boot_val FROM pg_settings WHERE name IN ('track_activities','track_activity_query_size') ORDER BY name"
+    },
+    {
+      "id": "startup_only",
+      "sql": "SET track_activity_query_size = 4096"
+    },
+    {
+      "id": "application_name",
+      "sql": "SET application_name = 'catalog activity'"
+    },
+    {
+      "id": "self_activity",
+      "sql": "SELECT datname=current_database() AS db,usename=current_user AS login,application_name,state,backend_type,client_port,pg_typeof(client_addr)::text AS addr_type,client_addr IS NULL AS local,client_hostname IS NULL AS unnamed,leader_pid IS NULL AS leader,query_id IS NULL AS automatic,backend_start<=query_start AS started,xact_start=transaction_timestamp() AS xact,query_start=statement_timestamp() AS stmt,state_change>=query_start AS changed,query LIKE 'SELECT datname=%' AS my_query FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "local_ssl",
+      "sql": "SELECT ssl,version,cipher,bits,client_dn,client_serial,issuer_dn FROM pg_stat_ssl WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "local_gss",
+      "sql": "SELECT gss_authenticated,principal,encrypted,credentials_delegated FROM pg_stat_gssapi WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "raw_pid",
+      "sql": "SELECT count(*) AS found FROM pg_stat_get_activity(pid => pg_backend_pid()) WHERE state='active' AND usesysid=(SELECT oid FROM pg_roles WHERE rolname=current_user)"
+    },
+    {
+      "id": "raw_all",
+      "sql": "SELECT count(*) AS found FROM pg_stat_get_activity(-1) WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "raw_missing",
+      "sql": "SELECT count(*) AS found FROM pg_stat_get_activity(0)"
+    },
+    {
+      "id": "view_definition",
+      "sql": "SELECT c.relname,pg_get_viewdef(c.oid) LIKE '%pg_stat_get_activity(%' AS reads_backend FROM pg_class c WHERE c.relname IN ('pg_stat_activity','pg_stat_ssl','pg_stat_gssapi') ORDER BY c.oid"
+    },
+    {
+      "id": "disable",
+      "sql": "SET track_activities=off"
+    },
+    {
+      "id": "disabled",
+      "sql": "SELECT state,query,query_start IS NULL AS no_query_start,state_change IS NULL AS no_change,xact_start IS NULL AS no_xact,wait_event IS NULL AS no_wait FROM pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "enable",
+      "sql": "RESET track_activities"
+    },
+    {
+      "id": "enabled",
+      "sql": "SELECT state,query_start=statement_timestamp() AS tracked FROM pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "ordinary",
+      "sql": "CREATE ROLE activity_reader"
+    },
+    {
+      "id": "set_reader",
+      "sql": "SET ROLE activity_reader"
+    },
+    {
+      "id": "masked",
+      "sql": "SELECT datname=current_database() AS db,usename=session_user AS login,application_name,state,query,query_start,wait_event,backend_type,client_port FROM pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "masked_ssl",
+      "sql": "SELECT count(*) AS visible FROM pg_stat_ssl WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "masked_gss",
+      "sql": "SELECT count(*) AS visible FROM pg_stat_gssapi WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "ordinary_setting",
+      "sql": "SET track_activities=off"
+    },
+    {
+      "id": "reset_reader",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_monitor",
+      "sql": "GRANT pg_monitor TO activity_reader"
+    },
+    {
+      "id": "set_monitor",
+      "sql": "SET ROLE activity_reader"
+    },
+    {
+      "id": "inherited_monitor",
+      "sql": "SELECT usename=session_user AS login,state,backend_type,client_port FROM pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "monitor_ssl",
+      "sql": "SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "monitor_gss",
+      "sql": "SELECT gss_authenticated FROM pg_stat_gssapi WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "reset_monitor",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_routine",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_stat_get_activity(integer) FROM PUBLIC"
+    },
+    {
+      "id": "set_denied",
+      "sql": "SET ROLE activity_reader"
+    },
+    {
+      "id": "revoked_activity",
+      "sql": "SELECT pid FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "revoked_ssl",
+      "sql": "SELECT pid FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "revoked_gss",
+      "sql": "SELECT pid FROM pg_catalog.pg_stat_gssapi WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "reset_denied",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "restore_routine",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_stat_get_activity(integer) TO PUBLIC"
+    },
+    {
+      "id": "addr_input",
+      "sql": "SELECT '10.8/16'::inet AS v4, '001.002.003.004'::inet::text AS host,'2001:0db8:0:0::c/64'::inet AS v6, '::ffff:192.0.2.10'::inet::text AS mapped"
+    },
+    {
+      "id": "invalid_addr",
+      "sql": "SELECT '127.0.0.999'::inet"
+    }
+  ]
+}

@@ -141,8 +141,6 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "pg_sleep"
             | "pg_sleep_for"
             | "pg_sleep_until"
-            | "pg_backend_pid"
-            | "pg_blocking_pids"
             | "pg_my_temp_schema"
             | "pg_is_other_temp_schema"
             | "pg_trigger_depth"
@@ -180,7 +178,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "has_sequence_privilege"
             | "has_function_privilege"
             | "has_type_privilege"
-    )
+    ) || crate::catalog::builtin_routines::BackendFunction::lookup(local).is_some()
 }
 
 pub fn is_builtin_aggregate(expr: &ScalarExpr) -> bool {

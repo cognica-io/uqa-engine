@@ -7,33 +7,40 @@
 use super::{overloads, Declaration, Signature};
 use crate::{
     ast::FunctionDispatch,
-    catalog::{lock_observation::LockObservation, type_metadata::builtin_scalar_type},
+    catalog::{
+        builtin_routines::{BackendFunction, BuiltinRoutineCatalogEntry},
+        lock_observation::LockObservation,
+        type_metadata::builtin_routine_type_with_control,
+    },
     ColumnType,
 };
 use std::sync::LazyLock;
 
+fn routine_type(oid: i64) -> ColumnType {
+    let oid = u32::try_from(oid).expect("bootstrap type OID");
+    builtin_routine_type_with_control(oid, &uqa_core::memory::ProductionControl::uncontrolled())
+        .expect("bootstrap routine type")
+        .expect("known bootstrap type")
+        .into_uncontrolled()
+        .expect("static bootstrap signature")
+}
+
 macro_rules! declaration {
-    ($operation:ident) => {{
-        const OPERATION: LockObservation = LockObservation::$operation;
-        const INPUTS: &[i64] = OPERATION.identity().argument_types;
+    ($variant:ident, $operation:expr) => {{
+        const ENTRY: BuiltinRoutineCatalogEntry = $operation.entry();
+        const INPUTS: &[i64] = ENTRY.argument_types;
         Declaration {
-            names: &[OPERATION.identity().name],
+            names: &[ENTRY.name],
             overloads: || {
-                static TYPES: LazyLock<[ColumnType; INPUTS.len()]> = LazyLock::new(|| {
-                    std::array::from_fn(|i| {
-                        let oid = u32::try_from(INPUTS[i]).expect("bootstrap argument OID");
-                        builtin_scalar_type(oid)
-                            .expect("lock observation input type")
-                            .clone()
-                    })
-                });
+                static TYPES: LazyLock<[ColumnType; INPUTS.len()]> =
+                    LazyLock::new(|| std::array::from_fn(|i| routine_type(INPUTS[i])));
                 static SIGNATURES: LazyLock<[Signature; 1]> = LazyLock::new(|| {
                     [Signature::named(
                         &*TYPES,
-                        OPERATION.all_names().split_at(INPUTS.len()).0,
-                        ColumnType::Record,
+                        &ENTRY.argument_names[..ENTRY.argument_names.len().min(INPUTS.len())],
+                        routine_type(ENTRY.return_type),
                     )
-                    .with_dispatch(FunctionDispatch::LockObservation(OPERATION))]
+                    .with_dispatch(FunctionDispatch::$variant($operation))]
                 });
                 overloads!(&*SIGNATURES, 1)
             },
@@ -41,7 +48,11 @@ macro_rules! declaration {
     }};
 }
 pub(super) const DECLARATIONS: &[Declaration] = &[
-    declaration!(Locks),
-    declaration!(WaitEvents),
-    declaration!(MultiXactMembers),
+    declaration!(LockObservation, LockObservation::Locks),
+    declaration!(LockObservation, LockObservation::WaitEvents),
+    declaration!(LockObservation, LockObservation::MultiXactMembers),
+    declaration!(LockObservation, LockObservation::Activity),
+    declaration!(Backend, BackendFunction::CurrentPID),
+    declaration!(Backend, BackendFunction::BlockingPIDs),
+    declaration!(Backend, BackendFunction::ClearStatisticsSnapshot),
 ];

@@ -69,7 +69,7 @@ pub fn has_function_privilege_value(
     RoutinePrivilegeInquiry {
         current_user: &context.current_role(),
         roles: &definitions.roles,
-        memberships: &definitions.role_memberships,
+        memberships: definitions,
         catalog: &catalog,
     }
     .has_function_privilege_value(arguments)

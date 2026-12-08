@@ -326,6 +326,27 @@ fn lock_observation_rows(
     use uqa_storage::mvcc::MultiXactLookup;
     match (operation, arguments) {
         (LockObservation::Locks, []) => context.session.lock_status_rows(),
+        (LockObservation::Activity, [(_, Value::Null)]) => {
+            context.session.backend_activity_rows(None)
+        }
+        (LockObservation::Activity, [(_, value)]) => {
+            let pid = uqa_sql::expr::cast_value_from_with_control(
+                value,
+                OperandType::Int4.catalog_name(),
+                None,
+                control,
+            )?;
+            let Value::Int(pid) = *pid else {
+                return Err(SQLError::Internal(
+                    "backend PID did not resolve to integer".into(),
+                ));
+            };
+            let pid =
+                i32::try_from(pid).map_err(|_| SQLError::Internal("invalid integer PID".into()))?;
+            context
+                .session
+                .backend_activity_rows((pid != -1).then_some(pid))
+        }
         (LockObservation::WaitEvents, []) => Ok(crate::catalog::projection::wait_events::stream()),
         (LockObservation::MultiXactMembers, [(_, Value::Null)]) => {
             Ok(crate::SQLRowStream::new(std::iter::empty()))

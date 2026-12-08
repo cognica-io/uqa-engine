@@ -7,7 +7,7 @@
 //! Relation authorization observes bound ACLs without constructing a display-name copy.
 
 use super::TableACLPrivilege;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     ast::RoleAttribute,
     catalog::{
@@ -28,7 +28,7 @@ use uqa_core::memory::ProductionControl;
 pub struct RelationPrivileges<'a, 'c, Subject: ?Sized = RoleReference> {
     pub subject: &'a Subject,
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
     pub control: ProductionControl<'c>,
 }
 

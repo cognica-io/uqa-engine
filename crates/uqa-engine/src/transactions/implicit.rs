@@ -144,7 +144,22 @@ impl Engine {
         let QueryAdmission::Direct { select_snapshot } = admission else {
             let scope = TransactionScope::begin_implicit_statement(self, true)
                 .map_err(&map_transaction_error)?;
-            return self.run_transaction_scope(scope, query, map_transaction_error);
+            return self.run_transaction_scope(
+                scope,
+                |engine| {
+                    let selected = engine
+                        .session
+                        .transactions
+                        .lock()
+                        .first()
+                        .map(|frame| frame.snapshot_baseline.snapshot);
+                    let _snapshot = engine
+                        .activate_selected_statement_snapshot(selected)
+                        .map_err(&map_transaction_error)?;
+                    query(engine)
+                },
+                &map_transaction_error,
+            );
         };
         if self.transaction_depth() != 0 {
             return self.run_existing_transaction_operation(
@@ -154,11 +169,12 @@ impl Engine {
                         .check()
                         .map_err(SQLError::from)
                         .map_err(&map_transaction_error)?;
-                    if select_snapshot {
+                    let _snapshot = if select_snapshot {
                         self.prepare_explicit_statement_snapshot(true)
-                            .map_err(&map_transaction_error)?;
-                        self.mark_transaction_snapshot_set();
-                    }
+                            .map_err(&map_transaction_error)?
+                    } else {
+                        None
+                    };
                     query(self)
                 },
                 &map_transaction_error,
@@ -170,6 +186,10 @@ impl Engine {
             .map_err(SQLError::from)
             .map_err(&map_transaction_error)?;
         if self.can_borrow_query_storage(read_only) {
+            let _snapshot = select_snapshot
+                .then(|| self.activate_statement_snapshot())
+                .transpose()
+                .map_err(&map_transaction_error)?;
             return query(self);
         }
         let scope = TransactionScope::begin_implicit_statement(self, read_only)
@@ -177,10 +197,9 @@ impl Engine {
         self.run_transaction_scope(
             scope,
             |engine| {
-                engine
+                let _snapshot = engine
                     .prepare_explicit_statement_snapshot(true)
                     .map_err(&map_transaction_error)?;
-                engine.mark_transaction_snapshot_set();
                 query(engine)
             },
             &map_transaction_error,

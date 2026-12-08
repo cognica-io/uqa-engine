@@ -7,7 +7,7 @@
 //! Sequence ACL privilege sets, grant paths, and dependency-aware revocation.
 
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use std::collections::BTreeSet;
 use uqa_core::catalog_acl::ACLGrantee;
 
@@ -152,7 +152,7 @@ pub fn select_acl_grantor(
     privilege: ACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Option<String> {
     let current_user = current_user.role_name(roles)?;
     if role_inherits(roles, memberships, current_user, &security.role_owner) {
@@ -176,7 +176,7 @@ pub fn role_has_privilege(
     subject: &(impl RoleSubject + ?Sized),
     check: PrivilegeCheck,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     if subject
         .role_definition(roles)
@@ -350,7 +350,7 @@ pub fn role_can_view_sequence(
     security: &SequenceSecurity,
     subject: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     role_inherits(roles, memberships, subject, &security.role_owner)
         || role_has_any_sequence_privilege(security, subject, roles, memberships)
@@ -360,7 +360,7 @@ pub fn role_has_any_sequence_privilege(
     security: &SequenceSecurity,
     subject: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     [
         ACLPrivilege::Select,
@@ -386,7 +386,7 @@ pub fn role_can_select_sequence(
     security: &SequenceSecurity,
     subject: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     role_has_privilege(
         security,
@@ -404,7 +404,7 @@ pub fn role_can_read_sequence_value(
     security: &SequenceSecurity,
     subject: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     [ACLPrivilege::Select, ACLPrivilege::Usage]
         .into_iter()

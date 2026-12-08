@@ -7,7 +7,7 @@
 //! Read-only authority shared by object ownership checks.
 use super::BoundSchemaSecurity;
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     ast::RoleAttribute,
     catalog::roles::{require_set_role, role_inherits},
@@ -55,7 +55,7 @@ mod tests;
 
 pub struct OwnerChangeAuthority<'a> {
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
     pub current_user: &'a dyn RoleSubject,
     pub new_owner: &'a str,
 }

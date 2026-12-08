@@ -8,6 +8,7 @@
 
 mod comments;
 mod identities;
+pub(crate) use identities::{backend_dispatch, local_catalog_name, stored_backend_dispatch};
 pub use identities::{
     builtin_routine_identities, builtin_routine_identity, BuiltinRoutineIdentity,
 };
@@ -311,6 +312,7 @@ mod introspection;
 mod large_objects;
 mod namespaces;
 mod notifications;
+pub use notifications::BackendFunction;
 mod numeric;
 mod operator_support;
 mod pattern;

@@ -203,7 +203,7 @@ impl ObserveAllocations for ColumnType {
             Self::Text => {}
             Self::RefCursor => {}
             Self::Name => {}
-            Self::Uuid => {}
+            Self::Uuid | Self::Inet => {}
             Self::Varchar(_) => {}
             Self::Bpchar => {}
             Self::Character(_) => {}

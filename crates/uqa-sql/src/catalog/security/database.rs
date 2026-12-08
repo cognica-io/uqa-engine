@@ -7,7 +7,7 @@
 //! Database ACL values, grant paths, privilege checks and dependency-aware revocation.
 
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use std::collections::BTreeSet;
 use uqa_core::catalog_acl::ACLGrantee;
 
@@ -154,7 +154,7 @@ pub fn select_acl_grantor(
     privilege: DatabaseACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Option<String> {
     let current_user = current_user.role_name(roles)?;
     if role_inherits(roles, memberships, current_user, &security.role_owner) {
@@ -178,7 +178,7 @@ pub fn role_has_database_privilege_check(
     subject: &(impl RoleSubject + ?Sized),
     check: DatabasePrivilegeCheck,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     if subject
         .role_definition(roles)
@@ -212,7 +212,7 @@ pub fn role_has_database_privilege(
     subject: &(impl RoleSubject + ?Sized),
     privilege: DatabaseACLPrivilege,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     role_has_database_privilege_check(
         security,
@@ -418,7 +418,7 @@ pub fn apply_database_acl(
     privileges: &[DatabaseACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &DatabaseSecurity,
 ) -> Result<(DatabaseSecurity, usize), SQLError> {
     let grantors = privileges

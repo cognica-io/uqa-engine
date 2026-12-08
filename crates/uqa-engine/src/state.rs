@@ -504,7 +504,7 @@ impl DurableCatalogState {
             system_relation_security: self.system_relation_security.snapshot(),
             sql_user_functions: self.sql_user_functions.snapshot(),
             roles: self.roles.snapshot(),
-            role_memberships: self.database_membership_snapshot(),
+            role_memberships: self.role_memberships.snapshot(),
             triggers: self.triggers.snapshot(),
             rules: self.rules.snapshot(),
         }
@@ -570,6 +570,12 @@ impl DurableCatalogState {
 }
 
 pub(super) struct SessionContext {
+    pub(super) backend_started_at_micros: i64,
+    pub(super) command_activity: Mutex<uqa_execution::catalog::activity::BackendCommand>,
+    pub(super) activity_wait: Mutex<Option<uqa_sql::catalog::wait_events::BackendWait>>,
+    /// Private storage snapshots have no SQL backend activity. Client sessions and automatic analysis publish their actual connection kind.
+    pub(super) activity_connection:
+        RwLock<Option<uqa_execution::catalog::activity::BackendConnection>>,
     /// Start of the outer SQL message, shared with nested execution and portal workers.
     pub(super) statement_started_at_micros: AtomicI64,
     /// Positive process identifier exposed by `pg_backend_pid()` and asynchronous notification responses. Portal workers share the owning session context and therefore retain the same identifier.
@@ -667,7 +673,16 @@ impl SessionContext {
             },
             ..super::SessionState::default()
         };
+        let backend_started_at_micros = uqa_core::clock_timestamp_micros();
         Self {
+            backend_started_at_micros,
+            activity_wait: Mutex::new(None),
+            activity_connection: RwLock::new(None),
+            command_activity: Mutex::new(
+                uqa_execution::catalog::activity::BackendCommand::connected(
+                    backend_started_at_micros,
+                ),
+            ),
             statement_started_at_micros: AtomicI64::new(0),
             backend_process_id: AtomicI32::new(crate::notifications::allocate_backend_process_id()),
             backend_process_id_is_local: AtomicBool::new(true),

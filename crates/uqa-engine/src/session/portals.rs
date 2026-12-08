@@ -65,6 +65,7 @@ impl Engine {
         let holdable = metadata.is_holdable;
         let table_dependencies =
             uqa_sql::binding::portals::prepare_query(&self.portal_binding_context(), &mut query)?;
+        let snapshot = self.activate_statement_snapshot()?;
         let StatementReadSnapshot {
             tables: table_snapshots,
             catalog: catalog_snapshot,
@@ -86,6 +87,7 @@ impl Engine {
         portals.insert(
             name,
             SessionPortalState {
+                snapshot: Some(snapshot.retain()),
                 data: SessionPortalData::Pending {
                     query,
                     params,
@@ -122,11 +124,13 @@ impl Engine {
         let name = metadata.name.clone();
         let scrollable = metadata.is_scrollable;
         let transaction_origin = self.allocate_session_portal_transaction_origin();
+        let snapshot = self.activate_statement_snapshot()?;
         let registration = self.session.portal_registry.register(metadata)?;
         let mut portals = self.session.portals.lock();
         portals.insert(
             name,
             SessionPortalState {
+                snapshot: Some(snapshot.retain()),
                 data: SessionPortalData::PendingCommand {
                     command,
                     params,

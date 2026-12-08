@@ -38,7 +38,10 @@ impl uqa_execution::statement::batch::context::BatchTransactions for Engine {
             std::convert::identity,
         )
     }
-    fn prepare_explicit_statement_snapshot(&self, sets_snapshot: bool) -> Result<(), SQLError> {
+    fn prepare_explicit_statement_snapshot(
+        &self,
+        sets_snapshot: bool,
+    ) -> Result<Option<uqa_execution::row_locks::ActiveTransactionSnapshot>, SQLError> {
         Engine::prepare_explicit_statement_snapshot(self, sets_snapshot)
     }
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {
@@ -65,8 +68,10 @@ impl StatementTransactions for Engine {
     fn current_transaction_is_read_only(&self) -> bool {
         Engine::current_transaction_is_read_only(self)
     }
-    fn mark_transaction_snapshot_set(&self) {
-        Engine::mark_transaction_snapshot_set(self);
+    fn activate_statement_snapshot(
+        &self,
+    ) -> Result<Option<uqa_execution::row_locks::ActiveTransactionSnapshot>, SQLError> {
+        Engine::activate_statement_snapshot(self).map(Some)
     }
     fn retain_completed_statement_snapshot(&self) {
         self.retain_completed_statement_catalog();

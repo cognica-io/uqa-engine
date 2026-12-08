@@ -10,6 +10,25 @@ use super::cross_process::{row_claim, ClaimIdentity, RowByte};
 use super::{Arc, RowLockManager, SQLError, Weak};
 use std::collections::{BTreeSet, HashMap};
 
+/// Zero, the bootstrap XID and the frozen XID precede the normal transaction-ID space.
+pub(super) const FIRST_TRANSACTION_XID: u32 = 3;
+
+pub(super) const fn following_xid(xid: u32) -> u32 {
+    match xid.checked_add(1) {
+        Some(next) => next,
+        None => FIRST_TRANSACTION_XID,
+    }
+}
+
+/// `PostgreSQL` orders live normal transaction IDs by signed distance across wraparound.
+pub(super) const fn older_xid(first: u32, second: u32) -> u32 {
+    if first.wrapping_sub(second).cast_signed() < 0 {
+        first
+    } else {
+        second
+    }
+}
+
 /// A backend slot and its nonzero local transaction number identify one live transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VirtualTransactionId {
@@ -31,9 +50,11 @@ pub enum TransactionLockId {
 
 pub(super) struct BackendLocks {
     pub(super) pid: i32,
-    number: u32,
+    pub(super) activity: Option<Weak<dyn crate::catalog::activity::BackendActivitySource>>,
+    pub(super) number: u32,
     local: u32,
-    active: Weak<TransactionLock>,
+    pub(super) active: Weak<VirtualTransaction>,
+    pub(super) snapshots: super::snapshots::BackendSnapshots,
     assigned: BTreeSet<u32>,
     /// A released savepoint can still be named in a row until the outer transaction ends.
     subtransactions: HashMap<u32, Subtransaction>,
@@ -47,6 +68,13 @@ struct Subtransaction {
 }
 
 impl BackendLocks {
+    pub(super) fn top_level_xid(&self) -> Option<u32> {
+        self.assigned
+            .iter()
+            .copied()
+            .find(|xid| !self.subtransactions.contains_key(xid))
+    }
+
     pub(super) fn active_ancestor(&self, mut xid: u32) -> Option<u32> {
         while !self.assigned.contains(&xid) {
             xid = self.subtransactions.get(&xid)?.parent;
@@ -82,9 +110,11 @@ impl BackendLocks {
     pub(super) fn new(pid: i32, number: u32) -> Self {
         Self {
             pid,
+            activity: None,
             number,
             local: 0,
             active: Weak::new(),
+            snapshots: super::snapshots::BackendSnapshots::default(),
             assigned: BTreeSet::new(),
             subtransactions: HashMap::new(),
             wait: None,
@@ -100,7 +130,24 @@ pub struct TransactionLock {
     subcommitted: bool,
 }
 
+/// A backend's outer transaction owns both its virtual XID lock and the activity rows read in that transaction.
+pub struct VirtualTransaction {
+    _lock: TransactionLock,
+    pub(super) fixed_snapshot: std::sync::OnceLock<Arc<super::RegisteredTransactionSnapshot>>,
+    pub(super) activity_snapshot:
+        parking_lot::Mutex<Option<super::observation::BackendActivityRows>>,
+}
+
 impl TransactionLock {
+    fn new(manager: &Arc<RowLockManager>, session: u64, id: TransactionLockId) -> Self {
+        Self {
+            manager: Arc::clone(manager),
+            session,
+            id,
+            subcommitted: false,
+        }
+    }
+
     /// A released subtransaction stops holding its own XID lock. Its tuple versions and locks remain members of the parent transaction.
     pub fn subcommit(mut self) {
         self.subcommitted = true;
@@ -155,32 +202,11 @@ impl RowLockManager {
             .is_some()
     }
 
-    fn own_transaction_lock(
-        self: &Arc<Self>,
-        session: u64,
-        id: TransactionLockId,
-    ) -> Result<TransactionLock, SQLError> {
-        if let Some(coordinator) = self.coordinator()? {
-            coordinator
-                .try_claim(session, &[native_claim(id)])
-                .map_err(SQLError::Internal)?
-                .map_err(|_| {
-                    SQLError::Internal(format!("transaction identity {id:?} is already active"))
-                })?;
-        }
-        Ok(TransactionLock {
-            manager: Arc::clone(self),
-            session,
-            id,
-            subcommitted: false,
-        })
-    }
-
     /// A nested statement joins its backend's current virtual transaction. The last owner ends it.
     pub fn begin_virtual_transaction(
         self: &Arc<Self>,
         session: u64,
-    ) -> Result<Arc<TransactionLock>, SQLError> {
+    ) -> Result<Arc<VirtualTransaction>, SQLError> {
         let mut state = self.state.lock();
         let backend = state
             .backends
@@ -194,7 +220,17 @@ impl RowLockManager {
             backend: backend.number,
             local,
         };
-        let active = Arc::new(self.own_transaction_lock(session, TransactionLockId::Virtual(id))?);
+        let id = TransactionLockId::Virtual(id);
+        if let Some(coordinator) = self.coordinator()? {
+            coordinator
+                .claim_transaction(session, id)
+                .map_err(SQLError::Internal)?;
+        }
+        let active = Arc::new(VirtualTransaction {
+            _lock: TransactionLock::new(self, session, id),
+            fixed_snapshot: std::sync::OnceLock::new(),
+            activity_snapshot: parking_lot::Mutex::new(None),
+        });
         backend.local = local;
         backend.active = Arc::downgrade(&active);
         Ok(active)
@@ -214,7 +250,6 @@ impl RowLockManager {
         session: u64,
         parent: Option<u32>,
     ) -> Result<TransactionLock, SQLError> {
-        let xid = self.allocate_transaction_xid()?;
         let mut state = self.state.lock();
         let backend = state
             .backends
@@ -234,25 +269,21 @@ impl RowLockManager {
                 Ok(Subtransaction { parent, root })
             })
             .transpose()?;
-        let coordinator = self.coordinator()?;
-        let lock = self.own_transaction_lock(session, TransactionLockId::Assigned(xid))?;
+        let xid = match self.coordinator()? {
+            Some(coordinator) => coordinator
+                .assign_transaction_xid(session, ancestry.map(|sub| (sub.parent, sub.root)))
+                .map_err(SQLError::Internal)?,
+            None => self.allocate_local_transaction_xid(),
+        };
         if let Some(ancestry) = ancestry {
-            if let Some(coordinator) = coordinator {
-                if let Err(error) = coordinator.register_subtransaction(
-                    session,
-                    xid,
-                    ancestry.parent,
-                    ancestry.root,
-                ) {
-                    drop(state);
-                    drop(lock);
-                    return Err(SQLError::Internal(error));
-                }
-            }
             backend.subtransactions.insert(xid, ancestry);
         }
         backend.assigned.insert(xid);
-        Ok(lock)
+        Ok(TransactionLock::new(
+            self,
+            session,
+            TransactionLockId::Assigned(xid),
+        ))
     }
 
     /// Take the transaction part of the heavyweight lock snapshot across all live SQL backends.

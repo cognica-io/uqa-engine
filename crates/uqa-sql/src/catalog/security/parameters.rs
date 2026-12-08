@@ -15,7 +15,7 @@ use crate::{
     ast::GrantTableStmt,
     catalog::{
         named_definitions::{sealed, CapturedNamedDefinitions, NamedDefinitions, StoredDefinition},
-        roles::{identity::RoleSubject, RoleDefinitions, RoleMemberships, RoleReference},
+        roles::{identity::RoleSubject, RoleDefinitions, RoleMembershipCatalog, RoleReference},
     },
     plan::copy::SyntaxProduction,
     semantics::parameters::catalog::parameter_key_with_control,
@@ -119,7 +119,7 @@ impl ParameterGrants {
         &self,
         name: &str,
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         subject: &(impl RoleSubject + ?Sized),
         control: &ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
@@ -134,7 +134,7 @@ impl ParameterGrants {
         arguments: &[Value],
         current: &RoleReference,
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         control: &ProductionControl<'_>,
     ) -> Result<Value, SQLError> {
         let function = super::privilege_inquiries::ObjectPrivilegeFunction::Parameter.name();

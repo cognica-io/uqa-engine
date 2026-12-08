@@ -26,7 +26,7 @@ impl CatalogReadView {
             table.security.role_owner,
             subject,
             &definitions.roles,
-            &definitions.role_memberships,
+            definitions,
             false,
             control,
         )
@@ -149,7 +149,7 @@ impl PrivilegeCatalog for CatalogReadView {
                             subject,
                             check,
                             &definitions.roles,
-                            &definitions.role_memberships,
+                            definitions,
                         )
                     },
                     |column| {
@@ -160,7 +160,7 @@ impl PrivilegeCatalog for CatalogReadView {
                             subject,
                             check,
                             &definitions.roles,
-                            &definitions.role_memberships,
+                            definitions,
                         )
                     },
                 ))

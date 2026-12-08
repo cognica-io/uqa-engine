@@ -44,6 +44,7 @@ impl Engine {
         declared: &[ColumnType],
     ) -> Result<PreparedStatement, SQLError> {
         self.with_prepared_registration(
+            Some(sql),
             |engine| {
                 uqa_execution::statement::prepared::parse_host_sql(
                     sql,
@@ -113,7 +114,7 @@ impl Engine {
         statement: &PreparedStatement,
     ) -> Result<PreparedStatementDescription, SQLError> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self);
+        let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self, None);
         self.run_prepared_operation(
             || {
                 let registry = self.session.prepared.read();
@@ -211,6 +212,7 @@ impl Engine {
         definition: uqa_sql::ast::Statement,
     ) -> Result<(), uqa_sql::SQLError> {
         self.with_prepared_registration(
+            None,
             |_| Ok(Arc::new(definition)),
             |engine, definition| {
                 uqa_execution::statement::prepared::register_statement(

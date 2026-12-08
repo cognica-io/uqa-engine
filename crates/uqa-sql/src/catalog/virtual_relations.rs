@@ -163,6 +163,9 @@ virtual_relations! {
     PgParameterACL => ("pg_catalog", "pg_parameter_acl", Table, i64::from(super::dependencies::PARAMETER_ACL_CLASS), 119, 2433; 10_097, 10_096, 0x3),
     PgPolicy => ("pg_catalog", "pg_policy", Table, i64::from(super::dependencies::POLICY_CLASS), 122, 2481; 10_084, 10_083, 0x3F),
     PgPolicies => ("pg_catalog", "pg_policies", View, 12018, 123, 2497; 12_020, 12_019, 0x0),
+    PgStatActivity => ("pg_catalog", "pg_stat_activity", View, 12226, 124, 2513; 12_228, 12_227, 0x0),
+    PgStatSSL => ("pg_catalog", "pg_stat_ssl", View, 12253, 125, 2545; 12_255, 12_254, 0x0),
+    PgStatGSSAPI => ("pg_catalog", "pg_stat_gssapi", View, 12257, 126, 2561; 12_259, 12_258, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -193,6 +196,15 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
 }
 
 impl VirtualRelation {
+    pub const fn activity_view(self) -> Option<super::backend_activity::ActivityView> {
+        use super::backend_activity::ActivityView;
+        match self {
+            Self::PgStatActivity => Some(ActivityView::Activity),
+            Self::PgStatSSL => Some(ActivityView::SSL),
+            Self::PgStatGSSAPI => Some(ActivityView::GSSAPI),
+            _ => None,
+        }
+    }
     /// Shared `PostgreSQL` catalogs reside in the `pg_global` tablespace with their indexes.
     pub const fn is_shared_catalog(self) -> bool {
         matches!(
@@ -336,13 +348,23 @@ impl VirtualRelation {
                 routine: super::lock_status::ROUTINE,
                 alias: "l",
                 columns: super::lock_status::NAMES,
+                activity: None,
             }),
             Self::PgWaitEvents => Some(RecordFunctionView {
                 routine: super::wait_events::ROUTINE,
                 alias: super::wait_events::ROUTINE.name,
                 columns: &super::wait_events::NAMES,
+                activity: None,
             }),
-            _ => None,
+            other => match other.activity_view() {
+                Some(activity) => Some(RecordFunctionView {
+                    routine: super::backend_activity::ROUTINE,
+                    alias: "s",
+                    columns: super::backend_activity::ALL_NAMES.split_at(1).1,
+                    activity: Some(activity),
+                }),
+                None => None,
+            },
         }
     }
 }
@@ -352,6 +374,7 @@ pub struct RecordFunctionView {
     pub routine: super::security::builtin_routines::BuiltinRoutineIdentity,
     pub(crate) alias: &'static str,
     pub(crate) columns: &'static [&'static str],
+    pub(crate) activity: Option<super::backend_activity::ActivityView>,
 }
 
 /// Resolve SQL spelling among virtual definitions. Catalog-aware consumers must also stop at earlier physical relations in the effective namespace.

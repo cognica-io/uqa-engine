@@ -104,7 +104,7 @@ impl AnnotatedObject {
                 } else if !role.has(RoleAttribute::CreateRole) {
                     Some("The current user must have the CREATEROLE attribute.".to_owned())
                 } else if !role_has_transitive_admin(
-                    &definitions.role_memberships,
+                    definitions,
                     role.identity(),
                     target.identity(),
                 ) {
@@ -129,12 +129,7 @@ impl AnnotatedObject {
                     .values()
                     .find(|owner| owner.oid == self.owner)
                     .is_some_and(|owner| {
-                        role_inherits(
-                            &definitions.roles,
-                            &definitions.role_memberships,
-                            current,
-                            &owner.identity(),
-                        )
+                        role_inherits(&definitions.roles, definitions, current, &owner.identity())
                     });
                 require_relation_ownership(&self.name, self.kind, owned)?;
             }

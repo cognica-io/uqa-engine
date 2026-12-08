@@ -138,14 +138,7 @@ impl Engine {
             .transactions
             .lock()
             .last()
-            .is_some_and(|frame| {
-                matches!(
-                    frame.status,
-                    TransactionStatus::Failed
-                        | TransactionStatus::FailedBackendAborted
-                        | TransactionStatus::RollbackPending(_)
-                )
-            })
+            .is_some_and(|frame| frame.status.failed())
     }
 
     /// Physical write identity of an unresolved completion. Read-only serializable completion has no physical receipt; use `pending_transaction_completion` to inspect either kind. Callers must not replay transaction bodies.
@@ -255,13 +248,13 @@ impl Engine {
             .then(|| self.row_locks.begin_virtual_transaction(self.session_id))
             .transpose()?;
         let started_at_micros = self.statement_timestamp_micros();
-        let (storage_savepoint, data_snapshot, snapshot_change_baseline) = if outer {
+        let (storage_savepoint, data_snapshot, snapshot_baseline) = if outer {
             let (data_snapshot, baseline) =
                 self.begin_outer_transaction_with_notifications(read_only, defer_write_lock, kind)?;
             (None, data_snapshot, baseline)
         } else {
             stack[0].select_original_data(self)?;
-            let baseline = stack[0].snapshot_change_baseline.clone();
+            let baseline = stack[0].snapshot_baseline.clone();
             let savepoint = StorageSavepointId::allocate();
             let snapshot = FrameDataSnapshot::nested(self, stack, savepoint)?;
             (Some(savepoint), snapshot, baseline)
@@ -322,7 +315,7 @@ impl Engine {
             begin_lock_mark: lock_mark,
             lock_mark,
             next_lock_mark,
-            snapshot_change_baseline: snapshot_change_baseline.clone(),
+            snapshot_baseline: snapshot_baseline.clone(),
             row_changes: Vec::new(),
             fixed_identities: None,
             statistics_changes: crate::statistics::StatisticsChanges::new(),
@@ -338,7 +331,7 @@ impl Engine {
         if let Some(savepoint) = storage_savepoint {
             super::fixed_identities::save_identities(stack, savepoint);
         }
-        self.update_statement_row_lock_baseline(snapshot_change_baseline);
+        self.update_statement_row_lock_baseline(snapshot_baseline.row_changes);
         Ok(())
     }
 
@@ -358,7 +351,13 @@ impl Engine {
         read_only: bool,
         defer_write_lock: bool,
         kind: TransactionFrameKind,
-    ) -> Result<(FrameDataSnapshot, crate::row_locks::RowChangeBaseline), SQLError> {
+    ) -> Result<
+        (
+            FrameDataSnapshot,
+            crate::row_locks::TransactionSnapshotBaseline,
+        ),
+        SQLError,
+    > {
         self.begin_notification_transaction()?;
         self.begin_outer_transaction_snapshot(read_only, defer_write_lock, kind)
             .map_err(|error| match self.rollback_notification_state() {
@@ -433,7 +432,13 @@ impl Engine {
         read_only: bool,
         defer_write_lock: bool,
         kind: TransactionFrameKind,
-    ) -> Result<(FrameDataSnapshot, crate::row_locks::RowChangeBaseline), SQLError> {
+    ) -> Result<
+        (
+            FrameDataSnapshot,
+            crate::row_locks::TransactionSnapshotBaseline,
+        ),
+        SQLError,
+    > {
         let Some(backend) = self.storage.backend.as_ref() else {
             let snapshot_gate = self
                 .row_locks
@@ -446,7 +451,7 @@ impl Engine {
                 .map_err(|err| Self::storage_tx_error("BEGIN registry refresh", &err))?;
             return Ok((
                 FrameDataSnapshot::outer(self, kind)?,
-                snapshot_gate.baseline()?,
+                snapshot_gate.transaction_baseline()?,
             ));
         };
         let snapshot_gate = if backend.transaction_model().is_versioned() {
@@ -490,7 +495,7 @@ impl Engine {
                 before_refresh = Some(self.snapshot_session_state());
             })
             .map_err(|error| Self::storage_tx_error("BEGIN pinned snapshot refresh", &error))
-            .and_then(|()| snapshot_gate.baseline())
+            .and_then(|()| snapshot_gate.transaction_baseline())
             .and_then(|baseline| {
                 FrameDataSnapshot::outer(self, kind).map(|snapshot| (snapshot, baseline))
             });

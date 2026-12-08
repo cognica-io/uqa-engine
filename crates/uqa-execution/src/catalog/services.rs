@@ -15,6 +15,10 @@ use uqa_sql::{
 };
 
 pub trait CatalogSession: Sync {
+    /// The session registered with the database lock manager. A catalog-only reader has no transaction.
+    fn backend_session_id(&self) -> Option<u64> {
+        None
+    }
     fn current_role(&self) -> RoleReference;
     fn temporary_schema_name(&self) -> String;
     fn relation_name_resolution(&self) -> RelationNameResolution;

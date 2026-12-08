@@ -24,6 +24,7 @@ enum Source {
     Numeric,
     Real,
     InternalChar,
+    Inet,
     Scalar,
     Temporal,
 }
@@ -37,6 +38,7 @@ enum Target {
     Bpchar,
     Boolean,
     Uuid,
+    Inet,
     Json { binary: bool },
     Temporal(TemporalCast),
 }
@@ -51,6 +53,7 @@ impl Target {
             Self::Bpchar => ColumnType::Bpchar,
             Self::Boolean => ColumnType::Boolean,
             Self::Uuid => ColumnType::Uuid,
+            Self::Inet => ColumnType::Inet,
             Self::Json { binary: false } => ColumnType::Json,
             Self::Json { binary: true } => ColumnType::JsonB,
             Self::Temporal(cast) => cast.column_type(),
@@ -69,6 +72,7 @@ impl ResolvedCast {
             ColumnType::Bpchar => Target::Bpchar,
             ColumnType::Boolean => Target::Boolean,
             ColumnType::Uuid => Target::Uuid,
+            ColumnType::Inet => Target::Inet,
             ColumnType::Json => Target::Json { binary: false },
             ColumnType::JsonB => Target::Json { binary: true },
             _ => match TemporalCast::select(target) {
@@ -186,6 +190,7 @@ impl ResolvedCast {
                 Ok(control.finish(super::cast_boolean(value)?, control.empty_reservation())?)
             }
             Target::Uuid => super::cast_uuid(value, control),
+            Target::Inet => super::inet::cast(value, control),
             Target::Json { binary } => {
                 super::super::json::cast_json_value_with_control(value, binary, control)
             }
@@ -198,6 +203,7 @@ impl ResolvedCast {
         let source = match self.source {
             Source::Real => Some(ColumnType::Real),
             Source::InternalChar => Some(ColumnType::InternalChar),
+            Source::Inet => Some(ColumnType::Inet),
             Source::Numeric | Source::Scalar | Source::Temporal => None,
         };
         let text = match (self.target, value) {
@@ -239,6 +245,7 @@ fn scalar_source(source: &ColumnType) -> Option<Source> {
         | ColumnType::Json
         | ColumnType::JsonB
         | ColumnType::Bytea => Source::Scalar,
+        ColumnType::Inet => Source::Inet,
         temporal if TemporalCast::select(temporal).is_some() => Source::Temporal,
         _ => return None,
     })

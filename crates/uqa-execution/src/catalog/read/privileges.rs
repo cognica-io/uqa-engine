@@ -17,7 +17,7 @@ impl CatalogReadView {
     ) -> bool {
         uqa_sql::catalog::roles::role_inherits(
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
             member,
             role,
         )
@@ -35,7 +35,7 @@ impl CatalogReadView {
             &security,
             role,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -53,7 +53,7 @@ impl CatalogReadView {
             role,
             privilege,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -73,7 +73,7 @@ impl CatalogReadView {
             role,
             privilege,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -100,7 +100,7 @@ impl CatalogReadView {
             &security,
             role,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -118,7 +118,7 @@ impl CatalogReadView {
             role,
             privilege,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -138,7 +138,7 @@ impl CatalogReadView {
             role,
             privilege,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -162,7 +162,7 @@ impl CatalogReadView {
             &self.foreign_table_security(name)?,
             role,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         ))
     }
 
@@ -177,7 +177,7 @@ impl CatalogReadView {
             role,
             privilege,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         ))
     }
 
@@ -194,7 +194,7 @@ impl CatalogReadView {
             role,
             privilege,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         ))
     }
 

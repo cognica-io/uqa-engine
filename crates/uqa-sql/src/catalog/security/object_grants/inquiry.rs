@@ -8,7 +8,9 @@
 
 use super::{ObjectGrants, ObjectRights};
 use crate::{
-    catalog::roles::{identity::RoleSubject, RoleDefinitions, RoleMemberships, RoleReference},
+    catalog::roles::{
+        identity::RoleSubject, RoleDefinitions, RoleMembershipCatalog, RoleReference,
+    },
     SQLError,
 };
 use std::borrow::Cow;
@@ -89,7 +91,7 @@ impl<P: Copy + Into<ObjectRights>> ObjectGrants<'_, P> {
     pub(in crate::catalog::security) fn allows_any(
         &self,
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         subject: Option<&RoleReference>,
         (rights, options): (ObjectRights, ObjectRights),
         control: &ProductionControl<'_>,

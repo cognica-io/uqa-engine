@@ -18,6 +18,9 @@ fn registry(entries: &[(&str, u8, i64)]) -> SequenceReadSnapshot {
             &uqa_core::memory::MemoryBudget::new(1 << 20),
         )),
         roles: RoleCatalogSnapshot {
+            database: uqa_core::memory::RetainedValue::new(
+                uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+            ),
             roles: uqa_core::memory::RetainedValue::new(
                 RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())])
                     .unwrap(),

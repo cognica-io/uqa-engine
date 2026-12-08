@@ -19,6 +19,7 @@ use uqa_sql::catalog::constraints::ConstraintIdentity;
 
 pub use uqa_sql::catalog::domain::domain_object_oid;
 
+pub mod activity;
 mod identity_claims;
 mod locks;
 pub(crate) mod wait_events;
@@ -159,15 +160,12 @@ struct CatalogProjection<'a, 'engine> {
 }
 
 fn select_relation_rows(
-    projection @ CatalogProjection {
-        context,
-        catalog,
-        resolution,
-        session,
-        request,
-    }: CatalogProjection<'_, '_>,
+    projection: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
 ) -> Result<CatalogRows, SQLError> {
+    let context = projection.context;
+    let catalog = projection.catalog;
+    let resolution = projection.resolution;
     let output = CatalogOutput(*context);
     Ok(CatalogRows::Materialized(match relation {
         VirtualRelation::InformationSchemaCatalogName
@@ -196,14 +194,14 @@ fn select_relation_rows(
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgLargeObjectMetadata => large_objects::metadata(catalog)?,
-        VirtualRelation::PgLargeObject => return large_objects::pages(catalog, request),
+        VirtualRelation::PgLargeObject => return large_objects::pages(catalog, projection.request),
         VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(catalog),
         VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(catalog),
         VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(catalog),
         VirtualRelation::PgTsParser => pg_catalog::text_search::parsers(),
         VirtualRelation::PgTsTemplate => pg_catalog::text_search::templates(),
         VirtualRelation::PgTransform => pg_catalog::transforms::rows(catalog),
-        VirtualRelation::PgOperator => pg_catalog::operators::operators(request),
+        VirtualRelation::PgOperator => pg_catalog::operators::operators(projection.request),
         VirtualRelation::PgAmop => pg_catalog::operators::family_operators(),
         VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(),
         VirtualRelation::PgOpclass => pg_catalog::operator_classes::rows(),
@@ -211,62 +209,26 @@ fn select_relation_rows(
         VirtualRelation::PgAm => pg_catalog::operator_classes::access_methods(),
         VirtualRelation::PgRange => pg_catalog::build_pg_range_with_catalog(catalog),
         VirtualRelation::PgEnum => build_pg_enum(catalog),
-        VirtualRelation::PgProc => pg_proc::build_requested_pg_proc(context, catalog, request)?,
-        VirtualRelation::PgNamespace
-        | VirtualRelation::PgClass
-        | VirtualRelation::PgInherits
-        | VirtualRelation::PgPartitionedTable
-        | VirtualRelation::PgAttribute
-        | VirtualRelation::PgAttrdef
-        | VirtualRelation::PgConstraint
-        | VirtualRelation::PgIndex
-        | VirtualRelation::PgType
-        | VirtualRelation::PgAggregate
-        | VirtualRelation::PgLanguage
-        | VirtualRelation::PgExtension
-        | VirtualRelation::PgAvailableExtensions
-        | VirtualRelation::PgAvailableExtensionVersions
-        | VirtualRelation::PgForeignDataWrapper
-        | VirtualRelation::PgForeignServer
-        | VirtualRelation::PgUserMapping
-        | VirtualRelation::PgUserMappings
-        | VirtualRelation::PgForeignTable
-        | VirtualRelation::PgDatabase
-        | VirtualRelation::PgTablespace
-        | VirtualRelation::PgAuthid
-        | VirtualRelation::PgDatabaseRoleSetting
-        | VirtualRelation::PgAuthMembers
-        | VirtualRelation::PgDefaultACL
-        | VirtualRelation::PgParameterACL
-        | VirtualRelation::PgPolicy
-        | VirtualRelation::PgPolicies
-        | VirtualRelation::PgInitPrivs
-        | VirtualRelation::PgSecLabel
-        | VirtualRelation::PgShSecLabel
-        | VirtualRelation::PgSecLabels
-        | VirtualRelation::PgDescription
-        | VirtualRelation::PgShDescription
-        | VirtualRelation::PgDepend
-        | VirtualRelation::PgShdepend
-        | VirtualRelation::PgRoles
-        | VirtualRelation::PgUser
-        | VirtualRelation::PgShadow
-        | VirtualRelation::PgGroup
-        | VirtualRelation::PgStatistic
-        | VirtualRelation::PgStats => project_pg_metadata_rows(projection, relation)?,
-        VirtualRelation::PgSettings => build_pg_settings(session)?,
+        VirtualRelation::PgProc => {
+            pg_proc::build_requested_pg_proc(context, catalog, projection.request)?
+        }
+        VirtualRelation::PgSettings => build_pg_settings(projection.session)?,
         VirtualRelation::PgTimezoneNames => timezones::names()?,
-        VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
-        VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
+        VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(projection.session)?,
+        VirtualRelation::PgPreparedStatements => prepared_statements::rows(projection.session)?,
         VirtualRelation::PgLocks => locks::rows(context)?,
+        VirtualRelation::PgStatActivity
+        | VirtualRelation::PgStatSSL
+        | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
-        VirtualRelation::PgCursors => cursors::rows(session),
+        VirtualRelation::PgCursors => cursors::rows(projection.session),
         VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
-        VirtualRelation::PgSequences => build_pg_sequences(catalog, session)?,
+        VirtualRelation::PgSequences => build_pg_sequences(catalog, projection.session)?,
         VirtualRelation::AgGraph => build_ag_graph(catalog)?,
         VirtualRelation::AgLabel => build_ag_label(catalog)?,
+        metadata => project_pg_metadata_rows(projection, metadata)?,
     }))
 }
 
@@ -397,7 +359,12 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgStats => {
             pg_catalog::statistics::build_pg_stats(context, catalog, resolution)?
         }
-        _ => unreachable!("non-metadata pg_catalog relation routed to metadata helper"),
+        missing => {
+            return Err(SQLError::Internal(format!(
+                "missing catalog projection for {}",
+                missing.qualified_name()
+            )))
+        }
     })
 }
 

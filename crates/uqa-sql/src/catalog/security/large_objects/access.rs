@@ -7,7 +7,7 @@
 use super::{LargeObjectMetadata, LargeObjectPrivileges};
 use crate::{
     catalog::{
-        roles::{identity::RoleSubject, RoleDefinitions, RoleMemberships},
+        roles::{identity::RoleSubject, RoleDefinitions, RoleMembershipCatalog},
         security::{object_grants::ObjectGrants, rights::Privilege},
     },
     SQLError,
@@ -48,7 +48,7 @@ impl LargeObjectMetadata {
     pub fn allows(
         &self,
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         subject: &(impl RoleSubject + ?Sized),
         privilege: LargeObjectPrivilege,
         grant_option: bool,
