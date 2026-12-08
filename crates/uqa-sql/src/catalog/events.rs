@@ -77,6 +77,16 @@ pub struct StoredTrigger {
     pub constraint_catalog_oid: Option<i64>,
 }
 
+impl uqa_core::memory::ObserveAllocations for StoredTrigger {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.definition)?;
+        observer.child(&self.constraint_name)
+    }
+}
+
 /// A row trigger selected for execution and the partition that inherited it, if any.
 #[derive(Debug, Clone)]
 pub struct ResolvedTrigger {

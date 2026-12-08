@@ -20,6 +20,7 @@ use uqa_sql::SQLError;
 
 #[cfg(test)]
 mod tests;
+mod transactions;
 
 impl SessionContext {
     pub(crate) fn backend_memory_contexts(
@@ -27,29 +28,6 @@ impl SessionContext {
         control: &ProductionControl<'_>,
     ) -> Result<BackendMemorySnapshot, SQLError> {
         let mut root = ContextAllocations::block(self);
-        let (statement_cache, configuration, mut settings) = {
-            let state = self.state.read();
-            let [authorization, path, scopes, settings, notifications] =
-                AllocationUsage::measure_parts(
-                    [
-                        &state.authorization,
-                        &state.search_path,
-                        &state.parameter_scopes,
-                        &state.session_vars,
-                        &state.listened_channels,
-                    ],
-                    control,
-                )?;
-            root.include(authorization.into())?;
-            root.include(notifications.into())?;
-            let mut configuration: ContextAllocations = path.into();
-            configuration.include(scopes.into())?;
-            (
-                state.sql_statement_cache.checkpoint(),
-                configuration,
-                ContextAllocations::from(settings),
-            )
-        };
         let active = self.statement_started_at_micros.load(Ordering::Relaxed) != 0;
         let query = ContextAllocations::measure(&self.command_activity.lock().query, control)?;
         if !active {
@@ -57,17 +35,7 @@ impl SessionContext {
         }
         let mut tree = BackendMemoryContexts::new(root, *control)?;
         let top = BackendMemoryContexts::ROOT;
-        let parameters = tree.child(top, MemoryContextKind::Parameters, None, configuration)?;
-        settings.include(ContextAllocations::measure(
-            &*self.parameters.lock(),
-            control,
-        )?)?;
-        tree.child(
-            parameters,
-            MemoryContextKind::ParameterIndex,
-            None,
-            settings,
-        )?;
+        let caches = self.state_memory_contexts(&mut tree, active, control)?;
         if let Some(cache) = self.regex_cache.lock().clone() {
             let cache = cache.memory();
             let index = cache.index();
@@ -114,17 +82,6 @@ impl SessionContext {
                     ContextAllocations::default(),
                 )?;
                 plan_parts.push_copy((id, generic))?;
-            }
-        }
-        {
-            let transactions = self.transactions.lock();
-            if active || !transactions.is_empty() {
-                tree.child(
-                    top,
-                    MemoryContextKind::Transaction,
-                    None,
-                    ContextAllocations::buffer(&transactions),
-                )?;
             }
         }
         // Clearing a portal while holding the session map drops its registration. Acquire the locks in that same order.
@@ -226,8 +183,14 @@ impl SessionContext {
             .chain(executors.iter().copied())
             .chain(std::iter::once((
                 cache,
-                &statement_cache as &dyn ObserveAllocations,
-            )));
+                &caches.current as &dyn ObserveAllocations,
+            )))
+            .chain(
+                caches
+                    .saved
+                    .iter()
+                    .map(|(id, checkpoint)| (*id, checkpoint as &dyn ObserveAllocations)),
+            );
         AllocationUsage::measure_each(owners, control, |id, extents| {
             tree.include(id, extents.into())
         })?;

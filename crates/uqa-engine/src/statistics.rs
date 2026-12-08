@@ -38,6 +38,15 @@ pub(crate) struct StatisticsChange {
     sampled_generations: Option<SampledDataGenerations>,
 }
 
+impl uqa_core::memory::ObserveAllocations for StatisticsChange {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.sampled_generations)
+    }
+}
+
 pub(crate) type StatisticsChanges = BTreeMap<String, StatisticsChange>;
 
 /// What a commit did with the statistics changes of its transaction. The session takes it over once the commit has succeeded: a failed or undone commit leaves what the session kept as it was.
@@ -47,6 +56,16 @@ pub(crate) struct StatisticsSettlement {
     recorded: Vec<String>,
     /// Changes the session keeps to itself, including the ones it kept before.
     kept: StatisticsChanges,
+}
+
+impl uqa_core::memory::ObserveAllocations for StatisticsSettlement {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.recorded)?;
+        observer.child(&self.kept)
+    }
 }
 
 impl StatisticsSettlement {

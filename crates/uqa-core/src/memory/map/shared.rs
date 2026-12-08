@@ -80,6 +80,17 @@ pub struct BudgetedSharedMapSnapshot<K, V> {
     len: usize,
 }
 
+impl<K: ObserveAllocations, V: ObserveAllocations> ObserveAllocations
+    for BudgetedSharedMapSnapshot<K, V>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.root)
+    }
+}
+
 impl<K, V> Clone for BudgetedSharedMapSnapshot<K, V> {
     fn clone(&self) -> Self {
         Self {

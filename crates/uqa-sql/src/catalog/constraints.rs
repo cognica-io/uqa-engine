@@ -13,6 +13,16 @@ pub struct ConstraintIdentity {
     pub object_id: Option<[u8; 16]>,
 }
 
+impl uqa_core::memory::ObserveAllocations for ConstraintIdentity {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.relation)?;
+        observer.child(&self.name)
+    }
+}
+
 pub fn constraint_identities_match(left: &ConstraintIdentity, right: &ConstraintIdentity) -> bool {
     match (left.object_id, right.object_id) {
         (Some(left), Some(right)) => left == right,

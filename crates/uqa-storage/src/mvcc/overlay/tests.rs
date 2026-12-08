@@ -17,6 +17,41 @@ mod revisions;
 mod selection;
 
 #[test]
+fn snapshot_memory_counts_shared_spill_indexes_once_and_excludes_file_contents() {
+    use uqa_core::memory::{AllocationUsage, ProductionControl};
+    let control = StorageReadControl::with_limit(256 * 1024);
+    let changes = PrivateRecordChanges::with_memory_tier_limit(control.memory(), 0);
+    let mut model = Model::new();
+    for index in 0..24 {
+        stage(
+            &changes,
+            &mut model,
+            index,
+            Some("x".repeat(8192)),
+            &control,
+        );
+    }
+    assert!(spilled_runs(&changes) > 0);
+    let first = changes.snapshot().unwrap();
+    let second = changes.snapshot().unwrap();
+    let observation = ProductionControl::uncontrolled();
+    let [first_extents, shared] =
+        AllocationUsage::measure_parts([&first, &second], &observation).unwrap();
+    assert_eq!(shared, (AllocationUsage::default(), 0));
+    assert_eq!(
+        AllocationUsage::measure(&second, &observation).unwrap(),
+        first_extents.0
+    );
+    let data_bytes: usize = model
+        .values()
+        .filter_map(|(_, value)| value.as_ref())
+        .map(Vec::len)
+        .sum();
+    assert!(first_extents.1 > 0 && first_extents.0.used_bytes > 0);
+    assert!(first_extents.0.allocated_bytes < data_bytes);
+}
+
+#[test]
 fn explicit_memory_tier_limit_spills_with_admitted_metadata_and_survives_fork() {
     let control = StorageReadControl::with_limit(64 * 1024);
     let original = PrivateRecordChanges::with_memory_tier_limit(control.memory(), 0);

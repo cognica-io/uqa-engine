@@ -74,6 +74,28 @@ fn bounded_and_cancelled_snapshots_release_all_their_workspace() {
         .is_ok());
 }
 
+#[test]
+fn a_savepoint_reports_the_notification_payload_it_retains_for_rollback() {
+    let db = Engine::new();
+    db.sql("BEGIN", &[]).unwrap();
+    db.sql("SELECT pg_notify('context_notices',repeat('x',6000))", &[])
+        .unwrap();
+    db.sql("SAVEPOINT keep_notification", &[]).unwrap();
+    let bytes = db.sql("SELECT used_bytes FROM pg_catalog.pg_backend_memory_contexts WHERE name='CurTransactionContext'", &[]).unwrap();
+    {
+        let frames = db.session.transactions.lock();
+        let checkpoint = &frames.last().unwrap().savepoints.last().unwrap();
+        let notice = checkpoint.pending_notifications.first().unwrap();
+        assert_eq!(notice.payload.len(), 6000);
+        let payload_bytes = i64::try_from(notice.payload.len() + notice.channel.len()).unwrap();
+        assert!(matches!(bytes.value_at(0,0), Some(Value::Int(used)) if *used >= payload_bytes));
+    }
+    db.sql("RELEASE SAVEPOINT keep_notification", &[]).unwrap();
+    let released = db.sql("SELECT count(*) FROM pg_catalog.pg_backend_memory_contexts WHERE name='CurTransactionContext'", &[]).unwrap();
+    assert_eq!(released.value_at(0, 0), Some(&Value::Int(0)));
+    db.sql("ROLLBACK", &[]).unwrap();
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]

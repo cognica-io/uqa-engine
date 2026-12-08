@@ -148,6 +148,15 @@ impl<T> BudgetedVec<T> {
     }
 }
 
+impl<T: super::ObserveAllocations> super::ObserveAllocations for BudgetedVec<T> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut super::AllocationObserver<'a, '_>,
+    ) -> Result<(), crate::ValueRetentionError> {
+        observer.child(&self.values)
+    }
+}
+
 fn relocation_slots<T>() -> usize {
     (4096 / size_of::<T>().max(1)).max(1)
 }

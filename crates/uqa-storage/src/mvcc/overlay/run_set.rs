@@ -30,6 +30,21 @@ struct Runs {
     retained_bytes: Option<usize>,
 }
 
+impl uqa_core::memory::ObserveAllocations for RunSet {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        if let Some(runs) = &self.0 {
+            if observer.shared_owner(&**runs)? {
+                observer.allocation(size_of::<Runs>(), size_of::<Runs>())?;
+                observer.child(&runs.values)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl RunSet {
     pub(super) const fn empty() -> Self {
         Self(None)

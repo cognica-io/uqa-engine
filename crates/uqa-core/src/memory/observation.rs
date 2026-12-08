@@ -19,6 +19,14 @@ pub struct AllocationUsage {
 
 /// Describe allocations retained in this owner's scope. Inline fields belong to their enclosing allocation; included shared resources must register with `shared_owner` before visiting their payload. Implementations must neither copy nor evaluate the observed value.
 pub trait ObserveAllocations {
+    /// Whether a value of this type can retain an allocation beyond its inline storage. Sequences of inline-only values require a single buffer observation.
+    fn may_own_allocations() -> bool
+    where
+        Self: Sized,
+    {
+        true
+    }
+
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,
@@ -154,10 +162,30 @@ impl<'a> AllocationObserver<'a, '_> {
                     value as &dyn ObserveAllocations,
                 ]
             });
-            let memory = self.control.reserve(size_of_val(&children))?;
-            self.pending
-                .push(Pending::Children(Box::new(children), memory))?;
+            self.iter_children(children)?;
         }
+        Ok(())
+    }
+
+    /// Visit borrowed elements of an opaque collection without allocating a slot per element.
+    pub fn elements<T: ObserveAllocations + 'a>(
+        &mut self,
+        values: impl ExactSizeIterator<Item = &'a T> + 'a,
+    ) -> Result<(), ValueRetentionError> {
+        self.control.check()?;
+        if values.len() != 0 {
+            self.iter_children(values.map(|value| value as &dyn ObserveAllocations))?;
+        }
+        Ok(())
+    }
+
+    fn iter_children(
+        &mut self,
+        children: impl Iterator<Item = &'a dyn ObserveAllocations> + 'a,
+    ) -> Result<(), ValueRetentionError> {
+        let memory = self.control.reserve(size_of_val(&children))?;
+        self.pending
+            .push(Pending::Children(Box::new(children), memory))?;
         Ok(())
     }
     /// Standard B-tree layouts are opaque; visit exposed document key/value payloads through one borrowed iterator without a width-sized queue.
@@ -224,22 +252,22 @@ impl<'a> AllocationObserver<'a, '_> {
         self.sequence::<T>(values, values.len(), values.capacity())
     }
 
-    fn sequence<T>(
+    fn sequence<T: ObserveAllocations>(
         &mut self,
         values: &'a dyn Sequence,
         len: usize,
         capacity: usize,
     ) -> Result<(), ValueRetentionError> {
         self.buffer::<T>(len, capacity)?;
-        self.sequence_children(values, len)
+        self.sequence_children::<T>(values, len)
     }
 
-    fn sequence_children(
+    fn sequence_children<T: ObserveAllocations>(
         &mut self,
         values: &'a dyn Sequence,
         len: usize,
     ) -> Result<(), ValueRetentionError> {
-        if len != 0 {
+        if T::may_own_allocations() && len != 0 {
             self.pending.push(Pending::Sequence(values, 0))?;
         }
         Ok(())
@@ -283,6 +311,15 @@ impl<K: ObserveAllocations, V: ObserveAllocations> ObserveAllocations
     ) -> Result<(), ValueRetentionError> {
         // The standard tree exposes the entries, but its node layout is private.
         observer.entries(self.iter())
+    }
+}
+
+impl<T: ObserveAllocations> ObserveAllocations for std::collections::BTreeSet<T> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.elements(self.iter())
     }
 }
 
@@ -366,7 +403,7 @@ where
         if self.spilled() {
             observer.buffer::<A::Item>(self.len(), self.capacity())?;
         }
-        observer.sequence_children(self, self.len())
+        observer.sequence_children::<A::Item>(self, self.len())
     }
 }
 
@@ -437,6 +474,10 @@ impl<K: ObserveAllocations, V: ObserveAllocations, H> ObserveAllocations
 }
 
 impl<const N: usize> ObserveAllocations for [u8; N] {
+    fn may_own_allocations() -> bool {
+        false
+    }
+
     fn observe_allocations<'a>(
         &'a self,
         _: &mut AllocationObserver<'a, '_>,
@@ -470,6 +511,7 @@ impl<A: ObserveAllocations, B: ObserveAllocations> ObserveAllocations for (A, B)
 macro_rules! inline {
     ($($ty:ty),* $(,)?) => {$ (
         impl ObserveAllocations for $ty {
+            fn may_own_allocations() -> bool { false }
             fn observe_allocations<'a>(&'a self, _: &mut AllocationObserver<'a, '_>) -> Result<(), ValueRetentionError> { Ok(()) }
         }
     )*};

@@ -45,6 +45,16 @@ pub struct PreparedRecordWrite {
     private_revision: Option<PrivateRecordRevision>,
 }
 
+impl uqa_core::memory::ObserveAllocations for PreparedRecordWrite {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.key)?;
+        observer.child(&self.value)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RecordWriteKind {
     Canonical,

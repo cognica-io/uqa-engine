@@ -42,6 +42,16 @@ pub struct CommandStoredDocument {
     published: bool,
 }
 
+impl uqa_core::memory::ObserveAllocations for CommandStoredDocument {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.fields)?;
+        observer.child(&self.index_values)
+    }
+}
+
 impl CommandStoredDocument {
     pub fn new(
         fields: Arc<Document>,
@@ -68,6 +78,15 @@ pub struct CommandMutationOverlay {
 pub struct CommandOverlayCheckpoint {
     tables: Vec<(String, StagedRows)>,
     has_publication: bool,
+}
+
+impl uqa_core::memory::ObserveAllocations for CommandOverlayCheckpoint {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.tables)
+    }
 }
 
 struct CommandTableOverlay {

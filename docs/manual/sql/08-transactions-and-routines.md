@@ -99,6 +99,8 @@ WHERE level = 1;
 
 A prepared statement retains a `CachedPlanSource` until it is deallocated. A cached generic plan has its own `CachedPlan` context. An open cursor appears under `TopPortalContext` with its name in `ident`. During `FETCH`, its `ExecutorState` appears beneath the named portal. At commit, a `WITH HOLD` cursor releases that executor and retains its rows in a `PortalHoldContext` under `TopPortalContext`. Closing the cursor releases those rows.
 
+A transaction owns a `TopTransactionContext`. Each active savepoint has a nested `CurTransactionContext` for the state it needs to roll back. Releasing a savepoint removes its context. Rolling back to a savepoint removes its descendants.
+
 The view and `pg_catalog.pg_get_backend_memory_contexts()` are available by default to roles that inherit `pg_read_all_stats`. Full and incremental backups preserve grants on both objects. A restored connection reports its own session memory.
 
 ### Inspecting shared memory

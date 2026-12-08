@@ -8,6 +8,30 @@ use super::*;
 use crate::CancellationToken;
 
 #[test]
+fn inline_only_sequence_buffers_are_observed_without_visiting_their_elements() {
+    #[derive(Clone, Copy)]
+    struct Inline(u8);
+    impl ObserveAllocations for Inline {
+        fn may_own_allocations() -> bool {
+            false
+        }
+        fn observe_allocations<'a>(
+            &'a self,
+            _: &mut AllocationObserver<'a, '_>,
+        ) -> Result<(), ValueRetentionError> {
+            panic!("visited inline byte {}", self.0)
+        }
+    }
+    let values = vec![Inline(1); 65536];
+    let (usage, blocks) =
+        AllocationUsage::measure_with_block_count(&values, &ProductionControl::uncontrolled())
+            .unwrap();
+    assert_eq!(blocks, 1);
+    assert_eq!(usage.used_bytes, values.len());
+    assert_eq!(usage.allocated_bytes, values.capacity());
+}
+
+#[test]
 fn shared_produced_payloads_count_their_live_extents_once() {
     let budget = MemoryBudget::new(4096);
     let token = CancellationToken::new();

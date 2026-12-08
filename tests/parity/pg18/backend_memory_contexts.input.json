@@ -323,6 +323,58 @@
     {
       "id": "hold_materializations_released",
       "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
+    },
+    {
+      "id": "transaction_implicit",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
+    },
+    {
+      "id": "transaction_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "transaction_outer",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
+    },
+    {
+      "id": "savepoint_first",
+      "sql": "SAVEPOINT first_snapshot"
+    },
+    {
+      "id": "transaction_first",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
+    },
+    {
+      "id": "savepoint_second",
+      "sql": "SAVEPOINT second_snapshot"
+    },
+    {
+      "id": "transaction_second",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
+    },
+    {
+      "id": "savepoint_rollback",
+      "sql": "ROLLBACK TO first_snapshot"
+    },
+    {
+      "id": "transaction_after_rollback",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
+    },
+    {
+      "id": "savepoint_release",
+      "sql": "RELEASE SAVEPOINT first_snapshot"
+    },
+    {
+      "id": "transaction_after_release",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
+    },
+    {
+      "id": "transaction_end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "transaction_after_commit",
+      "sql": "WITH t AS MATERIALIZED (SELECT name,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM t c JOIN t p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('TopTransactionContext','CurTransactionContext') ORDER BY c.level"
     }
   ]
 }
