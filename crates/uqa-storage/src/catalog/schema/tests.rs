@@ -16,7 +16,11 @@ fn schema_records_distinguish_legacy_names_from_current_role_references() {
     }
     let encoded = serde_json::to_value(&current).unwrap();
     assert_eq!(encoded["schema_security_format"], 1);
-    assert_eq!(encoded["role_owner"]["oid"], 10);
+    assert_eq!(
+        encoded["role_owner"],
+        serde_json::to_value(uqa_core::catalog_role::PredefinedRole::DATABASE_OWNER.identity)
+            .unwrap()
+    );
     assert!(encoded["acl"][1]["role"].is_null());
     assert!(serde_json::from_value::<LegacySchemaRow>(encoded).is_err());
     assert_eq!(

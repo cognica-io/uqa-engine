@@ -7,7 +7,10 @@
 use super::*;
 use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
-use uqa_core::{memory::MemoryBudget, CancellationToken};
+use uqa_core::{
+    catalog_role::BoundACLEntry, catalog_schema::SchemaPrivileges, memory::MemoryBudget,
+    CancellationToken,
+};
 
 #[test]
 fn borrowed_schema_acl_matches_name_resolution_and_validates_all_grantors_first() {

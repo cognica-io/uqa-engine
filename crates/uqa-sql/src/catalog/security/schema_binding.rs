@@ -15,7 +15,9 @@ use crate::catalog::roles::RoleIdentity;
 use uqa_core::{
     catalog_acl::ACLGrantee,
     catalog_role::BoundACLEntry,
-    catalog_schema::{BoundSchemaRow, SchemaACLEntry, SchemaPrivileges, SchemaTupleIdentity},
+    catalog_schema::{
+        BoundSchemaRow, SchemaACLEntry, SchemaPrivilegeView, SchemaPrivileges, SchemaTupleIdentity,
+    },
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +25,16 @@ pub struct BoundSchemaSecurity {
     pub tuple: Option<SchemaTupleIdentity>,
     pub role_owner: RoleIdentity,
     pub acl: Option<Vec<BoundACLEntry<SchemaPrivileges>>>,
+}
+
+impl From<SchemaPrivilegeView<'_>> for BoundSchemaSecurity {
+    fn from(view: SchemaPrivilegeView<'_>) -> Self {
+        Self {
+            tuple: None,
+            role_owner: view.role_owner,
+            acl: view.acl.map(<[_]>::to_vec),
+        }
+    }
 }
 
 impl BoundSchemaSecurity {
@@ -47,13 +59,19 @@ impl BoundSchemaSecurity {
     }
 
     pub fn builtin(name: &str) -> Option<Self> {
-        let mut security = match name {
-            "pg_catalog" | "information_schema" => Self::with_public_privileges(false),
-            "ag_catalog" => Self::bootstrap(name),
-            _ => return None,
-        };
+        let mut security = Self::from(Self::builtin_privileges(name)?);
         security.tuple = Self::bootstrap(name).tuple;
         Some(security)
+    }
+
+    pub fn builtin_privileges(name: &str) -> Option<SchemaPrivilegeView<'static>> {
+        match name {
+            "pg_catalog" | "information_schema" => {
+                Some(SchemaPrivilegeView::with_public_privileges(false))
+            }
+            "ag_catalog" => Some(SchemaPrivilegeView::bootstrap(name)),
+            _ => None,
+        }
     }
 
     pub fn namespace_oid(&self, name: &str) -> i64 {
@@ -86,28 +104,7 @@ impl BoundSchemaSecurity {
     }
 
     pub fn with_public_privileges(create: bool) -> Self {
-        let owner = RoleIdentity::BOOTSTRAP;
-        Self {
-            tuple: None,
-            role_owner: owner,
-            acl: Some(vec![
-                BoundACLEntry {
-                    role: Some(owner),
-                    grantor: owner,
-                    privileges: SchemaPrivileges::ALL,
-                    grant_options: SchemaPrivileges::default(),
-                },
-                BoundACLEntry {
-                    role: None,
-                    grantor: owner,
-                    privileges: SchemaPrivileges {
-                        usage: true,
-                        create,
-                    },
-                    grant_options: SchemaPrivileges::default(),
-                },
-            ]),
-        }
+        Self::from(SchemaPrivilegeView::with_public_privileges(create))
     }
 
     pub fn bind(security: &SchemaSecurity, roles: &RoleDefinitions) -> Result<Self, String> {

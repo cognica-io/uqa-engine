@@ -108,11 +108,12 @@ mod tests {
     #[test]
     fn pg_init_privs_reports_bootstrap_namespace_and_pg_catalog_acls() {
         let mut bootstrap = RoleDefinition::bootstrap();
+        let mut roles = RoleDefinitions::initial_catalog();
+        roles.remove(&bootstrap.name).unwrap();
         bootstrap.name = "owner_role".into();
+        roles.insert(bootstrap.name.clone(), bootstrap).unwrap();
         let mut snapshot = empty_catalog().snapshot().clone();
-        snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-            RoleDefinitions::try_from_iter([(bootstrap.name.clone(), bootstrap)]).unwrap(),
-        );
+        snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(roles);
         let catalog = CatalogReadView::new(snapshot);
         let projected = rows(&catalog).unwrap();
         let find = |classoid: i64, objoid: i64| {
@@ -129,6 +130,17 @@ mod tests {
                 vec![
                     str_value("owner_role=UC/owner_role"),
                     str_value("=U/owner_role"),
+                ],
+                "expected"
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            find(2615, 2200)["initprivs"],
+            catalog_array(
+                vec![
+                    str_value("pg_database_owner=UC/pg_database_owner"),
+                    str_value("=U/pg_database_owner"),
                 ],
                 "expected"
             )

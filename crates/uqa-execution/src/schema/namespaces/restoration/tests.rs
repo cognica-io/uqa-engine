@@ -28,7 +28,11 @@ fn schema_migration_binds_once_and_secondary_restore_never_writes() {
         .contains("initial catalog migration"));
     assert_eq!(catalog.load_schema_rows().unwrap(), [legacy]);
     let restored = restore(&catalog, &roles, true).unwrap();
-    assert_eq!(restored["public"], BoundSchemaSecurity::bootstrap("public"));
+    let expected = BoundSchemaSecurity {
+        tuple: BoundSchemaSecurity::bootstrap("public").tuple,
+        ..BoundSchemaSecurity::with_public_privileges(false)
+    };
+    assert_eq!(restored["public"], expected);
     let encoded = catalog.load_schema_rows().unwrap();
     assert!(matches!(encoded[0], SchemaRow::Bound(_)));
     let mut owner = roles.get("uqa").unwrap().clone();

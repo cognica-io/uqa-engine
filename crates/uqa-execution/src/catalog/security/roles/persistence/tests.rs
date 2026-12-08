@@ -112,14 +112,14 @@ fn role_metadata_restoration_preserves_legacy_values_and_round_trips_membership_
 #[test]
 fn role_definition_records_gain_stable_incarnations_only_during_initial_open() {
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
-    let mut roles = restore_and_migrate(&catalog).unwrap().roles;
-    let mut role = RoleDefinition::bootstrap();
+    let bootstrap = RoleDefinition::bootstrap();
+    let mut role = bootstrap.clone();
     role.name = "legacy".into();
     role.oid = 20_001;
     role.object_id = [1; 16];
-    roles.insert(role.name.clone(), role).unwrap();
-    for (name, role) in &roles {
-        let mut value = serde_json::to_value(role).unwrap();
+    for role in [bootstrap, role] {
+        let name = &role.name;
+        let mut value = serde_json::to_value(&role).unwrap();
         value.as_object_mut().unwrap().remove("object_id");
         catalog
             .set_metadata(&records::role_key(name), &value.to_string())

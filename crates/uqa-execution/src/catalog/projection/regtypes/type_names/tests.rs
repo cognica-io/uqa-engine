@@ -19,19 +19,15 @@ use uqa_core::{
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::{
     ast::{CreateDomain, UserTypeIdentity, UserTypeKind},
-    catalog::{
-        domain::StoredDomain,
-        roles::{RoleDefinition, RoleIdentity},
-    },
+    catalog::{domain::StoredDomain, roles::RoleIdentity},
 };
 
 pub(super) fn fixture() -> CatalogReadView {
     let mut snapshot = empty_catalog().snapshot().clone();
     snapshot.definitions.schemas =
         uqa_core::memory::RetainedValue::new(BoundSchemaSecurity::initial_catalog());
-    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-        RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())]).unwrap(),
-    );
+    snapshot.definitions.roles =
+        uqa_core::memory::RetainedValue::new(RoleDefinitions::initial_catalog());
     let domain = StoredDomain {
         object_id: [1; 16],
         oid: 20001,

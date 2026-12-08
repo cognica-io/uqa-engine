@@ -6,8 +6,56 @@
 
 use super::super::tests::{catalog, resolution};
 use super::*;
-use uqa_core::{memory::MemoryBudget, CancellationToken};
+use uqa_core::{catalog_role::RoleIdentity, memory::MemoryBudget, CancellationToken};
 use uqa_sql::catalog::security::BoundSchemaSecurity;
+
+#[test]
+fn graph_namespace_lookup_uses_the_same_public_owner_as_the_catalog_declaration() {
+    use uqa_core::memory::RetainedValue;
+    use uqa_sql::catalog::roles::RoleDefinitions;
+
+    let mut snapshot = catalog().snapshot().clone();
+    let reader = snapshot.definitions.roles["reader"].clone();
+    let mut roles = RoleDefinitions::initial_catalog();
+    roles.insert(reader.name.clone(), reader.clone()).unwrap();
+    snapshot.definitions.roles = RetainedValue::new(roles);
+    RetainedValue::make_mut(&mut snapshot.definitions.schemas)
+        .remove("public")
+        .unwrap();
+    RetainedValue::make_mut(&mut snapshot.definitions.graphs)
+        .insert(
+            "public",
+            std::sync::Arc::new(uqa_graph::GraphStoreHandle::default()),
+        )
+        .unwrap();
+    for (owner, expected) in [(RoleIdentity::BOOTSTRAP, false), (reader.identity(), true)] {
+        snapshot.definitions.role_memberships =
+            RetainedValue::new(snapshot.definitions.role_memberships.for_database(owner));
+        let authority = &snapshot.definitions.database_security;
+        let mut database = authority.as_ref().as_ref().clone();
+        database.role_owner = owner;
+        snapshot.definitions.database_security =
+            RetainedValue::new(authority.successor(&database).unwrap());
+        let catalog = CatalogReadView::new(snapshot.clone());
+        let declared = super::super::schema_security(&catalog, "", "public").unwrap();
+        assert_eq!(
+            declared.role_owner,
+            uqa_core::catalog_role::PredefinedRole::DATABASE_OWNER.identity
+        );
+        assert_eq!(
+            schema_has_privilege_with_control(
+                &catalog,
+                "",
+                "public",
+                &reader.identity(),
+                SchemaACLPrivilege::Create,
+                &ProductionControl::uncontrolled()
+            )
+            .unwrap(),
+            expected
+        );
+    }
+}
 
 #[test]
 fn controlled_namespace_selection_preserves_implicit_order_and_privilege_errors() {

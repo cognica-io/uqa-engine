@@ -8,7 +8,6 @@ use super::*;
 use std::cell::RefCell;
 use std::sync::Arc;
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
-use uqa_sql::catalog::roles::RoleDefinition;
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::{catalog::range_type::StoredMultirange, ColumnType};
 use uqa_storage::{KeyValueCatalog, MemoryKeyValueStore};
@@ -19,7 +18,7 @@ mod snapshots;
 mod support;
 
 fn roles() -> RoleDefinitions {
-    RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())]).unwrap()
+    RoleDefinitions::initial_catalog()
 }
 
 fn definition() -> StoredRange {

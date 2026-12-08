@@ -17,13 +17,8 @@ fn fixture(unrelated: usize) -> CatalogReadView {
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         crate::catalog::security::BoundSchemaSecurity::initial_catalog(),
     );
-    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-        RoleDefinitions::try_from_iter([(
-            "uqa".into(),
-            uqa_sql::catalog::roles::RoleDefinition::bootstrap(),
-        )])
-        .unwrap(),
-    );
+    snapshot.definitions.roles =
+        uqa_core::memory::RetainedValue::new(RoleDefinitions::initial_catalog());
     for index in 0..=unrelated {
         snapshot.tables.insert(
             RelationIdentity::new("public", format!("item_{index}")),

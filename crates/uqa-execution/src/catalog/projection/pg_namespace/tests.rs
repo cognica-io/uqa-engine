@@ -62,13 +62,14 @@ fn namespace_oid_projection_reads_the_captured_incarnation_after_name_reuse() {
 
 #[test]
 fn namespace_snapshots_keep_owner_oids_and_project_acl_and_information_schema_names() {
+    let schema = "pg_catalog";
     let owner = RoleDefinition::bootstrap();
     let mut roles = RoleDefinitions::try_from_iter([(owner.name.clone(), owner)]).unwrap();
     let mut snapshot = empty_catalog().snapshot().clone();
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         uqa_sql::catalog::security::schema_registry::SchemaRegistry::try_from_iter([(
-            "public".into(),
-            BoundSchemaSecurity::bootstrap("public"),
+            schema.into(),
+            BoundSchemaSecurity::builtin(schema).unwrap(),
         )])
         .unwrap(),
     );
@@ -92,8 +93,8 @@ fn namespace_snapshots_keep_owner_oids_and_project_acl_and_information_schema_na
         lookup_mode: RelationLookupMode::Dynamic,
     };
     assert_eq!(
-        original.schema_security("public"),
-        renamed.schema_security("public")
+        original.schema_security(schema),
+        renamed.schema_security(schema)
     );
     for (catalog, owner, acl) in [
         (&original, "uqa", ["uqa=UC/uqa", "=U/uqa"]),
@@ -109,7 +110,7 @@ fn namespace_snapshots_keep_owner_oids_and_project_acl_and_information_schema_na
         let row = build_pg_namespace(catalog)
             .unwrap()
             .into_iter()
-            .find(|row| row["nspname"] == Value::Str("public".into()))
+            .find(|row| row["nspname"] == Value::Str(schema.into()))
             .unwrap();
         assert_eq!(row["nspowner"], Value::Int(10));
         assert_eq!(
@@ -121,7 +122,7 @@ fn namespace_snapshots_keep_owner_oids_and_project_acl_and_information_schema_na
         let row = super::super::information_schema::build_info_schemata(catalog, &resolution)
             .unwrap()
             .into_iter()
-            .find(|row| row["schema_name"] == Value::Str("public".into()))
+            .find(|row| row["schema_name"] == Value::Str(schema.into()))
             .unwrap();
         assert_eq!(row["schema_owner"], Value::Str(owner.into()));
     }

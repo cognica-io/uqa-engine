@@ -49,13 +49,9 @@ pub(crate) fn catalog() -> CatalogReadView {
     reader.oid = 42;
     reader.object_id = [42; 16];
     reader.attributes.clear();
-    snapshot.definitions.roles = RetainedValue::new(
-        RoleDefinitions::try_from_iter([
-            ("uqa".into(), RoleDefinition::bootstrap()),
-            ("reader".into(), reader),
-        ])
-        .unwrap(),
-    );
+    let mut roles = RoleDefinitions::initial_catalog();
+    roles.insert(reader.name.clone(), reader).unwrap();
+    snapshot.definitions.roles = RetainedValue::new(roles);
     let mut schemas = BoundSchemaSecurity::initial_catalog();
     for name in ["other", "pg_temp_1", "private"] {
         schemas

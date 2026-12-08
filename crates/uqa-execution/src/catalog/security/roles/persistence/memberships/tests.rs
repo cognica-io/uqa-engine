@@ -15,6 +15,12 @@ fn fixture() -> (KeyValueCatalog, RoleDefinitions) {
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     let initial = super::super::restore_and_migrate(&catalog).unwrap();
     let mut roles = initial.roles.clone();
+    add_users(&mut roles);
+    super::super::persist_roles(Some(&catalog), &initial.roles, &roles).unwrap();
+    (catalog, roles)
+}
+
+fn add_users(roles: &mut RoleDefinitions) {
     for (offset, name) in ["target", "member", "other_target", "other_member"]
         .into_iter()
         .enumerate()
@@ -26,7 +32,22 @@ fn fixture() -> (KeyValueCatalog, RoleDefinitions) {
         role.attributes.clear();
         roles.insert(name.into(), role).unwrap();
     }
-    super::super::persist_roles(Some(&catalog), &initial.roles, &roles).unwrap();
+}
+
+fn legacy_fixture(memberships: &str) -> (KeyValueCatalog, RoleDefinitions) {
+    let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
+    let bootstrap = RoleDefinition::bootstrap();
+    let mut roles = RoleDefinitions::try_from_iter([(bootstrap.name.clone(), bootstrap)]).unwrap();
+    add_users(&mut roles);
+    catalog
+        .set_metadata(
+            super::super::ROLES_METADATA_KEY,
+            &serde_json::to_string(&roles).unwrap(),
+        )
+        .unwrap();
+    catalog
+        .set_metadata(ROLE_MEMBERSHIPS_METADATA_KEY, memberships)
+        .unwrap();
     (catalog, roles)
 }
 
@@ -156,11 +177,8 @@ fn membership_records_reject_malformed_markers_keys_values_and_oid_claims() {
 
 #[test]
 fn legacy_memberships_require_initial_open_and_keep_their_public_oid() {
-    let (catalog, roles) = fixture();
     let legacy = r#"[{"oid":30001,"role":"target","member":"member","grantor":"uqa","admin_option":true,"inherit_option":false,"set_option":true}]"#;
-    catalog
-        .set_metadata(ROLE_MEMBERSHIPS_METADATA_KEY, legacy)
-        .unwrap();
+    let (catalog, roles) = legacy_fixture(legacy);
     assert!(super::super::restore(&catalog)
         .err()
         .unwrap()
@@ -177,10 +195,9 @@ fn legacy_memberships_require_initial_open_and_keep_their_public_oid() {
     let mut expected = membership(&roles, "target", "member", 30_001);
     expected.admin_option = true;
     expected.inherit_option = false;
-    assert_eq!(
-        restored.memberships,
-        RoleMemberships::try_from_iter([(expected.key(), expected)]).unwrap()
-    );
+    let mut grants = RoleMemberships::initial_catalog();
+    grants.insert(expected.key(), expected).unwrap();
+    assert_eq!(restored.memberships, grants);
     assert_eq!(
         restored.memberships,
         super::super::restore(&catalog).unwrap().memberships
@@ -192,8 +209,10 @@ fn membership_reopen_retains_dropped_endpoints_without_authorizing_their_replace
     for endpoint in ["target", "member"] {
         let (catalog, roles) = fixture();
         let value = membership(&roles, "target", "member", 30_001);
-        let baseline = RoleMemberships::try_from_iter([(value.key(), value)]).unwrap();
-        persist(&catalog, &RoleMemberships::new(), &baseline).unwrap();
+        let initial = RoleMemberships::initial_catalog();
+        let mut baseline = initial.clone();
+        baseline.insert(value.key(), value).unwrap();
+        persist(&catalog, &initial, &baseline).unwrap();
         let mut dropped = roles.clone();
         dropped.remove(endpoint).unwrap();
         super::super::persist_roles(Some(&catalog), &roles, &dropped).unwrap();
@@ -219,12 +238,10 @@ fn membership_reopen_retains_dropped_endpoints_without_authorizing_their_replace
 
 #[test]
 fn invalid_legacy_membership_never_leaves_partial_record_conversion() {
-    let (catalog, _) = fixture();
     let legacy = r#"[{"oid":30001,"role":"target","member":"member","grantor":"missing","admin_option":true,"inherit_option":false,"set_option":true}]"#;
-    catalog
-        .set_metadata(ROLE_MEMBERSHIPS_METADATA_KEY, legacy)
-        .unwrap();
+    let (catalog, _) = legacy_fixture(legacy);
     let stored = catalog.metadata_with_prefix("").unwrap();
-    assert!(super::super::restore_and_migrate(&catalog).is_err());
+    let error = super::super::restore_and_migrate(&catalog).err().unwrap();
+    assert!(error.to_string().contains("missing"), "{error}");
     assert_eq!(catalog.metadata_with_prefix("").unwrap(), stored);
 }
