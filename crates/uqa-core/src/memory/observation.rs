@@ -70,6 +70,20 @@ impl AllocationUsage {
         owners: [&dyn ObserveAllocations; N],
         control: &ProductionControl<'_>,
     ) -> Result<[(Self, usize); N], ValueRetentionError> {
+        let mut parts = [(Self::default(), 0); N];
+        Self::measure_each(owners.into_iter().enumerate(), control, |index, extents| {
+            parts[index] = extents;
+            Ok::<_, ValueRetentionError>(())
+        })?;
+        Ok(parts)
+    }
+
+    /// Partition one live graph among any number of named owners. Each shared extent belongs to the first owner retaining it. Borrowing every root for the same lifetime keeps addresses valid across owners.
+    pub fn measure_each<'a, T, E: From<ValueRetentionError>>(
+        owners: impl IntoIterator<Item = (T, &'a dyn ObserveAllocations)>,
+        control: &ProductionControl<'_>,
+        mut report: impl FnMut(T, (Self, usize)) -> Result<(), E>,
+    ) -> Result<(), E> {
         control.check()?;
         let ordinary;
         let budget = if let Some(budget) = control.budget() {
@@ -85,16 +99,16 @@ impl AllocationUsage {
             shared: BudgetedMap::new(budget),
             control: *control,
         };
-        let mut parts = [(Self::default(), 0); N];
-        for (owner, part) in owners.into_iter().zip(&mut parts) {
+        for (name, owner) in owners {
             observer.child(owner)?;
             observer.drain()?;
-            *part = (
+            let extents = (
                 std::mem::take(&mut observer.usage),
                 std::mem::take(&mut observer.blocks),
             );
+            report(name, extents)?;
         }
-        Ok(parts)
+        Ok(())
     }
 }
 

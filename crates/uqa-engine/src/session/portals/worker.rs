@@ -7,12 +7,12 @@
 //! Retain the child Engine and delegated statement gate throughout portal execution.
 
 use crate::{Engine, SessionPortalWorker};
-use uqa_sql::{plan::QueryPlan, SQLParam};
+use std::sync::Arc;
+use uqa_execution::statement::portal::PortalQuery;
 
 pub(crate) fn start_session_portal_worker(
     engine: Engine,
-    query: QueryPlan,
-    params: Vec<SQLParam>,
+    query: Arc<PortalQuery>,
     directional: bool,
 ) -> SessionPortalWorker {
     let thread_context = engine.statement_thread_context();
@@ -21,8 +21,8 @@ pub(crate) fn start_session_portal_worker(
         uqa_execution::statement::portal::worker::run_batched(
             &engine,
             &thread_context,
-            &query,
-            &params,
+            &query.plan,
+            &query.params,
             directional,
             requests,
             responses,

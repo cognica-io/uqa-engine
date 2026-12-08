@@ -535,8 +535,7 @@ use uqa_execution::statement::portal::{SessionPortalCommandDeclaration, SessionP
 
 enum SessionPortalData {
     Pending {
-        query: uqa_planner::QueryPlan,
-        params: Vec<SQLParam>,
+        query: Arc<uqa_execution::statement::portal::PortalQuery>,
         table_snapshots: SessionPortalTableSnapshots,
         view_snapshots: SessionPortalViewSnapshots,
         sql_function_snapshots: SessionPortalSQLFunctionSnapshots,
@@ -562,8 +561,7 @@ enum SessionPortalData {
 }
 
 struct SessionPortalRestart {
-    query: uqa_planner::QueryPlan,
-    params: Vec<SQLParam>,
+    query: Arc<uqa_execution::statement::portal::PortalQuery>,
     table_snapshots: SessionPortalTableSnapshots,
     view_snapshots: SessionPortalViewSnapshots,
     sql_function_snapshots: SessionPortalSQLFunctionSnapshots,

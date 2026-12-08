@@ -115,7 +115,9 @@ pub enum MemoryContextKind {
     CachedPlanSource,
     CachedPlan,
     Portals,
+    PortalIndex,
     Portal,
+    PortalHold,
     Executor,
     Transaction,
     Parameters,
@@ -132,7 +134,9 @@ impl MemoryContextKind {
             Self::CachedPlanSource => "CachedPlanSource",
             Self::CachedPlan => "CachedPlan",
             Self::Portals => "TopPortalContext",
+            Self::PortalIndex => "Portal hash",
             Self::Portal => "PortalContext",
+            Self::PortalHold => "PortalHoldContext",
             Self::Executor => "ExecutorState",
             Self::Transaction => "TopTransactionContext",
             Self::Parameters => "GUCMemoryContext",
@@ -157,7 +161,7 @@ struct Links {
 struct Context {
     name: &'static str,
     ident: Option<String>,
-    allocations: ContextAllocations,
+    allocations: Cell<ContextAllocations>,
     links: Cell<Links>,
 }
 
@@ -175,6 +179,19 @@ pub struct BackendMemorySnapshot {
 
 impl<'a> BackendMemoryContexts<'a> {
     pub const ROOT: MemoryContextId = MemoryContextId(0);
+
+    /// Attribute the extents reached by a borrowed owner to its existing context.
+    pub fn include(
+        &self,
+        id: MemoryContextId,
+        additional: ContextAllocations,
+    ) -> Result<(), SQLError> {
+        let allocations = &self.entries[id.0].allocations;
+        let mut total = allocations.get();
+        total.include(additional)?;
+        allocations.set(total);
+        Ok(())
+    }
 
     pub fn new(root: ContextAllocations, control: ProductionControl<'a>) -> Result<Self, SQLError> {
         let mut tree = Self {
@@ -226,7 +243,7 @@ impl<'a> BackendMemoryContexts<'a> {
             Context {
                 name,
                 ident,
-                allocations,
+                allocations: Cell::new(allocations),
                 links,
             },
             memory,
@@ -292,7 +309,7 @@ impl BackendMemorySnapshot {
                 usage,
                 blocks,
                 free_chunks,
-            } = entry.allocations;
+            } = entry.allocations.get();
             Ok([
                 Value::Str(entry.name.into()),
                 entry.ident.take().map_or(Value::Null, Value::Str),

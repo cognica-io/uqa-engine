@@ -13,8 +13,13 @@ use uqa_sql::{catalog::session::CursorMetadata, SQLError};
 
 #[derive(Default)]
 struct RegistryState {
-    entries: OwnedMap<String, Weak<CursorMetadata>>,
+    entries: OwnedMap<String, RegisteredCursor>,
     next_id: u64,
+}
+
+struct RegisteredCursor {
+    metadata: Weak<CursorMetadata>,
+    query: Weak<super::PortalQuery>,
 }
 
 /// The session retains this registry; an operational portal retains its registration.
@@ -29,8 +34,13 @@ pub struct PortalRegistryRead<'a> {
 }
 
 impl PortalRegistryRead<'_> {
-    pub fn cursors(&self) -> impl Iterator<Item = Arc<CursorMetadata>> + '_ {
-        self.state.entries.values().filter_map(Weak::upgrade)
+    pub fn cursors(
+        &self,
+    ) -> impl Iterator<Item = (Arc<CursorMetadata>, &Weak<super::PortalQuery>)> + '_ {
+        self.state
+            .entries
+            .values()
+            .filter_map(|cursor| Some((cursor.metadata.upgrade()?, &cursor.query)))
     }
 
     pub fn memory(
@@ -71,12 +81,32 @@ impl PortalRegistry {
     }
 
     pub fn register(&self, metadata: CursorMetadata) -> Result<PortalRegistration, SQLError> {
+        self.register_cursor(metadata, Weak::new())
+    }
+
+    pub fn register_query(
+        &self,
+        metadata: CursorMetadata,
+        query: &Arc<super::PortalQuery>,
+    ) -> Result<PortalRegistration, SQLError> {
+        self.register_cursor(metadata, Arc::downgrade(query))
+    }
+
+    fn register_cursor(
+        &self,
+        metadata: CursorMetadata,
+        query: Weak<super::PortalQuery>,
+    ) -> Result<PortalRegistration, SQLError> {
         let mut state = self.state.lock();
         ensure_available(&state, &metadata.name)?;
         let metadata = Arc::new(metadata);
-        state
-            .entries
-            .insert(metadata.name.clone(), Arc::downgrade(&metadata));
+        state.entries.insert(
+            metadata.name.clone(),
+            RegisteredCursor {
+                metadata: Arc::downgrade(&metadata),
+                query,
+            },
+        );
         Ok(PortalRegistration {
             metadata,
             registry: Arc::downgrade(&self.state),
@@ -86,7 +116,7 @@ impl PortalRegistry {
     pub fn snapshot(&self) -> Vec<CursorMetadata> {
         self.read()
             .cursors()
-            .map(|metadata| (*metadata).clone())
+            .map(|(metadata, _)| (*metadata).clone())
             .collect()
     }
 
@@ -106,7 +136,7 @@ fn ensure_available(state: &RegistryState, name: &str) -> Result<(), SQLError> {
     if state
         .entries
         .get(name)
-        .is_some_and(|entry| entry.strong_count() != 0)
+        .is_some_and(|entry| entry.metadata.strong_count() != 0)
     {
         return Err(SQLError::Routine {
             sqlstate: "42P03".into(),
@@ -123,7 +153,7 @@ impl Drop for PortalRegistration {
             if state
                 .entries
                 .get(&self.metadata.name)
-                .is_some_and(|entry| entry.ptr_eq(&Arc::downgrade(&self.metadata)))
+                .is_some_and(|entry| entry.metadata.ptr_eq(&Arc::downgrade(&self.metadata)))
             {
                 state.entries.remove(&self.metadata.name);
             }

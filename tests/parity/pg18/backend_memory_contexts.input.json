@@ -259,6 +259,70 @@
     {
       "id": "self_cursor_end",
       "sql": "COMMIT"
+    },
+    {
+      "id": "portal_index_before_hold",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
+    },
+    {
+      "id": "hold_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "hold_forward",
+      "sql": "DECLARE backend_hold_forward NO SCROLL CURSOR WITH HOLD FOR SELECT i FROM generate_series(1, 8) AS i"
+    },
+    {
+      "id": "hold_scroll",
+      "sql": "DECLARE backend_hold_scroll SCROLL CURSOR WITH HOLD FOR SELECT i FROM generate_series(1, 8) AS i"
+    },
+    {
+      "id": "hold_executors_before_fetch",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
+    },
+    {
+      "id": "hold_fetch_forward",
+      "sql": "FETCH 2 FROM backend_hold_forward"
+    },
+    {
+      "id": "hold_fetch_scroll",
+      "sql": "FETCH 2 FROM backend_hold_scroll"
+    },
+    {
+      "id": "hold_executors_after_fetch",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
+    },
+    {
+      "id": "hold_commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "hold_materializations",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
+    },
+    {
+      "id": "hold_next",
+      "sql": "FETCH NEXT FROM backend_hold_forward"
+    },
+    {
+      "id": "hold_close_forward",
+      "sql": "CLOSE backend_hold_forward"
+    },
+    {
+      "id": "hold_one_materialization",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
+    },
+    {
+      "id": "hold_back",
+      "sql": "FETCH PRIOR FROM backend_hold_scroll"
+    },
+    {
+      "id": "hold_close_scroll",
+      "sql": "CLOSE backend_hold_scroll"
+    },
+    {
+      "id": "hold_materializations_released",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,total_bytes,used_bytes,free_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes=c.free_bytes+c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('Portal hash','PortalHoldContext') OR (p.name='PortalContext' AND p.ident IN ('backend_hold_forward','backend_hold_scroll') AND c.name='ExecutorState') ORDER BY c.name COLLATE \"C\",p.ident COLLATE \"C\""
     }
   ]
 }

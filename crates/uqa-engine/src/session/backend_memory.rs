@@ -7,16 +7,19 @@
 //! Borrow each resource from the connection that owns it. Portal registrations outlive temporary movement of their executor during a fetch.
 
 use crate::state::{RuntimeParameterValue, SessionContext};
-use crate::{SessionPortalData, SessionPortalRestart, SessionPortalState};
+use crate::{SessionPortalData, SessionPortalRestart};
 use std::sync::atomic::Ordering;
 use uqa_core::memory::{
-    AllocationObserver, AllocationUsage, ObserveAllocations, ProductionControl,
+    AllocationObserver, AllocationUsage, ObserveAllocations, ProductionControl, ProductionVec,
 };
 use uqa_core::ValueRetentionError;
 use uqa_execution::catalog::backend_memory::{
     BackendMemoryContexts, BackendMemorySnapshot, ContextAllocations, MemoryContextKind,
 };
 use uqa_sql::SQLError;
+
+#[cfg(test)]
+mod tests;
 
 impl SessionContext {
     pub(crate) fn backend_memory_contexts(
@@ -26,7 +29,7 @@ impl SessionContext {
         let mut root = ContextAllocations::block(self);
         let (statement_cache, configuration, mut settings) = {
             let state = self.state.read();
-            let [authorization, path, scopes, settings, notifications, statements] =
+            let [authorization, path, scopes, settings, notifications] =
                 AllocationUsage::measure_parts(
                     [
                         &state.authorization,
@@ -34,7 +37,6 @@ impl SessionContext {
                         &state.parameter_scopes,
                         &state.session_vars,
                         &state.listened_channels,
-                        &state.sql_statement_cache,
                     ],
                     control,
                 )?;
@@ -43,7 +45,7 @@ impl SessionContext {
             let mut configuration: ContextAllocations = path.into();
             configuration.include(scopes.into())?;
             (
-                ContextAllocations::from(statements),
+                state.sql_statement_cache.checkpoint(),
                 configuration,
                 ContextAllocations::from(settings),
             )
@@ -82,28 +84,36 @@ impl SessionContext {
                 }
             }
         }
-        {
+        let (plans, cache) = {
             let prepared = self.prepared.read();
-            let mut allocations = statement_cache;
-            allocations.include(ContextAllocations::map_index(&prepared, control)?)?;
-            let cache = tree.child(top, MemoryContextKind::Cache, None, allocations)?;
+            let index = ContextAllocations::map_index(&prepared, control)?;
+            let cache = tree.child(top, MemoryContextKind::Cache, None, index)?;
+            // Every prepared input is immutable and shared. These handles keep it live after the lock is released.
+            let mut plans = ProductionVec::new(*control);
             for plan in prepared.values() {
-                let identifier = plan.source_sql.as_ref().map(|sql| sql.as_str());
-                let memory = plan.memory(control)?;
-                tree.child(
+                plans.push_produced(control.finish(plan.clone(), control.empty_reservation())?)?;
+            }
+            (plans, cache)
+        };
+        let mut plan_parts = ProductionVec::new(*control);
+        for plan in plans.iter() {
+            let ident = plan.source_sql.as_ref().map(|sql| sql.as_str());
+            let (source, generic) = plan.allocation_parts();
+            let source_id = tree.child(
+                cache,
+                MemoryContextKind::CachedPlanSource,
+                ident,
+                ContextAllocations::default(),
+            )?;
+            plan_parts.push_copy((source_id, source))?;
+            if let Some(generic) = generic {
+                let id = tree.child(
                     cache,
-                    MemoryContextKind::CachedPlanSource,
-                    identifier,
-                    memory.source.into(),
+                    MemoryContextKind::CachedPlan,
+                    ident,
+                    ContextAllocations::default(),
                 )?;
-                if let Some(generic) = memory.generic {
-                    tree.child(
-                        cache,
-                        MemoryContextKind::CachedPlan,
-                        identifier,
-                        generic.into(),
-                    )?;
-                }
+                plan_parts.push_copy((id, generic))?;
             }
         }
         {
@@ -120,41 +130,108 @@ impl SessionContext {
         // Clearing a portal while holding the session map drops its registration. Acquire the locks in that same order.
         let portals = self.portals.lock();
         let registry = self.portal_registry.read();
-        let mut index = registry.memory(control)?;
-        index.include(ContextAllocations::map_index(&portals, control)?)?;
-        let parent = tree.child(top, MemoryContextKind::Portals, None, index)?;
+        tree.child(
+            top,
+            MemoryContextKind::PortalIndex,
+            None,
+            registry.memory(control)?,
+        )?;
+        let parent = tree.child(
+            top,
+            MemoryContextKind::Portals,
+            None,
+            ContextAllocations::map_index(&portals, control)?,
+        )?;
         let current = uqa_execution::statement::portal::ActivePortal::current();
-        let mut running_portal = None;
-        for metadata in registry.cursors() {
+        let mut running_executor = None;
+        let mut metadata_owners = ProductionVec::new(*control);
+        let mut cursor_queries = ProductionVec::new(*control);
+        let mut executors = ProductionVec::new(*control);
+        for (metadata, query) in registry.cursors() {
             let portal = tree.child(
                 parent,
                 MemoryContextKind::Portal,
                 Some(&metadata.name),
-                ContextAllocations::measure(&metadata, control)?,
+                ContextAllocations::default(),
             )?;
-            if current.is_cursor(&metadata) {
-                running_portal = Some(portal);
-            } else if let Some(executor) = portals.get(&metadata.name) {
-                tree.child(
+            let state = portals.get(&metadata.name);
+            let active_cursor = current.is_cursor(&metadata);
+            let input = query.upgrade();
+            if let Some(state) = state {
+                executors.push_copy((portal, &state.schema as &dyn ObserveAllocations))?;
+            }
+            if let Some(SessionPortalData::Indexed(materialized)) = state.map(|state| &state.data) {
+                let hold = tree.child(
+                    parent,
+                    MemoryContextKind::PortalHold,
+                    None,
+                    ContextAllocations::default(),
+                )?;
+                executors.push_copy((hold, &materialized.rows as &dyn ObserveAllocations))?;
+            } else if active_cursor || state.is_some() || input.is_some() {
+                let id = tree.child(
                     portal,
                     MemoryContextKind::Executor,
                     None,
-                    ContextAllocations::measure(executor, control)?,
+                    ContextAllocations::default(),
                 )?;
+                if active_cursor {
+                    running_executor = Some(id);
+                }
+                if let Some(state) = state {
+                    executors.push_copy((id, &state.data as &dyn ObserveAllocations))?;
+                }
+                if let Some(input) = input {
+                    cursor_queries
+                        .push_produced(control.finish((id, input), control.empty_reservation())?)?;
+                }
             }
+            metadata_owners
+                .push_produced(control.finish((portal, metadata), control.empty_reservation())?)?;
         }
         drop(registry);
-        drop(portals);
+        let retained =
+            uqa_execution::query::sources::retained_source::RetainedRowContext::current();
         let message_portal = active
             .then(|| tree.child(parent, MemoryContextKind::Portal, Some("<unnamed>"), query))
             .transpose()?;
-        if let Some(portal) = running_portal.or(message_portal) {
-            let retained =
-                uqa_execution::query::sources::retained_source::RetainedRowContext::current();
-            let mut executor = ContextAllocations::measure(&retained, control)?;
-            executor.include(ContextAllocations::buffer(&self.row_lock_statements.lock()))?;
-            tree.child(portal, MemoryContextKind::Executor, None, executor)?;
+        let active_executor = match (running_executor, message_portal) {
+            (Some(id), _) => Some(id),
+            (None, Some(portal)) => Some(tree.child(
+                portal,
+                MemoryContextKind::Executor,
+                None,
+                ContextAllocations::default(),
+            )?),
+            (None, None) => None,
+        };
+        if let Some(id) = active_executor {
+            let locks = ContextAllocations::buffer(&self.row_lock_statements.lock());
+            tree.include(id, locks)?;
+            executors.push_copy((id, &retained as &dyn ObserveAllocations))?;
         }
+        let owners = plan_parts
+            .iter()
+            .map(|(id, part)| (*id, part as &dyn ObserveAllocations))
+            .chain(
+                metadata_owners
+                    .iter()
+                    .map(|(id, cursor)| (*id, cursor as &dyn ObserveAllocations)),
+            )
+            .chain(
+                cursor_queries
+                    .iter()
+                    .map(|(id, input)| (*id, input as &dyn ObserveAllocations)),
+            )
+            .chain(executors.iter().copied())
+            .chain(std::iter::once((
+                cache,
+                &statement_cache as &dyn ObserveAllocations,
+            )));
+        AllocationUsage::measure_each(owners, control, |id, extents| {
+            tree.include(id, extents.into())
+        })?;
+        drop(portals);
         tree.finish()
     }
 }
@@ -181,26 +258,18 @@ impl ObserveAllocations for SessionPortalRestart {
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,
     ) -> Result<(), ValueRetentionError> {
-        observer.child(&self.query)?;
-        observer.child(&self.params)
+        observer.child(&self.query)
     }
 }
 
-impl ObserveAllocations for SessionPortalState {
+impl ObserveAllocations for SessionPortalData {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,
     ) -> Result<(), ValueRetentionError> {
-        observer.child(&self.schema)?;
-        match &self.data {
-            SessionPortalData::Pending {
-                query,
-                params,
-                restart,
-                ..
-            } => {
+        match self {
+            SessionPortalData::Pending { query, restart, .. } => {
                 observer.child(query)?;
-                observer.child(params)?;
                 observer.child(restart)
             }
             SessionPortalData::PendingCommand {
