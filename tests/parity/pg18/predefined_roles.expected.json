@@ -759,35 +759,6 @@
       "id": "nested_grant"
     },
     {
-      "sql": "SELECT pg_has_role('data_reader','pg_read_all_data','USAGE') AS reader,pg_has_role('data_reader','pg_read_all_stats','USAGE') AS statistics,pg_has_role('data_reader','pg_write_all_data','USAGE') AS writer",
-      "command_tags": [
-        "SELECT 1"
-      ],
-      "error": null,
-      "results": [
-        {
-          "columns": [
-            "reader",
-            "statistics",
-            "writer"
-          ],
-          "type_oids": [
-            16,
-            16,
-            16
-          ],
-          "rows": [
-            [
-              "t",
-              "f",
-              "f"
-            ]
-          ]
-        }
-      ],
-      "id": "reopen_reader"
-    },
-    {
       "sql": "SELECT pg_has_role('indirect1584','pg_read_all_data','MEMBER') AS member,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS inherited,pg_has_role('indirect1584','pg_read_all_data','SET') AS can_set",
       "command_tags": [
         "SELECT 1"
@@ -878,39 +849,7 @@
           ]
         }
       ],
-      "id": "reopen_schema"
-    },
-    {
-      "sql": "SELECT has_table_privilege('data_reader','roledata.items','SELECT') AS can_read,has_table_privilege('data_reader','roledata.items','SELECT WITH GRANT OPTION') AS grantable,has_column_privilege('data_reader','roledata.items','id','SELECT') AS column_read,has_table_privilege('data_reader','roledata.shown','SELECT') AS view_read",
-      "command_tags": [
-        "SELECT 1"
-      ],
-      "error": null,
-      "results": [
-        {
-          "columns": [
-            "can_read",
-            "grantable",
-            "column_read",
-            "view_read"
-          ],
-          "type_oids": [
-            16,
-            16,
-            16,
-            16
-          ],
-          "rows": [
-            [
-              "t",
-              "f",
-              "t",
-              "t"
-            ]
-          ]
-        }
-      ],
-      "id": "reopen_rights"
+      "id": "granted_schema"
     },
     {
       "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_insert,has_table_privilege('data_writer','roledata.items','UPDATE') AS can_update,has_table_privilege('data_writer','roledata.items','DELETE') AS can_delete,has_table_privilege('data_writer','roledata.items','SELECT') AS can_read,has_table_privilege('data_writer','roledata.items','TRUNCATE') AS can_truncate,has_table_privilege('data_writer','roledata.items','UPDATE WITH GRANT OPTION') AS grantable",
@@ -1351,32 +1290,6 @@
       "id": "monitor_grant"
     },
     {
-      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS data",
-      "command_tags": [
-        "SELECT 1"
-      ],
-      "error": null,
-      "results": [
-        {
-          "columns": [
-            "stats",
-            "data"
-          ],
-          "type_oids": [
-            16,
-            16
-          ],
-          "rows": [
-            [
-              "t",
-              "f"
-            ]
-          ]
-        }
-      ],
-      "id": "reopen_monitor_user"
-    },
-    {
       "sql": "BEGIN",
       "command_tags": [
         "BEGIN"
@@ -1483,29 +1396,6 @@
       "id": "revoke_default"
     },
     {
-      "sql": "SELECT pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan",
-      "command_tags": [
-        "SELECT 1"
-      ],
-      "error": null,
-      "results": [
-        {
-          "columns": [
-            "scan"
-          ],
-          "type_oids": [
-            16
-          ],
-          "rows": [
-            [
-              "f"
-            ]
-          ]
-        }
-      ],
-      "id": "reopen_revoked_default"
-    },
-    {
       "sql": "REVOKE pg_write_all_data FROM data_writer",
       "command_tags": [
         "REVOKE ROLE"
@@ -1519,55 +1409,6 @@
         }
       ],
       "id": "revoke_writer"
-    },
-    {
-      "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_write,has_schema_privilege('data_writer','roledata','USAGE') AS schema_usage",
-      "command_tags": [
-        "SELECT 1"
-      ],
-      "error": null,
-      "results": [
-        {
-          "columns": [
-            "can_write",
-            "schema_usage"
-          ],
-          "type_oids": [
-            16,
-            16
-          ],
-          "rows": [
-            [
-              "f",
-              "f"
-            ]
-          ]
-        }
-      ],
-      "id": "reopen_revoked_writer"
-    },
-    {
-      "sql": "SELECT pg_get_userbyid(nspowner)::text AS owner FROM pg_namespace WHERE nspname='public'",
-      "command_tags": [
-        "SELECT 1"
-      ],
-      "error": null,
-      "results": [
-        {
-          "columns": [
-            "owner"
-          ],
-          "type_oids": [
-            25
-          ],
-          "rows": [
-            [
-              "pg_database_owner"
-            ]
-          ]
-        }
-      ],
-      "id": "reopen_public_owner"
     },
     {
       "sql": "SELECT a.attnum,a.attname::text,a.atttypid,a.attnotnull FROM pg_catalog.pg_attribute a WHERE a.attrelid='pg_catalog.pg_auth_members'::regclass AND a.attnum>0 ORDER BY a.attnum",
@@ -2133,6 +1974,197 @@
         }
       ],
       "id": "cascade_admin"
+    },
+    {
+      "sql": "SELECT pg_has_role('data_reader','pg_read_all_data','USAGE') AS reader,pg_has_role('data_reader','pg_read_all_stats','USAGE') AS statistics,pg_has_role('data_reader','pg_write_all_data','USAGE') AS writer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "reader",
+            "statistics",
+            "writer"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_reader"
+    },
+    {
+      "sql": "SELECT has_schema_privilege('data_reader','roledata','USAGE') AS can_read,has_schema_privilege('data_writer','roledata','USAGE') AS can_write,has_schema_privilege('data_reader','roledata','CREATE') AS can_create,has_schema_privilege('data_reader','roledata','USAGE WITH GRANT OPTION') AS grantable",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "can_read",
+            "can_write",
+            "can_create",
+            "grantable"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_schema"
+    },
+    {
+      "sql": "SELECT has_table_privilege('data_reader','roledata.items','SELECT') AS can_read,has_table_privilege('data_reader','roledata.items','SELECT WITH GRANT OPTION') AS grantable,has_column_privilege('data_reader','roledata.items','id','SELECT') AS column_read,has_table_privilege('data_reader','roledata.shown','SELECT') AS view_read",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "can_read",
+            "grantable",
+            "column_read",
+            "view_read"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_rights"
+    },
+    {
+      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS data",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stats",
+            "data"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_monitor_user"
+    },
+    {
+      "sql": "SELECT pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scan"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_revoked_default"
+    },
+    {
+      "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_write,has_schema_privilege('data_writer','roledata','USAGE') AS schema_usage",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "can_write",
+            "schema_usage"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_revoked_writer"
+    },
+    {
+      "sql": "SELECT pg_get_userbyid(nspowner)::text AS owner FROM pg_namespace WHERE nspname='public'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "owner"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "pg_database_owner"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_public_owner"
     },
     {
       "sql": "SELECT g.rolname::text AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles g ON g.oid=m.grantor WHERE m.roleid='pg_maintain'::regrole AND m.member='dual_member'::regrole ORDER BY g.rolname",

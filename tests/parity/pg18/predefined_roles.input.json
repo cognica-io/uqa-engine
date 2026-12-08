@@ -129,10 +129,6 @@
       "sql": "GRANT data_reader TO indirect1584 WITH INHERIT FALSE, SET TRUE"
     },
     {
-      "id": "reopen_reader",
-      "sql": "SELECT pg_has_role('data_reader','pg_read_all_data','USAGE') AS reader,pg_has_role('data_reader','pg_read_all_stats','USAGE') AS statistics,pg_has_role('data_reader','pg_write_all_data','USAGE') AS writer"
-    },
-    {
       "id": "nested_options",
       "sql": "SELECT pg_has_role('indirect1584','pg_read_all_data','MEMBER') AS member,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS inherited,pg_has_role('indirect1584','pg_read_all_data','SET') AS can_set"
     },
@@ -141,12 +137,8 @@
       "sql": "SELECT pg_has_role('pg_monitor','pg_read_all_stats','USAGE') AS statistics,pg_has_role('pg_monitor','pg_read_all_settings','USAGE') AS settings,pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan,pg_has_role('pg_monitor','pg_read_all_data','USAGE') AS data"
     },
     {
-      "id": "reopen_schema",
+      "id": "granted_schema",
       "sql": "SELECT has_schema_privilege('data_reader','roledata','USAGE') AS can_read,has_schema_privilege('data_writer','roledata','USAGE') AS can_write,has_schema_privilege('data_reader','roledata','CREATE') AS can_create,has_schema_privilege('data_reader','roledata','USAGE WITH GRANT OPTION') AS grantable"
-    },
-    {
-      "id": "reopen_rights",
-      "sql": "SELECT has_table_privilege('data_reader','roledata.items','SELECT') AS can_read,has_table_privilege('data_reader','roledata.items','SELECT WITH GRANT OPTION') AS grantable,has_column_privilege('data_reader','roledata.items','id','SELECT') AS column_read,has_table_privilege('data_reader','roledata.shown','SELECT') AS view_read"
     },
     {
       "id": "writer_rights",
@@ -241,10 +233,6 @@
       "sql": "GRANT pg_monitor TO indirect1584"
     },
     {
-      "id": "reopen_monitor_user",
-      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS data"
-    },
-    {
       "id": "begin",
       "sql": "BEGIN"
     },
@@ -269,20 +257,8 @@
       "sql": "REVOKE pg_stat_scan_tables FROM pg_monitor"
     },
     {
-      "id": "reopen_revoked_default",
-      "sql": "SELECT pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan"
-    },
-    {
       "id": "revoke_writer",
       "sql": "REVOKE pg_write_all_data FROM data_writer"
-    },
-    {
-      "id": "reopen_revoked_writer",
-      "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_write,has_schema_privilege('data_writer','roledata','USAGE') AS schema_usage"
-    },
-    {
-      "id": "reopen_public_owner",
-      "sql": "SELECT pg_get_userbyid(nspowner)::text AS owner FROM pg_namespace WHERE nspname='public'"
     },
     {
       "id": "membership_columns",
@@ -391,6 +367,34 @@
     {
       "id": "cascade_admin",
       "sql": "REVOKE ADMIN OPTION FOR pg_maintain FROM first_manager CASCADE"
+    },
+    {
+      "id": "reopen_reader",
+      "sql": "SELECT pg_has_role('data_reader','pg_read_all_data','USAGE') AS reader,pg_has_role('data_reader','pg_read_all_stats','USAGE') AS statistics,pg_has_role('data_reader','pg_write_all_data','USAGE') AS writer"
+    },
+    {
+      "id": "reopen_schema",
+      "sql": "SELECT has_schema_privilege('data_reader','roledata','USAGE') AS can_read,has_schema_privilege('data_writer','roledata','USAGE') AS can_write,has_schema_privilege('data_reader','roledata','CREATE') AS can_create,has_schema_privilege('data_reader','roledata','USAGE WITH GRANT OPTION') AS grantable"
+    },
+    {
+      "id": "reopen_rights",
+      "sql": "SELECT has_table_privilege('data_reader','roledata.items','SELECT') AS can_read,has_table_privilege('data_reader','roledata.items','SELECT WITH GRANT OPTION') AS grantable,has_column_privilege('data_reader','roledata.items','id','SELECT') AS column_read,has_table_privilege('data_reader','roledata.shown','SELECT') AS view_read"
+    },
+    {
+      "id": "reopen_monitor_user",
+      "sql": "SELECT pg_has_role('indirect1584','pg_read_all_stats','USAGE') AS stats,pg_has_role('indirect1584','pg_read_all_data','USAGE') AS data"
+    },
+    {
+      "id": "reopen_revoked_default",
+      "sql": "SELECT pg_has_role('pg_monitor','pg_stat_scan_tables','USAGE') AS scan"
+    },
+    {
+      "id": "reopen_revoked_writer",
+      "sql": "SELECT has_table_privilege('data_writer','roledata.items','INSERT') AS can_write,has_schema_privilege('data_writer','roledata','USAGE') AS schema_usage"
+    },
+    {
+      "id": "reopen_public_owner",
+      "sql": "SELECT pg_get_userbyid(nspowner)::text AS owner FROM pg_namespace WHERE nspname='public'"
     },
     {
       "id": "reopen_surviving_grantor",
