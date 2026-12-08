@@ -6,7 +6,7 @@
 
 use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
-use std::cell::Cell;
+use std::{cell::OnceCell, sync::Arc};
 use uqa_core::Value;
 
 #[rstest::rstest]
@@ -17,11 +17,13 @@ use uqa_core::Value;
 fn restores_context_view_and_function_privileges_with_fresh_session_memory(
     #[case] provider: Provider,
 ) {
-    let source_pid = Cell::new(None);
+    let source_session = OnceCell::new();
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
         |db| {
-            source_pid.set(Some(db.backend_process_id()));
+            source_session
+                .set(Arc::downgrade(&db.session))
+                .expect("one source connection");
             db.sql(
                 "CREATE ROLE kept; CREATE ROLE removed; CREATE ROLE added;
                  CREATE VIEW saved_context_root AS
@@ -56,7 +58,10 @@ fn restores_context_view_and_function_privileges_with_fresh_session_memory(
                     &[],
                 )
                 .unwrap();
-            let is_source = source_pid.get() == Some(db.backend_process_id());
+            let is_source = source_session
+                .get()
+                .expect("source connection")
+                .ptr_eq(&Arc::downgrade(&db.session));
             assert_eq!(plans.rows[0]["count"], Value::Int(i64::from(is_source)));
             let root = db.sql(
                 "SELECT v.name,v.level,v.balanced,f.path::text AS path FROM saved_context_root v
