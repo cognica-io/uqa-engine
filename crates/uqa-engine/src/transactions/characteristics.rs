@@ -252,6 +252,9 @@ impl Engine {
         &self,
         selected: Option<crate::row_locks::TransactionSnapshot>,
     ) -> Result<crate::row_locks::ActiveTransactionSnapshot, SQLError> {
+        if let Some(tables) = &self.query_table_snapshots {
+            return Ok(tables.horizon.activate());
+        }
         // The first fixed snapshot belongs to the top transaction, even when first acquired in a savepoint.
         let mut frames = self.session.transactions.lock();
         let fixed = frames

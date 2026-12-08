@@ -26,9 +26,18 @@ pub struct TransactionSnapshotBaseline {
 
 /// An executing statement exposes its snapshot to nested operations. Registered cursors can retain that snapshot after the statement finishes.
 pub struct ActiveTransactionSnapshot {
-    manager: Arc<RowLockManager>,
-    session: u64,
+    backend: Option<(Arc<RowLockManager>, u64)>,
     snapshot: Arc<RegisteredTransactionSnapshot>,
+}
+
+impl RegisteredTransactionSnapshot {
+    /// A reader of an immutable data view retains its original horizon independently of the backend that selected it.
+    pub fn activate(self: &Arc<Self>) -> ActiveTransactionSnapshot {
+        ActiveTransactionSnapshot {
+            backend: None,
+            snapshot: Arc::clone(self),
+        }
+    }
 }
 
 impl ActiveTransactionSnapshot {
@@ -48,7 +57,10 @@ impl std::fmt::Debug for ActiveTransactionSnapshot {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("ActiveTransactionSnapshot")
-            .field("session", &self.session)
+            .field(
+                "session",
+                &self.backend.as_ref().map(|(_, session)| *session),
+            )
             .field("xmin", &self.snapshot.xmin)
             .finish_non_exhaustive()
     }
@@ -56,7 +68,10 @@ impl std::fmt::Debug for ActiveTransactionSnapshot {
 
 impl Drop for ActiveTransactionSnapshot {
     fn drop(&mut self) {
-        if let Some(backend) = self.manager.state.lock().backends.get_mut(&self.session) {
+        let Some((manager, session)) = &self.backend else {
+            return;
+        };
+        if let Some(backend) = manager.state.lock().backends.get_mut(session) {
             let active = &mut backend.snapshots.active;
             if let Some(index) = active
                 .iter()
@@ -225,8 +240,7 @@ impl RowLockManager {
             .snapshots;
         snapshots.active.push(Arc::clone(&snapshot));
         let active = ActiveTransactionSnapshot {
-            manager: Arc::clone(self),
-            session,
+            backend: Some((Arc::clone(self), session)),
             snapshot,
         };
         if let Some(transaction) = fixed {

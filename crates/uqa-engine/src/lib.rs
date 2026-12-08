@@ -218,7 +218,7 @@ pub use uqa_storage::FtsIndexStat;
 pub use uqa_scoring::ScoringMode;
 
 type TableFieldAnalyzerRegistry = uqa_storage::analyzer_binding::registry::FieldAnalyzerCatalog;
-type SessionPortalTableSnapshots = Arc<crate::state::TableRegistryMap>;
+type SessionPortalTableSnapshots = Arc<session::RetainedStatementTables>;
 type SessionPortalViewSnapshots = RetainedValue<uqa_sql::catalog::stored_view::ViewDefinitions>;
 type SessionPortalSQLFunctionSnapshots =
     RetainedValue<uqa_sql::routines::registry::RoutineRegistry>;
@@ -396,7 +396,7 @@ struct TransactionFrame {
 
 enum FixedTransactionSnapshot {
     Pinned(Arc<Engine>),
-    Detached(SessionPortalTableSnapshots),
+    Detached(Arc<crate::state::TableRegistryMap>),
 }
 
 impl FixedTransactionSnapshot {
