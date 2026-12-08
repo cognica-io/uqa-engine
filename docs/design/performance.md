@@ -4,7 +4,7 @@ This document records dated UQA Engine measurements, including controlled CI qua
 
 ## Result scans with complete counter coverage (2026-12-08 UTC)
 
-The dedicated ARM64 host compared `29ef9b78f` with `0e8be6892` on the 20,000-row analytical fixture. Each suite calibrated on 32 reference pairs, then measured 8 candidate/reference pairs. The lock workload passed all 16 comparisons against `eb3523590`. Both suites used the same candidate and reference executable hashes as the preceding signed run. [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47999504078/artifacts/16146337169)
+The dedicated ARM64 host compared `29ef9b78f` with `0e8be6892` on the 20,000-row analytical fixture. Each suite calibrated on 32 reference pairs, then measured 8 candidate/reference pairs. The lock workload passed all 16 comparisons against `eb3523590`. Both suites used the same candidate and reference executable hashes as the preceding signed run. The controller archived the signed evidence under run IDs `47952314613-1` and `47999504078-2`. [Intervals, hashes and archive locations for both runs](https://github.com/cognica-io/uqa-engine/issues/653#issuecomment-7510507059) · [Signed CI archive](https://github.com/cognica-io/uqa-engine/actions/runs/47999504078/artifacts/16146337169)
 
 | Workload | Reference median (ms) | UQA median (ms) | Paired ratio | Calibrated interval | Decision |
 | --- | ---: | ---: | ---: | ---: | --- |
