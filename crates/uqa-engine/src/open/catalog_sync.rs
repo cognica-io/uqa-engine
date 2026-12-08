@@ -322,6 +322,7 @@ impl Engine {
             .merge_private(catalog, &current.sequence_read_snapshot())?;
         snapshot.roles = sequences.roles.roles;
         snapshot.role_memberships = sequences.roles.memberships;
+        snapshot.database_security = sequences.roles.database;
         snapshot.sequences = sequences.catalog;
         snapshot.schemas = uqa_execution::schema::namespaces::authority::merge_private(
             catalog,

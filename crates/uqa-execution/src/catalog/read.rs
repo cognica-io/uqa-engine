@@ -418,7 +418,7 @@ impl CatalogReadView {
             security,
             role,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -431,7 +431,7 @@ impl CatalogReadView {
             security,
             role,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -444,7 +444,7 @@ impl CatalogReadView {
             security,
             role,
             &self.snapshot.definitions.roles,
-            &self.snapshot.definitions.role_memberships,
+            &self.snapshot.definitions,
         )
     }
 
@@ -498,7 +498,7 @@ impl CatalogReadView {
                     role,
                     privilege,
                     &self.snapshot.definitions.roles,
-                    &self.snapshot.definitions.role_memberships,
+                    &self.snapshot.definitions,
                 )
             })
     }

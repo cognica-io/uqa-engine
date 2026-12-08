@@ -240,6 +240,9 @@ fn unchanged_role_metadata_uses_the_committed_catalog_instead_of_stale_session_v
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     let values = restore_and_migrate(&catalog).unwrap();
     let current = RoleCatalogSnapshot {
+        database: uqa_core::memory::RetainedValue::new(
+            uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+        ),
         roles: uqa_core::memory::RetainedValue::new(values.roles),
         memberships: uqa_core::memory::RetainedValue::new(values.memberships),
     };
@@ -252,6 +255,9 @@ fn unchanged_role_metadata_uses_the_committed_catalog_instead_of_stale_session_v
     persist_roles(Some(&catalog), &current.roles, &roles).unwrap();
     let values = restore(&catalog).unwrap();
     let latest = RoleCatalogSnapshot {
+        database: uqa_core::memory::RetainedValue::new(
+            uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+        ),
         roles: uqa_core::memory::RetainedValue::new(values.roles),
         memberships: uqa_core::memory::RetainedValue::new(values.memberships),
     }

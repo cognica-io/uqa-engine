@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 use uqa_core::memory::RetainedValue;
-use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
+use uqa_sql::catalog::roles::{RoleDefinitions, RoleMembershipCatalog, RoleMemberships};
+use uqa_sql::catalog::security::database::{BoundDatabaseSecurity, DatabaseAuthority};
 use uqa_sql::{
     catalog::roles::{restoration, RoleDefinition, RoleMembership, RoleMembershipKey},
     SQLError,
@@ -31,18 +32,33 @@ pub struct RoleCatalogValues {
 pub struct RoleCatalogSnapshot {
     pub roles: RetainedValue<RoleDefinitions>,
     pub memberships: RetainedValue<RoleMemberships>,
+    pub database: RetainedValue<DatabaseAuthority>,
+}
+
+impl RoleMembershipCatalog for RoleCatalogSnapshot {
+    fn grants(&self) -> &RoleMemberships {
+        &self.memberships
+    }
+    fn current_database(&self) -> Option<&BoundDatabaseSecurity> {
+        Some(&self.database)
+    }
 }
 
 impl RoleCatalogSnapshot {
-    pub(crate) fn read(catalog: &dyn CatalogFacade) -> StorageBackendResult<Self> {
+    pub(crate) fn read(
+        catalog: &dyn CatalogFacade,
+        database: &DatabaseAuthority,
+    ) -> StorageBackendResult<Self> {
         let restored = restore(catalog)?;
-        let owner = super::super::database_lifecycle::snapshot_owner(catalog)?;
+        let database = super::super::database_lifecycle::snapshot_authority(
+            catalog,
+            &restored.roles,
+            database,
+        )?;
         Ok(Self {
             roles: RetainedValue::new(restored.roles),
-            memberships: RoleMemberships::snapshot_for_database(
-                RetainedValue::new(restored.memberships),
-                owner,
-            ),
+            memberships: RetainedValue::new(restored.memberships),
+            database: RetainedValue::new(database),
         })
     }
 
@@ -95,10 +111,7 @@ impl RoleCatalogSnapshot {
             if catalog.metadata_has_private_changes(
                 super::super::database_lifecycle::DATABASE_SECURITY_METADATA_KEY,
             )? {
-                memberships = RoleMemberships::snapshot_for_database(
-                    memberships,
-                    current.memberships.database_owner(),
-                );
+                self.database = current.database.clone();
             }
             self.memberships = memberships;
         }

@@ -11,7 +11,7 @@ use super::{
     routine_local_name,
 };
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     ast::{AlterRoutineStmt, CreateFunction},
     catalog::roles::role_inherits,
@@ -89,7 +89,7 @@ pub fn prepare_routine_replacement(
     def: &mut CreateFunction,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     signature: &str,
 ) -> Result<(), SQLError> {
     if !def.or_replace {

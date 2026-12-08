@@ -25,20 +25,35 @@ fn require_version(version: u32) -> StorageBackendResult<()> {
     )))
 }
 
-/// Read only the owning incarnation in the same transaction as the membership rows.
-pub(crate) fn snapshot_owner(
+/// Read the current database record in the transaction that selected the role catalog.
+pub(crate) fn snapshot_authority(
     catalog: &dyn CatalogFacade,
-) -> StorageBackendResult<uqa_core::catalog_role::RoleIdentity> {
-    #[derive(serde::Deserialize)]
-    struct Owner {
-        role_owner: uqa_core::catalog_role::RoleIdentity,
-    }
+    roles: &RoleDefinitions,
+    current: &DatabaseAuthority,
+) -> StorageBackendResult<DatabaseAuthority> {
     let Some(json) = catalog.get_metadata(DATABASE_SECURITY_METADATA_KEY)? else {
-        return Ok(BoundDatabaseSecurity::INITIAL_OWNER);
+        return current
+            .successor(&BoundDatabaseSecurity::bootstrap())
+            .map_err(|error| {
+                StorageBackendError::backend("database authority restoration", error)
+            });
     };
-    let stored: StoredDatabaseSecurity<Owner> = serde_json::from_str(&json)?;
+    versioned_authority(serde_json::from_str(&json)?, roles, current)
+}
+
+fn versioned_authority(
+    stored: StoredDatabaseSecurity<BoundDatabaseSecurity>,
+    roles: &RoleDefinitions,
+    current: &DatabaseAuthority,
+) -> StorageBackendResult<DatabaseAuthority> {
     require_version(stored.database_security_format)?;
-    Ok(stored.security.role_owner)
+    stored
+        .security
+        .validate(roles)
+        .map_err(StorageBackendError::Other)?;
+    current
+        .successor(&stored.security)
+        .map_err(|error| StorageBackendError::backend("database authority restoration", error))
 }
 
 pub(super) fn encode(
@@ -71,14 +86,7 @@ pub(super) fn restore(
     {
         let stored: StoredDatabaseSecurity<BoundDatabaseSecurity> =
             serde_json::from_value(value.expect("versioned database security exists"))?;
-        require_version(stored.database_security_format)?;
-        stored
-            .security
-            .validate(roles)
-            .map_err(StorageBackendError::Other)?;
-        return current.successor(&stored.security).map_err(|error| {
-            StorageBackendError::backend("database authority restoration", error)
-        });
+        return versioned_authority(stored, roles, current);
     }
     if !allow_migration {
         return Err(StorageBackendError::Other(

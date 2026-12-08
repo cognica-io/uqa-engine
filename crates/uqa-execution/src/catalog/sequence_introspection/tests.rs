@@ -58,6 +58,9 @@ fn sequence_introspection_retains_metadata_and_roles_together_across_complete_re
                 .unwrap(),
             ),
             roles: RoleCatalogSnapshot {
+                database: uqa_core::memory::RetainedValue::new(
+                    uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+                ),
                 roles: uqa_core::memory::RetainedValue::new(roles),
                 memberships: uqa_core::memory::RetainedValue::new(RoleMemberships::new()),
             },

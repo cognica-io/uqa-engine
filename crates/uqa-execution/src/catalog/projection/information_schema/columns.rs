@@ -50,7 +50,7 @@ pub(super) fn append_virtual_columns(
                             grant_option: false,
                         },
                         &definitions.roles,
-                        &definitions.role_memberships,
+                        definitions,
                     )
                 })
             {

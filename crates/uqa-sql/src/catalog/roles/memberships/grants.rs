@@ -12,13 +12,13 @@ use super::{
     RoleSubject, SQLError,
 };
 use crate::ast::RoleMembershipOptions;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use std::collections::BTreeSet;
 use uqa_core::catalog_role::PredefinedRole;
 
 pub(super) fn require_group_authority(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &(impl RoleSubject + ?Sized),
     target: &RoleBinding,
 ) -> Result<(), SQLError> {
@@ -36,7 +36,7 @@ pub(super) fn require_group_authority(
 
 pub(super) fn select_grantor(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &(impl RoleSubject + ?Sized),
     target: &RoleBinding,
     requested_grantor: Option<&RoleBinding>,
@@ -70,7 +70,7 @@ pub(super) fn select_grantor(
             );
         let may_grant = grantor.identity() == RoleIdentity::BOOTSTRAP
             || (grantor.identity() != target.identity()
-                && role_has_admin(memberships, grantor.identity(), target.identity()));
+                && role_has_admin(memberships.grants(), grantor.identity(), target.identity()));
         let name = &grantor.name;
         if !may_act || (is_grant && !may_grant) {
             return Err(insufficient_privilege(&if is_grant {
@@ -102,7 +102,7 @@ pub(super) fn select_grantor(
 }
 
 pub(super) fn validate_grant(
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     role: &RoleBinding,
     grantor: &RoleBinding,
     members: &[RoleBinding],
@@ -133,7 +133,7 @@ pub(super) fn validate_grant(
         return Err(circular());
     }
     // Remove every proposed recipient and its dependent grants together. A separate surviving ADMIN source is required for the grantor.
-    let mut remaining = memberships.clone();
+    let mut remaining = memberships.grants().clone();
     let recipients = members
         .iter()
         .map(RoleBinding::identity)

@@ -174,7 +174,7 @@ impl Source for Retained<'_, '_, '_> {
             self.role,
             SchemaACLPrivilege::Usage,
             &definitions.roles,
-            &definitions.role_memberships,
+            definitions,
             control,
             self.input,
         )

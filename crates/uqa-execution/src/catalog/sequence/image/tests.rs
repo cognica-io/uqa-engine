@@ -50,6 +50,9 @@ fn sequence_image_native_clones_and_captures_retain_decoded_allowance() {
     let source = SequenceReadSnapshot {
         catalog: uqa_core::memory::RetainedValue::new(clone),
         roles: RoleCatalogSnapshot {
+            database: uqa_core::memory::RetainedValue::new(
+                uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+            ),
             roles: uqa_core::memory::RetainedValue::default(),
             memberships: uqa_core::memory::RetainedValue::default(),
         },
@@ -102,6 +105,9 @@ fn fixture() -> SequenceReadSnapshot {
             .unwrap(),
         ),
         roles: RoleCatalogSnapshot {
+            database: uqa_core::memory::RetainedValue::new(
+                uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
+            ),
             roles: uqa_core::memory::RetainedValue::default(),
             memberships: uqa_core::memory::RetainedValue::default(),
         },

@@ -217,7 +217,7 @@ fn collect_table_statistics(
                     resolution.current_user(),
                     TableACLPrivilege::Select,
                     &definitions.roles,
-                    &definitions.role_memberships,
+                    definitions,
                 ) {
                     continue;
                 }

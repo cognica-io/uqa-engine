@@ -152,7 +152,7 @@ pub(super) fn schema_privilege(
         role,
         privilege,
         &definitions.roles,
-        &definitions.role_memberships,
+        definitions,
         control,
     )
 }

@@ -9,6 +9,7 @@ use super::{
     RoleDefinition, RoleIdentity, RoleMembership, RoleMembershipKey,
 };
 use crate::ast::RoleAttribute;
+use crate::catalog::roles::RoleMembershipCatalog;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::SQLError;
 use uqa_core::Value;
@@ -143,7 +144,7 @@ pub fn parse_pg_has_role_privileges(privileges: &str) -> Result<Vec<RolePrivileg
 
 pub fn pg_has_role_privilege(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     subject: Option<&(impl RoleSubject + ?Sized)>,
     target: Option<&str>,
     privilege: RolePrivilegeCheck,
@@ -177,7 +178,7 @@ pub fn pg_has_role_privilege(
 }
 
 pub fn role_has_transitive_admin(
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     member: RoleIdentity,
     role: RoleIdentity,
 ) -> bool {
@@ -185,7 +186,7 @@ pub fn role_has_transitive_admin(
 }
 
 fn find_admin(
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     member: RoleIdentity,
     role: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
@@ -212,7 +213,7 @@ fn find_admin(
 }
 
 pub fn role_reaches(
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     member: RoleIdentity,
     role: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
@@ -222,7 +223,7 @@ pub fn role_reaches(
 
 /// Visit each role in membership order, stopping once the caller has its answer.
 pub(crate) fn visit_reachable_roles(
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     member: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
     visit: impl FnMut(RoleIdentity) -> bool,
@@ -240,7 +241,7 @@ pub(crate) fn visit_reachable_roles(
 
 pub fn role_can_set(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     member: &(impl RoleSubject + ?Sized),
     role: &str,
 ) -> bool {
@@ -257,7 +258,7 @@ pub fn role_can_set(
 
 pub fn role_inherits(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     member: &(impl RoleSubject + ?Sized),
     role: &(impl RoleSubject + ?Sized),
 ) -> bool {
@@ -419,9 +420,14 @@ mod tests {
             "delegate",
             (false, true, false),
         );
-        let previous = grants.for_database(roles["old_owner"].identity());
-        let next = grants.for_database(roles["new_owner"].identity());
-        let has = |graph: &RoleMemberships, subject: &str, privilege| {
+        let mut first_database =
+            crate::catalog::security::database::BoundDatabaseSecurity::bootstrap();
+        first_database.role_owner = roles["old_owner"].identity();
+        let mut second_database = first_database.clone();
+        second_database.role_owner = roles["new_owner"].identity();
+        let previous = grants.for_database(Some(&first_database));
+        let next = grants.for_database(Some(&second_database));
+        let has = |graph: &dyn RoleMembershipCatalog, subject: &str, privilege| {
             pg_has_role_privilege(
                 &roles,
                 graph,
@@ -444,7 +450,8 @@ mod tests {
         assert!(!has(&previous, "delegate", RolePrivilegeCheck::Set));
         assert!(!has(&previous, "old_owner", RolePrivilegeCheck::Admin));
         assert!(!has(&next, "delegate", RolePrivilegeCheck::Usage));
-        assert!(previous.shares_roots(&next));
+        assert!(std::ptr::eq(previous.grants(), next.grants()));
+        assert!(!has(&grants, "old_owner", RolePrivilegeCheck::Member));
         assert!(grants
             .values()
             .all(|grant| grant.role.identity() != PredefinedRole::DATABASE_OWNER.identity));

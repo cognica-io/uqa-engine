@@ -7,7 +7,7 @@
 //! Read persisted schema ACLs without materializing names or unowned traversal scratch.
 
 use super::{RoleAttribute, SchemaACLPrivilege};
-use crate::catalog::roles::{RoleDefinition, RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinition, RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     catalog::{
         roles::{
@@ -36,7 +36,7 @@ pub fn role_has_schema_privilege_with_control(
     subject: &(impl RoleSubject + ?Sized),
     privilege: SchemaACLPrivilege,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     crate::catalog::work::inline(validate(security, roles, control, &mut ()))?;
@@ -56,7 +56,7 @@ pub async fn role_has_schema_privilege_from_input(
     subject: &RoleReference,
     privilege: SchemaACLPrivilege,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     control: &ProductionControl<'_>,
     input: &mut uqa_core::image_io::AsyncImageInput<'_>,
 ) -> Result<bool, SQLError> {
@@ -98,7 +98,7 @@ async fn allowed<'a>(
     security: SchemaPrivilegeView<'_>,
     resolve_subject: impl Fn() -> Result<Option<&'a RoleDefinition>, SQLError>,
     privilege: SchemaACLPrivilege,
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     control: &ProductionControl<'_>,
     work: &mut impl crate::catalog::work::Work,
 ) -> Result<bool, SQLError> {
@@ -148,7 +148,7 @@ async fn allowed<'a>(
 async fn inherits(
     subject: Option<&RoleDefinition>,
     role: RoleIdentity,
-    memberships: &RoleMemberships,
+    memberships: &(impl RoleMembershipCatalog + ?Sized),
     control: &ProductionControl<'_>,
     work: &mut impl crate::catalog::work::Work,
 ) -> Result<bool, SQLError> {

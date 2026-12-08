@@ -254,7 +254,7 @@ fn object_privilege_value(
                 arguments,
                 &context.catalog.current_role(),
                 &definitions.roles,
-                &definitions.role_memberships,
+                definitions,
                 control,
             )
         }

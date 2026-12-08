@@ -13,7 +13,7 @@ use super::{
 };
 use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{ast::RoleAttribute, catalog::SystemRelation};
 use std::ops::Deref;
 use uqa_core::{memory::OwnedMap, RelationIdentity};
@@ -152,7 +152,7 @@ pub fn has_table_privilege(
     subject: &(impl RoleSubject + ?Sized),
     check: TablePrivilegeCheck,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     !masks_table_write(relation, subject, check, roles)
         && role_has_privilege(security, subject, check, roles, memberships)
@@ -165,7 +165,7 @@ pub fn has_column_privilege(
     subject: &(impl RoleSubject + ?Sized),
     check: TablePrivilegeCheck,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     if !masks_table_write(relation, subject, check, roles) {
         return super::columns::role_has_column_privilege(

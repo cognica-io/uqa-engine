@@ -7,7 +7,7 @@
 //! Schema ACL privilege sets, grant paths, and dependency-aware revocation.
 
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::catalog::security::schema_registry::SchemaRegistry;
 use std::collections::BTreeSet;
 use uqa_core::catalog_acl::ACLGrantee;
@@ -143,7 +143,7 @@ pub fn select_acl_grantor(
     privilege: SchemaACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Option<String> {
     let current_user = current_user.role_name(roles)?;
     if role_inherits(roles, memberships, current_user, &security.role_owner) {
@@ -167,7 +167,7 @@ pub fn role_has_schema_privilege(
     subject: &(impl RoleSubject + ?Sized),
     privilege: SchemaACLPrivilege,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     role_has_schema_privilege_check(
         security,
@@ -186,7 +186,7 @@ pub fn role_has_schema_privilege_check(
     subject: &(impl RoleSubject + ?Sized),
     check: SchemaPrivilegeCheck,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> bool {
     if subject
         .role_definition(roles)
@@ -379,7 +379,7 @@ pub fn apply_schema_acl(
     privileges: &[SchemaACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &SchemaSecurity,
 ) -> Result<(SchemaSecurity, usize), SQLError> {
     let grantors = privileges

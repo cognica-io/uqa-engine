@@ -116,7 +116,7 @@ pub(crate) fn read_description(
     let privileges = SelectPrivileges {
         subject: &role,
         roles: &definitions.roles,
-        memberships: &definitions.role_memberships,
+        memberships: definitions,
         control: *control,
     };
     let read = |relation: VirtualRelation, columns: &[&str]| {

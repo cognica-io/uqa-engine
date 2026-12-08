@@ -12,7 +12,7 @@ use crate::{
     catalog::security::{object_grants::InquiryArguments, rights::Privilege},
 };
 use crate::{
-    catalog::roles::{RoleDefinitions, RoleMemberships, RoleReference},
+    catalog::roles::{RoleDefinitions, RoleMembershipCatalog, RoleReference},
     SQLError,
 };
 use uqa_core::{memory::ProductionControl, Value};
@@ -20,7 +20,7 @@ use uqa_core::{memory::ProductionControl, Value};
 pub struct LargeObjectPrivilegeInquiry<'a> {
     pub current: &'a RoleReference,
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
     pub compatibility_privileges: bool,
 }
 

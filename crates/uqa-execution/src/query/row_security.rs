@@ -65,15 +65,7 @@ pub(crate) fn qualifiers<'p>(
     table.row_security.qualifiers(
         command,
         predicate,
-        |role| {
-            role_inherits_with_control(
-                &definitions.roles,
-                &definitions.role_memberships,
-                subject,
-                role,
-                control,
-            )
-        },
+        |role| role_inherits_with_control(&definitions.roles, definitions, subject, role, control),
         control,
     )
 }

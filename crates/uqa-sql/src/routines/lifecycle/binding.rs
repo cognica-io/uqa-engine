@@ -13,7 +13,7 @@ use super::{
     wrong_routine_kind_error, RoutineDropResolution, RoutineDropTarget,
 };
 use crate::catalog::roles::identity::RoleSubject;
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     ast::{AlterRoutineKind, DropFunctionItem, DropFunctionStmt},
     catalog::roles::role_inherits,
@@ -242,7 +242,7 @@ pub fn ensure_routine_drop_owner(
     kind: &str,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Result<(), SQLError> {
     let schema = uqa_core::RelationIdentity::from_legacy_name(&function.def.name)
         .map_err(|error| SQLError::Internal(format!("resolve dropped routine schema: {error}")))?

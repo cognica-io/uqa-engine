@@ -162,7 +162,7 @@ pub fn usage_allowed(
     acl: Option<&[crate::ast::ObjectACLEntry]>,
     role: &crate::catalog::roles::RoleReference,
     roles: &crate::catalog::roles::RoleDefinitions,
-    memberships: &crate::catalog::roles::RoleMemberships,
+    memberships: &dyn crate::catalog::roles::RoleMembershipCatalog,
 ) -> bool {
     crate::catalog::security::object_acl::ObjectACLDefault::OwnerOnly.allowed(
         owner,
@@ -177,7 +177,7 @@ pub fn require_usage(
     server: &ForeignServerDefinition,
     role: &crate::catalog::roles::RoleReference,
     roles: &crate::catalog::roles::RoleDefinitions,
-    memberships: &crate::catalog::roles::RoleMemberships,
+    memberships: &dyn crate::catalog::roles::RoleMembershipCatalog,
 ) -> Result<(), SQLError> {
     if usage_allowed(
         &server.metadata.owner,

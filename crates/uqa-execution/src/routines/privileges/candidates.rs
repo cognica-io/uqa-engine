@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 use uqa_core::{catalog_acl::ACLGrantee, catalog_role::RoleIdentity};
-use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
+use uqa_sql::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use uqa_sql::{
     ast::{GrantRoutineStmt, RoutineRevokeBehavior},
     catalog::roles::RoleReference,
@@ -20,7 +20,7 @@ pub(super) struct GrantCandidateContext<'a> {
     pub(super) statement: &'a GrantRoutineStmt,
     pub(super) current_user: &'a RoleReference,
     pub(super) roles: &'a RoleDefinitions,
-    pub(super) memberships: &'a RoleMemberships,
+    pub(super) memberships: &'a dyn RoleMembershipCatalog,
     pub(super) grantees: &'a [ACLGrantee],
     pub(super) bound_grantees: &'a [Option<RoleIdentity>],
     pub(super) notices: &'a mut Vec<SQLNotice>,

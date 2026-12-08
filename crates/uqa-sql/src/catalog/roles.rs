@@ -26,6 +26,7 @@ pub mod tuple;
 use identity::RoleBinding;
 pub use identity::{RoleIdentity, RoleReference};
 mod membership_registry;
+pub use membership_registry::{DatabaseRoleView, RoleMembershipCatalog};
 pub mod memberships;
 pub use memberships::{role_can_set, role_inherits};
 
@@ -171,7 +172,7 @@ pub fn require_role_exists(roles: &RoleDefinitions, name: &str) -> Result<(), cr
 }
 pub fn require_set_role(
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
     current: &(impl identity::RoleSubject + ?Sized),
     target: &str,
 ) -> Result<(), crate::SQLError> {

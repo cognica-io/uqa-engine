@@ -9,7 +9,7 @@
 use super::object_acl;
 use crate::ast::{ColumnType, ObjectACLEntry, RoleAttribute};
 use crate::catalog::roles::{identity::RoleSubject, role_inherits, RoleReference};
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::SQLError;
 use uqa_core::{catalog_role::RoleIdentity, Value};
 
@@ -47,7 +47,7 @@ pub trait TypePrivilegeCatalog {
 pub struct TypePrivilegeInquiry<'a> {
     pub current_user: &'a RoleReference,
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
     pub catalog: &'a dyn TypePrivilegeCatalog,
 }
 

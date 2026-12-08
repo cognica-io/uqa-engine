@@ -9,7 +9,7 @@ use crate::{
     ast::RoleAttribute,
     catalog::roles::{
         identity::RoleSubject, memberships::role_inherits_with_control, RoleDefinitions,
-        RoleIdentity, RoleMemberships,
+        RoleIdentity, RoleMembershipCatalog,
     },
     SQLError,
 };
@@ -60,7 +60,7 @@ impl TableRowSecurity {
         owner: RoleIdentity,
         subject: &(impl RoleSubject + ?Sized),
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         referential_action: bool,
         control: &ProductionControl<'_>,
     ) -> Result<RowSecurityStatus, SQLError> {

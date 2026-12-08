@@ -53,7 +53,7 @@ impl BuiltinRoutinePermissions {
             |role| {
                 role_inherits_with_control(
                     &definitions.roles,
-                    &definitions.role_memberships,
+                    definitions,
                     &authority.current_role,
                     role,
                     control,

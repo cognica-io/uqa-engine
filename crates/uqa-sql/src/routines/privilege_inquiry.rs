@@ -8,7 +8,7 @@
 
 use super::security::routine_privilege_allowed;
 use crate::catalog::roles::{identity::RoleSubject, RoleReference};
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
     ast::{RoleAttribute, RoutineACLEntry},
     catalog::roles::role_inherits,
@@ -29,7 +29,7 @@ pub trait RoutinePrivilegeCatalog {
 pub struct RoutinePrivilegeInquiry<'a> {
     pub current_user: &'a RoleReference,
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
     pub catalog: &'a dyn RoutinePrivilegeCatalog,
 }
 

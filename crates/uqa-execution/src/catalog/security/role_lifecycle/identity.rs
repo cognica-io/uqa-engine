@@ -21,7 +21,11 @@ pub(super) fn reserve_membership_oid(
     let assigned = |oid| {
         let _roles = context.analysis.roles.role_definitions();
         let memberships = context.analysis.roles.role_memberships();
-        staged.contains(&oid) || memberships.values().any(|membership| membership.oid == oid)
+        staged.contains(&oid)
+            || memberships
+                .grants()
+                .values()
+                .any(|membership| membership.oid == oid)
     };
     crate::catalog::identity::reserve_catalog_oid(
         context.locks,

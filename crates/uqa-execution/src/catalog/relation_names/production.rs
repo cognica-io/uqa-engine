@@ -178,7 +178,7 @@ impl RelationNameCatalog<'_> {
             &resolution.current_user,
             SchemaACLPrivilege::Usage,
             &self.definitions.roles,
-            &self.definitions.role_memberships,
+            &self.definitions,
             control,
         ) {
             // Name lookup treats invalid persisted ACL references as an unusable namespace.

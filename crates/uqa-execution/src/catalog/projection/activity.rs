@@ -127,14 +127,7 @@ fn statuses(
 ) -> Result<Vec<Status>, SQLError> {
     let definitions = &catalog.snapshot().definitions;
     let current = context.current_role();
-    let inherits = |role| {
-        role_inherits(
-            &definitions.roles,
-            &definitions.role_memberships,
-            &current,
-            &role,
-        )
-    };
+    let inherits = |role| role_inherits(&definitions.roles, definitions, &current, &role);
     let all = inherits(PredefinedRole::READ_ALL_STATS.identity);
     let waits: HashMap<_, _> = context
         .locks

@@ -67,6 +67,7 @@ impl SnapshotSources {
                 roles: RoleCatalogSnapshot {
                     roles: durable.roles.clone(),
                     memberships: durable.role_memberships.clone(),
+                    database: durable.database_security.clone(),
                 },
             },
         ))?);

@@ -8,7 +8,7 @@
 
 use crate::ast::ObjectACLEntry;
 use crate::catalog::roles::{identity::RoleSubject, role_inherits, RoleDefinition, RoleReference};
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::SQLError;
 use std::collections::BTreeSet;
 use uqa_core::{catalog_acl::ACLGrantee, catalog_role::RoleIdentity};
@@ -109,7 +109,7 @@ pub struct UsagePrivilegeObject<'a> {
 
 pub struct UsageGrantRoles<'a> {
     pub roles: &'a RoleDefinitions,
-    pub memberships: &'a RoleMemberships,
+    pub memberships: &'a dyn RoleMembershipCatalog,
     pub current: &'a RoleReference,
     pub grantees: &'a [Option<RoleIdentity>],
 }
@@ -202,7 +202,7 @@ pub(super) fn check_grant_option_recipient(
     grantee: Option<RoleIdentity>,
     grantor: Option<RoleIdentity>,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Result<(), SQLError> {
     let recipient = grant_option_recipient(grantee)?;
     if let Some(grantor) = grantor {
@@ -218,7 +218,7 @@ pub(super) fn check_independent_grant_option(
     recipient: RoleIdentity,
     grantor: RoleIdentity,
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Result<(), SQLError> {
     if grantor == owner {
         return Ok(());
@@ -294,7 +294,7 @@ pub fn select_grantor(
     acl: Option<&[ObjectACLEntry]>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
-    memberships: &RoleMemberships,
+    memberships: &dyn RoleMembershipCatalog,
 ) -> Option<RoleIdentity> {
     if role_inherits(roles, memberships, current_user, &owner) {
         return Some(owner);

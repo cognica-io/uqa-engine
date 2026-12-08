@@ -20,7 +20,7 @@ pub fn read_role_snapshot(
         return Ok(current);
     };
     with_read_transaction(independent, |catalog| {
-        let snapshot = RoleCatalogSnapshot::read(catalog)?;
+        let snapshot = RoleCatalogSnapshot::read(catalog, &current.database)?;
         if preserve_private {
             snapshot.merge_private(bound, &current)
         } else {

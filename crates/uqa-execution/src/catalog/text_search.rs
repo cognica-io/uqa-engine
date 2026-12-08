@@ -131,13 +131,7 @@ impl TextSearchContext<'_> {
         let definitions = &catalog.snapshot().definitions;
         let current = self.catalog.current_role();
         let owns = |owner| {
-            role_inherits_with_control(
-                &definitions.roles,
-                &definitions.role_memberships,
-                &current,
-                &owner,
-                control,
-            )
+            role_inherits_with_control(&definitions.roles, definitions, &current, &owner, control)
         };
         if owns(object.owner)? {
             return Ok(());

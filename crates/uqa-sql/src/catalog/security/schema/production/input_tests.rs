@@ -5,7 +5,9 @@
 //
 
 use super::*;
-use crate::catalog::roles::{identity::RoleBinding, RoleDefinition, RoleMembership};
+use crate::catalog::roles::{
+    identity::RoleBinding, RoleDefinition, RoleMembership, RoleMemberships,
+};
 use std::{cell::Cell, sync::Arc};
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},

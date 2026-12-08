@@ -7,7 +7,7 @@
 use super::*;
 use crate::{
     ast::{GrantTableTarget, Statement},
-    catalog::roles::{RoleDefinition, RoleReference},
+    catalog::roles::{RoleDefinition, RoleMemberships, RoleReference},
 };
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 

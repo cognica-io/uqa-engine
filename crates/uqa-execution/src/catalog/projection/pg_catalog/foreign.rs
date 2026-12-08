@@ -202,12 +202,7 @@ pub fn visible_user_mappings(
                 None => str_value("public"),
                 Some(role) => names.get(&role).copied().map_or(Value::Null, str_value),
             };
-            let options = if key.options_visible(
-                server,
-                current,
-                &definitions.roles,
-                &definitions.role_memberships,
-            ) {
+            let options = if key.options_visible(server, current, &definitions.roles, definitions) {
                 mapping_options(mapping)?
             } else {
                 Value::Null

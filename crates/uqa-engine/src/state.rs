@@ -504,7 +504,7 @@ impl DurableCatalogState {
             system_relation_security: self.system_relation_security.snapshot(),
             sql_user_functions: self.sql_user_functions.snapshot(),
             roles: self.roles.snapshot(),
-            role_memberships: self.database_membership_snapshot(),
+            role_memberships: self.role_memberships.snapshot(),
             triggers: self.triggers.snapshot(),
             rules: self.rules.snapshot(),
         }

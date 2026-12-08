@@ -214,6 +214,17 @@ pub struct CatalogDefinitionSnapshot {
     pub rules: RetainedValue<uqa_sql::catalog::events::RuleCatalog>,
 }
 
+impl uqa_sql::catalog::roles::RoleMembershipCatalog for CatalogDefinitionSnapshot {
+    fn grants(&self) -> &RoleMemberships {
+        &self.role_memberships
+    }
+    fn current_database(
+        &self,
+    ) -> Option<&uqa_sql::catalog::security::database::BoundDatabaseSecurity> {
+        Some(&self.database_security)
+    }
+}
+
 impl CatalogReadView {
     pub fn new(snapshot: CatalogReadSnapshot) -> Self {
         let control = ProductionControl::uncontrolled();

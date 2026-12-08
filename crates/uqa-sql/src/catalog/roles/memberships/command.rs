@@ -10,6 +10,7 @@ use super::{
     grants, RoleAttribute, RoleBinding, RoleDefinition, RoleMembership, RoleMembershipKey,
     RoleSubject, SQLError,
 };
+use crate::catalog::roles::RoleMembershipCatalog;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{
     ast::{AlterRoleStmt, GrantRoleStmt, RoleMembershipAction, RoleMembershipOptions},
@@ -82,7 +83,7 @@ impl MembershipTarget {
     pub fn authorize_group(
         names: &dyn RoleReferenceNames,
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         current: &(impl RoleSubject + ?Sized),
         statement: &AlterRoleStmt,
     ) -> Result<Self, SQLError> {
@@ -104,7 +105,7 @@ impl MembershipTarget {
     /// Capture authority before execution waits on the target; subsequent graph checks do not repeat this authorization.
     pub fn authorize(
         roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        memberships: &dyn RoleMembershipCatalog,
         current: &(impl RoleSubject + ?Sized),
         target: &RoleReference,
         recipients: &MembershipRecipients,
@@ -129,7 +130,7 @@ impl MembershipTarget {
         })
     }
 
-    pub fn validate_graph(&self, memberships: &RoleMemberships) -> Result<(), SQLError> {
+    pub fn validate_graph(&self, memberships: &dyn RoleMembershipCatalog) -> Result<(), SQLError> {
         if self.is_grant {
             grants::validate_grant(
                 memberships,

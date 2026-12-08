@@ -60,7 +60,7 @@ impl RoleCatalogGuards for SequenceReadSnapshot {
     }
 
     fn role_memberships(&self) -> RoleMembershipRead<'_> {
-        Box::new(self.roles.memberships.as_ref())
+        Box::new(&self.roles)
     }
 }
 
@@ -251,7 +251,7 @@ pub fn read_sequence_snapshot(
         };
     };
     with_read_transaction(independent, |catalog| {
-        let roles = RoleCatalogSnapshot::read(catalog)?;
+        let roles = RoleCatalogSnapshot::read(catalog, &current.roles.database)?;
         let (rows, recorded) = if preserve_private {
             current.roles = roles.merge_private(bound, &current.roles)?;
             match bound {

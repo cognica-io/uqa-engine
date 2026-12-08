@@ -191,7 +191,7 @@ impl LargeObjectContext<'_> {
         LargeObjectPrivilegeInquiry {
             current: &catalog.current_role(),
             roles: &definitions.roles,
-            memberships: &definitions.role_memberships,
+            memberships: definitions,
             compatibility_privileges: self.state.compatibility_privileges(),
         }
         .check(arguments, control, |update| {
@@ -236,7 +236,7 @@ impl LargeObjectContext<'_> {
         if !self.state.compatibility_privileges()
             && !metadata.allows(
                 &definitions.roles,
-                &definitions.role_memberships,
+                definitions,
                 &self.names.current_role(),
                 LargeObjectPrivilege::Select,
                 false,
