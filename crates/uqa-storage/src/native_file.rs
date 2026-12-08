@@ -21,6 +21,8 @@ fn supports_local_coordination(filesystem: &libc::statfs) -> bool {
     use linux_raw_sys::general::{
         BTRFS_SUPER_MAGIC, EXT4_SUPER_MAGIC, RAMFS_MAGIC, TMPFS_MAGIC, XFS_SUPER_MAGIC,
     };
+    // The Linux UAPI defines 32-bit magic values. Some libc ABIs return them in a signed word.
+    let magic = i128::from(filesystem.f_type);
     [
         EXT4_SUPER_MAGIC,
         XFS_SUPER_MAGIC,
@@ -28,8 +30,8 @@ fn supports_local_coordination(filesystem: &libc::statfs) -> bool {
         TMPFS_MAGIC,
         RAMFS_MAGIC,
     ]
-    .map(|kind| kind as _)
-    .contains(&filesystem.f_type)
+    .into_iter()
+    .any(|kind| magic == i128::from(kind) || magic == i128::from(kind.cast_signed()))
 }
 
 #[cfg(target_os = "macos")]

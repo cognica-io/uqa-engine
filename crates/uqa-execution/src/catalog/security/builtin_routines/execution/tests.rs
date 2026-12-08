@@ -151,7 +151,7 @@ fn builtin_permission_snapshots_and_bootstrap_authority_are_retained() {
     let authority = revoked.restricted.as_ref().unwrap();
     let allowed = BuiltinRoutinePermissions::from_roles(
         authority.roles.clone(),
-        Default::default(),
+        uqa_core::memory::RetainedValue::default(),
         "reader".into(),
     );
     let lower = binding("lower", &["text"]);
