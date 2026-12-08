@@ -50,11 +50,8 @@ impl RoleCatalogSnapshot {
         database: &DatabaseAuthority,
     ) -> StorageBackendResult<Self> {
         let restored = restore(catalog)?;
-        let database = super::super::database_lifecycle::snapshot_authority(
-            catalog,
-            &restored.roles,
-            database,
-        )?;
+        let database =
+            super::super::database_lifecycle::restore(catalog, &restored.roles, false, database)?;
         Ok(Self {
             roles: RetainedValue::new(restored.roles),
             memberships: RetainedValue::new(restored.memberships),
