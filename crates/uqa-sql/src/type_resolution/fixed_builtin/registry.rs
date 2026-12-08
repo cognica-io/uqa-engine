@@ -54,7 +54,7 @@ mod type_support;
 pub(super) use index::Overloads;
 
 pub(super) struct Signature {
-    pub(super) oid: Option<u32>,
+    pub(super) oid: Option<std::num::NonZeroU32>,
     pub(super) argument_types: &'static [ColumnType],
     pub(super) argument_names: &'static [&'static str],
     pub(super) defaults: &'static [ScalarExpr],
@@ -109,7 +109,7 @@ impl Signature {
         self
     }
 
-    pub(super) fn with_catalog_oid(mut self, oid: u32) -> Self {
+    pub(super) fn with_catalog_oid(mut self, oid: std::num::NonZeroU32) -> Self {
         self.oid = Some(oid);
         self
     }
@@ -119,7 +119,7 @@ impl Signature {
         name: &str,
         types: &[String],
         control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<Option<u32>, crate::SQLError> {
+    ) -> Result<Option<std::num::NonZeroU32>, crate::SQLError> {
         match self.oid {
             Some(oid) => Ok(Some(oid)),
             None => crate::catalog::builtin_routines::declaration_oid(name, types, control),

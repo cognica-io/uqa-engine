@@ -19,7 +19,7 @@ pub struct FunctionBinding {
     pub object_id: Option<[u8; 16]>,
     /// pg_proc identity selected for a catalog built-in. Parser-only operations have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub builtin_oid: Option<u32>,
+    pub builtin_oid: Option<std::num::NonZeroU32>,
     /// Bound names are replaced as a whole when a routine is renamed.
     pub name: Box<str>,
     pub argument_types: Vec<String>,
@@ -438,6 +438,42 @@ pub enum RangeFunctionOperation {
 }
 
 impl FunctionDispatch {
+    /// Backend operations identify exactly one catalog procedure even in stored calls that predate explicit procedure OIDs.
+    fn backend_procedure(self) -> Option<std::num::NonZeroU32> {
+        match self {
+            Self::LockObservation(operation) => Some(operation.identity().nonzero_oid()),
+            Self::Backend(operation) => Some(operation.entry().identity().nonzero_oid()),
+            _ => None,
+        }
+    }
+
+    /// These older call records can retain a procedure signature alongside the selected implementation. Operator and parser nodes have separate identities.
+    fn retains_procedure_signature(self) -> bool {
+        matches!(
+            self,
+            Self::ObjectPrivilege(_)
+                | Self::CollationFor { .. }
+                | Self::TypeOf { .. }
+                | Self::TextOutput(_)
+                | Self::ToBinInt4
+                | Self::ToBinInt8
+                | Self::ToHexInt4
+                | Self::ToHexInt8
+                | Self::ToOctInt4
+                | Self::ToOctInt8
+                | Self::RandomInt4Range
+                | Self::RandomInt8Range
+                | Self::RandomNumericRange
+                | Self::RegexSubstring
+                | Self::SimilarSubstring
+                | Self::ArraySortJson
+                | Self::JsonPath { .. }
+                | Self::Range { .. }
+                | Self::Enum { .. }
+                | Self::TypeSupport { .. }
+        )
+    }
+
     /// Whether this expression retains SQL concatenation syntax and operand roles.
     #[must_use]
     pub const fn is_concatenation(self) -> bool {
@@ -716,7 +752,7 @@ impl FunctionBinding {
         control.finish(
             Self {
                 object_id: None,
-                builtin_oid: None,
+                builtin_oid: dispatch.backend_procedure(),
                 name,
                 argument_types: Vec::new(),
                 builtin: true,
@@ -866,11 +902,25 @@ impl FunctionBinding {
         mut self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Self, super::stored_input::InputError> {
+        let backend_oid = self.dispatch.and_then(FunctionDispatch::backend_procedure);
+        if let Some(oid) = backend_oid {
+            if self
+                .builtin_oid
+                .replace(oid)
+                .is_some_and(|stored| stored != oid)
+            {
+                return Err(super::stored_input::InputError::Invalid);
+            }
+        }
         if let Some(oid) = self.builtin_oid {
             if !self.builtin
                 || self.object_id.is_some()
                 || self.resolution_error.is_some()
-                || crate::catalog::builtin_routines::builtin_routine_identity(oid).is_none()
+                || crate::catalog::builtin_routines::builtin_routine_identity(oid.get()).is_none()
+                || (self.dispatch.is_some()
+                    && backend_oid.is_none()
+                    && crate::catalog::builtin_routines::backend_dispatch(i64::from(oid.get()))
+                        .is_some())
             {
                 return Err(super::stored_input::InputError::Invalid);
             }
@@ -878,6 +928,9 @@ impl FunctionBinding {
         if self.builtin
             && self.object_id.is_none()
             && self.builtin_oid.is_none()
+            && self
+                .dispatch
+                .is_none_or(FunctionDispatch::retains_procedure_signature)
             && self.resolution_error.is_none()
         {
             self.builtin_oid = crate::catalog::builtin_routines::declaration_oid(
@@ -894,7 +947,9 @@ impl FunctionBinding {
         }
         if self.dispatch.is_none() {
             self.dispatch = match self.builtin_oid {
-                Some(oid) => crate::catalog::builtin_routines::backend_dispatch(i64::from(oid)),
+                Some(oid) => {
+                    crate::catalog::builtin_routines::backend_dispatch(i64::from(oid.get()))
+                }
                 None => self.legacy_conditional(),
             };
         }

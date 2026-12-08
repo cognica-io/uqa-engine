@@ -219,9 +219,16 @@ fn function_binding_builtin_identity_is_backward_compatible() {
         serde_json::from_str(r#"{"name":"app.f","argument_types":["text"]}"#).unwrap();
     assert!(!legacy.builtin);
 
+    let declared = crate::catalog::builtin_routines::declaration_oid(
+        "pg_catalog.reverse",
+        &["text".into()],
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .unwrap()
+    .unwrap();
     let builtin = FunctionBinding {
         object_id: None,
-        builtin_oid: None,
+        builtin_oid: Some(declared),
         name: "pg_catalog.reverse".into(),
         argument_types: vec!["text".into()],
         builtin: true,
@@ -237,6 +244,11 @@ fn function_binding_builtin_identity_is_backward_compatible() {
         serde_json::from_str::<FunctionBinding>(&encoded).unwrap(),
         builtin
     );
+    let old: FunctionBinding = serde_json::from_str(
+        r#"{"name":"pg_catalog.reverse","argument_types":["text"],"builtin":true}"#,
+    )
+    .unwrap();
+    assert_eq!(old, builtin);
 }
 
 #[test]

@@ -41,7 +41,7 @@ macro_rules! declaration {
                         routine_type(ENTRY.return_type),
                     )
                     .with_dispatch(FunctionDispatch::$variant($operation))
-                    .with_catalog_oid(ENTRY.identity().oid)]
+                    .with_catalog_oid(ENTRY.identity().nonzero_oid())]
                 });
                 overloads!(&*SIGNATURES, 1)
             },

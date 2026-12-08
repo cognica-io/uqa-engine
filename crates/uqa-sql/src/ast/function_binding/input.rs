@@ -32,7 +32,7 @@ pub(super) struct StoredBinding {
     #[serde(default)]
     object_id: Option<[u8; 16]>,
     #[serde(default)]
-    builtin_oid: Option<u32>,
+    builtin_oid: Option<std::num::NonZeroU32>,
     name: Box<str>,
     argument_types: Vec<String>,
     #[serde(default)]
@@ -128,7 +128,11 @@ impl<'a> Input<'a, '_> {
                         .map(|oid| CollationSelection::from_oid(oid).ok_or_else(invalid))
                         .transpose()?;
                 }
-                8 => builtin_oid = optional(token)?,
+                8 => {
+                    builtin_oid = optional(token)?
+                        .map(|oid| std::num::NonZeroU32::new(oid).ok_or_else(invalid))
+                        .transpose()?;
+                }
                 _ => unreachable!("declared function binding field"),
             }
             Ok(())

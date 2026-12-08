@@ -86,7 +86,7 @@ impl ForeignCreationContext<'_> {
                 return_oid: routine.return_type,
                 binding: FunctionBinding {
                     object_id: None,
-                    builtin_oid: Some(oid),
+                    builtin_oid: Some(std::num::NonZeroU32::new(oid).expect("catalog routine OID")),
                     name: relation.qualified_name().into_boxed_str(),
                     argument_types: display.to_vec(),
                     builtin: true,

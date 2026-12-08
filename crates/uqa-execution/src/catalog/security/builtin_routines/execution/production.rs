@@ -94,7 +94,7 @@ impl BuiltinRoutinePermissions {
         }
         if let Some(routine) = binding
             .builtin_oid
-            .and_then(uqa_sql::catalog::builtin_routines::builtin_routine_identity)
+            .and_then(|oid| uqa_sql::catalog::builtin_routines::builtin_routine_identity(oid.get()))
         {
             self.require_selected_with_control(routine, control)?;
         }

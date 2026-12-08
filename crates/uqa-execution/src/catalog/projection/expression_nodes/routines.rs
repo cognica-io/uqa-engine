@@ -92,7 +92,7 @@ impl Routines<'_, '_> {
             let entry = selected
                 .binding
                 .builtin_oid
-                .and_then(|oid| bootstrap_routine_by_oid(i64::from(oid)))
+                .and_then(|oid| bootstrap_routine_by_oid(i64::from(oid.get())))
                 .ok_or_else(|| {
                     SQLError::Internal(format!(
                         "selected builtin {} has no catalog signature",

@@ -52,7 +52,7 @@ impl BuiltinFunctionOverload {
         }
         Ok(Some(Self::from_catalog_types(
             entry.name,
-            Some(entry.identity().oid),
+            Some(entry.identity().nonzero_oid()),
             crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid)
                 .map(crate::ast::FunctionDispatch::TextOutput)
                 .or_else(|| {
@@ -75,7 +75,7 @@ impl BuiltinFunctionOverload {
     )]
     pub(crate) fn from_catalog_types(
         local: &str,
-        oid: Option<u32>,
+        oid: Option<std::num::NonZeroU32>,
         dispatch: Option<crate::ast::FunctionDispatch>,
         labels: &[&str],
         arguments: Produced<Vec<ColumnType>>,

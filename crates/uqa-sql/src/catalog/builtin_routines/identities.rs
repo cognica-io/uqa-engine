@@ -9,6 +9,7 @@
 use super::PG18_BUILTIN_ROUTINE_GROUPS;
 use crate::ast::FunctionDispatch;
 use crate::catalog::lock_observation::LockObservation;
+use std::num::NonZeroU32;
 use uqa_core::memory::ProductionControl;
 
 pub use crate::catalog::security::builtin_routines::BuiltinRoutineIdentity;
@@ -18,7 +19,7 @@ pub fn declaration_oid(
     name: &str,
     types: &[String],
     control: &ProductionControl<'_>,
-) -> Result<Option<u32>, crate::SQLError> {
+) -> Result<Option<NonZeroU32>, crate::SQLError> {
     with_catalog_name(name, control, |local| signature_oid(local, types, control))
 }
 
@@ -26,7 +27,7 @@ fn signature_oid(
     local: &str,
     types: &[String],
     control: &ProductionControl<'_>,
-) -> Result<Option<u32>, crate::SQLError> {
+) -> Result<Option<NonZeroU32>, crate::SQLError> {
     for entry in super::bootstrap_routines_named(local) {
         if entry.argument_types.len() != types.len() {
             continue;
@@ -41,7 +42,7 @@ fn signature_oid(
             }
         }
         if matches {
-            return Ok(Some(entry.identity().oid));
+            return Ok(Some(entry.identity().nonzero_oid()));
         }
     }
     Ok(if types.is_empty() {
@@ -52,21 +53,21 @@ fn signature_oid(
 }
 
 /// A registry call selected by name has its published registry identity.
-pub(crate) fn named_routine_oid(name: &str) -> Option<u32> {
+pub(crate) fn named_routine_oid(name: &str) -> Option<NonZeroU32> {
     lookup_catalog_name(name, additional_routine_oid)
 }
 
 pub(crate) fn named_routine_oid_with_control(
     name: &str,
     control: &ProductionControl<'_>,
-) -> Result<Option<u32>, crate::SQLError> {
+) -> Result<Option<NonZeroU32>, crate::SQLError> {
     with_catalog_name(name, control, |local| Ok(additional_routine_oid(local)))
 }
 
-fn additional_routine_oid(local: &str) -> Option<u32> {
+fn additional_routine_oid(local: &str) -> Option<NonZeroU32> {
     additional_identities()
         .find(|routine| routine.name == local)
-        .map(|routine| routine.oid)
+        .map(BuiltinRoutineIdentity::nonzero_oid)
 }
 
 pub(crate) fn lookup_catalog_name<T>(
@@ -85,15 +86,30 @@ fn with_catalog_name<T>(
     select: impl FnOnce(&str) -> Result<Option<T>, crate::SQLError>,
 ) -> Result<Option<T>, crate::SQLError> {
     control.check()?;
-    // A canonical catalog reference already borrows the same identifier that the SQL name scanner returns.
-    let local = name.strip_prefix("pg_catalog.").unwrap_or(name);
-    if !local.is_empty()
-        && local.len() <= crate::catalog::name::MAX_BYTES
-        && local
+    // Built-in set and scalar classification also runs before overload binding. Keep ordinary identifiers allocation-free, including mixed-case and qualified lookup.
+    if name.len() <= 2 * crate::catalog::name::MAX_BYTES + 1
+        && !name
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .any(|byte| byte == b'"' || byte.is_ascii_whitespace())
     {
-        return select(local);
+        let local = match name.split_once('.') {
+            Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
+            Some(_) => return Ok(None),
+            None => name,
+        };
+        if local.is_empty() || local.contains('.') {
+            return Ok(None);
+        }
+        let local = crate::catalog::name::prefix(local, 0);
+        if !local.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return select(local);
+        }
+        let mut bytes = [0; crate::catalog::name::MAX_BYTES];
+        let bytes = &mut bytes[..local.len()];
+        bytes.copy_from_slice(local.as_bytes());
+        let folded = std::str::from_utf8_mut(bytes).expect("borrowed UTF-8 identifier");
+        folded.make_ascii_lowercase();
+        return select(folded);
     }
     let Some(parts) = crate::parse_regobject_name_with_control(name, control)? else {
         return Ok(None);

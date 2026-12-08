@@ -20,7 +20,7 @@ use uqa_core::memory::{MemoryReservation, Produced, ProductionControl};
 #[derive(Debug)]
 pub struct FunctionBindingParts {
     pub object_id: Option<[u8; 16]>,
-    pub builtin_oid: Option<u32>,
+    pub builtin_oid: Option<std::num::NonZeroU32>,
     pub name: Produced<String>,
     pub argument_types: Produced<Vec<String>>,
     pub builtin: bool,

@@ -139,7 +139,13 @@ impl Fields<'_> {
         let (builtin, builtin_oid) = match self.binary.array::<1>().await?[0] {
             0 => (false, None),
             1 => (true, None),
-            2 => (true, Some(u32::from_le_bytes(self.binary.array().await?))),
+            2 => (
+                true,
+                Some(
+                    std::num::NonZeroU32::new(u32::from_le_bytes(self.binary.array().await?))
+                        .ok_or_else(|| invalid("routine OID"))?,
+                ),
+            ),
             _ => return Err(invalid("routine identity tag")),
         };
         let input_collation = self
@@ -179,7 +185,10 @@ impl Fields<'_> {
         let oid = self.catalog_oid().await?;
         let (mut binding, memory) = self.function_binding_fields().await?.into_parts();
         if binding.builtin {
-            binding.builtin_oid.get_or_insert(oid);
+            binding.builtin_oid.get_or_insert(
+                std::num::NonZeroU32::new(oid)
+                    .ok_or_else(|| invalid("foreign callback identity"))?,
+            );
         }
         let value = ForeignWrapperFunction { oid, binding };
         if !value.has_valid_identity() {

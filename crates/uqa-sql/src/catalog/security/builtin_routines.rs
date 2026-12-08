@@ -18,6 +18,12 @@ pub struct BuiltinRoutineIdentity {
     pub argument_types: &'static [i64],
 }
 
+impl BuiltinRoutineIdentity {
+    pub fn nonzero_oid(self) -> std::num::NonZeroU32 {
+        std::num::NonZeroU32::new(self.oid).expect("catalog builtin OID")
+    }
+}
+
 use super::object_acl;
 use crate::catalog::roles::RoleDefinitions;
 use crate::{ast::RoutineACLEntry, catalog::roles::RoleIdentity, SQLError};
