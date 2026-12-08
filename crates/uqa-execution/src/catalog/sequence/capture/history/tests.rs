@@ -41,7 +41,14 @@ fn fixture() -> SequenceCaptureSource {
             memberships: uqa_core::memory::RetainedValue::default(),
         },
     };
-    SequenceCaptureSource::new(definitions)
+    let roles = definitions.roles.roles.identity();
+    let memberships = definitions.roles.memberships.identity();
+    let database = definitions.roles.database.identity();
+    let source = SequenceCaptureSource::new(definitions);
+    assert!(!roles.is_alive());
+    assert!(!memberships.is_alive());
+    assert!(!database.is_alive());
+    source
 }
 
 fn value(object_id: [u8; 16], current: i64, called: bool) -> NontransactionalSequenceValue {
@@ -73,7 +80,6 @@ fn sequence_value_capture_joins_original_object_and_definition_before_admission(
         .definitions
         .as_ref()
         .unwrap()
-        .catalog
         .values()
         .next()
         .copied()
@@ -99,7 +105,7 @@ fn sequence_value_capture_joins_original_object_and_definition_before_admission(
         .unwrap();
     let temporary = RelationIdentity::new("pg_temp_1", "x".repeat(1 << 20));
     let definitions = source.definitions.as_mut().unwrap();
-    uqa_core::memory::RetainedValue::make_mut(&mut definitions.catalog)
+    RetainedValue::make_mut(definitions)
         .insert(
             temporary,
             SequenceRecord {
@@ -157,7 +163,7 @@ fn sequence_value_capture_joins_original_object_and_definition_before_admission(
 fn sequence_history_publication_preserves_unread_cuts_and_native_session_observations() {
     let registry = MemoryCaptureRegistry::new();
     let source = fixture();
-    let weak = source.definitions.as_ref().unwrap().catalog.identity();
+    let weak = source.definitions.as_ref().unwrap().identity();
     let cell = registry.cell(source).unwrap();
     let key = cell.key().unwrap();
     cell.write()
@@ -224,18 +230,17 @@ fn sequence_history_prepares_every_successor_before_effects_and_preserves_abando
     let memory = uqa_core::memory::MemoryBudget::new(1 << 20);
     let original = fixture();
     let mut catalog = SequenceCatalog::with_budget(&memory);
-    for (relation, record) in original.definitions.as_ref().unwrap().catalog.iter() {
+    let definitions = original.definitions.as_ref().unwrap();
+    for (relation, record) in definitions.iter() {
         catalog
             .insert(
                 relation.clone(),
                 *record,
-                original.definitions.as_ref().unwrap().catalog.security()[relation].clone(),
+                definitions.security()[relation].clone(),
             )
             .unwrap();
     }
-    let mut definitions = original.definitions.unwrap();
-    definitions.catalog = uqa_core::memory::RetainedValue::new(catalog);
-    let mut source = SequenceCaptureSource::new(definitions);
+    let mut source = SequenceCaptureSource::from_catalog(RetainedValue::new(catalog));
     source
         .record(
             [7; 16],

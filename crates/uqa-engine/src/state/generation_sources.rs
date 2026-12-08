@@ -11,11 +11,8 @@ use crate::{NontransactionalSequenceSource, TableDataSnapshot};
 use std::collections::BTreeMap;
 use uqa_core::RelationIdentity;
 use uqa_execution::catalog::{
-    comments::snapshot::CommentCaptureSource,
-    foreign::capture::ForeignTableCaptureSource,
-    security::roles::persistence::RoleCatalogSnapshot,
-    sequence::{capture::SequenceCaptureSource, snapshot::SequenceReadSnapshot},
-    table_capture::TableMetadataCaptureSource,
+    comments::snapshot::CommentCaptureSource, foreign::capture::ForeignTableCaptureSource,
+    sequence::capture::SequenceCaptureSource, table_capture::TableMetadataCaptureSource,
 };
 use uqa_storage::{
     memory_capture::{MemoryCaptureCell, MemoryCaptureRegistry},
@@ -61,15 +58,8 @@ impl SnapshotSources {
         durable: &DurableCatalogSnapshot,
     ) -> StorageBackendResult<Self> {
         let registry = tables.registry();
-        let sequences = std::sync::Arc::new(registry.cell(SequenceCaptureSource::new(
-            SequenceReadSnapshot {
-                catalog: durable.sequences.clone(),
-                roles: RoleCatalogSnapshot {
-                    roles: durable.roles.clone(),
-                    memberships: durable.role_memberships.clone(),
-                    database: durable.database_security.clone(),
-                },
-            },
+        let sequences = std::sync::Arc::new(registry.cell(SequenceCaptureSource::from_catalog(
+            durable.sequences.clone(),
         ))?);
         let catalogs = catalogs::CatalogSources::new(registry, durable)?;
         let resources = resources::ResourceSources::new(registry, durable)?;

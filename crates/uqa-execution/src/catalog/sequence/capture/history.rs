@@ -8,13 +8,14 @@
 
 use super::CapturedSequences;
 use crate::catalog::sequence::{
+    registry::SequenceCatalog,
     session::{
         NontransactionalSequenceValue, NontransactionalSequenceValues, PreparedSequenceHistory,
         SessionSequenceValue,
     },
     snapshot::SequenceReadSnapshot,
 };
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{ProductionControl, RetainedValue};
 use uqa_storage::{
     memory_capture::{CapturedMemoryValue, MemoryCaptureSource},
     read_control::StorageReadControl,
@@ -24,13 +25,18 @@ use uqa_storage::{
 /// The transaction owner records every value operation here for rollback. Capture joins only the original durable object and definition incarnations; session observations and private definitions never become image records. The default owner keeps rollback history without retaining definitions and cannot produce a capture.
 #[derive(Default)]
 pub struct SequenceCaptureSource {
-    definitions: Option<SequenceReadSnapshot>,
+    definitions: Option<RetainedValue<SequenceCatalog>>,
     values: NontransactionalSequenceValues,
 }
 
 impl SequenceCaptureSource {
     pub fn new(definitions: SequenceReadSnapshot) -> Self {
-        let values = NontransactionalSequenceValues::with_budget(definitions.catalog.budget());
+        Self::from_catalog(definitions.catalog)
+    }
+
+    /// Capture owns the sequence definitions and their ACLs. The backup's role and database records have their own capture sources.
+    pub fn from_catalog(definitions: RetainedValue<SequenceCatalog>) -> Self {
+        let values = NontransactionalSequenceValues::with_budget(definitions.budget());
         Self {
             definitions: Some(definitions),
             values,
@@ -46,11 +52,10 @@ impl SequenceCaptureSource {
         object: [u8; 16],
         definition: [u8; 16],
     ) -> Result<PreparedSequenceHistory<'_>, uqa_sql::SQLError> {
-        let original = self.definitions.as_ref().is_some_and(|source| {
-            source
-                .catalog
-                .contains_durable_definition(&object, &definition)
-        });
+        let original = self
+            .definitions
+            .as_ref()
+            .is_some_and(|catalog| catalog.contains_durable_definition(&object, &definition));
         Ok(self.values.prepare((object, definition), original)?)
     }
 
@@ -84,7 +89,6 @@ impl MemoryCaptureSource for SequenceCaptureSource {
             control.cancellation(),
         );
         let (catalog, catalog_memory) = definitions
-            .catalog
             .capture(&production)
             .map_err(|error| StorageBackendError::backend("sequence catalog capture", error))?
             .into_parts();
