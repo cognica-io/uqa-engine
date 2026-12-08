@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE words (x text, hits int NOT NULL DEFAULT 0)"
+    },
+    {
+      "id": "index_replace",
+      "sql": "CREATE UNIQUE INDEX idx_replace ON words ((replace(x,'a','b')))"
+    },
+    {
+      "id": "index_concat",
+      "sql": "CREATE UNIQUE INDEX idx_concat ON words ((x || 'a'))"
+    },
+    {
+      "id": "index_pattern",
+      "sql": "CREATE UNIQUE INDEX idx_pattern ON words ((substring(x from '...$')))"
+    },
+    {
+      "id": "index_escape",
+      "sql": "CREATE UNIQUE INDEX idx_escape ON words ((similar_to_escape(x,'#')))"
+    },
+    {
+      "id": "index_lower",
+      "sql": "CREATE UNIQUE INDEX idx_lower ON words ((lower(x)))"
+    },
+    {
+      "id": "index_left",
+      "sql": "CREATE UNIQUE INDEX idx_left ON words ((left(x,2)))"
+    },
+    {
+      "id": "index_prefix",
+      "sql": "CREATE UNIQUE INDEX idx_prefix ON words ((starts_with(x,'a')))"
+    },
+    {
+      "id": "index_digest",
+      "sql": "CREATE UNIQUE INDEX idx_digest ON words ((md5(x)))"
+    },
+    {
+      "id": "index_lpad",
+      "sql": "CREATE UNIQUE INDEX idx_lpad ON words ((lpad(x,3)))"
+    },
+    {
+      "id": "index_fill",
+      "sql": "CREATE UNIQUE INDEX idx_fill ON words ((lpad(x,3,'z')))"
+    },
+    {
+      "id": "index_slice",
+      "sql": "CREATE UNIQUE INDEX idx_slice ON words ((substring(x from 2)))"
+    },
+    {
+      "id": "index_hex",
+      "sql": "CREATE UNIQUE INDEX idx_hex ON words ((to_hex(length(x))))"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO words(x) VALUES ('alpha')"
+    },
+    {
+      "id": "reopen_replace",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((replace(x,'a','b'))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_concat",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((x || 'a')) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_pattern",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((substring(x from '...$'))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_escape",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((similar_to_escape(x,'#'))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_lower",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((lower(x))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_left",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((left(x,2))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_prefix",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((starts_with(x,'a'))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_digest",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((md5(x))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_lpad",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((lpad(x,3))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_fill",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((lpad(x,3,'z'))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_slice",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((substring(x from 2))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_hex",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((to_hex(length(x)))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_explicit_target",
+      "sql": "INSERT INTO words(x) VALUES ('alpha') ON CONFLICT ((replace(x,'a'::text,'b'::text))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "typed_source",
+      "sql": "CREATE TABLE typed_words(x text, hits int DEFAULT 0); CREATE UNIQUE INDEX typed_words_idx ON typed_words ((pg_catalog.replace(x, 'a'::text, 'b'::text))); INSERT INTO typed_words(x) VALUES ('alpha')"
+    },
+    {
+      "id": "reopen_explicit_both",
+      "sql": "INSERT INTO typed_words(x) VALUES ('alpha') ON CONFLICT ((replace(x,'a'::text,'b'::text))) DO NOTHING RETURNING x"
+    },
+    {
+      "id": "reopen_inferred_target",
+      "sql": "INSERT INTO typed_words(x) VALUES ('alpha') ON CONFLICT ((pg_catalog.replace(x, 'a', 'b'))) DO UPDATE SET hits=excluded.hits RETURNING x,hits"
+    },
+    {
+      "id": "reopen_wrong_literal",
+      "sql": "INSERT INTO typed_words(x) VALUES ('alpha') ON CONFLICT ((replace(x,'z'::text,'b'::text))) DO NOTHING"
+    },
+    {
+      "id": "reopen_wrong_call",
+      "sql": "INSERT INTO typed_words(x) VALUES ('alpha') ON CONFLICT ((upper(x))) DO NOTHING"
+    },
+    {
+      "id": "other_schema",
+      "sql": "CREATE SCHEMA arb; CREATE FUNCTION arb.replace(text, text, text) RETURNS text LANGUAGE SQL IMMUTABLE AS 'SELECT $1'"
+    },
+    {
+      "id": "reopen_different_routine",
+      "sql": "INSERT INTO typed_words(x) VALUES ('alpha') ON CONFLICT ((arb.replace(x,'a','b'))) DO NOTHING"
+    }
+  ]
+}

@@ -180,6 +180,8 @@ fn prepare_expression(
         Ok(expression)
     })?;
     let expression = expression.transform_nodes(control, &mut |_, expression| {
+        let expression =
+            crate::binding::stored_types::canonical_type(expression, context.routines, control)?;
         if let ScalarExpr::Cast { expr, ty, .. } = &*expression {
             if let ScalarExpr::Column(name) = expr.as_ref() {
                 for column in columns {
@@ -215,7 +217,22 @@ pub(super) fn inference_identity_owned(
             control.check()?;
             expression = expression.select_child(0);
         }
-        if matches!(&*expression, ScalarExpr::Cast { .. }) {
+        if let ScalarExpr::Func {
+            name,
+            binding: Some(binding),
+            ..
+        } = &*expression
+        {
+            if name.as_str() != binding.name.as_ref() {
+                let selected = control.copy_text(&binding.name)?;
+                expression = expression.replace_call_name(selected, control)?;
+            }
+        }
+        if let ScalarExpr::Cast { expr, ty, .. } = &*expression {
+            // Input conversion already produced this constant at the selected catalog type, including its modifiers.
+            if matches!(expr.as_ref(), ScalarExpr::TypedLiteral { ty: input, .. } if input == ty) {
+                return Ok(expression.select_child(0));
+            }
             expression = expression.set_cast_implicit(false, control)?;
         }
         expression

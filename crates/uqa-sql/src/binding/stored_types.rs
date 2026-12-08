@@ -13,6 +13,8 @@ use crate::plan::QueryPlan;
 use crate::SQLError;
 use std::collections::BTreeSet;
 
+pub(crate) use super::composite_inputs::owned::canonical_type;
+
 /// Resolve a type name as the statement's binding did.
 pub type TypeNameResolver<'a> = dyn FnMut(&str) -> Result<Option<ColumnType>, SQLError> + 'a;
 

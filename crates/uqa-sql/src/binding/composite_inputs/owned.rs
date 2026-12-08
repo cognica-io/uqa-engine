@@ -65,7 +65,7 @@ impl SchemaScope {
     }
 }
 
-pub(in crate::binding) fn canonical_type(
+pub(crate) fn canonical_type(
     expression: OwnedScalarExpr,
     resolver: &dyn FunctionTypeResolver,
     control: &ProductionControl<'_>,
