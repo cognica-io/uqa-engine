@@ -23,6 +23,8 @@ MACHINE_PATH = re.compile(r"/Users/[A-Za-z0-9_.-]+/|/home/[A-Za-z0-9_.-]+/|[A-Za
 CREDENTIAL = re.compile(r"github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
 RUST_TYPE = re.compile(r"^(?P<indent>[ \t]*)(?:(?P<access>pub(?:\([^()\n]*\))?)\s+)?(?:unsafe\s+)?"
                        r"(?P<kind>struct|enum|trait|type)\s+(?P<name>[A-Z][a-zA-Z0-9_]*)", re.MULTILINE)
+RUST_USE = re.compile(r"\buse\s+((?:::)?[\w\s:{},*#]+);")
+RUST_IMPORT_LEAF = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b(?:\s+as\s+\w+)?\s*(?=[,}]|$)")
 CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
 TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
 DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
@@ -334,6 +336,18 @@ def client_function_positions(source, text_tokens, components):
                 yield match.start(2)
 
 
+def imported_rust_names(source):
+    """The source spelling of a Rust import belongs to the exporting module. An alias is declared locally."""
+    code = code_without_text(source, rust_text_ranges(source))
+    names = set()
+    for declaration in RUST_USE.finditer(code):
+        tree = declaration[1].strip()
+        if tree.startswith(("crate::", "self::", "super::")):
+            continue
+        names.update(match[1] for match in RUST_IMPORT_LEAF.finditer(tree))
+    return names
+
+
 def violating_lines(name: str, source: str, names=None, components=None, wire_names=(), client_components=None) -> list[int]:
     positions = {match.start() for pattern in (MACHINE_PATH, CREDENTIAL)
                  for match in pattern.finditer(source)}
@@ -343,6 +357,7 @@ def violating_lines(name: str, source: str, names=None, components=None, wire_na
     if names or components:
         names = names or {}
         literal_starts = None
+        imports = None
         for match in NAME.finditer(source):
             spelling = match.group()
             if (spelling in wire_names and name.endswith(".rs") and match.start() > 0
@@ -363,7 +378,10 @@ def violating_lines(name: str, source: str, names=None, components=None, wire_na
             elif components and not follows_owner and not has_member:
                 component = components.search(spelling)
                 if component and component[0] != spelling:
-                    positions.add(match.start())
+                    if imports is None:
+                        imports = imported_rust_names(source) if name.endswith(".rs") else set()
+                    if spelling not in imports:
+                        positions.add(match.start())
             if has_member and (member := NAME.match(source, match.end() + 2)):
                 reference = spelling + "::" + member[0]
                 accepted = names.get(reference.lower())
