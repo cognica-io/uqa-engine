@@ -140,6 +140,10 @@ impl uqa_core::memory::ObserveAllocations for WindowDefinitionSyntax {
 
 #[cfg(test)]
 impl WindowDefinitionSyntax {
+    pub(crate) fn allocation(&self) -> &std::sync::Arc<[u8]> {
+        &self.0
+    }
+
     pub(crate) fn test_with_payload_bytes(bytes: usize) -> Self {
         Self::from_definition(&pg_query::protobuf::WindowDef {
             refname: "x".repeat(bytes),

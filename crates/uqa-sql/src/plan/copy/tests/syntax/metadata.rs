@@ -90,7 +90,10 @@ fn complete_syntax_copy_shares_immutable_window_identity_without_a_json_copy() {
     let copied = source
         .clone_with_control(&ProductionControl::new(&budget, &token, &token))
         .unwrap();
-    assert!(Arc::ptr_eq(&original.0, &raw_window(&copied).0));
+    assert!(Arc::ptr_eq(
+        original.allocation(),
+        raw_window(&copied).allocation()
+    ));
     assert_copy(&source);
     drop(copied);
     assert_eq!(budget.used(), 0);
