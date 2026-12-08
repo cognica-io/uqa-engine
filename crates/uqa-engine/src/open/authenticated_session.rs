@@ -16,6 +16,15 @@ use uqa_sql::catalog::security::database::DatabaseACLPrivilege;
 impl Engine {
     /// Open an independent session for a role authenticated by the embedding host. This checks role existence, LOGIN, and database CONNECT privileges; credential verification and connection limits belong to the host's connection manager.
     pub fn new_session_for_user(&self, user: &str) -> Result<Self, SQLError> {
+        self.new_session_for_connection(user, crate::ClientConnection::default())
+    }
+
+    /// Open a session for a host-authenticated role and report the peer and security properties negotiated by its connection manager.
+    pub fn new_session_for_connection(
+        &self,
+        user: &str,
+        connection: crate::ClientConnection,
+    ) -> Result<Self, SQLError> {
         let session = self
             .new_login_session()
             .map_err(|error| SQLError::Internal(format!("open authenticated session: {error}")))?;
@@ -39,12 +48,20 @@ impl Engine {
             state.authorization = SessionAuthorization::new(identity);
             state.sql_statement_cache.clear();
         }
-        session.apply_login_settings();
+        session.complete_client_login(connection);
         Ok(session)
     }
 
+    /// Publish the authenticated backend only after its login settings and identity are visible.
+    pub(super) fn complete_client_login(&self, connection: crate::ClientConnection) {
+        self.apply_login_settings();
+        *self.session.activity_connection.write() = Some(
+            uqa_execution::catalog::activity::BackendConnection::Client(connection.into()),
+        );
+    }
+
     /// Apply the most specific saved value for each parameter once for this login.
-    pub(super) fn apply_login_settings(&self) {
+    fn apply_login_settings(&self) {
         use crate::session::StartupSource;
         use uqa_sql::catalog::roles::settings::RoleSettingKey;
 

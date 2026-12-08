@@ -24,30 +24,124 @@ impl crate::catalog::RecordFunctionView {
     pub fn query(&self) -> QueryPlan {
         use super::mutable::construction::{empty_projection_block, empty_projection_query};
         let mut block = empty_projection_block();
-        block.projections = self
-            .columns
-            .iter()
-            .map(|&column| ProjectionPlan {
-                expr: ScalarExpr::Column(column.into()),
-                alias: None,
-            })
-            .collect();
         let name = format!("pg_catalog.{}", self.routine.name);
-        block.from = Some(SourcePlan::Function {
-            binding: Some(crate::ast::FunctionBinding::builtin_by_name(&name, None)),
+        let mut binding = crate::ast::FunctionBinding::builtin_by_name(&name, None);
+        let args = if self.activity.is_some() {
+            binding.argument_types = vec![crate::catalog::operators::OperandType::Int4
+                .catalog_name()
+                .into()];
+            binding.dispatch = Some(crate::ast::FunctionDispatch::LockObservation(
+                crate::catalog::lock_observation::LockObservation::Activity,
+            ));
+            vec![ScalarExpr::Cast {
+                expr: Box::new(ScalarExpr::Literal(uqa_core::Value::Null)),
+                ty: crate::ColumnType::Integer.catalog_name(),
+                implicit: false,
+            }]
+        } else {
+            Vec::new()
+        };
+        let source = SourcePlan::Function {
+            binding: Some(binding),
             name,
             output_name: self.routine.name.into(),
             alias: Some(self.alias.into()),
             column_aliases: self.columns.iter().map(|&name| name.into()).collect(),
             relations: None,
-            args: Vec::new(),
+            args,
             ordinality: false,
             column_types: Vec::new(),
-        });
+        };
+        if let Some(activity) = self.activity {
+            activity.project_query(&mut block, source, self.alias);
+        } else {
+            block.projections = self
+                .columns
+                .iter()
+                .map(|&column| ProjectionPlan {
+                    expr: ScalarExpr::Column(column.into()),
+                    alias: None,
+                })
+                .collect();
+            block.from = Some(source);
+        }
         let mut query = empty_projection_query();
         query.root = RelationalPlan::QueryBlock(Box::new(block));
         query.relations_bound = true;
         query
+    }
+}
+
+impl crate::catalog::backend_activity::ActivityView {
+    fn project_query(self, block: &mut QueryBlockPlan, mut source: SourcePlan, alias: &str) {
+        use crate::catalog::{
+            backend_activity::{Field, ViewColumn},
+            VirtualRelation,
+        };
+        let column = |qualifier: &str, name: &str| ScalarExpr::QualifiedColumn {
+            qualifier: qualifier.into(),
+            column: name.into(),
+        };
+        block.projections = self
+            .columns()
+            .iter()
+            .map(|&selected| {
+                let (expr, label) = match selected {
+                    ViewColumn::Output(field) => (column(alias, field.name()), None),
+                    ViewColumn::Alias(field, label) => (column(alias, field.name()), Some(label)),
+                    ViewColumn::DatabaseName => (column("d", "datname"), None),
+                    ViewColumn::UserName => (column("u", "rolname"), Some(selected.name())),
+                };
+                ProjectionPlan {
+                    expr,
+                    alias: label.map(str::to_owned),
+                }
+            })
+            .collect();
+        if self == Self::Activity {
+            for (relation, right_alias, key) in [
+                (VirtualRelation::PgDatabase, "d", Field::DatabaseOID),
+                (VirtualRelation::PgAuthid, "u", Field::UserOID),
+            ] {
+                source = SourcePlan::Join {
+                    left: Box::new(source),
+                    right: Box::new(SourcePlan::Table {
+                        name: relation.qualified_name(),
+                        qualifier: right_alias.into(),
+                        alias: Some(right_alias.into()),
+                        column_aliases: Vec::new(),
+                        bound_columns: Some(
+                            relation
+                                .schema()
+                                .into_iter()
+                                .map(|(name, _)| name)
+                                .collect(),
+                        ),
+                        executable_query: None,
+                        include_descendants: true,
+                    }),
+                    kind: crate::ast::JoinKind::Left,
+                    on: Some(ScalarExpr::Binary {
+                        op: crate::ast::BinaryOp::Equal,
+                        lhs: Box::new(column(alias, key.name())),
+                        rhs: Box::new(column(right_alias, "oid")),
+                    }),
+                    comma: false,
+                    using: None,
+                    natural: false,
+                    alias: None,
+                    column_aliases: Vec::new(),
+                    lateral: false,
+                    strategy: JoinExecutionStrategy::Auto,
+                };
+            }
+        } else {
+            block.r#where = Some(ScalarExpr::IsNull {
+                expr: Box::new(column(alias, Field::ClientPort.name())),
+                negated: true,
+            });
+        }
+        block.from = Some(source);
     }
 }
 

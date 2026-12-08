@@ -142,6 +142,13 @@ impl Engine {
                 sqlstate: "55P02".into(),
                 message: format!("parameter \"{}\" cannot be changed", definition.name),
             }),
+            ParameterContext::Postmaster => Err(SQLError::Routine {
+                sqlstate: "55P02".into(),
+                message: format!(
+                    "parameter \"{}\" cannot be changed without restarting the server",
+                    definition.name
+                ),
+            }),
             ParameterContext::Superuser if !self.may_set_parameter(definition.name)? => {
                 Err(SQLError::Routine {
                     sqlstate: "42501".into(),

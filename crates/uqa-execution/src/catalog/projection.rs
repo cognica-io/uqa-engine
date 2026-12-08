@@ -19,6 +19,7 @@ use uqa_sql::catalog::constraints::ConstraintIdentity;
 
 pub use uqa_sql::catalog::domain::domain_object_oid;
 
+pub mod activity;
 mod identity_claims;
 mod locks;
 pub(crate) mod wait_events;
@@ -259,6 +260,13 @@ fn select_relation_rows(
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
         VirtualRelation::PgLocks => locks::rows(context)?,
+        VirtualRelation::PgStatActivity
+        | VirtualRelation::PgStatSSL
+        | VirtualRelation::PgStatGSSAPI => activity::rows(
+            context,
+            catalog,
+            relation.activity_view().expect("activity relation"),
+        )?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,

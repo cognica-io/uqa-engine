@@ -73,6 +73,29 @@ impl SessionContext {
         })
     }
 
+    pub(crate) fn track_activities(&self) -> bool {
+        use uqa_sql::semantics::parameters::{
+            catalog::{TRACK_ACTIVITIES_DEFAULT, TRACK_ACTIVITIES_SETTING},
+            value::parse_bool,
+        };
+        self.read_setting_override(TRACK_ACTIVITIES_SETTING, |setting| {
+            setting.map_or(TRACK_ACTIVITIES_DEFAULT, |value| {
+                parse_bool(value).expect("validated session track_activities")
+            })
+        })
+    }
+
+    pub(crate) fn activity_query_bytes(&self) -> usize {
+        use uqa_sql::semantics::parameters::catalog::{
+            TRACK_ACTIVITY_QUERY_SIZE, TRACK_ACTIVITY_QUERY_SIZE_SETTING,
+        };
+        self.read_setting_override(TRACK_ACTIVITY_QUERY_SIZE_SETTING, |setting| {
+            setting.map_or(TRACK_ACTIVITY_QUERY_SIZE as usize, |value| {
+                value.parse().expect("validated activity buffer size")
+            })
+        })
+    }
+
     /// Borrow the validated session zone without allocating a setting string for each operation.
     pub(crate) fn time_zone(&self) -> uqa_core::TemporalTimeZone {
         self.read_setting_override("timezone", |setting| {

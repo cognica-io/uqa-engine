@@ -138,14 +138,7 @@ impl Engine {
             .transactions
             .lock()
             .last()
-            .is_some_and(|frame| {
-                matches!(
-                    frame.status,
-                    TransactionStatus::Failed
-                        | TransactionStatus::FailedBackendAborted
-                        | TransactionStatus::RollbackPending(_)
-                )
-            })
+            .is_some_and(|frame| frame.status.failed())
     }
 
     /// Physical write identity of an unresolved completion. Read-only serializable completion has no physical receipt; use `pending_transaction_completion` to inspect either kind. Callers must not replay transaction bodies.

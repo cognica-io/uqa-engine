@@ -19,6 +19,31 @@ pub const ROUTINE: BuiltinRoutineIdentity = BuiltinRoutineIdentity {
 pub const NAMES: [&str; 3] = ["type", "name", "description"];
 pub const TYPES: [ColumnType; 3] = [ColumnType::Text, ColumnType::Text, ColumnType::Text];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackendWait {
+    ClientRead,
+    PgSleep,
+    Relation,
+    Tuple,
+    Object,
+    TransactionID,
+    VirtualXID,
+}
+
+impl BackendWait {
+    pub const fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Self::ClientRead => ("Client", "ClientRead"),
+            Self::PgSleep => ("Timeout", "PgSleep"),
+            Self::Relation => ("Lock", "relation"),
+            Self::Tuple => ("Lock", "tuple"),
+            Self::Object => ("Lock", "object"),
+            Self::TransactionID => ("Lock", "transactionid"),
+            Self::VirtualXID => ("Lock", "virtualxid"),
+        }
+    }
+}
+
 pub fn definitions() -> impl Iterator<Item = [&'static str; 3]> {
     include_str!("wait_events/definitions.tsv")
         .lines()

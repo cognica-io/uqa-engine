@@ -13,6 +13,8 @@ use super::units::ParameterUnit;
 pub enum ParameterContext {
     /// Fixed for the server: `SET` reports `parameter "..." cannot be changed`.
     Internal,
+    /// Fixed when the database server starts.
+    Postmaster,
     /// Changed only by superusers and roles granted `SET` on the parameter.
     Superuser,
     /// Changed by any user.
@@ -24,6 +26,7 @@ impl ParameterContext {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Internal => "internal",
+            Self::Postmaster => "postmaster",
             Self::Superuser => "superuser",
             Self::User => "user",
         }

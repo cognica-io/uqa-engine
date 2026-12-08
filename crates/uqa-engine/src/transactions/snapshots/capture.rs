@@ -48,7 +48,7 @@ impl Engine {
                 .runtime
                 .statement_gate
                 .lock_with_cancellation(control.cancellation())?;
-            let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self);
+            let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self, None);
             self.with_query_transaction_snapshot(
                 !nested,
                 true,

@@ -525,7 +525,13 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
     }
 
     fn sleep(&self, duration: std::time::Duration) -> std::result::Result<(), SQLError> {
-        Ok(self.engine.runtime.cancellation.sleep(duration)?)
+        let wait = &self.engine.session.activity_wait;
+        let previous = wait
+            .lock()
+            .replace(uqa_sql::catalog::wait_events::BackendWait::PgSleep);
+        let result = self.engine.runtime.cancellation.sleep(duration);
+        *wait.lock() = previous;
+        Ok(result?)
     }
 
     fn set_runtime_parameter(

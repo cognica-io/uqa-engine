@@ -4,9 +4,10 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Catalog signatures and OUT parameters of the set-returning lock observation routines.
+//! Catalog signatures and OUT parameters of the set-returning backend observation routines.
 
 use super::{
+    backend_activity,
     builtin_routines::{BuiltinRoutineCatalogEntry, BuiltinRoutineIdentity},
     lock_status,
     operators::OperandType,
@@ -23,6 +24,7 @@ pub enum LockObservation {
     Locks,
     WaitEvents,
     MultiXactMembers,
+    Activity,
 }
 
 const MEMBERS_OIDS: &[i64] = &[
@@ -36,10 +38,16 @@ const MEMBER_OUTPUT_TYPES: &[ColumnType] = &[ColumnType::Xid, ColumnType::Text];
 const WAIT_EVENT_OUTPUT_TYPES: &[ColumnType] = &wait_events::TYPES;
 
 impl LockObservation {
-    pub const ALL: [Self; 3] = [Self::Locks, Self::WaitEvents, Self::MultiXactMembers];
+    pub const ALL: [Self; 4] = [
+        Self::Locks,
+        Self::WaitEvents,
+        Self::MultiXactMembers,
+        Self::Activity,
+    ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
         match self {
+            Self::Activity => backend_activity::ROUTINE,
             Self::Locks => lock_status::ROUTINE,
             Self::WaitEvents => wait_events::ROUTINE,
             Self::MultiXactMembers => BuiltinRoutineIdentity {
@@ -53,6 +61,7 @@ impl LockObservation {
 
     pub const fn all_names(self) -> &'static [&'static str] {
         match self {
+            Self::Activity => backend_activity::ALL_NAMES,
             Self::Locks => lock_status::NAMES,
             Self::WaitEvents => &wait_events::NAMES,
             Self::MultiXactMembers => MEMBERS_NAMES,
@@ -61,6 +70,7 @@ impl LockObservation {
 
     pub const fn all_types(self) -> &'static [i64] {
         match self {
+            Self::Activity => backend_activity::ALL_OIDS,
             Self::Locks => lock_status::OIDS,
             Self::WaitEvents => &[OperandType::Text as i64; wait_events::NAMES.len()],
             Self::MultiXactMembers => MEMBERS_OIDS,
@@ -69,6 +79,7 @@ impl LockObservation {
 
     pub const fn modes(self) -> &'static [&'static str] {
         match self {
+            Self::Activity => backend_activity::MODES,
             Self::Locks => &["o"; lock_status::NAMES.len()],
             Self::WaitEvents => &["o"; wait_events::NAMES.len()],
             Self::MultiXactMembers => &["i", "o", "o"],
@@ -83,6 +94,7 @@ impl LockObservation {
 
     pub const fn output_types(self) -> &'static [ColumnType] {
         match self {
+            Self::Activity => backend_activity::OUTPUT_TYPES,
             Self::Locks => lock_status::TYPES,
             Self::WaitEvents => WAIT_EVENT_OUTPUT_TYPES,
             Self::MultiXactMembers => MEMBER_OUTPUT_TYPES,
@@ -95,9 +107,17 @@ impl LockObservation {
             oid: identity.oid as i64,
             name: identity.name,
             kind: "f",
-            strict: true,
-            volatility: "v",
-            parallel: "s",
+            strict: !matches!(self, Self::Activity),
+            volatility: if matches!(self, Self::Activity) {
+                "s"
+            } else {
+                "v"
+            },
+            parallel: if matches!(self, Self::Activity) {
+                "r"
+            } else {
+                "s"
+            },
             leakproof: false,
             return_type: OperandType::Record as i64,
             argument_types: identity.argument_types,
@@ -110,6 +130,7 @@ impl LockObservation {
 
     pub const fn rows(self) -> f64 {
         match self {
+            Self::Activity => 100.0,
             Self::Locks | Self::MultiXactMembers => 1000.0,
             Self::WaitEvents => 250.0,
         }
@@ -118,7 +139,7 @@ impl LockObservation {
     pub const fn cost(self) -> f64 {
         match self {
             Self::WaitEvents => 10.0,
-            Self::Locks | Self::MultiXactMembers => 1.0,
+            Self::Activity | Self::Locks | Self::MultiXactMembers => 1.0,
         }
     }
 

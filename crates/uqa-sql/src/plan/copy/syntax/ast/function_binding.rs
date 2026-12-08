@@ -118,7 +118,8 @@ syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
 syntax_enum!(crate::catalog::lock_observation::LockObservation {
     Locks,
     WaitEvents,
-    MultiXactMembers
+    MultiXactMembers,
+    Activity
 });
 
 syntax_enum!(crate::ast::ConditionalExpression {

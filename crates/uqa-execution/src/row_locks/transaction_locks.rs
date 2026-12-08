@@ -31,6 +31,7 @@ pub enum TransactionLockId {
 
 pub(super) struct BackendLocks {
     pub(super) pid: i32,
+    pub(super) activity: Option<Weak<dyn crate::catalog::activity::BackendActivitySource>>,
     number: u32,
     local: u32,
     active: Weak<TransactionLock>,
@@ -47,6 +48,13 @@ struct Subtransaction {
 }
 
 impl BackendLocks {
+    pub(super) fn top_level_xid(&self) -> Option<u32> {
+        self.assigned
+            .iter()
+            .copied()
+            .find(|xid| !self.subtransactions.contains_key(xid))
+    }
+
     pub(super) fn active_ancestor(&self, mut xid: u32) -> Option<u32> {
         while !self.assigned.contains(&xid) {
             xid = self.subtransactions.get(&xid)?.parent;
@@ -82,6 +90,7 @@ impl BackendLocks {
     pub(super) fn new(pid: i32, number: u32) -> Self {
         Self {
             pid,
+            activity: None,
             number,
             local: 0,
             active: Weak::new(),

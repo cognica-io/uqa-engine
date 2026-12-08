@@ -21,15 +21,22 @@ pub(crate) struct SQLExecutionScope<'a> {
 }
 
 impl<'a> SQLExecutionScope<'a> {
-    pub(crate) fn enter(engine: &'a Engine) -> (Self, bool) {
+    pub(crate) fn enter(engine: &'a Engine, query: Option<&str>) -> (Self, bool) {
         let depth = &engine.runtime.sql_execution_depth;
         let statement_clock = &engine.session.statement_started_at_micros;
         let nested = depth.fetch_add(1, std::sync::atomic::Ordering::Relaxed) != 0;
         let previous_clock = (!nested).then(|| {
-            statement_clock.swap(
-                uqa_sql::expr::clock_timestamp_micros(),
-                std::sync::atomic::Ordering::Relaxed,
-            )
+            let now = uqa_sql::expr::clock_timestamp_micros();
+            let previous = statement_clock.swap(now, std::sync::atomic::Ordering::Relaxed);
+            if engine.owns_session_registration {
+                engine.session.report_activity(
+                    uqa_execution::catalog::activity::BackendState::Active,
+                    now,
+                    engine.session_transaction_clock_micros(),
+                    query,
+                );
+            }
+            previous
         });
         let statement_thread = (!nested).then(|| engine.statement_thread_context().enter());
         (
@@ -132,17 +139,18 @@ impl Engine {
         map_transaction_error: impl Fn(SQLError) -> E,
     ) -> Result<R, E> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self);
+        let (_execution, nested) = SQLExecutionScope::enter(self, None);
         self.with_query_transaction_snapshot(!nested, read_only, query, map_transaction_error)
     }
 
     pub(crate) fn with_prepared_registration<R>(
         &self,
+        sql: Option<&str>,
         parse: impl FnOnce(&Self) -> Result<std::sync::Arc<uqa_sql::Statement>, SQLError>,
         register: impl FnOnce(&Self, std::sync::Arc<uqa_sql::Statement>) -> Result<R, SQLError>,
     ) -> Result<R, SQLError> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self);
+        let (_execution, nested) = SQLExecutionScope::enter(self, sql);
         self.run_prepared_operation(
             || {
                 self.runtime.cancellation.check()?;
@@ -167,7 +175,7 @@ impl Engine {
         mut consume: impl FnMut(&SQLResult) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self);
+        let (_execution, nested) = SQLExecutionScope::enter(self, Some(query));
         uqa_execution::statement::batch::execute_simple_query(
             &self.batch_execution_context(),
             query,
@@ -180,7 +188,7 @@ impl Engine {
     /// Execute a complete SQL message and return its final result. Multiple statements retain their native implicit transaction segments and explicit transaction boundaries; an empty message returns an empty result without a command tag.
     pub fn sql(&self, query: &str, params: &[SQLParam]) -> Result<SQLResult, SQLError> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self);
+        let (_execution, nested) = SQLExecutionScope::enter(self, Some(query));
         if nested {
             uqa_execution::statement::batch::execute_nested(
                 &self.batch_execution_context(),
@@ -200,7 +208,7 @@ impl Engine {
         params: &[SQLParam],
     ) -> Result<SQLResult, SQLError> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self);
+        let (_execution, nested) = SQLExecutionScope::enter(self, sql);
         uqa_execution::statement::batch::execute_prepared_statement(
             &self.batch_execution_context(),
             statement,
@@ -217,7 +225,7 @@ impl Engine {
     /// snapshot is committed before the cursor is returned.
     pub fn sql_cursor(&self, query: &str, params: &[SQLParam]) -> Result<SQLCursor, SQLError> {
         let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self);
+        let (_execution, nested) = SQLExecutionScope::enter(self, Some(query));
         if nested {
             uqa_execution::statement::cursor::execute_nested(
                 &self.batch_execution_context(),

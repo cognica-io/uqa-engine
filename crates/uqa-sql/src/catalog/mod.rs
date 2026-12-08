@@ -30,6 +30,7 @@ pub use metadata_relations::{
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
     pg_value_storage_width, pg_value_storage_width_with_control,
 };
+pub mod backend_activity;
 pub mod builtin_routines;
 pub mod lock_observation;
 pub mod lock_status;
@@ -831,6 +832,11 @@ impl VirtualRelation {
             Self::PgWaitEvents => {
                 for (name, ty) in wait_events::NAMES.into_iter().zip(wait_events::TYPES) {
                     visit(name, Inline(ty));
+                }
+            }
+            Self::PgStatActivity | Self::PgStatSSL | Self::PgStatGSSAPI => {
+                for &column in self.activity_view().expect("activity relation").columns() {
+                    visit(column.name(), Inline(column.ty().clone()));
                 }
             }
             Self::PgCursors => columns![

@@ -15,12 +15,17 @@ pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
 pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
 pub const ROW_SECURITY_SETTING: &str = "row_security";
 pub const ROW_SECURITY_DEFAULT: bool = true;
+pub const TRACK_ACTIVITIES_SETTING: &str = "track_activities";
+pub const TRACK_ACTIVITIES_DEFAULT: bool = true;
+pub const TRACK_ACTIVITY_QUERY_SIZE: i32 = 1024;
+pub const TRACK_ACTIVITY_QUERY_SIZE_SETTING: &str = "track_activity_query_size";
 
 const AUTHENTICATION: &str = "Connections and Authentication / Authentication";
 const STATEMENT_BEHAVIOR: &str = "Client Connection Defaults / Statement Behavior";
 const LOCALE_AND_FORMATTING: &str = "Client Connection Defaults / Locale and Formatting";
 const PREVIOUS_VERSIONS: &str = "Version and Platform Compatibility / Previous PostgreSQL Versions";
 const PRESET_OPTIONS: &str = "Preset Options";
+const CUMULATIVE_STATISTICS: &str = "Statistics / Cumulative Query and Index Statistics";
 const TIMEOUT_DISABLED: Option<&str> = Some("0 disables the timeout.");
 
 /// The message levels of `PostgreSQL`'s `elog.h`, which order `client_min_messages`.
@@ -499,10 +504,33 @@ static PARAMETERS: &[ParameterDefinition] = &[
         ParameterFlags::NONE,
     ),
     define(
+        TRACK_ACTIVITIES_SETTING,
+        boolean(TRACK_ACTIVITIES_DEFAULT),
+        ParameterContext::Superuser,
+        CUMULATIVE_STATISTICS,
+        "Collects information about executing commands.",
+        Some("Enables the collection of information on the currently executing command of each session, along with the time at which that command began execution."),
+        ParameterFlags::NONE,
+    ),
+    define(
+        TRACK_ACTIVITY_QUERY_SIZE_SETTING,
+        ParameterKind::Integer {
+            boot: TRACK_ACTIVITY_QUERY_SIZE,
+            min: 100,
+            max: 1_048_576,
+            unit: Some(ParameterUnit::Bytes),
+        },
+        ParameterContext::Postmaster,
+        CUMULATIVE_STATISTICS,
+        "Sets the size reserved for pg_stat_activity.query, in bytes.",
+        None,
+        ParameterFlags::NONE,
+    ),
+    define(
         "track_io_timing",
         boolean(false),
         ParameterContext::Superuser,
-        "Statistics / Cumulative Query and Index Statistics",
+        CUMULATIVE_STATISTICS,
         "Collects timing statistics for database I/O activity.",
         None,
         ParameterFlags::NONE,

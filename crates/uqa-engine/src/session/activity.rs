@@ -1,0 +1,57 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Report the command that owns the session and read its login and transaction state.
+
+use crate::state::SessionContext;
+use uqa_execution::catalog::activity::{
+    BackendActivity, BackendActivitySource, BackendConnection, BackendState,
+};
+
+impl SessionContext {
+    pub(crate) fn report_activity(
+        &self,
+        state: BackendState,
+        now: i64,
+        transaction_start: Option<i64>,
+        query: Option<&str>,
+    ) {
+        let state = if self.track_activities() {
+            state
+        } else {
+            BackendState::Disabled
+        };
+        let query = query.map(|sql| (sql, self.activity_query_bytes()));
+        self.command_activity
+            .lock()
+            .report(state, now, transaction_start, query);
+    }
+}
+
+impl BackendActivitySource for SessionContext {
+    fn activity(&self, transaction_id: Option<u32>) -> Option<BackendActivity> {
+        if !self.closure.is_open() {
+            return None;
+        }
+        let connection = self.activity_connection.read().clone()?;
+        let command = self.command_activity.lock().clone();
+        let authenticated = match connection {
+            BackendConnection::Client(_) => {
+                Some(self.state.read().authorization.authenticated().identity())
+            }
+            BackendConnection::AutomaticAnalyze => None,
+        };
+        Some(BackendActivity {
+            authenticated,
+            application_name: self.setting("application_name"),
+            backend_start: self.backend_started_at_micros,
+            transaction_id,
+            wait: *self.activity_wait.lock(),
+            command,
+            connection,
+        })
+    }
+}

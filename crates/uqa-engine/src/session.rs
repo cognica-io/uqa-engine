@@ -17,6 +17,7 @@ use uqa_planner::QueryPlan;
 type AnalyzeValues = BTreeMap<String, analyze_helpers::ColumnAnalyzeValues>;
 type AnalyzeNullCounts = BTreeMap<String, u64>;
 
+mod activity;
 mod analyze;
 mod analyze_helpers;
 mod clocks;

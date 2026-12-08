@@ -120,7 +120,8 @@ projected_enum!(TextOutputFunction {
 projected_enum!(LockObservation {
     Locks,
     WaitEvents,
-    MultiXactMembers
+    MultiXactMembers,
+    Activity
 });
 
 projected_enum!(ObjectPrivilegeFunction {

@@ -13,6 +13,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     LockObservation::WaitEvents.entry(),
     LockObservation::Locks.entry(),
     LockObservation::MultiXactMembers.entry(),
+    LockObservation::Activity.entry(),
     BuiltinRoutineCatalogEntry {
         oid: 2026,
         name: "pg_backend_pid",

@@ -1,0 +1,197 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use uqa_core::Value;
+use uqa_engine::{ClientConnection, ClientPeer, GSSAPIConnection, SSLConnection};
+use uqa_sql::SQLParam;
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn backend_activity_matches_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("activity"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/backend_activity.expected.json"),
+    );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let observer = crate::open_test_provider(provider, &directory.path().join("activity"));
+    observer
+        .sql("CREATE ROLE reporter LOGIN; CREATE ROLE reader", &[])
+        .unwrap();
+    let connection = ClientConnection {
+        peer: ClientPeer::TCP {
+            peer: "[2001:db8::7]:4242".parse().unwrap(),
+            hostname: Some("client.example".into()),
+        },
+        ssl: Some(SSLConnection {
+            version: "TLSv1.3".into(),
+            cipher: "TLS_AES_256_GCM_SHA384".into(),
+            bits: 256,
+            client_dn: Some("CN=reporter".into()),
+            client_serial: Some(uqa_core::DecimalValue::parse("123456789012345678901").unwrap()),
+            issuer_dn: Some("CN=issuer".into()),
+        }),
+        gssapi: GSSAPIConnection {
+            authenticated: true,
+            principal: Some("reporter@EXAMPLE".into()),
+            encrypted: false,
+            credentials_delegated: true,
+        },
+    };
+    let peer = observer
+        .new_session_for_connection("reporter", connection)
+        .unwrap();
+    let pid = [SQLParam::Scalar(Value::Int(i64::from(
+        peer.backend_process_id(),
+    )))];
+    let activity = "SELECT usename,state,wait_event_type,wait_event,query,xact_start IS NOT NULL AS in_xact,client_addr::text AS addr,client_hostname,client_port FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer";
+    let ssl = "SELECT ssl,version,cipher,bits,client_dn,client_serial::text AS serial,issuer_dn FROM pg_catalog.pg_stat_ssl WHERE pid=$1::integer";
+    let gss = "SELECT gss_authenticated,principal,encrypted,credentials_delegated FROM pg_catalog.pg_stat_gssapi WHERE pid=$1::integer";
+    let status = || observer.sql(activity, &pid).unwrap().rows.remove(0);
+    let login = status();
+    assert_eq!(login["usename"], Value::Str("reporter".into()));
+    assert_eq!(login["state"], Value::Str("idle".into()));
+    assert_eq!(login["wait_event_type"], Value::Str("Client".into()));
+    assert_eq!(login["wait_event"], Value::Str("ClientRead".into()));
+    assert_eq!(login["addr"], Value::Str("2001:db8::7/128".into()));
+    assert_eq!(
+        login["client_hostname"],
+        Value::Str("client.example".into())
+    );
+    assert_eq!(login["client_port"], Value::Int(4242));
+    let transport = observer.sql(ssl, &pid).unwrap();
+    let transport = &transport.rows[0];
+    for (column, expected) in [
+        ("version", "TLSv1.3"),
+        ("cipher", "TLS_AES_256_GCM_SHA384"),
+        ("client_dn", "CN=reporter"),
+        ("serial", "123456789012345678901"),
+        ("issuer_dn", "CN=issuer"),
+    ] {
+        assert_eq!(transport[column], Value::Str(expected.into()));
+    }
+    assert_eq!(transport["bits"], Value::Int(256));
+    assert_eq!(transport["ssl"], Value::Bool(true));
+    let transport = observer.sql(gss, &pid).unwrap();
+    let transport = &transport.rows[0];
+    assert_eq!(transport["gss_authenticated"], Value::Bool(true));
+    assert_eq!(
+        transport["principal"],
+        Value::Str("reporter@EXAMPLE".into())
+    );
+    assert_eq!(transport["encrypted"], Value::Bool(false));
+    assert_eq!(transport["credentials_delegated"], Value::Bool(true));
+
+    peer.sql("BEGIN", &[]).unwrap();
+    let query = format!("SELECT 1 /*{}*/", "한".repeat(400));
+    peer.sql(&query, &[]).unwrap();
+    let row = status();
+    assert_eq!(row["in_xact"], Value::Bool(true));
+    assert_eq!(row["state"], Value::Str("idle in transaction".into()));
+    let Value::Str(last_query) = &row["query"] else {
+        panic!("missing peer query")
+    };
+    let limit = observer
+        .sql(
+            "SELECT setting::integer AS bytes FROM pg_catalog.pg_settings WHERE name='track_activity_query_size' AND unit='B'",
+            &[],
+        )
+        .unwrap();
+    let Value::Int(buffer_bytes) = limit.rows[0]["bytes"] else {
+        panic!("missing buffer size")
+    };
+    let limit = usize::try_from(buffer_bytes).unwrap() - 1;
+    assert!(query.starts_with(last_query));
+    assert!(last_query.len() <= limit && limit - last_query.len() < "한".len());
+    observer.sql("SET ROLE reader", &[]).unwrap();
+    let masked = status();
+    assert_eq!(masked["usename"], Value::Str("reporter".into()));
+    assert_eq!(masked["state"], Value::Null);
+    assert_eq!(masked["addr"], Value::Null);
+    assert_eq!(
+        masked["query"],
+        Value::Str("<insufficient privilege>".into())
+    );
+    for sql in [ssl, gss] {
+        assert!(observer.sql(sql, &pid).unwrap().rows.is_empty());
+    }
+    observer
+        .sql(
+            "RESET ROLE; GRANT pg_read_all_stats TO reader; SET ROLE reader",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(status()["query"], row["query"]);
+    let error = peer.sql("SELECT 1/0", &[]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("22012"));
+    let failed = status();
+    assert_eq!(
+        failed["state"],
+        Value::Str("idle in transaction (aborted)".into())
+    );
+    assert_eq!(failed["in_xact"], Value::Bool(false));
+    peer.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(status()["query"], Value::Str("ROLLBACK".into()));
+    peer.close().unwrap();
+    for sql in [activity, ssl, gss] {
+        assert!(observer.sql(sql, &pid).unwrap().rows.is_empty());
+    }
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn active_lock_wait_reports_the_outer_command_until_rollback(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let observer = crate::open_test_provider(provider, &directory.path().join("activity"));
+    observer
+        .sql("CREATE TABLE activity_lock(i integer)", &[])
+        .unwrap();
+    let holder = observer.new_session().unwrap();
+    let waiter = observer.new_session().unwrap();
+    holder
+        .sql(
+            "BEGIN; LOCK TABLE activity_lock IN ACCESS EXCLUSIVE MODE",
+            &[],
+        )
+        .unwrap();
+    waiter.sql("SET lock_timeout='60s'; BEGIN", &[]).unwrap();
+    let query = "LOCK TABLE activity_lock IN ACCESS SHARE MODE";
+    let pid = waiter.backend_process_id();
+    let schedule = crate::waits::LockWait::between(&observer, &waiter, &holder);
+    let worker = std::thread::spawn(move || {
+        let result = waiter.sql(query, &[]);
+        (result, waiter)
+    });
+    let blocked = schedule.observed(&worker);
+    let status = observer.sql("SELECT query, state, wait_event_type, wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer", &[SQLParam::Scalar(Value::Int(i64::from(pid)))]);
+    holder.sql("ROLLBACK", &[]).unwrap();
+    let (result, waiter) = worker.join().unwrap();
+    result.unwrap();
+    waiter.sql("ROLLBACK", &[]).unwrap();
+    assert!(blocked);
+    let row = &status.unwrap().rows[0];
+    for (column, expected) in [
+        ("query", query),
+        ("state", "active"),
+        ("wait_event_type", "Lock"),
+        ("wait_event", "relation"),
+    ] {
+        assert_eq!(row[column], Value::Str(expected.into()));
+    }
+}

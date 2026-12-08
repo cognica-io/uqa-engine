@@ -392,6 +392,7 @@ fn memory_restore_job_admission_preserves_authority_and_transaction_failures() {
 mod analyzer_resources;
 mod anonymous_records;
 mod application_priority;
+mod backend_activity;
 mod casts;
 mod catalog_tuple_positions;
 mod collation_catalog;

@@ -40,8 +40,9 @@ macro_rules! declaration {
         }
     }};
 }
-pub(super) const DECLARATIONS: &[Declaration] = &[
+pub(super) const DECLARATIONS: &[Declaration; LockObservation::ALL.len()] = &[
     declaration!(Locks),
     declaration!(WaitEvents),
     declaration!(MultiXactMembers),
+    declaration!(Activity),
 ];

@@ -257,6 +257,10 @@ pub struct Engine {
     query_transaction_origin: Option<u64>,
 }
 
+pub use uqa_execution::catalog::activity::{
+    ClientConnection, ClientPeer, GSSAPIConnection, SSLConnection,
+};
+
 pub use uqa_execution::catalog::sequence::SequenceState;
 
 #[derive(Clone, Copy, Default)]
@@ -287,6 +291,15 @@ enum TransactionStatus {
     FailedBackendAborted,
     CommitPending(uqa_storage::mvcc::TransactionOutcomeId),
     RollbackPending(uqa_storage::mvcc::TransactionOutcomeId),
+}
+
+impl TransactionStatus {
+    fn failed(self) -> bool {
+        matches!(
+            self,
+            Self::Failed | Self::FailedBackendAborted | Self::RollbackPending(_)
+        )
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

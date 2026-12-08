@@ -10,6 +10,8 @@
 mod alter_column_diagnostics;
 #[path = "catalog/analyzer_revisions.rs"]
 mod analyzer_revisions;
+#[path = "catalog/backend_activity.rs"]
+mod backend_activity;
 #[path = "catalog/capability_boundaries.rs"]
 mod capability_boundaries;
 #[path = "catalog/catalog_dependencies.rs"]

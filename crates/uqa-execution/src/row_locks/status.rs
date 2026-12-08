@@ -20,6 +20,16 @@ pub enum LockTarget {
 }
 
 impl LockTarget {
+    pub fn wait_event(&self) -> uqa_sql::catalog::wait_events::BackendWait {
+        use uqa_sql::catalog::wait_events::BackendWait;
+        match self {
+            Self::Relation(_) | Self::RelationOid(_) | Self::Index(_) => BackendWait::Relation,
+            Self::Tuple(_) | Self::CatalogTuple { .. } => BackendWait::Tuple,
+            Self::SharedObject { .. } => BackendWait::Object,
+            Self::Transaction(TransactionLockId::Virtual(_)) => BackendWait::VirtualXID,
+            Self::Transaction(TransactionLockId::Assigned(_)) => BackendWait::TransactionID,
+        }
+    }
     pub(super) fn object_address(bytes: &[u8]) -> Option<(u32, u32)> {
         let address: [u8; 8] = bytes.strip_prefix(b"\xffshared-object")?.try_into().ok()?;
         Some((
