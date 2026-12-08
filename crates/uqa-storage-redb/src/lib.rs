@@ -14,6 +14,7 @@
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod backup_target;
 mod error;
+mod file;
 mod mvcc;
 
 use std::path::{Path, PathBuf};
@@ -73,7 +74,8 @@ impl RedbStorage {
         options: VersionedSessionOptions,
         builder: &redb::Builder,
     ) -> StorageBackendResult<Self> {
-        let database = Arc::new(builder.create(path).map_err(redb_error)?);
+        let database =
+            Arc::new(file::open(builder, path, file::OpenMode::Create).map_err(redb_error)?);
         let records = RedbRecordStore::new(database)
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
         Self::from_records(path, records, options)
@@ -90,7 +92,8 @@ impl RedbStorage {
     ) -> StorageBackendResult<Self> {
         control.check()?;
         let path = path.as_ref();
-        let database = Database::open(path).map_err(redb_error)?;
+        let database =
+            file::open(&Database::builder(), path, file::OpenMode::Existing).map_err(redb_error)?;
         let records = mvcc::restore::open(database, request, control)
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
         Self::from_records(path, records, options)

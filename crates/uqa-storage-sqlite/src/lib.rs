@@ -17,6 +17,7 @@ pub mod detect;
 mod diskann;
 pub mod document_store;
 pub mod inverted_index;
+mod observed_vfs;
 pub mod vector_index;
 
 pub use btree_index::SQLiteBTreeIndexStore;
