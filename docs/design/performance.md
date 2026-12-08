@@ -26,6 +26,15 @@ With parsed CAST targets reused at `2469e983f`, Q1 passed on the same dedicated 
 
 The next run at `2b4a578c1` stopped while compiling the candidate. Its signed result records a build failure before calibration, with no latency or throughput observations for that revision. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47830022604) · [Signed build result](https://github.com/cognica-io/uqa-engine/actions/runs/47830022604/artifacts/16074350804)
 
+At `948814a18`, the same host completed calibration and measurement. Q6 and all 16 lock comparisons passed. The calibrated intervals for Q1 and both scans crossed their limits. Calibration ran 32 reference-only pairs before candidate timing. Across the four workloads, the three largest ratios per workload all came from zero-based pairs 1, 2, 25 and 26. The invocation labeled first was the slower member in each case. The guest journal recorded no kernel or outside-service event common to both slow episodes. The cause of the throughput change remains open. [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47872617083/artifacts/16091966118) · [Calibration investigation](https://github.com/cognica-io/uqa-engine/issues/653)
+
+| Workload | Reference median (ms) | UQA median (ms) | Paired ratio | Calibrated interval | Decision |
+| --- | ---: | ---: | ---: | --- | --- |
+| Q1 grouped aggregate | 3.8507 | 4.1010 | 1.063944 | 0.908529–1.245945 | Inconclusive |
+| Q6 filtered aggregate | 3.5534 | 2.7327 | 0.768379 | 0.716311–0.824232 | Pass |
+| Materialized scan | 9.9172 | 10.8627 | 1.093860 | 0.798577–1.498328 | Inconclusive |
+| Cursor scan | 4.8659 | 5.2712 | 1.085929 | 1.018573–1.157740 | Inconclusive |
+
 ## Q1 grouped aggregate (2026-12-03 UTC)
 
 The dedicated ARM64 host measured the same 20,000-row workload against analytical reference `0e8be6892` with eight comparison pairs and 32 independent calibration pairs. At `ef7cb526a` the entire Q1 interval exceeded the 1.10 limit. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47042497836/artifacts/15693084186)
