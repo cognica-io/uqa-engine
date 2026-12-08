@@ -52,6 +52,15 @@ pub(super) fn prepare_drop(
             })?
     };
     // `checkSharedDependencies`, once the memberships that name the role are gone.
+    if crate::catalog::projection::CatalogDependencies::role_is_pinned(bound.oid) {
+        return Err(SQLError::Routine {
+            sqlstate: "2BP01".into(),
+            message: format!(
+                "cannot drop role {} because it is required by the database system",
+                uqa_sql::expr::quote_ident(&role.name)
+            ),
+        });
+    }
     if let Some(detail) = context
         .dependencies
         .role_dependency_detail(role.identity())?

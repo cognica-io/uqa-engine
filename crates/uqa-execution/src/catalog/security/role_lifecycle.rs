@@ -117,6 +117,7 @@ pub fn create_role(
             "create role",
         )?;
     }
+    definition::require_unreserved_name(&statement.name, definition::RESERVED_ROLE_PREFIX_DETAIL)?;
     let definition = identity::reserve_definition(context, statement)?;
     require_role_creation(&context.analysis)?;
     let roles = context.analysis.roles.role_definitions();
@@ -142,6 +143,7 @@ pub fn alter_role(
     context: &RoleExecutionContext<'_>,
     statement: &AlterRoleStmt,
 ) -> Result<(), SQLError> {
+    definition::require_alterable_role(&statement.name)?;
     if statement.membership_action.is_some() {
         return memberships::alter_group(context, statement);
     }

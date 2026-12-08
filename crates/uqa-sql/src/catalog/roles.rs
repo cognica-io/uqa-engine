@@ -17,6 +17,7 @@ pub use registry::{
 };
 pub mod identity;
 pub mod password;
+pub mod predefined;
 pub mod rename;
 pub mod session;
 pub mod settings;
@@ -24,6 +25,7 @@ mod stored;
 pub mod tuple;
 use identity::RoleBinding;
 pub use identity::{RoleIdentity, RoleReference};
+mod membership_registry;
 pub mod memberships;
 pub use memberships::{role_can_set, role_inherits};
 
@@ -84,10 +86,13 @@ impl RoleDefinition {
     }
 
     pub fn bootstrap() -> Self {
-        Self::bootstrap_with_control(&uqa_core::memory::ProductionControl::uncontrolled())
-            .expect("fixed bootstrap role")
-            .into_uncontrolled()
-            .unwrap_or_else(|_| unreachable!("ordinary bootstrap construction"))
+        predefined::definition(
+            uqa_core::catalog_role::PredefinedRole::BOOTSTRAP,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("fixed bootstrap role")
+        .into_uncontrolled()
+        .unwrap_or_else(|_| unreachable!("ordinary bootstrap construction"))
     }
 
     pub fn from_create(statement: &CreateRoleStmt, oid: i64, object_id: [u8; 16]) -> Self {

@@ -11,6 +11,7 @@ fn different_targets_and_opposite_grants_commit_without_waiting_for_the_first_tr
     for provider in 0..3 {
         for isolation in ["READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE"] {
             let (directory, first, second) = sessions(provider);
+            let initial = membership_rows(&first);
             sql(&first, "CREATE ROLE a; CREATE ROLE b");
             sql(
                 &first,
@@ -23,7 +24,7 @@ fn different_targets_and_opposite_grants_commit_without_waiting_for_the_first_tr
             );
             sql(&first, "COMMIT");
             let rows = membership_rows(&first);
-            assert_eq!(rows.len(), 2);
+            assert_eq!(added_memberships(&rows, &initial).len(), 2);
             drop(second);
             drop(first);
             let reopened = reopen(provider, &directory.path().join("table-locks.db"));
@@ -40,6 +41,7 @@ fn role_creation_and_group_membership_use_the_same_target_lock_and_atomic_public
             "ALTER GROUP target ADD USER added",
         ] {
             let (directory, first, second) = sessions(provider);
+            let initial = membership_rows(&first);
             sql(&first, "CREATE ROLE target; CREATE ROLE other");
             if statement.starts_with("ALTER") {
                 sql(&first, "CREATE ROLE added");
@@ -54,7 +56,7 @@ fn role_creation_and_group_membership_use_the_same_target_lock_and_atomic_public
             );
             result.unwrap();
             let rows = membership_rows(&first);
-            assert_eq!(rows.len(), 2);
+            assert_eq!(added_memberships(&rows, &initial).len(), 2);
             drop(second);
             drop(first);
             let reopened = reopen(provider, &directory.path().join("table-locks.db"));
@@ -68,6 +70,7 @@ fn same_target_grants_wait_and_preserve_peer_tuples_across_commit_and_savepoint_
     for provider in 0..3 {
         for finish in ["COMMIT", "ROLLBACK", "ROLLBACK TO undo; COMMIT"] {
             let (directory, first, second) = sessions(provider);
+            let initial = membership_rows(&first);
             sql(&first, "CREATE ROLE target; CREATE ROLE a; CREATE ROLE b");
             sql(&first, "BEGIN; SAVEPOINT undo; GRANT target TO a");
             sql(&second, "BEGIN; INSERT INTO t VALUES (2)");
@@ -81,7 +84,10 @@ fn same_target_grants_wait_and_preserve_peer_tuples_across_commit_and_savepoint_
             result.unwrap();
             sql(&second, "COMMIT");
             let rows = membership_rows(&first);
-            assert_eq!(rows.len(), if finish == "COMMIT" { 2 } else { 1 });
+            assert_eq!(
+                added_memberships(&rows, &initial).len(),
+                if finish == "COMMIT" { 2 } else { 1 }
+            );
             drop(second);
             drop(first);
             let reopened = reopen(provider, &directory.path().join("table-locks.db"));

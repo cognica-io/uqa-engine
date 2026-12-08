@@ -9,6 +9,11 @@
 pub(crate) const STORAGE_BYTES: usize = 64;
 pub(crate) const MAX_BYTES: usize = STORAGE_BYTES - 1;
 
+/// `PostgreSQL` reserves this prefix for system roles and schemas after identifier parsing.
+pub(crate) fn is_reserved(name: &str) -> bool {
+    name.starts_with("pg_")
+}
+
 /// Keep complete UTF-8 characters in the available bytes of a `name` value.
 pub(crate) fn prefix(value: &str, reserved: usize) -> &str {
     let mut end = value.len().min(MAX_BYTES.saturating_sub(reserved));

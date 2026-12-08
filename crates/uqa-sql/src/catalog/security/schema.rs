@@ -38,6 +38,17 @@ pub struct SchemaPrivilegeCheck {
 }
 
 impl SchemaACLPrivilege {
+    fn predefined_roles(self) -> &'static [uqa_core::catalog_role::PredefinedRole] {
+        use uqa_core::catalog_role::PredefinedRole;
+        match self {
+            Self::Usage => &[
+                PredefinedRole::READ_ALL_DATA,
+                PredefinedRole::WRITE_ALL_DATA,
+            ],
+            Self::Create => &[],
+        }
+    }
+
     const fn mask(self) -> SchemaPrivileges {
         match self {
             Self::Usage => SchemaPrivileges {
@@ -188,14 +199,20 @@ pub fn role_has_schema_privilege_check(
             .iter()
             .any(|role| role_inherits(roles, memberships, subject, role));
     }
-    match security.acl.as_ref() {
+    let allowed = match security.acl.as_ref() {
         None => role_inherits(roles, memberships, subject, &security.role_owner),
         Some(acl) => acl.iter().any(|entry| {
             entry.privileges.intersects(check.privilege.mask())
                 && (entry.role.is_public()
                     || role_inherits(roles, memberships, subject, &entry.role))
         }),
-    }
+    };
+    allowed
+        || check
+            .privilege
+            .predefined_roles()
+            .iter()
+            .any(|role| role_inherits(roles, memberships, subject, role))
 }
 
 pub fn grant_acl(

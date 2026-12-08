@@ -7,15 +7,11 @@
 //! Namespace selection borrows retained catalog names and admits only its result and scratch.
 
 use super::{CatalogReadView, RelationNameResolution, RoleSubject, SchemaACLPrivilege};
-use uqa_core::{
-    catalog_role::BoundACLEntry,
-    catalog_schema::SchemaPrivileges,
-    memory::{Produced, ProductionControl},
-};
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{
-    catalog::{
-        roles::RoleIdentity,
-        security::schema::{role_has_schema_privilege_with_control, SchemaPrivilegeView},
+    catalog::security::{
+        schema::{role_has_schema_privilege_with_control, SchemaPrivilegeView},
+        BoundSchemaSecurity,
     },
     SQLError,
 };
@@ -137,7 +133,6 @@ pub(super) fn schema_privilege(
 ) -> Result<bool, SQLError> {
     control.check()?;
     let definitions = &catalog.snapshot().definitions;
-    let public = public_acl(schema == temporary_schema);
     let security = catalog
         .schema_security(schema)
         .map(SchemaPrivilegeView::from)
@@ -147,7 +142,6 @@ pub(super) fn schema_privilege(
                 !temporary_schema.is_empty() && schema == temporary_schema,
                 catalog.contains_graph(schema),
                 include_temporary_toast && temporary_toast_matches(temporary_schema, schema),
-                &public,
             )
         });
     let Some(security) = security else {
@@ -221,52 +215,18 @@ pub fn current_schema_names_with_control(
     super::input::ordinary(catalog, resolution, role, include_implicit, control)
 }
 
-pub(super) fn public_acl(temporary: bool) -> [BoundACLEntry<SchemaPrivileges>; 2] {
-    let owner = RoleIdentity::BOOTSTRAP;
-    [
-        BoundACLEntry {
-            role: Some(owner),
-            grantor: owner,
-            privileges: SchemaPrivileges::ALL,
-            grant_options: SchemaPrivileges::default(),
-        },
-        BoundACLEntry {
-            role: None,
-            grantor: owner,
-            privileges: SchemaPrivileges {
-                usage: true,
-                create: temporary,
-            },
-            grant_options: SchemaPrivileges::default(),
-        },
-    ]
-}
-
-pub(super) fn fallback_security<'a>(
+pub(super) fn fallback_security(
     schema: &str,
     temporary: bool,
     graph: bool,
     toast: bool,
-    public: &'a [BoundACLEntry<SchemaPrivileges>],
-) -> Option<SchemaPrivilegeView<'a>> {
-    if temporary
-        || if graph {
-            schema == "public"
-        } else {
-            matches!(schema, "pg_catalog" | "information_schema")
-        }
-    {
-        Some(SchemaPrivilegeView {
-            role_owner: RoleIdentity::BOOTSTRAP,
-            acl: Some(public),
-        })
-    } else if schema == "ag_catalog" || graph || toast {
-        Some(SchemaPrivilegeView {
-            role_owner: RoleIdentity::BOOTSTRAP,
-            acl: None,
-        })
+) -> Option<SchemaPrivilegeView<'static>> {
+    if temporary {
+        Some(SchemaPrivilegeView::with_public_privileges(true))
+    } else if graph || toast {
+        Some(SchemaPrivilegeView::bootstrap(schema))
     } else {
-        None
+        BoundSchemaSecurity::builtin_privileges(schema)
     }
 }
 

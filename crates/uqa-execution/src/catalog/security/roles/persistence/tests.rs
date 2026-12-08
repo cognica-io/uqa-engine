@@ -70,9 +70,8 @@ fn role_name_moves_update_the_original_oid_claim_without_rewriting_other_roles()
 fn role_metadata_restoration_preserves_legacy_values_and_round_trips_membership_keys() {
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     let initial = restore_and_migrate(&catalog).unwrap();
-    assert_eq!(initial.roles.len(), 1);
-    assert_eq!(initial.roles["uqa"], RoleDefinition::bootstrap());
-    assert!(initial.memberships.is_empty());
+    assert_eq!(initial.roles, RoleDefinitions::initial_catalog());
+    assert_eq!(initial.memberships, RoleMemberships::initial_catalog());
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     catalog
         .set_metadata(
@@ -84,7 +83,11 @@ fn role_metadata_restoration_preserves_legacy_values_and_round_trips_membership_
     let restored = restore_and_migrate(&catalog).unwrap();
     assert_eq!(restored.roles["reader"].oid, 20_001);
     assert_eq!(restored.roles["uqa"].oid, 10);
-    let entry = restored.memberships.values().next().unwrap();
+    let entry = restored
+        .memberships
+        .values()
+        .find(|grant| grant.role.identity() == restored.roles["reader"].identity())
+        .unwrap();
     assert_eq!(entry.oid, 2_500_000_001);
     assert!(entry.admin_option && entry.set_option && !entry.inherit_option);
     assert_eq!(restored.memberships.get(&entry.key()), Some(entry));
@@ -109,14 +112,14 @@ fn role_metadata_restoration_preserves_legacy_values_and_round_trips_membership_
 #[test]
 fn role_definition_records_gain_stable_incarnations_only_during_initial_open() {
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
-    let mut roles = restore_and_migrate(&catalog).unwrap().roles;
-    let mut role = RoleDefinition::bootstrap();
+    let bootstrap = RoleDefinition::bootstrap();
+    let mut role = bootstrap.clone();
     role.name = "legacy".into();
     role.oid = 20_001;
     role.object_id = [1; 16];
-    roles.insert(role.name.clone(), role).unwrap();
-    for (name, role) in &roles {
-        let mut value = serde_json::to_value(role).unwrap();
+    for role in [bootstrap, role] {
+        let name = &role.name;
+        let mut value = serde_json::to_value(&role).unwrap();
         value.as_object_mut().unwrap().remove("object_id");
         catalog
             .set_metadata(&records::role_key(name), &value.to_string())
@@ -175,7 +178,7 @@ fn role_tuple_revisions_convert_only_legacy_records_and_preserve_current_version
     assert_eq!(migrated, original);
     assert_eq!(
         catalog.get_metadata(ROLES_METADATA_KEY).unwrap().as_deref(),
-        Some(r#"{"role_catalog_format":3}"#)
+        Some(r#"{"role_catalog_format":4}"#)
     );
     let mut changed = migrated.clone();
     changed
@@ -280,6 +283,67 @@ fn role_migration_validates_memberships_before_replacing_legacy_metadata() {
 }
 
 #[test]
+fn predefined_installation_rejects_conflicts_before_publishing_system_authority() {
+    use uqa_core::catalog_role::PredefinedRole;
+    let system = PredefinedRole::READ_ALL_DATA;
+    let initial_grants = RoleMemberships::initial_catalog();
+    let grant_oid = initial_grants.values().next().unwrap().oid;
+    for (name, oid, legacy_grants, diagnostic) in [
+        (
+            system.name,
+            20_001,
+            Vec::new(),
+            "conflicts with a PostgreSQL predefined role",
+        ),
+        ("ordinary", system.identity.oid, Vec::new(), "is duplicated"),
+        (
+            "ordinary",
+            20_001,
+            vec![("ordinary", grant_oid)],
+            "membership OID",
+        ),
+        (
+            "ordinary",
+            20_001,
+            vec![(system.name, 30_001)],
+            "has a missing role or grantor",
+        ),
+    ] {
+        let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
+        let mut ordinary = RoleDefinition::bootstrap();
+        ordinary.name = name.into();
+        ordinary.oid = oid;
+        ordinary.object_id = [55; 16];
+        let roles = RoleDefinitions::try_from_iter([(name.to_owned(), ordinary)]).unwrap();
+        let memberships = legacy_grants
+            .into_iter()
+            .map(|(role, oid)| restoration::NamedRoleMembership {
+                oid,
+                role: role.into(),
+                member: "uqa".into(),
+                grantor: "uqa".into(),
+                admin_option: false,
+                inherit_option: true,
+                set_option: true,
+            })
+            .collect::<Vec<_>>();
+        catalog
+            .set_metadata(ROLES_METADATA_KEY, &serde_json::to_string(&roles).unwrap())
+            .unwrap();
+        catalog
+            .set_metadata(
+                ROLE_MEMBERSHIPS_METADATA_KEY,
+                &serde_json::to_string(&memberships).unwrap(),
+            )
+            .unwrap();
+        let before = catalog.metadata_with_prefix("").unwrap();
+        let error = restore_and_migrate(&catalog).err().unwrap();
+        assert!(error.to_string().contains(diagnostic), "{error}");
+        assert_eq!(catalog.metadata_with_prefix("").unwrap(), before);
+    }
+}
+
+#[test]
 fn read_only_role_restoration_requires_completed_initial_migration() {
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     catalog.set_metadata(ROLES_METADATA_KEY, "{}").unwrap();
@@ -307,7 +371,7 @@ fn role_records_validate_format_name_and_oid_ownership() {
         let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
         restore_and_migrate(&catalog).unwrap();
         match corruption {
-            0 => catalog.set_metadata(ROLES_METADATA_KEY, r#"{"role_catalog_format":4}"#),
+            0 => catalog.set_metadata(ROLES_METADATA_KEY, r#"{"role_catalog_format":5}"#),
             1 => catalog.delete_metadata("uqa.sql.role_oid.v1:10"),
             2 => catalog.set_metadata("uqa.sql.role_oid.v1:10", "absent"),
             3 => catalog.set_metadata(

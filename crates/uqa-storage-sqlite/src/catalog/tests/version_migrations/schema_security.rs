@@ -26,7 +26,7 @@ fn migration_adds_schema_ownership_and_acl_metadata() {
     let upgraded = Catalog::open(connection.clone()).unwrap();
     assert_eq!(
         upgraded.load_schema_rows().unwrap(),
-        vec![SchemaRow::legacy("app"), SchemaRow::legacy("public")]
+        vec![SchemaRow::legacy("app"), SchemaRow::bootstrap("public")]
     );
     let app = SchemaRow::Legacy(uqa_core::catalog_schema::SchemaRow {
         name: "app".into(),

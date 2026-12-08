@@ -89,7 +89,10 @@ fn underfunded_role_capture_does_not_abort_role_or_membership_changes() {
     );
     assert!(failed.check().is_err());
     assert_eq!(engine.durable.roles.read()["member"].connection_limit, 9);
-    assert!(engine.durable.role_memberships.read().is_empty());
+    assert_eq!(
+        *engine.durable.role_memberships.read(),
+        uqa_sql::catalog::roles::RoleMemberships::initial_catalog()
+    );
     let saved_roles = role_key.retained(&cut).unwrap().unwrap();
     let saved_memberships = membership_key.retained(&cut).unwrap().unwrap();
     same_roles(saved_roles.get().unwrap(), &original);

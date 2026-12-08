@@ -51,8 +51,7 @@ impl Fixture {
             user: "uqa".into(),
             path: vec!["tenant".into()],
             schemas: RefCell::new(SchemaRegistry::new()),
-            roles: RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())])
-                .unwrap(),
+            roles: RoleDefinitions::initial_catalog(),
             memberships: RoleMemberships::new(),
             database: BoundDatabaseSecurity::bootstrap(),
             events: RefCell::new(Vec::new()),

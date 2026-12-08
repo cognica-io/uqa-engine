@@ -409,7 +409,7 @@ impl DurableCatalogState {
                 uqa_sql::routines::registry::RoutineRegistry::new(),
             ),
             roles: CatalogCell::new(RoleDefinitions::initial_catalog()),
-            role_memberships: CatalogCell::new(RoleMemberships::new()),
+            role_memberships: CatalogCell::new(RoleMemberships::initial_catalog()),
             triggers: CatalogCell::new(TriggerCatalog::new()),
             rules: CatalogCell::new(RuleCatalog::new()),
         }
@@ -504,7 +504,7 @@ impl DurableCatalogState {
             system_relation_security: self.system_relation_security.snapshot(),
             sql_user_functions: self.sql_user_functions.snapshot(),
             roles: self.roles.snapshot(),
-            role_memberships: self.role_memberships.snapshot(),
+            role_memberships: self.database_membership_snapshot(),
             triggers: self.triggers.snapshot(),
             rules: self.rules.snapshot(),
         }

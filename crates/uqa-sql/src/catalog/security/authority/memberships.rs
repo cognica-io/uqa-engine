@@ -24,26 +24,29 @@ pub(super) async fn validate(
     let mut degree = BudgetedMap::new(catalog.memory);
     let mut heads = BudgetedMap::new(catalog.memory);
     let mut edges = BudgetedVec::new(catalog.memory);
-    let mut identities = BudgetedMap::new(catalog.memory);
+    let mut retired = BudgetedMap::new(catalog.memory);
     let mut membership_oids = BudgetedMap::new(catalog.memory);
-    for (_, role) in &catalog.roles {
-        catalog.checkpoint(work).await?;
-        identities.insert(role.object_id, role.oid)?;
-    }
     for (key, membership) in memberships {
         catalog.checkpoint(work).await?;
         let role = membership.role.identity();
         let member = membership.member.identity();
-        for endpoint in [role, member, membership.grantor.identity()] {
+        catalog.role(membership.grantor.identity())?;
+        for endpoint in [role, member] {
+            if catalog
+                .roles
+                .get(&endpoint.oid)
+                .is_some_and(|live| live.identity() == endpoint)
+            {
+                continue;
+            }
             if !valid_identity(endpoint)
-                || identities
+                || retired
                     .insert(endpoint.object_id, endpoint.oid)?
                     .is_some_and(|oid| oid != endpoint.oid)
             {
                 return Err(invalid("invalid retained membership incarnation"));
             }
         }
-        catalog.role(membership.grantor.identity())?;
         if *key != membership.key()
             || role == member
             || membership.oid <= 0
@@ -69,6 +72,21 @@ pub(super) async fn validate(
         })?;
         heads.insert(member, index)?;
     }
+    // Deleted endpoints may keep an OID that has been reused, but a live role
+    // cannot have a retired object's identity under a different OID.
+    if !retired.is_empty() {
+        for (_, live) in &catalog.roles {
+            catalog.checkpoint(work).await?;
+            if retired
+                .get(&live.object_id)
+                .is_some_and(|oid| *oid != live.oid)
+            {
+                return Err(invalid("invalid retained membership incarnation"));
+            }
+        }
+    }
+    let control = catalog.control();
+    crate::catalog::work::retire_entries(retired.into_entries(), &control, work).await?;
     let mut pending = BudgetedVec::new(catalog.memory);
     for (identity, count) in &degree {
         catalog.checkpoint(work).await?;
@@ -97,9 +115,7 @@ pub(super) async fn validate(
     if remaining != 0 {
         return Err(invalid("cyclic role memberships"));
     }
-    let control = catalog.control();
     crate::catalog::work::retire_entries(membership_oids.into_entries(), &control, work).await?;
-    crate::catalog::work::retire_entries(identities.into_entries(), &control, work).await?;
     crate::catalog::work::retire_entries(heads.into_entries(), &control, work).await?;
     crate::catalog::work::retire_entries(degree.into_entries(), &control, work).await?;
     Ok(())

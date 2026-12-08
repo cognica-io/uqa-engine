@@ -146,7 +146,6 @@ impl Source for Retained<'_, '_, '_> {
             self.input,
         )
         .await?;
-        let public = super::production::public_acl(same_temporary);
         let security = if let Some(security) = security {
             SchemaPrivilegeView::from(security)
         } else {
@@ -165,7 +164,6 @@ impl Source for Retained<'_, '_, '_> {
                 !self.resolution.temporary_schema.is_empty() && same_temporary,
                 graph,
                 false,
-                &public,
             ) else {
                 return Ok(false);
             };

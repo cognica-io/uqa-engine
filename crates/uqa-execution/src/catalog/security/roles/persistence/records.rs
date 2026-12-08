@@ -10,12 +10,12 @@ use super::{
     CatalogFacade, RoleDefinition, SQLError, StorageBackendError, StorageBackendResult,
     ROLES_METADATA_KEY,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uqa_sql::catalog::roles::RoleDefinitions;
 
 pub(super) const ROLE_PREFIX: &str = "uqa.sql.role.v1:";
 pub(super) const OID_PREFIX: &str = "uqa.sql.role_oid.v1:";
-const FORMAT: &str = r#"{"role_catalog_format":3}"#;
+const CURRENT_VERSION: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RoleRecordFormat {
@@ -23,29 +23,39 @@ pub(super) enum RoleRecordFormat {
     Definitions,
     Identities,
     Revisions,
+    Predefined,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct RecordFormat {
     role_catalog_format: u32,
 }
 
+impl RecordFormat {
+    fn generation(&self) -> StorageBackendResult<RoleRecordFormat> {
+        match self.role_catalog_format {
+            1 => Ok(RoleRecordFormat::Definitions),
+            2 => Ok(RoleRecordFormat::Identities),
+            3 => Ok(RoleRecordFormat::Revisions),
+            CURRENT_VERSION => Ok(RoleRecordFormat::Predefined),
+            version => Err(StorageBackendError::Other(format!(
+                "unsupported role catalog format {version}"
+            ))),
+        }
+    }
+}
+
 pub(super) fn require_current_marker(json: Option<&str>) -> StorageBackendResult<()> {
-    let Some(json) = json else {
-        return Err(StorageBackendError::Other(
+    let format = json.map(serde_json::from_str::<RecordFormat>).transpose()?;
+    if format.as_ref().map(RecordFormat::generation).transpose()?
+        == Some(RoleRecordFormat::Predefined)
+    {
+        Ok(())
+    } else {
+        Err(StorageBackendError::Other(
             "role metadata requires initial-open record migration".into(),
-        ));
-    };
-    let format: RecordFormat = serde_json::from_str(json)?;
-    match format.role_catalog_format {
-        3 => Ok(()),
-        1 | 2 => Err(StorageBackendError::Other(
-            "role metadata requires initial-open record migration".into(),
-        )),
-        version => Err(StorageBackendError::Other(format!(
-            "unsupported role catalog format {version}"
-        ))),
+        ))
     }
 }
 
@@ -73,16 +83,7 @@ pub(super) fn read(
         .transpose()?;
     match stored {
         Some(StoredRoles::Records(format)) => {
-            let format = match format.role_catalog_format {
-                1 => RoleRecordFormat::Definitions,
-                2 => RoleRecordFormat::Identities,
-                3 => RoleRecordFormat::Revisions,
-                version => {
-                    return Err(StorageBackendError::Other(format!(
-                        "unsupported role catalog format {version}"
-                    )))
-                }
-            };
+            let format = format.generation()?;
             let mut roles = RoleDefinitions::new();
             catalog.visit_metadata_with_prefix(ROLE_PREFIX, &mut |key, json| {
                 let name = key.strip_prefix(ROLE_PREFIX).expect("metadata prefix");
@@ -91,7 +92,9 @@ pub(super) fn read(
                     .map_err(|error| StorageBackendError::Other(error.to_string()))?;
                 Ok(())
             })?;
-            if !roles.values().any(|role: &RoleDefinition| role.oid == 10) {
+            if !roles.values().any(|role: &RoleDefinition| {
+                role.oid == uqa_sql::catalog::roles::RoleIdentity::BOOTSTRAP.oid
+            }) {
                 return Err(StorageBackendError::Other(
                     "role records are missing the bootstrap role".into(),
                 ));
@@ -147,7 +150,12 @@ pub(super) fn migrate(
         catalog.set_metadata(&role_key(name), &serde_json::to_string(role)?)?;
         catalog.set_metadata(&oid_key(role.oid), name)?;
     }
-    catalog.set_metadata(ROLES_METADATA_KEY, FORMAT)
+    catalog.set_metadata(
+        ROLES_METADATA_KEY,
+        &serde_json::to_string(&RecordFormat {
+            role_catalog_format: CURRENT_VERSION,
+        })?,
+    )
 }
 
 pub(super) fn persist(

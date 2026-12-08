@@ -22,13 +22,8 @@ fn routine_pseudo_types_have_catalog_backed_names_and_reserved_identities() {
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         crate::catalog::security::BoundSchemaSecurity::initial_catalog(),
     );
-    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-        RoleDefinitions::try_from_iter([(
-            "uqa".into(),
-            uqa_sql::catalog::roles::RoleDefinition::bootstrap(),
-        )])
-        .unwrap(),
-    );
+    snapshot.definitions.roles =
+        uqa_core::memory::RetainedValue::new(RoleDefinitions::initial_catalog());
     let catalog = CatalogReadView::new(snapshot);
     let services = CatalogServices::default();
     let cache = RegtypeOutputCache::default();
@@ -280,13 +275,8 @@ fn missing_retained_type_identity_uses_the_missing_type_diagnostic() {
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         crate::catalog::security::BoundSchemaSecurity::initial_catalog(),
     );
-    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-        RoleDefinitions::try_from_iter([(
-            "uqa".into(),
-            uqa_sql::catalog::roles::RoleDefinition::bootstrap(),
-        )])
-        .unwrap(),
-    );
+    snapshot.definitions.roles =
+        uqa_core::memory::RetainedValue::new(RoleDefinitions::initial_catalog());
     let catalog = CatalogReadView::new(snapshot);
     let services = CatalogServices::default();
     let cache = RegtypeOutputCache::default();

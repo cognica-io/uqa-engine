@@ -21,6 +21,27 @@ use crate::{
     SQLError,
 };
 
+pub fn require_unreserved_name(name: &str, detail: &'static str) -> Result<(), SQLError> {
+    if crate::catalog::name::is_reserved(name) {
+        return Err(SQLError::Diagnostic {
+            sqlstate: "42939".into(),
+            message: format!("role name \"{name}\" is reserved"),
+            detail: Some(detail.into()),
+            hint: None,
+        });
+    }
+    Ok(())
+}
+
+pub const RESERVED_ROLE_PREFIX_DETAIL: &str = r#"Role names starting with "pg_" are reserved."#;
+
+pub fn require_alterable_role(spec: &RoleSpecification) -> Result<(), SQLError> {
+    if let RoleSpecification::Named(name) = spec {
+        require_unreserved_name(name, "Cannot alter reserved roles.")?;
+    }
+    Ok(())
+}
+
 pub trait RoleNotices {
     fn notice(&self, notice: crate::SQLNotice);
 }

@@ -54,6 +54,16 @@ impl TableACLPrivilege {
         Self::Maintain,
     ];
 
+    pub(super) const fn predefined_role(self) -> Option<uqa_core::catalog_role::PredefinedRole> {
+        use uqa_core::catalog_role::PredefinedRole;
+        match self {
+            Self::Select => Some(PredefinedRole::READ_ALL_DATA),
+            Self::Insert | Self::Update | Self::Delete => Some(PredefinedRole::WRITE_ALL_DATA),
+            Self::Maintain => Some(PredefinedRole::MAINTAIN),
+            Self::Truncate | Self::References | Self::Trigger => None,
+        }
+    }
+
     pub const COLUMN_ALL: [Self; 4] = [Self::Select, Self::Insert, Self::Update, Self::References];
 
     pub const fn mask(self) -> TablePrivileges {
@@ -289,14 +299,19 @@ pub fn role_has_privilege(
             .iter()
             .any(|role| role_inherits(roles, memberships, subject, role));
     }
-    match security.acl.as_ref() {
+    let allowed = match security.acl.as_ref() {
         None => role_inherits(roles, memberships, subject, &security.role_owner),
         Some(acl) => acl.iter().any(|entry| {
             entry.privileges.intersects(check.privilege.mask())
                 && (entry.role.is_public()
                     || role_inherits(roles, memberships, subject, &entry.role))
         }),
-    }
+    };
+    allowed
+        || check
+            .privilege
+            .predefined_role()
+            .is_some_and(|role| role_inherits(roles, memberships, subject, &role))
 }
 
 pub fn grant_acl(

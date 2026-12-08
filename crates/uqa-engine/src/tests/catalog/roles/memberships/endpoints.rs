@@ -107,6 +107,7 @@ fn target_wait_preserves_previously_authorized_grantor_after_its_admin_grant_is_
     for provider in 0..3 {
         for isolation in ["READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE"] {
             let (directory, first, second) = sessions(provider);
+            let initial = membership_rows(&first);
             sql(&first, "CREATE ROLE target; CREATE ROLE member; CREATE ROLE grantor; GRANT target TO grantor WITH ADMIN TRUE, INHERIT FALSE, SET FALSE");
             sql(&first, "BEGIN; REVOKE target FROM grantor");
             sql(&second, &format!("BEGIN ISOLATION LEVEL {isolation}; INSERT INTO t VALUES (2); SET LOCAL ROLE grantor"));
@@ -120,13 +121,14 @@ fn target_wait_preserves_previously_authorized_grantor_after_its_admin_grant_is_
             result.unwrap();
             sql(&second, "COMMIT");
             let rows = membership_rows(&first);
-            assert_eq!(rows.len(), 1);
+            let added = added_memberships(&rows, &initial);
+            assert_eq!(added.len(), 1);
             assert_eq!(
-                rows[0]["grantor"],
+                added[0]["grantor"],
                 Value::Int(first.durable.roles.read()["grantor"].oid)
             );
             assert_eq!(
-                rows[0]["member"],
+                added[0]["member"],
                 Value::Int(first.durable.roles.read()["member"].oid)
             );
             drop(second);

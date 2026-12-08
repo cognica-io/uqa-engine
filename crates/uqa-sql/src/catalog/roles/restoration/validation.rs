@@ -145,7 +145,9 @@ impl<'a> Checks<'a> {
                         "persisted role `{name}` has no object identity"
                     )));
                 }
-                if role.oid == 10 && role.object_id != RoleIdentity::BOOTSTRAP.object_id {
+                if role.oid == RoleIdentity::BOOTSTRAP.oid
+                    && role.object_id != RoleIdentity::BOOTSTRAP.object_id
+                {
                     return Err(invalid(
                         "persisted bootstrap role has an invalid object identity",
                     ));
@@ -153,8 +155,8 @@ impl<'a> Checks<'a> {
                 if identities.insert_copy(role.object_id, ())?.is_some() {
                     return Err(invalid("persisted role object identity is duplicated"));
                 }
-                *invalid_bootstrap |=
-                    role.oid != 10 && role.object_id == RoleIdentity::BOOTSTRAP.object_id;
+                *invalid_bootstrap |= role.oid != RoleIdentity::BOOTSTRAP.oid
+                    && role.object_id == RoleIdentity::BOOTSTRAP.object_id;
             }
             Self::Revisions => {
                 if role.revision == 0 {

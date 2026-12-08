@@ -12,8 +12,7 @@ use super::{
     SequenceState,
 };
 use crate::catalog::{
-    security::roles::persistence::{self, RoleCatalogSnapshot},
-    snapshot_read::with_read_transaction,
+    security::roles::persistence::RoleCatalogSnapshot, snapshot_read::with_read_transaction,
 };
 use std::collections::BTreeMap;
 use uqa_core::memory::RetainedValue;
@@ -252,11 +251,7 @@ pub fn read_sequence_snapshot(
         };
     };
     with_read_transaction(independent, |catalog| {
-        let roles = persistence::restore(catalog)?;
-        let roles = RoleCatalogSnapshot {
-            roles: RetainedValue::new(roles.roles),
-            memberships: RetainedValue::new(roles.memberships),
-        };
+        let roles = RoleCatalogSnapshot::read(catalog)?;
         let (rows, recorded) = if preserve_private {
             current.roles = roles.merge_private(bound, &current.roles)?;
             match bound {

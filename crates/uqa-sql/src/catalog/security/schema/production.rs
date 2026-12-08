@@ -7,28 +7,20 @@
 //! Read persisted schema ACLs without materializing names or unowned traversal scratch.
 
 use super::{RoleAttribute, SchemaACLPrivilege};
-use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
+use crate::catalog::roles::{RoleDefinition, RoleDefinitions, RoleMemberships};
 use crate::{
     catalog::{
         roles::{
             identity::{find_identity, RoleSubject},
-            memberships::{role_inherits_with_control, role_reaches_from},
+            memberships::role_reaches_from,
             RoleIdentity, RoleReference,
         },
         security::BoundSchemaSecurity,
     },
     SQLError,
 };
-use uqa_core::{
-    catalog_role::BoundACLEntry, catalog_schema::SchemaPrivileges, memory::ProductionControl,
-};
-
-/// A retained registry row or a stack-backed builtin ACL has the same privilege rules.
-#[derive(Clone, Copy)]
-pub struct SchemaPrivilegeView<'a> {
-    pub role_owner: RoleIdentity,
-    pub acl: Option<&'a [BoundACLEntry<SchemaPrivileges>]>,
-}
+pub use uqa_core::catalog_schema::SchemaPrivilegeView;
+use uqa_core::memory::ProductionControl;
 
 impl<'a> From<&'a BoundSchemaSecurity> for SchemaPrivilegeView<'a> {
     fn from(security: &'a BoundSchemaSecurity) -> Self {
@@ -48,33 +40,14 @@ pub fn role_has_schema_privilege_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     crate::catalog::work::inline(validate(security, roles, control, &mut ()))?;
-    if subject
-        .role_definition_with_control(roles, control)?
-        .is_some_and(|role| role.has(RoleAttribute::Superuser))
-    {
-        return Ok(true);
-    }
-    match security.acl {
-        None => {
-            role_inherits_with_control(roles, memberships, subject, &security.role_owner, control)
-        }
-        Some(acl) => {
-            for entry in acl {
-                control.check()?;
-                if entry.privileges.intersects(privilege.mask())
-                    && match entry.role {
-                        None => true,
-                        Some(role) => {
-                            role_inherits_with_control(roles, memberships, subject, &role, control)?
-                        }
-                    }
-                {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
-    }
+    crate::catalog::work::inline(allowed(
+        security,
+        || subject.role_definition_with_control(roles, control),
+        privilege,
+        memberships,
+        control,
+        &mut (),
+    ))
 }
 
 /// Check one native session subject under retained work, after validating the complete persisted ACL in its original order.
@@ -91,7 +64,15 @@ pub async fn role_has_schema_privilege_from_input(
     let subject = subject
         .role_definition_from_input(roles, control, input)
         .await?;
-    allowed(security, subject, privilege, memberships, control, input).await
+    allowed(
+        security,
+        || Ok(subject),
+        privilege,
+        memberships,
+        control,
+        input,
+    )
+    .await
 }
 
 async fn validate(
@@ -113,44 +94,71 @@ async fn validate(
     Ok(())
 }
 
-async fn allowed(
+async fn allowed<'a>(
     security: SchemaPrivilegeView<'_>,
-    subject: Option<&crate::catalog::roles::RoleDefinition>,
+    resolve_subject: impl Fn() -> Result<Option<&'a RoleDefinition>, SQLError>,
     privilege: SchemaACLPrivilege,
     memberships: &RoleMemberships,
     control: &ProductionControl<'_>,
     work: &mut impl crate::catalog::work::Work,
 ) -> Result<bool, SQLError> {
-    if subject.is_some_and(|role| role.has(RoleAttribute::Superuser)) {
+    if resolve_subject()?.is_some_and(|role| role.has(RoleAttribute::Superuser)) {
         return Ok(true);
     }
-    let subject = subject.map(crate::catalog::roles::RoleDefinition::identity);
-    match security.acl {
-        None => match subject {
-            Some(subject) => {
-                role_reaches_from(memberships, subject, security.role_owner, control, work).await
-            }
-            None => Ok(false),
-        },
-        Some(acl) => {
-            for entry in acl {
-                work.checkpoint().await?;
-                control.check()?;
-                if entry.privileges.intersects(privilege.mask())
-                    && match (entry.role, subject) {
-                        (None, _) => true,
-                        (Some(role), Some(subject)) => {
-                            role_reaches_from(memberships, subject, role, control, work).await?
-                        }
-                        _ => false,
-                    }
-                {
+    if let Some(acl) = security.acl {
+        for entry in acl {
+            work.checkpoint().await?;
+            control.check()?;
+            if entry.privileges.intersects(privilege.mask()) {
+                let Some(role) = entry.role else {
+                    return Ok(true);
+                };
+                if inherits(resolve_subject()?, role, memberships, control, work).await? {
                     return Ok(true);
                 }
             }
-            Ok(false)
+        }
+    } else if inherits(
+        resolve_subject()?,
+        security.role_owner,
+        memberships,
+        control,
+        work,
+    )
+    .await?
+    {
+        return Ok(true);
+    }
+    for role in privilege.predefined_roles() {
+        if inherits(
+            resolve_subject()?,
+            role.identity,
+            memberships,
+            control,
+            work,
+        )
+        .await?
+        {
+            return Ok(true);
         }
     }
+    Ok(false)
+}
+
+async fn inherits(
+    subject: Option<&RoleDefinition>,
+    role: RoleIdentity,
+    memberships: &RoleMemberships,
+    control: &ProductionControl<'_>,
+    work: &mut impl crate::catalog::work::Work,
+) -> Result<bool, SQLError> {
+    let Some(subject) = subject else {
+        return Ok(false);
+    };
+    if subject.has(RoleAttribute::Superuser) {
+        return Ok(true);
+    }
+    role_reaches_from(memberships, subject.identity(), role, control, work).await
 }
 
 async fn require_role(

@@ -6,7 +6,7 @@
 
 //! Durable schema ownership and access-control metadata shared by catalog consumers.
 
-use crate::catalog_role::{BoundACLEntry, RoleIdentity};
+use crate::catalog_role::{BoundACLEntry, PredefinedRole, RoleIdentity};
 use serde::{Deserialize, Serialize};
 
 /// A namespace lifetime and one replacement of its catalog tuple.
@@ -54,33 +54,75 @@ pub struct BoundSchemaRow {
 impl BoundSchemaRow {
     pub fn bootstrap(name: impl Into<String>) -> Self {
         let name = name.into();
-        let owner = RoleIdentity::BOOTSTRAP;
-        let acl = (name == "public").then(|| {
-            vec![
-                BoundACLEntry {
-                    role: Some(owner),
-                    grantor: owner,
-                    privileges: SchemaPrivileges::ALL,
-                    grant_options: SchemaPrivileges::default(),
-                },
-                BoundACLEntry {
-                    role: None,
-                    grantor: owner,
-                    privileges: SchemaPrivileges {
-                        usage: true,
-                        create: false,
-                    },
-                    grant_options: SchemaPrivileges::default(),
-                },
-            ]
-        });
+        let initial = SchemaPrivilegeView::bootstrap(&name);
         Self {
             name,
             tuple: None,
-            role_owner: owner,
-            acl,
+            role_owner: initial.role_owner,
+            acl: initial.acl.map(<[_]>::to_vec),
         }
     }
+}
+
+/// Borrowed ownership and ACLs for a stored namespace or its initial declaration.
+#[derive(Clone, Copy)]
+pub struct SchemaPrivilegeView<'a> {
+    pub role_owner: RoleIdentity,
+    pub acl: Option<&'a [BoundACLEntry<SchemaPrivileges>]>,
+}
+
+impl SchemaPrivilegeView<'static> {
+    pub fn bootstrap(name: &str) -> Self {
+        const OWNER: RoleIdentity = PredefinedRole::DATABASE_OWNER.identity;
+        const PUBLIC: [BoundACLEntry<SchemaPrivileges>; 2] = public_acl(OWNER, false);
+        if name == "public" {
+            Self {
+                role_owner: OWNER,
+                acl: Some(&PUBLIC),
+            }
+        } else {
+            Self {
+                role_owner: RoleIdentity::BOOTSTRAP,
+                acl: None,
+            }
+        }
+    }
+
+    /// Bootstrap-owned namespaces can grant PUBLIC usage and, for temporary schemas, creation.
+    pub fn with_public_privileges(create: bool) -> Self {
+        const USAGE: [BoundACLEntry<SchemaPrivileges>; 2] =
+            public_acl(RoleIdentity::BOOTSTRAP, false);
+        const USAGE_CREATE: [BoundACLEntry<SchemaPrivileges>; 2] =
+            public_acl(RoleIdentity::BOOTSTRAP, true);
+        Self {
+            role_owner: RoleIdentity::BOOTSTRAP,
+            acl: Some(if create { &USAGE_CREATE } else { &USAGE }),
+        }
+    }
+}
+
+const fn public_acl(owner: RoleIdentity, create: bool) -> [BoundACLEntry<SchemaPrivileges>; 2] {
+    const NONE: SchemaPrivileges = SchemaPrivileges {
+        usage: false,
+        create: false,
+    };
+    [
+        BoundACLEntry {
+            role: Some(owner),
+            grantor: owner,
+            privileges: SchemaPrivileges::ALL,
+            grant_options: NONE,
+        },
+        BoundACLEntry {
+            role: None,
+            grantor: owner,
+            privileges: SchemaPrivileges {
+                usage: true,
+                create,
+            },
+            grant_options: NONE,
+        },
+    ]
 }
 
 /// Grantable privileges carried by one schema ACL path.
@@ -193,7 +235,7 @@ impl SchemaRow {
     }
 }
 
-pub(crate) const DEFAULT_SCHEMA_ROLE_OWNER: &str = "uqa";
+pub(crate) use crate::catalog_role::INITIAL_ROLE_NAME as DEFAULT_SCHEMA_ROLE_OWNER;
 
 fn default_schema_role_owner() -> String {
     DEFAULT_SCHEMA_ROLE_OWNER.into()

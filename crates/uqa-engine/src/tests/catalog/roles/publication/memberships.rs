@@ -125,8 +125,12 @@ fn membership_oid_claims_reject_two_stale_publishers_of_the_same_oid() {
         drop(first);
         let reopened = reopen(provider, &directory.path().join("table-locks.db"));
         let memberships = reopened.durable.role_memberships.read();
-        assert_eq!(memberships.len(), 1);
-        let membership = memberships.values().next().unwrap();
+        let initial = RoleMemberships::initial_catalog();
+        assert_eq!(memberships.len(), initial.len() + 1);
+        for (key, grant) in &initial {
+            assert_eq!(memberships.get(key), Some(grant));
+        }
+        let membership = row(&memberships, "member").unwrap();
         assert_eq!(membership.role.name, "second_target");
         assert_eq!(membership.oid, 30_001);
     }

@@ -8,8 +8,7 @@
 
 use super::super::role_bindings;
 use super::{DatabaseACLEntry, DatabasePrivileges, DatabaseSecurity};
-use crate::catalog::roles::RoleDefinitions;
-use crate::catalog::roles::{RoleDefinition, RoleIdentity};
+use crate::catalog::roles::{RoleDefinitions, RoleIdentity};
 use serde::{Deserialize, Serialize};
 use uqa_core::catalog_acl::ACLGrantee;
 
@@ -28,6 +27,8 @@ fn role_name(roles: &RoleDefinitions, identity: RoleIdentity) -> Result<&str, St
 }
 
 impl BoundDatabaseSecurity {
+    pub const INITIAL_OWNER: RoleIdentity = RoleIdentity::BOOTSTRAP;
+
     /// Bootstrap templates grant PUBLIC the connect privilege and the original owner all database privileges.
     pub fn template() -> Self {
         let owner = RoleIdentity::BOOTSTRAP;
@@ -54,7 +55,7 @@ impl BoundDatabaseSecurity {
 
     pub fn bootstrap() -> Self {
         Self {
-            role_owner: RoleDefinition::bootstrap().identity(),
+            role_owner: Self::INITIAL_OWNER,
             acl: None,
         }
     }

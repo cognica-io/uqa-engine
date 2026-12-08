@@ -38,13 +38,9 @@ fn fixture(unrelated: usize) -> CatalogReadView {
     reader.oid = 20_000;
     reader.object_id = [9; 16];
     reader.attributes.clear();
-    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-        RoleDefinitions::try_from_iter([
-            ("uqa".into(), RoleDefinition::bootstrap()),
-            ("reader".into(), reader),
-        ])
-        .unwrap(),
-    );
+    let mut roles = RoleDefinitions::initial_catalog();
+    roles.insert(reader.name.clone(), reader).unwrap();
+    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(roles);
     let mut schemas = BoundSchemaSecurity::initial_catalog();
     schemas
         .insert(

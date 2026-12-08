@@ -114,7 +114,10 @@ fn role_deletion_membership_authority_follows_target_order_and_rolls_back_atomic
             let restored = reopen(provider, &directory.path().join("table-locks.db"));
             assert!(!restored.durable.roles.read().contains_key("first_target"));
             assert!(!restored.durable.roles.read().contains_key("second_target"));
-            assert!(restored.durable.role_memberships.read().is_empty());
+            assert_eq!(
+                *restored.durable.role_memberships.read(),
+                uqa_sql::catalog::roles::RoleMemberships::initial_catalog()
+            );
         }
     }
 }

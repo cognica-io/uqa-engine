@@ -196,9 +196,10 @@ fn stored_membership_input_publishes_original_names_without_rebinding_or_copying
         .iter()
         .map(|value| (value.key(), value.grantor.name.as_ptr()))
         .collect::<Vec<_>>();
-    let mut input =
-        MembershipInput::new(RoleDefinitions::initial_catalog(), values, &control).unwrap();
-    for _ in 0..3 {
+    let roles = RoleDefinitions::initial_catalog();
+    let checkpoints = roles.len() + values.len();
+    let mut input = MembershipInput::new(roles, values, &control).unwrap();
+    for _ in 0..checkpoints {
         assert!(input.advance().unwrap().is_none());
     }
     let output = input.advance().unwrap().unwrap();
@@ -218,13 +219,11 @@ fn stored_membership_failure_retires_partially_published_native_entries() {
         let original = CancellationToken::new();
         let invoking = CancellationToken::new();
         let control = ProductionControl::new(&budget, &original, &invoking);
-        let mut input = MembershipInput::new(
-            RoleDefinitions::initial_catalog(),
-            members(&control),
-            &control,
-        )
-        .unwrap();
-        for _ in 0..3 {
+        let roles = RoleDefinitions::initial_catalog();
+        let values = members(&control);
+        let checkpoints = roles.len() + values.len();
+        let mut input = MembershipInput::new(roles, values, &control).unwrap();
+        for _ in 0..checkpoints {
             assert!(input.advance().unwrap().is_none());
         }
         let occupied = (mode == 0).then(|| budget.reserve(budget.available()).unwrap());

@@ -156,7 +156,7 @@ fn persistent_role_input_preserves_definition_claim_identity_and_membership_erro
 
 #[test]
 fn persistent_role_input_rejects_noncurrent_markers_without_performing_migration() {
-    for version in [1, 2, 4] {
+    for version in [1, 2, 3, 5] {
         let catalog = fixture(0);
         catalog
             .set_metadata(
@@ -176,8 +176,8 @@ fn persistent_role_input_rejects_noncurrent_markers_without_performing_migration
         let error = finish(&mut input).err().unwrap().to_string();
         assert_eq!(
             error,
-            if version == 4 {
-                "unsupported role catalog format 4"
+            if version == 5 {
+                "unsupported role catalog format 5"
             } else {
                 "role metadata requires initial-open record migration"
             }

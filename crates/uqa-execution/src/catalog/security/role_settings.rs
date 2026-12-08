@@ -84,6 +84,7 @@ impl RoleSettingsContext<'_> {
             session: self.roles.locks,
         };
         let role = if let Some(spec) = spec {
+            uqa_sql::catalog::roles::definition::require_alterable_role(spec)?;
             let target = resolve_role_specification(analysis.names, spec);
             let bound = locks.bind(&target)?;
             locks.lock(&bound, RelationLockMode::AccessShare)?;

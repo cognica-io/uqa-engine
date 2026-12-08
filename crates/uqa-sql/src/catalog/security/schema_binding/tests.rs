@@ -8,16 +8,17 @@ use super::*;
 use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::security::schema::{role_has_schema_privilege, SchemaACLPrivilege};
+use uqa_core::catalog_role::PredefinedRole;
 
 fn roles() -> RoleDefinitions {
-    let owner = RoleDefinition::bootstrap();
-    let mut reader = owner.clone();
+    let mut roles = RoleDefinitions::initial_catalog();
+    let mut reader = RoleDefinition::bootstrap();
     reader.name = "reader".into();
     reader.oid = 20_000;
     reader.object_id = [1; 16];
     reader.attributes.clear();
-    RoleDefinitions::try_from_iter([(owner.name.clone(), owner), (reader.name.clone(), reader)])
-        .unwrap()
+    roles.insert(reader.name.clone(), reader).unwrap();
+    roles
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn schema_identity_projection_preserves_original_authority_and_rejects_replaceme
 }
 
 #[test]
-fn schema_defaults_and_public_access_retain_the_bootstrap_incarnation() {
+fn public_and_ordinary_schemas_retain_their_distinct_owner_incarnations() {
     let mut roles = roles();
     let mut owner = roles.get("uqa").unwrap().clone();
     roles.remove("uqa").unwrap();
@@ -81,7 +82,7 @@ fn schema_defaults_and_public_access_retain_the_bootstrap_incarnation() {
     roles.insert(owner.name.clone(), owner).unwrap();
     let bound = BoundSchemaSecurity::bootstrap("public");
     let security = bound.resolve(&roles).unwrap();
-    assert_eq!(security.role_owner, "renamed_owner");
+    assert_eq!(security.role_owner, PredefinedRole::DATABASE_OWNER.name);
     assert!(role_has_schema_privilege(
         &security,
         "reader",
@@ -99,8 +100,12 @@ fn schema_defaults_and_public_access_retain_the_bootstrap_incarnation() {
     let ordinary = BoundSchemaSecurity::bootstrap("ordinary");
     assert!(ordinary.acl.is_none());
     assert_eq!(
+        ordinary.resolve(&roles).unwrap().role_owner,
+        "renamed_owner"
+    );
+    assert_eq!(
         BoundSchemaSecurity::from_row(ordinary.row("ordinary")),
-        ("ordinary".into(), ordinary)
+        ("ordinary".into(), ordinary.clone())
     );
     roles
         .edit("renamed_owner", |value| {
@@ -109,6 +114,9 @@ fn schema_defaults_and_public_access_retain_the_bootstrap_incarnation() {
         })
         .unwrap()
         .unwrap();
+    assert!(ordinary.validate(&roles).is_err());
+    bound.validate(&roles).unwrap();
+    roles.remove(PredefinedRole::DATABASE_OWNER.name).unwrap();
     assert!(bound.validate(&roles).is_err());
 }
 
@@ -124,7 +132,12 @@ fn initial_catalog_preserves_builtin_identities_and_public_privileges() {
             bound.namespace_oid(name),
             crate::catalog::oids::schema_oid(name)
         );
-        assert_eq!(bound.role_owner, RoleIdentity::BOOTSTRAP);
+        let owner = if name == "public" {
+            PredefinedRole::DATABASE_OWNER
+        } else {
+            PredefinedRole::BOOTSTRAP
+        };
+        assert_eq!(bound.role_owner, owner.identity);
         let security = bound.resolve(&roles).unwrap();
         assert_eq!(
             role_has_schema_privilege(

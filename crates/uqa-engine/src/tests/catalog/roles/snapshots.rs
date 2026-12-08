@@ -134,7 +134,10 @@ fn private_role_refresh_observes_savepoint_and_transaction_undo() {
                 "ROLLBACK; SELECT * FROM pg_roles; SELECT * FROM pg_auth_members",
             );
             assert_eq!(*first.durable.roles.read(), *initial);
-            assert!(first.durable.role_memberships.read().is_empty());
+            assert_eq!(
+                *first.durable.role_memberships.read(),
+                uqa_sql::catalog::roles::RoleMemberships::initial_catalog()
+            );
         }
     }
 }

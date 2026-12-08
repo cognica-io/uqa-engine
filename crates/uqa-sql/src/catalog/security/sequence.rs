@@ -35,6 +35,15 @@ pub struct PrivilegeCheck {
 }
 
 impl ACLPrivilege {
+    fn relation_privilege(self) -> Option<super::table::TableACLPrivilege> {
+        use super::table::TableACLPrivilege;
+        match self {
+            Self::Select => Some(TableACLPrivilege::Select),
+            Self::Update => Some(TableACLPrivilege::Update),
+            Self::Usage => None,
+        }
+    }
+
     pub const fn mask(self) -> SequencePrivileges {
         match self {
             Self::Select => SequencePrivileges {
@@ -180,14 +189,20 @@ pub fn role_has_privilege(
             .iter()
             .any(|role| role_inherits(roles, memberships, subject, role));
     }
-    match security.acl.as_ref() {
+    let allowed = match security.acl.as_ref() {
         None => role_inherits(roles, memberships, subject, &security.role_owner),
         Some(acl) => acl.iter().any(|entry| {
             entry.privileges.intersects(check.privilege.mask())
                 && (entry.role.is_public()
                     || role_inherits(roles, memberships, subject, &entry.role))
         }),
-    }
+    };
+    allowed
+        || check
+            .privilege
+            .relation_privilege()
+            .and_then(super::table::TableACLPrivilege::predefined_role)
+            .is_some_and(|role| role_inherits(roles, memberships, subject, &role))
 }
 
 pub fn grant_acl(

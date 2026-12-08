@@ -493,7 +493,10 @@ fn native_catalog_authority_validation_is_read_only_and_cancellation_releases_wo
     let cancellation = CancellationToken::new();
     validate_authority(&snapshot, &memory, &cancellation).unwrap();
     assert_eq!(memory.used(), 0);
-    assert_eq!(snapshot.definitions.roles.len(), 1);
+    assert_eq!(
+        *snapshot.definitions.roles,
+        RoleDefinitions::initial_catalog()
+    );
     cancellation.cancel();
     assert!(validate_authority(&snapshot, &memory, &cancellation).is_err());
     assert_eq!(memory.used(), 0);

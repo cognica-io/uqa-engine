@@ -30,7 +30,7 @@ impl RoutineExecutionAuthority for Engine {
         let current = self.current_role();
         uqa_sql::catalog::roles::memberships::role_inherits_with_control(
             &self.durable.roles.read(),
-            &self.durable.role_memberships.read(),
+            &self.durable.database_memberships(),
             &current,
             &role,
             control,

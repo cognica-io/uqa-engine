@@ -112,7 +112,7 @@ impl Engine {
     ) -> bool {
         let current = self.current_role();
         let roles = self.durable.roles.read();
-        let memberships = self.durable.role_memberships.read();
+        let memberships = self.durable.database_memberships();
         role_inherits(&roles, &memberships, &current, target)
     }
 

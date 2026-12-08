@@ -41,9 +41,9 @@ impl DatabasePrivilegeInquiry<'_> {
         role: &(impl RoleSubject + ?Sized),
         privilege: DatabaseACLPrivilege,
     ) -> Result<(), SQLError> {
-        let security = self.catalog.security();
         let roles = self.roles.role_definitions();
         let memberships = self.roles.role_memberships();
+        let security = self.catalog.security();
         let resolved = security.resolve(&roles).map_err(SQLError::Internal)?;
         if role_has_database_privilege(&resolved, role, privilege, &roles, &memberships) {
             return Ok(());
