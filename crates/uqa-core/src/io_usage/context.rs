@@ -6,7 +6,10 @@
 
 //! Dynamic execution bindings are captured explicitly when work changes threads or requests.
 
-use super::{BlockClass, BlockOperation, IOEvent, IOObservation};
+use super::{
+    active::{BackendIO, FileTransfer},
+    BlockClass, BlockOperation, IOEvent, IOObservation,
+};
 use std::sync::atomic::Ordering;
 use std::{
     cell::{Cell, RefCell},
@@ -16,7 +19,7 @@ use std::{
 };
 
 thread_local! {
-    static CURRENT: RefCell<Binding> = const { RefCell::new(Binding { id: 0, context: IOContext(None) }) };
+    static CURRENT: RefCell<Binding> = const { RefCell::new(Binding { id: 0, context: IOContext { observation: None, backend: None } }) };
     static NEXT_BINDING: Cell<u64> = const { Cell::new(1) };
 }
 
@@ -26,11 +29,29 @@ struct Binding {
 }
 
 #[derive(Clone, Default)]
-pub struct IOContext(Option<IOObservation>);
+pub struct IOContext {
+    observation: Option<IOObservation>,
+    backend: Option<BackendIO>,
+}
 
 impl IOContext {
     pub fn new(observation: Option<IOObservation>) -> Self {
-        Self(observation)
+        Self {
+            observation,
+            backend: None,
+        }
+    }
+
+    pub fn with_backend(mut self, backend: Option<BackendIO>) -> Self {
+        self.backend = backend;
+        self
+    }
+
+    pub fn with_observation(&self, observation: IOObservation) -> Self {
+        Self {
+            observation: Some(observation),
+            backend: self.backend.clone(),
+        }
     }
 
     pub fn current() -> Self {
@@ -43,11 +64,11 @@ impl IOContext {
             return Self::default();
         };
         CURRENT.with(|current| {
-            Self(Some(
+            Self::new(Some(
                 current
                     .borrow()
                     .context
-                    .0
+                    .observation
                     .as_ref()
                     .filter(|current| current.is_within(observation))
                     .unwrap_or(observation)
@@ -57,7 +78,20 @@ impl IOContext {
     }
 
     pub fn observation(&self) -> Option<&IOObservation> {
-        self.0.as_ref()
+        self.observation.as_ref()
+    }
+
+    /// Bind the slot to the backend issuing the physical request before invoking the provider. Nested callbacks can enter another database or session on this thread.
+    pub fn file_transfer<R>(
+        request: impl FnOnce() -> FileTransfer,
+        operation: impl FnOnce() -> R,
+        raw_result: impl FnOnce(&R) -> Option<i32>,
+    ) -> R {
+        let backend = CURRENT.with(|current| current.borrow().context.backend.clone());
+        match backend {
+            Some(backend) => backend.execute(request(), operation, raw_result),
+            None => operation(),
+        }
     }
 
     #[must_use]
@@ -82,7 +116,7 @@ impl IOContext {
 
     pub fn record(event: IOEvent) {
         CURRENT.with(|current| {
-            if let Some(observation) = &current.borrow().context.0 {
+            if let Some(observation) = &current.borrow().context.observation {
                 observation.record(event);
             }
         });
@@ -95,7 +129,7 @@ impl IOContext {
         count: u64,
     ) -> Option<ObservedBlockOperation> {
         CURRENT.with(|current| {
-            let observation = current.borrow().context.0.clone()?;
+            let observation = current.borrow().context.observation.clone()?;
             let requested = observation.0.requested;
             if !requested.buffers {
                 return None;

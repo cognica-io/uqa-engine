@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 use std::sync::{atomic::AtomicBool, Arc};
 use std::time::Duration;
 
+pub mod active;
 mod context;
 pub use context::{IOContext, IOScope, ObservedBlockOperation};
 #[cfg(test)]
