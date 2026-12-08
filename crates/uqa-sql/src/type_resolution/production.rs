@@ -95,6 +95,7 @@ impl super::BuiltinFunctionOverload {
         let (return_type, result_memory) = result.into_parts();
         Ok(control.finish(
             Self {
+                oid: self.oid,
                 variadic: self.variadic,
                 dispatch: self.dispatch,
                 name,

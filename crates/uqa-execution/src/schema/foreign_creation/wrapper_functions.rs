@@ -60,6 +60,7 @@ impl ForeignCreationContext<'_> {
                 ),
                 binding: FunctionBinding {
                     object_id: routine.def.object_id,
+                    builtin_oid: None,
                     name: routine.def.name.as_str().into(),
                     argument_types,
                     builtin: false,
@@ -85,6 +86,7 @@ impl ForeignCreationContext<'_> {
                 return_oid: routine.return_type,
                 binding: FunctionBinding {
                     object_id: None,
+                    builtin_oid: Some(oid),
                     name: relation.qualified_name().into_boxed_str(),
                     argument_types: display.to_vec(),
                     builtin: true,

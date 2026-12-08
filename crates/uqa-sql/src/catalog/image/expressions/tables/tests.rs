@@ -163,6 +163,7 @@ fn complete() -> ColumnDef {
     });
     column.generated.as_mut().unwrap().function_dependencies = vec![FunctionBinding {
         object_id: Some([21; 16]),
+        builtin_oid: None,
         name: "old.fn".into(),
         argument_types: vec!["old.type".into()],
         builtin: false,

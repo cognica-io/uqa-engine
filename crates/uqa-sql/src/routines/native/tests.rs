@@ -26,6 +26,7 @@ fn definition() -> CreateFunction {
 fn binding() -> FunctionBinding {
     FunctionBinding {
         object_id: Some([1; 16]),
+        builtin_oid: None,
         name: "public.old_name".into(),
         argument_types: vec!["int4".into()],
         builtin: false,

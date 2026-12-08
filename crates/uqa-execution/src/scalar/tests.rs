@@ -103,6 +103,7 @@ fn arithmetic_does_not_require_parser_ast() {
 fn set_returning_built_ins_fail_before_scalar_arguments_are_evaluated() {
     let binding = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.generate_series".into(),
         argument_types: vec!["integer".into(), "integer".into()],
         builtin: true,

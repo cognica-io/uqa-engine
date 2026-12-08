@@ -271,6 +271,7 @@ fn non_fixed_udf_introspection_retains_the_resolver_binding() {
     let resolver = StableUdfResolver {
         binding: FunctionBinding {
             object_id: None,
+            builtin_oid: None,
             name: "application.stable_udf".into(),
             argument_types: vec!["integer".into()],
             builtin: false,
@@ -335,6 +336,7 @@ fn non_fixed_udf_introspection_keeps_typed_text_distinct_from_unknown() {
             Ok(Some(ResolvedFunctionOverload {
                 binding: FunctionBinding {
                     object_id: None,
+                    builtin_oid: None,
                     name: "application.typed_text".into(),
                     argument_types: vec!["text".into()],
                     builtin: false,
@@ -430,6 +432,7 @@ fn scalar_introspection_rejects_non_scalar_catalog_bindings() {
         let resolver = NonScalarResolver {
             binding: FunctionBinding {
                 object_id: None,
+                builtin_oid: None,
                 name: format!("application.{routine_name}").into_boxed_str(),
                 argument_types: vec!["integer".into()],
                 builtin: false,

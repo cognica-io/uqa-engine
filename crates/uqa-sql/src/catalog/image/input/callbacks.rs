@@ -136,7 +136,12 @@ impl Fields<'_> {
         let mut memory = self.binary.memory.empty_reservation();
         let (name, reservation) = self.binary.text().await?.into_parts();
         memory.absorb(reservation);
-        let builtin = self.flag().await?;
+        let (builtin, builtin_oid) = match self.binary.array::<1>().await?[0] {
+            0 => (false, None),
+            1 => (true, None),
+            2 => (true, Some(u32::from_le_bytes(self.binary.array().await?))),
+            _ => return Err(invalid("routine identity tag")),
+        };
         let input_collation = self
             .optional_number()
             .await?
@@ -155,6 +160,7 @@ impl Fields<'_> {
         Ok(Budgeted::new(
             FunctionBinding {
                 object_id,
+                builtin_oid,
                 name: name.into_boxed_str(),
                 argument_types,
                 builtin,
@@ -171,7 +177,10 @@ impl Fields<'_> {
         &mut self,
     ) -> Result<Budgeted<ForeignWrapperFunction>, SQLError> {
         let oid = self.catalog_oid().await?;
-        let (binding, memory) = self.function_binding_fields().await?.into_parts();
+        let (mut binding, memory) = self.function_binding_fields().await?.into_parts();
+        if binding.builtin {
+            binding.builtin_oid.get_or_insert(oid);
+        }
         let value = ForeignWrapperFunction { oid, binding };
         if !value.has_valid_identity() {
             return Err(invalid("foreign callback identity"));

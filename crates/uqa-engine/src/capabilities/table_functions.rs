@@ -26,6 +26,17 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn shared_memory_rows(
+        &self,
+        view: uqa_sql::catalog::shared_memory::SharedMemoryView,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::shared_memory::stream(
+            &self.catalog_execution(),
+            view,
+            control,
+        )
+    }
     fn text_search_parser_oid(
         &self,
         name: &str,

@@ -6,17 +6,21 @@
 
 //! Authorize immutable routine identities against one retained ACL and role snapshot.
 
+use crate::catalog::security::roles::persistence::RoleCatalogSnapshot;
 use crate::catalog::{
     context::CatalogContext,
     projection::{builtin_routine_identities, BuiltinRoutineIdentity},
     CatalogReadView,
 };
-use uqa_sql::catalog::roles::RoleDefinitions;
+use uqa_core::memory::RetainedValue;
+use uqa_sql::catalog::{
+    roles::RoleDefinitions, security::builtin_routines::BuiltinRoutineSecurities,
+};
 use uqa_sql::{
     ast::FunctionBinding,
     catalog::{
         roles::{identity::RoleSubject, RoleReference},
-        security::builtin_routines::{BuiltinRoutineExecution, BuiltinRoutineSecurities},
+        security::builtin_routines::BuiltinRoutineExecution,
     },
     SQLError,
 };
@@ -30,7 +34,8 @@ pub struct BuiltinRoutinePermissions {
 
 #[derive(Clone)]
 struct RestrictedAuthority {
-    catalog: CatalogReadView,
+    roles: RoleCatalogSnapshot,
+    overrides: RetainedValue<BuiltinRoutineSecurities>,
     current_role: RoleReference,
 }
 
@@ -46,19 +51,30 @@ impl BuiltinRoutinePermissions {
     #[must_use]
     pub fn new(catalog: CatalogReadView, current_role: RoleReference) -> Self {
         let definitions = &catalog.snapshot().definitions;
-        if let Some(authority) = Self::try_unrestricted(
-            &definitions.builtin_routine_security,
-            &definitions.roles,
-            &current_role,
-        ) {
-            return authority;
-        }
-        Self {
+        Self::from_roles(
+            RoleCatalogSnapshot {
+                roles: definitions.roles.clone(),
+                memberships: definitions.role_memberships.clone(),
+                database: definitions.database_security.clone(),
+            },
+            definitions.builtin_routine_security.clone(),
+            current_role,
+        )
+    }
+
+    #[must_use]
+    pub fn from_roles(
+        roles: RoleCatalogSnapshot,
+        overrides: RetainedValue<BuiltinRoutineSecurities>,
+        current_role: RoleReference,
+    ) -> Self {
+        Self::try_unrestricted(&roles.roles, &current_role).unwrap_or_else(|| Self {
             restricted: Some(RestrictedAuthority {
-                catalog,
+                roles,
+                overrides,
                 current_role,
             }),
-        }
+        })
     }
 
     #[must_use]
@@ -73,19 +89,16 @@ impl BuiltinRoutinePermissions {
         self.restricted.is_none()
     }
 
-    /// The unrestricted decision uses only immutable ACL overrides and role attributes; table and type definitions cannot change it.
+    /// A superuser bypasses both bootstrap ACLs and grants in the retained catalog.
     #[must_use]
-    pub fn try_unrestricted(
-        security: &BuiltinRoutineSecurities,
-        roles: &RoleDefinitions,
-        current_role: &RoleReference,
-    ) -> Option<Self> {
-        (security.is_empty()
-            || current_role.role_definition(roles).is_some_and(|role| {
+    pub fn try_unrestricted(roles: &RoleDefinitions, current_role: &RoleReference) -> Option<Self> {
+        current_role
+            .role_definition(roles)
+            .is_some_and(|role| {
                 role.attributes
                     .contains(&uqa_sql::ast::RoleAttribute::Superuser)
-            }))
-        .then_some(Self { restricted: None })
+            })
+            .then_some(Self { restricted: None })
     }
 
     pub fn require_analyzed_set_call(

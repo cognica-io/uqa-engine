@@ -9,11 +9,19 @@ use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::{ast::RoleAttribute, catalog::roles::RoleDefinition};
 
 pub(super) fn binding(name: &str, types: &[&str]) -> FunctionBinding {
+    let arguments: Vec<String> = types.iter().map(|ty| (*ty).into()).collect();
+    let oid = uqa_sql::catalog::builtin_routines::declaration_oid(
+        name,
+        &arguments,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .unwrap();
     FunctionBinding {
         name: name.into(),
-        argument_types: types.iter().map(|ty| (*ty).into()).collect(),
+        argument_types: arguments,
         builtin: true,
         object_id: None,
+        builtin_oid: oid,
         dispatch: None,
         invocation: None,
         value_binding: None,
@@ -80,6 +88,12 @@ fn retained_builtin_authority_uses_the_selected_declaration_and_kind() {
         assert_eq!(error.sqlstate(), Some("42501"));
         assert_eq!(error.to_string(), message);
     }
+    let mut retained = binding("pg_catalog.lower", &["text"]);
+    retained.name = "public.upper".into();
+    retained.argument_types.clear();
+    let error = permissions.require_execute(&retained).unwrap_err();
+    assert_eq!(error.to_string(), "permission denied for function lower");
+
     // The other lower overload has a different catalog identity.
     permissions
         .require_execute(&binding("lower", &["integer"]))
@@ -96,44 +110,33 @@ fn retained_builtin_authority_uses_the_selected_declaration_and_kind() {
 #[test]
 fn builtin_permission_snapshots_and_bootstrap_authority_are_retained() {
     let revoked = permissions();
-    let catalog = &revoked.restricted.as_ref().unwrap().catalog;
-    let mut next = catalog.snapshot().clone();
-    uqa_core::memory::RetainedValue::make_mut(&mut next.definitions.builtin_routine_security)
-        .clear();
-    let allowed = BuiltinRoutinePermissions::new(CatalogReadView::new(next), "reader".into());
+    let authority = revoked.restricted.as_ref().unwrap();
+    let allowed = BuiltinRoutinePermissions::from_roles(
+        authority.roles.clone(),
+        Default::default(),
+        "reader".into(),
+    );
     let lower = binding("lower", &["text"]);
     allowed.require_execute(&lower).unwrap();
     assert!(revoked.require_execute(&lower).is_err());
-    BuiltinRoutinePermissions::new(catalog.clone(), "uqa".into())
-        .require_execute(&lower)
-        .unwrap();
+    BuiltinRoutinePermissions::from_roles(
+        authority.roles.clone(),
+        authority.overrides.clone(),
+        "uqa".into(),
+    )
+    .require_execute(&lower)
+    .unwrap();
 }
 
 #[test]
 fn unrestricted_builtin_authority_retains_its_acl_and_role_decision() {
     let revoked = permissions();
-    let definitions = &revoked
-        .restricted
-        .as_ref()
-        .unwrap()
-        .catalog
-        .snapshot()
-        .definitions;
+    let roles = &revoked.restricted.as_ref().unwrap().roles.roles;
     let reader = RoleReference::from("reader");
     let owner = RoleReference::from("uqa");
-    assert!(BuiltinRoutinePermissions::try_unrestricted(
-        &definitions.builtin_routine_security,
-        &definitions.roles,
-        &reader,
-    )
-    .is_none());
-    let superuser = BuiltinRoutinePermissions::try_unrestricted(
-        &definitions.builtin_routine_security,
-        &definitions.roles,
-        &owner,
-    )
-    .unwrap();
-    let mut changed_roles = (*definitions.roles).clone();
+    assert!(BuiltinRoutinePermissions::try_unrestricted(roles, &reader,).is_none());
+    let superuser = BuiltinRoutinePermissions::try_unrestricted(roles, &owner).unwrap();
+    let mut changed_roles = (**roles).clone();
     changed_roles
         .edit("uqa", |role| {
             role.attributes.remove(&RoleAttribute::Superuser);
@@ -141,22 +144,9 @@ fn unrestricted_builtin_authority_retains_its_acl_and_role_decision() {
         })
         .unwrap()
         .unwrap();
-    assert!(BuiltinRoutinePermissions::try_unrestricted(
-        &definitions.builtin_routine_security,
-        &changed_roles,
-        &owner,
-    )
-    .is_none());
+    assert!(BuiltinRoutinePermissions::try_unrestricted(&changed_roles, &owner,).is_none());
     superuser
         .require_execute(&binding("lower", &["text"]))
         .unwrap();
-    let public = BuiltinRoutinePermissions::try_unrestricted(
-        &BuiltinRoutineSecurities::new(),
-        &changed_roles,
-        &reader,
-    )
-    .unwrap();
-    public
-        .require_execute(&binding("lower", &["text"]))
-        .unwrap();
+    assert!(BuiltinRoutinePermissions::try_unrestricted(&changed_roles, &reader).is_none());
 }

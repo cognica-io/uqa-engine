@@ -190,6 +190,7 @@ fn mixed_entry() -> PreparedStatementPlan {
                 argument_types: vec!["text".into()],
                 builtin: true,
                 object_id: None,
+                builtin_oid: None,
                 dispatch: None,
                 invocation: None,
                 value_binding: None,

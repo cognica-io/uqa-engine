@@ -142,6 +142,7 @@ fn operand_changes_catalog_before_retained_cast_validation_without_reexecution()
         name: "produce_value".into(),
         binding: Some(FunctionBinding {
             object_id: Some([7; 16]),
+            builtin_oid: None,
             name: "produce_value".into(),
             argument_types: vec![],
             builtin: false,

@@ -50,10 +50,10 @@ async fn read_cte_body<'a>(
 
 const BINDING_KEYS: &[&str; 3] = &["composite_field", "assignment", "output_types"];
 projected_struct!(FunctionBinding {
-    object_id: default(None), name: required, argument_types: required,
+    object_id: default(None), builtin_oid: default(None), name: required, argument_types: required,
     builtin: defaulted, dispatch: default(None), invocation: default(None),
     resolution_error: default(None), input_collation: default(None)
-} flatten(value_binding, BINDING_KEYS, read_value_binding));
+} flatten(value_binding, BINDING_KEYS, read_value_binding) normalize(FunctionBinding::with_stored_dispatch));
 
 async fn read_value_binding<'a>(
     input: Input<'a>,

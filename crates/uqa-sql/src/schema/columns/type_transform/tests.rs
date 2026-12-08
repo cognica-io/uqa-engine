@@ -39,6 +39,7 @@ impl FunctionTypeResolver for Catalog {
         .then(|| crate::type_resolution::ResolvedFunctionOverload {
             binding: FunctionBinding {
                 object_id: Some([7; 16]),
+                builtin_oid: None,
                 name: "public.sum".into(),
                 argument_types: vec!["text".into()],
                 builtin: false,

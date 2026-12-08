@@ -110,6 +110,7 @@ pub(super) fn materialized_binding(
 ) -> Result<Produced<FunctionBinding>, SQLError> {
     FunctionBindingParts {
         object_id: binding.object_id,
+        builtin_oid: binding.builtin_oid,
         name: control.copy_text(&binding.name)?,
         argument_types: texts(&binding.argument_types, control)?,
         builtin: binding.builtin,

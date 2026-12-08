@@ -38,6 +38,7 @@ fn stored_rule(name: &str) -> StoredRule {
 fn binding(id: Option<[u8; 16]>, name: &str) -> FunctionBinding {
     FunctionBinding {
         object_id: id,
+        builtin_oid: None,
         name: name.into(),
         argument_types: Vec::new(),
         builtin: false,

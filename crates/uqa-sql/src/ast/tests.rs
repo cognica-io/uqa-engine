@@ -221,6 +221,7 @@ fn function_binding_builtin_identity_is_backward_compatible() {
 
     let builtin = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.reverse".into(),
         argument_types: vec!["text".into()],
         builtin: true,
@@ -322,6 +323,7 @@ fn conditional_bindings_roundtrip_with_their_operation_and_read_legacy_markers()
     }
     let fixed = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "coalesce".into(),
         argument_types: vec!["text".into(), "text".into()],
         builtin: true,
@@ -351,6 +353,7 @@ fn legacy_compiler_function_names_upgrade_only_at_the_catalog_boundary() {
     let mut builtin_name = "__to_hex_int4".to_string();
     let mut builtin_binding = Some(FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.to_hex".into(),
         argument_types: vec!["integer".into()],
         builtin: true,
@@ -373,6 +376,7 @@ fn legacy_compiler_function_names_upgrade_only_at_the_catalog_boundary() {
     let mut user_name = "__subscript".to_string();
     let user_binding = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "app.__subscript".into(),
         argument_types: vec!["integer".into()],
         builtin: false,
@@ -414,6 +418,7 @@ fn routine_invocation_binding_round_trips_and_legacy_bindings_default_to_none() 
 
     let binding = FunctionBinding {
         object_id: Some([7; 16]),
+        builtin_oid: None,
         name: "app.f".into(),
         argument_types: vec!["anyelement".into(), "anyarray".into()],
         builtin: false,

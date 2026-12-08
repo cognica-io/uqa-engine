@@ -25,6 +25,8 @@ pub enum LockObservation {
     WaitEvents,
     MultiXactMembers,
     Activity,
+    SharedMemoryAllocations,
+    SharedMemoryAllocationsNUMA,
 }
 
 const MEMBERS_OIDS: &[i64] = &[
@@ -38,17 +40,43 @@ const MEMBER_OUTPUT_TYPES: &[ColumnType] = &[ColumnType::Xid, ColumnType::Text];
 const WAIT_EVENT_OUTPUT_TYPES: &[ColumnType] = &wait_events::TYPES;
 
 impl LockObservation {
-    pub const ALL: [Self; 4] = [
+    pub const fn bootstrap_execute_acl(self) -> Option<&'static [crate::ast::RoutineACLEntry]> {
+        use crate::ast::RoutineACLEntry;
+        use uqa_core::catalog_role::RoleIdentity;
+        const OWNER: RoleIdentity = RoleIdentity::BOOTSTRAP;
+        const ACL: &[RoutineACLEntry] = &[
+            RoutineACLEntry {
+                role: Some(OWNER),
+                grantor: OWNER,
+                grant_option: false,
+            },
+            RoutineACLEntry {
+                role: Some(super::shared_memory::READER),
+                grantor: OWNER,
+                grant_option: false,
+            },
+        ];
+        match self {
+            Self::SharedMemoryAllocations | Self::SharedMemoryAllocationsNUMA => Some(ACL),
+            _ => None,
+        }
+    }
+
+    pub const ALL: [Self; 6] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
         Self::Activity,
+        Self::SharedMemoryAllocations,
+        Self::SharedMemoryAllocationsNUMA,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
         match self {
             Self::Activity => backend_activity::ROUTINE,
             Self::Locks => lock_status::ROUTINE,
+            Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.routine,
+            Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.routine,
             Self::WaitEvents => wait_events::ROUTINE,
             Self::MultiXactMembers => BuiltinRoutineIdentity {
                 oid: 3819,
@@ -63,6 +91,8 @@ impl LockObservation {
         match self {
             Self::Activity => backend_activity::ALL_NAMES,
             Self::Locks => lock_status::NAMES,
+            Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.names,
+            Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.names,
             Self::WaitEvents => &wait_events::NAMES,
             Self::MultiXactMembers => MEMBERS_NAMES,
         }
@@ -72,6 +102,8 @@ impl LockObservation {
         match self {
             Self::Activity => backend_activity::ALL_OIDS,
             Self::Locks => lock_status::OIDS,
+            Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.oids,
+            Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.oids,
             Self::WaitEvents => &[OperandType::Text as i64; wait_events::NAMES.len()],
             Self::MultiXactMembers => MEMBERS_OIDS,
         }
@@ -81,6 +113,8 @@ impl LockObservation {
         match self {
             Self::Activity => backend_activity::MODES,
             Self::Locks => &["o"; lock_status::NAMES.len()],
+            Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.modes,
+            Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.modes,
             Self::WaitEvents => &["o"; wait_events::NAMES.len()],
             Self::MultiXactMembers => &["i", "o", "o"],
         }
@@ -96,6 +130,8 @@ impl LockObservation {
         match self {
             Self::Activity => backend_activity::OUTPUT_TYPES,
             Self::Locks => lock_status::TYPES,
+            Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.types,
+            Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.types,
             Self::WaitEvents => WAIT_EVENT_OUTPUT_TYPES,
             Self::MultiXactMembers => MEMBER_OUTPUT_TYPES,
         }
@@ -133,13 +169,18 @@ impl LockObservation {
             Self::Activity => 100.0,
             Self::Locks | Self::MultiXactMembers => 1000.0,
             Self::WaitEvents => 250.0,
+            Self::SharedMemoryAllocations | Self::SharedMemoryAllocationsNUMA => 50.0,
         }
     }
 
     pub const fn cost(self) -> f64 {
         match self {
             Self::WaitEvents => 10.0,
-            Self::Activity | Self::Locks | Self::MultiXactMembers => 1.0,
+            Self::Activity
+            | Self::Locks
+            | Self::MultiXactMembers
+            | Self::SharedMemoryAllocations
+            | Self::SharedMemoryAllocationsNUMA => 1.0,
         }
     }
 

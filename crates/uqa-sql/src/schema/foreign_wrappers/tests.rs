@@ -90,6 +90,7 @@ fn validator_requests_exact_signature_and_ignores_return_type() {
             return_oid: 23,
             binding: FunctionBinding {
                 object_id: Some([1; 16]),
+                builtin_oid: None,
                 name: name.into(),
                 argument_types: display.to_vec(),
                 builtin: false,

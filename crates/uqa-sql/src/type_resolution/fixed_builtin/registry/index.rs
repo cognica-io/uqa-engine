@@ -214,6 +214,7 @@ mod tests {
                         .unwrap();
                     let binding = FunctionBinding {
                         object_id: None,
+                        builtin_oid: None,
                         name: qualified.as_str().into(),
                         argument_types: arguments,
                         builtin: true,

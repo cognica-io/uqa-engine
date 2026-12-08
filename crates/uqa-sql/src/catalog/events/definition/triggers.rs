@@ -212,6 +212,7 @@ impl EventAnalysisContext<'_> {
         };
         let binding = crate::ast::FunctionBinding {
             object_id: Some(object_id),
+            builtin_oid: None,
             name: name.into(),
             argument_types: Vec::new(),
             builtin: false,

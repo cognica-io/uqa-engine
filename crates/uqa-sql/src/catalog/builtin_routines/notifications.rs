@@ -16,13 +16,15 @@ pub enum BackendFunction {
     CurrentPID,
     BlockingPIDs,
     ClearStatisticsSnapshot,
+    NUMAAvailable,
 }
 
 impl BackendFunction {
-    const ALL: [Self; 3] = [
+    const ALL: [Self; 4] = [
         Self::CurrentPID,
         Self::BlockingPIDs,
         Self::ClearStatisticsSnapshot,
+        Self::NUMAAvailable,
     ];
 
     pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
@@ -30,6 +32,7 @@ impl BackendFunction {
             Self::CurrentPID => CURRENT_PID,
             Self::BlockingPIDs => BLOCKING_PIDS,
             Self::ClearStatisticsSnapshot => CLEAR_STATISTICS_SNAPSHOT,
+            Self::NUMAAvailable => NUMA_AVAILABLE,
         }
     }
 
@@ -75,6 +78,21 @@ const BLOCKING_PIDS: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
     argument_defaults: None,
     source: "pg_blocking_pids",
 };
+const NUMA_AVAILABLE: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    oid: 4099,
+    name: "pg_numa_available",
+    kind: "f",
+    strict: true,
+    volatility: "s",
+    parallel: "s",
+    leakproof: false,
+    return_type: crate::catalog::operators::OperandType::Bool as i64,
+    argument_types: &[],
+    argument_names: &[],
+    default_arguments: 0,
+    argument_defaults: None,
+    source: "pg_numa_available",
+};
 const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
     oid: 2230,
     name: "pg_stat_clear_snapshot",
@@ -93,12 +111,15 @@ const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry = BuiltinRoutineCata
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     LockObservation::WaitEvents.entry(),
+    LockObservation::SharedMemoryAllocations.entry(),
+    LockObservation::SharedMemoryAllocationsNUMA.entry(),
     LockObservation::Locks.entry(),
     LockObservation::MultiXactMembers.entry(),
     LockObservation::Activity.entry(),
     CURRENT_PID,
     BLOCKING_PIDS,
     CLEAR_STATISTICS_SNAPSHOT,
+    NUMA_AVAILABLE,
     BuiltinRoutineCatalogEntry {
         oid: 3035,
         name: "pg_listening_channels",

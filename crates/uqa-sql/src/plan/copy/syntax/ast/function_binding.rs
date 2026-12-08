@@ -31,6 +31,7 @@ syntax_enum!(crate::ir::BoundSubqueryTest {
 
 syntax_struct!(crate::ast::FunctionBinding {
     object_id,
+    builtin_oid,
     name,
     argument_types,
     builtin,
@@ -120,13 +121,16 @@ syntax_enum!(crate::catalog::lock_observation::LockObservation {
     Locks,
     WaitEvents,
     MultiXactMembers,
-    Activity
+    Activity,
+    SharedMemoryAllocations,
+    SharedMemoryAllocationsNUMA
 });
 
 syntax_enum!(crate::catalog::builtin_routines::BackendFunction {
     CurrentPID,
     BlockingPIDs,
-    ClearStatisticsSnapshot
+    ClearStatisticsSnapshot,
+    NUMAAvailable
 });
 
 syntax_enum!(crate::ast::ConditionalExpression {

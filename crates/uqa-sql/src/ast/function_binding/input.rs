@@ -31,6 +31,8 @@ mod value_binding;
 pub(super) struct StoredBinding {
     #[serde(default)]
     object_id: Option<[u8; 16]>,
+    #[serde(default)]
+    builtin_oid: Option<u32>,
     name: Box<str>,
     argument_types: Vec<String>,
     #[serde(default)]
@@ -70,6 +72,7 @@ const FIELDS: &[&str] = &[
     "invocation",
     "resolution_error",
     "input_collation",
+    "builtin_oid",
 ];
 
 impl<'a> Input<'a, '_> {
@@ -82,6 +85,7 @@ impl<'a> Input<'a, '_> {
         let (mut name, mut argument_types, mut invocation, mut resolution_error) =
             (None, None, None, None);
         let mut flattened = None;
+        let mut builtin_oid = None;
         let mut seen = 0_u64;
         self.object(token, |input, key, token| {
             let Some(index) = FIELDS.iter().position(|field| *field == key) else {
@@ -124,6 +128,7 @@ impl<'a> Input<'a, '_> {
                         .map(|oid| CollationSelection::from_oid(oid).ok_or_else(invalid))
                         .transpose()?;
                 }
+                8 => builtin_oid = optional(token)?,
                 _ => unreachable!("declared function binding field"),
             }
             Ok(())
@@ -135,6 +140,7 @@ impl<'a> Input<'a, '_> {
         let mut parts = Parts::new(self.control);
         let value = FunctionBinding {
             object_id,
+            builtin_oid,
             builtin,
             dispatch,
             input_collation,
@@ -147,7 +153,7 @@ impl<'a> Input<'a, '_> {
             resolution_error: resolution_error.and_then(|value| parts.take(value)),
             value_binding: value_binding.map(|value| parts.take(value)),
         };
-        parts.finish(value.with_stored_dispatch())
+        parts.finish(value.with_stored_dispatch(&self.control)?)
     }
 
     fn flattened_binding(

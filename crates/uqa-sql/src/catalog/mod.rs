@@ -43,6 +43,7 @@ pub mod query_layout;
 pub mod regobject;
 pub mod resolution;
 pub mod result_type;
+pub mod shared_memory;
 pub mod table_definition;
 pub mod table_metadata;
 pub mod transforms;
@@ -826,6 +827,15 @@ impl VirtualRelation {
             ],
             Self::PgLocks => {
                 for (&name, ty) in lock_status::NAMES.iter().zip(lock_status::TYPES) {
+                    visit(name, Inline(ty.clone()));
+                }
+            }
+            Self::PgShmemAllocations | Self::PgShmemAllocationsNUMA => {
+                let descriptor = self
+                    .shared_memory_view()
+                    .expect("shared memory relation")
+                    .fields();
+                for (&name, ty) in descriptor.names.iter().zip(descriptor.types) {
                     visit(name, Inline(ty.clone()));
                 }
             }

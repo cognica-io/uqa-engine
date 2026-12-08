@@ -14,6 +14,7 @@ fn source() -> Expr {
         name: "jsonb_strip_nulls".into(),
         binding: Some(FunctionBinding {
             object_id: None,
+            builtin_oid: None,
             name: "pg_catalog.jsonb_strip_nulls".into(),
             argument_types: vec!["jsonb".into(), "boolean".into()],
             builtin: true,
@@ -197,6 +198,7 @@ fn selected_input_rejects_foreign_allowance_and_mode_before_no_match_return() {
             SelectedCall {
                 binding: FunctionBinding {
                     object_id: None,
+                    builtin_oid: None,
                     name: "absent".into(),
                     argument_types: Vec::new(),
                     builtin: true,

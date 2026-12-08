@@ -166,6 +166,8 @@ virtual_relations! {
     PgStatActivity => ("pg_catalog", "pg_stat_activity", View, 12226, 124, 2513; 12_228, 12_227, 0x0),
     PgStatSSL => ("pg_catalog", "pg_stat_ssl", View, 12253, 125, 2545; 12_255, 12_254, 0x0),
     PgStatGSSAPI => ("pg_catalog", "pg_stat_gssapi", View, 12257, 126, 2561; 12_259, 12_258, 0x0),
+    PgShmemAllocations => ("pg_catalog", "pg_shmem_allocations", View, 12134, 127, 2577; 12_136, 12_135, 0x0),
+    PgShmemAllocationsNUMA => ("pg_catalog", "pg_shmem_allocations_numa", View, 12138, 128, 2593; 12_140, 12_139, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -341,8 +343,26 @@ impl VirtualRelation {
         self.relation_kind().description()
     }
 
+    pub const fn shared_memory_view(self) -> Option<super::shared_memory::SharedMemoryView> {
+        use super::shared_memory::SharedMemoryView;
+        match self {
+            Self::PgShmemAllocations => Some(SharedMemoryView::Allocations),
+            Self::PgShmemAllocationsNUMA => Some(SharedMemoryView::NUMA),
+            _ => None,
+        }
+    }
+
     /// Bootstrap views that project the OUT parameters of one built-in function.
     pub const fn record_function_view(self) -> Option<RecordFunctionView> {
+        if let Some(view) = self.shared_memory_view() {
+            let fields = view.fields();
+            return Some(RecordFunctionView {
+                routine: fields.routine,
+                alias: fields.routine.name,
+                columns: fields.names,
+                activity: None,
+            });
+        }
         match self {
             Self::PgLocks => Some(RecordFunctionView {
                 routine: super::lock_status::ROUTINE,

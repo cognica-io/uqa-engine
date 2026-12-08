@@ -7,12 +7,9 @@
 //! Planning authority owns its wrapper and observes retained ACL inputs through admitted lookup work.
 
 use super::{BuiltinRoutineExecution, BuiltinRoutineIdentity, BuiltinRoutinePermissions};
-use crate::catalog::{context::CatalogContext, projection::builtin_routine_identities};
+use crate::catalog::context::CatalogContext;
 use std::sync::Arc;
-use uqa_core::{
-    memory::{Produced, ProductionControl},
-    RelationIdentity, RelationName,
-};
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{
     ast::FunctionBinding,
     catalog::{roles::memberships::role_inherits_with_control, security::object_acl},
@@ -40,11 +37,13 @@ impl BuiltinRoutinePermissions {
         let Some(authority) = &self.restricted else {
             return Ok(());
         };
-        let definitions = &authority.catalog.snapshot().definitions;
-        let acl = definitions
-            .builtin_routine_security
-            .get(&routine.oid)
-            .map(|entry| entry.execute_acl.as_slice());
+        let acl = uqa_sql::catalog::security::builtin_routines::execute_acl(
+            routine.oid,
+            &authority.overrides,
+        );
+        if acl.is_none() {
+            return Ok(());
+        }
         let allowed = object_acl::try_privilege_allowed(
             &uqa_core::catalog_role::RoleIdentity::BOOTSTRAP,
             acl,
@@ -52,8 +51,8 @@ impl BuiltinRoutinePermissions {
             false,
             |role| {
                 role_inherits_with_control(
-                    &definitions.roles,
-                    definitions,
+                    &authority.roles.roles,
+                    &authority.roles,
                     &authority.current_role,
                     role,
                     control,
@@ -80,61 +79,23 @@ impl BuiltinRoutinePermissions {
         })
     }
 
-    fn selected_with_control(
-        &self,
-        binding: &FunctionBinding,
-        control: &ProductionControl<'_>,
-    ) -> Result<Option<BuiltinRoutineIdentity>, SQLError> {
-        control.check()?;
-        let Some(authority) = &self.restricted else {
-            return Ok(None);
-        };
-        if !binding.builtin || binding.object_id.is_some() || binding.resolution_error.is_some() {
-            return Ok(None);
-        }
-        let Some(reference) = RelationIdentity::borrowed_reference(&binding.name) else {
-            return Ok(None);
-        };
-        if reference
-            .schema
-            .is_some_and(|schema| schema != RelationName::decoded("pg_catalog"))
-        {
-            return Ok(None);
-        }
-        for routine in builtin_routine_identities() {
-            control.check()?;
-            if reference.name != RelationName::decoded(routine.name)
-                || routine.argument_types.len() != binding.argument_types.len()
-            {
-                continue;
-            }
-            let mut matches = true;
-            for (expected, name) in routine.argument_types.iter().zip(&binding.argument_types) {
-                if *expected
-                    != crate::catalog::projection::catalog_routine_type_oid_with_control(
-                        &authority.catalog,
-                        name,
-                        control,
-                    )?
-                {
-                    matches = false;
-                    break;
-                }
-            }
-            if matches {
-                return Ok(Some(routine));
-            }
-        }
-        Ok(None)
-    }
-
     pub(super) fn require_with_control(
         &self,
         binding: &FunctionBinding,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
-        if let Some(routine) = self.selected_with_control(binding, control)? {
+        if self.restricted.is_none()
+            || !binding.builtin
+            || binding.object_id.is_some()
+            || binding.resolution_error.is_some()
+        {
+            return Ok(());
+        }
+        if let Some(routine) = binding
+            .builtin_oid
+            .and_then(uqa_sql::catalog::builtin_routines::builtin_routine_identity)
+        {
             self.require_selected_with_control(routine, control)?;
         }
         Ok(())

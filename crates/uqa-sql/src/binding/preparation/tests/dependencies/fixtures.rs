@@ -132,6 +132,7 @@ impl AnalysisCatalog for Catalog {
 fn routine_binding(name: &str, argument: ColumnType, identity: u8) -> FunctionBinding {
     FunctionBinding {
         object_id: Some([identity; 16]),
+        builtin_oid: None,
         name: format!("public.{name}").into_boxed_str(),
         argument_types: vec![argument.catalog_name()],
         builtin: false,

@@ -43,6 +43,9 @@ pub(super) fn resolve_overload_with_control(
         selected.declaration.argument_types,
         control,
     )?;
+    let builtin_oid = selected
+        .declaration
+        .selected_oid(selected.name, &types, control)?;
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();
@@ -52,6 +55,7 @@ pub(super) fn resolve_overload_with_control(
             ResolvedFunctionOverload {
                 binding: FunctionBinding {
                     object_id: None,
+                    builtin_oid,
                     name,
                     argument_types: types,
                     builtin: true,

@@ -17,6 +17,12 @@ fn lower() -> FunctionBinding {
         argument_types: vec!["text".into()],
         builtin: true,
         object_id: None,
+        builtin_oid: uqa_sql::catalog::builtin_routines::declaration_oid(
+            "lower",
+            &["text".into()],
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .unwrap(),
         dispatch: None,
         invocation: None,
         value_binding: None,
@@ -30,7 +36,7 @@ fn lower() -> FunctionBinding {
 #[case::sqlite(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn unrestricted_builtin_authority_avoids_catalog_captures(#[case] provider: usize) {
+fn builtin_authority_avoids_unrelated_catalog_captures(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("builtin-authority.db");
     let engine = match provider {
@@ -65,7 +71,7 @@ fn unrestricted_builtin_authority_avoids_catalog_captures(#[case] provider: usiz
             engine.sql(&format!("SET ROLE {role}"), &[]).unwrap();
             CATALOG_CAPTURES.set(0);
             let authority = BuiltinRoutinePermissions::capture(&engine.catalog_execution());
-            assert!(authority.unrestricted());
+            assert_eq!(authority.unrestricted(), role == "uqa");
             authority.require_execute(&lower()).unwrap();
             assert_eq!(
                 CATALOG_CAPTURES.get(),

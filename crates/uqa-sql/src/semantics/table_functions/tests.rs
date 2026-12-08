@@ -16,6 +16,7 @@ use crate::{RowSchema, SQLError, ScalarExpr};
 fn legacy_binding(kind: &str) -> FunctionBinding {
     FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.generate_series".into(),
         argument_types: vec![kind.into(); 3],
         builtin: true,

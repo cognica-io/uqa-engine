@@ -122,6 +122,7 @@ fn set_returning_built_ins_report_the_executor_diagnostic_in_scalar_evaluation()
     };
     let bound = FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.regexp_matches".into(),
         argument_types: vec!["text".into(), "text".into()],
         builtin: true,

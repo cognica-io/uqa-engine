@@ -36,6 +36,15 @@ pub struct BuiltinRoutineSecurity {
     pub execute_acl: Vec<RoutineACLEntry>,
 }
 
+/// Explicit bootstrap privileges survive until a GRANT or REVOKE publishes an override.
+pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[RoutineACLEntry]> {
+    if let Some(entry) = overrides.get(&oid) {
+        return Some(&entry.execute_acl);
+    }
+    let declaration = crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))?;
+    declaration.bootstrap_execute_acl()
+}
+
 pub type BuiltinRoutineSecurityRead<'a> = Box<dyn Deref<Target = BuiltinRoutineSecurities> + 'a>;
 
 pub trait BuiltinRoutineSecurityCatalog {

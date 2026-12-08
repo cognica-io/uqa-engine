@@ -22,6 +22,7 @@ fn names(width: usize) -> Vec<String> {
 fn binding(width: usize) -> FunctionBinding {
     FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "generate_series".into(),
         argument_types: names(width),
         builtin: true,

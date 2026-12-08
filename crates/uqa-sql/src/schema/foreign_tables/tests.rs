@@ -122,6 +122,7 @@ fn loaded_sequence_binding_does_not_consult_the_session_search_path() {
     };
     *binding = Some(FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: "pg_catalog.nextval".into(),
         argument_types: vec!["text".into()],
         builtin: true,

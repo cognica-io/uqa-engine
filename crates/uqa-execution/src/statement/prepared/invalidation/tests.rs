@@ -131,6 +131,7 @@ fn local_acl_publication_and_peer_refresh_preserve_mixed_builtin_plans() {
                 argument_types: vec!["text".into()],
                 builtin: true,
                 object_id: None,
+                builtin_oid: None,
                 dispatch: None,
                 invocation: None,
                 value_binding: None,

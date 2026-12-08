@@ -83,6 +83,39 @@ fn stored_call_input_retains_complete_selected_metadata_and_legacy_defaults() {
 }
 
 #[test]
+fn stored_catalog_bindings_retain_the_selected_oid_and_upgrade_older_signatures() {
+    let name = "pg_catalog.pg_get_shmem_allocations";
+    let oid = crate::catalog::lock_observation::LockObservation::SharedMemoryAllocations
+        .identity()
+        .oid;
+    let legacy = serde_json::json!({"builtin":true, "name":name, "argument_types":[]});
+    assert_eq!(
+        serde_json::from_value::<FunctionBinding>(legacy.clone())
+            .unwrap()
+            .builtin_oid,
+        Some(oid)
+    );
+    assert!(compare(&legacy.to_string()));
+    let mut selected = legacy;
+    selected["builtin_oid"] = serde_json::json!(oid);
+    selected["name"] = serde_json::json!("a display spelling");
+    assert!(compare(&selected.to_string()));
+    let retained = serde_json::from_value::<FunctionBinding>(selected.clone()).unwrap();
+    assert_eq!(retained.builtin_oid, Some(oid));
+    assert_eq!(
+        retained.dispatch,
+        Some(crate::ast::FunctionDispatch::LockObservation(
+            crate::catalog::lock_observation::LockObservation::SharedMemoryAllocations,
+        ))
+    );
+    selected["builtin"] = serde_json::json!(false);
+    assert!(!compare(&selected.to_string()));
+    selected["builtin"] = serde_json::json!(true);
+    selected["builtin_oid"] = serde_json::json!(0);
+    assert!(!compare(&selected.to_string()));
+}
+
+#[test]
 fn stored_call_input_preserves_all_native_dispatch_shapes() {
     for tag in [
         "NamedArgument",

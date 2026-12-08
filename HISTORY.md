@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_shmem_allocations` and `pg_shmem_allocations_numa` to inspect the database's shared memory. `pg_numa_available()` reports whether the host supports NUMA queries.
+
 - Installed the PostgreSQL predefined roles and the three default grants to `pg_monitor`. The database owner is an implicit member of `pg_database_owner`. The read, write and maintenance roles grant their corresponding object privileges.
 
 - Enabled row security for table reads, row locks, inserts, updates, deletes and merges. Policy checks use the row selected by the command, including changes made by a `BEFORE` trigger.

@@ -71,6 +71,16 @@ impl RoleMembershipCatalog for DatabaseMembershipRead<'_> {
 }
 
 impl crate::DurableCatalogState {
+    pub(crate) fn role_catalog_snapshot(
+        &self,
+    ) -> uqa_execution::catalog::security::roles::persistence::RoleCatalogSnapshot {
+        uqa_execution::catalog::security::roles::persistence::RoleCatalogSnapshot {
+            roles: self.roles.snapshot(),
+            memberships: self.role_memberships.snapshot(),
+            database: self.database_security.snapshot(),
+        }
+    }
+
     pub(crate) fn database_memberships(&self) -> DatabaseMembershipRead<'_> {
         let grants = self.role_memberships.read();
         let database = self.database_security.read().clone();
@@ -99,18 +109,12 @@ impl uqa_execution::catalog::security::roles::RoleCatalogGuards for Engine {
     fn inquiry_role_definitions(
         &self,
     ) -> Result<uqa_execution::catalog::security::roles::RoleDefinitionRead<'_>, SQLError> {
-        use uqa_execution::catalog::security::roles::{
-            persistence::RoleCatalogSnapshot, snapshot::read_role_snapshot,
-        };
+        use uqa_execution::catalog::security::roles::snapshot::read_role_snapshot;
         let session = self
             .open_independent_catalog_session(None)
             .map_err(|error| SQLError::Internal(format!("open role inquiry snapshot: {error}")))?;
         let snapshot = read_role_snapshot(
-            RoleCatalogSnapshot {
-                roles: self.durable.roles.snapshot(),
-                memberships: self.durable.role_memberships.snapshot(),
-                database: self.durable.database_security.snapshot(),
-            },
+            self.durable.role_catalog_snapshot(),
             self.storage.catalog.as_deref(),
             session.as_ref(),
             self.versioned_backend_transactions(),

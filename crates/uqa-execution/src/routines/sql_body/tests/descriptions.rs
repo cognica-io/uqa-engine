@@ -79,6 +79,7 @@ fn repeated_sql_body_inputs_keep_all_parameter_positions_and_current_values() {
     let binding = FunctionBinding {
         name: function.def.name.as_str().into(),
         object_id: function.def.object_id,
+        builtin_oid: None,
         argument_types: vec!["public.input_value".into()],
         builtin: false,
         dispatch: None,

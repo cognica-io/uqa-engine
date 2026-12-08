@@ -441,6 +441,7 @@ fn overload(
     control
         .finish(
             BuiltinFunctionOverload {
+                oid: None,
                 dispatch: None,
                 variadic: false,
                 name,

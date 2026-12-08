@@ -195,7 +195,7 @@ macro_rules! projected_has_flatten {
     };
 }
 macro_rules! projected_fields {
-    ($input:ident, $work:ident, $make:ident $(::$variant:ident)? $(as $owner:ident)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))?) => {{
+    ($input:ident, $work:ident, $make:ident $(::$variant:ident)? $(as $owner:ident)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))? $(normalize($normalize:path))?) => {{
         fn read_fields<'i, 'a>(
             input: crate::ast::query_input::projected::Input<'i>, work: &'a mut crate::ast::query_input::projected::Work<'i>,
         ) -> crate::ast::query_input::projected::Result<crate::ast::query_input::projected::Read<'a, $make>> {
@@ -227,6 +227,7 @@ macro_rules! projected_fields {
                     $($flat_field: parts.take(flat_value),)?
                     $($($skip: $empty,)*)?
                 };
+                $(let result = $normalize(result, &input.control).map_err(p::stored_error)?;)?
                 p::finish(parts, result)
             })
         }
@@ -283,12 +284,12 @@ macro_rules! projected_variant {
 }
 
 macro_rules! projected_struct {
-    ($ty:ident $(as $owner:ident)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))?) => {
+    ($ty:ident $(as $owner:ident)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))? $(normalize($normalize:path))?) => {
         impl crate::ast::query_input::projected::Projected for $ty {
             fn read_value<'i, 'a>(
                 input: crate::ast::query_input::projected::Input<'i>, work: &'a mut crate::ast::query_input::projected::Work<'i>,
             ) -> crate::ast::query_input::projected::Result<crate::ast::query_input::projected::Read<'a, Self>> {
-                projected_fields!(input, work, $ty $(as $owner)? { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })? $(flatten($flat_field, $keys, $reader))? $(unknown($unknown))?)
+                projected_fields!(input, work, $ty $(as $owner)? { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })? $(flatten($flat_field, $keys, $reader))? $(unknown($unknown))? $(normalize($normalize))?)
             }
         }
     };

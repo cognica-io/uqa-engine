@@ -19,6 +19,12 @@ fn lower_binding() -> FunctionBinding {
         argument_types: vec!["text".into()],
         builtin: true,
         object_id: None,
+        builtin_oid: uqa_sql::catalog::builtin_routines::declaration_oid(
+            "lower",
+            &["text".into()],
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .unwrap(),
         dispatch: None,
         invocation: None,
         value_binding: None,

@@ -87,6 +87,18 @@ The first activity query in a transaction captures the session list, command tex
 
 `backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
+### Inspecting shared memory
+
+`pg_catalog.pg_shmem_allocations` reports the byte offset and size of each named allocation in the database's shared mapping. The row named `<anonymous>` accounts for allocated bytes outside those regions. The row with a null name gives the offset and size of the unused space. A database without a shared mapping reports zero bytes in both rows.
+
+```sql execute
+SELECT name, off, size, allocated_size
+FROM pg_catalog.pg_shmem_allocations
+ORDER BY off NULLS LAST;
+```
+
+Use `pg_catalog.pg_numa_available()` to check whether the host supports NUMA queries. On a supported host, `pg_catalog.pg_shmem_allocations_numa` reports the number of bytes on each node for each named allocation. A null node accounts for pages with no assigned node. Page counts include partially covered pages. By default, members who inherit `pg_read_all_stats` can read both views. Reading a view requires `SELECT` on the view and `EXECUTE` on its underlying function.
+
 ## Savepoints
 
 ```sql

@@ -217,6 +217,10 @@ fn backend_value(
             Ok(Value::Int(i64::from(context.session.backend_process_id())))
         }
         BackendFunction::BlockingPIDs => pg_blocking_pids_value(context.session, arguments),
+        BackendFunction::NUMAAvailable => {
+            no_scalar_arguments(function.entry().name, arguments)?;
+            Ok(Value::Bool(uqa_storage::numa::available()))
+        }
         BackendFunction::ClearStatisticsSnapshot => {
             no_scalar_arguments(function.entry().name, arguments)?;
             context

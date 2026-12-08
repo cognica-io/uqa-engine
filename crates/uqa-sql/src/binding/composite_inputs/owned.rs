@@ -316,6 +316,7 @@ fn binding_parts(
     }
     Ok(FunctionBindingParts {
         object_id: binding.object_id,
+        builtin_oid: binding.builtin_oid,
         name: control.copy_text(&binding.name)?,
         argument_types: types.finish()?,
         builtin: binding.builtin,

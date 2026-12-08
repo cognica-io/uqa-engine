@@ -145,6 +145,7 @@ fn routine_cast_source_metadata_never_reuses_routine_results_or_type_resolution(
         name: "produce_value".into(),
         binding: Some(FunctionBinding {
             object_id: Some([7; 16]),
+            builtin_oid: None,
             name: "produce_value".into(),
             argument_types: vec![],
             builtin: false,

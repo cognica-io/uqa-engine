@@ -7,10 +7,52 @@
 //! The immutable identities exposed by `pg_proc`, without constructing catalog rows.
 
 use super::PG18_BUILTIN_ROUTINE_GROUPS;
-use crate::ast::{FunctionBinding, FunctionDispatch};
-use crate::catalog::{lock_observation::LockObservation, operators::OperandType};
+use crate::ast::FunctionDispatch;
+use crate::catalog::lock_observation::LockObservation;
 
 pub use crate::catalog::security::builtin_routines::BuiltinRoutineIdentity;
+
+/// Resolve a declared signature at a catalog boundary, including the input of older stored calls.
+pub fn declaration_oid(
+    name: &str,
+    types: &[String],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<u32>, crate::SQLError> {
+    control.check()?;
+    let Some(local) = local_catalog_name(name) else {
+        return Ok(None);
+    };
+    for entry in super::bootstrap_routines_named(local) {
+        if entry.argument_types.len() != types.len() {
+            continue;
+        }
+        let mut matches = true;
+        for (name, expected) in types.iter().zip(entry.argument_types) {
+            if crate::catalog::type_metadata::routine_type_oid_with_control(name, control)?
+                != *expected
+            {
+                matches = false;
+                break;
+            }
+        }
+        if matches {
+            return Ok(Some(entry.identity().oid));
+        }
+    }
+    Ok(if types.is_empty() {
+        named_routine_oid(name)
+    } else {
+        None
+    })
+}
+
+/// A registry call selected by name has its published registry identity.
+pub(crate) fn named_routine_oid(name: &str) -> Option<u32> {
+    let local = local_catalog_name(name)?;
+    additional_identities()
+        .find(|routine| routine.name == local)
+        .map(|routine| routine.oid)
+}
 
 pub(crate) fn local_catalog_name(name: &str) -> Option<&str> {
     match name.split_once('.') {
@@ -26,40 +68,8 @@ pub(crate) fn backend_dispatch(oid: i64) -> Option<FunctionDispatch> {
         .or_else(|| super::BackendFunction::by_oid(oid).map(FunctionDispatch::Backend))
 }
 
-/// Restore the selected bootstrap overload from a binding that predates its typed operation.
-pub(crate) fn stored_backend_dispatch(binding: &FunctionBinding) -> Option<FunctionDispatch> {
-    if !binding.builtin || binding.object_id.is_some() || binding.resolution_error.is_some() {
-        return None;
-    }
-    let (dispatch, types) = if let Some(operation) = LockObservation::lookup(&binding.name) {
-        (
-            FunctionDispatch::LockObservation(operation),
-            operation.identity().argument_types,
-        )
-    } else {
-        let function = super::BackendFunction::lookup(&binding.name)?;
-        (
-            FunctionDispatch::Backend(function),
-            function.entry().argument_types,
-        )
-    };
-    if types.len() != binding.argument_types.len() {
-        return None;
-    }
-    types
-        .iter()
-        .zip(&binding.argument_types)
-        .all(|(&oid, stored)| {
-            u32::try_from(oid)
-                .ok()
-                .and_then(OperandType::from_oid)
-                .is_some_and(|ty| ty.catalog_name().eq_ignore_ascii_case(stored))
-        })
-        .then_some(dispatch)
-}
-
 impl super::BuiltinRoutineCatalogEntry {
-    fn identity(&self) -> BuiltinRoutineIdentity {
+    pub(crate) fn identity(&self) -> BuiltinRoutineIdentity {
         BuiltinRoutineIdentity {
             oid: u32::try_from(self.oid).expect("builtin catalog OID"),
             name: self.name,

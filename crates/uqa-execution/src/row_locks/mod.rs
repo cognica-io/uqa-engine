@@ -35,6 +35,7 @@ pub use snapshots::{
     ActiveTransactionSnapshot, RegisteredTransactionSnapshot, TransactionSnapshot,
     TransactionSnapshotBaseline,
 };
+pub(crate) mod shared_memory;
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;

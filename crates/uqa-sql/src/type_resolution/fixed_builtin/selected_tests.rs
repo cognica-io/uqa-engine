@@ -23,6 +23,7 @@ impl FunctionTypeResolver for EmptyResolver {
 fn binding(name: &str, types: &[&str]) -> FunctionBinding {
     FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: name.into(),
         argument_types: types.iter().map(|ty| (*ty).into()).collect(),
         builtin: true,

@@ -40,6 +40,7 @@ fn descriptors_keep_overloaded_aliases_named_defaults_and_signature_order() {
 fn binding(name: &str, argument: &str) -> crate::ast::FunctionBinding {
     crate::ast::FunctionBinding {
         object_id: None,
+        builtin_oid: None,
         name: name.into(),
         argument_types: vec![argument.into()],
         builtin: true,

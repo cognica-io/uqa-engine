@@ -68,6 +68,11 @@ impl SharedFileMapping {
         self.length
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn base_address(&self) -> *mut u8 {
+        self.address.as_ptr()
+    }
+
     pub fn contains(&self, offset: u64, length: usize) -> bool {
         self.start(offset, length).is_some()
     }

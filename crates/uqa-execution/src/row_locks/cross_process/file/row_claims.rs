@@ -250,6 +250,27 @@ fn changes(
 }
 
 impl FileLockCoordinator {
+    pub(in crate::row_locks) fn shared_memory_layout(
+        &self,
+    ) -> Result<crate::row_locks::shared_memory::SharedMemoryLayout, String> {
+        let mut state = self.state.lock();
+        let table = self.lock_row_claim_table(&mut state.rows)?;
+        Ok(table.header.shared_memory_layout(&table.mapping))
+    }
+
+    pub(in crate::row_locks) fn shared_memory_placement(
+        &self,
+        topology: &uqa_storage::numa::NUMATopology,
+        check: &dyn Fn() -> Result<(), uqa_core::QueryCancelled>,
+    ) -> Result<Vec<crate::row_locks::shared_memory::RegionPlacement>, uqa_sql::SQLError> {
+        let mut state = self.state.lock();
+        let mut table = self
+            .lock_row_claim_table(&mut state.rows)
+            .map_err(uqa_sql::SQLError::Internal)?;
+        let layout = table.header.shared_memory_layout(&table.mapping);
+        table.mapping.placement(layout, topology, check)
+    }
+
     /// Take the claim table lock byte, attach this process on its first use and finish a rebuild a dead process left behind.
     fn lock_row_claim_table(&self, rows: &mut RowClaims) -> Result<TableLock<'_>, String> {
         lock_byte(&self.file, TABLE_LOCK_BYTE, true)

@@ -173,6 +173,7 @@ fn prefix_candidate(
     control
         .finish(
             BuiltinFunctionOverload {
+                oid: None,
                 dispatch: None,
                 variadic: false,
                 name,

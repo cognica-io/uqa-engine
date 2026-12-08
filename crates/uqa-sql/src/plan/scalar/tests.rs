@@ -191,6 +191,7 @@ fn copied_bindings_keep_invocation_identity_and_both_error_variants() {
             name: "f".into(),
             binding: Some(FunctionBinding {
                 object_id: Some([7; 16]),
+                builtin_oid: None,
                 name: "app.f".into(),
                 argument_types: vec!["text".into()],
                 builtin: false,
