@@ -6,13 +6,12 @@
 
 //! Statistics and standalone planning retain their caller's transaction.
 
-use super::admission::{observed_fixture, participant, pending_snapshot};
+use super::admission::{next_candidate, observed_fixture, participant, pending_snapshot};
 use super::catalog_reads::CatalogError;
 use super::*;
 use uqa_core::Value;
 use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
 use uqa_sql::SQLError;
-use uqa_storage::mvcc::SerializableTransactionId;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum StatisticsRead {
@@ -158,12 +157,7 @@ fn deferrable_statistics(cancel: bool) {
             reader.sql("SET default_transaction_isolation = 'serializable'; SET default_transaction_read_only = on; SET default_transaction_deferrable = on");
             writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
             let original = participant(&writer).unwrap();
-            let candidate = SerializableTransactionId::new(
-                original.database(),
-                original.coordinator(),
-                original.allocation() + 1,
-            )
-            .unwrap();
+            let candidate = next_candidate(original);
             let cancellation = reader.engine.cancellation_token();
             std::thread::scope(|scope| {
                 let query = scope.spawn(|| read.read(&reader.engine));

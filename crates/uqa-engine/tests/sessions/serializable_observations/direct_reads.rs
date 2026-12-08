@@ -6,12 +6,11 @@
 
 //! Public document reads share SQL snapshot admission, conflict detection and completion.
 
-use super::admission::{observed_fixture, participant, pending_snapshot};
+use super::admission::{next_candidate, observed_fixture, participant, pending_snapshot};
 use super::*;
 use uqa_core::{DocId, Value};
 use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
 use uqa_sql::SQLError;
-use uqa_storage::mvcc::SerializableTransactionId;
 
 fn prepare_indexed_tables(session: &Session) {
     session.sql("ALTER TABLE left_t ADD COLUMN body TEXT DEFAULT 'indexed'; ALTER TABLE right_t ADD COLUMN body TEXT DEFAULT 'indexed'; CREATE INDEX left_body ON left_t USING gin(body); CREATE INDEX right_body ON right_t USING gin(body)");
@@ -177,12 +176,7 @@ fn default_deferrable_read(cancel: bool) {
             reader.sql("SET default_transaction_isolation = 'serializable'; SET default_transaction_read_only = on; SET default_transaction_deferrable = on");
             writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
             let previous = participant(&writer).unwrap();
-            let candidate = SerializableTransactionId::new(
-                previous.database(),
-                previous.coordinator(),
-                previous.allocation() + 1,
-            )
-            .unwrap();
+            let candidate = next_candidate(previous);
             let cancellation = reader.engine.cancellation_token();
             std::thread::scope(|scope| {
                 let query = scope.spawn(|| read.read(&reader.engine, "right_t", id));

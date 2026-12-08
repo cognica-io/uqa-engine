@@ -28,6 +28,15 @@ pub(super) fn participant(session: &Session) -> Option<SerializableTransactionId
         .map(|context| context.id())
 }
 
+pub(super) fn next_candidate(previous: SerializableTransactionId) -> SerializableTransactionId {
+    SerializableTransactionId::new(
+        previous.database(),
+        previous.coordinator(),
+        previous.allocation() + 1,
+    )
+    .unwrap()
+}
+
 pub(super) fn pending_snapshot(
     records: &dyn VersionedPersistence,
     id: SerializableTransactionId,
@@ -267,12 +276,7 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                 previous = participant(&first).unwrap();
                 first.sql("COMMIT");
             }
-            let candidate = SerializableTransactionId::new(
-                previous.database(),
-                previous.coordinator(),
-                previous.allocation() + 1,
-            )
-            .unwrap();
+            let candidate = next_candidate(previous);
             let calls = Arc::new(AtomicUsize::new(0));
             let observed_calls = Arc::clone(&calls);
             reader
@@ -352,12 +356,7 @@ fn safe_snapshot_keeps_old_rows_with_catalogs_committed_during_admission_wait() 
         let reader = writer.sibling();
         writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
         let previous = participant(&writer).unwrap();
-        let candidate = SerializableTransactionId::new(
-            previous.database(),
-            previous.coordinator(),
-            previous.allocation() + 1,
-        )
-        .unwrap();
+        let candidate = next_candidate(previous);
         reader.sql("BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE");
         let cancellation = reader.engine.cancellation_token();
         std::thread::scope(|scope| {
@@ -402,12 +401,7 @@ fn cancelling_deferrable_sql_releases_admission_and_preserves_query_cancellation
         let reader = writer.sibling();
         writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
         let previous = participant(&writer).unwrap();
-        let candidate = SerializableTransactionId::new(
-            previous.database(),
-            previous.coordinator(),
-            previous.allocation() + 1,
-        )
-        .unwrap();
+        let candidate = next_candidate(previous);
         reader.sql("BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE");
         let cancellation = reader.engine.cancellation_token();
         std::thread::scope(|scope| {

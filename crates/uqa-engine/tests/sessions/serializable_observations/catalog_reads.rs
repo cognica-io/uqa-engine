@@ -6,12 +6,11 @@
 
 //! Public catalog queries enter the same transaction as subsequent row reads.
 
-use super::admission::{observed_fixture, participant, pending_snapshot};
+use super::admission::{next_candidate, observed_fixture, participant, pending_snapshot};
 use super::*;
 use uqa_core::Value;
 use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
 use uqa_sql::SQLError;
-use uqa_storage::mvcc::SerializableTransactionId;
 use uqa_storage::StorageBackendError;
 
 #[derive(Clone, Copy, Debug)]
@@ -395,12 +394,7 @@ fn deferrable_metadata_query(cancel: bool) {
             reader.sql("SET default_transaction_isolation = 'serializable'; SET default_transaction_read_only = on; SET default_transaction_deferrable = on");
             writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
             let previous = participant(&writer).unwrap();
-            let candidate = SerializableTransactionId::new(
-                previous.database(),
-                previous.coordinator(),
-                previous.allocation() + 1,
-            )
-            .unwrap();
+            let candidate = next_candidate(previous);
             let cancellation = reader.engine.cancellation_token();
             std::thread::scope(|scope| {
                 let query = scope.spawn(|| read.read(&reader.engine));
