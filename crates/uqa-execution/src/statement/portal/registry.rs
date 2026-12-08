@@ -6,16 +6,14 @@
 
 //! Live session cursor descriptions independent of the executor's current location.
 
-use parking_lot::Mutex;
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, Weak},
-};
+use parking_lot::{Mutex, MutexGuard};
+use std::sync::{Arc, Weak};
+use uqa_core::memory::{OwnedMap, ProductionControl};
 use uqa_sql::{catalog::session::CursorMetadata, SQLError};
 
 #[derive(Default)]
 struct RegistryState {
-    entries: BTreeMap<String, Weak<CursorMetadata>>,
+    entries: OwnedMap<String, Weak<CursorMetadata>>,
     next_id: u64,
 }
 
@@ -25,6 +23,27 @@ pub struct PortalRegistry {
     state: Arc<Mutex<RegistryState>>,
 }
 
+pub struct PortalRegistryRead<'a> {
+    owner: &'a Mutex<RegistryState>,
+    state: MutexGuard<'a, RegistryState>,
+}
+
+impl PortalRegistryRead<'_> {
+    pub fn cursors(&self) -> impl Iterator<Item = Arc<CursorMetadata>> + '_ {
+        self.state.entries.values().filter_map(Weak::upgrade)
+    }
+
+    pub fn memory(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<crate::catalog::backend_memory::ContextAllocations, SQLError> {
+        use crate::catalog::backend_memory::ContextAllocations;
+        let mut total = ContextAllocations::block(self.owner);
+        total.include(ContextAllocations::map_index(&self.state.entries, control)?)?;
+        Ok(total)
+    }
+}
+
 /// Moving an executor out of its session map does not hide or release its cursor name.
 pub struct PortalRegistration {
     metadata: Arc<CursorMetadata>,
@@ -32,6 +51,13 @@ pub struct PortalRegistration {
 }
 
 impl PortalRegistry {
+    pub fn read(&self) -> PortalRegistryRead<'_> {
+        PortalRegistryRead {
+            owner: &self.state,
+            state: self.state.lock(),
+        }
+    }
+
     pub fn ensure_available(&self, name: &str) -> Result<(), SQLError> {
         ensure_available(&self.state.lock(), name)
     }
@@ -50,11 +76,8 @@ impl PortalRegistry {
     }
 
     pub fn snapshot(&self) -> Vec<CursorMetadata> {
-        self.state
-            .lock()
-            .entries
-            .values()
-            .filter_map(Weak::upgrade)
+        self.read()
+            .cursors()
             .map(|metadata| (*metadata).clone())
             .collect()
     }

@@ -31,6 +31,7 @@ pub use metadata_relations::{
     pg_value_storage_width, pg_value_storage_width_with_control,
 };
 pub mod backend_activity;
+pub mod backend_memory_contexts;
 pub mod builtin_routines;
 pub mod lock_observation;
 pub mod lock_status;
@@ -837,6 +838,14 @@ impl VirtualRelation {
                     .fields();
                 for (&name, ty) in descriptor.names.iter().zip(descriptor.types) {
                     visit(name, Inline(ty.clone()));
+                }
+            }
+            Self::PgBackendMemoryContexts => {
+                for (&name, &oid) in backend_memory_contexts::NAMES
+                    .iter()
+                    .zip(backend_memory_contexts::OIDS)
+                {
+                    visit(name, CatalogColumnType::Builtin(oid));
                 }
             }
             Self::PgWaitEvents => {

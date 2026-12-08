@@ -8,7 +8,11 @@
 
 use std::sync::{Arc, OnceLock};
 use std::{borrow::Borrow, cmp::Ordering};
-use uqa_core::memory::{BudgetedSharedMap, MemoryBudget, Produced, ProductionControl};
+use uqa_core::memory::{
+    AllocationObserver, BudgetedSharedMap, MemoryBudget, ObserveAllocations, Produced,
+    ProductionControl,
+};
+use uqa_core::ValueRetentionError;
 use uqa_sql::plan::SharedExecutablePlan;
 use uqa_sql::SQLError;
 
@@ -40,6 +44,14 @@ struct CacheState {
 
 #[derive(Clone)]
 struct CacheKey(Arc<Produced<String>>);
+impl ObserveAllocations for CacheKey {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
 impl Borrow<str> for CacheKey {
     fn borrow(&self) -> &str {
         self.0.as_str()
@@ -71,6 +83,42 @@ pub(crate) struct CachedSQLStatement {
     catalog_epochs: CatalogEpochs,
     function_registry_revision: u64,
     pub(crate) parser: uqa_sql::parser::ParserMetadata,
+}
+
+impl ObserveAllocations for CachedSQLStatement {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.statement)?;
+        observer.child(&self.logical_plan)?;
+        observer.child(&self.optimized_plan)?;
+        observer.child(&self.analyzed_plan)?;
+        observer.child(&self.parser)
+    }
+}
+
+impl ObserveAllocations for StatementCacheCheckpoint {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        if let Some(state) = &self.0 {
+            observer.child(&state.entries)?;
+            observer.child(&state.insertion_order)?;
+            observer.child(&state.optimized)?;
+        }
+        Ok(())
+    }
+}
+
+impl ObserveAllocations for SQLStatementCache {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.checkpoint)
+    }
 }
 
 pub(super) struct SQLStatementInput {

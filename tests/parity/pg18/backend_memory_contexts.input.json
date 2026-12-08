@@ -1,0 +1,244 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "contexts_definition",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_backend_memory_contexts'::regclass"
+    },
+    {
+      "id": "contexts_fields",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_backend_memory_contexts'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "contexts_function",
+      "sql": "SELECT oid,proname,prorettype,proretset,provolatile,proparallel,proisstrict,proacl::text,proargmodes::text,proallargtypes::text,proargnames::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_backend_memory_contexts()'::regprocedure"
+    },
+    {
+      "id": "contexts_initial",
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_class'::regclass AND objoid='pg_catalog.pg_backend_memory_contexts'::regclass) OR (classoid='pg_catalog.pg_proc'::regclass AND objoid='pg_catalog.pg_get_backend_memory_contexts()'::regprocedure) ORDER BY classoid,objoid"
+    },
+    {
+      "id": "context_root",
+      "sql": "SELECT name,ident IS NULL AS unnamed,level,path::text FROM pg_catalog.pg_backend_memory_contexts WHERE level=1"
+    },
+    {
+      "id": "context_invariants",
+      "sql": "SELECT count(*)>1 AS children, bool_and(level=cardinality(path) AND path[1]=1 AND total_bytes=free_bytes+used_bytes AND total_bytes>=0 AND free_bytes>=0 AND used_bytes>=0 AND total_nblocks>=0 AND free_chunks>=0) AS valid FROM pg_catalog.pg_backend_memory_contexts"
+    },
+    {
+      "id": "context_parents",
+      "sql": "WITH contexts AS MATERIALIZED (SELECT level,path FROM pg_backend_memory_contexts) SELECT NOT EXISTS (SELECT 1 FROM contexts c WHERE c.level>1 AND NOT EXISTS (SELECT 1 FROM contexts p WHERE p.level=c.level-1 AND p.path=c.path[1:c.level-1])) AS connected"
+    },
+    {
+      "id": "create_reader",
+      "sql": "CREATE ROLE observation_reader"
+    },
+    {
+      "id": "set_reader",
+      "sql": "SET ROLE observation_reader"
+    },
+    {
+      "id": "contexts_reader_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_backend_memory_contexts','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_backend_memory_contexts()','EXECUTE') AS fn_execute"
+    },
+    {
+      "id": "contexts_reader_view",
+      "sql": "SELECT 1 FROM pg_catalog.pg_backend_memory_contexts LIMIT 1"
+    },
+    {
+      "id": "contexts_reader_function",
+      "sql": "SELECT 1 FROM pg_catalog.pg_get_backend_memory_contexts() LIMIT 1"
+    },
+    {
+      "id": "reset0",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_stats",
+      "sql": "GRANT pg_read_all_stats TO observation_reader"
+    },
+    {
+      "id": "set_observer",
+      "sql": "SET ROLE observation_reader"
+    },
+    {
+      "id": "observer_contexts",
+      "sql": "SELECT count(*)>0 AS visible FROM pg_backend_memory_contexts"
+    },
+    {
+      "id": "reset1",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_stats",
+      "sql": "REVOKE pg_read_all_stats FROM observation_reader"
+    },
+    {
+      "id": "drop_reader",
+      "sql": "DROP ROLE observation_reader"
+    },
+    {
+      "id": "portal_absent",
+      "sql": "SELECT name,ident,level,total_bytes>0 AS allocated,used_bytes>0 AS used,total_bytes=used_bytes+free_bytes AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='PortalContext' AND ident='observation_portal'"
+    },
+    {
+      "id": "portal_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "portal_open",
+      "sql": "DECLARE observation_portal NO SCROLL CURSOR FOR SELECT 42 AS answer"
+    },
+    {
+      "id": "portal_context",
+      "sql": "SELECT name,ident,level,total_bytes>0 AS allocated,used_bytes>0 AS used,total_bytes=used_bytes+free_bytes AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='PortalContext' AND ident='observation_portal'"
+    },
+    {
+      "id": "named_executor_parents",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,total_bytes FROM pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes>=c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE p.name='PortalContext' AND p.ident IN ('observation_portal','<unnamed>') AND c.name='ExecutorState' ORDER BY p.ident COLLATE \"C\",c.name"
+    },
+    {
+      "id": "portal_read",
+      "sql": "FETCH 1 FROM observation_portal"
+    },
+    {
+      "id": "portal_after_read",
+      "sql": "SELECT name,ident,level,total_bytes>0 AS allocated,used_bytes>0 AS used,total_bytes=used_bytes+free_bytes AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='PortalContext' AND ident='observation_portal'"
+    },
+    {
+      "id": "portal_close",
+      "sql": "CLOSE observation_portal"
+    },
+    {
+      "id": "portal_released",
+      "sql": "SELECT name,ident,level,total_bytes>0 AS allocated,used_bytes>0 AS used,total_bytes=used_bytes+free_bytes AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='PortalContext' AND ident='observation_portal'"
+    },
+    {
+      "id": "closed_executor_parents",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,total_bytes FROM pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes>=c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE p.name='PortalContext' AND p.ident IN ('observation_portal','<unnamed>') AND c.name='ExecutorState' ORDER BY p.ident COLLATE \"C\",c.name"
+    },
+    {
+      "id": "portal_commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "plan_absent",
+      "sql": "SELECT count(*) AS plans, COALESCE(bool_and(used_bytes>0 AND total_bytes=used_bytes+free_bytes),true) AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='CachedPlanSource' AND ident='PREPARE observation_plan(integer) AS SELECT $1'"
+    },
+    {
+      "id": "plan_prepare",
+      "sql": "PREPARE observation_plan(integer) AS SELECT $1"
+    },
+    {
+      "id": "plan_retained",
+      "sql": "SELECT count(*) AS plans, COALESCE(bool_and(used_bytes>0 AND total_bytes=used_bytes+free_bytes),true) AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='CachedPlanSource' AND ident='PREPARE observation_plan(integer) AS SELECT $1'"
+    },
+    {
+      "id": "plan_execute",
+      "sql": "EXECUTE observation_plan(42)"
+    },
+    {
+      "id": "plan_after_execute",
+      "sql": "SELECT count(*) AS plans, COALESCE(bool_and(used_bytes>0 AND total_bytes=used_bytes+free_bytes),true) AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='CachedPlanSource' AND ident='PREPARE observation_plan(integer) AS SELECT $1'"
+    },
+    {
+      "id": "plan_deallocate",
+      "sql": "DEALLOCATE observation_plan"
+    },
+    {
+      "id": "plan_released",
+      "sql": "SELECT count(*) AS plans, COALESCE(bool_and(used_bytes>0 AND total_bytes=used_bytes+free_bytes),true) AS balanced FROM pg_catalog.pg_backend_memory_contexts WHERE name='CachedPlanSource' AND ident='PREPARE observation_plan(integer) AS SELECT $1'"
+    },
+    {
+      "id": "force_generic",
+      "sql": "SET plan_cache_mode=force_generic_plan"
+    },
+    {
+      "id": "generic_prepare",
+      "sql": "PREPARE observed_generic(integer) AS SELECT $1 + 1"
+    },
+    {
+      "id": "before_generic_execution",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,total_bytes FROM pg_backend_memory_contexts) SELECT c.name,c.level,p.name AS parent,c.used_bytes>0 AS used,c.total_bytes>=c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.ident='PREPARE observed_generic(integer) AS SELECT $1 + 1' ORDER BY c.name"
+    },
+    {
+      "id": "generic_execute",
+      "sql": "EXECUTE observed_generic(7)"
+    },
+    {
+      "id": "after_generic_execution",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,total_bytes FROM pg_backend_memory_contexts) SELECT c.name,c.level,p.name AS parent,c.used_bytes>0 AS used,c.total_bytes>=c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.ident='PREPARE observed_generic(integer) AS SELECT $1 + 1' ORDER BY c.name"
+    },
+    {
+      "id": "generic_deallocate",
+      "sql": "DEALLOCATE observed_generic"
+    },
+    {
+      "id": "released_generic",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,total_bytes FROM pg_backend_memory_contexts) SELECT c.name,c.level,p.name AS parent,c.used_bytes>0 AS used,c.total_bytes>=c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.ident='PREPARE observed_generic(integer) AS SELECT $1 + 1' ORDER BY c.name"
+    },
+    {
+      "id": "reset_plan_cache_mode",
+      "sql": "RESET plan_cache_mode"
+    },
+    {
+      "id": "disable_activity",
+      "sql": "SET track_activities=off"
+    },
+    {
+      "id": "active_untracked_executor",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,total_bytes FROM pg_backend_memory_contexts) SELECT p.name AS parent,p.ident,c.name,c.level,c.used_bytes>0 AS used,c.total_bytes>=c.used_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE p.name='PortalContext' AND p.ident IN ('observation_portal','<unnamed>') AND c.name='ExecutorState' ORDER BY p.ident COLLATE \"C\",c.name"
+    },
+    {
+      "id": "reset_activity",
+      "sql": "RESET track_activities"
+    },
+    {
+      "id": "long_identifier_prepare",
+      "sql": "PREPARE observation_long(integer) AS SELECT $1 /*가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가*/"
+    },
+    {
+      "id": "long_identifier_shape",
+      "sql": "SELECT octet_length(ident) AS bytes, length(ident) AS characters, right(ident,3) AS tail FROM pg_catalog.pg_backend_memory_contexts WHERE name='CachedPlanSource' AND ident LIKE 'PREPARE observation_long(%'"
+    },
+    {
+      "id": "long_identifier_release",
+      "sql": "DEALLOCATE observation_long"
+    },
+    {
+      "id": "context_estimates",
+      "sql": "SELECT procost,prorows,proleakproof FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_backend_memory_contexts()'::regprocedure"
+    },
+    {
+      "id": "configuration_assignment",
+      "sql": "SET observation.memory_marker='allocated setting value'"
+    },
+    {
+      "id": "configuration_context_owners",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,free_bytes,total_bytes,total_nblocks FROM pg_catalog.pg_backend_memory_contexts) SELECT c.name,c.level,p.name AS parent,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name IN ('GUCMemoryContext','GUC hash table') ORDER BY c.level"
+    },
+    {
+      "id": "unused_regex_context",
+      "sql": "SELECT count(*) AS patterns FROM pg_catalog.pg_backend_memory_contexts WHERE name='RegexpMemoryContext' AND ident='b[ac]ckupx[yz]'"
+    },
+    {
+      "id": "compile_regex",
+      "sql": "SELECT 'backupxy' ~ 'b[ac]ckupx[yz]' AS matched"
+    },
+    {
+      "id": "compile_second_regex",
+      "sql": "SELECT 'xyz' ~ 'observation[_]aux' AS matched"
+    },
+    {
+      "id": "reuse_compiled_regex",
+      "sql": "SELECT 'backu pxz' ~ 'b[ac]ckupx[yz]' AS matched"
+    },
+    {
+      "id": "compiled_regex_context_owners",
+      "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,free_bytes,total_bytes,total_nblocks FROM pg_catalog.pg_backend_memory_contexts) SELECT c.name,c.ident,c.level,p.name AS parent,c.total_nblocks>0 AS allocated,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name='RegexpCacheMemoryContext' OR (c.name='RegexpMemoryContext' AND c.ident IN ('b[ac]ckupx[yz]','observation[_]aux')) ORDER BY c.level,c.ident COLLATE \"C\""
+    }
+  ]
+}

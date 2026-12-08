@@ -294,6 +294,7 @@ impl CatalogReadView {
 }
 
 pub mod activity;
+pub mod backend_memory;
 pub mod cache;
 pub mod context;
 pub mod index;

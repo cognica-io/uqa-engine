@@ -155,9 +155,11 @@ impl SystemRelation {
         };
         let read_entry = BoundTableACLEntry {
             role: match self {
-                Self::Projected(view) if view.shared_memory_view().is_some() => {
-                    Some(super::shared_memory::READER)
-                }
+                Self::Projected(
+                    VirtualRelation::PgBackendMemoryContexts
+                    | VirtualRelation::PgShmemAllocations
+                    | VirtualRelation::PgShmemAllocationsNUMA,
+                ) => Some(uqa_core::catalog_role::PredefinedRole::READ_ALL_STATS.identity),
                 _ => None,
             },
             grantor: owner,

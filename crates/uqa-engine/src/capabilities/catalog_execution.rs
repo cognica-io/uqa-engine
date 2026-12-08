@@ -105,6 +105,13 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn backend_memory_contexts(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_execution::catalog::backend_memory::BackendMemorySnapshot>, SQLError>
+    {
+        self.session.backend_memory_contexts(control).map(Some)
+    }
     fn check_interrupt(&self) -> Result<(), uqa_core::QueryCancelled> {
         self.runtime.cancellation.check()
     }
@@ -160,6 +167,13 @@ impl CatalogSession for Engine {
     }
 }
 impl CatalogSession for SessionExecutionView<'_> {
+    fn backend_memory_contexts(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_execution::catalog::backend_memory::BackendMemorySnapshot>, SQLError>
+    {
+        self.session.backend_memory_contexts(control).map(Some)
+    }
     fn backend_session_id(&self) -> Option<u64> {
         Some(self.session_id)
     }

@@ -630,7 +630,7 @@ pub(super) struct SessionContext {
         Vec<Option<std::sync::Arc<uqa_execution::row_locks::retry_cache::RowLockRetryCache>>>,
     >,
     pub(super) command_mutation_overlays: Mutex<Vec<CommandMutationOverlay>>,
-    pub(super) portals: Mutex<BTreeMap<String, super::SessionPortalState>>,
+    pub(super) portals: Mutex<uqa_core::memory::OwnedMap<String, super::SessionPortalState>>,
     pub(super) portal_registry: uqa_execution::statement::portal::PortalRegistry,
     pub(super) next_portal_transaction_origin: Mutex<u64>,
     pub(super) large_object_descriptors:
@@ -714,7 +714,7 @@ impl SessionContext {
             ),
             row_lock_statements: Mutex::new(Vec::new()),
             command_mutation_overlays: Mutex::new(Vec::new()),
-            portals: Mutex::new(BTreeMap::new()),
+            portals: Mutex::default(),
             portal_registry: uqa_execution::statement::portal::PortalRegistry::default(),
             next_portal_transaction_origin: Mutex::new(1),
             large_object_descriptors: Mutex::default(),
