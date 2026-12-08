@@ -137,16 +137,18 @@ impl MembershipWork<'_, '_> {
     fn target(&mut self, bound: MembershipTarget) -> Result<(), SQLError> {
         self.lock_target(&bound.role)?;
         if !bound.is_grant {
-            let updates = self.with_view(|roles, catalog| {
-                let mut plan = MembershipRevocation::new(&bound, catalog.grants());
-                for member in &bound.members {
-                    if let Some(notice) = plan.member(roles, member)? {
-                        self.context.analysis.notices.notice(notice);
-                    }
-                }
-                Ok(plan.into_updates())
+            let (roles, mut plan) = self.with_view(|roles, catalog| {
+                Ok((
+                    roles.clone(),
+                    MembershipRevocation::new(&bound, catalog.grants()),
+                ))
             })?;
-            for update in updates {
+            for member in &bound.members {
+                if let Some(notice) = plan.member(&roles, member)? {
+                    self.context.analysis.notices.notice(notice);
+                }
+            }
+            for update in plan.into_updates() {
                 self.memberships.update(update);
             }
             return Ok(());
