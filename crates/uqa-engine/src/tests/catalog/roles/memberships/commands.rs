@@ -10,12 +10,14 @@ use super::*;
 fn named_keywords_and_duplicate_grants_preserve_membership_identity_and_notice_order() {
     for provider in 0..3 {
         let (directory, first, second) = sessions(provider);
+        let initial = membership_rows(&first);
         sql(&first, "CREATE ROLE target; CREATE ROLE \"CURRENT_USER\"; CREATE ROLE \"SESSION_USER\"; GRANT target TO \"CURRENT_USER\", CURRENT_USER");
         let rows = membership_rows(&first);
-        assert_eq!(rows.len(), 2);
+        let added = added_memberships(&rows, &initial);
+        assert_eq!(added.len(), 2);
         let roles = first.durable.roles.read();
         for oid in [10, roles["CURRENT_USER"].oid] {
-            assert!(rows.iter().any(|row| row["member"] == Value::Int(oid)));
+            assert!(added.iter().any(|row| row["member"] == Value::Int(oid)));
         }
         drop(roles);
         sql(&first, "GRANT target TO \"CURRENT_USER\", CURRENT_USER");
@@ -32,7 +34,7 @@ fn named_keywords_and_duplicate_grants_preserve_membership_identity_and_notice_o
         sql(&first, "REVOKE target FROM \"SESSION_USER\"");
         assert_eq!(first.take_sql_notices(), vec![crate::SQLNotice::warning("role \"SESSION_USER\" has not been granted membership in role \"target\" by role \"uqa\"")]);
         let remaining = membership_rows(&first);
-        assert_eq!(remaining.len(), 1);
+        assert_eq!(added_memberships(&remaining, &initial).len(), 1);
         drop(second);
         drop(first);
         assert_eq!(

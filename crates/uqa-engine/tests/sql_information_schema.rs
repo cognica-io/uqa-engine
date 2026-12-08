@@ -749,7 +749,10 @@ fn pg_catalog_exposes_indexes_types_functions_and_roles() {
     assert_eq!(procs.rows.len(), 1);
 
     let roles = eng
-        .sql("SELECT rolname, rolcanlogin FROM pg_catalog.pg_roles", &[])
+        .sql(
+            "SELECT rolname, rolcanlogin FROM pg_catalog.pg_roles WHERE rolname = SESSION_USER",
+            &[],
+        )
         .unwrap();
     assert_eq!(roles.rows[0]["rolname"], Value::Str("uqa".into()));
     assert_eq!(roles.rows[0]["rolcanlogin"], Value::Bool(true));

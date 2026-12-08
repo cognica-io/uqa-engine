@@ -86,11 +86,12 @@ fn role_catalog_references_use_persisted_owner_and_membership_oids() {
         .rows[0]["proowner"],
         owner
     );
-    let membership = &sql(
+    let memberships = sql(
         &engine,
-        "SELECT roleid, member, grantor FROM pg_auth_members",
-    )
-    .rows[0];
+        "SELECT roleid, member, grantor FROM pg_auth_members WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'member')",
+    );
+    assert_eq!(memberships.rows.len(), 1);
+    let membership = &memberships.rows[0];
     assert_eq!(membership["roleid"], owner);
     assert_eq!(membership["member"], member);
     assert_eq!(membership["grantor"], Value::Int(10));

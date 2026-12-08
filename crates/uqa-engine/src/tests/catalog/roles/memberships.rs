@@ -53,3 +53,14 @@ fn role_lock(engine: &Engine, name: &str) -> SharedCatalogLock<'static> {
 fn membership_rows(engine: &Engine) -> Vec<uqa_sql::ResultRow> {
     sql(engine, "SELECT oid, roleid, member, grantor, admin_option, inherit_option, set_option FROM pg_auth_members ORDER BY oid").rows
 }
+
+fn added_memberships<'a>(
+    current: &'a [uqa_sql::ResultRow],
+    initial: &[uqa_sql::ResultRow],
+) -> Vec<&'a uqa_sql::ResultRow> {
+    assert!(initial.iter().all(|row| current.contains(row)));
+    current
+        .iter()
+        .filter(|row| !initial.contains(row))
+        .collect()
+}
