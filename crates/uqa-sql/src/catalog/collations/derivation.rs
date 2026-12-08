@@ -93,7 +93,7 @@ impl Derivation {
         Ok(result)
     }
 
-    /// Select a comparison's collation from its two operands. An implicit conflict retains InvalidOid until execution reaches a collatable value.
+    /// Select a comparison's collation from its two operands. An implicit conflict retains `InvalidOid` until execution reaches a collatable value.
     pub(crate) fn comparison_oid(self, other: Self) -> Result<Option<u32>, SQLError> {
         match self.merge(other)? {
             Self::None => Ok(None),
