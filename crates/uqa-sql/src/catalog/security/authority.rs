@@ -75,13 +75,17 @@ impl<'a> AuthorityCatalog<'a> {
             {
                 return Err(invalid("invalid role definition"));
             }
-            if result.roles.insert(role.oid, role)?.is_some()
-                || objects.insert(role.object_id, ())?.is_some()
-            {
+            if objects.insert(role.object_id, role)?.is_some() {
                 return Err(invalid("duplicate role identity"));
             }
         }
-        crate::catalog::work::retire_entries(objects.into_entries(), &control, work).await?;
+        // Consume the object-ID index as each validated row enters the OID index.
+        for (_, role) in objects.into_entries() {
+            result.checkpoint(work).await?;
+            if result.roles.insert(role.oid, role)?.is_some() {
+                return Err(invalid("duplicate role identity"));
+            }
+        }
         cancellation.check()?;
         Ok(result)
     }

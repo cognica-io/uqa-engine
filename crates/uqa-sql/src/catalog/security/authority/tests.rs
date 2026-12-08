@@ -232,6 +232,12 @@ fn native_membership_validation_preserves_deleted_endpoints_without_name_or_oid_
         RoleMemberships::try_from_iter([(missing_grantor.key(), missing_grantor)]).unwrap();
     assert!(catalog.memberships(&corrupt).is_err());
     drop(catalog);
+    let mut alias = roles["role_40"].clone();
+    alias.object_id = edge.role.identity().object_id;
+    roles.insert(alias.name.clone(), alias).unwrap();
+    let catalog = AuthorityCatalog::new(&roles, &memory, &cancel).unwrap();
+    assert!(catalog.memberships(&memberships).is_err());
+    drop(catalog);
     assert_eq!(memory.used(), 0);
 }
 
