@@ -24,6 +24,104 @@ fn backend_activity_matches_postgresql(#[case] provider: usize) {
         &engine,
         include_str!("../../../../tests/parity/pg18/backend_activity_snapshot.expected.json"),
     );
+    let own = engine.sql(
+        "SELECT backend_xid IS NULL AS unassigned, backend_xmin IS NOT NULL AS reading FROM pg_stat_activity WHERE pid=pg_backend_pid()",
+        &[],
+    ).unwrap();
+    assert_eq!(own.rows[0]["unassigned"], Value::Bool(true));
+    assert_eq!(own.rows[0]["reading"], Value::Bool(true));
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn snapshot_horizons_follow_statements_transactions_and_cursors(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let observer = crate::open_test_provider(provider, &directory.path().join("horizon"));
+    let peer = observer.new_session().unwrap();
+    let writer = observer.new_session().unwrap();
+    let pid = [SQLParam::Scalar(Value::Int(i64::from(
+        peer.backend_process_id(),
+    )))];
+    let status = || {
+        let result = observer
+            .sql(
+                "SELECT backend_xid,backend_xmin FROM pg_stat_activity WHERE pid=$1::integer",
+                &pid,
+            )
+            .unwrap();
+        assert_eq!(result.rows[0]["backend_xid"], Value::Null);
+        result.rows[0]["backend_xmin"].clone()
+    };
+    writer
+        .sql("CREATE TEMP TABLE horizon_writer (id integer); BEGIN", &[])
+        .unwrap();
+    let write = |id| {
+        let result = writer
+            .sql(
+                "INSERT INTO horizon_writer VALUES ($1::integer) RETURNING xmin",
+                &[SQLParam::Scalar(Value::Int(id))],
+            )
+            .unwrap();
+        let xid = result.rows[0]["xmin"].clone();
+        assert!(matches!(xid, Value::Int(_)));
+        xid
+    };
+    let oldest = write(1);
+    for (isolation, fixed) in [
+        ("READ COMMITTED", false),
+        ("REPEATABLE READ", true),
+        ("SERIALIZABLE", true),
+    ] {
+        peer.sql(&format!("BEGIN ISOLATION LEVEL {isolation}"), &[])
+            .unwrap();
+        assert_eq!(status(), Value::Null, "{isolation} before first query");
+        let active = peer
+            .sql(
+                "SELECT backend_xmin FROM pg_stat_activity WHERE pid=pg_backend_pid()",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(active.rows[0]["backend_xmin"], oldest, "{isolation} active");
+        assert_eq!(
+            status(),
+            if fixed { oldest.clone() } else { Value::Null },
+            "{isolation} idle"
+        );
+        peer.sql("COMMIT", &[]).unwrap();
+        assert_eq!(status(), Value::Null);
+    }
+    peer.sql("BEGIN; DECLARE oldest_cursor CURSOR FOR SELECT 1", &[])
+        .unwrap();
+    assert_eq!(status(), oldest);
+    writer.sql("COMMIT; BEGIN", &[]).unwrap();
+    let second = write(2);
+    assert_ne!(second, oldest);
+    peer.sql("DECLARE younger_cursor CURSOR FOR SELECT 2", &[])
+        .unwrap();
+    assert_eq!(status(), oldest);
+    peer.sql("CLOSE oldest_cursor", &[]).unwrap();
+    assert_eq!(status(), second);
+    peer.sql(
+        "SAVEPOINT hold; DECLARE dropped_cursor CURSOR FOR SELECT 3; ROLLBACK TO hold",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(status(), second);
+    peer.sql("CLOSE younger_cursor", &[]).unwrap();
+    assert_eq!(status(), Value::Null);
+    peer.sql("DECLARE held_cursor CURSOR WITH HOLD FOR SELECT 1", &[])
+        .unwrap();
+    assert_eq!(status(), second);
+    peer.sql("COMMIT", &[]).unwrap();
+    assert_eq!(status(), Value::Null);
+    peer.sql("CLOSE held_cursor; BEGIN ISOLATION LEVEL REPEATABLE READ; SAVEPOINT earlier; SELECT 1; ROLLBACK TO earlier", &[]).unwrap();
+    assert_eq!(status(), second);
+    writer.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(status(), second);
+    peer.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(status(), Value::Null);
 }
 
 #[rstest::rstest]

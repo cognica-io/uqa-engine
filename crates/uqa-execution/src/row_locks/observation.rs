@@ -90,6 +90,7 @@ impl RowLockManager {
                     backend.number,
                     backend.pid,
                     backend.top_level_xid(),
+                    backend.snapshots.xmin(),
                     backend.activity.as_ref()?.clone(),
                 ))
             })
@@ -98,8 +99,8 @@ impl RowLockManager {
         backends.sort_unstable_by_key(|(number, ..)| *number);
         backends
             .into_iter()
-            .filter_map(|(_, pid, xid, source)| {
-                let activity = source.upgrade()?.activity(xid)?;
+            .filter_map(|(_, pid, xid, xmin, source)| {
+                let activity = source.upgrade()?.activity(xid, xmin)?;
                 Some(BackendActivityRecord {
                     pid,
                     activity,

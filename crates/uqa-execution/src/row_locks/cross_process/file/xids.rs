@@ -18,8 +18,8 @@ use super::{
     TRANSACTION_XID_STATE_VERSION,
 };
 
-/// The first transaction ID of a new database, and the one that follows the last.
-const FIRST_TRANSACTION_XID: u32 = 3;
+use crate::row_locks::transaction_locks::{following_xid, native_claim, FIRST_TRANSACTION_XID};
+use crate::row_locks::TransactionLockId;
 
 /// Transaction IDs one durable reservation covers at most. A coordinator reserves one identifier first and doubles each later reservation, so a process that ends without returning its reservation wastes fewer identifiers than it used.
 const MAXIMUM_RESERVATION: u32 = 1024;
@@ -41,15 +41,6 @@ impl TransactionXids {
     }
 }
 
-/// The transaction ID after `xid`.
-const fn following(xid: u32) -> u32 {
-    if xid == u32::MAX {
-        FIRST_TRANSACTION_XID
-    } else {
-        xid + 1
-    }
-}
-
 /// The limit of a reservation of at most `count` transaction IDs starting at `first`. A reservation ends with the last transaction ID, after which the sequence starts over.
 const fn reservation_limit(first: u32, count: u32) -> u32 {
     match first.checked_add(count) {
@@ -61,6 +52,49 @@ const fn reservation_limit(first: u32, count: u32) -> u32 {
 impl FileLockCoordinator {
     /// Allocate one database-wide normal transaction ID. The durable limit and the shared cursor make allocations unique and ascending across processes opening the same database, including after the database is reopened.
     pub(in crate::row_locks) fn allocate_transaction_xid(&self) -> Result<Option<u32>, String> {
+        self.with_xid_allocator(|xids| self.allocate_locked(xids))
+            .map(Some)
+    }
+
+    /// Publish the transaction claim before another process can include this allocation in its snapshot.
+    pub(in crate::row_locks) fn assign_transaction_xid(
+        &self,
+        session: u64,
+        ancestry: Option<(u32, u32)>,
+    ) -> Result<u32, String> {
+        let mut claimed = None;
+        let assigned = self.with_xid_allocator(|xids| {
+            let xid = self.allocate_locked(xids)?;
+            let id = TransactionLockId::Assigned(xid);
+            self.claim_transaction(session, id)?;
+            claimed = Some(xid);
+            if let Some((parent, root)) = ancestry {
+                self.register_subtransaction(session, xid, parent, root)?;
+            } else {
+                self.register_backend_xid(session, xid)?;
+            }
+            Ok(xid)
+        });
+        if let (Err(_), Some(xid)) = (&assigned, claimed) {
+            self.release(session, &[native_claim(TransactionLockId::Assigned(xid))]);
+            if ancestry.is_some() {
+                self.retire_subtransactions(xid);
+            }
+        }
+        assigned
+    }
+
+    pub(in crate::row_locks) fn transaction_snapshot_xmin(&self) -> Result<u32, String> {
+        self.with_xid_allocator(|xids| {
+            let (next, _) = self.read_xid_cursor(xids)?;
+            self.oldest_backend_xid(next)
+        })
+    }
+
+    fn with_xid_allocator<T>(
+        &self,
+        operation: impl FnOnce(&mut TransactionXids) -> Result<T, String>,
+    ) -> Result<T, String> {
         let mut xids = self.transaction_xids.lock();
         let deadline = std::time::Instant::now() + CHANGE_JOURNAL_WAIT_LIMIT;
         loop {
@@ -82,29 +116,34 @@ impl FileLockCoordinator {
                 }
             }
         }
-        let allocation = self.allocate_locked(&mut xids);
+        let result = operation(&mut xids);
         let unlock = self
             .apply_byte_mode(TRANSACTION_XID_LOCK_BYTE, Some(true), None)
             .map_err(|error| format!("release transaction XID allocator lock failed: {error}"));
-        match (allocation, unlock) {
-            (Ok(xid), Ok(())) => Ok(Some(xid)),
+        match (result, unlock) {
+            (Ok(value), Ok(())) => Ok(value),
             (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
             (Err(error), Err(unlock_error)) => Err(format!("{error}; {unlock_error}")),
         }
     }
 
-    fn allocate_locked(&self, xids: &mut TransactionXids) -> Result<u32, String> {
+    fn read_xid_cursor(&self, xids: &mut TransactionXids) -> Result<(u32, u32), String> {
         let length = self
             .file
             .metadata()
             .map_err(|error| format!("read transaction XID state length failed: {error}"))?
             .len();
-        let mut limit = self.transaction_xid_limit(length)?;
+        let limit = self.transaction_xid_limit(length)?;
         if !xids.attached {
             self.attach_transaction_xids(length)?;
             xids.attached = true;
         }
         let next = self.transaction_xid_cursor(length, limit)?.unwrap_or(limit);
+        Ok((next, limit))
+    }
+
+    fn allocate_locked(&self, xids: &mut TransactionXids) -> Result<u32, String> {
+        let (next, mut limit) = self.read_xid_cursor(xids)?;
         if next == limit {
             // The reservation is used up, or nothing vouches for its cursor. The new limit is durable before any identifier below it is handed out.
             limit = reservation_limit(next, xids.reservation);
@@ -117,7 +156,7 @@ impl FileLockCoordinator {
         let mut cursor = [0_u8; TRANSACTION_XID_CURSOR_SIZE];
         cursor[0..4].copy_from_slice(&TRANSACTION_XID_CURSOR_MAGIC.to_be_bytes());
         cursor[4..8].copy_from_slice(&TRANSACTION_XID_CURSOR_VERSION.to_be_bytes());
-        cursor[8..16].copy_from_slice(&u64::from(following(next)).to_be_bytes());
+        cursor[8..16].copy_from_slice(&u64::from(following_xid(next)).to_be_bytes());
         cursor[16..24].copy_from_slice(&u64::from(limit).to_be_bytes());
         write_all_at(&self.file, &cursor, TRANSACTION_XID_CURSOR_OFFSET)
             .map_err(|error| format!("write transaction XID cursor failed: {error}"))?;

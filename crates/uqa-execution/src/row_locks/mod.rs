@@ -28,6 +28,8 @@ mod relation;
 mod relation_queue;
 mod row_transactions;
 mod sequence_positions;
+mod snapshots;
+pub use snapshots::{ActiveTransactionSnapshot, TransactionSnapshot};
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;
@@ -98,7 +100,7 @@ pub struct RowLockManager {
     /// A retained baseline keeps the registered manager, and therefore its single native lock descriptor, alive until the reader finishes.
     baseline_owner: Weak<Self>,
     next_session: AtomicU64,
-    next_transaction_xid: AtomicU64,
+    next_transaction_xid: std::sync::atomic::AtomicU32,
     /// The OID counter of a database whose storage does not reserve identifiers durably.
     catalog_oids: crate::catalog::identity::CatalogOidCounter,
     namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap,

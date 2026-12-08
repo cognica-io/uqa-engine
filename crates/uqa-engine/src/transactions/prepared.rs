@@ -87,7 +87,6 @@ impl Engine {
             if operation.selects_snapshot() && self.query_table_snapshots.is_none() {
                 if status.is_some() {
                     self.prepare_explicit_statement_snapshot(true)?;
-                    self.mark_transaction_snapshot_set();
                 } else if self
                     .storage
                     .backend
@@ -99,12 +98,14 @@ impl Engine {
                         scope,
                         |engine| {
                             engine.prepare_explicit_statement_snapshot(true)?;
-                            engine.mark_transaction_snapshot_set();
+                            let _snapshot = engine.activate_statement_snapshot()?;
                             execute(input)
                         },
                         std::convert::identity,
                     );
                 }
+                let _snapshot = self.activate_statement_snapshot()?;
+                return execute(input);
             }
             execute(input)
         }));

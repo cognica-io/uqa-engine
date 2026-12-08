@@ -14,7 +14,7 @@ pub fn validate_plan(
     context: &StatementValidationContext<'_>,
     cancellation: &CancellationToken,
     plan: &UnifiedPlan,
-) -> Result<(), SQLError> {
+) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError> {
     cancellation.check()?;
     uqa_sql::semantics::cte_validation::validate_plan(
         &uqa_sql::semantics::cte_validation::CTEValidationContext {

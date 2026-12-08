@@ -147,12 +147,17 @@ pub struct BackendActivity {
     pub application_name: Arc<str>,
     pub backend_start: i64,
     pub transaction_id: Option<u32>,
+    pub snapshot_xmin: Option<u32>,
     pub command: BackendCommand,
     pub connection: BackendConnection,
 }
 
 /// The backend registry borrows a live source for each session and drops the registration on disconnect.
 pub trait BackendActivitySource: Send + Sync {
-    fn activity(&self, transaction_id: Option<u32>) -> Option<BackendActivity>;
+    fn activity(
+        &self,
+        transaction_id: Option<u32>,
+        snapshot_xmin: Option<u32>,
+    ) -> Option<BackendActivity>;
     fn wait_event(&self) -> Option<uqa_sql::catalog::wait_events::BackendWait>;
 }

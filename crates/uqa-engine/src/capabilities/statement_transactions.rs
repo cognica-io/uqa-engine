@@ -65,8 +65,10 @@ impl StatementTransactions for Engine {
     fn current_transaction_is_read_only(&self) -> bool {
         Engine::current_transaction_is_read_only(self)
     }
-    fn mark_transaction_snapshot_set(&self) {
-        Engine::mark_transaction_snapshot_set(self);
+    fn activate_statement_snapshot(
+        &self,
+    ) -> Result<Option<uqa_execution::row_locks::ActiveTransactionSnapshot>, SQLError> {
+        Engine::activate_statement_snapshot(self).map(Some)
     }
     fn retain_completed_statement_snapshot(&self) {
         self.retain_completed_statement_catalog();

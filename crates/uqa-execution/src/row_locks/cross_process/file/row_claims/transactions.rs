@@ -8,7 +8,7 @@
 
 use super::{
     table_error, ByteClaim, Change, ClaimIdentity, CoordinatorState, FileLockCoordinator,
-    LockStrength, Mode, Owner, Slot,
+    LockStrength, Mode, Owner, RowClaims, Slot, TableLock,
 };
 use crate::row_locks::{row_transactions::first_conflicting_xid, TransactionLockId};
 
@@ -24,6 +24,66 @@ pub(super) const STRENGTHS: [LockStrength; 4] = [
 pub(super) struct RowMembers(pub(super) [u32; 4]);
 
 impl FileLockCoordinator {
+    /// Probe only registered backend XIDs. Tuple locks and subtransaction counts do not affect the work to take a snapshot.
+    pub(in crate::row_locks::cross_process::file) fn oldest_backend_xid(
+        &self,
+        next: u32,
+    ) -> Result<u32, String> {
+        let mut state = self.state.lock();
+        let candidates = Self::backend_xid_candidates(&state)?;
+        if candidates.is_empty() {
+            return Ok(next);
+        }
+        let lock = self.lock_row_claim_table(&mut state.rows)?;
+        let mut oldest = next;
+        for backend in candidates {
+            let xid = backend.xid;
+            let candidate = crate::row_locks::transaction_locks::older_xid(oldest, xid);
+            if candidate != oldest
+                && self.has_xid_claim(
+                    &mut state.rows,
+                    &lock,
+                    xid,
+                    Some((
+                        Owner {
+                            slot: backend.slot,
+                            generation: backend.generation,
+                        },
+                        backend.session,
+                    )),
+                )?
+            {
+                oldest = candidate;
+            }
+        }
+        Ok(oldest)
+    }
+
+    fn has_xid_claim(
+        &self,
+        rows: &mut RowClaims,
+        lock: &TableLock<'_>,
+        xid: u32,
+        owner: Option<(Owner, u64)>,
+    ) -> Result<bool, String> {
+        let identity = ClaimIdentity::Transaction(TransactionLockId::Assigned(xid));
+        let mut alive = false;
+        lock.table()
+            .probe(identity, &mut |_, slot| {
+                if let Slot::Live(entry) = slot {
+                    if entry.identity == identity
+                        && entry.row == Mode::Exclusive
+                        && owner.is_none_or(|owner| owner == (entry.owner, entry.session))
+                    {
+                        alive |= self.row_claim_owner_alive(rows, entry.owner)?;
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| table_error("read transaction owner from", &e))?;
+        Ok(alive)
+    }
+
     pub(in crate::row_locks) fn transaction_in_progress(&self, xid: u32) -> Result<bool, String> {
         Ok(self
             .active_xid_ancestor(&mut self.state.lock(), xid, None)?
@@ -37,23 +97,8 @@ impl FileLockCoordinator {
         owner: Option<(Owner, u64)>,
     ) -> Result<Option<u32>, String> {
         loop {
-            let identity = ClaimIdentity::Transaction(TransactionLockId::Assigned(xid));
             let lock = self.lock_row_claim_table(&mut state.rows)?;
-            let mut alive = false;
-            lock.table()
-                .probe(identity, &mut |_, slot| {
-                    if let Slot::Live(entry) = slot {
-                        if entry.identity == identity
-                            && entry.row == Mode::Exclusive
-                            && owner.is_none_or(|owner| owner == (entry.owner, entry.session))
-                        {
-                            alive |= self.row_claim_owner_alive(&mut state.rows, entry.owner)?;
-                        }
-                    }
-                    Ok(())
-                })
-                .map_err(|e| table_error("read transaction owner from", &e))?;
-            if alive {
+            if self.has_xid_claim(&mut state.rows, &lock, xid, owner)? {
                 return Ok(Some(xid));
             }
             drop(lock);

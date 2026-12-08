@@ -242,11 +242,25 @@ impl Engine {
             })
     }
 
-    pub(crate) fn mark_transaction_snapshot_set(&self) {
-        // PostgreSQL's FirstSnapshotSet belongs to the top transaction. A nested Engine frame models a subtransaction and must not acquire a newer snapshot merely because the first query happened below it.
-        if let Some(frame) = self.session.transactions.lock().first_mut() {
+    pub(crate) fn activate_statement_snapshot(
+        &self,
+    ) -> Result<crate::row_locks::ActiveTransactionSnapshot, SQLError> {
+        // The first fixed snapshot belongs to the top transaction, even when first acquired in a savepoint.
+        let mut frames = self.session.transactions.lock();
+        let fixed = frames
+            .first()
+            .and_then(|frame| match frame.characteristics.isolation {
+                TransactionIsolationLevel::RepeatableRead
+                | TransactionIsolationLevel::Serializable => frame.virtual_transaction.as_deref(),
+                _ => None,
+            });
+        let snapshot = self
+            .row_locks
+            .activate_transaction_snapshot(self.session_id, fixed)?;
+        if let Some(frame) = frames.first_mut() {
             frame.first_snapshot_set = true;
         }
+        Ok(snapshot)
     }
 
     pub(super) fn set_transaction_snapshot(

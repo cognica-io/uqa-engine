@@ -517,6 +517,7 @@ enum PinnedPortalTransactionControl {
 
 struct SessionPortalState {
     data: SessionPortalData,
+    snapshot: Option<Arc<row_locks::TransactionSnapshot>>,
     schema: uqa_sql::RowSchema,
     transaction_origin: u64,
     position: SessionPortalPosition,

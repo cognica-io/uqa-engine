@@ -64,7 +64,9 @@ impl Status {
             F::BackendXID => backend
                 .transaction_id
                 .map_or(Value::Null, |xid| Value::Int(i64::from(xid))),
-            F::BackendXmin => Value::Null,
+            F::BackendXmin => backend
+                .snapshot_xmin
+                .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin))),
             F::Query if !self.details => text("<insufficient privilege>"),
             _ if !self.details => Value::Null,
             F::State => text(command.state.name()),

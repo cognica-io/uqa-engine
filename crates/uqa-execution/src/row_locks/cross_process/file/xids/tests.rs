@@ -170,6 +170,24 @@ fn attached_processes_share_one_cursor() {
 }
 
 #[test]
+fn snapshot_horizon_spans_wraparound_and_releases_a_crashed_backend() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("horizon.db");
+    write_state(&path, TRANSACTION_XID_STATE_MAGIC, u64::from(u32::MAX));
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    assert_eq!(coordinator.transaction_snapshot_xmin().unwrap(), u32::MAX);
+    let mut writer = Peer::start(&path);
+    assert_eq!(writer.request("assign"), u32::MAX.to_string());
+    assert_eq!(allocate(&coordinator), 3);
+    assert_eq!(coordinator.transaction_snapshot_xmin().unwrap(), u32::MAX);
+    let mut reader = Peer::start(&path);
+    assert_eq!(reader.request("snapshot"), u32::MAX.to_string());
+    writer.terminate();
+    assert_eq!(reader.request("snapshot"), "4");
+    assert_eq!(allocate(&coordinator), 4);
+}
+
+#[test]
 fn the_last_attached_process_alone_returns_or_discards_the_reservation() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("xids.db");
@@ -293,6 +311,12 @@ fn transaction_xid_peer() {
         let line = line.unwrap();
         match line.as_str() {
             "allocate" => respond(allocate(&coordinator)),
+            "assign" => {
+                let pid = i32::try_from(std::process::id()).unwrap();
+                coordinator.register_backend(1, pid).unwrap();
+                respond(coordinator.assign_transaction_xid(1, None).unwrap());
+            }
+            "snapshot" => respond(coordinator.transaction_snapshot_xmin().unwrap()),
             "limit" => respond(limit(&coordinator)),
             _ => panic!("unexpected transaction ID peer command {line}"),
         }

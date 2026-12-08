@@ -39,7 +39,11 @@ impl SessionContext {
 }
 
 impl BackendActivitySource for SessionContext {
-    fn activity(&self, transaction_id: Option<u32>) -> Option<BackendActivity> {
+    fn activity(
+        &self,
+        transaction_id: Option<u32>,
+        snapshot_xmin: Option<u32>,
+    ) -> Option<BackendActivity> {
         if !self.closure.is_open() {
             return None;
         }
@@ -56,6 +60,7 @@ impl BackendActivitySource for SessionContext {
             application_name: self.setting("application_name").into(),
             backend_start: self.backend_started_at_micros,
             transaction_id,
+            snapshot_xmin,
             command,
             connection,
         })

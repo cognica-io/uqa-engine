@@ -23,7 +23,9 @@ pub trait StatementTransactions {
         false
     }
     fn current_transaction_is_read_only(&self) -> bool;
-    fn mark_transaction_snapshot_set(&self);
+    fn activate_statement_snapshot(
+        &self,
+    ) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError>;
     /// Successful execution leaves session-owned caches current. Adapters may retain that exact private read view; an error, undo or later external change must still require ordinary refresh.
     fn retain_completed_statement_snapshot(&self) {}
     fn abort_after_error(&self, error: SQLError) -> SQLError;
@@ -56,16 +58,16 @@ pub fn validate_transaction_plan(
     transactions: &dyn StatementTransactions,
     effects: &QueryEffectContext<'_>,
     plan: &UnifiedPlan,
-) -> Result<(), SQLError> {
+) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError> {
     if transactions.current_transaction_is_read_only() {
         if let Some(command) = forbidden_command(effects, plan)? {
             return Err(read_only_error(command));
         }
     }
     if plan_sets_transaction_snapshot(plan) {
-        transactions.mark_transaction_snapshot_set();
+        return transactions.activate_statement_snapshot();
     }
-    Ok(())
+    Ok(None)
 }
 
 pub fn abort_explicit_statement_error(

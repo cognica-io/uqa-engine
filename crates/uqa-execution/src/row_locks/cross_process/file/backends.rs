@@ -30,6 +30,11 @@ pub(super) fn attach(
         );
         CREATE INDEX IF NOT EXISTS lock_subtransactions_root ON lock_subtransactions(root);
         CREATE INDEX IF NOT EXISTS lock_subtransactions_backend ON lock_subtransactions(backend_number);
+        CREATE TABLE IF NOT EXISTS lock_backend_xids (
+            backend_number INTEGER PRIMARY KEY, xid INTEGER NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS retire_backend_xid AFTER DELETE ON lock_backends
+        BEGIN DELETE FROM lock_backend_xids WHERE backend_number=OLD.backend_number; END;
         CREATE TRIGGER IF NOT EXISTS retire_backend_subtransactions AFTER DELETE ON lock_backends
         BEGIN DELETE FROM lock_subtransactions WHERE backend_number=OLD.backend_number; END",
         )
@@ -53,6 +58,13 @@ struct Backend {
     generation: u32,
 }
 
+pub(super) struct BackendTransaction {
+    pub(super) xid: u32,
+    pub(super) slot: u16,
+    pub(super) generation: u32,
+    pub(super) session: u64,
+}
+
 impl Backend {
     fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
@@ -66,6 +78,45 @@ impl Backend {
 }
 
 impl FileLockCoordinator {
+    pub(super) fn register_backend_xid(&self, session: u64, xid: u32) -> Result<(), String> {
+        let state = self.state.lock();
+        let count = state
+            .relation_identities
+            .connection()
+            .execute(
+                "INSERT OR REPLACE INTO lock_backend_xids (backend_number,xid)
+             SELECT backend_number,?1 FROM lock_backends WHERE native_pid=?2 AND session=?3",
+                params![xid, std::process::id(), session.cast_signed()],
+            )
+            .map_err(registry_error)?;
+        if count == 0 {
+            return Err("transaction backend is no longer registered".into());
+        }
+        Ok(())
+    }
+
+    /// A candidate names the backend's most recently assigned top XID. Its native lock establishes whether it is still active.
+    pub(super) fn backend_xid_candidates(
+        state: &CoordinatorState,
+    ) -> Result<Vec<BackendTransaction>, String> {
+        let mut statement = state.relation_identities.connection().prepare_cached(
+            "SELECT x.xid,b.owner_slot,b.owner_generation,b.session FROM lock_backend_xids x JOIN lock_backends b USING (backend_number)"
+        ).map_err(registry_error)?;
+        let candidates = statement
+            .query_map([], |row| {
+                Ok(BackendTransaction {
+                    xid: row.get(0)?,
+                    slot: row.get(1)?,
+                    generation: row.get(2)?,
+                    session: row.get::<_, i64>(3)?.cast_unsigned(),
+                })
+            })
+            .map_err(registry_error)?;
+        candidates
+            .collect::<rusqlite::Result<_>>()
+            .map_err(registry_error)
+    }
+
     pub(in crate::row_locks) fn register_subtransaction(
         &self,
         session: u64,

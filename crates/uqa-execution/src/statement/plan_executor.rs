@@ -141,7 +141,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         plan: &UnifiedPlan,
         output: QueryOutputMode<'_, S>,
     ) -> Result<QueryOutput, SQLError> {
-        super::validation::validate_plan(
+        let _snapshot = super::validation::validate_plan(
             &self.context.validation,
             self.context.runtime.cancellation,
             plan,

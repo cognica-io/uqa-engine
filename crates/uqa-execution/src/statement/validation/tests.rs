@@ -163,8 +163,11 @@ impl StatementTransactions for Inputs {
         self.record("read-only");
         self.read_only
     }
-    fn mark_transaction_snapshot_set(&self) {
+    fn activate_statement_snapshot(
+        &self,
+    ) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError> {
         self.record("snapshot");
+        Ok(None)
     }
     fn abort_after_error(&self, _: SQLError) -> SQLError {
         panic!("the caller owns error cleanup")

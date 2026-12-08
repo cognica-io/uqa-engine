@@ -244,7 +244,9 @@ impl StatementTransactions for Inputs {
     fn current_transaction_is_read_only(&self) -> bool {
         panic!("transaction validation belongs to the later statement executor")
     }
-    fn mark_transaction_snapshot_set(&self) {
+    fn activate_statement_snapshot(
+        &self,
+    ) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError> {
         panic!("transaction validation belongs to the later statement executor")
     }
     fn abort_after_error(&self, error: SQLError) -> SQLError {

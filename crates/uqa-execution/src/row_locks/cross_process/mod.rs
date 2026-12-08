@@ -30,6 +30,17 @@ pub(super) use claim_identity::ClaimIdentity;
 
 use super::{PhysicalRowChangeTarget, RelationLockMode, RowChangeTarget};
 
+impl FileLockCoordinator {
+    pub(super) fn claim_transaction(
+        &self,
+        session: u64,
+        id: super::TransactionLockId,
+    ) -> Result<(), String> {
+        self.try_claim(session, &[super::transaction_locks::native_claim(id)])?
+            .map_err(|_| format!("transaction identity {id:?} is already active"))
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(
     not(any(windows, all(unix, not(target_os = "emscripten")))),
@@ -336,14 +347,16 @@ mod fallback {
             Ok(())
         }
 
-        pub(in crate::row_locks) fn register_subtransaction(
+        pub(in crate::row_locks) fn assign_transaction_xid(
             &self,
             _session: u64,
-            _child: u32,
-            _parent: u32,
-            _root: u32,
-        ) -> Result<(), String> {
-            Ok(())
+            _ancestry: Option<(u32, u32)>,
+        ) -> Result<u32, String> {
+            Err("native transaction XID allocation is unavailable for this target".into())
+        }
+
+        pub(in crate::row_locks) fn transaction_snapshot_xmin(&self) -> Result<u32, String> {
+            Err("native transaction snapshots are unavailable for this target".into())
         }
 
         pub(in crate::row_locks) fn retire_subtransactions(&self, _xid: u32) {}
