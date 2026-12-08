@@ -189,18 +189,7 @@ fn require_local_filesystem(file: &File) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     let filesystem = unsafe { filesystem.assume_init() };
-    #[cfg(target_os = "linux")]
-    let supported = matches!(
-        filesystem.f_type as u64,
-        0xef53 | 0x5846_5342 | 0x9123_683e | 0x0102_1994 | 0x8584_58f6
-    );
-    #[cfg(target_os = "macos")]
-    let supported = {
-        let name = unsafe { std::ffi::CStr::from_ptr(filesystem.f_fstypename.as_ptr()) };
-        filesystem.f_flags & libc::MNT_LOCAL as u32 != 0
-            && matches!(name.to_bytes(), b"apfs" | b"hfs")
-    };
-    if supported {
+    if super::supports_local_coordination(&filesystem) {
         Ok(())
     } else {
         Err(io::Error::new(

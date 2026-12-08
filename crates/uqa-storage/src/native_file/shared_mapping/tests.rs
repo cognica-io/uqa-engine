@@ -13,7 +13,7 @@ use super::*;
 
 #[test]
 fn shared_mapping_preserves_sparse_bytes_and_position_and_shares_positioned_io() {
-    let mut file = tempfile::tempfile().unwrap();
+    let mut file = crate::native_file::temporary_mapping_file().unwrap();
     let length = 256 * 1024;
     file.set_len(length as u64).unwrap();
     file.write_all_at(b"original", 32 * 1024).unwrap();
@@ -59,7 +59,7 @@ fn shared_mapping_rejects_nonexistent_extents() {
 
 #[test]
 fn an_interrupted_record_copy_leaves_its_unpublished_state() {
-    let file = tempfile::tempfile().unwrap();
+    let file = crate::native_file::temporary_mapping_file().unwrap();
     file.set_len(4096).unwrap();
     let mapping = match SharedFileMapping::new(&file, 4096) {
         Ok(mapping) => mapping,

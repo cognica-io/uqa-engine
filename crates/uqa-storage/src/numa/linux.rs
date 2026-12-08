@@ -174,7 +174,7 @@ mod tests {
     fn a_mapping_counts_both_partial_pages_and_observes_cancellation() {
         // SAFETY: sysconf takes no pointers.
         let page_size = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).unwrap();
-        let file = tempfile::tempfile().unwrap();
+        let file = crate::native_file::temporary_mapping_file().unwrap();
         file.set_len((page_size * 2) as u64).unwrap();
         let mapping = SharedFileMapping::new(&file, page_size * 2).unwrap();
         let range = (page_size - 1) as u64..(page_size + 1) as u64;

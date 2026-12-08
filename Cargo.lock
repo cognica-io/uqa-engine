@@ -4347,6 +4347,7 @@ dependencies = [
  "criterion",
  "getrandom 0.3.4",
  "libc",
+ "linux-raw-sys 0.12.1",
  "parking_lot",
  "proptest",
  "serde",

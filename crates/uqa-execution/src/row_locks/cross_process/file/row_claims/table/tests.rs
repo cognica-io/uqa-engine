@@ -182,6 +182,12 @@ fn a_new_sidecar_has_no_header_and_an_initialized_one_is_empty() {
 fn the_shared_allocation_follows_the_live_table_across_rebuild_and_remap() {
     let directory = tempfile::tempdir().unwrap();
     let (file, mut header) = open(&directory);
+    let file_len = usize::try_from(file.metadata().unwrap().len()).unwrap();
+    let mappable = match uqa_storage::native_file::SharedFileMapping::new(&file, file_len) {
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::Unsupported => false,
+        Err(error) => panic!("could not map claim table: {error}"),
+    };
     let mut mapping = Mapping::default();
     let mut extents = Vec::new();
     for capacity in [None, Some(3000), Some(0)] {
@@ -192,6 +198,12 @@ fn the_shared_allocation_follows_the_live_table_across_rebuild_and_remap() {
         mapping.refresh(&file);
         let layout = header.shared_memory_layout(&mapping);
         let end = file.metadata().unwrap().len();
+        extents.push(end);
+        if !mappable {
+            assert_eq!((layout.mapped, layout.allocated), (0, 0));
+            assert!(layout.named.is_empty());
+            continue;
+        }
         assert_eq!(layout.mapped, end);
         assert_eq!(layout.allocated, end);
         let [processes, claims] = &layout.named[..] else {
@@ -208,7 +220,6 @@ fn the_shared_allocation_follows_the_live_table_across_rebuild_and_remap() {
             end - (claims.bytes.end - claims.bytes.start)
                 - (processes.bytes.end - processes.bytes.start)
         );
-        extents.push(end);
     }
     assert!(extents[1] > extents[0]);
     assert_eq!(extents[0], extents[2]);

@@ -13,6 +13,7 @@ use crate::catalog::{
 };
 use uqa_core::Value;
 use uqa_sql::{
+    catalog::roles::identity::RoleSubject,
     routines::privilege_inquiry::{
         RoutinePrivilegeCatalog, RoutinePrivilegeInquiry, RoutinePrivileges,
     },
@@ -42,7 +43,6 @@ impl RoutinePrivilegeCatalog for RoutineCatalog<'_, '_> {
         if !routine_oid_exists(self.context, oid)? {
             return Ok(None);
         }
-        use uqa_sql::catalog::roles::identity::RoleSubject;
         let owner = uqa_core::catalog_role::RoleIdentity::BOOTSTRAP
             .role_definition(&definitions.roles)
             .ok_or_else(|| SQLError::Internal("routine catalog has no bootstrap owner".into()))?;
