@@ -50,18 +50,21 @@ impl Engine {
     pub(crate) fn prepare_explicit_statement_snapshot(
         &self,
         sets_transaction_snapshot: bool,
-    ) -> Result<(), SQLError> {
+    ) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError> {
         self.refresh_statement_catalogs()?;
-        self.prepare_command_snapshot(sets_transaction_snapshot, true)
+        let selected = self.prepare_command_snapshot(sets_transaction_snapshot, true)?;
+        sets_transaction_snapshot
+            .then(|| self.activate_selected_statement_snapshot(selected))
+            .transpose()
     }
 
     fn prepare_command_snapshot(
         &self,
         sets_transaction_snapshot: bool,
         advance_statement_baseline: bool,
-    ) -> Result<(), SQLError> {
+    ) -> Result<Option<crate::row_locks::TransactionSnapshot>, SQLError> {
         let Some(backend) = self.storage.backend.as_ref() else {
-            return Ok(());
+            return Ok(None);
         };
         // A statement issued by a host callback while an outer statement is still executing must keep the outer statement's snapshot: replacing the backend read transaction underneath a running scan would mix snapshots or abort the outer cursor. Only the outermost statement of the session takes a fresh READ COMMITTED snapshot.
         if self
@@ -71,7 +74,7 @@ impl Engine {
             > 1
             || self.session.row_lock_statements.lock().len() > 1
         {
-            return Ok(());
+            return Ok(None);
         }
         let _statement = self.lock_statement_gate();
         let mut stack = self.session.transactions.lock();
@@ -81,22 +84,23 @@ impl Engine {
         let fixed_snapshot_already_set = stack
             .first()
             .is_some_and(|frame| frame.fixed_snapshot.is_some());
+        let current_snapshot = stack.first().map(|frame| frame.snapshot_baseline.snapshot);
         if fixed_snapshot_already_set && !versioned {
-            return Ok(());
+            return Ok(current_snapshot);
         }
         if !versioned
             && !stack
                 .first()
                 .is_some_and(|frame| frame.backend_mode == BackendTransactionMode::Deferred)
         {
-            return Ok(());
+            return Ok(current_snapshot);
         }
         if !versioned
             && backend
                 .transaction_has_written()
                 .map_err(|error| Self::storage_tx_error("inspect statement snapshot", &error))?
         {
-            return Ok(());
+            return Ok(current_snapshot);
         }
         let establish_fixed_snapshot = !fixed_snapshot_already_set
             && sets_transaction_snapshot
@@ -114,7 +118,7 @@ impl Engine {
                 .first()
                 .is_some_and(|frame| frame.implicit_statement && !frame.first_snapshot_set)
         {
-            return Ok(());
+            return Ok(current_snapshot);
         }
         self.release_backend_reader_before_lock_wait(&mut stack)?;
         if versioned
@@ -123,7 +127,7 @@ impl Engine {
                 == uqa_sql::ast::TransactionIsolationLevel::Serializable
         {
             self.retain_serializable_transaction_snapshot(&mut stack, backend.as_ref())?;
-            return Ok(());
+            return Ok(Some(stack[0].snapshot_baseline.snapshot));
         }
         let snapshot_gate = self
             .row_locks
@@ -143,7 +147,18 @@ impl Engine {
         if establish_fixed_snapshot {
             self.retain_fixed_transaction_snapshot(&mut stack, backend.as_ref())?;
         }
-        let baseline = match snapshot_gate.baseline() {
+        let baseline = if advance_statement_baseline && !fixed_snapshot_already_set {
+            snapshot_gate.transaction_baseline()
+        } else {
+            // Refreshing row-lock rechecks may advance the command's row-change journal position. The statement keeps its original XID horizon.
+            snapshot_gate.baseline().map(|row_changes| {
+                crate::row_locks::TransactionSnapshotBaseline {
+                    row_changes,
+                    snapshot: stack[0].snapshot_baseline.snapshot,
+                }
+            })
+        };
+        let baseline = match baseline {
             Ok(baseline) => baseline,
             Err(error) => {
                 return Err(self.abort_failed_backend_transaction_replacement(
@@ -154,10 +169,10 @@ impl Engine {
             }
         };
         if !fixed_snapshot_already_set && (advance_statement_baseline || !versioned) {
-            stack[0].snapshot_change_baseline = baseline.clone();
-            self.update_statement_row_lock_baseline(baseline);
+            stack[0].snapshot_baseline = baseline.clone();
+            self.update_statement_row_lock_baseline(baseline.row_changes);
         }
-        Ok(())
+        Ok(Some(stack[0].snapshot_baseline.snapshot))
     }
 
     fn refresh_command_catalog(
@@ -198,7 +213,7 @@ impl Engine {
             SQLError::Internal("versioned backend has no serializable session".into())
         })?;
         let characteristics = stack[0].characteristics;
-        let mut baseline = None;
+        let mut candidate = None;
         session
             .establish_serializable_snapshot_with(
                 SerializableSnapshotOptions {
@@ -210,15 +225,25 @@ impl Engine {
                         .row_locks
                         .begin_change_snapshot(&self.runtime.cancellation)
                         .map_err(|error| StorageBackendError::backend("snapshot gate", error))?;
-                    capture()?;
-                    baseline = Some(gate.baseline().map_err(|error| {
+                    drop(candidate.take());
+                    let baseline = gate.transaction_baseline().map_err(|error| {
                         StorageBackendError::backend("snapshot baseline", error)
-                    })?);
+                    })?;
+                    let snapshot = self
+                        .row_locks
+                        .activate_transaction_snapshot(
+                            self.session_id,
+                            None,
+                            Some(baseline.snapshot),
+                        )
+                        .map_err(|error| StorageBackendError::backend("snapshot horizon", error))?;
+                    capture()?;
+                    candidate = Some((baseline, snapshot));
                     Ok(())
                 },
             )
             .map_err(|error| Self::storage_tx_error("admit serializable snapshot", &error))?;
-        let baseline = baseline.ok_or_else(|| {
+        let (baseline, accepted) = candidate.ok_or_else(|| {
             SQLError::Internal(
                 "serializable participant was admitted outside the Engine snapshot boundary".into(),
             )
@@ -234,9 +259,16 @@ impl Engine {
         self.refresh_pinned_transaction_snapshot()
             .map_err(|error| Self::storage_tx_error("refresh serializable caches", &error))?;
         self.install_fixed_transaction_snapshot(stack, snapshot, &graph_snapshot)?;
-        stack[0].snapshot_change_baseline = baseline.clone();
+        stack[0]
+            .virtual_transaction
+            .as_ref()
+            .ok_or_else(|| {
+                SQLError::Internal("serializable snapshot has no outer transaction".into())
+            })?
+            .retain_first_snapshot(&accepted);
+        stack[0].snapshot_baseline = baseline.clone();
         stack[0].first_snapshot_set = true;
-        self.update_statement_row_lock_baseline(baseline);
+        self.update_statement_row_lock_baseline(baseline.row_changes);
         Ok(())
     }
 
@@ -477,7 +509,7 @@ impl Engine {
     }
 
     pub(crate) fn refresh_explicit_statement_snapshot(&self) -> Result<(), SQLError> {
-        self.prepare_command_snapshot(false, false)
+        self.prepare_command_snapshot(false, false).map(|_| ())
     }
 
     pub(crate) fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {

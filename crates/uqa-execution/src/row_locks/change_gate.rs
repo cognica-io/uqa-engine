@@ -32,6 +32,14 @@ pub struct RowChangePublication<'manager> {
 }
 
 impl RowChangeSnapshot<'_> {
+    /// Capture an SQL data view's XID horizon while commits are still excluded by its snapshot gate.
+    pub fn transaction_baseline(&self) -> Result<super::TransactionSnapshotBaseline, SQLError> {
+        Ok(super::TransactionSnapshotBaseline {
+            row_changes: self.baseline()?,
+            snapshot: self.manager.sample_transaction_snapshot()?,
+        })
+    }
+
     pub fn baseline(&self) -> Result<RowChangeBaseline, SQLError> {
         let epoch = self.manager.current_change_epoch();
         let (cross_sequence, retention) = match self.manager.cross.as_ref() {

@@ -245,6 +245,13 @@ impl Engine {
     pub(crate) fn activate_statement_snapshot(
         &self,
     ) -> Result<crate::row_locks::ActiveTransactionSnapshot, SQLError> {
+        self.activate_selected_statement_snapshot(None)
+    }
+
+    pub(super) fn activate_selected_statement_snapshot(
+        &self,
+        selected: Option<crate::row_locks::TransactionSnapshot>,
+    ) -> Result<crate::row_locks::ActiveTransactionSnapshot, SQLError> {
         // The first fixed snapshot belongs to the top transaction, even when first acquired in a savepoint.
         let mut frames = self.session.transactions.lock();
         let fixed = frames
@@ -254,9 +261,9 @@ impl Engine {
                 | TransactionIsolationLevel::Serializable => frame.virtual_transaction.as_deref(),
                 _ => None,
             });
-        let snapshot = self
-            .row_locks
-            .activate_transaction_snapshot(self.session_id, fixed)?;
+        let snapshot =
+            self.row_locks
+                .activate_transaction_snapshot(self.session_id, fixed, selected)?;
         if let Some(frame) = frames.first_mut() {
             frame.first_snapshot_set = true;
         }

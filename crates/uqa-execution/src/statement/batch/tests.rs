@@ -284,13 +284,16 @@ impl BatchTransactions for Inputs {
         }
         operation().map_err(|error| self.abort_after_error(error))
     }
-    fn prepare_explicit_statement_snapshot(&self, sets_snapshot: bool) -> Result<(), SQLError> {
+    fn prepare_explicit_statement_snapshot(
+        &self,
+        sets_snapshot: bool,
+    ) -> Result<Option<crate::row_locks::ActiveTransactionSnapshot>, SQLError> {
         self.record(format!("snapshot.{sets_snapshot}"));
         if self.reject_snapshot {
             return Err(SQLError::Cancelled(uqa_core::QueryCancelled::USER_REQUEST));
         }
         self.snapshot.set(true);
-        Ok(())
+        Ok(None)
     }
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {
         panic!("commands do not take the query writer-promotion path")

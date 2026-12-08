@@ -375,7 +375,7 @@ struct TransactionFrame {
     begin_lock_mark: u32,
     lock_mark: u32,
     next_lock_mark: u32,
-    snapshot_change_baseline: row_locks::RowChangeBaseline,
+    snapshot_baseline: row_locks::TransactionSnapshotBaseline,
     row_changes: Vec<TransactionRowChange>,
     /// The index of the rows the transaction changed, which reads at a fixed snapshot take views of; only the outer frame keeps one.
     fixed_identities: Option<uqa_execution::query::document_changes::ChangedIdentities>,

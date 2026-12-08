@@ -29,7 +29,7 @@ mod relation_queue;
 mod row_transactions;
 mod sequence_positions;
 mod snapshots;
-pub use snapshots::{ActiveTransactionSnapshot, TransactionSnapshot};
+pub use snapshots::{ActiveTransactionSnapshot, TransactionSnapshot, TransactionSnapshotBaseline};
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;

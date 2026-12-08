@@ -243,7 +243,21 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
             let (writer, records) =
                 observed_fixture(provider, &directory.path().join("admission.redb"));
             let reader = writer.sibling();
+            let observer = writer.sibling();
+            let status = || {
+                observer.engine.sql(
+                    "SELECT backend_xmin FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer",
+                    &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
+                        reader.engine.backend_process_id(),
+                    )))],
+                )
+            };
+            writer.sql("CREATE TABLE horizon_scratch(v integer)");
             writer.sql("BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT v FROM left_t");
+            let oldest = writer
+                .sql("INSERT INTO horizon_scratch VALUES (1) RETURNING xmin")
+                .rows[0]["xmin"]
+                .clone();
             let mut previous = participant(&writer).unwrap();
             if unsafe_candidate {
                 let first = writer.sibling();
@@ -282,14 +296,21 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                 });
                 pending_snapshot(records.as_ref(), candidate, &cancellation);
                 assert_eq!(calls.load(Ordering::SeqCst), 0);
+                let waiting = status();
                 let publication = writer
                     .engine
                     .sql("UPDATE right_t SET v = 2 WHERE id = 1; COMMIT", &[]);
                 if publication.is_err() {
                     cancellation.cancel();
                 }
-                publication.unwrap();
+                publication.unwrap_or_else(|error| {
+                    panic!("provider={provider} unsafe={unsafe_candidate}: {error}")
+                });
                 let result = query.join().unwrap().unwrap();
+                assert_eq!(waiting.unwrap().rows[0]["backend_xmin"], oldest);
+                let retained = &status().unwrap().rows[0]["backend_xmin"];
+                assert!(matches!(retained, Value::Int(_)));
+                assert_eq!(retained == &oldest, !unsafe_candidate);
                 assert_eq!(
                     result.rows[0]["v"],
                     Value::Int(if unsafe_candidate { 2 } else { 1 })
@@ -300,6 +321,7 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                     !unsafe_candidate
                 );
                 reader.sql("COMMIT");
+                assert_eq!(status().unwrap().rows[0]["backend_xmin"], Value::Null);
             });
         }
     }

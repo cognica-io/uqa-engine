@@ -38,7 +38,10 @@ impl uqa_execution::statement::batch::context::BatchTransactions for Engine {
             std::convert::identity,
         )
     }
-    fn prepare_explicit_statement_snapshot(&self, sets_snapshot: bool) -> Result<(), SQLError> {
+    fn prepare_explicit_statement_snapshot(
+        &self,
+        sets_snapshot: bool,
+    ) -> Result<Option<uqa_execution::row_locks::ActiveTransactionSnapshot>, SQLError> {
         Engine::prepare_explicit_statement_snapshot(self, sets_snapshot)
     }
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {

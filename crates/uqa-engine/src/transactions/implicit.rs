@@ -144,7 +144,22 @@ impl Engine {
         let QueryAdmission::Direct { select_snapshot } = admission else {
             let scope = TransactionScope::begin_implicit_statement(self, true)
                 .map_err(&map_transaction_error)?;
-            return self.run_transaction_scope(scope, query, map_transaction_error);
+            return self.run_transaction_scope(
+                scope,
+                |engine| {
+                    let selected = engine
+                        .session
+                        .transactions
+                        .lock()
+                        .first()
+                        .map(|frame| frame.snapshot_baseline.snapshot);
+                    let _snapshot = engine
+                        .activate_selected_statement_snapshot(selected)
+                        .map_err(&map_transaction_error)?;
+                    query(engine)
+                },
+                &map_transaction_error,
+            );
         };
         if self.transaction_depth() != 0 {
             return self.run_existing_transaction_operation(
@@ -156,11 +171,7 @@ impl Engine {
                         .map_err(&map_transaction_error)?;
                     let _snapshot = if select_snapshot {
                         self.prepare_explicit_statement_snapshot(true)
-                            .map_err(&map_transaction_error)?;
-                        Some(
-                            self.activate_statement_snapshot()
-                                .map_err(&map_transaction_error)?,
-                        )
+                            .map_err(&map_transaction_error)?
                     } else {
                         None
                     };
@@ -186,11 +197,8 @@ impl Engine {
         self.run_transaction_scope(
             scope,
             |engine| {
-                engine
-                    .prepare_explicit_statement_snapshot(true)
-                    .map_err(&map_transaction_error)?;
                 let _snapshot = engine
-                    .activate_statement_snapshot()
+                    .prepare_explicit_statement_snapshot(true)
                     .map_err(&map_transaction_error)?;
                 query(engine)
             },

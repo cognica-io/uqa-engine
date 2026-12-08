@@ -155,9 +155,11 @@ impl Engine {
             == 0
             && self.session.row_lock_statements.lock().is_empty();
         let run = |engine: &Self| {
-            if outside_statement {
-                engine.prepare_explicit_statement_snapshot(true)?;
-            }
+            let _snapshot = if outside_statement {
+                engine.prepare_explicit_statement_snapshot(true)?
+            } else {
+                None
+            };
             operation(engine.sequence_value_context())
         };
         let result = if self.transaction_depth() != 0 {

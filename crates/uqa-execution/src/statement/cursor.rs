@@ -177,7 +177,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
             if has_row_locks {
                 context.row_locks.statement_row_lock_cache()?;
             }
-            context
+            let _snapshot = context
                 .transactions
                 .prepare_explicit_statement_snapshot(true)?;
             let mut plan = super::batch::analysis::lower(&statement, context.aggregates, &control)?;
@@ -262,12 +262,10 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
     context
         .transactions
         .begin_implicit_statement_transaction(is_read_query)?;
-    if let Err(error) = context
+    let mut snapshot = context
         .transactions
         .prepare_explicit_statement_snapshot(true)
-    {
-        return rollback_after_statement_error(context.transactions, error);
-    }
+        .or_else(|error| rollback_after_statement_error(context.transactions, error))?;
     let mut plan = super::batch::analysis::lower(&statement, context.aggregates, &control)
         .or_else(|error| rollback_after_statement_error(context.transactions, error))?;
     context
@@ -291,6 +289,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
         false
     };
     if must_restart_as_writer {
+        drop(snapshot);
         rollback_implicit_statement(
             context.transactions,
             "restart cursor read transaction as writer",
@@ -298,12 +297,10 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
         context
             .transactions
             .begin_implicit_statement_transaction(false)?;
-        if let Err(error) = context
+        snapshot = context
             .transactions
             .prepare_explicit_statement_snapshot(true)
-        {
-            return rollback_after_statement_error(context.transactions, error);
-        }
+            .or_else(|error| rollback_after_statement_error(context.transactions, error))?;
         drop(plan);
         plan = super::batch::analysis::lower(&statement, context.aggregates, &control)
             .or_else(|error| rollback_after_statement_error(context.transactions, error))?;
@@ -372,6 +369,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
         Ok(cursor) => cursor,
         Err(error) => return rollback_after_statement_error(context.transactions, error),
     };
+    drop(snapshot);
     context
         .transactions
         .run_transaction_statement(uqa_sql::ast::TransactionStmt::Commit)?;

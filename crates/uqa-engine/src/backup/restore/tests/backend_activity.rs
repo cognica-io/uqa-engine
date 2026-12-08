@@ -16,6 +16,7 @@ use uqa_core::Value;
 fn activity_visibility_and_stored_addresses_follow_the_restored_snapshot(
     #[case] provider: Provider,
 ) {
+    let parked = std::cell::RefCell::new(None);
     let (parent, child) = compare_full_and_incremental_restores(
         provider,
         |db| {
@@ -29,8 +30,21 @@ fn activity_visibility_and_stored_addresses_follow_the_restored_snapshot(
                 CREATE VIEW saved_clear AS SELECT pg_catalog.pg_stat_clear_snapshot()::text AS result;
                 GRANT SELECT ON saved_clear TO kept,removed,added;
                 GRANT SELECT ON saved_activity TO kept,removed,added", &[]).unwrap();
+            if !matches!(provider, Provider::Memory) {
+                let session = db.new_session().unwrap();
+                session.sql("SET application_name='backup horizon'; BEGIN; DECLARE held CURSOR FOR SELECT 1", &[]).unwrap();
+                parked.replace(Some(session));
+            }
         },
         |db| {
+            if let Some(session) = parked.borrow().as_ref() {
+                session
+                    .sql(
+                        "CLOSE held; COMMIT; BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT 1",
+                        &[],
+                    )
+                    .unwrap();
+            }
             db.sql(
                 "REVOKE pg_read_all_stats FROM removed; GRANT pg_read_all_stats TO added;
                 REVOKE EXECUTE ON FUNCTION pg_catalog.pg_stat_clear_snapshot() FROM removed;
@@ -42,6 +56,18 @@ fn activity_visibility_and_stored_addresses_follow_the_restored_snapshot(
             .unwrap();
         },
         |db| {
+            let peer = db.sql("SELECT backend_xid, backend_xmin FROM pg_stat_activity WHERE application_name='backup horizon'", &[]).unwrap();
+            let source_has_peer = parked
+                .borrow()
+                .as_ref()
+                .is_some_and(|session| db.shares_database_with(session));
+            assert_eq!(peer.rows.len(), usize::from(source_has_peer));
+            if let Some(row) = peer.rows.first() {
+                assert_eq!(row["backend_xid"], Value::Null);
+                assert!(matches!(row["backend_xmin"], Value::Int(_)));
+            }
+            let own = db.sql("SELECT backend_xid IS NULL AND backend_xmin IS NOT NULL AS reading FROM pg_stat_activity WHERE pid=pg_backend_pid()", &[]).unwrap();
+            assert_eq!(own.rows[0]["reading"], Value::Bool(true));
             let peers = db
                 .sql("SELECT address::text AS addr FROM peers ORDER BY id", &[])
                 .unwrap()
