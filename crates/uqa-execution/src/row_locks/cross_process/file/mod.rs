@@ -98,6 +98,7 @@ pub(in crate::row_locks) struct FileLockCoordinator {
     pub(in crate::row_locks) row_claim_table_locks: std::sync::atomic::AtomicUsize,
 }
 
+mod activity;
 mod backends;
 mod claims;
 pub(super) mod journal;

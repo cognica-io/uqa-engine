@@ -19,7 +19,7 @@ pub const ROUTINE: BuiltinRoutineIdentity = BuiltinRoutineIdentity {
 pub const NAMES: [&str; 3] = ["type", "name", "description"];
 pub const TYPES: [ColumnType; 3] = [ColumnType::Text, ColumnType::Text, ColumnType::Text];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BackendWait {
     ClientRead,
     PgSleep,

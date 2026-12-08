@@ -60,6 +60,7 @@ impl Engine {
         *self.session.activity_connection.write() = Some(
             uqa_execution::catalog::activity::BackendConnection::Client(connection.into()),
         );
+        self.session.publish_activity();
     }
 
     /// Apply the most specific saved value for each parameter once for this login.

@@ -8,6 +8,9 @@ use uqa_core::Value;
 use uqa_engine::{ClientConnection, ClientPeer, GSSAPIConnection, SSLConnection};
 use uqa_sql::SQLParam;
 
+#[path = "backend_activity/cross_process.rs"]
+mod cross_process;
+
 #[rstest::rstest]
 #[case::memory(0)]
 #[case::sqlite_native(1)]
@@ -124,17 +127,8 @@ fn snapshot_horizons_follow_statements_transactions_and_cursors(#[case] provider
     assert_eq!(status(), Value::Null);
 }
 
-#[rstest::rstest]
-#[case::sqlite_native(1)]
-#[case::sqlite_kv(2)]
-#[case::redb(3)]
-fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provider: usize) {
-    let directory = tempfile::tempdir().unwrap();
-    let observer = crate::open_test_provider(provider, &directory.path().join("activity"));
-    observer
-        .sql("CREATE ROLE reporter LOGIN; CREATE ROLE reader", &[])
-        .unwrap();
-    let connection = ClientConnection {
+fn client_transport() -> ClientConnection {
+    ClientConnection {
         peer: ClientPeer::TCP {
             peer: "[2001:db8::7]:4242".parse().unwrap(),
             hostname: Some("client.example".into()),
@@ -153,9 +147,21 @@ fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provide
             encrypted: false,
             credentials_delegated: true,
         },
-    };
+    }
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let observer = crate::open_test_provider(provider, &directory.path().join("activity"));
+    observer
+        .sql("CREATE ROLE reporter LOGIN; CREATE ROLE reader", &[])
+        .unwrap();
     let peer = observer
-        .new_session_for_connection("reporter", connection)
+        .new_session_for_connection("reporter", client_transport())
         .unwrap();
     let pid = [SQLParam::Scalar(Value::Int(i64::from(
         peer.backend_process_id(),

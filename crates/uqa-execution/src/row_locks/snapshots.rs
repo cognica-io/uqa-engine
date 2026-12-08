@@ -6,9 +6,10 @@
 
 //! Transaction-ID horizons owned by active statements, fixed-isolation transactions and registered cursors.
 
+use super::activity_publication::BackendActivityPublisher;
 use super::transaction_locks::older_xid;
 use super::{
-    Arc, LockTable, Ordering, RowChangeBaseline, RowLockManager, SQLError, VirtualTransaction, Weak,
+    Arc, LockTable, Ordering, RowChangeBaseline, RowLockManager, SQLError, VirtualTransaction,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -27,11 +28,11 @@ pub struct TransactionSnapshotBaseline {
 pub struct ActiveTransactionSnapshot {
     manager: Arc<RowLockManager>,
     session: u64,
-    snapshot: Arc<TransactionSnapshot>,
+    snapshot: Arc<RegisteredTransactionSnapshot>,
 }
 
 impl ActiveTransactionSnapshot {
-    pub fn retain(&self) -> Arc<TransactionSnapshot> {
+    pub fn retain(&self) -> Arc<RegisteredTransactionSnapshot> {
         Arc::clone(&self.snapshot)
     }
 }
@@ -69,17 +70,103 @@ impl Drop for ActiveTransactionSnapshot {
 
 #[derive(Default)]
 pub(super) struct BackendSnapshots {
-    active: Vec<Arc<TransactionSnapshot>>,
-    retained: Vec<Weak<TransactionSnapshot>>,
+    active: Vec<Arc<RegisteredTransactionSnapshot>>,
+    retained: Arc<RetainedSnapshots>,
+}
+
+/// The last statement, transaction or cursor retaining this registration releases its horizon.
+pub struct RegisteredTransactionSnapshot {
+    xmin: u32,
+    retained: Arc<RetainedSnapshots>,
+}
+
+impl std::fmt::Debug for RegisteredTransactionSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RegisteredTransactionSnapshot")
+            .field("xmin", &self.xmin)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Default)]
+struct RetainedSnapshots {
+    xmins: parking_lot::Mutex<SnapshotHorizons>,
+    publication: Option<Arc<BackendActivityPublisher>>,
+}
+
+#[derive(Default)]
+struct SnapshotHorizons {
+    counts: std::collections::BTreeMap<u32, usize>,
+    oldest: Option<u32>,
+}
+
+impl SnapshotHorizons {
+    fn register(&mut self, xmin: u32) {
+        *self.counts.entry(xmin).or_default() += 1;
+        self.oldest = Some(
+            self.oldest
+                .map_or(xmin, |previous| older_xid(previous, xmin)),
+        );
+    }
+
+    fn release(&mut self, xmin: u32) {
+        let count = self
+            .counts
+            .get_mut(&xmin)
+            .expect("registered snapshot horizon");
+        *count -= 1;
+        if *count != 0 {
+            return;
+        }
+        self.counts.remove(&xmin);
+        if self.oldest == Some(xmin) {
+            // Live normal XIDs form a circular interval. Continue above the old minimum, wrapping to the lowest key if necessary.
+            self.oldest = self
+                .counts
+                .range(xmin..)
+                .next()
+                .or_else(|| self.counts.first_key_value())
+                .map(|(&next, _)| next);
+        }
+    }
+}
+
+impl RetainedSnapshots {
+    fn update(&self, change: impl FnOnce(&mut SnapshotHorizons)) {
+        let mut xmins = self.xmins.lock();
+        let previous = xmins.oldest;
+        change(&mut xmins);
+        if xmins.oldest != previous {
+            if let Some(publication) = &self.publication {
+                publication.set_xmin(xmins.oldest);
+            }
+        }
+    }
+}
+
+impl Drop for RegisteredTransactionSnapshot {
+    fn drop(&mut self) {
+        self.retained.update(|xmins| xmins.release(self.xmin));
+    }
 }
 
 impl BackendSnapshots {
+    pub(super) fn new(publication: Option<Arc<BackendActivityPublisher>>) -> Self {
+        Self {
+            active: Vec::new(),
+            retained: Arc::new(RetainedSnapshots {
+                xmins: parking_lot::Mutex::default(),
+                publication,
+            }),
+        }
+    }
+
+    pub(super) fn publication(&self) -> Option<&Arc<BackendActivityPublisher>> {
+        self.retained.publication.as_ref()
+    }
+
     pub(super) fn xmin(&self) -> Option<u32> {
-        self.retained
-            .iter()
-            .filter_map(Weak::upgrade)
-            .map(|snapshot| snapshot.xmin)
-            .reduce(older_xid)
+        self.retained.xmins.lock().oldest
     }
 }
 
@@ -117,13 +204,18 @@ impl RowLockManager {
             .and_then(|transaction| transaction.fixed_snapshot.get())
             .or_else(|| backend.snapshots.active.last())
             .cloned();
-        let fresh = inherited.is_none();
         let snapshot = if let Some(snapshot) = inherited {
             snapshot
         } else {
-            Arc::new(match selected {
+            let snapshot = match selected {
                 Some(snapshot) => snapshot,
                 None => self.database_snapshot(&state)?,
+            };
+            let retained = Arc::clone(&backend.snapshots.retained);
+            retained.update(|xmins| xmins.register(snapshot.xmin));
+            Arc::new(RegisteredTransactionSnapshot {
+                xmin: snapshot.xmin,
+                retained,
             })
         };
         let snapshots = &mut state
@@ -131,12 +223,6 @@ impl RowLockManager {
             .get_mut(&session)
             .expect("registered snapshot backend")
             .snapshots;
-        if fresh {
-            snapshots
-                .retained
-                .retain(|previous| previous.strong_count() != 0);
-            snapshots.retained.push(Arc::downgrade(&snapshot));
-        }
         snapshots.active.push(Arc::clone(&snapshot));
         let active = ActiveTransactionSnapshot {
             manager: Arc::clone(self),
@@ -147,5 +233,32 @@ impl RowLockManager {
             transaction.retain_first_snapshot(&active);
         }
         Ok(active)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SnapshotHorizons;
+    use crate::row_locks::transaction_locks::FIRST_TRANSACTION_XID;
+
+    #[test]
+    fn retained_horizons_release_in_transaction_order_across_wraparound() {
+        let first = FIRST_TRANSACTION_XID;
+        let last = u32::MAX;
+        let mut horizons = SnapshotHorizons::default();
+        for xmin in [first + 1, last, first, last, last - 1] {
+            horizons.register(xmin);
+        }
+        assert_eq!(horizons.oldest, Some(last - 1));
+        for (released, oldest) in [
+            (first, Some(last - 1)),
+            (last - 1, Some(last)),
+            (last, Some(last)),
+            (last, Some(first + 1)),
+            (first + 1, None),
+        ] {
+            horizons.release(released);
+            assert_eq!(horizons.oldest, oldest);
+        }
     }
 }

@@ -33,6 +33,12 @@ pub(super) fn attach(
         CREATE TABLE IF NOT EXISTS lock_backend_xids (
             backend_number INTEGER PRIMARY KEY, xid INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS lock_backend_activity (
+            backend_number INTEGER PRIMARY KEY, command BLOB NOT NULL, application TEXT NOT NULL,
+            wait TEXT, xmin INTEGER
+        );
+        CREATE TRIGGER IF NOT EXISTS retire_backend_activity AFTER DELETE ON lock_backends
+        BEGIN DELETE FROM lock_backend_activity WHERE backend_number=OLD.backend_number; END;
         CREATE TRIGGER IF NOT EXISTS retire_backend_xid AFTER DELETE ON lock_backends
         BEGIN DELETE FROM lock_backend_xids WHERE backend_number=OLD.backend_number; END;
         CREATE TRIGGER IF NOT EXISTS retire_backend_subtransactions AFTER DELETE ON lock_backends

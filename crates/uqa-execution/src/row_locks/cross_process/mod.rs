@@ -343,6 +343,37 @@ mod fallback {
             Err("native lock observation is unavailable for this target".into())
         }
 
+        pub(in crate::row_locks) fn store_backend_activity(
+            &self,
+            _number: u32,
+            _session: u64,
+            _field: crate::row_locks::activity_publication::StatusField,
+            _status: &crate::row_locks::activity_publication::PublishedStatus,
+        ) -> Result<(), String> {
+            Err("native backend activity is unavailable for this target".into())
+        }
+
+        pub(in crate::row_locks) fn remote_backend_activity(
+            &self,
+        ) -> Result<
+            Vec<(
+                crate::row_locks::activity_publication::BackendIdentity,
+                i32,
+                crate::catalog::activity::BackendActivity,
+            )>,
+            String,
+        > {
+            Ok(Vec::new())
+        }
+
+        pub(in crate::row_locks) fn remote_backend_wait(
+            &self,
+            _backend: crate::row_locks::activity_publication::BackendIdentity,
+            _wait: Option<uqa_sql::catalog::wait_events::BackendWait>,
+        ) -> Result<Option<uqa_sql::catalog::wait_events::BackendWait>, String> {
+            Ok(None)
+        }
+
         pub(in crate::row_locks) fn unregister_backend(&self, _session: u64) -> Result<(), String> {
             Ok(())
         }

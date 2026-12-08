@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! pg_stat_get_activity and its session and transport views share one permission-filtered status record.
+//! `pg_stat_get_activity` and its session and transport views share one permission-filtered status record.
 
 use crate::catalog::{
     activity::{BackendActivity, BackendConnection, ClientConnection, ClientPeer},
@@ -42,7 +42,7 @@ fn text(value: &str) -> Value {
 
 impl Status {
     fn client(&self) -> Option<&ClientConnection> {
-        match &self.backend.connection {
+        match &self.backend.status.connection {
             BackendConnection::Client(client) if self.details => Some(client),
             _ => None,
         }
@@ -51,13 +51,14 @@ impl Status {
     fn field(&self, field: Field) -> Value {
         use Field as F;
         let backend = &self.backend;
-        let command = &backend.command;
+        let command = &backend.status.command;
         let client = self.client();
         let ssl = client.and_then(|client| client.ssl.as_ref());
         match field {
             F::DatabaseOID => Value::Int(DATABASE_OID),
             F::PID => Value::Int(i64::from(self.pid)),
             F::UserOID => backend
+                .status
                 .authenticated
                 .map_or(Value::Null, |role| Value::Int(role.oid)),
             F::ApplicationName => text(&backend.application_name),
@@ -75,7 +76,7 @@ impl Status {
             F::WaitEvent => self.wait.map_or(Value::Null, |wait| text(wait.names().1)),
             F::TransactionStart => command.transaction_start.map_or(Value::Null, timestamp),
             F::QueryStart => command.query_start.map_or(Value::Null, timestamp),
-            F::BackendStart => timestamp(backend.backend_start),
+            F::BackendStart => timestamp(backend.status.backend_start),
             F::StateChange => command.state_change.map_or(Value::Null, timestamp),
             F::ClientAddress => match client.map(|c| &c.peer) {
                 Some(ClientPeer::TCP { peer, .. }) => Value::Str(peer.ip().to_string()),
@@ -94,7 +95,7 @@ impl Status {
                     ClientPeer::TCP { peer, .. } => i64::from(peer.port()),
                 })
             }),
-            F::BackendType => text(match backend.connection {
+            F::BackendType => text(match backend.status.connection {
                 BackendConnection::Client(_) => "client backend",
                 BackendConnection::AutomaticAnalyze => "autovacuum worker",
             }),
@@ -133,7 +134,7 @@ fn statuses(
     let all = inherits(PredefinedRole::READ_ALL_STATS.identity);
     let activity = context
         .locks
-        .backend_activity(context.session.backend_session_id());
+        .backend_activity(context.session.backend_session_id())?;
     let waits: HashMap<_, _> = context
         .locks
         .observed_locks()?
@@ -141,23 +142,25 @@ fn statuses(
         .filter(|lock| lock.wait_started.is_some())
         .map(|lock| (lock.pid, lock.target.wait_event()))
         .collect();
-    Ok(activity
+    activity
         .iter()
         .filter(|record| pid.is_none_or(|pid| pid == record.pid))
         .map(|record| {
             let backend = &record.activity;
-            let details = all || backend.authenticated.is_some_and(inherits);
-            let wait = record
-                .wait_event()
-                .or_else(|| waits.get(&record.pid).copied());
-            Status {
+            let details = all || backend.status.authenticated.is_some_and(inherits);
+            let wait = if details {
+                record.wait_event(context.locks, waits.get(&record.pid).copied())?
+            } else {
+                None
+            };
+            Ok(Status {
                 pid: record.pid,
                 backend: backend.clone(),
                 details,
                 wait,
-            }
+            })
         })
-        .collect())
+        .collect()
 }
 
 pub fn stream(
@@ -178,10 +181,13 @@ pub fn stream(
 }
 
 pub(super) fn rows(
-    context: &CatalogContext<'_>,
-    catalog: &CatalogReadView,
-    view: ActivityView,
+    projection: super::CatalogProjection<'_, '_>,
+    relation: super::VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    let super::CatalogProjection {
+        context, catalog, ..
+    } = projection;
+    let view = relation.activity_view().expect("activity relation");
     let statuses = statuses(context, catalog, None)?;
     Ok(statuses
         .into_iter()
@@ -193,6 +199,7 @@ pub(super) fn rows(
                     ViewColumn::DatabaseName => text(DATABASE_NAME),
                     ViewColumn::UserName => status
                         .backend
+                        .status
                         .authenticated
                         .and_then(|id| id.role_definition(&catalog.snapshot().definitions.roles))
                         .map_or(Value::Null, |role| text(&role.name)),

@@ -71,7 +71,7 @@ When sessions contend for a stored row, the first waiter can hold a `tuple` lock
 
 ### Observing sessions
 
-`pg_catalog.pg_stat_activity` shows the login role, current or last SQL command, transaction state and wait of a database session. The following query selects the session running the query.
+`pg_catalog.pg_stat_activity` shows the login role, current or last SQL command, transaction state and wait of a database session. For SQLite native and SQLite Key/Value databases, it includes sessions in other processes that have opened the same database. The following query selects the session running the query.
 
 ```sql execute
 SELECT usename, state, query_start, wait_event_type, wait_event

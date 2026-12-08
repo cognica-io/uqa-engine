@@ -8,30 +8,74 @@
 
 use crate::state::SessionContext;
 use uqa_execution::catalog::activity::{
-    BackendActivity, BackendActivitySource, BackendConnection, BackendState,
+    BackendActivity, BackendActivitySource, BackendConnection, BackendState, BackendStatus,
 };
 use uqa_sql::catalog::wait_events::BackendWait;
 
 struct SessionWait<'a> {
-    state: &'a parking_lot::Mutex<Option<BackendWait>>,
+    session: &'a SessionContext,
     previous: Option<BackendWait>,
 }
 
 impl Drop for SessionWait<'_> {
     fn drop(&mut self) {
-        *self.state.lock() = self.previous;
+        self.session.replace_activity_wait(self.previous);
     }
 }
 
 impl SessionContext {
+    fn replace_activity_wait(&self, event: Option<BackendWait>) -> Option<BackendWait> {
+        let mut wait = self.activity_wait.lock();
+        if let Some(publication) = self.state.activity_publisher() {
+            publication.set_wait(event);
+        }
+        std::mem::replace(&mut *wait, event)
+    }
+
+    fn backend_status(&self) -> Option<BackendStatus> {
+        if !self.closure.is_open() {
+            return None;
+        }
+        let connection = self.activity_connection.read().clone()?;
+        let command = self.command_activity.lock().clone();
+        let authenticated = match connection {
+            BackendConnection::Client(_) => {
+                Some(self.state.read().authorization.authenticated().identity())
+            }
+            BackendConnection::AutomaticAnalyze => None,
+        };
+        Some(BackendStatus {
+            authenticated,
+            backend_start: self.backend_started_at_micros,
+            command,
+            connection,
+        })
+    }
+
+    pub(crate) fn publish_activity(&self) {
+        let publication = self.state.activity_publisher();
+        if let Some(publication) = publication {
+            if let Some(activity) = self.backend_status() {
+                publication.report(&activity, *self.activity_wait.lock());
+            }
+        }
+    }
+
+    pub(crate) fn refresh_application_default(&self) {
+        if self.state.activity_publisher().is_some() {
+            self.state
+                .set_activity_reset(self.reset_setting(application_parameter()));
+        }
+    }
+
     pub(crate) fn with_activity_wait<T>(
         &self,
         event: BackendWait,
         operation: impl FnOnce() -> T,
     ) -> T {
         let _wait = SessionWait {
-            state: &self.activity_wait,
-            previous: self.activity_wait.lock().replace(event),
+            session: self,
+            previous: self.replace_activity_wait(Some(event)),
         };
         operation()
     }
@@ -59,34 +103,31 @@ impl SessionContext {
         self.command_activity
             .lock()
             .report(state, now, transaction_start, query);
+        self.publish_activity();
     }
 }
 
 impl BackendActivitySource for SessionContext {
+    fn bind_publication(
+        &self,
+        publication: Option<std::sync::Arc<uqa_execution::row_locks::BackendActivityPublisher>>,
+    ) {
+        let parameter = application_parameter();
+        self.state
+            .bind_activity(publication, parameter.name, self.reset_setting(parameter));
+        self.publish_activity();
+    }
+
     fn activity(
         &self,
         transaction_id: Option<u32>,
         snapshot_xmin: Option<u32>,
     ) -> Option<BackendActivity> {
-        if !self.closure.is_open() {
-            return None;
-        }
-        let connection = self.activity_connection.read().clone()?;
-        let command = self.command_activity.lock().clone();
-        let authenticated = match connection {
-            BackendConnection::Client(_) => {
-                Some(self.state.read().authorization.authenticated().identity())
-            }
-            BackendConnection::AutomaticAnalyze => None,
-        };
         Some(BackendActivity {
-            authenticated,
-            application_name: self.setting("application_name").into(),
-            backend_start: self.backend_started_at_micros,
+            status: self.backend_status()?,
+            application_name: self.setting(application_parameter().name).into(),
             transaction_id,
             snapshot_xmin,
-            command,
-            connection,
         })
     }
 
@@ -97,4 +138,10 @@ impl BackendActivitySource for SessionContext {
             None
         }
     }
+}
+
+fn application_parameter(
+) -> &'static uqa_sql::semantics::parameters::definition::ParameterDefinition {
+    uqa_sql::semantics::parameters::catalog::find_parameter("application_name")
+        .expect("defined application name")
 }

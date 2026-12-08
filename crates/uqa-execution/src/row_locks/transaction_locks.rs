@@ -20,7 +20,7 @@ pub(super) const fn following_xid(xid: u32) -> u32 {
     }
 }
 
-/// PostgreSQL orders live normal transaction IDs by signed distance across wraparound.
+/// `PostgreSQL` orders live normal transaction IDs by signed distance across wraparound.
 pub(super) const fn older_xid(first: u32, second: u32) -> u32 {
     if first.wrapping_sub(second).cast_signed() < 0 {
         first
@@ -133,7 +133,7 @@ pub struct TransactionLock {
 /// A backend's outer transaction owns both its virtual XID lock and the activity rows read in that transaction.
 pub struct VirtualTransaction {
     _lock: TransactionLock,
-    pub(super) fixed_snapshot: std::sync::OnceLock<Arc<super::TransactionSnapshot>>,
+    pub(super) fixed_snapshot: std::sync::OnceLock<Arc<super::RegisteredTransactionSnapshot>>,
     pub(super) activity_snapshot:
         parking_lot::Mutex<Option<super::observation::BackendActivityRows>>,
 }

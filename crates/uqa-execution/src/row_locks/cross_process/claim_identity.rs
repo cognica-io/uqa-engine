@@ -20,6 +20,7 @@ pub(in crate::row_locks) enum ClaimIdentity {
         doc_id: u64,
     },
     Transaction(TransactionLockId),
+    BackendActivity(u32),
     StrongRelation(u64),
     StrongPartition(u16),
     RelationMode {
@@ -49,6 +50,10 @@ impl ClaimIdentity {
             Self::StrongPartition(partition) => {
                 bytes[0] = 7;
                 bytes[8..10].copy_from_slice(&partition.to_be_bytes());
+            }
+            Self::BackendActivity(number) => {
+                bytes[0] = 8;
+                bytes[8..12].copy_from_slice(&number.to_be_bytes());
             }
             Self::Transaction(TransactionLockId::Assigned(xid)) => {
                 bytes[0] = 4;
@@ -99,6 +104,9 @@ impl ClaimIdentity {
                 let xid = u32::from_be_bytes(bytes.get(8..12)?.try_into().ok()?);
                 (xid >= 3).then_some(Self::Transaction(TransactionLockId::Assigned(xid)))
             }
+            8 if bytes.get(12..48)? == [0; 36] => Some(Self::BackendActivity(u32::from_be_bytes(
+                bytes.get(8..12)?.try_into().ok()?,
+            ))),
             5 if bytes.get(16..48)? == [0; 32] => {
                 let backend = u32::from_be_bytes(bytes.get(8..12)?.try_into().ok()?);
                 let local = u32::from_be_bytes(bytes.get(12..16)?.try_into().ok()?);

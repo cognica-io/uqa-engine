@@ -6,11 +6,12 @@
 
 //! The live backend status consumed by the activity and transport views.
 
+use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use uqa_core::catalog_role::RoleIdentity;
 
 /// Peer information known to the embedding connection manager at authentication.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub enum ClientPeer {
     #[default]
     Local,
@@ -20,7 +21,7 @@ pub enum ClientPeer {
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SSLConnection {
     pub version: String,
     pub cipher: String,
@@ -30,7 +31,7 @@ pub struct SSLConnection {
     pub issuer_dn: Option<String>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct GSSAPIConnection {
     pub authenticated: bool,
     pub principal: Option<String>,
@@ -38,20 +39,20 @@ pub struct GSSAPIConnection {
     pub credentials_delegated: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ClientConnection {
     pub peer: ClientPeer,
     pub ssl: Option<SSLConnection>,
     pub gssapi: GSSAPIConnection,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum BackendConnection {
     Client(Arc<ClientConnection>),
     AutomaticAnalyze,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BackendState {
     Active,
     Idle,
@@ -80,7 +81,7 @@ impl BackendState {
 }
 
 /// One live session's command. Its SQL text belongs to the outermost client message, including when a routine runs nested SQL.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackendCommand {
     pub state: BackendState,
     pub query: Arc<String>,
@@ -141,19 +142,31 @@ impl BackendCommand {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct BackendActivity {
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BackendStatus {
     pub authenticated: Option<RoleIdentity>,
-    pub application_name: Arc<str>,
     pub backend_start: i64,
-    pub transaction_id: Option<u32>,
-    pub snapshot_xmin: Option<u32>,
     pub command: BackendCommand,
     pub connection: BackendConnection,
 }
 
+#[derive(Clone, Debug)]
+pub struct BackendActivity {
+    pub status: BackendStatus,
+    pub application_name: Arc<str>,
+    pub transaction_id: Option<u32>,
+    pub snapshot_xmin: Option<u32>,
+}
+
 /// The backend registry borrows a live source for each session and drops the registration on disconnect.
 pub trait BackendActivitySource: Send + Sync {
+    /// Bind a session to the database's cross-process status registration when one exists.
+    fn bind_publication(
+        &self,
+        _publication: Option<Arc<crate::row_locks::BackendActivityPublisher>>,
+    ) {
+    }
+
     fn activity(
         &self,
         transaction_id: Option<u32>,

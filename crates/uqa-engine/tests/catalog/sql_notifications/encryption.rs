@@ -28,32 +28,7 @@ pub(super) fn registry_path(database: &Path) -> std::path::PathBuf {
     AuxiliaryFile::Notifications.path(database)
 }
 
-pub(super) fn assert_no_plaintext(database: &Path, markers: &[&str]) {
-    let prefix = database.file_name().unwrap().to_str().unwrap();
-    let mut inspected = 0;
-    for entry in std::fs::read_dir(database.parent().unwrap()).unwrap() {
-        let entry = entry.unwrap();
-        if !entry.file_name().to_str().unwrap().starts_with(prefix) {
-            continue;
-        }
-        let bytes = match std::fs::read(entry.path()) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => panic!("read notification-owned file: {error}"),
-        };
-        inspected += 1;
-        for marker in markers {
-            assert!(
-                !bytes
-                    .windows(marker.len())
-                    .any(|window| window == marker.as_bytes()),
-                "plaintext marker found in {}",
-                entry.path().display()
-            );
-        }
-    }
-    assert!(inspected >= 2, "inspect the database and retained registry");
-}
+pub(super) use crate::native_storage::assert_no_plaintext;
 
 #[test]
 fn encrypted_notification_queue_and_listener_metadata_remain_encrypted() {

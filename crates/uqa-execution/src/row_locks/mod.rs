@@ -18,10 +18,12 @@ mod cross_process;
 mod deadlock;
 mod fastpath;
 pub(crate) use fastpath::relation_database;
+mod activity_publication;
 mod grants;
 mod identity;
 mod identity_registry;
 mod observation;
+pub use activity_publication::BackendActivityPublisher;
 mod physical_changes;
 mod registry;
 mod relation;
@@ -29,7 +31,10 @@ mod relation_queue;
 mod row_transactions;
 mod sequence_positions;
 mod snapshots;
-pub use snapshots::{ActiveTransactionSnapshot, TransactionSnapshot, TransactionSnapshotBaseline};
+pub use snapshots::{
+    ActiveTransactionSnapshot, RegisteredTransactionSnapshot, TransactionSnapshot,
+    TransactionSnapshotBaseline,
+};
 pub mod shared_objects;
 mod status;
 pub mod temporary_roles;
