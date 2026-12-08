@@ -295,6 +295,7 @@ impl CatalogReadView {
 
 pub mod activity;
 pub mod backend_memory;
+
 pub mod cache;
 pub mod context;
 pub mod index;
@@ -307,3 +308,12 @@ pub mod sequence_introspection;
 pub(crate) mod test_support;
 
 pub mod notices;
+
+/// Borrow the UTF-8 prefix that fits in a NUL-terminated catalog display buffer.
+fn display_buffer_text(text: &str, buffer_bytes: usize) -> &str {
+    let mut end = text.len().min(buffer_bytes.saturating_sub(1));
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}

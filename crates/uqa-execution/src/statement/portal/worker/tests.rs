@@ -216,7 +216,7 @@ impl StatementQueryContexts<()> for ScopeCapture {
 
 fn scope_thread_context() -> crate::statement::thread_context::StatementThreadContext {
     crate::statement::thread_context::StatementThreadContext {
-        portal: Default::default(),
+        portal: crate::statement::portal::ActivePortal::default(),
         retained_rows: crate::query::sources::retained_source::RetainedRowContext::default(),
         io: uqa_core::io_usage::IOContext::default(),
         regex_cache: None,

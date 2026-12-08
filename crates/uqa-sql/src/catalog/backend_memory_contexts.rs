@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! The output fields of PostgreSQL's backend memory context procedure and view.
+//! Output fields of the `PostgreSQL` backend memory context procedure and view.
 
 use super::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, type_metadata};
 use crate::ColumnType;

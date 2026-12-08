@@ -107,7 +107,7 @@ impl From<(AllocationUsage, usize)> for ContextAllocations {
     }
 }
 
-/// Names of the PostgreSQL contexts that own the corresponding session resources.
+/// Names of the `PostgreSQL` contexts that own the corresponding session resources.
 #[derive(Clone, Copy)]
 pub enum MemoryContextKind {
     Top,
@@ -228,7 +228,7 @@ impl<'a> BackendMemoryContexts<'a> {
         let ident = ident
             .map(|ident| {
                 self.control
-                    .copy_text(&ident[..ident.floor_char_boundary(IDENT_BUFFER_BYTES - 1)])
+                    .copy_text(super::display_buffer_text(ident, IDENT_BUFFER_BYTES))
             })
             .transpose()?;
         let (ident, memory) = ident.map_or((None, self.control.empty_reservation()), |text| {

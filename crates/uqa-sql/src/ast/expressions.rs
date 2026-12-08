@@ -117,7 +117,7 @@ pub struct WindowDefinition<S = WindowSpec> {
 pub struct WindowDefinitionSyntax(std::sync::Arc<[u8]>);
 
 impl WindowDefinitionSyntax {
-    /// Retain the complete normalized PostgreSQL syntax as a single immutable key. The generated protobuf has ordered fields and repeated children in input order.
+    /// Retain the complete normalized `PostgreSQL` syntax as a single immutable key. The generated protobuf has ordered fields and repeated children in input order.
     pub(crate) fn from_definition(definition: &pg_query::protobuf::WindowDef) -> Self {
         let mut normalized = definition.clone();
         normalized.name.clear();

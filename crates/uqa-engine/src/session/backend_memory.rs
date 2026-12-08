@@ -7,16 +7,20 @@
 //! Borrow each resource from the connection that owns it. Portal registrations outlive temporary movement of their executor during a fetch.
 
 use crate::state::{RuntimeParameterValue, SessionContext};
-use crate::{SessionPortalData, SessionPortalRestart};
-use std::sync::atomic::Ordering;
+use crate::{SessionPortalData, SessionPortalRestart, SessionPortalState};
+use std::sync::{atomic::Ordering, Arc};
 use uqa_core::memory::{
-    AllocationObserver, AllocationUsage, ObserveAllocations, ProductionControl, ProductionVec,
+    AllocationObserver, AllocationUsage, ObserveAllocations, OwnedMap, ProductionControl,
+    ProductionVec,
 };
 use uqa_core::ValueRetentionError;
 use uqa_execution::catalog::backend_memory::{
-    BackendMemoryContexts, BackendMemorySnapshot, ContextAllocations, MemoryContextKind,
+    BackendMemoryContexts, BackendMemorySnapshot, ContextAllocations, MemoryContextId,
+    MemoryContextKind,
 };
-use uqa_sql::SQLError;
+use uqa_execution::query::sources::retained_source::RetainedRowContext;
+use uqa_execution::statement::portal::PortalQuery;
+use uqa_sql::{catalog::session::CursorMetadata, SQLError};
 
 #[cfg(test)]
 mod tests;
@@ -86,6 +90,45 @@ impl SessionContext {
         }
         // Clearing a portal while holding the session map drops its registration. Acquire the locks in that same order.
         let portals = self.portals.lock();
+        let retained = RetainedRowContext::current();
+        let portal_owners = self.portal_allocations(
+            &mut tree,
+            &portals,
+            &retained,
+            active.then_some(query),
+            control,
+        )?;
+        let owners = plan_parts
+            .iter()
+            .map(|(id, part)| (*id, part as &dyn ObserveAllocations))
+            .chain(portal_owners.owners())
+            .chain(std::iter::once((
+                cache,
+                &caches.current as &dyn ObserveAllocations,
+            )))
+            .chain(
+                caches
+                    .saved
+                    .iter()
+                    .map(|(id, checkpoint)| (*id, checkpoint as &dyn ObserveAllocations)),
+            );
+        AllocationUsage::measure_each(owners, control, |id, extents| {
+            tree.include(id, extents.into())
+        })?;
+        drop(portal_owners);
+        drop(portals);
+        tree.finish()
+    }
+
+    fn portal_allocations<'session, 'control>(
+        &self,
+        tree: &mut BackendMemoryContexts<'control>,
+        portals: &'session OwnedMap<String, SessionPortalState>,
+        retained: &'session RetainedRowContext,
+        command: Option<ContextAllocations>,
+        control: &ProductionControl<'control>,
+    ) -> Result<PortalAllocations<'session, 'control>, SQLError> {
+        let top = BackendMemoryContexts::ROOT;
         let registry = self.portal_registry.read();
         tree.child(
             top,
@@ -97,7 +140,7 @@ impl SessionContext {
             top,
             MemoryContextKind::Portals,
             None,
-            ContextAllocations::map_index(&portals, control)?,
+            ContextAllocations::map_index(portals, control)?,
         )?;
         let current = uqa_execution::statement::portal::ActivePortal::current();
         let mut running_executor = None;
@@ -147,10 +190,8 @@ impl SessionContext {
                 .push_produced(control.finish((portal, metadata), control.empty_reservation())?)?;
         }
         drop(registry);
-        let retained =
-            uqa_execution::query::sources::retained_source::RetainedRowContext::current();
-        let message_portal = active
-            .then(|| tree.child(parent, MemoryContextKind::Portal, Some("<unnamed>"), query))
+        let message_portal = command
+            .map(|query| tree.child(parent, MemoryContextKind::Portal, Some("<unnamed>"), query))
             .transpose()?;
         let active_executor = match (running_executor, message_portal) {
             (Some(id), _) => Some(id),
@@ -165,37 +206,33 @@ impl SessionContext {
         if let Some(id) = active_executor {
             let locks = ContextAllocations::buffer(&self.row_lock_statements.lock());
             tree.include(id, locks)?;
-            executors.push_copy((id, &retained as &dyn ObserveAllocations))?;
+            executors.push_copy((id, retained as &dyn ObserveAllocations))?;
         }
-        let owners = plan_parts
+        Ok(PortalAllocations {
+            metadata: metadata_owners,
+            queries: cursor_queries,
+            executors,
+        })
+    }
+}
+
+struct PortalAllocations<'session, 'control> {
+    metadata: ProductionVec<'control, (MemoryContextId, Arc<CursorMetadata>)>,
+    queries: ProductionVec<'control, (MemoryContextId, Arc<PortalQuery>)>,
+    executors: ProductionVec<'control, (MemoryContextId, &'session dyn ObserveAllocations)>,
+}
+
+impl PortalAllocations<'_, '_> {
+    fn owners(&self) -> impl Iterator<Item = (MemoryContextId, &dyn ObserveAllocations)> {
+        self.metadata
             .iter()
-            .map(|(id, part)| (*id, part as &dyn ObserveAllocations))
+            .map(|(id, cursor)| (*id, cursor as &dyn ObserveAllocations))
             .chain(
-                metadata_owners
-                    .iter()
-                    .map(|(id, cursor)| (*id, cursor as &dyn ObserveAllocations)),
-            )
-            .chain(
-                cursor_queries
+                self.queries
                     .iter()
                     .map(|(id, input)| (*id, input as &dyn ObserveAllocations)),
             )
-            .chain(executors.iter().copied())
-            .chain(std::iter::once((
-                cache,
-                &caches.current as &dyn ObserveAllocations,
-            )))
-            .chain(
-                caches
-                    .saved
-                    .iter()
-                    .map(|(id, checkpoint)| (*id, checkpoint as &dyn ObserveAllocations)),
-            );
-        AllocationUsage::measure_each(owners, control, |id, extents| {
-            tree.include(id, extents.into())
-        })?;
-        drop(portals);
-        tree.finish()
+            .chain(self.executors.iter().copied())
     }
 }
 
