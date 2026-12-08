@@ -5,10 +5,12 @@
 #
 
 import io
+import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -100,6 +102,46 @@ class HardwareCounterTest(unittest.TestCase):
                 observer.process = self.process(raw)
                 observer.observe()
                 self.assertIn('exceeded its bound', observer.error)
+
+    def test_shutdown_waits_for_all_events_of_the_interval_covering_the_final_marker(self):
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd) as reader, os.fdopen(write_fd, 'w', buffering=1) as writer:
+            process = self.process()
+            process.stderr = reader
+            process.send_signal.side_effect = lambda _signal: writer.close()
+            with patch.object(counters.subprocess, 'Popen', return_value=process):
+                observer = counters.HardwareCounters('8')
+                observer.start()
+                waiting = threading.Event()
+                wait_for = observer.progress.wait_for
+
+                def observe_wait(predicate, timeout):
+                    waiting.set()
+                    return wait_for(predicate, timeout)
+
+                with patch.object(observer.progress, 'wait_for', side_effect=observe_wait):
+                    writer.write(interval(0.25))
+                    last = interval(0.5).splitlines(keepends=True)
+                    writer.writelines(last[:-1])
+                    result = []
+                    cleanup = threading.Thread(target=lambda: result.append(observer.finish(observer.started + 0.5)))
+                    cleanup.start()
+                    self.assertTrue(waiting.wait(timeout=2))
+                    process.send_signal.assert_not_called()
+                    writer.write(last[-1])
+                    cleanup.join(timeout=2)
+                    self.assertFalse(cleanup.is_alive())
+                self.assertIsNone(result[0]['sampling_error'])
+                self.assertEqual(result[0]['intervals'][-1]['elapsed_seconds'], 0.5)
+
+    def test_early_eof_does_not_supply_a_counter_read_after_the_marker(self):
+        process = self.process(interval(0.25))
+        with patch.object(counters.subprocess, 'Popen', return_value=process):
+            observer = counters.HardwareCounters('8')
+            observer.start()
+            result = observer.finish(observer.started + 0.5)
+        self.assertIn('after the final benchmark marker', result['sampling_error'])
+        self.assertEqual(result['intervals'][-1]['elapsed_seconds'], 0.25)
 
     def test_observer_counts_only_reserved_cpus_and_stops_without_starting_a_workload(self):
         process = self.process()
