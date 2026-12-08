@@ -77,9 +77,9 @@ fn write_bytes(file: &File, bytes: &[u8], offset: u64) -> Result<()> {
 
 /// One attachment of a process. A slot's generation advances with every attachment, so an owner is never named twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct Owner {
-    pub(super) slot: u16,
-    pub(super) generation: u32,
+pub(in crate::row_locks::cross_process::file) struct Owner {
+    pub(in crate::row_locks::cross_process::file) slot: u16,
+    pub(in crate::row_locks::cross_process::file) generation: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]

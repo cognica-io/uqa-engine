@@ -100,6 +100,7 @@ pub(in crate::row_locks) struct FileLockCoordinator {
 
 mod activity;
 mod backends;
+pub(in crate::row_locks) use backends::BackendOwner;
 mod claims;
 pub(super) mod journal;
 mod platform;

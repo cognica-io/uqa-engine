@@ -6,7 +6,7 @@
 
 //! Bind database backend PIDs to the process attachments and sessions that own native lock claims.
 
-use super::{CoordinatorState, FileLockCoordinator};
+use super::{row_claims::Owner, CoordinatorState, FileLockCoordinator};
 use rusqlite::{params, Connection, OptionalExtension};
 
 fn registry_error(error: rusqlite::Error) -> String {
@@ -59,16 +59,30 @@ pub(super) fn attach(
 struct Backend {
     pid: i32,
     native_pid: u32,
-    session: u64,
-    slot: u16,
-    generation: u32,
+    owner: BackendOwner,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+pub(in crate::row_locks) struct BackendOwner {
+    pub(super) process: Owner,
+    pub(super) session: u64,
+}
+
+impl BackendOwner {
+    pub(super) fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            process: Owner {
+                slot: row.get("owner_slot")?,
+                generation: row.get("owner_generation")?,
+            },
+            session: row.get::<_, i64>("session")?.cast_unsigned(),
+        })
+    }
 }
 
 pub(super) struct BackendTransaction {
     pub(super) xid: u32,
-    pub(super) slot: u16,
-    pub(super) generation: u32,
-    pub(super) session: u64,
+    pub(super) owner: BackendOwner,
 }
 
 impl Backend {
@@ -76,9 +90,7 @@ impl Backend {
         Ok(Self {
             pid: row.get(0)?,
             native_pid: row.get(1)?,
-            session: row.get::<_, i64>(2)?.cast_unsigned(),
-            slot: row.get(3)?,
-            generation: row.get(4)?,
+            owner: BackendOwner::from_row(row)?,
         })
     }
 }
@@ -112,9 +124,7 @@ impl FileLockCoordinator {
             .query_map([], |row| {
                 Ok(BackendTransaction {
                     xid: row.get(0)?,
-                    slot: row.get(1)?,
-                    generation: row.get(2)?,
-                    session: row.get::<_, i64>(3)?.cast_unsigned(),
+                    owner: BackendOwner::from_row(row)?,
                 })
             })
             .map_err(registry_error)?;
@@ -222,13 +232,13 @@ impl FileLockCoordinator {
             return Ok(None);
         };
         Ok(self
-            .backend_attachment_alive(&mut state.rows, backend.slot, backend.generation)?
+            .backend_attachment_alive(&mut state.rows, backend.owner.process)?
             .then_some(backend))
     }
 
     pub(super) fn backend_sessions(
         state: &CoordinatorState,
-    ) -> Result<std::collections::HashMap<(u16, u32, u64), i32>, String> {
+    ) -> Result<std::collections::HashMap<BackendOwner, i32>, String> {
         let mut statement = state
             .relation_identities
             .connection()
@@ -240,10 +250,7 @@ impl FileLockCoordinator {
             .query_map([], Backend::from_row)
             .map_err(registry_error)?;
         backends
-            .map(|backend| {
-                let b = backend.map_err(registry_error)?;
-                Ok(((b.slot, b.generation, b.session), b.pid))
-            })
+            .map(|backend| backend.map(|b| (b.owner, b.pid)).map_err(registry_error))
             .collect()
     }
 
@@ -266,13 +273,14 @@ impl FileLockCoordinator {
         let Some(backend) = backend else {
             return Ok(Vec::new());
         };
-        let mut holders = self.native_blocking_sessions(backend.native_pid, backend.session)?;
+        let mut holders =
+            self.native_blocking_sessions(backend.native_pid, backend.owner.session)?;
         holders.sort_unstable();
         holders.dedup();
         let mut pids = Vec::new();
         let mut state = self.state.lock();
         for (owner, session) in holders {
-            if (owner, session) == (backend.native_pid, backend.session) {
+            if (owner, session) == (backend.native_pid, backend.owner.session) {
                 continue;
             }
             let found = state

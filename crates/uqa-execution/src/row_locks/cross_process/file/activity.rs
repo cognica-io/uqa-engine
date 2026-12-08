@@ -6,7 +6,7 @@
 
 //! Remote session status uses the same protected database and live process identity as lock ownership.
 
-use super::FileLockCoordinator;
+use super::{BackendOwner, FileLockCoordinator};
 use crate::catalog::activity::BackendActivity;
 use crate::row_locks::activity_publication::{BackendIdentity, PublishedStatus, StatusField};
 use rusqlite::{params, OptionalExtension};
@@ -74,9 +74,7 @@ impl FileLockCoordinator {
                 .query_map([std::process::id()], |row| {
                     let key = BackendIdentity {
                         number: row.get(0)?,
-                        slot: row.get(1)?,
-                        generation: row.get(2)?,
-                        session: row.get::<_, i64>(3)?.cast_unsigned(),
+                        owner: BackendOwner::from_row(row)?,
                     };
                     Ok((
                         key,
@@ -116,8 +114,13 @@ impl FileLockCoordinator {
         let wait = state.relation_identities.connection().prepare_cached(
             "SELECT a.wait FROM lock_backend_activity a JOIN lock_backends b USING(backend_number)
              WHERE b.backend_number=?1 AND b.owner_slot=?2 AND b.owner_generation=?3 AND b.session=?4"
-        ).and_then(|mut query| query.query_row(params![backend.number,backend.slot,backend.generation,backend.session.cast_signed()],
-            |row| row.get::<_,Option<String>>(0)).optional()).map_err(status_error)?;
+        ).and_then(|mut query| {
+            let owner = backend.owner;
+            query.query_row(
+                params![backend.number, owner.process.slot, owner.process.generation, owner.session.cast_signed()],
+                |row| row.get::<_, Option<String>>(0),
+            ).optional()
+        }).map_err(status_error)?;
         let Some(wait) = wait else { return Ok(None) };
         if self
             .published_backend_xid(&mut state.rows, backend, None)?

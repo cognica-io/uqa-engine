@@ -48,13 +48,7 @@ impl FileLockCoordinator {
                     &mut state.rows,
                     &lock,
                     ClaimIdentity::Transaction(TransactionLockId::Assigned(xid)),
-                    Some((
-                        Owner {
-                            slot: backend.slot,
-                            generation: backend.generation,
-                        },
-                        backend.session,
-                    )),
+                    Some((backend.owner.process, backend.owner.session)),
                 )?
             {
                 oldest = candidate;
@@ -95,17 +89,14 @@ impl FileLockCoordinator {
         xid: Option<u32>,
     ) -> Result<Option<LiveBackend>, String> {
         let lock = self.lock_row_claim_table(rows)?;
-        let owner = Owner {
-            slot: key.slot,
-            generation: key.generation,
-        };
+        let owner = key.owner.process;
         if !self
             .row_claim_owner_alive(rows, owner)
             .map_err(|error| table_error("observe backend in", &error))?
         {
             return Ok(None);
         }
-        let holder = Some((owner, key.session));
+        let holder = Some((owner, key.owner.session));
         if !self.has_backend_claim(
             rows,
             &lock,

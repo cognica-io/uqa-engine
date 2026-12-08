@@ -16,9 +16,8 @@ use uqa_sql::SQLError;
 #[derive(Clone, Copy)]
 pub(super) struct BackendIdentity {
     pub(super) number: u32,
-    pub(super) slot: u16,
-    pub(super) generation: u32,
-    pub(super) session: u64,
+    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+    pub(super) owner: super::cross_process::BackendOwner,
 }
 
 #[derive(Clone, Copy)]

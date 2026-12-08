@@ -26,7 +26,8 @@ mod observation;
 pub(super) use mapping::Mapping;
 mod table;
 mod transactions;
-use table::{Entry, Header, Mode, Owner, Slot, Table};
+pub(super) use table::Owner;
+use table::{Entry, Header, Mode, Slot, Table};
 use transactions::{RowMembers, STRENGTHS};
 
 #[cfg(test)]
@@ -396,11 +397,10 @@ impl FileLockCoordinator {
     pub(super) fn backend_attachment_alive(
         &self,
         rows: &mut RowClaims,
-        slot: u16,
-        generation: u32,
+        owner: Owner,
     ) -> Result<bool, String> {
         let _guard = self.lock_row_claim_table(rows)?;
-        self.row_claim_owner_alive(rows, Owner { slot, generation })
+        self.row_claim_owner_alive(rows, owner)
             .map_err(|error| table_error("read backend liveness from", &error))
     }
 

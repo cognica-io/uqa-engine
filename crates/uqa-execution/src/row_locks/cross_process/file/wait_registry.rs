@@ -248,7 +248,13 @@ impl FileLockCoordinator {
                     }
                 };
                 Some(ObservedWait {
-                    owner: (wait.slot, wait.owner_generation, wait.session),
+                    owner: super::BackendOwner {
+                        process: super::row_claims::Owner {
+                            slot: wait.slot,
+                            generation: wait.owner_generation,
+                        },
+                        session: wait.session,
+                    },
                     target,
                     started: wait.started,
                 })
@@ -295,7 +301,7 @@ pub(super) enum WaitTarget {
 }
 
 pub(super) struct ObservedWait {
-    pub(super) owner: (u16, u32, u64),
+    pub(super) owner: super::BackendOwner,
     pub(super) target: WaitTarget,
     pub(super) started: i64,
 }

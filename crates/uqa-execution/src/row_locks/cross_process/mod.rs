@@ -280,7 +280,7 @@ fn stable_hash(parts: &[&[u8]]) -> u64 {
 }
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-pub(super) use file::{FileLockCoordinator, RelationIdentityLease};
+pub(super) use file::{BackendOwner, FileLockCoordinator, RelationIdentityLease};
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(super) use file::journal::JournalReadLease;
