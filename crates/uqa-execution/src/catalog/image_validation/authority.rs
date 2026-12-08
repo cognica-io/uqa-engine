@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! The immutable catalog supplies rows to SQL's role and privilege validation in publication order.
+//! The immutable catalog supplies rows to SQL's role and privilege validation in publication order. Each traversal owns its iterators so that the restore frame can reuse their space between catalogs.
 
 use crate::catalog::{
     identity::tuple_heap::RelationTupleKind, CatalogDefinitionSnapshot, CatalogReadSnapshot,
@@ -54,6 +54,26 @@ pub(super) async fn validate(
     authority
         .memberships_with_work(&definitions.role_memberships, work)
         .await?;
+    database(definitions, &authority, work).await?;
+    stored_tables(snapshot, &authority, &mut positions, work).await?;
+    default_acls(definitions, &authority, work).await?;
+    relations(definitions, &authority, &mut positions, work).await?;
+    types(definitions, &authority, work).await?;
+    routines(definitions, &authority, work).await?;
+    system_relations(definitions, &authority, &mut positions, work).await?;
+    foreign_objects(definitions, &authority, work).await?;
+    for _ in positions.seen {
+        authority.checkpoint(work).await?;
+    }
+    cancellation.check()?;
+    authority.retire(work).await
+}
+
+async fn database(
+    definitions: &CatalogDefinitionSnapshot,
+    authority: &AuthorityCatalog<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
     authority
         .database_with_work(&definitions.database_security, work)
         .await?;
@@ -73,13 +93,22 @@ pub(super) async fn validate(
         authority.checkpoint(work).await?;
         authority.schema_with_work(schema, work).await?;
     }
+    Ok(())
+}
+
+async fn stored_tables(
+    snapshot: &CatalogReadSnapshot,
+    authority: &AuthorityCatalog<'_>,
+    positions: &mut CatalogPositions<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
     for (_, table) in &snapshot.tables {
         authority.checkpoint(work).await?;
         check_positions(
-            &mut positions,
+            positions,
             &table.security.tuple_locations,
             stored_names(&table.columns, &table.dropped_attributes),
-            &authority,
+            authority,
             work,
         )
         .await?;
@@ -87,6 +116,14 @@ pub(super) async fn validate(
             .table_with_work(&table.security, table.columns.iter().map(column_name), work)
             .await?;
     }
+    Ok(())
+}
+
+async fn default_acls(
+    definitions: &CatalogDefinitionSnapshot,
+    authority: &AuthorityCatalog<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
     for (key, row) in definitions.default_acls.iter() {
         authority.checkpoint(work).await?;
         authority.role(key.owner)?;
@@ -97,9 +134,15 @@ pub(super) async fn validate(
             }
         }
     }
-    relations(definitions, &authority, &mut positions, work).await?;
-    types(definitions, &authority, work).await?;
-    routines(definitions, &authority, work).await?;
+    Ok(())
+}
+
+async fn system_relations(
+    definitions: &CatalogDefinitionSnapshot,
+    authority: &AuthorityCatalog<'_>,
+    positions: &mut CatalogPositions<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
     for (name, security) in definitions.system_relation_security.iter() {
         authority.checkpoint(work).await?;
         let relation = uqa_sql::catalog::SystemRelation::at(&name.schema, &name.name)
@@ -112,17 +155,12 @@ pub(super) async fn validate(
             .columns
             .values()
             .map(|acl| (RelationTupleKind::Attribute, acl.location));
-        check_heap_addresses(&mut positions, table.chain(columns), &authority, work).await?;
+        check_heap_addresses(positions, table.chain(columns), authority, work).await?;
         authority
             .system_relation_with_work(relation, security, work)
             .await?;
     }
-    foreign_objects(definitions, &authority, work).await?;
-    for _ in positions.seen {
-        authority.checkpoint(work).await?;
-    }
-    cancellation.check()?;
-    authority.retire(work).await
+    Ok(())
 }
 
 async fn relations(
