@@ -127,9 +127,10 @@ pub use value_catalog::{
 #[cfg(test)]
 use binary::eval_comparison_op;
 pub use binary::{
-    compare_btree_inputs_with_catalog_and_control, compare_btree_inputs_with_invocation_state,
-    compare_grouping_values_with_enum_catalog, compare_nullable_with_control,
-    compare_record_images_with_catalog, compare_selected_grouping_values_with_catalog,
+    case_values_match, compare_btree_inputs_with_catalog_and_control,
+    compare_btree_inputs_with_invocation_state, compare_grouping_values_with_enum_catalog,
+    compare_nullable_with_control, compare_record_images_with_catalog,
+    compare_selected_grouping_values_with_catalog,
     compare_selected_grouping_values_with_catalog_and_collation,
     compare_selected_values_with_catalog, compare_selected_values_with_catalog_and_collation,
     compare_typed_values_with_catalog_and_collation, compare_typed_values_with_control,

@@ -93,6 +93,35 @@ impl Derivation {
         Ok(result)
     }
 
+    /// Select a comparison's collation from its two operands. An implicit conflict retains `InvalidOid` until execution reaches a collatable value.
+    pub(crate) fn comparison_oid(self, other: Self) -> Result<Option<u32>, SQLError> {
+        match self.merge(other)? {
+            Self::None => Ok(None),
+            selected => Ok(Some(
+                u32::try_from(selected.oid()).expect("comparison collation identity"),
+            )
+            .filter(|oid| i64::from(*oid) != DEFAULT_COLLATION_OID)),
+        }
+    }
+
+    /// The reference to a simple CASE's evaluated base carries its collation OID with implicit coercibility. Errors inside the base expression keep their position.
+    pub(crate) fn case_reference(self) -> Self {
+        match self {
+            Self::Explicit(_) | Self::Conflict(..) => Self::Implicit(self.oid()),
+            other => other,
+        }
+    }
+
+    pub(crate) fn case_comparison(
+        self,
+        arm: Self,
+    ) -> Result<Option<super::CollationSelection>, SQLError> {
+        Ok(self
+            .case_reference()
+            .comparison_oid(arm)?
+            .and_then(super::CollationSelection::from_oid))
+    }
+
     pub(crate) fn validate(self) -> Result<(), SQLError> {
         if let Self::InvalidImplicit(left, right) = self {
             return Self::Conflict(left, right).common_oid(false).map(|_| ());

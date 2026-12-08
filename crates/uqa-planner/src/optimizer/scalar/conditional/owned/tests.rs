@@ -37,6 +37,40 @@ fn searched_case() -> ScalarExpr {
     }
 }
 
+#[test]
+fn simple_case_keeps_an_arm_whose_equality_needs_the_catalog() {
+    use uqa_sql::catalog::{collations::C_COLLATION_OID, oids::FIRST_NORMAL_OBJECT_ID};
+
+    let literal = |value: &str, oid| ScalarExpr::TypedLiteral {
+        value: Value::Str(value.into()),
+        ty: uqa_sql::ColumnType::Text.catalog_name(),
+        bound_type: Some(uqa_sql::ColumnType::Text),
+        collation_oid: Some(oid),
+        composite_source: None,
+        parameter_index: None,
+    };
+    let control = ProductionControl::uncontrolled();
+    for oid in [C_COLLATION_OID, FIRST_NORMAL_OBJECT_ID] {
+        let case = ScalarExpr::Case {
+            base: Some(Box::new(literal("e", oid))),
+            when: vec![(literal("É", oid), boolean(true))],
+            else_branch: Some(Box::new(boolean(false))),
+        };
+        let result = optimize_case(
+            case.copy_for_rewrite(&control).unwrap(),
+            &config(control, true),
+            &control,
+            Ok,
+        )
+        .unwrap();
+        if oid == C_COLLATION_OID {
+            assert_eq!(*result, boolean(false));
+        } else {
+            assert_eq!(*result, case);
+        }
+    }
+}
+
 fn visit(child: OwnedScalarExpr, visits: &mut Vec<usize>) -> Result<OwnedScalarExpr, SQLError> {
     let marker = match &*child {
         ScalarExpr::Param(99) => return Err(SQLError::Internal("unreachable condition".into())),

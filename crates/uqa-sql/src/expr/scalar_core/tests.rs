@@ -19,7 +19,15 @@ fn core(
         crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
         control,
     )
-    .or_else(|| super::unbound_selection(name, args, control, &super::EvalContext::new(None, &[])))
+    .or_else(|| {
+        super::unbound_selection(
+            name,
+            args,
+            control,
+            &super::EvalContext::new(None, &[]),
+            crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        )
+    })
     .or_else(|| eval_core_functions_with_control(name, args, control))
 }
 
@@ -112,6 +120,42 @@ use uqa_core::{
 
 fn text(value: &str) -> Value {
     Value::Str(value.into())
+}
+
+#[test]
+fn extremum_compares_with_the_selected_collation_only_after_two_nonnull_inputs() {
+    use crate::ast::ConditionalExpression::{Greatest, Least};
+    use crate::catalog::collations::{builtin_collation_oid, CollationSelection};
+
+    let control = ProductionControl::uncontrolled();
+    let context = super::EvalContext::new(None, &[]);
+    let args = [text("a"), Value::Null, text("B")];
+    for (name, hi, lo) in [("unicode", "B", "a"), ("C", "a", "B")] {
+        let oid = u32::try_from(builtin_collation_oid(name).unwrap()).unwrap();
+        for (kind, expected) in [(Greatest, hi), (Least, lo)] {
+            let selected = super::selection_with_context(
+                kind,
+                &args,
+                &control,
+                &context,
+                CollationSelection::from_oid(oid),
+            )
+            .unwrap();
+            assert_eq!(*selected, text(expected));
+        }
+    }
+    let indeterminate = Some(CollationSelection::INDETERMINATE);
+    assert_eq!(
+        *super::selection_with_context(Greatest, &args[..2], &control, &context, indeterminate)
+            .unwrap(),
+        text("a")
+    );
+    assert_eq!(
+        super::selection_with_context(Greatest, &args, &control, &context, indeterminate)
+            .unwrap_err()
+            .sqlstate(),
+        Some("42P22")
+    );
 }
 
 fn assert_value(name: &str, args: &[Value], expected: Value) {

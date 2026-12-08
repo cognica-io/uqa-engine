@@ -56,21 +56,13 @@ pub fn visit_inputs_with_control(
                 }
                 for (condition, result) in when {
                     visit_inputs_with_control(condition, visitor, control)?;
-                    let matched = match (base.as_deref(), literal(condition)) {
-                        (None, Some(Value::Bool(value))) => Some(*value),
-                        (None, Some(Value::Null)) => Some(false),
-                        (Some(base), Some(condition)) => literal(base)
-                            .map(|base| {
-                                crate::expr::eval_binary_values_with_control(
-                                    BinaryOp::Equal,
-                                    base,
-                                    condition,
-                                    control,
-                                )
-                            })
-                            .transpose()?
-                            .map(|value| matches!(*value, Value::Bool(true))),
-                        _ => None,
+                    let matched = match base.as_deref() {
+                        Some(base) => literal_case_match(base, condition, control)?,
+                        None => match literal(condition) {
+                            Some(Value::Bool(value)) => Some(*value),
+                            Some(Value::Null) => Some(false),
+                            _ => None,
+                        },
                     };
                     if matched != Some(false) {
                         visit_inputs_with_control(result, visitor, control)?;
@@ -110,6 +102,49 @@ fn literal(expression: &ScalarExpr) -> Option<&Value> {
         ScalarExpr::Literal(value) | ScalarExpr::TypedLiteral { value, .. } => Some(value),
         _ => None,
     }
+}
+
+fn literal_case_match(
+    base: &ScalarExpr,
+    condition: &ScalarExpr,
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>, SQLError> {
+    let (Some(left), Some(right)) = (literal(base), literal(condition)) else {
+        return Ok(None);
+    };
+    case_literal_values_match((base, left), (condition, right), control)
+}
+
+/// Decide a simple CASE arm from literal values already produced by the caller. A comparison that needs the transaction's collation catalog stays available for execution.
+pub fn case_literal_values_match(
+    (base, left): (&ScalarExpr, &Value),
+    (arm, right): (&ScalarExpr, &Value),
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>, SQLError> {
+    use crate::catalog::collations::{derivation::Derivation, CollationSelection};
+    use crate::schema::{ColumnTypeSchema, ScalarTypeSchema};
+    control.check()?;
+    if matches!((left, right), (Value::Null, _) | (_, Value::Null)) {
+        return Ok(Some(false));
+    }
+    let columns = ColumnTypeSchema::new(&[]);
+    let derivation = |expr: &ScalarExpr| match expr {
+        ScalarExpr::Collated { collation, .. } => collation.derivation(),
+        _ => columns
+            .input_collation(expr)
+            .map_or(Derivation::None, |oid| Derivation::Implicit(i64::from(oid))),
+    };
+    let selected = derivation(base).case_comparison(derivation(arm))?;
+    if selected.is_some_and(|selection| {
+        selection == CollationSelection::INDETERMINATE || selection.requires_catalog()
+    }) {
+        return Ok(None);
+    }
+    let op = BinaryOp::Equal.with_input_collation(selected);
+    Ok(Some(
+        crate::expr::eval_value_comparison_truth_with_engine(op, left, right, control, None, None)?
+            == Some(true),
+    ))
 }
 
 #[cfg(test)]

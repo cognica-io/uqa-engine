@@ -13,6 +13,49 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_word_index_and_view_keep_their_selected_inputs(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    r#"CREATE TABLE words (id integer PRIMARY KEY, word text COLLATE "unicode");
+                CREATE UNIQUE INDEX word_key ON words ((replace(word,'a'::text,'b'::text)));
+                CREATE VIEW word_bounds AS SELECT id, word, greatest(word,'B') AS hi FROM words;
+                INSERT INTO words VALUES (1,'a'),(2,'B'),(3,'z'),(4,'f')"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine.sql("UPDATE words SET word='A' WHERE id=2; DELETE FROM words WHERE id=3; INSERT INTO words VALUES (5,'é')", &[]).unwrap();
+        },
+        |engine| {
+            let probe = engine.sql("INSERT INTO words VALUES (99,'a') ON CONFLICT ((replace(word,'a','b'))) DO NOTHING RETURNING id", &[]).unwrap();
+            assert!(probe.rows.is_empty());
+            engine
+                .sql("SELECT id, hi FROM word_bounds ORDER BY word, id", &[])
+                .unwrap()
+                .rows
+        },
+    );
+    for (rows, expected) in [
+        (initial, [(1, "B"), (2, "B"), (4, "f"), (3, "z")]),
+        (changed, [(1, "B"), (2, "B"), (5, "é"), (4, "f")]),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, hi)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["hi"], Value::Str(hi.into()));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_rules_keep_suppressed_and_reintroduced_contractions(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

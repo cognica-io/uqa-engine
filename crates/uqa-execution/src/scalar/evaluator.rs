@@ -490,22 +490,27 @@ fn eval_case(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     let base = base
-        .map(|expression| eval_scalar_inner(expression, context, control))
+        .map(|expression| {
+            eval_scalar_inner(expression, context, control).map(|value| (expression, value))
+        })
         .transpose()?;
     for (condition, result) in branches {
-        let condition = eval_scalar_inner(condition, context, control)?;
+        let value = eval_scalar_inner(condition, context, control)?;
         let matched = match &base {
-            Some(base) => {
-                uqa_sql::expr::eval_value_comparison_truth_with_engine(
-                    BinaryOp::Equal,
-                    base,
-                    &condition,
-                    control,
-                    context.function_hook(),
-                    None,
-                )? == Some(true)
-            }
-            None => truthy(&condition)?,
+            Some((expression, base)) => uqa_sql::expr::case_values_match(
+                base,
+                &value,
+                control,
+                context.function_hook(),
+                None,
+                || {
+                    Ok([
+                        variants::row_expression_field(expression, context, control)?,
+                        variants::row_expression_field(condition, context, control)?,
+                    ])
+                },
+            )?,
+            None => truthy(&value)?,
         };
         if matched {
             return eval_scalar_inner(result, context, control);

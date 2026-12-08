@@ -224,6 +224,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .transpose()?;
         if let Some(base) = &mut base {
             self.parameters.coerce_unknown(base, &ColumnType::Text)?;
+            base.derivation = base.derivation.case_reference();
         }
         let base_error = base
             .as_ref()

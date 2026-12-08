@@ -476,6 +476,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn arbiter_identity_discards_only_casts_to_the_literals_selected_type() {
+        use crate::ColumnType;
+
+        let literal = |ty: &ColumnType| Expr::TypedLiteral {
+            value: Value::Str("a".into()),
+            ty: ty.catalog_name(),
+            bound_type: Some(ty.clone()),
+            collation_oid: None,
+            composite_source: None,
+            parameter_index: None,
+        };
+        let cast = |expr, ty: &ColumnType| Expr::Cast {
+            implicit: false,
+            expr: Box::new(expr),
+            ty: ty.catalog_name(),
+        };
+        let varchar = ColumnType::Varchar(None);
+        let limited = ColumnType::Varchar(Some(2));
+        let same = inference_identity(literal(&varchar));
+        assert_eq!(inference_identity(cast(literal(&varchar), &varchar)), same);
+        assert_ne!(inference_identity(cast(literal(&varchar), &limited)), same);
+        assert_ne!(
+            inference_identity(cast(literal(&varchar), &ColumnType::Text)),
+            same
+        );
+    }
+
+    #[test]
     fn inference_implication_ignores_cast_origin_but_preserves_cast_types() {
         let predicate = |implicit, ty: &str, bound| {
             inference_identity(Expr::Binary {

@@ -65,6 +65,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `GREATEST`, `LEAST`, and `NULLIF` compare text with the input collation selected by the SQL expression. A simple `CASE` uses the comparison collation of its base and each reached `WHEN` operand. Equal inputs keep their original spelling in `GREATEST` and `LEAST`.
+
+- `ON CONFLICT` matches a unique expression index when its expression and the inference clause use equivalent explicit or inferred literal types or different qualifications for the same function.
+
 - Retained lexical and hybrid queries use the document population, text index and saved scoring models visible when the statement began. A later change to the table or field model preserves the scores of the open query.
 
 - `UPDATE` and `DELETE` use the union of indexed scalar predicates and report a storage inconsistency if an index points to a missing row.

@@ -125,15 +125,9 @@ pub(super) struct FieldComparison {
 
 impl FieldComparison {
     fn new(type_oid: Option<u32>, left: Derivation, right: Derivation) -> Result<Self> {
-        let selected = left.merge(right)?;
-        let collation = match selected {
-            Derivation::None => None,
-            other => Some(u32::try_from(other.oid()).expect("field comparison collation identity"))
-                .filter(|oid| *oid != collations::DEFAULT),
-        };
         Ok(Self {
             type_oid,
-            collation,
+            collation: left.comparison_oid(right)?,
         })
     }
 }

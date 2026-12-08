@@ -168,3 +168,25 @@ fn explicit_arbiter_collations_match_postgresql_and_reopen(#[case] provider: usi
         |case| case["reopen"] == true,
     );
 }
+
+#[rstest::rstest]
+fn expression_index_arbiters_keep_typed_constants_after_reopen(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    verify_collations(
+        provider,
+        include_str!("../../../../tests/parity/pg18/expression_arbiter_constants.expected.json"),
+        18,
+        |case| case["id"].as_str().unwrap().starts_with("reopen_"),
+    );
+}
+
+#[rstest::rstest]
+fn unicode_ordering_matches_postgresql_after_reopen(#[values(0, 1, 2, 3)] provider: usize) {
+    verify_collations(
+        provider,
+        include_str!("../../../../tests/parity/pg18/unicode_ordering.expected.json"),
+        30,
+        |case| case["id"].as_str().unwrap().starts_with("reopen_"),
+    );
+}

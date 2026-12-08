@@ -10,7 +10,7 @@ use super::{
     literal_value_with_control, OptimizerConfig, OwnedScalarExpr, ProductionControl, SQLError,
     ScalarExpr, Value,
 };
-use uqa_sql::{ast::BinaryOp, expr::eval_value_comparison_truth_with_engine};
+use uqa_sql::expr::initialization::case_literal_values_match;
 
 fn null(control: &ProductionControl<'_>) -> Result<OwnedScalarExpr, SQLError> {
     Ok(OwnedScalarExpr::literal(
@@ -34,20 +34,14 @@ fn case_match(
         ) {
             (None, Some(Value::Bool(value))) => Some(*value),
             (None, Some(Value::Null)) => Some(false),
-            (Some(base), Some(condition)) => literal_value_with_control(base, control)?
+            (Some(base), Some(condition)) => match literal_value_with_control(base, control)?
                 .as_deref()
-                .map(|base| {
-                    eval_value_comparison_truth_with_engine(
-                        BinaryOp::Equal,
-                        base,
-                        condition,
-                        control,
-                        None,
-                        None,
-                    )
-                })
-                .transpose()?
-                .map(|value| value == Some(true)),
+            {
+                Some(value) => {
+                    case_literal_values_match((base, value), (&when[index].0, condition), control)?
+                }
+                None => None,
+            },
             _ => None,
         },
     )

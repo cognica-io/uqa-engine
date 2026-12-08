@@ -1,0 +1,1159 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE ordered_words (id integer PRIMARY KEY, word text COLLATE \"unicode\", bytes text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "definitions"
+    },
+    {
+      "sql": "INSERT INTO ordered_words VALUES (1,'a','a'), (2,'B','B'), (3,'b','b'), (4,'A','A'), (5,NULL,NULL), (6,'B','B')",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rows"
+    },
+    {
+      "sql": "CREATE TYPE word_bounds AS RANGE (subtype=text, collation=\"unicode\")",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "root_range"
+    },
+    {
+      "sql": "CREATE TYPE byte_bounds AS RANGE (subtype=text, collation=\"C\")",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "byte_range"
+    },
+    {
+      "sql": "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "folded"
+    },
+    {
+      "sql": "CREATE INDEX ordered_word_idx ON ordered_words (word, id)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "index"
+    },
+    {
+      "sql": "CREATE INDEX selected_word_idx ON ordered_words ((greatest(word, 'b')), id)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "selected_index"
+    },
+    {
+      "sql": "CREATE VIEW word_limits AS SELECT id, word, greatest(word, 'b') AS hi, least(word, 'b') AS lo FROM ordered_words",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT word, word < 'B' AS lt, word >= 'A' AS ge, word BETWEEN 'A' AND 'B' AS in_range FROM ordered_words ORDER BY id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "word",
+            "lt",
+            "ge",
+            "in_range"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "a",
+              "t",
+              "f",
+              "f"
+            ],
+            [
+              "B",
+              "f",
+              "t",
+              "t"
+            ],
+            [
+              "b",
+              "t",
+              "t",
+              "t"
+            ],
+            [
+              "A",
+              "t",
+              "t",
+              "t"
+            ],
+            [
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "B",
+              "f",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_comparisons"
+    },
+    {
+      "sql": "SELECT 'a' < 'B' COLLATE \"unicode\" AS lt, 'a' = 'A' COLLATE \"unicode\" AS eq, greatest('a' COLLATE \"unicode\", 'B') AS hi, least('a' COLLATE \"unicode\", 'B') AS lo, greatest('a' COLLATE \"C\", 'B') AS byte_hi",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lt",
+            "eq",
+            "hi",
+            "lo",
+            "byte_hi"
+          ],
+          "type_oids": [
+            16,
+            16,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "B",
+              "a",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_explicit"
+    },
+    {
+      "sql": "SELECT min(word) AS lo, max(word) AS hi, min(word COLLATE \"C\") AS byte_lo, max(word COLLATE \"C\") AS byte_hi, string_agg(word, ',' ORDER BY word) AS sorted FROM ordered_words",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo",
+            "hi",
+            "byte_lo",
+            "byte_hi",
+            "sorted"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "a",
+              "B",
+              "A",
+              "b",
+              "a,A,b,B,B"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_extrema"
+    },
+    {
+      "sql": "SELECT id, word FROM ordered_words WHERE word >= 'A' ORDER BY word, id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "word"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "4",
+              "A"
+            ],
+            [
+              "3",
+              "b"
+            ],
+            [
+              "2",
+              "B"
+            ],
+            [
+              "6",
+              "B"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_index_range"
+    },
+    {
+      "sql": "SELECT id, hi, lo FROM word_limits WHERE hi > 'b' ORDER BY hi, id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "hi",
+            "lo"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "B",
+              "b"
+            ],
+            [
+              "6",
+              "B",
+              "b"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_index_expression"
+    },
+    {
+      "sql": "SELECT id, lo, hi, COLLATION FOR (hi) AS locale FROM word_limits ORDER BY id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "lo",
+            "hi",
+            "locale"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "a",
+              "b",
+              "unicode"
+            ],
+            [
+              "2",
+              "b",
+              "B",
+              "unicode"
+            ],
+            [
+              "3",
+              "b",
+              "b",
+              "unicode"
+            ],
+            [
+              "4",
+              "A",
+              "b",
+              "unicode"
+            ],
+            [
+              "5",
+              "b",
+              "b",
+              "unicode"
+            ],
+            [
+              "6",
+              "b",
+              "B",
+              "unicode"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_view"
+    },
+    {
+      "sql": "SELECT DISTINCT ON (word) word, id FROM ordered_words WHERE word IS NOT NULL ORDER BY word, id DESC",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "word",
+            "id"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "1"
+            ],
+            [
+              "A",
+              "4"
+            ],
+            [
+              "b",
+              "3"
+            ],
+            [
+              "B",
+              "6"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_distinct_on"
+    },
+    {
+      "sql": "SELECT id, word, row_number() OVER (ORDER BY word, id) AS pos, dense_rank() OVER (ORDER BY word) AS rank FROM ordered_words ORDER BY pos",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "word",
+            "pos",
+            "rank"
+          ],
+          "type_oids": [
+            23,
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "a",
+              "1",
+              "1"
+            ],
+            [
+              "4",
+              "A",
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              "b",
+              "3",
+              "3"
+            ],
+            [
+              "2",
+              "B",
+              "4",
+              "4"
+            ],
+            [
+              "6",
+              "B",
+              "5",
+              "4"
+            ],
+            [
+              "5",
+              null,
+              "6",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_windows"
+    },
+    {
+      "sql": "SELECT ARRAY['a' COLLATE \"unicode\"] < ARRAY['B'] AS array_lt, ROW(1,'a' COLLATE \"unicode\") < ROW(1,'B') AS row_lt, ARRAY['a' COLLATE \"C\"] < ARRAY['B'] AS byte_lt",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_lt",
+            "row_lt",
+            "byte_lt"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_arrays_rows"
+    },
+    {
+      "sql": "SELECT word_bounds('a','c') < word_bounds('B','c') AS root_lt, byte_bounds('a','c') < byte_bounds('B','c') AS byte_lt",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "root_lt",
+            "byte_lt"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_ranges"
+    },
+    {
+      "sql": "SELECT string_agg(span::text, ',' ORDER BY span) AS sorted FROM (VALUES ('[B,c)'::word_bounds), ('[a,c)'::word_bounds)) AS v(span)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sorted"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "[a,c),[B,c)"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_range_sort"
+    },
+    {
+      "sql": "SELECT l.id AS lid, r.id AS rid FROM ordered_words AS l JOIN ordered_words AS r ON l.word = r.word WHERE l.id <> r.id ORDER BY l.word, l.id, r.id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lid",
+            "rid"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "6"
+            ],
+            [
+              "6",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_join"
+    },
+    {
+      "sql": "SELECT greatest(NULL::text COLLATE \"unicode\", 'a', NULL, 'B', 'A') AS hi, least(NULL::text COLLATE \"unicode\", 'B','A','a') AS lo, least(NULL::text COLLATE \"unicode\", NULL) AS absent",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "hi",
+            "lo",
+            "absent"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "B",
+              "a",
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_nulls_and_arity"
+    },
+    {
+      "sql": "SELECT nullif('e' COLLATE folded, 'É') AS equal, greatest('e' COLLATE folded,'É') AS first_hi, least('É' COLLATE folded,'e') AS first_lo",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "equal",
+            "first_hi",
+            "first_lo"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              "e",
+              "É"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_ties"
+    },
+    {
+      "sql": "SELECT greatest(word, bytes) FROM ordered_words WHERE id = 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "id": "reopen_indeterminate"
+    },
+    {
+      "sql": "SELECT least(word, bytes) AS empty FROM ordered_words WHERE id = 5",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "empty"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_null_skips_comparison"
+    },
+    {
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"unicode\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordered"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "95,45,49,97,65,98,66,101,233,201,102,223,122,90,948,916,1078,12354,19968"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_order_unicode"
+    },
+    {
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"C\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordered"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "45,49,65,66,90,95,97,98,101,102,122,201,223,233,916,948,1078,12354,19968"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_order_c"
+    },
+    {
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"POSIX\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordered"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "45,49,65,66,90,95,97,98,101,102,122,201,223,233,916,948,1078,12354,19968"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_order_posix"
+    },
+    {
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"ucs_basic\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordered"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "45,49,65,66,90,95,97,98,101,102,122,201,223,233,916,948,1078,12354,19968"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_order_ucs_basic"
+    },
+    {
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"pg_c_utf8\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordered"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "45,49,65,66,90,95,97,98,101,102,122,201,223,233,916,948,1078,12354,19968"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_order_pg_c_utf8"
+    },
+    {
+      "sql": "SELECT string_agg(ascii(x)::text, ',' ORDER BY x COLLATE \"pg_unicode_fast\") AS ordered FROM (VALUES ('a'), ('A'), ('b'), ('B'), ('e'), (chr(233)), (chr(201)), ('f'), ('z'), ('Z'), ('_'), ('-'), ('1'), (chr(223)), (chr(948)), (chr(916)), (chr(1078)), (chr(12354)), (chr(19968))) AS v(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordered"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "45,49,65,66,90,95,97,98,101,102,122,201,223,233,916,948,1078,12354,19968"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_order_pg_unicode_fast"
+    },
+    {
+      "sql": "CREATE TABLE case_words (id int, folded_word text COLLATE folded, bytes text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "case_table"
+    },
+    {
+      "sql": "INSERT INTO case_words VALUES (1,'e','É'), (2,'f','f'), (3,NULL,'É')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "case_rows"
+    },
+    {
+      "sql": "CREATE VIEW matched_words AS SELECT id, CASE folded_word WHEN 'É' THEN 'accent' WHEN 'f' THEN 'f' ELSE 'other' END AS chosen FROM case_words",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "case_view"
+    },
+    {
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN 'É' THEN 1 ELSE 0 END AS base, CASE 'e' WHEN 'É' COLLATE folded THEN 1 ELSE 0 END AS arm, CASE 'a' COLLATE \"unicode\" WHEN 'A' THEN 1 ELSE 0 END AS tertiary",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "base",
+            "arm",
+            "tertiary"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_explicit"
+    },
+    {
+      "sql": "SELECT id, chosen FROM matched_words ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "chosen"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "accent"
+            ],
+            [
+              "2",
+              "f"
+            ],
+            [
+              "3",
+              "other"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_view"
+    },
+    {
+      "sql": "SELECT id, CASE folded_word WHEN bytes COLLATE \"C\" THEN 1 ELSE 0 END AS byte_match FROM case_words ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "byte_match"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "0"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_override"
+    },
+    {
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN 'É' COLLATE \"C\" THEN 1 ELSE 0 END AS bytes, CASE 'e' COLLATE \"C\" WHEN 'É' COLLATE folded THEN 1 ELSE 0 END AS folded, CASE 'e' COLLATE folded WHEN 'É' THEN 1 WHEN 'É' COLLATE \"C\" THEN 2 END AS first_match",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bytes",
+            "folded",
+            "first_match"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "0",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_base_reference"
+    },
+    {
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "id": "reopen_case_base_reference_conflict"
+    },
+    {
+      "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "id": "reopen_case_indeterminate"
+    },
+    {
+      "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END AS found FROM case_words WHERE id = 3",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_null"
+    },
+    {
+      "sql": "SELECT CASE folded_word WHEN 'É' THEN 1 WHEN bytes THEN 2 ELSE 0 END AS found FROM case_words WHERE id = 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_short_circuit"
+    },
+    {
+      "sql": "PREPARE choose_word(text,text) AS SELECT greatest($1 COLLATE \"unicode\", $2) AS hi, least($1 COLLATE \"unicode\", $2) AS lo",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "prepared"
+    },
+    {
+      "sql": "EXECUTE choose_word('a','B')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "hi",
+            "lo"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "B",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "id": "execute_prepared"
+    },
+    {
+      "sql": "DEALLOCATE choose_word",
+      "command_tags": [
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deallocate"
+    }
+  ],
+  "provenance": {
+    "reference": "PostgreSQL 18.4 with PG_UNICODE_FAST",
+    "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
+    "input_sha256": "b15268f1ac65d2617ded315958cd7d14158941af1117c41f18b9780db580c53d",
+    "options": [
+      "--rows",
+      "--details"
+    ]
+  }
+}

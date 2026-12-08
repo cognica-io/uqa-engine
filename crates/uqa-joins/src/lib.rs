@@ -34,5 +34,6 @@ pub use cross_paradigm::{
 };
 pub use row_join::{
     anti_join, cross_join, full_outer_join, hash_inner_join, index_inner_join, left_outer_join,
-    nested_loop_join, right_outer_join, semi_join, sort_merge_inner_join, JoinKey, JoinKind,
+    nested_loop_join, right_outer_join, semi_join, sort_merge_inner_join, sort_merge_inner_join_by,
+    JoinKey, JoinKind,
 };
