@@ -23,7 +23,7 @@ from performance_qualification import QualificationError
 
 class ResourceEvidenceTest(unittest.TestCase):
     def setUp(self):
-        self.hardware = SimpleNamespace(start=lambda: None, finish=lambda: {'sampling_error': None})
+        self.hardware = SimpleNamespace(start=lambda: None, finish=lambda last_marker=None: {'sampling_error': None})
         patcher = patch.object(resources, 'HardwareCounters', return_value=self.hardware)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -182,7 +182,7 @@ class ResourceEvidenceTest(unittest.TestCase):
                 root = Path(temporary)
                 host = self.host(root)
 
-                def finish():
+                def finish(last_marker=None):
                     if cleanup_raises:
                         raise OSError('counter failure')
                     return {'sampling_error': 'counter failure'}
@@ -372,7 +372,7 @@ class ResourceEvidenceTest(unittest.TestCase):
                     patch.object(resources, 'snapshot', return_value={}):
                 root = Path(temporary)
                 monitor = resources.MeasurementResources(root, root / 'result.json', '8')
-                self.hardware.finish = lambda: {'sampling_error': 'missing hardware counter'}
+                self.hardware.finish = lambda last_marker=None: {'sampling_error': 'missing hardware counter'}
                 with patch.object(monitor, 'sample'):
                     expected = RuntimeError if workload_fails else QualificationError
                     with self.assertRaisesRegex(expected, 'workload failure' if workload_fails else 'missing hardware'):
@@ -384,7 +384,7 @@ class ResourceEvidenceTest(unittest.TestCase):
                 self.assertEqual(record['sampling_error'], 'missing hardware counter')
 
     def test_cleanup_exception_cannot_replace_observer_start_or_workload_failure(self):
-        def cleanup_failure():
+        def cleanup_failure(last_marker=None):
             raise OSError('cleanup failure')
 
         self.hardware.finish = cleanup_failure
@@ -465,6 +465,27 @@ class ResourceEvidenceTest(unittest.TestCase):
                     log.write_bytes(b'')
             record = json.loads((root / 'result.json').read_text())
             self.assertIn('shrank', record['sampling_error'])
+
+    def test_hardware_closes_after_collecting_the_last_marker_written_between_polls(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
+            root = Path(temporary)
+            log = root / 'workload.stderr'
+            boundaries = []
+
+            def finish(last_marker=None):
+                boundaries.append(last_marker)
+                return {'sampling_error': None}
+
+            self.hardware.finish = finish
+            for payload in (b'diagnostic only\n', b'Benchmarking scan: Analyzing\n'):
+                monitor = resources.MeasurementResources(root, root / 'result.json', '8', benchmark_log=log)
+                monitor.tasks['test'] = {}
+                with patch.object(monitor, 'sample'), monitor:
+                    log.write_bytes(payload)
+                markers = json.loads((root / 'result.json').read_text())['benchmark_markers']
+                self.assertEqual(boundaries[-1], markers[-1]['observed_monotonic_seconds'] if markers else None)
+            self.assertIsNone(boundaries[0])
+            self.assertIsNotNone(boundaries[1])
 
 
 if __name__ == '__main__':

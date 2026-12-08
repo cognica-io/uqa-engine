@@ -16,7 +16,7 @@ import threading
 import time
 
 from performance_qualification import QualificationError
-from performance_hardware_counters import HardwareCounters
+from performance_hardware_counters import HardwareCounters, SAMPLE_INTERVAL_SECONDS
 
 
 WORKQUEUE_MASK = Path('/sys/devices/virtual/workqueue/cpumask')
@@ -242,7 +242,7 @@ class MeasurementResources:
         try:
             while not self.stopped.is_set():
                 self.sample()
-                self.stopped.wait(0.25)
+                self.stopped.wait(SAMPLE_INTERVAL_SECONDS)
         except Exception as error:
             self.error = str(error)
 
@@ -261,19 +261,19 @@ class MeasurementResources:
     def __exit__(self, *exception):
         self.stopped.set()
         self.thread.join()
-        try:
-            hardware = self.hardware.finish()
-        except Exception as error:
-            hardware = {'sampling_error': f'hardware counter cleanup failed: {error}'}
-        self.error = self.error or hardware['sampling_error']
-        after = snapshot()
         markers = []
         try:
             markers = self.benchmark_markers.collect()
         except Exception as error:
             self.error = self.error or str(error)
+        try:
+            hardware = self.hardware.finish(markers[-1]['observed_monotonic_seconds'] if markers else None)
+        except Exception as error:
+            hardware = {'sampling_error': f'hardware counter cleanup failed: {error}'}
+        self.error = self.error or hardware['sampling_error']
+        after = snapshot()
         record = {'schema_version': 1, 'allowed_cpus': self.cpus, 'before': self.before,
-                  'after': after, 'sample_interval_seconds': 0.25,
+                  'after': after, 'sample_interval_seconds': SAMPLE_INTERVAL_SECONDS,
                   'samples': self.samples, 'last_observed_tasks': self.tasks,
                   'fixed_layout_executable': str(self.executable) if self.executable else None,
                   'fixed_layout_processes': self.layouts,
