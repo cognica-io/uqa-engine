@@ -98,6 +98,7 @@ impl Engine {
         &self,
     ) -> uqa_execution::statement::thread_context::StatementThreadContext {
         uqa_execution::statement::thread_context::StatementThreadContext {
+            portal: uqa_execution::statement::portal::ActivePortal::current(),
             retained_rows:
                 uqa_execution::query::sources::retained_source::RetainedRowContext::current(),
             io: self.runtime.diagnostics.io_context(),

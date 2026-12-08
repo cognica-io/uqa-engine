@@ -15,11 +15,12 @@ pub(crate) fn start_session_portal_worker(
     params: Vec<SQLParam>,
     directional: bool,
 ) -> SessionPortalWorker {
+    let thread_context = engine.statement_thread_context();
     SessionPortalWorker::spawn(move |requests, responses| {
         let _statement_gate = engine.runtime.statement_gate.delegate_to_current_thread();
         uqa_execution::statement::portal::worker::run_batched(
             &engine,
-            &engine.statement_thread_context(),
+            &thread_context,
             &query,
             &params,
             directional,

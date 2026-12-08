@@ -1517,12 +1517,101 @@
         }
       ],
       "id": "compiled_regex_context_owners"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "self_cursor_begin"
+    },
+    {
+      "sql": "DECLARE backend_self_cursor CURSOR FOR WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.ident AS portal,c.name,c.used_bytes>0 AS used FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE p.name='PortalContext' AND p.ident IN ('backend_self_cursor','<unnamed>') AND c.name='ExecutorState' ORDER BY p.ident COLLATE \"C\"",
+      "command_tags": [
+        "DECLARE CURSOR"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "self_cursor_declare"
+    },
+    {
+      "sql": "FETCH ALL FROM backend_self_cursor",
+      "command_tags": [
+        "FETCH 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "portal",
+            "name",
+            "used"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "backend_self_cursor",
+              "ExecutorState",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_during_fetch"
+    },
+    {
+      "sql": "CLOSE backend_self_cursor",
+      "command_tags": [
+        "CLOSE CURSOR"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "self_cursor_close"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "self_cursor_end"
     }
   ],
   "provenance": {
     "reference": "PostgreSQL 18.4 on Linux ARM64",
     "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
-    "input_sha256": "869404607bd5aae3b9b46f301bf951b58fa627ea229882c6d7f8c2ec75cbdfd2",
+    "input_sha256": "5bbb8274a9dc923be6c41d8d309ec4a52b2f70c96f1a25fa36836fd6dab259f6",
     "options": [
       "--rows",
       "--details"

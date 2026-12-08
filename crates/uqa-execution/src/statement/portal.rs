@@ -6,6 +6,8 @@
 
 //! Session portal declaration and native row-streaming execution.
 
+mod active;
+pub use active::{ActivePortal, ActivePortalScope};
 pub mod context;
 pub mod declaration;
 pub mod worker;

@@ -50,6 +50,14 @@ pub struct PortalRegistration {
     registry: Weak<Mutex<RegistryState>>,
 }
 
+impl PortalRegistration {
+    /// Enter the declared portal while its executor is checked out of the session.
+    #[must_use]
+    pub fn enter(&self) -> super::ActivePortalScope {
+        super::ActivePortal::registered(&self.metadata).enter()
+    }
+}
+
 impl PortalRegistry {
     pub fn read(&self) -> PortalRegistryRead<'_> {
         PortalRegistryRead {

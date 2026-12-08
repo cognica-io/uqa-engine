@@ -123,6 +123,8 @@ impl SessionContext {
         let mut index = registry.memory(control)?;
         index.include(ContextAllocations::map_index(&portals, control)?)?;
         let parent = tree.child(top, MemoryContextKind::Portals, None, index)?;
+        let current = uqa_execution::statement::portal::ActivePortal::current();
+        let mut running_portal = None;
         for metadata in registry.cursors() {
             let portal = tree.child(
                 parent,
@@ -130,7 +132,9 @@ impl SessionContext {
                 Some(&metadata.name),
                 ContextAllocations::measure(&metadata, control)?,
             )?;
-            if let Some(executor) = portals.get(&metadata.name) {
+            if current.is_cursor(&metadata) {
+                running_portal = Some(portal);
+            } else if let Some(executor) = portals.get(&metadata.name) {
                 tree.child(
                     portal,
                     MemoryContextKind::Executor,
@@ -141,8 +145,10 @@ impl SessionContext {
         }
         drop(registry);
         drop(portals);
-        if active {
-            let portal = tree.child(parent, MemoryContextKind::Portal, Some("<unnamed>"), query)?;
+        let message_portal = active
+            .then(|| tree.child(parent, MemoryContextKind::Portal, Some("<unnamed>"), query))
+            .transpose()?;
+        if let Some(portal) = running_portal.or(message_portal) {
             let retained =
                 uqa_execution::query::sources::retained_source::RetainedRowContext::current();
             let mut executor = ContextAllocations::measure(&retained, control)?;

@@ -239,6 +239,26 @@
     {
       "id": "compiled_regex_context_owners",
       "sql": "WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes,free_bytes,total_bytes,total_nblocks FROM pg_catalog.pg_backend_memory_contexts) SELECT c.name,c.ident,c.level,p.name AS parent,c.total_nblocks>0 AS allocated,c.used_bytes>0 AS used,c.total_bytes=c.used_bytes+c.free_bytes AS balanced FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE c.name='RegexpCacheMemoryContext' OR (c.name='RegexpMemoryContext' AND c.ident IN ('b[ac]ckupx[yz]','observation[_]aux')) ORDER BY c.level,c.ident COLLATE \"C\""
+    },
+    {
+      "id": "self_cursor_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "self_cursor_declare",
+      "sql": "DECLARE backend_self_cursor CURSOR FOR WITH tree AS MATERIALIZED (SELECT name,ident,level,path,used_bytes FROM pg_catalog.pg_backend_memory_contexts) SELECT p.ident AS portal,c.name,c.used_bytes>0 AS used FROM tree c JOIN tree p ON p.path=c.path[1:c.level-1] WHERE p.name='PortalContext' AND p.ident IN ('backend_self_cursor','<unnamed>') AND c.name='ExecutorState' ORDER BY p.ident COLLATE \"C\""
+    },
+    {
+      "id": "observe_during_fetch",
+      "sql": "FETCH ALL FROM backend_self_cursor"
+    },
+    {
+      "id": "self_cursor_close",
+      "sql": "CLOSE backend_self_cursor"
+    },
+    {
+      "id": "self_cursor_end",
+      "sql": "COMMIT"
     }
   ]
 }

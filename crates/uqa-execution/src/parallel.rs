@@ -319,6 +319,7 @@ mod cancellation_tests {
         let token = CancellationToken::new();
         token.cancel();
         let statement = crate::statement::thread_context::StatementThreadContext {
+            portal: Default::default(),
             retained_rows: crate::query::sources::retained_source::RetainedRowContext::default(),
             io: uqa_core::io_usage::IOContext::default(),
             regex_cache: None,
@@ -336,6 +337,7 @@ mod cancellation_tests {
         };
         let dispatch_outside = || {
             let _detached = crate::statement::thread_context::StatementThreadContext {
+                portal: Default::default(),
                 retained_rows: crate::query::sources::retained_source::RetainedRowContext::default(
                 ),
                 io: uqa_core::io_usage::IOContext::default(),

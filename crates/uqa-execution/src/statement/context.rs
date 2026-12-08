@@ -133,6 +133,7 @@ pub(super) fn statement_thread_scope<S: Clone + 'static>(
     cancellation: &uqa_core::CancellationToken,
 ) -> super::thread_scope::StatementThreadScope {
     super::thread_context::StatementThreadContext {
+        portal: super::portal::ActivePortal::current(),
         retained_rows: crate::query::sources::retained_source::RetainedRowContext::current(),
         io: statements.io_context(),
         regex_cache: statements.regex_cache(),
