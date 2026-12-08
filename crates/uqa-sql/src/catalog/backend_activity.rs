@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Typed output of PostgreSQL's pg_stat_get_activity and the views that select its fields.
+//! Typed output of `pg_stat_get_activity` and the views that select its fields.
 
 use super::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType};
 use crate::ColumnType;

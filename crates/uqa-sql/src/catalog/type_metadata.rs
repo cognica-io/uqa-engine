@@ -781,23 +781,23 @@ impl PgTypeRoutineOids {
 }
 
 pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
-    if let ColumnType::Array(element) = ty {
-        return PgTypeRoutineOids::for_array(
+    match ty {
+        ColumnType::Array(element) => PgTypeRoutineOids::for_array(
             (!matches!(element.as_ref(), ColumnType::Domain { .. }))
                 .then(|| pg_type_routine_oids(element)),
-        );
-    }
-    if let ColumnType::Domain { base, .. } = ty {
-        let base = pg_type_routine_oids(base);
-        return PgTypeRoutineOids::new(2597, base.output, 2598, base.send);
-    }
-    match ty {
+        ),
+        ColumnType::Domain { base, .. } => {
+            let base = pg_type_routine_oids(base);
+            PgTypeRoutineOids::new(2597, base.output, 2598, base.send)
+        }
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Boolean => PgTypeRoutineOids::new(1242, 1243, 2436, 2437),
         ColumnType::Enum(_) => PgTypeRoutineOids::new(3506, 3507, 3532, 3533),
-        ColumnType::Composite(_) => PgTypeRoutineOids::new(2290, 2291, 2402, 2403),
+        ColumnType::Composite(_) | ColumnType::Record => {
+            PgTypeRoutineOids::new(2290, 2291, 2402, 2403)
+        }
         ColumnType::Void => PgTypeRoutineOids::new(2298, 2299, 3120, 3121),
         ColumnType::Bytea => PgTypeRoutineOids::new(1244, 31, 2412, 2413),
         ColumnType::Bit(_) => {
@@ -818,8 +818,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Regcollation => PgTypeRoutineOids::new(4193, 4194, 4196, 4197),
         ColumnType::Regnamespace => PgTypeRoutineOids::new(4084, 4085, 4087, 4088),
         ColumnType::Regrole => PgTypeRoutineOids::new(4098, 4092, 4094, 4095),
-        ColumnType::Text => PgTypeRoutineOids::new(46, 47, 2414, 2415),
-        ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
+        ColumnType::Text | ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
         ColumnType::TupleIdentifier => super::builtin_routines::TID_IO,
@@ -863,7 +862,6 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Regtype => PgTypeRoutineOids::new(2220, 2221, 2454, 2455),
         ColumnType::AnyArray => PgTypeRoutineOids::new(2296, 2297, 2502, 2503),
         ColumnType::Pseudo(pseudo) => pseudo_routine_oids(*pseudo),
-        ColumnType::Record => PgTypeRoutineOids::new(2290, 2291, 2402, 2403),
         ColumnType::Inet => PgTypeRoutineOids::new(910, 911, 2496, 2497),
         ColumnType::Uuid => PgTypeRoutineOids::new(2952, 2953, 2961, 2962),
         ColumnType::JsonB => PgTypeRoutineOids::new(3806, 3804, 3805, 3803),
@@ -878,9 +876,6 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
             routines
         }
         ColumnType::Vector(_) | ColumnType::Tensor(_) => PgTypeRoutineOids::new(0, 0, 0, 0),
-        ColumnType::Array(_) | ColumnType::Domain { .. } => {
-            unreachable!("array and domain type routines are handled before scalar dispatch")
-        }
     }
 }
 

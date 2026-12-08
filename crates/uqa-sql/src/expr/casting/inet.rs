@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL host address input and output. IPv4 may omit trailing octets when the supplied prefix covers them.
+//! `PostgreSQL` host address input and output. IPv4 may omit trailing octets when the supplied prefix covers them.
 
 use super::{text_value, Produced, ProductionControl, Result, SQLError, Value};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};

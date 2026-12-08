@@ -31,17 +31,19 @@ impl Fields<'_> {
         T::from_image_tag(self.binary.array::<1>().await?[0])
     }
 
+    async fn backend_routine(&mut self) -> Result<FunctionDispatch, SQLError> {
+        let oid = u32::from_le_bytes(self.binary.array().await?);
+        crate::catalog::builtin_routines::backend_dispatch(i64::from(oid))
+            .ok_or_else(|| invalid("backend procedure OID"))
+    }
+
     async fn dispatch_payload(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
         use FunctionDispatch as D;
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             CATALOG_BINARY_TAG => D::CatalogBinary,
             TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
-            BACKEND_ROUTINE_TAG => {
-                let oid = u32::from_le_bytes(self.binary.array().await?);
-                crate::catalog::builtin_routines::backend_dispatch(i64::from(oid))
-                    .ok_or_else(|| invalid("backend procedure OID"))?
-            }
+            BACKEND_ROUTINE_TAG => self.backend_routine().await?,
             TYPE_SUPPORT_TAG => D::TypeSupport {
                 operation: self.operation().await?,
                 type_oid: u32::from_le_bytes(self.binary.array().await?),

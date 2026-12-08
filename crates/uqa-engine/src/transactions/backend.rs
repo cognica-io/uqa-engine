@@ -78,39 +78,28 @@ impl Engine {
         }
         let _statement = self.lock_statement_gate();
         let mut stack = self.session.transactions.lock();
-        let versioned = stack
-            .first()
-            .is_some_and(|frame| frame.backend_mode == BackendTransactionMode::Versioned);
-        let fixed_snapshot_already_set = stack
-            .first()
-            .is_some_and(|frame| frame.fixed_snapshot.is_some());
-        let current_snapshot = stack.first().map(|frame| frame.snapshot_baseline.snapshot);
-        if fixed_snapshot_already_set && !versioned {
-            return Ok(current_snapshot);
-        }
+        let Some(transaction) = stack.first() else {
+            return Ok(None);
+        };
+        let versioned = transaction.backend_mode == BackendTransactionMode::Versioned;
+        let fixed_snapshot_already_set = transaction.fixed_snapshot.is_some();
+        let current_snapshot = Some(transaction.snapshot_baseline.snapshot);
         if !versioned
-            && !stack
-                .first()
-                .is_some_and(|frame| frame.backend_mode == BackendTransactionMode::Deferred)
-        {
-            return Ok(current_snapshot);
-        }
-        if !versioned
-            && backend
-                .transaction_has_written()
-                .map_err(|error| Self::storage_tx_error("inspect statement snapshot", &error))?
+            && (fixed_snapshot_already_set
+                || transaction.backend_mode != BackendTransactionMode::Deferred
+                || backend.transaction_has_written().map_err(|error| {
+                    Self::storage_tx_error("inspect statement snapshot", &error)
+                })?)
         {
             return Ok(current_snapshot);
         }
         let establish_fixed_snapshot = !fixed_snapshot_already_set
             && sets_transaction_snapshot
-            && stack.first().is_some_and(|frame| {
-                matches!(
-                    frame.characteristics.isolation,
-                    uqa_sql::ast::TransactionIsolationLevel::RepeatableRead
-                        | uqa_sql::ast::TransactionIsolationLevel::Serializable
-                )
-            });
+            && matches!(
+                transaction.characteristics.isolation,
+                uqa_sql::ast::TransactionIsolationLevel::RepeatableRead
+                    | uqa_sql::ast::TransactionIsolationLevel::Serializable
+            );
         // Implicit BEGIN already selected the initial READ COMMITTED command view and matching baseline. Fixed isolation additionally retains its data view and, for SERIALIZABLE, admits the original participant.
         if !establish_fixed_snapshot
             && advance_statement_baseline
