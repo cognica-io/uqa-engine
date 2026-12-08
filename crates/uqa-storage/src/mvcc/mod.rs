@@ -114,7 +114,7 @@ pub use serializable::{
 pub use session::{
     CommittedReadBoundary, RecordRead, SequencePublicationLease, SerializableReadContext,
     SerializableSession, SerializableSnapshotCapture, SerializableSnapshotOptions,
-    VersionedKeyValueStore, VersionedSessionOptions,
+    SerializableSnapshotScope, VersionedKeyValueStore, VersionedSessionOptions,
 };
 pub use tombstones::{
     reclaim_key_value_diskann_tombstones, reclaim_tombstone_prefix, reclamation_domain_prefix,

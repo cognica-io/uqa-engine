@@ -215,7 +215,7 @@ impl Engine {
         let characteristics = stack[0].characteristics;
         let mut candidate = None;
         session
-            .establish_serializable_snapshot_with(
+            .establish_observed_serializable_snapshot(
                 SerializableSnapshotOptions {
                     read_only: characteristics.read_only,
                     deferrable: characteristics.deferrable,
@@ -240,6 +240,12 @@ impl Engine {
                     capture()?;
                     candidate = Some((baseline, snapshot));
                     Ok(())
+                },
+                &mut |wait| {
+                    self.session.with_activity_wait(
+                        uqa_sql::catalog::wait_events::BackendWait::SafeSnapshot,
+                        wait,
+                    )
                 },
             )
             .map_err(|error| Self::storage_tx_error("admit serializable snapshot", &error))?;

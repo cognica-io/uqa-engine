@@ -23,6 +23,7 @@ pub const TYPES: [ColumnType; 3] = [ColumnType::Text, ColumnType::Text, ColumnTy
 pub enum BackendWait {
     ClientRead,
     PgSleep,
+    SafeSnapshot,
     Relation,
     Tuple,
     Object,
@@ -35,6 +36,7 @@ impl BackendWait {
         match self {
             Self::ClientRead => ("Client", "ClientRead"),
             Self::PgSleep => ("Timeout", "PgSleep"),
+            Self::SafeSnapshot => ("IPC", "SafeSnapshot"),
             Self::Relation => ("Lock", "relation"),
             Self::Tuple => ("Lock", "tuple"),
             Self::Object => ("Lock", "object"),

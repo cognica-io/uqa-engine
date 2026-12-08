@@ -23,7 +23,10 @@ pub struct SerializableSnapshotOptions {
 }
 
 /// Scope one candidate snapshot capture together with the caller's publication baseline. Invoke the supplied operation exactly once, without executing application work. Common storage may request another candidate before returning a safe deferrable snapshot; each call must release its guards before returning so overlapping writers can finish during the wait. An already admitted session retains its original participant without invoking this scope.
-pub type SerializableSnapshotCapture<'a> =
+pub type SerializableSnapshotCapture<'a> = SerializableSnapshotScope<'a>;
+
+/// Execute one snapshot operation inside the caller's observation scope.
+pub type SerializableSnapshotScope<'a> =
     dyn FnMut(&mut dyn FnMut() -> VersionResult<()>) -> VersionResult<()> + 'a;
 
 /// Logical SSI capabilities of one original or retained storage session. Providers forward this boundary without deriving predicates from physical record keys. SQL must cover its access paths before enabling automatic admission.
@@ -35,6 +38,15 @@ pub trait SerializableSession: Send + Sync {
         options: SerializableSnapshotOptions,
         capture: &mut SerializableSnapshotCapture<'_>,
     ) -> StorageBackendResult<SerializableReadContext>;
+    /// Providers that expose safe-snapshot waits invoke the wait scope only while an overlapping writer can prevent admission.
+    fn establish_observed_serializable_snapshot(
+        &self,
+        options: SerializableSnapshotOptions,
+        capture: &mut SerializableSnapshotCapture<'_>,
+        _wait: &mut SerializableSnapshotScope<'_>,
+    ) -> StorageBackendResult<SerializableReadContext> {
+        self.establish_serializable_snapshot_with(options, capture)
+    }
     fn serializable_read_context(&self) -> StorageBackendResult<Option<SerializableReadContext>>;
     fn observe_serializable_write(
         &self,
@@ -52,12 +64,27 @@ impl SerializableSession for super::VersionedKeyValueStore {
         options: SerializableSnapshotOptions,
         capture: &mut SerializableSnapshotCapture<'_>,
     ) -> StorageBackendResult<SerializableReadContext> {
+        self.establish_observed_serializable_snapshot(options, capture, &mut |wait| wait())
+    }
+
+    fn establish_observed_serializable_snapshot(
+        &self,
+        options: SerializableSnapshotOptions,
+        capture: &mut SerializableSnapshotCapture<'_>,
+        wait: &mut SerializableSnapshotScope<'_>,
+    ) -> StorageBackendResult<SerializableReadContext> {
         self.require_mutable_session()?;
         self.active
             .lock()
             .as_mut()
             .ok_or_else(super::no_transaction)?
-            .establish_serializable_with(&self.persistence, options, capture, &self.write_control())
+            .establish_serializable_with(
+                &self.persistence,
+                options,
+                capture,
+                wait,
+                &self.write_control(),
+            )
             .map_err(VersionError::into_storage_error)
     }
 

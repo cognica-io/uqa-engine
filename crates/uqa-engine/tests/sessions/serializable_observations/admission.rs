@@ -246,7 +246,7 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
             let observer = writer.sibling();
             let status = || {
                 observer.engine.sql(
-                    "SELECT backend_xmin FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer",
+                    "SELECT backend_xmin,wait_event_type,wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer",
                     &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
                         reader.engine.backend_process_id(),
                     )))],
@@ -296,7 +296,19 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                 });
                 pending_snapshot(records.as_ref(), candidate, &cancellation);
                 assert_eq!(calls.load(Ordering::SeqCst), 0);
-                let waiting = status();
+                let event = Value::Str("SafeSnapshot".into());
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut waiting = status();
+                while waiting.as_ref().is_ok_and(|result| {
+                    result
+                        .rows
+                        .first()
+                        .is_none_or(|row| row["wait_event"] != event)
+                }) && Instant::now() < deadline
+                {
+                    std::thread::yield_now();
+                    waiting = status();
+                }
                 let publication = writer
                     .engine
                     .sql("UPDATE right_t SET v = 2 WHERE id = 1; COMMIT", &[]);
@@ -307,8 +319,13 @@ fn read_only_deferrable_waits_without_blocking_writer_commit_and_reselects_only_
                     panic!("provider={provider} unsafe={unsafe_candidate}: {error}")
                 });
                 let result = query.join().unwrap().unwrap();
-                assert_eq!(waiting.unwrap().rows[0]["backend_xmin"], oldest);
-                let retained = &status().unwrap().rows[0]["backend_xmin"];
+                let waiting = &waiting.unwrap().rows[0];
+                assert_eq!(waiting["backend_xmin"], oldest);
+                assert_eq!(waiting["wait_event_type"], Value::Str("IPC".into()));
+                assert_eq!(waiting["wait_event"], event);
+                let idle = &status().unwrap().rows[0];
+                assert_eq!(idle["wait_event"], Value::Str("ClientRead".into()));
+                let retained = &idle["backend_xmin"];
                 assert!(matches!(retained, Value::Int(_)));
                 assert_eq!(retained == &oldest, !unsafe_candidate);
                 assert_eq!(

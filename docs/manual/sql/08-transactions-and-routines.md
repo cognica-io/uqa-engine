@@ -85,7 +85,7 @@ Join `pg_catalog.pg_stat_ssl` or `pg_catalog.pg_stat_gssapi` on `pid` to inspect
 
 The first activity query in a transaction captures the session list, command text and state for subsequent reads. Wait events remain live. Call `pg_catalog.pg_stat_clear_snapshot()` to see new or disconnected sessions and updated commands within the same transaction. A new transaction reads a fresh snapshot.
 
-`backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first snapshot until the transaction ends. A read can therefore report a `backend_xmin` while its own `backend_xid` is still null.
+`backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
 ## Savepoints
 

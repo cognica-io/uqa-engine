@@ -20,7 +20,7 @@ pub use sequence_values::SequencePublicationLease;
 mod serializable;
 pub use serializable::{
     SerializableReadContext, SerializableSession, SerializableSnapshotCapture,
-    SerializableSnapshotOptions,
+    SerializableSnapshotOptions, SerializableSnapshotScope,
 };
 mod transaction;
 mod tuple_marks;

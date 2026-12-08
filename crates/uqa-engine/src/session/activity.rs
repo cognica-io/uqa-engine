@@ -10,8 +10,32 @@ use crate::state::SessionContext;
 use uqa_execution::catalog::activity::{
     BackendActivity, BackendActivitySource, BackendConnection, BackendState,
 };
+use uqa_sql::catalog::wait_events::BackendWait;
+
+struct SessionWait<'a> {
+    state: &'a parking_lot::Mutex<Option<BackendWait>>,
+    previous: Option<BackendWait>,
+}
+
+impl Drop for SessionWait<'_> {
+    fn drop(&mut self) {
+        *self.state.lock() = self.previous;
+    }
+}
 
 impl SessionContext {
+    pub(crate) fn with_activity_wait<T>(
+        &self,
+        event: BackendWait,
+        operation: impl FnOnce() -> T,
+    ) -> T {
+        let _wait = SessionWait {
+            state: &self.activity_wait,
+            previous: self.activity_wait.lock().replace(event),
+        };
+        operation()
+    }
+
     pub(crate) fn report_activity(
         &self,
         state: BackendState,
