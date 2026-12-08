@@ -133,6 +133,9 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::RefCursor => f.write_str("refcursor"),
             ColumnType::Name => f.write_str("name"),
             ColumnType::Uuid => f.write_str("uuid"),
+            ColumnType::Inet => {
+                f.write_str(crate::catalog::operators::OperandType::Inet.catalog_name())
+            }
             ColumnType::Varchar(Some(length)) => write!(f, "character varying({length})"),
             ColumnType::Varchar(None) => f.write_str("character varying"),
             ColumnType::Bpchar => f.write_str("bpchar"),

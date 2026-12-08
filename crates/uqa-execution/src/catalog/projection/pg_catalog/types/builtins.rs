@@ -67,6 +67,7 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
         "p",
     ),
     (ColumnType::Uuid, "U", false, "b"),
+    (ColumnType::Inet, "I", true, "b"),
     (ColumnType::JsonB, "U", false, "b"),
     (ColumnType::Range(RangeSubtype::Integer), "R", false, "r"),
     (ColumnType::Range(RangeSubtype::Numeric), "R", false, "r"),

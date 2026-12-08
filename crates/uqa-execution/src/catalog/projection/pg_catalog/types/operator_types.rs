@@ -62,7 +62,6 @@ const TYPES: &[Definition] = &[
     definition(OperandType::MacAddr8, (775, "_macaddr8"), (8, false, "i", "p"), ("U", false), ",", 0, [4110, 4111, 3446, 3447]),
     definition(OperandType::Money, (791, "_money"), (8, true, "d", "p"), ("N", false), ",", 0, [886, 887, 2492, 2493]),
     definition(OperandType::MacAddr, (1040, "_macaddr"), (6, false, "i", "p"), ("U", false), ",", 0, [436, 437, 2494, 2495]),
-    definition(OperandType::Inet, (1041, "_inet"), (-1, false, "i", "m"), ("I", true), ",", 0, [910, 911, 2496, 2497]),
     definition(OperandType::PgLsn, (3221, "_pg_lsn"), (8, true, "d", "p"), ("U", false), ",", 0, [3229, 3230, 3238, 3239]),
     definition(OperandType::TsQuery, (3645, "_tsquery"), (-1, false, "i", "p"), ("U", false), ",", 0, [3612, 3613, 3641, 3640]),
     definition(OperandType::GtsVector, (3644, "_gtsvector"), (-1, false, "i", "p"), ("U", false), ",", 0, [3646, 3647, 0, 0]),

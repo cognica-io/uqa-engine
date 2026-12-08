@@ -70,6 +70,7 @@ impl Fields<'_> {
             TypeTag::RefCursor => ColumnType::RefCursor,
             TypeTag::Name => ColumnType::Name,
             TypeTag::Uuid => ColumnType::Uuid,
+            TypeTag::Inet => ColumnType::Inet,
             TypeTag::Bpchar => ColumnType::Bpchar,
             TypeTag::Real => ColumnType::Real,
             TypeTag::DoublePrecision => ColumnType::DoublePrecision,

@@ -148,6 +148,7 @@ impl<'a> Walker<'a> {
             | ColumnType::RefCursor
             | ColumnType::Name
             | ColumnType::Uuid
+            | ColumnType::Inet
             | ColumnType::Varchar(_)
             | ColumnType::Bpchar
             | ColumnType::Character(_)

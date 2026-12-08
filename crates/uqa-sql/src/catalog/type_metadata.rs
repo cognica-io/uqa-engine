@@ -112,6 +112,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Text => 25,
         ColumnType::RefCursor => 1790,
         ColumnType::Name => 19,
+        ColumnType::Inet => OperandType::Inet as i64,
         ColumnType::Uuid => 2950,
         ColumnType::Varchar(_) => 1043,
         ColumnType::Bpchar | ColumnType::Character(_) => 1042,
@@ -501,7 +502,7 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
-        ColumnType::Numeric { .. } => "m",
+        ColumnType::Numeric { .. } | ColumnType::Inet => "m",
         ColumnType::Text
         | ColumnType::RefCursor
         | ColumnType::Varchar(_)
@@ -547,6 +548,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Text => 1009,
         ColumnType::RefCursor => 2201,
         ColumnType::Name => 1003,
+        ColumnType::Inet => 1041,
         ColumnType::Uuid => 2951,
         ColumnType::Varchar(_) => 1015,
         ColumnType::Bpchar | ColumnType::Character(_) => 1014,
@@ -862,6 +864,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::AnyArray => PgTypeRoutineOids::new(2296, 2297, 2502, 2503),
         ColumnType::Pseudo(pseudo) => pseudo_routine_oids(*pseudo),
         ColumnType::Record => PgTypeRoutineOids::new(2290, 2291, 2402, 2403),
+        ColumnType::Inet => PgTypeRoutineOids::new(910, 911, 2496, 2497),
         ColumnType::Uuid => PgTypeRoutineOids::new(2952, 2953, 2961, 2962),
         ColumnType::JsonB => PgTypeRoutineOids::new(3806, 3804, 3805, 3803),
         ColumnType::Range(_) | ColumnType::DeclaredRange(_) => {
@@ -901,6 +904,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Text => "text",
         ColumnType::RefCursor => "refcursor",
         ColumnType::Name => "name",
+        ColumnType::Inet => OperandType::Inet.catalog_name(),
         ColumnType::Uuid => "uuid",
         ColumnType::Varchar(_) => "character varying",
         ColumnType::Bpchar => "character",

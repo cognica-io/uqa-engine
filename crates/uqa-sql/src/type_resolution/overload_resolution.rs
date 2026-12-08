@@ -127,6 +127,7 @@ pub(super) fn canonical_type_category(canonical: &str) -> char {
             'N'
         }
         "int2vector" | "oidvector" => 'A',
+        "inet" => 'I',
         "anyarray" | "record" => 'P',
         "bpchar" | "name" | "text" | "varchar" => 'S',
         "interval" => 'T',
@@ -144,7 +145,7 @@ pub fn routine_type_is_preferred(type_name: &str) -> bool {
 pub(super) fn canonical_type_is_preferred(type_name: &str) -> bool {
     matches!(
         type_name,
-        "bool" | "float8" | "oid" | "text" | "timestamptz" | "interval" | "varbit"
+        "bool" | "float8" | "oid" | "text" | "timestamptz" | "interval" | "varbit" | "inet"
     )
 }
 

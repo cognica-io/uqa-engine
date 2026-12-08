@@ -33,6 +33,7 @@ impl<'a> Fields<'a> {
             ColumnType::RefCursor => self.scalar([TypeTag::RefCursor as u8]),
             ColumnType::Name => self.scalar([TypeTag::Name as u8]),
             ColumnType::Uuid => self.scalar([TypeTag::Uuid as u8]),
+            ColumnType::Inet => self.scalar([TypeTag::Inet as u8]),
             ColumnType::Bpchar => self.scalar([TypeTag::Bpchar as u8]),
             ColumnType::Real => self.scalar([TypeTag::Real as u8]),
             ColumnType::DoublePrecision => self.scalar([TypeTag::DoublePrecision as u8]),
