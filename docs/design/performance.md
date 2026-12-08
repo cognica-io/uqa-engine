@@ -2,6 +2,21 @@
 
 This document records dated UQA Engine measurements, including controlled CI qualification and historical developer-machine comparisons. Each section identifies its source and measurement boundary; absolute times remain specific to the measured host. Controlled qualification uses independently authenticated host control and reference-only noise calibration. Unless a section explicitly compares another engine, its ratios compare UQA revisions. Measurements use the `bench` profile (release + debug symbols, thin LTO, `codegen-units = 1`) unless a section explicitly records a package-scoped `release` runner or a published package.
 
+## Result scans with complete counter coverage (2026-12-08 UTC)
+
+The dedicated ARM64 host compared `29ef9b78f` with `0e8be6892` on the 20,000-row analytical fixture. Each suite calibrated on 32 reference pairs, then measured 8 candidate/reference pairs. The lock workload passed all 16 comparisons against `eb3523590`. Both suites used the same candidate and reference executable hashes as the preceding signed run. [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47999504078/artifacts/16146337169)
+
+| Workload | Reference median (ms) | UQA median (ms) | Paired ratio | Calibrated interval | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Q1 grouped aggregate | 4.0253 | 4.3029 | 1.068286 | 1.060612–1.076016 | Pass |
+| Q6 filtered aggregate | 3.7460 | 2.8750 | 0.765918 | 0.761006–0.770861 | Pass |
+| Materialized scan | 10.3933 | 11.2453 | 1.081573 | 1.066372–1.096991 | Pass |
+| Cursor scan | 5.1421 | 5.5406 | 1.078507 | 1.060777–1.096533 | Pass |
+
+The independently calibrated noise factor for the materialized scan fell from 1.379708 to 1.014255. For the cursor it fell from 1.094108 to 1.016714. Both resulting intervals fit within the 1.15 limit on this boot.
+
+At 250 ms intervals, the observer recorded a hardware-counter read after the end of every sample-collection phase across all 80 analytical processes (320 phases). In the preceding signed run, 55 of the 80 cursor collections lacked that final read. All 80 lock invocations completed with counter records and emitted no Criterion markers. [Previous measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47952314613/artifacts/16125606639)
+
 ## Q1 and result scans (2026-12-08 UTC)
 
 At `1cd557047`, Q1 and Q6 on 20,000 rows passed on the dedicated ARM64 host. All 16 lock comparisons passed. The materialized and cursor scan intervals crossed their 1.15 limit. The candidate and reference executables for both benchmark suites were byte-identical to those measured at `948814a18`. This boot had its own calibration of 32 reference-only pairs and eight candidate/reference comparison pairs. [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47952314613/artifacts/16125606639)
