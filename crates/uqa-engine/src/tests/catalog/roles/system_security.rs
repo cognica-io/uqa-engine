@@ -63,24 +63,23 @@ fn private_role_catalog_projects_attributes_and_checks_relation_and_column_acls(
     ] {
         assert_eq!(rows[0][attribute], Value::Bool(false), "{attribute}");
     }
+    let names_query = "SELECT rolname FROM pg_authid ORDER BY rolname";
+    let roles_query = "SELECT * FROM pg_authid ORDER BY rolname";
+    let expected_names = sql(&engine, names_query).rows;
+    let expected_roles = sql(&engine, roles_query).rows;
     sql(&engine, "SET ROLE unrelated");
     error(&engine, "SELECT rolname FROM pg_authid", "42501");
     sql(
         &engine,
         "RESET ROLE; GRANT SELECT(rolname) ON pg_authid TO reader; SET ROLE reader",
     );
-    assert_eq!(
-        sql(&engine, "SELECT rolname FROM pg_authid ORDER BY rolname")
-            .rows
-            .len(),
-        3
-    );
+    assert_eq!(sql(&engine, names_query).rows, expected_names);
     error(&engine, "SELECT rolpassword FROM pg_authid", "42501");
     sql(
         &engine,
         "RESET ROLE; GRANT SELECT ON pg_authid TO reader; SET ROLE reader",
     );
-    assert_eq!(sql(&engine, "SELECT * FROM pg_authid").rows.len(), 3);
+    assert_eq!(sql(&engine, roles_query).rows, expected_roles);
     sql(
         &engine,
         "RESET ROLE; REVOKE SELECT ON pg_authid FROM reader; SET ROLE reader",

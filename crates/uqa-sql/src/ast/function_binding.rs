@@ -17,7 +17,7 @@ pub struct FunctionBinding {
     /// Stable identity of a bound user routine. Built-ins and unbound calls leave this unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object_id: Option<[u8; 16]>,
-    /// pg_proc identity selected for a catalog built-in. Parser-only operations have none.
+    /// `pg_proc` identity selected for a catalog built-in. Parser-only operations have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin_oid: Option<std::num::NonZeroU32>,
     /// Bound names are replaced as a whole when a routine is renamed.

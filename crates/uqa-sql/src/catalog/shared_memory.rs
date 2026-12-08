@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! The shared memory views project the OUT parameters of their PostgreSQL catalog functions.
+//! The shared memory views project the OUT parameters of their `PostgreSQL` catalog functions.
 
 use super::{operators::OperandType, security::builtin_routines::BuiltinRoutineIdentity};
 use crate::ColumnType;
@@ -58,6 +58,6 @@ pub const NUMA: Fields = record!(4100, "pg_get_shmem_allocations_numa";
     "size" => BigInteger(Int8),
 );
 
-/// initdb grants access to these views and their underlying routines to pg_read_all_stats.
+/// `initdb` grants access to these views and their underlying routines to `pg_read_all_stats`.
 pub const READER: uqa_core::catalog_role::RoleIdentity =
     uqa_core::catalog_role::PredefinedRole::READ_ALL_STATS.identity;
