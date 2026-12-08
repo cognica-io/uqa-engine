@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::OverridingKind {
+syntax_enum!(observe crate::ast::OverridingKind {
     SystemValue,
     UserValue
 });

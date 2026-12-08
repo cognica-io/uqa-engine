@@ -65,6 +65,30 @@ pub struct SQLResult {
     pub affected_rows: u64,
 }
 
+impl uqa_core::memory::ObserveAllocations for SQLResult {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        let Self {
+            kind: _,
+            command_tag,
+            columns,
+            column_types,
+            row_schema,
+            rows,
+            positional_rows,
+            affected_rows: _,
+        } = self;
+        observer.child(command_tag)?;
+        observer.child(columns)?;
+        observer.child(column_types)?;
+        observer.child(row_schema)?;
+        observer.child(rows)?;
+        observer.child(positional_rows)
+    }
+}
+
 impl SQLResult {
     /// Attach the completion chosen by the executing SQL command.
     pub fn with_command_tag(mut self, tag: impl Into<String>) -> Self {

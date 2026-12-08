@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-native_struct!(crate::ast::CTE {
+native_struct!(observe crate::ast::CTE {
     name,
     columns,
     recursive,
@@ -16,7 +16,7 @@ native_struct!(crate::ast::CTE {
     body
 });
 
-native_enum!(recursive, crate::ast::CTEBody {
+native_enum!(observe recursive, crate::ast::CTEBody {
     Query(value0),
     Insert(value0),
     Update(value0),
@@ -24,7 +24,7 @@ native_enum!(recursive, crate::ast::CTEBody {
     Merge(value0)
 });
 
-native_struct!(crate::ast::CTECycleClause {
+native_struct!(observe crate::ast::CTECycleClause {
     columns,
     mark_column,
     mark_value,
@@ -32,13 +32,13 @@ native_struct!(crate::ast::CTECycleClause {
     path_column
 });
 
-syntax_enum!(crate::ast::CTEMaterialization {
+syntax_enum!(observe crate::ast::CTEMaterialization {
     Default,
     Materialized,
     NotMaterialized
 });
 
-native_struct!(crate::ast::CTESearchClause {
+native_struct!(observe crate::ast::CTESearchClause {
     columns,
     breadth_first,
     sequence_column

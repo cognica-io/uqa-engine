@@ -21,6 +21,20 @@ mod retirement;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Collations(Option<Box<Bindings>>);
 
+impl uqa_core::memory::ObserveAllocations for Collations {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+super::observation::fields!(
+    Bindings,
+    [columns, aliases, internal, virtual_columns],
+    [memory]
+);
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Bindings {
     columns: BTreeMap<usize, u32>,

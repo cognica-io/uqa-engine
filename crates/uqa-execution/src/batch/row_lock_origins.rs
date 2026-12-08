@@ -7,6 +7,10 @@
 //! Row-lock lineage carried on composite physical rows.
 
 use std::sync::Arc;
+use uqa_core::{
+    memory::{AllocationObserver, ObserveAllocations},
+    ValueRetentionError,
+};
 
 use super::{PhysicalRow, RowLockName};
 
@@ -101,6 +105,57 @@ impl RowLockTupleOrigin {
 pub(super) struct RowLockOrigins {
     tuples: Vec<RowLockTupleOrigin>,
     documents: std::sync::OnceLock<Vec<RowLockOrigin>>,
+}
+
+impl ObserveAllocations for RowLockOrigins {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.tuples)?;
+        if let Some(documents) = self.documents.get() {
+            observer.child(documents)?;
+        }
+        Ok(())
+    }
+}
+
+impl ObserveAllocations for RowLockOrigin {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Self {
+            qualifier,
+            scan_qualifier,
+            storage_name,
+            doc_id: _,
+        } = self;
+        observer.child(qualifier)?;
+        observer.child(scan_qualifier)?;
+        observer.child(storage_name)
+    }
+}
+
+impl ObserveAllocations for RowLockTupleOrigin {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Self {
+            qualifier,
+            scan_qualifier,
+            storage_name,
+            tuple,
+        } = self;
+        observer.child(qualifier)?;
+        observer.child(scan_qualifier)?;
+        observer.child(storage_name)?;
+        match tuple {
+            RowLockTuple::Document(_) => Ok(()),
+            RowLockTuple::Catalog(key) => observer.child(key),
+        }
+    }
 }
 
 impl RowLockOrigins {

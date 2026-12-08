@@ -20,6 +20,18 @@ pub struct SQLNotice {
     pub hint: Option<String>,
 }
 
+impl uqa_core::memory::ObserveAllocations for SQLNotice {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.sqlstate)?;
+        observer.child(&self.message)?;
+        observer.child(&self.detail)?;
+        observer.child(&self.hint)
+    }
+}
+
 impl SQLNotice {
     /// A notice of `level` that carries the SQLSTATE `PostgreSQL` assigns a report that names none (see [`NoticeLevel::default_sqlstate`]).
     pub fn new(level: NoticeLevel, message: impl Into<String>) -> Self {

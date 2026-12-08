@@ -114,15 +114,37 @@ pub struct WindowDefinition<S = WindowSpec> {
 
 /// Compiler-only equality key for a raw window declaration; not part of stored SQL.
 #[derive(Debug, Clone, PartialEq)]
-pub struct WindowDefinitionSyntax(pub(crate) std::sync::Arc<pg_query::protobuf::WindowDef>);
+pub struct WindowDefinitionSyntax(std::sync::Arc<[u8]>);
+
+impl WindowDefinitionSyntax {
+    /// Retain the complete normalized PostgreSQL syntax as a single immutable key. The generated protobuf has ordered fields and repeated children in input order.
+    pub(crate) fn from_definition(definition: &pg_query::protobuf::WindowDef) -> Self {
+        let mut normalized = definition.clone();
+        normalized.name.clear();
+        normalized.strip_locations();
+        let node = pg_query::NodeEnum::WindowDef(Box::new(normalized));
+        let mut bytes = Vec::with_capacity(node.encoded_len());
+        node.encode(&mut bytes);
+        Self(bytes.into())
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for WindowDefinitionSyntax {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
 
 #[cfg(test)]
 impl WindowDefinitionSyntax {
     pub(crate) fn test_with_payload_bytes(bytes: usize) -> Self {
-        Self(std::sync::Arc::new(pg_query::protobuf::WindowDef {
+        Self::from_definition(&pg_query::protobuf::WindowDef {
             refname: "x".repeat(bytes),
             ..Default::default()
-        }))
+        })
     }
 }
 

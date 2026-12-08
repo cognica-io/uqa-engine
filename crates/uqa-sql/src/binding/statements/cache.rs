@@ -61,6 +61,34 @@ struct AnalyzedStorage {
     parameters: Vec<ParameterShape>,
 }
 
+impl uqa_core::memory::ObserveAllocations for AnalyzedStatement {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for AnalyzedStorage {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.plan)?;
+        observer.child(&self.parameters)
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for ParameterShape {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.resolved)
+    }
+}
+
 impl AnalyzedStatement {
     pub fn plan_for(&self, params: &[SQLParam]) -> Option<&UnifiedPlan> {
         (params.len() == self.0.parameters.len()

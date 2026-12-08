@@ -25,6 +25,15 @@ pub struct RoleBinding {
     memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
+impl uqa_core::memory::ObserveAllocations for RoleBinding {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.name)
+    }
+}
+
 impl Clone for RoleBinding {
     fn clone(&self) -> Self {
         Self::new(self.name.clone(), self.oid, self.object_id)

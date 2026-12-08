@@ -6,9 +6,9 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::AlterTypeObject { kind, name, action });
+syntax_struct!(observe crate::ast::AlterTypeObject { kind, name, action });
 
-syntax_enum!(crate::ast::AlterTypeObjectAction {
+syntax_enum!(observe crate::ast::AlterTypeObjectAction {
     RenameTo(value0),
     SetSchema(value0),
     OwnerTo(value0),
@@ -17,10 +17,10 @@ syntax_enum!(crate::ast::AlterTypeObjectAction {
     AlterAttributes { removals, type_changes, additions }
 });
 
-syntax_struct!(crate::ast::CommentType {
+syntax_struct!(observe crate::ast::CommentType {
     kind,
     name,
     description
 });
 
-syntax_enum!(crate::ast::TypeObjectKind { Type, Domain });
+syntax_enum!(observe crate::ast::TypeObjectKind { Type, Domain });

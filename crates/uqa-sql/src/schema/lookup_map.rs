@@ -41,6 +41,34 @@ pub(crate) enum SchemaMap<K, V> {
     Admitted(Admitted<K, V>),
 }
 
+impl<K: uqa_core::memory::ObserveAllocations, V: uqa_core::memory::ObserveAllocations>
+    uqa_core::memory::ObserveAllocations for SchemaMap<K, V>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self {
+            Self::Ordinary(map) => observer.child(map),
+            Self::Admitted(map) => observer.child(map),
+        }
+    }
+}
+
+impl<K: uqa_core::memory::ObserveAllocations, V: uqa_core::memory::ObserveAllocations>
+    uqa_core::memory::ObserveAllocations for RetainedIndex<K, V>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self {
+            Self::Hash(map) => observer.child(map),
+            Self::Sorted(entries) => observer.child(entries),
+        }
+    }
+}
+
 impl<K, V> SchemaMap<K, V> {
     pub(crate) fn with_hasher(hasher: ahash::RandomState) -> Self {
         Self::Ordinary(HashMap::with_hasher(hasher))

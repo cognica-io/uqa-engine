@@ -20,13 +20,13 @@ syntax_struct!(crate::catalog::relation_attributes::DroppedAttribute {
     inheritance_count
 });
 
-syntax_struct!(crate::ast::ColumnClause {
+syntax_struct!(observe crate::ast::ColumnClause {
     kind,
     name,
     no_inherit
 });
 
-syntax_enum!(crate::ast::ColumnClauseKind {
+syntax_enum!(observe crate::ast::ColumnClauseKind {
     Null,
     NotNull,
     Default,
@@ -44,14 +44,14 @@ syntax_enum!(crate::ast::ColumnClauseKind {
     NotEnforced
 });
 
-syntax_struct!(crate::ast::ColumnDeclaration {
+syntax_struct!(observe crate::ast::ColumnDeclaration {
     collation,
     serial,
     serial_array,
     clauses
 });
 
-syntax_struct!(crate::ast::ColumnDef {
+syntax_struct!(observe crate::ast::ColumnDef {
     name,
     ty,
     collation_oid,
@@ -82,11 +82,11 @@ syntax_struct!(crate::ast::ColumnDef {
     references
 });
 
-syntax_struct!(crate::ast::RelationPlacement {
+syntax_struct!(observe crate::ast::RelationPlacement {
     tablespace,
     access_method,
 });
-syntax_struct!(crate::ast::CreateTable {
+syntax_struct!(observe crate::ast::CreateTable {
     name,
     placement,
     qualifier,
@@ -105,32 +105,32 @@ syntax_struct!(crate::ast::CreateTable {
     untyped_columns
 });
 
-syntax_enum!(crate::ast::DeclaredCheck {
+syntax_enum!(observe crate::ast::DeclaredCheck {
     Column(value0),
     Table(value0)
 });
 
-syntax_enum!(crate::ast::DeclaredElement {
+syntax_enum!(observe crate::ast::DeclaredElement {
     Column(value0),
     NotNull(value0),
     PrimaryKey { columns },
     DeferrableKey
 });
 
-syntax_enum!(crate::ast::DeclaredForeignKey {
+syntax_enum!(observe crate::ast::DeclaredForeignKey {
     Column(value0),
     Table(value0)
 });
 
-syntax_struct!(crate::ast::DeferredCreateTable {
+syntax_struct!(observe crate::ast::DeferredCreateTable {
     name,
     persistence,
     definition_sql
 });
 
-syntax_struct!(crate::ast::DetachedPartitionConstraint { spec, bound });
+syntax_struct!(observe crate::ast::DetachedPartitionConstraint { spec, bound });
 
-syntax_struct!(crate::ast::ForeignKey {
+syntax_struct!(observe crate::ast::ForeignKey {
     referenced_index,
     referenced_key,
     name,
@@ -151,7 +151,7 @@ syntax_struct!(crate::ast::ForeignKey {
     referenced_partitions
 });
 
-syntax_enum!(crate::ast::ForeignKeyAction {
+syntax_enum!(observe crate::ast::ForeignKeyAction {
     NoAction,
     Restrict,
     Cascade,
@@ -159,9 +159,9 @@ syntax_enum!(crate::ast::ForeignKeyAction {
     SetDefault
 });
 
-syntax_enum!(crate::ast::ForeignKeyMatch { Simple, Full });
+syntax_enum!(observe crate::ast::ForeignKeyMatch { Simple, Full });
 
-syntax_struct!(crate::ast::ForeignKeyRef {
+syntax_struct!(observe crate::ast::ForeignKeyRef {
     referenced_index,
     referenced_key,
     name,
@@ -180,14 +180,14 @@ syntax_struct!(crate::ast::ForeignKeyRef {
     referenced_partitions
 });
 
-syntax_struct!(crate::ast::NotNullDeclaration {
+syntax_struct!(observe crate::ast::NotNullDeclaration {
     column,
     name,
     no_inherit,
     explicit
 });
 
-syntax_struct!(crate::ast::TableCheck {
+syntax_struct!(observe crate::ast::TableCheck {
     name,
     object_id,
     catalog_oid,
@@ -199,7 +199,7 @@ syntax_struct!(crate::ast::TableCheck {
     partition_constraint
 });
 
-syntax_struct!(crate::ast::TableKeyConstraint {
+syntax_struct!(observe crate::ast::TableKeyConstraint {
     catalog_identity,
     index_identity,
     name,
@@ -210,4 +210,4 @@ syntax_struct!(crate::ast::TableKeyConstraint {
     without_overlaps
 });
 
-syntax_enum!(crate::ast::TableKeyConstraintKind { PrimaryKey, Unique });
+syntax_enum!(observe crate::ast::TableKeyConstraintKind { PrimaryKey, Unique });

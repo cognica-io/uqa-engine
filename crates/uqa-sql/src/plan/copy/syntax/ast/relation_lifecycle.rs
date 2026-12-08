@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::AlterForeignTableAction {
+syntax_enum!(observe crate::ast::AlterForeignTableAction {
     DropColumns(value0),
     DropConstraints(value0),
     OwnerTo(value0),
@@ -14,13 +14,13 @@ syntax_enum!(crate::ast::AlterForeignTableAction {
     SetSchema(value0)
 });
 
-syntax_struct!(crate::ast::AlterForeignTableStmt {
+syntax_struct!(observe crate::ast::AlterForeignTableStmt {
     name,
     if_exists,
     action
 });
 
-syntax_struct!(crate::ast::AlterSequence {
+syntax_struct!(observe crate::ast::AlterSequence {
     name,
     if_exists,
     restart,
@@ -37,7 +37,7 @@ syntax_struct!(crate::ast::AlterSequence {
     lifecycle
 });
 
-syntax_enum!(crate::ast::AlterViewAction {
+syntax_enum!(observe crate::ast::AlterViewAction {
     Set(value0),
     Reset(value0),
     OwnerTo(value0),
@@ -46,19 +46,19 @@ syntax_enum!(crate::ast::AlterViewAction {
     SetSchema(value0)
 });
 
-syntax_enum!(crate::ast::AlterViewKind {
+syntax_enum!(observe crate::ast::AlterViewKind {
     View,
     MaterializedView
 });
 
-syntax_struct!(crate::ast::AlterViewStmt {
+syntax_struct!(observe crate::ast::AlterViewStmt {
     name,
     kind,
     if_exists,
     action
 });
 
-syntax_struct!(crate::ast::CreateSequence {
+syntax_struct!(observe crate::ast::CreateSequence {
     name,
     if_not_exists,
     start,
@@ -73,28 +73,28 @@ syntax_struct!(crate::ast::CreateSequence {
     restart
 });
 
-syntax_enum!(crate::ast::DatabasePrivilege {
+syntax_enum!(observe crate::ast::DatabasePrivilege {
     Connect,
     Create,
     Temporary,
     Unsupported(value0)
 });
 
-syntax_enum!(crate::ast::DatabaseRevokeBehavior { Restrict, Cascade });
+syntax_enum!(observe crate::ast::DatabaseRevokeBehavior { Restrict, Cascade });
 
-syntax_struct!(crate::ast::DropColumnAction {
+syntax_struct!(observe crate::ast::DropColumnAction {
     name,
     if_exists,
     cascade
 });
 
-syntax_struct!(crate::ast::DropConstraintAction {
+syntax_struct!(observe crate::ast::DropConstraintAction {
     name,
     if_exists,
     cascade
 });
 
-syntax_struct!(crate::ast::GrantDatabaseStmt {
+syntax_struct!(observe crate::ast::GrantDatabaseStmt {
     is_grant,
     grant_option,
     grant_option_only,
@@ -105,7 +105,7 @@ syntax_struct!(crate::ast::GrantDatabaseStmt {
     revoke_behavior
 });
 
-syntax_struct!(crate::ast::GrantSchemaStmt {
+syntax_struct!(observe crate::ast::GrantSchemaStmt {
     is_grant,
     grant_option,
     grant_option_only,
@@ -116,7 +116,7 @@ syntax_struct!(crate::ast::GrantSchemaStmt {
     revoke_behavior
 });
 
-syntax_struct!(crate::ast::GrantSequenceStmt {
+syntax_struct!(observe crate::ast::GrantSequenceStmt {
     is_grant,
     grant_option,
     grant_option_only,
@@ -127,12 +127,12 @@ syntax_struct!(crate::ast::GrantSequenceStmt {
     revoke_behavior
 });
 
-syntax_enum!(crate::ast::GrantSequenceTarget {
+syntax_enum!(observe crate::ast::GrantSequenceTarget {
     Sequences { names },
     AllSequencesInSchemas { schemas }
 });
 
-syntax_struct!(crate::ast::GrantTableStmt {
+syntax_struct!(observe crate::ast::GrantTableStmt {
     is_grant,
     grant_option,
     grant_option_only,
@@ -143,58 +143,58 @@ syntax_struct!(crate::ast::GrantTableStmt {
     revoke_behavior
 });
 
-syntax_enum!(crate::ast::GrantTableTarget {
+syntax_enum!(observe crate::ast::GrantTableTarget {
     Relations { names },
     AllTablesInSchemas { schemas },
     LargeObjects { oid_literals },
     Parameters { names }
 });
 
-syntax_enum!(crate::ast::OnCommitAction {
+syntax_enum!(observe crate::ast::OnCommitAction {
     PreserveRows,
     DeleteRows,
     Drop
 });
 
-syntax_enum!(crate::ast::RelationPersistence {
+syntax_enum!(observe crate::ast::RelationPersistence {
     Permanent,
     Unlogged,
     Temporary
 });
 
-syntax_enum!(crate::ast::SchemaPrivilege {
+syntax_enum!(observe crate::ast::SchemaPrivilege {
     Usage,
     Create,
     Unsupported(value0)
 });
 
-syntax_enum!(crate::ast::SchemaRevokeBehavior { Restrict, Cascade });
+syntax_enum!(observe crate::ast::SchemaRevokeBehavior { Restrict, Cascade });
 
-syntax_enum!(crate::ast::SequenceBound {
+syntax_enum!(observe crate::ast::SequenceBound {
     Unchanged,
     Default,
     Value(value0)
 });
 
-syntax_enum!(crate::ast::SequenceDataType {
+syntax_enum!(observe crate::ast::SequenceDataType {
     SmallInt,
     Integer,
     BigInt
 });
 
-syntax_enum!(crate::ast::SequenceLifecycle {
+syntax_enum!(observe crate::ast::SequenceLifecycle {
     Unchanged,
     RenameTo { name },
     SetSchema { schema }
 });
 
-syntax_enum!(crate::ast::SequenceOwnership {
+syntax_enum!(observe crate::ast::SequenceOwnership {
     Unchanged,
     Unowned,
     Column { table, column }
 });
 
-syntax_enum!(crate::ast::SequencePrivilege {
+syntax_enum!(observe crate::ast::SequencePrivilege {
     Select,
     Update,
     Usage,
@@ -202,15 +202,15 @@ syntax_enum!(crate::ast::SequencePrivilege {
     Unsupported(value0)
 });
 
-syntax_enum!(crate::ast::SequenceRestart {
+syntax_enum!(observe crate::ast::SequenceRestart {
     Unchanged,
     FromStart,
     With(value0)
 });
 
-syntax_enum!(crate::ast::SequenceRevokeBehavior { Restrict, Cascade });
+syntax_enum!(observe crate::ast::SequenceRevokeBehavior { Restrict, Cascade });
 
-syntax_enum!(crate::ast::TablePrivilege {
+syntax_enum!(observe crate::ast::TablePrivilege {
     Select,
     Insert,
     Update,
@@ -224,6 +224,6 @@ syntax_enum!(crate::ast::TablePrivilege {
     Unrecognized(value0)
 });
 
-syntax_struct!(crate::ast::TablePrivilegeSpec { privilege, columns });
+syntax_struct!(observe crate::ast::TablePrivilegeSpec { privilege, columns });
 
-syntax_enum!(crate::ast::TableRevokeBehavior { Restrict, Cascade });
+syntax_enum!(observe crate::ast::TableRevokeBehavior { Restrict, Cascade });

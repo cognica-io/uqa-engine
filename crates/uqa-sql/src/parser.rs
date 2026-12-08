@@ -57,6 +57,15 @@ pub struct ParserMetadata {
     pub notices: Arc<[SQLNotice]>,
 }
 
+impl uqa_core::memory::ObserveAllocations for ParserMetadata {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.notices)
+    }
+}
+
 #[derive(Clone)]
 struct Context {
     settings: ParserSettings,

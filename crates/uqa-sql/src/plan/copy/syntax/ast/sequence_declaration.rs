@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::SequenceDeclaration {
+syntax_struct!(observe crate::ast::SequenceDeclaration {
     data_type,
     increment,
     cycle,
@@ -18,7 +18,7 @@ syntax_struct!(crate::ast::SequenceDeclaration {
     owned_by
 });
 
-syntax_enum!(crate::ast::SequenceOptionValue {
+syntax_enum!(observe crate::ast::SequenceOptionValue {
     Absent,
     Integer(value0),
     Text(value0)

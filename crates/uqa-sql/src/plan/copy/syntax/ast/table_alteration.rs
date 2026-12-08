@@ -6,15 +6,15 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::AlterRelationCommand {
+syntax_enum!(observe crate::ast::AlterRelationCommand {
     Table,
     View(kind),
     ForeignTable
 });
 
-syntax_enum!(crate::ast::RowSecuritySetting { Enabled(value), Forced(value) });
+syntax_enum!(observe crate::ast::RowSecuritySetting { Enabled(value), Forced(value) });
 
-syntax_enum!(crate::ast::AlterTableAction {
+syntax_enum!(observe crate::ast::AlterTableAction {
     AddInheritance { parent },
     DropInheritance { parent },
     AttachPartition { partition, bound },
@@ -51,7 +51,7 @@ syntax_enum!(crate::ast::AlterTableAction {
     DropIdentity { name, if_exists }
 });
 
-syntax_struct!(crate::ast::AlterTableStmt {
+syntax_struct!(observe crate::ast::AlterTableStmt {
     table,
     qualifier,
     if_exists,

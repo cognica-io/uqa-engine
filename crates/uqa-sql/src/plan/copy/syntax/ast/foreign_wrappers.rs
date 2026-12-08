@@ -6,13 +6,13 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::CreateForeignWrapper {
+syntax_struct!(observe crate::ast::CreateForeignWrapper {
     name,
     functions,
     options
 });
 
-syntax_enum!(crate::ast::ForeignWrapperFunctionOption {
+syntax_enum!(observe crate::ast::ForeignWrapperFunctionOption {
     Handler(value0),
     Validator(value0)
 });

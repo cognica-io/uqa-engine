@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::RoutineAttributeClause {
+syntax_enum!(observe crate::ast::RoutineAttributeClause {
     As,
     Language,
     Transform,
@@ -22,32 +22,32 @@ syntax_enum!(crate::ast::RoutineAttributeClause {
     Parallel
 });
 
-syntax_struct!(crate::ast::RoutineAttributeClauses {
+syntax_struct!(observe crate::ast::RoutineAttributeClauses {
     clauses,
     invalid_parallel,
     transform_types,
     body_error
 });
 
-syntax_enum!(crate::ast::RoutineBodyError {
+syntax_enum!(observe crate::ast::RoutineBodyError {
     Missing,
     Duplicate,
     ExtraAsItems
 });
 
-syntax_struct!(crate::ast::RoutineTransformType { type_name, written });
+syntax_struct!(observe crate::ast::RoutineTransformType { type_name, written });
 
-syntax_struct!(crate::ast::TransformTarget {
+syntax_struct!(observe crate::ast::TransformTarget {
     data_type,
     language
 });
-syntax_struct!(crate::ast::CreateTransform {
+syntax_struct!(observe crate::ast::CreateTransform {
     target,
     replace,
     from_sql,
     to_sql
 });
-syntax_struct!(crate::ast::DropTransform {
+syntax_struct!(observe crate::ast::DropTransform {
     target,
     if_exists,
     cascade

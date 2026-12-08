@@ -40,6 +40,7 @@ fn chunks_charge_their_headers_and_keep_their_payload_across_resizing() {
     let context = OwnedContext::new(&mut ledger).unwrap();
     let base = ledger.live;
     assert_eq!(base, size_of::<MemoryContext>());
+    assert_eq!(context.allocation_count(), 1);
     // SAFETY: the context is live; every pointer below is a live chunk of it.
     unsafe {
         let first = MemoryContext::allocate(context.as_ptr(), &mut ledger, 10).unwrap();
@@ -47,6 +48,7 @@ fn chunks_charge_their_headers_and_keep_their_payload_across_resizing() {
         assert_eq!(ledger.live, base + HEADER + 10);
         ptr::copy_nonoverlapping(b"0123456789".as_ptr(), first.as_ptr(), 10);
         let second = MemoryContext::allocate(context.as_ptr(), &mut ledger, 3).unwrap();
+        assert_eq!(context.allocation_count(), 3);
         let grown = MemoryContext::reallocate(first, &mut ledger, 4000).unwrap();
         assert_eq!(
             std::slice::from_raw_parts(grown.as_ptr(), 10),
@@ -54,10 +56,12 @@ fn chunks_charge_their_headers_and_keep_their_payload_across_resizing() {
         );
         assert_eq!(ledger.live, base + 2 * HEADER + 4000 + 3);
         assert_eq!(context.reserved_bytes(), ledger.live);
+        assert_eq!(context.allocation_count(), 3);
         let shrunk = MemoryContext::reallocate(grown, &mut ledger, 5).unwrap();
         assert_eq!(std::slice::from_raw_parts(shrunk.as_ptr(), 5), b"01234");
         assert_eq!(ledger.live, base + 2 * HEADER + 5 + 3);
         MemoryContext::free(second, &mut ledger);
+        assert_eq!(context.allocation_count(), 2);
         assert_eq!(ledger.live, base + HEADER + 5);
     }
     context.release(&mut ledger);
@@ -77,6 +81,7 @@ fn refused_requests_leave_chunks_and_reservations_unchanged() {
         assert!(MemoryContext::reallocate(chunk, &mut ledger, 64).is_none());
         assert_eq!(ledger.live, held);
         assert_eq!(context.reserved_bytes(), held);
+        assert_eq!(context.allocation_count(), 2);
         ledger.refuse = false;
     }
     context.release(&mut ledger);
@@ -96,6 +101,7 @@ fn freeing_a_context_frees_every_remaining_chunk() {
         let freed = MemoryContext::free_all(&raw mut context);
         assert_eq!(freed, ledger.live);
         assert_eq!(MemoryContext::bytes(&raw const context), 0);
+        assert_eq!(context.chunks, 0);
         ledger.release(freed);
     }
     assert!(OwnedContext::new(&mut Ledger {

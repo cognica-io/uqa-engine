@@ -124,7 +124,8 @@ projected_enum!(LockObservation {
     MultiXactMembers,
     Activity,
     SharedMemoryAllocations,
-    SharedMemoryAllocationsNUMA
+    SharedMemoryAllocationsNUMA,
+    BackendMemoryContexts
 });
 
 projected_enum!(BackendFunction {

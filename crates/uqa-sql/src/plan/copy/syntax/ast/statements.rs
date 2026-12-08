@@ -6,31 +6,31 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::UserMappingStmt {
+syntax_struct!(observe crate::ast::UserMappingStmt {
     role,
     server,
     action
 });
-syntax_enum!(crate::ast::UserMappingAction {
+syntax_enum!(observe crate::ast::UserMappingAction {
     Create { options, if_not_exists },
     Alter { options },
     Drop { if_exists }
 });
 
-syntax_struct!(crate::ast::AlterForeignServer {
+syntax_struct!(observe crate::ast::AlterForeignServer {
     name,
     version,
     options,
     new_owner
 });
-syntax_enum!(crate::ast::ForeignServerVersion { Unchanged, Set(value0), Clear });
-syntax_enum!(crate::ast::ForeignOptionChange {
+syntax_enum!(observe crate::ast::ForeignServerVersion { Unchanged, Set(value0), Clear });
+syntax_enum!(observe crate::ast::ForeignOptionChange {
     Add { name, value },
     Set { name, value },
     Drop { name }
 });
 
-syntax_struct!(crate::ast::CreateForeignServer {
+syntax_struct!(observe crate::ast::CreateForeignServer {
     name,
     fdw_type,
     server_type,
@@ -39,7 +39,7 @@ syntax_struct!(crate::ast::CreateForeignServer {
     if_not_exists
 });
 
-syntax_struct!(crate::ast::CreateForeignTable {
+syntax_struct!(observe crate::ast::CreateForeignTable {
     name,
     server_name,
     columns,
@@ -49,7 +49,7 @@ syntax_struct!(crate::ast::CreateForeignTable {
     if_not_exists
 });
 
-syntax_struct!(crate::ast::CreateIndex {
+syntax_struct!(observe crate::ast::CreateIndex {
     included_columns,
     column_order,
     predicate,
@@ -66,14 +66,14 @@ syntax_struct!(crate::ast::CreateIndex {
     attribute_names,
 });
 
-syntax_enum!(crate::ast::CursorDirection {
+syntax_enum!(observe crate::ast::CursorDirection {
     Forward,
     Backward,
     Absolute,
     Relative
 });
 
-syntax_struct!(crate::ast::DeclareCursorStmt {
+syntax_struct!(observe crate::ast::DeclareCursorStmt {
     name,
     binary,
     scroll,
@@ -81,14 +81,14 @@ syntax_struct!(crate::ast::DeclareCursorStmt {
     query
 });
 
-syntax_struct!(crate::ast::DeferredCreateForeignTable {
+syntax_struct!(observe crate::ast::DeferredCreateForeignTable {
     name,
     server_name,
     definition_sql,
     if_not_exists
 });
 
-native_struct!(crate::ast::DeleteStmt {
+native_struct!(observe crate::ast::DeleteStmt {
     table,
     target_relation_bound,
     target_qualifier,
@@ -101,14 +101,14 @@ native_struct!(crate::ast::DeleteStmt {
     returning_aliases
 });
 
-syntax_enum!(crate::ast::DiscardTarget {
+syntax_enum!(observe crate::ast::DiscardTarget {
     All,
     Plans,
     Sequences,
     Temp
 });
 
-syntax_enum!(crate::ast::DropKind {
+syntax_enum!(observe crate::ast::DropKind {
     ForeignWrapper,
     Table,
     ForeignTable,
@@ -122,36 +122,36 @@ syntax_enum!(crate::ast::DropKind {
     ForeignServer
 });
 
-syntax_struct!(crate::ast::DropStmt {
+syntax_struct!(observe crate::ast::DropStmt {
     kind,
     names,
     if_exists,
     cascade
 });
 
-syntax_struct!(crate::ast::FetchCursorStmt {
+syntax_struct!(observe crate::ast::FetchCursorStmt {
     name,
     direction,
     count,
     move_only
 });
 
-syntax_struct!(crate::ast::GeneratedColumn {
+syntax_struct!(observe crate::ast::GeneratedColumn {
     kind,
     expression,
     function_dependencies
 });
 
-syntax_enum!(crate::ast::GeneratedColumnKind { Virtual, Stored });
+syntax_enum!(observe crate::ast::GeneratedColumnKind { Virtual, Stored });
 
-syntax_struct!(crate::ast::IndexColumnOrder {
+syntax_struct!(observe crate::ast::IndexColumnOrder {
     descending,
     nulls_first,
     collation_oid,
     overrides_collation,
 });
 
-native_struct!(crate::ast::InsertStmt {
+native_struct!(observe crate::ast::InsertStmt {
     table,
     target_relation_bound,
     target_qualifier,
@@ -167,7 +167,7 @@ native_struct!(crate::ast::InsertStmt {
     returning_aliases
 });
 
-native_struct!(inline, crate::ast::MergeStmt {
+native_struct!(observe inline, crate::ast::MergeStmt {
     with,
     target,
     target_qualifier,
@@ -198,7 +198,9 @@ impl SyntaxCopy for crate::ast::MergeTargetColumnBinding {
     }
 }
 
-native_enum!(crate::ast::MergeWhen {
+observe_syntax!(struct crate::ast::MergeTargetColumnBinding {object_id, attribute_number, domain_dependencies});
+
+native_enum!(observe crate::ast::MergeWhen {
     UpdateMatched { condition, assignments },
     DeleteMatched { condition },
     UpdateNotMatchedBySource { condition, assignments },
@@ -210,7 +212,7 @@ native_enum!(crate::ast::MergeWhen {
 });
 
 native_enum!(crate::ast::ConflictTargetConstraint { Unqualified, Named(value0), Collations(value0) });
-native_struct!(crate::ast::OnConflict {
+native_struct!(observe crate::ast::OnConflict {
     predicate,
     constraint,
     conflict_columns,
@@ -218,7 +220,7 @@ native_struct!(crate::ast::OnConflict {
     action
 });
 
-native_enum!(crate::ast::OnConflictAction {
+native_enum!(observe crate::ast::OnConflictAction {
     Nothing,
     Update { assignments, r#where }
 });
@@ -231,7 +233,7 @@ syntax_struct!(crate::ast::ReturningAliases {
 });
 
 native_struct!(
-    recursive,
+    observe recursive,
     crate::ast::SelectStmt {
         windows,
         projections,
@@ -254,13 +256,13 @@ native_struct!(
     }
 );
 
-syntax_struct!(crate::ast::SetConstraintName {
+syntax_struct!(observe crate::ast::SetConstraintName {
     catalog,
     schema,
     name
 });
 
-native_struct!(crate::ast::SetOp {
+native_struct!(observe crate::ast::SetOp {
     kind,
     all,
     left,
@@ -271,13 +273,13 @@ native_struct!(crate::ast::SetOp {
     combined_offset
 });
 
-syntax_enum!(crate::ast::SetOpKind {
+syntax_enum!(observe crate::ast::SetOpKind {
     Union,
     Intersect,
     Except
 });
 
-syntax_enum!(crate::ast::Statement {
+syntax_enum!(observe crate::ast::Statement {
     CreateDomain(value0),
     AlterDomain(value0),
     CreateShellType(value0),
@@ -375,20 +377,20 @@ syntax_enum!(crate::ast::Statement {
     ReassignOwned(value0)
 });
 
-syntax_struct!(crate::ast::TransactionCharacteristics {
+syntax_struct!(observe crate::ast::TransactionCharacteristics {
     isolation,
     read_only,
     deferrable
 });
 
-syntax_enum!(crate::ast::TransactionIsolationLevel {
+syntax_enum!(observe crate::ast::TransactionIsolationLevel {
     ReadUncommitted,
     ReadCommitted,
     RepeatableRead,
     Serializable
 });
 
-syntax_enum!(crate::ast::TransactionStmt {
+syntax_enum!(observe crate::ast::TransactionStmt {
     Begin,
     BeginWithCharacteristics(value0),
     Commit,
@@ -403,12 +405,12 @@ syntax_enum!(crate::ast::TransactionStmt {
     RollbackToSavepoint(value0)
 });
 
-syntax_struct!(crate::ast::TruncateTarget {
+syntax_struct!(observe crate::ast::TruncateTarget {
     table,
     include_descendants
 });
 
-native_struct!(crate::ast::UpdateStmt {
+native_struct!(observe crate::ast::UpdateStmt {
     table,
     target_relation_bound,
     target_qualifier,
@@ -422,17 +424,17 @@ native_struct!(crate::ast::UpdateStmt {
     returning_aliases
 });
 
-syntax_struct!(crate::ast::VacuumOption { name, value });
+syntax_struct!(observe crate::ast::VacuumOption { name, value });
 
-syntax_enum!(crate::ast::VacuumOptionValue {
+syntax_enum!(observe crate::ast::VacuumOptionValue {
     Boolean(value0),
     Integer(value0),
     String(value0)
 });
 
-syntax_struct!(crate::ast::VacuumStmt { options, targets });
+syntax_struct!(observe crate::ast::VacuumStmt { options, targets });
 
-syntax_struct!(crate::ast::VacuumTarget {
+syntax_struct!(observe crate::ast::VacuumTarget {
     catalog,
     table,
     include_descendants,

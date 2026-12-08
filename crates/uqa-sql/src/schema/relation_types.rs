@@ -16,6 +16,16 @@ mod retirement;
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct RelationRowTypes(Option<Arc<RelationRows>>);
 
+impl uqa_core::memory::ObserveAllocations for RelationRowTypes {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+super::observation::fields!(RelationRows, [types, source], [_memory]);
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct RelationRows {
     types: SchemaMap<Box<str>, Option<ColumnType>>,

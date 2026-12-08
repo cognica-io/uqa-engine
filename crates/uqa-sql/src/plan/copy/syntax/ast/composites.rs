@@ -6,19 +6,19 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::CompositeAttributeAddition {
+syntax_struct!(observe crate::ast::CompositeAttributeAddition {
     attribute,
     declaration
 });
 
-syntax_struct!(crate::ast::CompositeAttributeDefinition {
+syntax_struct!(observe crate::ast::CompositeAttributeDefinition {
     name,
     ty,
     collation,
     setof
 });
 
-syntax_struct!(crate::ast::CompositeAttributeRemoval {
+syntax_struct!(observe crate::ast::CompositeAttributeRemoval {
     name,
     if_exists,
     cascade
@@ -33,4 +33,4 @@ native_struct!(crate::ast::CompositeRowBinding {
 
 syntax_struct!(crate::ast::CompositeRowLayout { width, implicit });
 
-syntax_struct!(crate::ast::CreateCompositeType { name, attributes });
+syntax_struct!(observe crate::ast::CreateCompositeType { name, attributes });

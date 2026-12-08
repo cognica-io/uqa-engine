@@ -62,6 +62,7 @@ pub(crate) fn code_point_slots(payload: NonNull<u8>) -> *mut u32 {
 pub(crate) struct MemoryContext {
     sentinel: ChunkHeader,
     bytes: usize,
+    chunks: usize,
 }
 
 impl MemoryContext {
@@ -75,6 +76,7 @@ impl MemoryContext {
                 total: 0,
             },
             bytes: 0,
+            chunks: 0,
         }
     }
 
@@ -88,6 +90,7 @@ impl MemoryContext {
         (*sentinel).next = sentinel;
         (*sentinel).context = this;
         (*this).bytes = 0;
+        (*this).chunks = 0;
     }
 
     /// Bytes held by live chunks, headers included.
@@ -128,6 +131,7 @@ impl MemoryContext {
         (*last).next = block;
         (*sentinel).previous = block;
         (*this).bytes += total;
+        (*this).chunks += 1;
         Some(NonNull::new_unchecked(block.cast::<u8>().add(HEADER)))
     }
 
@@ -179,6 +183,7 @@ impl MemoryContext {
         (*(*header).previous).next = (*header).next;
         (*(*header).next).previous = (*header).previous;
         (*context).bytes -= total;
+        (*context).chunks -= 1;
         alloc::dealloc(
             header.cast::<u8>(),
             Layout::from_size_align_unchecked(total, ALIGNMENT),
@@ -207,6 +212,7 @@ impl MemoryContext {
         (*sentinel).previous = sentinel;
         (*sentinel).next = sentinel;
         (*this).bytes = 0;
+        (*this).chunks = 0;
         released
     }
 }
@@ -250,6 +256,11 @@ impl OwnedContext {
     pub(crate) fn reserved_bytes(&self) -> usize {
         // SAFETY: the context was initialized by `new` and is alive until `release`.
         Self::LAYOUT.size() + unsafe { MemoryContext::bytes(self.context.as_ptr()) }
+    }
+
+    pub(crate) fn allocation_count(&self) -> usize {
+        // SAFETY: new initializes the owned context, and mutation requires exclusive access to the compiled expression.
+        1 + unsafe { self.context.as_ref().chunks }
     }
 
     /// Free every chunk but keep the context, as `PostgreSQL` resets a memory context, then release their reservations.
