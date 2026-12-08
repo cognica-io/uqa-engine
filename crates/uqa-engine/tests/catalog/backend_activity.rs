@@ -194,4 +194,12 @@ fn active_lock_wait_reports_the_outer_command_until_rollback(#[case] provider: u
     ] {
         assert_eq!(row[column], Value::Str(expected.into()));
     }
+
+    waiter.sql("SET track_activities = off", &[]).unwrap();
+    let idle = observer.sql("SELECT state, query, wait_event_type, wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer", &[SQLParam::Scalar(Value::Int(i64::from(pid)))]).unwrap();
+    let row = &idle.rows[0];
+    assert_eq!(row["state"], Value::Str("disabled".into()));
+    assert_eq!(row["query"], Value::Str(String::new()));
+    assert_eq!(row["wait_event_type"], Value::Str("Client".into()));
+    assert_eq!(row["wait_event"], Value::Str("ClientRead".into()));
 }

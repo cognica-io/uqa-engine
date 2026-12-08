@@ -19,6 +19,13 @@ impl SessionContext {
         transaction_start: Option<i64>,
         query: Option<&str>,
     ) {
+        let awaiting_client = state.awaits_command()
+            && matches!(
+                self.activity_connection.read().as_ref(),
+                Some(BackendConnection::Client(_))
+            );
+        *self.activity_wait.lock() =
+            awaiting_client.then_some(uqa_sql::catalog::wait_events::BackendWait::ClientRead);
         let state = if self.track_activities() {
             state
         } else {

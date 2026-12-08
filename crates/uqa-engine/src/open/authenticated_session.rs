@@ -55,6 +55,8 @@ impl Engine {
     /// Publish the authenticated backend only after its login settings and identity are visible.
     pub(super) fn complete_client_login(&self, connection: crate::ClientConnection) {
         self.apply_login_settings();
+        *self.session.activity_wait.lock() =
+            Some(uqa_sql::catalog::wait_events::BackendWait::ClientRead);
         *self.session.activity_connection.write() = Some(
             uqa_execution::catalog::activity::BackendConnection::Client(connection.into()),
         );

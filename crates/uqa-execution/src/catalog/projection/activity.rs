@@ -7,7 +7,7 @@
 //! pg_stat_get_activity and its session and transport views share one permission-filtered status record.
 
 use crate::catalog::{
-    activity::{BackendActivity, BackendConnection, BackendState, ClientConnection, ClientPeer},
+    activity::{BackendActivity, BackendConnection, ClientConnection, ClientPeer},
     context::CatalogContext,
     CatalogReadView,
 };
@@ -142,16 +142,7 @@ fn statuses(
         .into_iter()
         .map(|(pid, backend)| {
             let details = all || backend.authenticated.is_some_and(inherits);
-            let wait = match backend.command.state {
-                BackendState::Disabled => None,
-                state
-                    if state.awaits_command()
-                        && matches!(backend.connection, BackendConnection::Client(_)) =>
-                {
-                    Some(BackendWait::ClientRead)
-                }
-                _ => backend.wait.or_else(|| waits.get(&pid).copied()),
-            };
+            let wait = backend.wait.or_else(|| waits.get(&pid).copied());
             Status {
                 pid,
                 backend,
