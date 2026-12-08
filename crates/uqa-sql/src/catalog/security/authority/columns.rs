@@ -102,9 +102,7 @@ impl AuthorityCatalog<'_> {
             }
             for entry in entries {
                 self.checkpoint(work).await?;
-                if (table_bits(entry.privileges) | table_bits(entry.grant_options)) & !0x27 != 0 {
-                    return Err(invalid("column ACL contains a relation-only privilege"));
-                }
+                super::validate_column_grant(entry)?;
             }
             self.grants(
                 value.role_owner,
