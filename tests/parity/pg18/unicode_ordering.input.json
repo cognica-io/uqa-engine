@@ -149,6 +149,14 @@
       "sql": "SELECT id, CASE folded_word WHEN bytes COLLATE \"C\" THEN 1 ELSE 0 END AS byte_match FROM case_words ORDER BY id"
     },
     {
+      "id": "reopen_case_base_reference",
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN 'É' COLLATE \"C\" THEN 1 ELSE 0 END AS bytes, CASE 'e' COLLATE \"C\" WHEN 'É' COLLATE folded THEN 1 ELSE 0 END AS folded, CASE 'e' COLLATE folded WHEN 'É' THEN 1 WHEN 'É' COLLATE \"C\" THEN 2 END AS first_match"
+    },
+    {
+      "id": "reopen_case_base_reference_conflict",
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1"
+    },
+    {
       "id": "reopen_case_indeterminate",
       "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1"
     },

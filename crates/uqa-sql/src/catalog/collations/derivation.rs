@@ -104,6 +104,21 @@ impl Derivation {
         }
     }
 
+    /// Each simple CASE arm compares an implicit reference to the base value with its own WHEN expression. The reference carries the base collation OID.
+    pub(crate) fn case_comparison(
+        self,
+        arm: Self,
+    ) -> Result<Option<super::CollationSelection>, SQLError> {
+        self.validate()?;
+        let base = match self {
+            Self::None => Self::None,
+            derived => Self::Implicit(derived.oid()),
+        };
+        Ok(base
+            .comparison_oid(arm)?
+            .and_then(super::CollationSelection::from_oid))
+    }
+
     pub(crate) fn validate(self) -> Result<(), SQLError> {
         if let Self::InvalidImplicit(left, right) = self {
             return Self::Conflict(left, right).common_oid(false).map(|_| ());

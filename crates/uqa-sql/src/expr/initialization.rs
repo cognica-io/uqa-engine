@@ -109,25 +109,35 @@ fn literal_case_match(
     condition: &ScalarExpr,
     control: &ProductionControl<'_>,
 ) -> Result<Option<bool>, SQLError> {
-    use crate::catalog::collations::{derivation::Derivation, CollationSelection};
-
     let (Some(left), Some(right)) = (literal(base), literal(condition)) else {
         return Ok(None);
     };
+    case_literal_values_match((base, left), (condition, right), control)
+}
+
+/// Decide a simple CASE arm from literal values already produced by the caller. A comparison that needs the transaction's collation catalog stays available for execution.
+pub fn case_literal_values_match(
+    (base, left): (&ScalarExpr, &Value),
+    (arm, right): (&ScalarExpr, &Value),
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>, SQLError> {
+    use crate::catalog::collations::{derivation::Derivation, CollationSelection};
+    use crate::schema::{ColumnTypeSchema, ScalarTypeSchema};
+    control.check()?;
     if matches!((left, right), (Value::Null, _) | (_, Value::Null)) {
         return Ok(Some(false));
     }
+    let columns = ColumnTypeSchema::new(&[]);
     let derivation = |expr: &ScalarExpr| match expr {
-        ScalarExpr::TypedLiteral {
-            collation_oid: Some(oid),
-            ..
-        } => Derivation::Implicit(i64::from(*oid)),
-        _ => Derivation::None,
+        ScalarExpr::Collated { collation, .. } => collation.derivation(),
+        _ => columns
+            .input_collation(expr)
+            .map_or(Derivation::None, |oid| Derivation::Implicit(i64::from(oid))),
     };
-    let selected = derivation(base)
-        .comparison_oid(derivation(condition))?
-        .and_then(CollationSelection::from_oid);
-    if selected.is_some_and(CollationSelection::requires_catalog) {
+    let selected = derivation(base).case_comparison(derivation(arm))?;
+    if selected.is_some_and(|selection| {
+        selection == CollationSelection::INDETERMINATE || selection.requires_catalog()
+    }) {
         return Ok(None);
     }
     let op = BinaryOp::Equal.with_input_collation(selected);

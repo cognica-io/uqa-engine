@@ -94,11 +94,13 @@ pub fn case_values_match(
     if let ControlFlow::Break(order) = primitive_order(left, right) {
         return Ok(order.is_some_and(Ordering::is_eq));
     }
-    let [left_field, right_field] = fields()?;
-    let collation = rows::FieldComparison::from_operands(left_field, right_field)?.collation;
-    let op = BinaryOp::Equal.with_input_collation(
-        collation.and_then(crate::catalog::collations::CollationSelection::from_oid),
-    );
+    let [base, arm] = fields()?.map(|field| {
+        field.map_or(
+            crate::catalog::collations::derivation::Derivation::None,
+            |field| field.derivation,
+        )
+    });
+    let op = BinaryOp::Equal.with_input_collation(base.case_comparison(arm)?);
     Ok(
         eval_value_comparison_truth_with_engine(op, left, right, control, engine, state)?
             == Some(true),

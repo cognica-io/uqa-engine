@@ -992,6 +992,47 @@
       "id": "reopen_case_override"
     },
     {
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN 'É' COLLATE \"C\" THEN 1 ELSE 0 END AS bytes, CASE 'e' COLLATE \"C\" WHEN 'É' COLLATE folded THEN 1 ELSE 0 END AS folded, CASE 'e' COLLATE folded WHEN 'É' THEN 1 WHEN 'É' COLLATE \"C\" THEN 2 END AS first_match",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bytes",
+            "folded",
+            "first_match"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "0",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "reopen_case_base_reference"
+    },
+    {
+      "sql": "SELECT CASE 'e' COLLATE folded WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "id": "reopen_case_base_reference_conflict"
+    },
+    {
       "sql": "SELECT CASE folded_word WHEN bytes THEN 1 ELSE 0 END FROM case_words WHERE id = 1",
       "command_tags": [],
       "error": {
@@ -1109,7 +1150,7 @@
   "provenance": {
     "reference": "PostgreSQL 18.4 with PG_UNICODE_FAST",
     "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
-    "input_sha256": "dbdf63e7add9b8f6b0592a64c424233ed69e30d330ced861d9d19ddce4c7f616",
+    "input_sha256": "b15268f1ac65d2617ded315958cd7d14158941af1117c41f18b9780db580c53d",
     "options": [
       "--rows",
       "--details"

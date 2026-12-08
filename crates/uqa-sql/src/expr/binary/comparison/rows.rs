@@ -77,7 +77,11 @@ pub fn eval_typed_row_comparison_pairs_with_control(
 ) -> Result<Option<bool>> {
     compare_positions(op, widths, control, engine, state, |position| {
         let [(lhs, left), (rhs, right)] = evaluate(position)?;
-        let field = FieldComparison::from_operands(left, right)?;
+        let field = FieldComparison::new(
+            left.or(right).map(|field| field.field_type.oid),
+            left.map_or(Derivation::None, |field| field.derivation),
+            right.map_or(Derivation::None, |field| field.derivation),
+        )?;
         Ok((lhs, rhs, field))
     })
 }
@@ -116,21 +120,10 @@ fn compare_positions(
 
 pub(super) struct FieldComparison {
     type_oid: Option<u32>,
-    pub(super) collation: Option<u32>,
+    collation: Option<u32>,
 }
 
 impl FieldComparison {
-    pub(super) fn from_operands(
-        left: Option<RowExpressionField>,
-        right: Option<RowExpressionField>,
-    ) -> Result<Self> {
-        Self::new(
-            left.or(right).map(|field| field.field_type.oid),
-            left.map_or(Derivation::None, |field| field.derivation),
-            right.map_or(Derivation::None, |field| field.derivation),
-        )
-    }
-
     fn new(type_oid: Option<u32>, left: Derivation, right: Derivation) -> Result<Self> {
         Ok(Self {
             type_oid,
