@@ -74,10 +74,15 @@ class HardwareCounterTest(unittest.TestCase):
         observer.consume('1,1,,cycles,1,100')
         self.assertIn('incomplete', observer.finish()['sampling_error'])
 
-    def test_interval_end_is_bounded_by_receipt_of_its_first_counter(self):
+    def test_interval_end_is_bounded_by_receipt_of_its_last_counter(self):
         observer = counters.HardwareCounters('8')
-        with patch.object(counters.time, 'monotonic', side_effect=(10.2, 11.5)):
-            for line in (interval(1) + interval(2)).splitlines():
+        with patch.object(counters.time, 'monotonic', side_effect=(10.2, 11.5)) as clock:
+            lines = interval(1).splitlines()
+            for line in lines[:-1]:
+                observer.consume(line)
+            clock.assert_not_called()
+            observer.consume(lines[-1])
+            for line in interval(2).splitlines():
                 observer.consume(line)
         self.assertEqual([(row['elapsed_seconds'], row['observed_monotonic_seconds'])
                           for row in observer.finish()['intervals']], [(1, 10.2), (2, 11.5)])
@@ -105,14 +110,44 @@ class HardwareCounterTest(unittest.TestCase):
         self.assertIsNone(result['sampling_error'])
         command = launch.call_args.args[0]
         self.assertEqual(command[command.index('-C') + 1], '8-15')
-        self.assertEqual(command[command.index('-e') + 1],
-                         '{cycles,instructions,stalled-cycles-frontend,stalled-cycles-backend}')
+        self.assertEqual([command[i + 1] for i, option in enumerate(command) if option == '-e'],
+                         ['{cycles,instructions}:D', 'stalled-cycles-frontend', 'stalled-cycles-backend'])
         self.assertIn('--no-scale', command)
         self.assertIn('--interval-count', command)
         self.assertNotIn('--', command)
         self.assertEqual(launch.call_args.kwargs['env']['LC_ALL'], 'C')
         process.send_signal.assert_called_once_with(signal.SIGINT)
         self.assertTrue(process.stderr.closed)
+
+    def test_pinned_group_and_multiplexed_stalls_keep_individual_raw_counts_and_coverage(self):
+        observer = counters.HardwareCounters('8')
+        lines = ['900001011,,cycles,358031312,100.00,,',
+                 '3863438929,,instructions,358031312,100.00,,',
+                 '6312830,,stalled-cycles-frontend,179057940,50.00,,',
+                 '140475231,,stalled-cycles-backend,178954286,49.00,,']
+        for line in lines:
+            observer.consume('1,' + line)
+        for line in [*lines[:-1], '<not counted>,,stalled-cycles-backend,0,100.00,,']:
+            observer.consume('1.002,' + line)
+        result = observer.finish()
+        self.assertIsNone(result['sampling_error'])
+        first, final = (row['events'] for row in result['intervals'])
+        self.assertEqual(first['cycles']['running_percent'], 100)
+        self.assertEqual(first['instructions']['running_percent'], 100)
+        self.assertEqual(first['stalled-cycles-backend'],
+                         {'count': 140475231, 'running_nanoseconds': 178954286, 'running_percent': 49.0})
+        self.assertIsNone(final['stalled-cycles-backend']['count'])
+        self.assertEqual(final['stalled-cycles-backend']['running_nanoseconds'], 0)
+
+        unobserved = counters.HardwareCounters('8')
+        for line in [*lines[:-1], '<not counted>,,stalled-cycles-backend,0,100.00,,']:
+            unobserved.consume('1,' + line)
+        self.assertIn('incomplete', unobserved.finish()['sampling_error'])
+        for unavailable in ('<not supported>,,stalled-cycles-backend,0,100.00,,',
+                            '<not counted>,,instructions,0,100.00,,',
+                            '<not counted>,,stalled-cycles-frontend,1000,100.00,,'):
+            with self.subTest(row=unavailable), self.assertRaises(QualificationError):
+                counters.HardwareCounters('8').consume('1,' + unavailable)
 
     def test_early_exit_and_observer_timeout_cannot_claim_complete_evidence(self):
         for outcome in ('early', 'timeout', 'error'):
