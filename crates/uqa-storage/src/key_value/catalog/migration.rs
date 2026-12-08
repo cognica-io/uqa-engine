@@ -71,6 +71,15 @@ pub(super) struct RelationMigrations {
     indexes: Vec<IndexMigration>,
 }
 
+/// Only converted definitions belong in the migration batch. Even a byte-identical put creates a new MVCC revision and can invalidate a concurrent writer.
+fn current_record<T: serde::Serialize>(
+    legacy_key: bool,
+    bytes: &[u8],
+    definition: &T,
+) -> StorageBackendResult<bool> {
+    Ok(!legacy_key && bytes == encode_value(definition)?)
+}
+
 pub(super) fn decode_migrated_table(
     key_relation: &RelationIdentity,
     source: &str,
@@ -122,6 +131,9 @@ pub(super) fn collect_table_migrations(
         let (key_relation, legacy_key, source) = decode_catalog_relation_key(&key)?;
         let schema = decode_migrated_table(&key_relation, &source, &value)?;
         register_migration_relation(seen, &schema.relation, RelationKind::Table, source.clone())?;
+        if current_record(legacy_key, &value, &schema)? {
+            continue;
+        }
         tables.push(TableMigration {
             old_key: key,
             old_physical_name: if legacy_key {
@@ -141,9 +153,12 @@ pub(super) fn collect_sequence_migrations(
 ) -> StorageBackendResult<Vec<SequenceMigration>> {
     let mut sequences = Vec::new();
     for (key, value) in catalog.store.scan_prefix(&key_with_tag(TAG_SEQUENCE))? {
-        let (relation, _, source) = decode_catalog_relation_key(&key)?;
+        let (relation, legacy_key, source) = decode_catalog_relation_key(&key)?;
         let stored = decode_value::<StoredSequence>(&value)?;
         register_migration_relation(seen, &relation, RelationKind::Sequence, source)?;
+        if current_record(legacy_key, &value, &stored)? {
+            continue;
+        }
         sequences.push(SequenceMigration {
             old_key: Some(key),
             relation,
@@ -191,7 +206,7 @@ pub(super) fn collect_foreign_migrations(
 ) -> StorageBackendResult<Vec<ForeignMigration>> {
     let mut rows = Vec::new();
     for (key, value) in store.scan_prefix(&key_with_tag(TAG_FOREIGN_TABLE))? {
-        let (relation, _, source) = decode_catalog_relation_key(&key)?;
+        let (relation, legacy_key, source) = decode_catalog_relation_key(&key)?;
         let encoded: serde_json::Value = serde_json::from_slice(&value)?;
         let current_format = encoded.get("security_version").is_some()
             || encoded.get("relation_security_format").is_some();
@@ -230,6 +245,9 @@ pub(super) fn collect_foreign_migrations(
             },
         };
         register_migration_relation(seen, &relation, RelationKind::ForeignTable, source)?;
+        if current_record(legacy_key, &value, &stored)? {
+            continue;
+        }
         rows.push(ForeignMigration {
             old_key: key,
             relation,
@@ -245,7 +263,7 @@ pub(super) fn collect_view_migrations(
 ) -> StorageBackendResult<Vec<ViewMigration>> {
     let mut views = Vec::new();
     for (key, value) in catalog.store.scan_prefix(&key_with_tag(TAG_VIEW))? {
-        let (relation, _, source) = decode_catalog_relation_key(&key)?;
+        let (relation, legacy_key, source) = decode_catalog_relation_key(&key)?;
         let stored = decode_value::<StoredView>(&value).or_else(|current_error| {
             decode_value::<LegacyStoredView>(&value)
                 .map(|legacy| StoredView {
@@ -259,6 +277,9 @@ pub(super) fn collect_view_migrations(
                 })
         })?;
         register_migration_relation(seen, &relation, RelationKind::View, source)?;
+        if current_record(legacy_key, &value, &stored)? {
+            continue;
+        }
         views.push(ViewMigration {
             old_key: Some(key),
             row: ViewRow {
@@ -354,6 +375,9 @@ fn collect_index_migrations(
         };
         register_migration_relation(seen, &relation, RelationKind::Index, source)?;
         stored.table_name = table.qualified_name();
+        if current_record(legacy_key, &value, &stored)? {
+            continue;
+        }
         indexes.push(IndexMigration::Put {
             old_key: key,
             new_key: relation_key(TAG_CATALOG_INDEX, &relation)?,
@@ -415,23 +439,24 @@ pub(super) fn put_relation_parents(
     store: &dyn KeyValueStore,
     batch: &mut dyn KeyValueBatch,
     seen: &SeenRelations,
-) -> StorageBackendResult<()> {
+) -> StorageBackendResult<bool> {
+    let mut changed = false;
+    let mut schemas = std::collections::BTreeSet::new();
     for (relation, (kind, _)) in seen {
-        if store
-            .get(&single_str_key(TAG_SCHEMA, &relation.schema)?)?
-            .is_none()
-        {
-            batch.put(
-                &single_str_key(TAG_SCHEMA, &relation.schema)?,
-                &string_value(&relation.schema),
-            )?;
+        if schemas.insert(&relation.schema) {
+            let key = single_str_key(TAG_SCHEMA, &relation.schema)?;
+            if store.get(&key)?.is_none() {
+                batch.put(&key, &string_value(&relation.schema))?;
+                changed = true;
+            }
         }
-        batch.put(
-            &relation_key(TAG_RELATION, relation)?,
-            &encode_value(&StoredRelation { kind: *kind })?,
-        )?;
+        let key = relation_key(TAG_RELATION, relation)?;
+        if store.get(&key)?.is_none() {
+            batch.put(&key, &encode_value(&StoredRelation { kind: *kind })?)?;
+            changed = true;
+        }
     }
-    Ok(())
+    Ok(changed)
 }
 
 pub(super) fn table_data_prefixes(table_name: &str) -> StorageBackendResult<Vec<Vec<u8>>> {
@@ -557,14 +582,20 @@ fn put_index_migrations(
     Ok(())
 }
 
-fn finish_relation_migration(batch: &mut dyn KeyValueBatch) -> StorageBackendResult<()> {
+fn finish_relation_migration(
+    store: &dyn KeyValueStore,
+    batch: &mut dyn KeyValueBatch,
+) -> StorageBackendResult<bool> {
+    let empty = string_value("{}");
+    let mut changed = false;
     for metadata_key in [LEGACY_VIEWS_METADATA_KEY, LEGACY_SEQUENCES_METADATA_KEY] {
-        batch.put(
-            &single_str_key(TAG_METADATA, metadata_key)?,
-            &string_value("{}"),
-        )?;
+        let key = single_str_key(TAG_METADATA, metadata_key)?;
+        if store.get(&key)?.as_deref() != Some(&empty) {
+            batch.put(&key, &empty)?;
+            changed = true;
+        }
     }
-    Ok(())
+    Ok(changed)
 }
 
 pub(super) fn apply_relation_migrations(
@@ -579,8 +610,13 @@ pub(super) fn apply_relation_migrations(
         views,
         indexes,
     } = migrations;
+    let definitions_changed = !tables.is_empty()
+        || !sequences.is_empty()
+        || !foreign_tables.is_empty()
+        || !views.is_empty()
+        || !indexes.is_empty();
     let mut batch = catalog.store.batch();
-    put_relation_parents(catalog.store.as_ref(), batch.as_mut(), &seen)?;
+    let parents_changed = put_relation_parents(catalog.store.as_ref(), batch.as_mut(), &seen)?;
     for table in tables {
         apply_table_migration(catalog.store.as_ref(), batch.as_mut(), table)?;
     }
@@ -588,6 +624,9 @@ pub(super) fn apply_relation_migrations(
     put_foreign_migrations(batch.as_mut(), foreign_tables)?;
     put_view_migrations(batch.as_mut(), views)?;
     put_index_migrations(batch.as_mut(), indexes)?;
-    finish_relation_migration(batch.as_mut())?;
-    batch.commit()
+    let metadata_changed = finish_relation_migration(catalog.store.as_ref(), batch.as_mut())?;
+    if definitions_changed || parents_changed || metadata_changed {
+        batch.commit()?;
+    }
+    Ok(())
 }

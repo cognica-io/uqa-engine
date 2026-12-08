@@ -21,6 +21,14 @@ mod metadata_reads;
 mod relation_acls;
 mod sequence_values;
 
+fn verify_current_namespace_is_read_only(catalog: &KeyValueCatalog, store: &dyn KeyValueStore) {
+    let revision = store.change_version().unwrap().unwrap();
+    store.begin_read_transaction().unwrap();
+    catalog.migrate_relation_namespace().unwrap();
+    store.commit_transaction().unwrap();
+    assert_eq!(store.change_version().unwrap(), Some(revision));
+}
+
 fn legacy_security(
     role_owner: &str,
     acl: Option<Vec<TableACLEntry>>,
@@ -133,6 +141,7 @@ fn view_rows_round_trip_role_ownership_and_migration_rewrites_it_atomically() {
     let migrated = catalog.load_views().unwrap().remove(0);
     assert_eq!(migrated.security, expected.security);
     assert_eq!(migrated.definition_json, expected.definition_json);
+    verify_current_namespace_is_read_only(&catalog, store.as_ref());
 }
 
 #[test]
@@ -300,6 +309,7 @@ fn owned_foreign_table_acl_defaults_are_assigned_only_by_explicit_catalog_migrat
     catalog.migrate_relation_namespace().unwrap();
     let migrated = catalog.load_foreign_tables().unwrap().remove(0);
     assert_eq!(migrated.relation, relation);
+    verify_current_namespace_is_read_only(&catalog, store.as_ref());
     assert_eq!(
         migrated.security,
         RelationSecurityRow::legacy("foreign_owner")
@@ -381,6 +391,7 @@ fn relation_namespace_migration_is_one_batch_and_moves_public_data() {
         RelationSecurityRow::legacy("uqa")
     );
     let sequence = &catalog.load_sequence_rows().unwrap()[0];
+    verify_current_namespace_is_read_only(&catalog, store.as_ref());
     assert_eq!(sequence.relation, RelationIdentity::new("public", "seq"));
     assert_eq!(sequence.object_id, [0; 16]);
     // An initial open moves the value state of such a definition into its value record before anything allocates from it.
@@ -798,7 +809,7 @@ fn relation_namespace_migration_gives_catalog_indexes_typed_parents() {
         .unwrap();
 
     catalog.migrate_relation_namespace().unwrap();
-    catalog.migrate_relation_namespace().unwrap();
+    verify_current_namespace_is_read_only(&catalog, store.as_ref());
 
     let rows = catalog.load_catalog_indexes().unwrap();
     assert_eq!(rows.len(), 2);
