@@ -2,6 +2,21 @@
 
 This document records dated UQA Engine measurements, including controlled CI qualification and historical developer-machine comparisons. Each section identifies its source and measurement boundary; absolute times remain specific to the measured host. Controlled qualification uses independently authenticated host control and reference-only noise calibration. Unless a section explicitly compares another engine, its ratios compare UQA revisions. Measurements use the `bench` profile (release + debug symbols, thin LTO, `codegen-units = 1`) unless a section explicitly records a package-scoped `release` runner or a published package.
 
+## Q1 and result scans (2026-12-08 UTC)
+
+At `1cd557047`, Q1 and Q6 on 20,000 rows passed on the dedicated ARM64 host. All 16 lock comparisons passed. The materialized and cursor scan intervals crossed their 1.15 limit. The candidate and reference executables for both benchmark suites were byte-identical to those measured at `948814a18`. This boot had its own calibration of 32 reference-only pairs and eight candidate/reference comparison pairs. [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47952314613/artifacts/16125606639)
+
+| Workload | Reference median (ms) | UQA median (ms) | Paired ratio | Calibrated interval | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Q1 grouped aggregate | 4.0253 | 4.3371 | 1.078328 | 1.057155–1.099926 | Pass |
+| Q6 filtered aggregate | 3.7477 | 2.8867 | 0.771125 | 0.759782–0.782638 | Pass |
+| Materialized scan | 10.3868 | 11.3379 | 1.081460 | 0.783832–1.492099 | Inconclusive |
+| Cursor scan | 5.1453 | 5.5598 | 1.082334 | 0.989239–1.184190 | Inconclusive |
+
+The three largest materialized-scan ratios during reference calibration were 1.496, 1.403 and 1.380. In those three pairs, the slower member retired a median of 1.313 instructions per cycle during collection, compared with 1.841 in its paired reference. The median counted cycle rates were 2.469 and 2.471 GHz, respectively. During the portions observed by the backend-stall counter, the medians were 1.669 and 1.405 stalled cycles per nanosecond of counter running time. In the three largest cursor-scan pairs, the slower and faster members retired 1.526 and 1.745 instructions per cycle at the median. Their backend-stall rates were 1.529 and 1.453 per nanosecond while the counter ran. Cycles and instructions had full coverage in these intervals. Each stall counter covered about half the time. Instruction throughput fell during the observed collection intervals. The cause of the extra backend stalls and their contribution to total query latency remain open. [Interval records](https://github.com/cognica-io/uqa-engine/actions/runs/47952314613/artifacts/16125606639) · [Investigation](https://github.com/cognica-io/uqa-engine/issues/653)
+
+A separate reference-only diagnostic ran 32 pairs on a new boot. CPU cycles, backend stalls and backend stalls with a pending demand load at the last-level core cache were counted together at 100% coverage. In the two largest materialized-scan pairs, the slower members took 1.478 and 1.469 times as long as their paired references. Memory-stalled cycles rose from 29.7% to 49.0% and from 29.6% to 49.1% of counted cycles in fully observed collection intervals. Of the three largest cursor-scan pairs, one had a full interval on both sides. Its memory-stalled share rose from 33.6% to 39.0%. This identifies additional demand-load stalls in the reproduced intervals. The cause of the additional stalls remains open. Both official candidate scan results remain inconclusive. [Diagnostic evidence](https://github.com/cognica-io/uqa-engine/issues/653) · [Arm counter definition](https://documentation-service.arm.com/static/65b40f20b52744113be6553e?token=#page=112)
+
 ## Q1 cast target resolution (2026-12-07 UTC)
 
 At `d9415810a`, the dedicated ARM64 host measured Q1 on 20,000 rows against analytical reference `0e8be6892`. Its calibrated interval crossed the 1.10 limit. Q6, both result scans and all 16 lock comparisons passed. The host ran eight counterbalanced comparison pairs per workload and 32 independent reference pairs for calibration. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47771288218) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47771288218/artifacts/16044167328)
