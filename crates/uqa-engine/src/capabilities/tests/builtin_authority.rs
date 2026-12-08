@@ -76,7 +76,7 @@ fn builtin_authority_avoids_unrelated_catalog_captures(#[case] provider: usize) 
             assert_eq!(
                 CATALOG_CAPTURES.get(),
                 0,
-                "unrestricted authority captured unrelated tables: fillers={fillers}, role={role}"
+                "routine authority captured unrelated tables: fillers={fillers}, role={role}"
             );
             engine.sql("SELECT 1", &[]).unwrap();
             CATALOG_CAPTURES.set(0);
