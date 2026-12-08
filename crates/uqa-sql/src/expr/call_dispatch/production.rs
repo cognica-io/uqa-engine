@@ -173,7 +173,10 @@ fn eval_dispatched(
     context: &super::EvalContext<'_>,
     evaluation: BuiltinEvaluation,
 ) -> Result<Produced<Value>> {
-    if let FunctionDispatch::ObjectPrivilege(function) = dispatch {
+    if matches!(
+        dispatch,
+        FunctionDispatch::ObjectPrivilege(_) | FunctionDispatch::Backend(_)
+    ) {
         return context
             .engine
             .and_then(|hook| {
@@ -182,7 +185,7 @@ fn eval_dispatched(
             .unwrap_or_else(|| {
                 Err(SQLError::Unsupported(format!(
                     "{} requires a logical engine session",
-                    function.name()
+                    dispatch.label()
                 )))
             });
     }

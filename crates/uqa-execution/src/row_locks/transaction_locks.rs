@@ -32,9 +32,9 @@ pub enum TransactionLockId {
 pub(super) struct BackendLocks {
     pub(super) pid: i32,
     pub(super) activity: Option<Weak<dyn crate::catalog::activity::BackendActivitySource>>,
-    number: u32,
+    pub(super) number: u32,
     local: u32,
-    active: Weak<TransactionLock>,
+    pub(super) active: Weak<VirtualTransaction>,
     assigned: BTreeSet<u32>,
     /// A released savepoint can still be named in a row until the outer transaction ends.
     subtransactions: HashMap<u32, Subtransaction>,
@@ -107,6 +107,13 @@ pub struct TransactionLock {
     session: u64,
     id: TransactionLockId,
     subcommitted: bool,
+}
+
+/// A backend's outer transaction owns both its virtual XID lock and the activity rows read in that transaction.
+pub struct VirtualTransaction {
+    _lock: TransactionLock,
+    pub(super) activity_snapshot:
+        parking_lot::Mutex<Option<super::observation::BackendActivityRows>>,
 }
 
 impl TransactionLock {
@@ -189,7 +196,7 @@ impl RowLockManager {
     pub fn begin_virtual_transaction(
         self: &Arc<Self>,
         session: u64,
-    ) -> Result<Arc<TransactionLock>, SQLError> {
+    ) -> Result<Arc<VirtualTransaction>, SQLError> {
         let mut state = self.state.lock();
         let backend = state
             .backends
@@ -203,7 +210,10 @@ impl RowLockManager {
             backend: backend.number,
             local,
         };
-        let active = Arc::new(self.own_transaction_lock(session, TransactionLockId::Virtual(id))?);
+        let active = Arc::new(VirtualTransaction {
+            _lock: self.own_transaction_lock(session, TransactionLockId::Virtual(id))?,
+            activity_snapshot: parking_lot::Mutex::new(None),
+        });
         backend.local = local;
         backend.active = Arc::downgrade(&active);
         Ok(active)

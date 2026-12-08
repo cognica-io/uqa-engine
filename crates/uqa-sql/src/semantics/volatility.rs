@@ -171,6 +171,17 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    let backend = match binding {
+        Some(binding) => match binding.dispatch {
+            Some(crate::ast::FunctionDispatch::Backend(op)) => Some(op),
+            _ => None,
+        },
+        None => crate::catalog::builtin_routines::BackendFunction::lookup(identity),
+    };
+    if let Some(op) = backend {
+        return FunctionVolatility::from_catalog_code(op.entry().volatility)
+            .expect("bootstrap procedure volatility");
+    }
     if let Some(observation) =
         crate::catalog::lock_observation::LockObservation::for_call(identity, binding)
     {
@@ -237,7 +248,6 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "transaction_timestamp"
                 | "current_schemas"
                 | "current_setting"
-                | "pg_backend_pid"
                 | "pg_my_temp_schema"
                 | "pg_is_other_temp_schema"
                 | "pg_trigger_depth"
@@ -332,7 +342,6 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "pg_sleep_until"
             | "pg_notify"
             | "pg_notification_queue_usage"
-            | "pg_blocking_pids"
             | "array_sample"
             | "nextval"
             | "currval"

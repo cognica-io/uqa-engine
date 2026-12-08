@@ -157,36 +157,10 @@ impl LockObservation {
 
     /// Look up an unbound SQL name at the catalog boundary.
     pub fn lookup(name: &str) -> Option<Self> {
-        let local = match name.split_once('.') {
-            Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
-            Some(_) => return None,
-            None => name,
-        };
+        let local = super::builtin_routines::local_catalog_name(name)?;
         Self::ALL
             .into_iter()
             .find(|item| item.identity().name.eq_ignore_ascii_case(local))
-    }
-
-    /// Recover the selected catalog signature when loading a previously stored binding.
-    pub(crate) fn from_stored_signature(binding: &FunctionBinding) -> Option<Self> {
-        if !binding.builtin || binding.object_id.is_some() || binding.resolution_error.is_some() {
-            return None;
-        }
-        let operation = Self::lookup(&binding.name)?;
-        let types = operation.identity().argument_types;
-        if types.len() != binding.argument_types.len() {
-            return None;
-        }
-        types
-            .iter()
-            .zip(&binding.argument_types)
-            .all(|(&oid, stored)| {
-                u32::try_from(oid)
-                    .ok()
-                    .and_then(OperandType::from_oid)
-                    .is_some_and(|ty| ty.catalog_name().eq_ignore_ascii_case(stored))
-            })
-            .then_some(operation)
     }
 
     pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {

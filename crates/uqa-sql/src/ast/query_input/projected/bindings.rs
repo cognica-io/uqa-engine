@@ -10,7 +10,7 @@ use crate::ast::{
     NumericOperator, OperatorResolutionError, RangeFunctionOperation, RoutineInvocationBinding,
     RoutineVariadicMode,
 };
-use crate::catalog::builtin_routines::TextOutputFunction;
+use crate::catalog::builtin_routines::{BackendFunction, TextOutputFunction};
 use crate::catalog::lock_observation::LockObservation;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
@@ -45,6 +45,7 @@ projected_enum!(FunctionDispatch {
     TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
     LockObservation(value),
+    Backend(value),
     TextOutput(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
@@ -122,6 +123,12 @@ projected_enum!(LockObservation {
     WaitEvents,
     MultiXactMembers,
     Activity
+});
+
+projected_enum!(BackendFunction {
+    CurrentPID,
+    BlockingPIDs,
+    ClearStatisticsSnapshot
 });
 
 projected_enum!(ObjectPrivilegeFunction {

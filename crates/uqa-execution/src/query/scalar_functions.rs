@@ -19,6 +19,7 @@ use crate::catalog::{
     sequence_introspection::SequenceIntrospectionContext,
 };
 use uqa_core::Value;
+use uqa_sql::catalog::builtin_routines::BackendFunction;
 use uqa_sql::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 use uqa_sql::{
     catalog::{
@@ -72,7 +73,8 @@ pub fn intercept_function(
         let graphs = require_scalar_context(context, &lower)?.graphs;
         return run_age_lifecycle(graphs, command, args, evaluate).map(Some);
     }
-    if is_catalog_scalar(&lower)
+    if BackendFunction::lookup(&lower).is_some()
+        || is_catalog_scalar(&lower)
         || uqa_sql::semantics::large_objects::LargeObjectFunction::named(&lower).is_some()
     {
         let values = args
@@ -129,8 +131,6 @@ fn is_catalog_scalar(name: &str) -> bool {
             name,
             "pg_get_expr"
                 | "pg_get_partkeydef"
-                | "pg_backend_pid"
-                | "pg_blocking_pids"
                 | "pg_my_temp_schema"
                 | "pg_is_other_temp_schema"
                 | "pg_trigger_depth"
@@ -177,9 +177,10 @@ fn pg_blocking_pids_value(
     session: &dyn ScalarSession,
     arguments: &[Value],
 ) -> Result<Value, SQLError> {
+    let name = BackendFunction::BlockingPIDs.entry().name;
     let [argument] = arguments else {
         return Err(SQLError::BadArity {
-            name: "pg_blocking_pids".into(),
+            name: name.into(),
             expected: "1".into(),
             actual: arguments.len(),
         });
@@ -192,7 +193,7 @@ fn pg_blocking_pids_value(
         })?,
         other => {
             return Err(SQLError::TypeMismatch(format!(
-                "pg_blocking_pids argument must be integer, got {other:?}"
+                "{name} argument must be integer, got {other:?}"
             )))
         }
     };
@@ -201,8 +202,30 @@ fn pg_blocking_pids_value(
         pids.into_iter()
             .map(|pid| Value::Int(i64::from(pid)))
             .collect(),
-        "pg_blocking_pids",
+        name,
     )
+}
+
+fn backend_value(
+    context: &ScalarFunctionContext<'_>,
+    function: BackendFunction,
+    arguments: &[Value],
+) -> Result<Value, SQLError> {
+    match function {
+        BackendFunction::CurrentPID => {
+            no_scalar_arguments(function.entry().name, arguments)?;
+            Ok(Value::Int(i64::from(context.session.backend_process_id())))
+        }
+        BackendFunction::BlockingPIDs => pg_blocking_pids_value(context.session, arguments),
+        BackendFunction::ClearStatisticsSnapshot => {
+            no_scalar_arguments(function.entry().name, arguments)?;
+            context
+                .catalog
+                .locks
+                .clear_activity_snapshot(context.catalog.session.backend_session_id());
+            Ok(Value::Void)
+        }
+    }
 }
 
 pub fn catalog_scalar_value(
@@ -268,15 +291,15 @@ fn catalog_scalar_value_with_control(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<Value, SQLError>> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
+    if let Some(function) = BackendFunction::lookup(&lower) {
+        return Some(backend_value(context, function, arguments));
+    }
     if let Some(function) = ObjectPrivilegeFunction::named(&lower) {
         return Some(object_privilege_value(
             context, function, arguments, control,
         ));
     }
     Some(match lower.as_ref() {
-        "pg_blocking_pids" => pg_blocking_pids_value(context.session, arguments),
-        "pg_backend_pid" => no_scalar_arguments(&lower, arguments)
-            .map(|()| Value::Int(i64::from(context.session.backend_process_id()))),
         "pg_my_temp_schema" => no_scalar_arguments(&lower, arguments)
             .map(|()| projection::pg_my_temp_schema_value(&context.catalog.catalog_read_view())),
         "pg_is_other_temp_schema" => projection::pg_is_other_temp_schema_value(
@@ -388,6 +411,11 @@ pub fn call_bound_builtin_with_control(
 ) -> Option<Result<uqa_core::memory::Produced<Value>, SQLError>> {
     if !binding.builtin {
         return None;
+    }
+    if let Some(uqa_sql::ast::FunctionDispatch::Backend(function)) = binding.dispatch {
+        return Some(evaluate_catalog_arguments(arguments, control, |values| {
+            backend_value(context, function, values)
+        }));
     }
     if let Some(uqa_sql::ast::FunctionDispatch::ObjectPrivilege(function)) = binding.dispatch {
         return Some(evaluate_catalog_arguments(arguments, control, |values| {

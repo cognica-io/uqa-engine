@@ -23,6 +23,7 @@ impl<'a> Input<'a, '_> {
                 | "TextOutput"
                 | "ObjectPrivilege"
                 | "LockObservation"
+                | "Backend"
                 | "BooleanTest"
                 | "Conditional"
                 | "ArraySlicesWithBounds"
@@ -66,6 +67,7 @@ impl<'a> Input<'a, '_> {
             "NumericOperator" => Ok(D::NumericOperator(unit(&self.unit_tag(token)?)?)),
             "ObjectPrivilege" => Ok(D::ObjectPrivilege(unit(&self.unit_tag(token)?)?)),
             "LockObservation" => Ok(D::LockObservation(unit(&self.unit_tag(token)?)?)),
+            "Backend" => Ok(D::Backend(unit(&self.unit_tag(token)?)?)),
             "BooleanTest" => Ok(D::BooleanTest(unit(&self.unit_tag(token)?)?)),
             "Conditional" => Ok(D::Conditional(unit(&self.unit_tag(token)?)?)),
             "ArraySlicesWithBounds" => Ok(D::ArraySlicesWithBounds(self.slice_bounds(token)?)),

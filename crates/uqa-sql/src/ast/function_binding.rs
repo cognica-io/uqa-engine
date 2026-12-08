@@ -189,6 +189,7 @@ pub enum FunctionDispatch {
     NumericOperator(NumericOperator),
     /// The selected set-returning lock observation procedure.
     LockObservation(crate::catalog::lock_observation::LockObservation),
+    Backend(crate::catalog::builtin_routines::BackendFunction),
     /// Read the selected object's ACL in the statement's catalog snapshot.
     ObjectPrivilege(crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction),
     /// SQL pattern syntax, retaining its selected binary operator after escape processing.
@@ -472,6 +473,7 @@ impl FunctionDispatch {
             Self::ValueNullTest { negated: true } => "IS NOT NULL",
             Self::ObjectPrivilege(function) => function.name(),
             Self::LockObservation(observation) => observation.identity().name,
+            Self::Backend(function) => function.entry().name,
             Self::BetweenSymmetric => "BETWEEN SYMMETRIC",
             Self::ToBinInt4 | Self::ToBinInt8 => "pg_catalog.to_bin",
             Self::ToHexInt4 | Self::ToHexInt8 => "pg_catalog.to_hex",
@@ -851,10 +853,9 @@ impl FunctionBinding {
 
     pub(crate) fn with_stored_dispatch(mut self) -> Self {
         if self.dispatch.is_none() {
-            self.dispatch = self.legacy_conditional().or_else(|| {
-                crate::catalog::lock_observation::LockObservation::from_stored_signature(&self)
-                    .map(FunctionDispatch::LockObservation)
-            });
+            self.dispatch = self
+                .legacy_conditional()
+                .or_else(|| crate::catalog::builtin_routines::stored_backend_dispatch(&self));
         }
         self
     }

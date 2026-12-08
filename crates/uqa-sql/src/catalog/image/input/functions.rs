@@ -8,7 +8,7 @@
 
 use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
-    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, LOCK_OBSERVATION_TAG, OBJECT_PRIVILEGE_TAG,
+    BACKEND_ROUTINE_TAG, CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, OBJECT_PRIVILEGE_TAG,
     TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
 };
 use super::{invalid, Fields, Input};
@@ -31,21 +31,17 @@ impl Fields<'_> {
         T::from_image_tag(self.binary.array::<1>().await?[0])
     }
 
-    async fn lock_observation(
-        &mut self,
-    ) -> Result<crate::catalog::lock_observation::LockObservation, SQLError> {
-        let oid = u32::from_le_bytes(self.binary.array().await?);
-        crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))
-            .ok_or_else(|| invalid("lock observation procedure OID"))
-    }
-
     async fn dispatch_payload(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
         use FunctionDispatch as D;
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             CATALOG_BINARY_TAG => D::CatalogBinary,
             TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
-            LOCK_OBSERVATION_TAG => D::LockObservation(self.lock_observation().await?),
+            BACKEND_ROUTINE_TAG => {
+                let oid = u32::from_le_bytes(self.binary.array().await?);
+                crate::catalog::builtin_routines::backend_dispatch(i64::from(oid))
+                    .ok_or_else(|| invalid("backend procedure OID"))?
+            }
             TYPE_SUPPORT_TAG => D::TypeSupport {
                 operation: self.operation().await?,
                 type_oid: u32::from_le_bytes(self.binary.array().await?),

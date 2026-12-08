@@ -105,6 +105,9 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn backend_session_id(&self) -> Option<u64> {
+        Some(self.session_id)
+    }
     fn current_role(&self) -> RoleReference {
         self.session_execution_view().current_role()
     }
@@ -154,6 +157,9 @@ impl CatalogSession for Engine {
     }
 }
 impl CatalogSession for SessionExecutionView<'_> {
+    fn backend_session_id(&self) -> Option<u64> {
+        Some(self.session_id)
+    }
     fn current_role(&self) -> RoleReference {
         SessionExecutionView::current_role(self)
     }

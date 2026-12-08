@@ -1,0 +1,244 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "clear_declaration",
+      "sql": "SELECT oid,prorettype,pronargs,proisstrict,provolatile,proparallel FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_stat_clear_snapshot()'::regprocedure"
+    },
+    {
+      "id": "consistency_setting",
+      "sql": "SELECT name,setting,context,vartype,boot_val,enumvals::text FROM pg_catalog.pg_settings WHERE name='stats_fetch_consistency'"
+    },
+    {
+      "id": "cache_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cache_setting",
+      "sql": "SET LOCAL stats_fetch_consistency = cache"
+    },
+    {
+      "id": "cache_first",
+      "sql": "SET application_name='first'"
+    },
+    {
+      "id": "cache_empty_filter",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_activity(0)"
+    },
+    {
+      "id": "cache_second",
+      "sql": "SET application_name='second'"
+    },
+    {
+      "id": "cache_retained",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "cache_clear",
+      "sql": "SELECT pg_catalog.pg_stat_clear_snapshot()::text AS cleared"
+    },
+    {
+      "id": "cache_refreshed",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "cache_third",
+      "sql": "SET application_name='third'"
+    },
+    {
+      "id": "cache_end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "cache_next_transaction",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "none_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "none_setting",
+      "sql": "SET LOCAL stats_fetch_consistency = none"
+    },
+    {
+      "id": "none_first",
+      "sql": "SET application_name='first'"
+    },
+    {
+      "id": "none_empty_filter",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_activity(0)"
+    },
+    {
+      "id": "none_second",
+      "sql": "SET application_name='second'"
+    },
+    {
+      "id": "none_retained",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "none_clear",
+      "sql": "SELECT pg_catalog.pg_stat_clear_snapshot()::text AS cleared"
+    },
+    {
+      "id": "none_refreshed",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "none_third",
+      "sql": "SET application_name='third'"
+    },
+    {
+      "id": "none_end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "none_next_transaction",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "snapshot_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "snapshot_setting",
+      "sql": "SET LOCAL stats_fetch_consistency = snapshot"
+    },
+    {
+      "id": "snapshot_first",
+      "sql": "SET application_name='first'"
+    },
+    {
+      "id": "snapshot_empty_filter",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_activity(0)"
+    },
+    {
+      "id": "snapshot_second",
+      "sql": "SET application_name='second'"
+    },
+    {
+      "id": "snapshot_retained",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "snapshot_clear",
+      "sql": "SELECT pg_catalog.pg_stat_clear_snapshot()::text AS cleared"
+    },
+    {
+      "id": "snapshot_refreshed",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "snapshot_third",
+      "sql": "SET application_name='third'"
+    },
+    {
+      "id": "snapshot_end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "snapshot_next_transaction",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "savepoint_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "savepoint_outer",
+      "sql": "SET LOCAL application_name='outer'"
+    },
+    {
+      "id": "savepoint",
+      "sql": "SAVEPOINT observer"
+    },
+    {
+      "id": "savepoint_inner",
+      "sql": "SET LOCAL application_name='inner'"
+    },
+    {
+      "id": "savepoint_first_read",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "savepoint_rollback",
+      "sql": "ROLLBACK TO observer"
+    },
+    {
+      "id": "savepoint_retained",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "savepoint_clear",
+      "sql": "SELECT pg_catalog.pg_stat_clear_snapshot() IS NULL AS null_void"
+    },
+    {
+      "id": "savepoint_refreshed",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "savepoint_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "shadow_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA activity_routines"
+    },
+    {
+      "id": "shadow_function",
+      "sql": "CREATE FUNCTION activity_routines.pg_stat_clear_snapshot() RETURNS text LANGUAGE SQL AS $$ SELECT 'user routine'::text $$"
+    },
+    {
+      "id": "shadow_overload",
+      "sql": "CREATE FUNCTION activity_routines.pg_stat_clear_snapshot(integer) RETURNS integer LANGUAGE SQL AS $$ SELECT $1 $$"
+    },
+    {
+      "id": "shadow_path",
+      "sql": "SET LOCAL search_path=activity_routines,pg_catalog"
+    },
+    {
+      "id": "shadow_first",
+      "sql": "SET LOCAL application_name='captured'"
+    },
+    {
+      "id": "shadow_capture",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "shadow_next",
+      "sql": "SET LOCAL application_name='changed'"
+    },
+    {
+      "id": "shadow_invoke",
+      "sql": "SELECT pg_stat_clear_snapshot() AS chosen,pg_stat_clear_snapshot(7) AS overloaded"
+    },
+    {
+      "id": "shadow_retained",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "shadow_qualified",
+      "sql": "SELECT pg_catalog.pg_stat_clear_snapshot()::text AS cleared"
+    },
+    {
+      "id": "shadow_refreshed",
+      "sql": "SELECT application_name FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "shadow_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "invalid_overload",
+      "sql": "SELECT pg_catalog.pg_stat_clear_snapshot(1)"
+    }
+  ]
+}

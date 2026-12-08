@@ -83,7 +83,7 @@ impl BackendState {
 #[derive(Clone, Debug)]
 pub struct BackendCommand {
     pub state: BackendState,
-    pub query: String,
+    pub query: Arc<String>,
     pub query_start: Option<i64>,
     pub transaction_start: Option<i64>,
     pub state_change: Option<i64>,
@@ -93,7 +93,7 @@ impl BackendCommand {
     pub fn connected(now: i64) -> Self {
         Self {
             state: BackendState::Idle,
-            query: String::new(),
+            query: Arc::default(),
             query_start: None,
             transaction_start: None,
             state_change: Some(now),
@@ -114,7 +114,7 @@ impl BackendCommand {
             _ => transaction_start,
         };
         if state == BackendState::Disabled {
-            self.query.clear();
+            self.replace_query("");
             self.query_start = None;
             self.state_change = None;
             return;
@@ -126,9 +126,17 @@ impl BackendCommand {
             while !sql.is_char_boundary(end) {
                 end -= 1;
             }
-            self.query.clear();
-            self.query.push_str(&sql[..end]);
+            self.replace_query(&sql[..end]);
             self.query_start = Some(now);
+        }
+    }
+
+    fn replace_query(&mut self, sql: &str) {
+        if let Some(buffer) = Arc::get_mut(&mut self.query) {
+            buffer.clear();
+            buffer.push_str(sql);
+        } else {
+            self.query = Arc::new(sql.to_owned());
         }
     }
 }
@@ -136,10 +144,9 @@ impl BackendCommand {
 #[derive(Clone, Debug)]
 pub struct BackendActivity {
     pub authenticated: Option<RoleIdentity>,
-    pub application_name: String,
+    pub application_name: Arc<str>,
     pub backend_start: i64,
     pub transaction_id: Option<u32>,
-    pub wait: Option<uqa_sql::catalog::wait_events::BackendWait>,
     pub command: BackendCommand,
     pub connection: BackendConnection,
 }
@@ -147,4 +154,5 @@ pub struct BackendActivity {
 /// The backend registry borrows a live source for each session and drops the registration on disconnect.
 pub trait BackendActivitySource: Send + Sync {
     fn activity(&self, transaction_id: Option<u32>) -> Option<BackendActivity>;
+    fn wait_event(&self) -> Option<uqa_sql::catalog::wait_events::BackendWait>;
 }

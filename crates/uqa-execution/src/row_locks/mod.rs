@@ -34,7 +34,9 @@ pub mod temporary_roles;
 mod transaction_locks;
 pub use status::{LockTarget, ObservedLock};
 mod waits;
-pub use transaction_locks::{TransactionLock, TransactionLockId, VirtualTransactionId};
+pub use transaction_locks::{
+    TransactionLock, TransactionLockId, VirtualTransaction, VirtualTransactionId,
+};
 
 pub use change_gate::{RowChangePreparation, RowChangePublication};
 use change_resolution::{

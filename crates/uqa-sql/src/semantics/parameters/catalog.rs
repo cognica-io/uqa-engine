@@ -486,6 +486,15 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the maximum allowed duration of any statement.",
     ),
     define(
+        "stats_fetch_consistency",
+        enumerated(1, &[EnumOption::listed("none", 0), EnumOption::listed("cache", 1), EnumOption::listed("snapshot", 2)]),
+        ParameterContext::User,
+        CUMULATIVE_STATISTICS,
+        "Sets the consistency of accesses to statistics data.",
+        None,
+        ParameterFlags::NONE,
+    ),
+    define(
         "TimeZone",
         string("GMT"),
         ParameterContext::User,

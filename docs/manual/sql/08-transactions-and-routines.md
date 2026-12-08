@@ -83,6 +83,8 @@ A role can inspect its own sessions and sessions whose login role it inherits. S
 
 Join `pg_catalog.pg_stat_ssl` or `pg_catalog.pg_stat_gssapi` on `pid` to inspect the security properties supplied by the connection manager. For a local connection, `client_port` is `-1`, `client_addr` is null, and the SSL and GSS encryption flags are false.
 
+The first activity query in a transaction captures the session list, command text and state for subsequent reads. Wait events remain live. Call `pg_catalog.pg_stat_clear_snapshot()` to see new or disconnected sessions and updated commands within the same transaction. A new transaction reads a fresh snapshot.
+
 ## Savepoints
 
 ```sql

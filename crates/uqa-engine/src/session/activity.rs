@@ -53,12 +53,19 @@ impl BackendActivitySource for SessionContext {
         };
         Some(BackendActivity {
             authenticated,
-            application_name: self.setting("application_name"),
+            application_name: self.setting("application_name").into(),
             backend_start: self.backend_started_at_micros,
             transaction_id,
-            wait: *self.activity_wait.lock(),
             command,
             connection,
         })
+    }
+
+    fn wait_event(&self) -> Option<uqa_sql::catalog::wait_events::BackendWait> {
+        if self.closure.is_open() {
+            *self.activity_wait.lock()
+        } else {
+            None
+        }
     }
 }

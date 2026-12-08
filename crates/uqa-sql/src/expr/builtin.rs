@@ -25,6 +25,10 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
     let folded = lowercase_function_name(name);
+    if let Some(function) = crate::catalog::builtin_routines::BackendFunction::lookup(&folded) {
+        let entry = function.entry();
+        return (entry.argument_types.len() == argument_count).then_some(entry.strict);
+    }
     if let Some(kind) = crate::ast::ConditionalExpression::from_name(&folded) {
         return kind.accepts_arity(argument_count).then_some(false);
     }
@@ -252,6 +256,7 @@ pub fn bound_scalar_function_strictness(
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
             FunctionDispatch::LockObservation(operation) => Some(operation.entry().strict),
+            FunctionDispatch::Backend(function) => Some(function.entry().strict),
             FunctionDispatch::Concat { oid } => oid.map_or(Some(false), |oid| {
                 crate::type_resolution::concatenation::selected(oid)
                     .map(|operator| operator.procedure().strict)

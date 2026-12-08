@@ -9,7 +9,22 @@
 use super::RowLockManager;
 use crate::catalog::activity::{BackendActivity, BackendActivitySource};
 use std::sync::{Arc, Weak};
+use uqa_sql::catalog::wait_events::BackendWait;
 use uqa_sql::SQLError;
+
+pub(crate) struct BackendActivityRecord {
+    pub(crate) pid: i32,
+    pub(crate) activity: BackendActivity,
+    source: Weak<dyn BackendActivitySource>,
+}
+
+impl BackendActivityRecord {
+    pub(crate) fn wait_event(&self) -> Option<BackendWait> {
+        self.source.upgrade()?.wait_event()
+    }
+}
+
+pub(crate) type BackendActivityRows = Arc<[BackendActivityRecord]>;
 
 impl RowLockManager {
     /// Bind the lock manager's session number to the SQL backend PID assigned by the database.
@@ -46,25 +61,51 @@ impl RowLockManager {
         Ok(session)
     }
 
-    pub fn backend_activity(&self, pid: Option<i32>) -> Vec<(i32, BackendActivity)> {
-        let backends: Vec<_> = self
+    fn virtual_transaction(&self, session: Option<u64>) -> Option<Arc<super::VirtualTransaction>> {
+        self.state.lock().backends.get(&session?)?.active.upgrade()
+    }
+
+    pub(crate) fn backend_activity(&self, observer: Option<u64>) -> BackendActivityRows {
+        let Some(transaction) = self.virtual_transaction(observer) else {
+            return self.capture_backend_activity();
+        };
+        let mut snapshot = transaction.activity_snapshot.lock();
+        Arc::clone(snapshot.get_or_insert_with(|| self.capture_backend_activity()))
+    }
+
+    pub(crate) fn clear_activity_snapshot(&self, observer: Option<u64>) {
+        if let Some(transaction) = self.virtual_transaction(observer) {
+            *transaction.activity_snapshot.lock() = None;
+        }
+    }
+
+    fn capture_backend_activity(&self) -> BackendActivityRows {
+        let mut backends: Vec<_> = self
             .state
             .lock()
             .backends
             .values()
-            .filter(|backend| pid.is_none_or(|pid| pid == backend.pid))
             .filter_map(|backend| {
                 Some((
+                    backend.number,
                     backend.pid,
                     backend.top_level_xid(),
-                    backend.activity.as_ref()?.upgrade()?,
+                    backend.activity.as_ref()?.clone(),
                 ))
             })
             .collect();
         // Session state may itself require the lock manager. Release the registry before reading it.
+        backends.sort_unstable_by_key(|(number, ..)| *number);
         backends
             .into_iter()
-            .filter_map(|(pid, xid, backend)| Some((pid, backend.activity(xid)?)))
+            .filter_map(|(_, pid, xid, source)| {
+                let activity = source.upgrade()?.activity(xid)?;
+                Some(BackendActivityRecord {
+                    pid,
+                    activity,
+                    source,
+                })
+            })
             .collect()
     }
 

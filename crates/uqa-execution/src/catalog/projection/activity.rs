@@ -129,6 +129,9 @@ fn statuses(
     let current = context.current_role();
     let inherits = |role| role_inherits(&definitions.roles, definitions, &current, &role);
     let all = inherits(PredefinedRole::READ_ALL_STATS.identity);
+    let activity = context
+        .locks
+        .backend_activity(context.session.backend_session_id());
     let waits: HashMap<_, _> = context
         .locks
         .observed_locks()?
@@ -136,16 +139,18 @@ fn statuses(
         .filter(|lock| lock.wait_started.is_some())
         .map(|lock| (lock.pid, lock.target.wait_event()))
         .collect();
-    Ok(context
-        .locks
-        .backend_activity(pid)
-        .into_iter()
-        .map(|(pid, backend)| {
+    Ok(activity
+        .iter()
+        .filter(|record| pid.is_none_or(|pid| pid == record.pid))
+        .map(|record| {
+            let backend = &record.activity;
             let details = all || backend.authenticated.is_some_and(inherits);
-            let wait = backend.wait.or_else(|| waits.get(&pid).copied());
+            let wait = record
+                .wait_event()
+                .or_else(|| waits.get(&record.pid).copied());
             Status {
-                pid,
-                backend,
+                pid: record.pid,
+                backend: backend.clone(),
                 details,
                 wait,
             }

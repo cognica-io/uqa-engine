@@ -20,6 +20,10 @@ fn backend_activity_matches_postgresql(#[case] provider: usize) {
         &engine,
         include_str!("../../../../tests/parity/pg18/backend_activity.expected.json"),
     );
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/backend_activity_snapshot.expected.json"),
+    );
 }
 
 #[rstest::rstest]
@@ -117,6 +121,8 @@ fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provide
     let limit = usize::try_from(buffer_bytes).unwrap() - 1;
     assert!(query.starts_with(last_query));
     assert!(last_query.len() <= limit && limit - last_query.len() < "한".len());
+    observer.sql("BEGIN", &[]).unwrap();
+    assert_eq!(status()["query"], row["query"]);
     observer.sql("SET ROLE reader", &[]).unwrap();
     let masked = status();
     assert_eq!(masked["usename"], Value::Str("reporter".into()));
@@ -136,6 +142,7 @@ fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provide
         )
         .unwrap();
     assert_eq!(status()["query"], row["query"]);
+    observer.sql("COMMIT", &[]).unwrap();
     let error = peer.sql("SELECT 1/0", &[]).unwrap_err();
     assert_eq!(error.sqlstate(), Some("22012"));
     let failed = status();
@@ -145,8 +152,17 @@ fn observing_a_second_login_tracks_its_transaction_and_transport(#[case] provide
     );
     assert_eq!(failed["in_xact"], Value::Bool(false));
     peer.sql("ROLLBACK", &[]).unwrap();
+    observer.sql("BEGIN", &[]).unwrap();
     assert_eq!(status()["query"], Value::Str("ROLLBACK".into()));
     peer.close().unwrap();
+    let departed = status();
+    assert_eq!(departed["query"], Value::Str("ROLLBACK".into()));
+    assert_eq!(departed["wait_event_type"], Value::Null);
+    assert_eq!(departed["wait_event"], Value::Null);
+    for sql in [ssl, gss] {
+        assert_eq!(observer.sql(sql, &pid).unwrap().rows.len(), 1);
+    }
+    observer.sql("COMMIT", &[]).unwrap();
     for sql in [activity, ssl, gss] {
         assert!(observer.sql(sql, &pid).unwrap().rows.is_empty());
     }
@@ -173,18 +189,29 @@ fn active_lock_wait_reports_the_outer_command_until_rollback(#[case] provider: u
     waiter.sql("SET lock_timeout='60s'; BEGIN", &[]).unwrap();
     let query = "LOCK TABLE activity_lock IN ACCESS SHARE MODE";
     let pid = waiter.backend_process_id();
+    let params = [SQLParam::Scalar(Value::Int(i64::from(pid)))];
+    let activity = "SELECT query, state, wait_event_type, wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer";
+    observer.sql("BEGIN", &[]).unwrap();
+    let initial = observer.sql(activity, &params).unwrap().rows.remove(0);
     let schedule = crate::waits::LockWait::between(&observer, &waiter, &holder);
     let worker = std::thread::spawn(move || {
         let result = waiter.sql(query, &[]);
         (result, waiter)
     });
     let blocked = schedule.observed(&worker);
-    let status = observer.sql("SELECT query, state, wait_event_type, wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer", &[SQLParam::Scalar(Value::Int(i64::from(pid)))]);
+    let retained = observer.sql(activity, &params);
+    let status = observer
+        .sql("SELECT pg_catalog.pg_stat_clear_snapshot()", &[])
+        .and_then(|_| observer.sql(activity, &params));
     holder.sql("ROLLBACK", &[]).unwrap();
     let (result, waiter) = worker.join().unwrap();
     result.unwrap();
     waiter.sql("ROLLBACK", &[]).unwrap();
     assert!(blocked);
+    let retained = retained.unwrap().rows.remove(0);
+    assert_eq!(retained["query"], initial["query"]);
+    assert_eq!(retained["state"], Value::Str("idle in transaction".into()));
+    assert_eq!(retained["wait_event"], Value::Str("relation".into()));
     let row = &status.unwrap().rows[0];
     for (column, expected) in [
         ("query", query),
@@ -194,6 +221,11 @@ fn active_lock_wait_reports_the_outer_command_until_rollback(#[case] provider: u
     ] {
         assert_eq!(row[column], Value::Str(expected.into()));
     }
+    let idle_peer = observer.sql(activity, &params).unwrap().rows.remove(0);
+    assert_eq!(idle_peer["query"], row["query"]);
+    assert_eq!(idle_peer["state"], row["state"]);
+    assert_eq!(idle_peer["wait_event"], Value::Str("ClientRead".into()));
+    observer.sql("COMMIT", &[]).unwrap();
 
     waiter.sql("SET track_activities = off", &[]).unwrap();
     let idle = observer.sql("SELECT state, query, wait_event_type, wait_event FROM pg_catalog.pg_stat_activity WHERE pid=$1::integer", &[SQLParam::Scalar(Value::Int(i64::from(pid)))]).unwrap();

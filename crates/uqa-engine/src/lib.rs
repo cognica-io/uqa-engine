@@ -365,7 +365,7 @@ struct TransactionFrame {
     /// The outer transaction's tuple command sequence, shared across all of its savepoints.
     tuple_commands: Option<Arc<uqa_execution::query::scope::TransactionCommandCounter>>,
     /// The outer frame owns the virtual transaction until completion or top-level abort.
-    virtual_transaction: Option<Arc<row_locks::TransactionLock>>,
+    virtual_transaction: Option<Arc<row_locks::VirtualTransaction>>,
     savepoints: Vec<TransactionSavepoint>,
     session_snapshot: SessionStateSnapshot,
     data_snapshot: transactions::FrameDataSnapshot,
