@@ -1305,6 +1305,64 @@
       "id": "shadow_catalog_denied"
     },
     {
+      "sql": "SELECT count(*) AS present FROM \"pg_catalog\".\"pg_get_shmem_allocations\"()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_shmem_allocations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "quoted_catalog_denied"
+    },
+    {
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"() AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "41"
+            ]
+          ]
+        }
+      ],
+      "id": "quoted_shadow_selected"
+    },
+    {
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"(7) AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "8"
+            ]
+          ]
+        }
+      ],
+      "id": "quoted_overload_selected"
+    },
+    {
       "sql": "RESET search_path",
       "command_tags": [
         "RESET"
@@ -1398,7 +1456,7 @@
   "provenance": {
     "reference": "PostgreSQL 18.4 on Linux ARM64",
     "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
-    "input_sha256": "bb54ffc0c1715718f848b7295fb5ccfee84d0497b9b7b2499b6d6dc594e527c9",
+    "input_sha256": "80e329bcf5be8aeab3ca93c7a7f9feecad582f8d1a898067a31b40f2de024183",
     "options": [
       "--rows",
       "--details"

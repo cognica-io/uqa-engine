@@ -9,6 +9,7 @@
 use super::PG18_BUILTIN_ROUTINE_GROUPS;
 use crate::ast::FunctionDispatch;
 use crate::catalog::lock_observation::LockObservation;
+use uqa_core::memory::ProductionControl;
 
 pub use crate::catalog::security::builtin_routines::BuiltinRoutineIdentity;
 
@@ -16,12 +17,16 @@ pub use crate::catalog::security::builtin_routines::BuiltinRoutineIdentity;
 pub fn declaration_oid(
     name: &str,
     types: &[String],
-    control: &uqa_core::memory::ProductionControl<'_>,
+    control: &ProductionControl<'_>,
 ) -> Result<Option<u32>, crate::SQLError> {
-    control.check()?;
-    let Some(local) = local_catalog_name(name) else {
-        return Ok(None);
-    };
+    with_catalog_name(name, control, |local| signature_oid(local, types, control))
+}
+
+fn signature_oid(
+    local: &str,
+    types: &[String],
+    control: &ProductionControl<'_>,
+) -> Result<Option<u32>, crate::SQLError> {
     for entry in super::bootstrap_routines_named(local) {
         if entry.argument_types.len() != types.len() {
             continue;
@@ -40,7 +45,7 @@ pub fn declaration_oid(
         }
     }
     Ok(if types.is_empty() {
-        named_routine_oid(name)
+        additional_routine_oid(local)
     } else {
         None
     })
@@ -48,17 +53,55 @@ pub fn declaration_oid(
 
 /// A registry call selected by name has its published registry identity.
 pub(crate) fn named_routine_oid(name: &str) -> Option<u32> {
-    let local = local_catalog_name(name)?;
+    lookup_catalog_name(name, additional_routine_oid)
+}
+
+pub(crate) fn named_routine_oid_with_control(
+    name: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<u32>, crate::SQLError> {
+    with_catalog_name(name, control, |local| Ok(additional_routine_oid(local)))
+}
+
+fn additional_routine_oid(local: &str) -> Option<u32> {
     additional_identities()
         .find(|routine| routine.name == local)
         .map(|routine| routine.oid)
 }
 
-pub(crate) fn local_catalog_name(name: &str) -> Option<&str> {
-    match name.split_once('.') {
-        Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => Some(local),
-        Some(_) => None,
-        None => Some(name),
+pub(crate) fn lookup_catalog_name<T>(
+    name: &str,
+    select: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    with_catalog_name(name, &ProductionControl::uncontrolled(), |local| {
+        Ok(select(local))
+    })
+    .expect("uncontrolled catalog name lookup")
+}
+
+fn with_catalog_name<T>(
+    name: &str,
+    control: &ProductionControl<'_>,
+    select: impl FnOnce(&str) -> Result<Option<T>, crate::SQLError>,
+) -> Result<Option<T>, crate::SQLError> {
+    control.check()?;
+    // A canonical catalog reference already borrows the same identifier that the SQL name scanner returns.
+    let local = name.strip_prefix("pg_catalog.").unwrap_or(name);
+    if !local.is_empty()
+        && local.len() <= crate::catalog::name::MAX_BYTES
+        && local
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        return select(local);
+    }
+    let Some(parts) = crate::parse_regobject_name_with_control(name, control)? else {
+        return Ok(None);
+    };
+    match parts.as_slice() {
+        [local] => select(local),
+        [schema, local] if schema == "pg_catalog" => select(local),
+        _ => Ok(None),
     }
 }
 

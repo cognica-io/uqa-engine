@@ -8,9 +8,7 @@
 
 use crate::catalog::security::roles::persistence::RoleCatalogSnapshot;
 use crate::catalog::{
-    context::CatalogContext,
-    projection::{builtin_routine_identities, BuiltinRoutineIdentity},
-    CatalogReadView,
+    context::CatalogContext, projection::BuiltinRoutineIdentity, CatalogReadView,
 };
 use uqa_core::memory::RetainedValue;
 use uqa_sql::catalog::{
@@ -107,15 +105,32 @@ impl BuiltinRoutinePermissions {
         arguments: &[Option<uqa_sql::ColumnType>],
         window: bool,
     ) -> Result<(), SQLError> {
-        if self.unrestricted() {
+        self.require_set_call(name, arguments.len(), window, || Ok(arguments))
+    }
+
+    pub(crate) fn require_set_call<A: AsRef<[Option<uqa_sql::ColumnType>]>>(
+        &self,
+        name: &str,
+        arity: usize,
+        window: bool,
+        argument_types: impl FnOnce() -> Result<A, SQLError>,
+    ) -> Result<(), SQLError> {
+        let Some(authority) = &self.restricted else {
             return Ok(());
-        }
+        };
         if let Some(routine) =
-            uqa_sql::catalog::security::builtin_routines::selection::select_set_call(
+            uqa_sql::catalog::security::builtin_routines::selection::select_restricted_set_call(
                 name,
-                arguments,
+                arity,
                 window,
-                builtin_routine_identities(),
+                |oid| {
+                    uqa_sql::catalog::security::builtin_routines::execute_acl(
+                        oid,
+                        &authority.overrides,
+                    )
+                    .is_some()
+                },
+                argument_types,
             )?
         {
             self.require_selected(routine)?;

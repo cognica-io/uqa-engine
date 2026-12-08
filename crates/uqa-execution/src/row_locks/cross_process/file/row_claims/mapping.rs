@@ -56,6 +56,7 @@ impl Mapping {
         }
     }
 
+    #[cfg_attr(not(target_os = "linux"), allow(clippy::unused_self))] // Only Linux can query the mapping's NUMA placement.
     #[allow(unsafe_code)] // TableLock holds the underlying file extent and excludes peer writes.
     pub(super) fn placement(
         &mut self,

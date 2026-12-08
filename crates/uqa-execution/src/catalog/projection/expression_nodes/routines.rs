@@ -9,10 +9,10 @@
 use uqa_sql::{
     ast::FunctionBinding,
     catalog::{
+        builtin_routines::bootstrap_routine_by_oid,
         node_tree::expressions::{
             select_routine, ExpressionRoutines, RoutineDeclaration, RoutineIdentity,
         },
-        type_metadata,
     },
     type_resolution::{
         resolve_fixed_builtin_call, ResolvedFunctionOverload, RoutineCallDescriptor,
@@ -89,18 +89,10 @@ impl Routines<'_, '_> {
         call: RoutineCallDescriptor<'_>,
     ) -> Result<RoutineIdentity, SQLError> {
         if selected.binding.builtin {
-            let names = uqa_sql::parse_regobject_name(&selected.binding.name)
-                .ok_or_else(|| SQLError::Internal("invalid selected builtin name".into()))?;
-            let local = names.last().expect("parsed routine name");
-            let oids = selected
+            let entry = selected
                 .binding
-                .argument_types
-                .iter()
-                .map(|name| type_metadata::routine_type_oid(name))
-                .collect::<Vec<_>>();
-            let entry = bootstrap_routines_named(local)
-                .iter()
-                .find(|entry| entry.argument_types == oids)
+                .builtin_oid
+                .and_then(|oid| bootstrap_routine_by_oid(i64::from(oid)))
                 .ok_or_else(|| {
                     SQLError::Internal(format!(
                         "selected builtin {} has no catalog signature",

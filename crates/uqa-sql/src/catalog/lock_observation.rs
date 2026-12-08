@@ -198,10 +198,11 @@ impl LockObservation {
 
     /// Look up an unbound SQL name at the catalog boundary.
     pub fn lookup(name: &str) -> Option<Self> {
-        let local = super::builtin_routines::local_catalog_name(name)?;
-        Self::ALL
-            .into_iter()
-            .find(|item| item.identity().name.eq_ignore_ascii_case(local))
+        super::builtin_routines::lookup_catalog_name(name, |local| {
+            Self::ALL
+                .into_iter()
+                .find(|item| item.identity().name == local)
+        })
     }
 
     pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {

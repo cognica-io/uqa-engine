@@ -32,6 +32,7 @@ pub(crate) struct SharedMemoryLayout {
 
 impl SharedMemoryLayout {
     /// Only the mapped prefix is shared memory. A larger claim table continues with positioned file I/O.
+    #[cfg(any(test, windows, all(unix, not(target_os = "emscripten"))))]
     pub(super) fn from_mapping(
         mapped: u64,
         allocated: u64,

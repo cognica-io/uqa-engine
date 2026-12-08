@@ -826,7 +826,8 @@ impl FunctionBinding {
         input_collation: Option<crate::catalog::collations::CollationSelection>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Self>, crate::SQLError> {
-        let builtin_oid = crate::catalog::builtin_routines::named_routine_oid(name);
+        let builtin_oid =
+            crate::catalog::builtin_routines::named_routine_oid_with_control(name, control)?;
         let (name, memory) = control
             .copy_text(name)?
             .into_boxed_str(control)?

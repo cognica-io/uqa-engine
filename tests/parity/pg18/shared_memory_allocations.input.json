@@ -233,6 +233,18 @@
       "sql": "SELECT count(*) AS present FROM pg_catalog.pg_get_shmem_allocations()"
     },
     {
+      "id": "quoted_catalog_denied",
+      "sql": "SELECT count(*) AS present FROM \"pg_catalog\".\"pg_get_shmem_allocations\"()"
+    },
+    {
+      "id": "quoted_shadow_selected",
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"() AS value"
+    },
+    {
+      "id": "quoted_overload_selected",
+      "sql": "SELECT \"shmem_app\".\"pg_get_shmem_allocations\"(7) AS value"
+    },
+    {
       "id": "shadow_reset_path",
       "sql": "RESET search_path"
     },

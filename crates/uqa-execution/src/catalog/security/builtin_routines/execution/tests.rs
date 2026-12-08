@@ -108,6 +108,44 @@ fn retained_builtin_authority_uses_the_selected_declaration_and_kind() {
 }
 
 #[test]
+fn set_call_authority_infers_only_applicable_overloads_with_privileges() {
+    let permissions = permissions();
+    for (name, arity, window) in [
+        ("count", 0, false),
+        ("pg_catalog.rank", 0, true),
+        ("public.sum", 1, false),
+        ("sum", 2, false),
+        ("lower", 1, false),
+    ] {
+        permissions
+            .require_set_call(
+                name,
+                arity,
+                window,
+                || -> Result<Vec<Option<uqa_sql::ColumnType>>, SQLError> {
+                    panic!("unexpected type inference for {name}")
+                },
+            )
+            .unwrap();
+    }
+    for (argument, denied) in [
+        (uqa_sql::ColumnType::Integer, true),
+        (uqa_sql::ColumnType::BigInteger, false),
+    ] {
+        let mut inferred = false;
+        let result = permissions.require_set_call(r#""pg_catalog"."sum""#, 1, false, || {
+            inferred = true;
+            Ok([Some(argument)])
+        });
+        assert!(inferred);
+        assert_eq!(
+            result.err().as_ref().and_then(SQLError::sqlstate),
+            denied.then_some("42501")
+        );
+    }
+}
+
+#[test]
 fn builtin_permission_snapshots_and_bootstrap_authority_are_retained() {
     let revoked = permissions();
     let authority = revoked.restricted.as_ref().unwrap();

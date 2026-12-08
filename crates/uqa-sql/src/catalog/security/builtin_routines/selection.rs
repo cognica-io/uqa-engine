@@ -7,6 +7,7 @@
 //! Select the catalog declaration of analyzed aggregate and window kernels.
 
 use super::BuiltinRoutineIdentity;
+use crate::catalog::builtin_routines::{bootstrap_routines_named, lookup_catalog_name};
 use crate::{
     ColumnType, MatchedRoutineSignature, RankedFunctionMatch, RoutineCallDescriptor,
     RoutineParameterDescriptor, SQLError,
@@ -26,17 +27,53 @@ pub fn select_set_call(
     {
         return Ok(None);
     }
+    select_candidates(
+        name,
+        arguments,
+        window,
+        identities.filter(|identity| {
+            identity.name == local && set_candidate(identity, arguments.len(), window)
+        }),
+    )
+}
+
+/// Infer argument types only when an applicable catalog declaration has an EXECUTE ACL. Ranking still considers every applicable overload.
+pub fn select_restricted_set_call<A: AsRef<[Option<ColumnType>]>>(
+    name: &str,
+    arity: usize,
+    window: bool,
+    has_acl: impl Fn(u32) -> bool,
+    argument_types: impl FnOnce() -> Result<A, SQLError>,
+) -> Result<Option<BuiltinRoutineIdentity>, SQLError> {
+    let rows = lookup_catalog_name(name, |local| Some(bootstrap_routines_named(local)))
+        .unwrap_or_default();
+    let candidates = rows
+        .iter()
+        .map(|row| row.identity())
+        .filter(|identity| set_candidate(identity, arity, window));
+    if !candidates.clone().any(|routine| has_acl(routine.oid)) {
+        return Ok(None);
+    }
+    select_candidates(name, argument_types()?.as_ref(), window, candidates)
+}
+
+fn set_candidate(identity: &BuiltinRoutineIdentity, arity: usize, window: bool) -> bool {
+    identity.argument_types.len() == arity
+        && (identity.kind == 'a' || (window && identity.kind == 'w'))
+}
+
+fn select_candidates(
+    name: &str,
+    arguments: &[Option<ColumnType>],
+    window: bool,
+    identities: impl Iterator<Item = BuiltinRoutineIdentity>,
+) -> Result<Option<BuiltinRoutineIdentity>, SQLError> {
     let names = vec![None; arguments.len()];
     let mut candidates = Vec::new();
-    for identity in identities.filter(|identity| {
-        identity.name == local && identity.argument_types.len() == arguments.len()
-    }) {
+    for identity in identities {
         // Analysis accepts each ordinary window kernel by name and arity; its declaration includes the polymorphic pseudo-types, not the concrete input types.
         if window && identity.kind == 'w' {
             return Ok(Some(identity));
-        }
-        if identity.kind != 'a' {
-            continue;
         }
         let parameters = identity
             .argument_types

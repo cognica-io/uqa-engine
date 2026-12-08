@@ -96,6 +96,24 @@ fn stored_catalog_bindings_retain_the_selected_oid_and_upgrade_older_signatures(
         Some(oid)
     );
     assert!(compare(&legacy.to_string()));
+    for (spelling, expected) in [
+        (r#""pg_catalog"."pg_get_shmem_allocations""#, Some(oid)),
+        (r#"PG_CATALOG."pg_get_shmem_allocations""#, Some(oid)),
+        (r#""PG_CATALOG"."pg_get_shmem_allocations""#, None),
+        (r#""pg_catalog"."PG_GET_SHMEM_ALLOCATIONS""#, None),
+        (r#""pg_catalog.pg_get_shmem_allocations""#, None),
+    ] {
+        let mut quoted = legacy.clone();
+        quoted["name"] = serde_json::json!(spelling);
+        assert!(compare(&quoted.to_string()));
+        assert_eq!(
+            serde_json::from_value::<FunctionBinding>(quoted)
+                .unwrap()
+                .builtin_oid,
+            expected,
+            "{spelling}"
+        );
+    }
     let mut selected = legacy;
     selected["builtin_oid"] = serde_json::json!(oid);
     selected["name"] = serde_json::json!("a display spelling");

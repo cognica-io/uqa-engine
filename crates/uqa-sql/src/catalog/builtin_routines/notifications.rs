@@ -41,10 +41,9 @@ impl BackendFunction {
     }
 
     pub fn lookup(name: &str) -> Option<Self> {
-        let local = super::local_catalog_name(name)?;
-        Self::ALL
-            .into_iter()
-            .find(|op| op.entry().name.eq_ignore_ascii_case(local))
+        super::lookup_catalog_name(name, |local| {
+            Self::ALL.into_iter().find(|op| op.entry().name == local)
+        })
     }
 }
 
