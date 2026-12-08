@@ -151,6 +151,53 @@ static void metadata(uqa_engine engine, uqa_result result) {
     }
 }
 
+static void inet_descriptor(uqa_type type) {
+    uqa_type_kind kind = UQA_TYPE_UNKNOWN;
+    uint32_t oid = 0;
+    uqa_string_view name = {NULL, 0};
+    CHECK(uqa_type_get_kind(type, &kind));
+    CHECK(uqa_type_get_oid(type, &oid));
+    CHECK(uqa_type_get_name(type, &name));
+    assert(kind == UQA_TYPE_INET && oid == 869 && equal(name, "inet"));
+}
+
+static void backend_activity(uqa_engine engine, uqa_result result) {
+    const char *types[] = {"inet"};
+    const char *sql = "SELECT client_addr, $1 AS address FROM pg_catalog.pg_stat_activity WHERE pid=pg_backend_pid()";
+    uqa_statement statement = NULL;
+    uqa_type type = NULL;
+    uqa_value address = NULL;
+    uqa_string_view text = {NULL, 0};
+    uint8_t is_null = 0;
+    uint64_t count = 0;
+    CHECK(uqa_statement_prepare_typed(engine, sql, types, 1, &statement));
+    CHECK(uqa_statement_get_parameter_type(statement, 1, &type));
+    inet_descriptor(type);
+    for (uint32_t column = 0; column < 2; ++column) {
+        CHECK(uqa_statement_get_column_type(statement, column, &type));
+        inet_descriptor(type);
+    }
+    CHECK(uqa_value_create_from_text(engine, "inet", "2001:0db8:0:0::1", &address));
+    CHECK(uqa_statement_bind(statement, 1, address));
+    CHECK(uqa_value_destroy(&address));
+    CHECK(uqa_statement_execute(statement, result));
+    CHECK(uqa_result_get_row_count(result, &count));
+    assert(count == 1);
+    for (uint32_t column = 0; column < 2; ++column) {
+        CHECK(uqa_result_get_column_type(result, column, &type));
+        inet_descriptor(type);
+        CHECK(uqa_value_get_type(cell(result, column), &type));
+        inet_descriptor(type);
+    }
+    CHECK(uqa_value_get_is_null(cell(result, 0), &is_null));
+    assert(is_null);
+    CHECK(uqa_value_get_text(cell(result, 1), &text));
+    assert(equal(text, "2001:db8::1"));
+    CHECK(uqa_statement_finalize(&statement));
+    CHECK(uqa_engine_execute(engine, "SELECT pg_catalog.pg_stat_clear_snapshot()", result));
+    CHECK(uqa_value_get_void(cell(result, 0)));
+}
+
 static void character_and_catalog_text(uqa_engine engine, uqa_result result) {
     uqa_value value = NULL;
     uint8_t byte = 99;
@@ -201,6 +248,7 @@ int main(void) {
     CHECK(uqa_engine_execute(engine, "CREATE TABLE catalog_values(o oid, x xid, document xml)", result));
     constructors(engine, result);
     metadata(engine, result);
+    backend_activity(engine, result);
     character_and_catalog_text(engine, result);
     CHECK(uqa_engine_execute(engine, "SELECT o, x, document FROM catalog_values", result));
     values(result, 0);
