@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_progress_analyze` to show which relation ANALYZE is sampling, how many table blocks it has scanned and which child it is processing. ANALYZE supports per-table column lists, multiple targets and `ONLY`. Maintenance checks permissions independently for each selected relation. Full-table ANALYZE now records expression-index distributions and partial-index row estimates. Renaming an index column preserves its statistics.
+
 - Added `pg_stat_progress_copy` and `pg_stat_get_progress_info(text)` to inspect active COPY operations, including the target relation, bytes transferred and rows processed.
 
 - Added database event trigger definitions in `pg_event_trigger` and PL/pgSQL handlers for client login and the start and end of DDL commands.
@@ -60,6 +62,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Exposed seven PostgreSQL 18 `pg_catalog` metadata and statistics relations: `pg_aggregate` (all 161 built-in aggregate entries), `pg_init_privs` (immutable `initdb` ACLs with dynamic bootstrap role rename rendering), `pg_group`, `pg_available_extensions`, `pg_available_extension_versions`, `pg_statistic` (superuser-only), and `pg_stats` (`security_barrier=true`, filtered by invoking-role column `SELECT` privileges without triggering lazy `ANALYZE`).
 
 ### Changed
+
+- Native SQLite and SQLite Key/Value now allocate the transaction receipt and persist the changed row-version header in a single durable commit during updates, deletes and row locking.
 
 - Rust types for common table expressions now use `CTE` throughout their names, including `CTEBody`, `CTEPlan` and `CTEScope`. Serialized query and plan formats retain their existing names and fields. The Rust function registry exposes the graph algorithms as `FunctionKind::GraphPageRank` and `FunctionKind::GraphHITS`.
 

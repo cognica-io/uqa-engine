@@ -11,6 +11,9 @@ use uqa_sql::SQLParam;
 #[path = "backend_activity/cross_process.rs"]
 mod cross_process;
 
+#[path = "backend_activity/analyze_progress.rs"]
+mod analyze_progress;
+
 #[rstest::rstest]
 #[case::memory(0)]
 #[case::sqlite_native(1)]

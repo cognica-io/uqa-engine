@@ -21,8 +21,8 @@ mod input;
 pub mod limits;
 pub use extensions::{
     apply_table_extensions_ordinary, encode_table_extensions, extensions_metadata_key,
-    remove_column_in_extensions, rename_column_in_extensions, ExtensionsEdit,
-    EXTENSIONS_METADATA_PREFIX,
+    remove_column_in_extensions, rename_column_in_extensions, restore_table_statistics,
+    ExtensionsEdit, EXTENSIONS_METADATA_PREFIX,
 };
 use input::Decoder;
 #[cfg(test)]
@@ -179,6 +179,7 @@ pub struct StoredColumnStatistics {
 
 struct StoredInput {
     columns: Builder,
+    indexes: super::columns::IndexPopulations,
     memory: MemoryBudget,
     original: CancellationToken,
     invoking: CancellationToken,
@@ -193,6 +194,7 @@ impl StoredColumnStatistics {
         Self {
             input: Some(StoredInput {
                 columns: Builder::stored(ProductionControl::new(memory, original, invoking)),
+                indexes: super::columns::IndexPopulations::default(),
                 memory: memory.clone(),
                 original: original.clone(),
                 invoking: invoking.clone(),
@@ -221,7 +223,7 @@ impl StoredColumnStatistics {
             original: &input.original,
             invoking: &input.invoking,
         };
-        extensions::apply_table_extensions_controlled(
+        input.indexes = extensions::apply_table_extensions_controlled(
             &mut input.columns,
             object_id,
             json,
@@ -234,6 +236,11 @@ impl StoredColumnStatistics {
     /// Publish the completed immutable generation without revisiting earlier rows. The caller supplies source EOF; failed input cannot publish a prefix.
     pub fn finish(self) -> Result<ColumnStatistics> {
         let input = self.input.ok_or(StoredColumnStatsError::Finished)?;
-        Ok(input.columns.finish()?)
+        let mut table = input.columns.finish()?;
+        table.set_index_populations(
+            input.indexes,
+            ProductionControl::new(&input.memory, &input.original, &input.invoking),
+        )?;
+        Ok(table)
     }
 }

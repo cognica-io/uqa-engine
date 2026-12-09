@@ -52,7 +52,6 @@ pub fn column_rename(
     from: &str,
     to: &str,
 ) -> StorageBackendResult<PreparedIndexRename> {
-    let mut candidate = rows.clone();
     let mut updates = Vec::new();
     for row in rows.values() {
         if row.table_name != table || !index_references_column(row, from)? {
@@ -71,16 +70,26 @@ pub fn column_rename(
         let mut renamed = row.clone();
         renamed.columns_json = serde_json::to_string(&keys)?;
         renamed.definition_json = Some(serde_json::to_string(&definition)?);
-        candidate.replace(renamed.clone())?;
         updates.push(renamed);
     }
-    Ok(PreparedIndexRename {
-        rows: candidate,
-        updates,
-    })
+    PreparedIndexRename::from_updates(rows, updates)
 }
 
 impl PreparedIndexRename {
+    pub(super) fn from_updates(
+        rows: &CatalogIndexes,
+        updates: Vec<CatalogIndexRow>,
+    ) -> StorageBackendResult<Self> {
+        let mut candidate = rows.clone();
+        for row in &updates {
+            candidate.replace(row.clone())?;
+        }
+        Ok(Self {
+            rows: candidate,
+            updates,
+        })
+    }
+
     pub fn publish(self, publication: &dyn IndexRegistryPublication) -> StorageBackendResult<()> {
         if self.updates.is_empty() {
             return Ok(());

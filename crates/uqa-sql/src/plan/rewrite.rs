@@ -343,6 +343,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::Discard { .. }
         | CommandPlan::Load { .. }
         | CommandPlan::Analyze { .. }
+        | CommandPlan::AnalyzeTargets(_)
         | CommandPlan::Vacuum(_)
         | CommandPlan::LockTable(_)
         | CommandPlan::Truncate { .. }

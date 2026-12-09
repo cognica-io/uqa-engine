@@ -36,11 +36,16 @@ impl MemoryTupleVersions {
         }
     }
 
+    /// Greatest address reserved in this generation, including deleted and rolled-back row versions.
+    pub fn allocation_end(&self, table: DocumentIdNamespace) -> Option<TupleLocation> {
+        self.ends.get(&table).copied()
+    }
+
     /// Reserve from the selected physical generation, including locations used by a rolled-back writer.
     pub fn allocate(&mut self, table: DocumentIdNamespace) -> StorageBackendResult<TupleLocation> {
         let allocator = DocumentIdAllocator::new(None, table.object, table.generation)?;
         let mut cursor =
-            TupleLocationCursor::restored(table.generation, self.ends.get(&table).copied());
+            TupleLocationCursor::restored(table.generation, self.allocation_end(table));
         let location = allocator.allocate_tuple_location(&mut cursor, None)?;
         self.ends.insert(table, location, 0)?;
         Ok(location)

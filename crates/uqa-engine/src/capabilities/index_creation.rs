@@ -119,11 +119,9 @@ impl IndexRegistryPublication for Engine {
     ) -> StorageBackendResult<()> {
         let relation = uqa_core::RelationIdentity::from_legacy_name(&row.table_name)
             .map_err(StorageBackendError::Other)?;
-        let temporary = self
-            .storage
-            .tables
-            .read()
-            .get(&relation)
+        let table = self.storage.tables.read().get(&relation).cloned();
+        let temporary = table
+            .as_ref()
             .is_some_and(|table| table.persistence == uqa_sql::ast::RelationPersistence::Temporary);
         self.session.record_catalog_tuple_write();
         if !temporary {
@@ -133,6 +131,36 @@ impl IndexRegistryPublication for Engine {
             }
         }
         if kind == IndexPublicationKind::Definition {
+            if let Some(table) = &table {
+                if let Some(binding) = uqa_execution::catalog::index::index_definition(row)?.catalog
+                {
+                    let previous = table.column_stats.read().clone();
+                    if previous
+                        .index_statistics_for(&binding.identity.object_id)
+                        .is_some()
+                    {
+                        let reads = self.query_retention_control().map_err(|error| {
+                            StorageBackendError::backend("index statistics resources", error)
+                        })?;
+                        let stats = previous
+                            .without_index(&binding.identity.object_id, reads.production_control())
+                            .map_err(|error| {
+                                StorageBackendError::backend("retire index statistics", error)
+                            })?;
+                        if let Some(catalog) =
+                            self.storage.catalog.as_deref().filter(|_| !temporary)
+                        {
+                            Self::persist_statistics_extensions(
+                                catalog,
+                                &row.table_name,
+                                table.object_id(),
+                                &stats,
+                            )?;
+                        }
+                        *table.column_stats.write() = stats;
+                    }
+                }
+            }
             self.note_prepared_relation_change(&relation);
         }
         Ok(())
@@ -294,36 +322,7 @@ impl IndexCreationPublication for Engine {
         definition: &IndexDefinition,
     ) -> Result<(), SQLError> {
         self.register_catalog_index_definition(name, method, table, keys, options, definition)
-            .map_err(|error| storage_error("CREATE INDEX", &error))?;
-        // Population statistics describe the published index and are written under the next visible command.
-        self.advance_command_visibility()?;
-        let state = self
-            .try_table(table)
-            .map_err(|error| storage_error("CREATE INDEX", &error))?
-            .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
-        let rows = self.table_doc_count(table)?;
-        self.session.record_catalog_tuple_write();
-        if let Some(catalog) = self
-            .storage
-            .catalog
-            .as_deref()
-            .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
-        {
-            let mut sample =
-                crate::statistics::MaintenanceState::load_for(catalog, table, state.object_id())
-                    .map_err(|error| storage_error("read index population", &error))?;
-            sample.record_relation_rows(state.object_id(), rows);
-            sample
-                .save(catalog, table)
-                .map_err(|error| storage_error("publish index population", &error))?;
-            *state.statistics_maintenance.write() = sample;
-        } else {
-            state
-                .statistics_maintenance
-                .write()
-                .record_relation_rows(state.object_id(), rows);
-        }
-        Ok(())
+            .map_err(|error| storage_error("CREATE INDEX", &error))
     }
     fn planned_partition_indexes(
         &self,

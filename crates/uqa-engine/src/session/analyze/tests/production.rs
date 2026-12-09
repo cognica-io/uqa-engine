@@ -39,7 +39,13 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
     );
     let members = ["public.distribution".to_owned()];
     let error = engine
-        .collect_table_analyze_statistics("public.distribution", false, &members, &columns, control)
+        .collect_table_analyze_statistics(
+            "public.distribution",
+            &members,
+            &columns,
+            control,
+            AnalyzeScan::Lazy,
+        )
         .unwrap_err();
     let error = uqa_sql::catalog::errors::storage_error("test statistics admission", &error);
     assert_eq!(error.sqlstate(), Some("53200"), "{provider:?}: {error}");
@@ -51,7 +57,13 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
         &engine.runtime.cancellation,
     );
     let (statistics, rows) = engine
-        .collect_table_analyze_statistics("public.distribution", false, &members, &columns, control)
+        .collect_table_analyze_statistics(
+            "public.distribution",
+            &members,
+            &columns,
+            control,
+            AnalyzeScan::Lazy,
+        )
         .unwrap();
     assert_eq!(rows, 128);
     assert_eq!(statistics["payload"].distinct_count, 128);
@@ -87,7 +99,7 @@ fn native_statistics_publication_retains_the_request_and_releases_replaced_gener
         .reserve(retained.memory().available())
         .unwrap();
     let error = engine
-        .analyze_table("public.distribution", &table, false, None, true)
+        .analyze_table("public.distribution", &table, false, None)
         .unwrap_err();
     assert_eq!(
         uqa_sql::catalog::errors::storage_error("test column selection", &error).sqlstate(),
@@ -97,7 +109,7 @@ fn native_statistics_publication_retains_the_request_and_releases_replaced_gener
     assert_eq!(retained.memory().used(), initial);
     engine.cancel();
     let error = engine
-        .analyze_table("public.distribution", &table, false, None, true)
+        .analyze_table("public.distribution", &table, false, None)
         .unwrap_err();
     assert_eq!(
         uqa_sql::catalog::errors::storage_error("test column cancellation", &error).sqlstate(),
@@ -106,19 +118,13 @@ fn native_statistics_publication_retains_the_request_and_releases_replaced_gener
     engine.reset_cancellation();
     assert_eq!(retained.memory().used(), initial);
     engine
-        .analyze_table("public.distribution", &table, false, None, true)
+        .analyze_table("public.distribution", &table, false, None)
         .unwrap();
     let first = table.column_stats.read().clone();
     let before = retained.memory().used();
     assert!(before > 100 * 1000, "{provider:?}: {before}");
     engine
-        .analyze_table(
-            "public.distribution",
-            &table,
-            false,
-            Some(&["id".into()]),
-            true,
-        )
+        .analyze_table("public.distribution", &table, false, Some(&["id".into()]))
         .unwrap();
     let second = table.column_stats.read().clone();
     assert_eq!(second["payload"].histogram, first["payload"].histogram);
@@ -179,10 +185,10 @@ fn memory_lazy_statistics_cancelled_collection_keeps_the_old_snapshot() {
         let error = engine
             .collect_table_analyze_statistics(
                 "public.distribution",
-                false,
                 &members,
                 &["payload".into()],
                 control,
+                AnalyzeScan::Lazy,
             )
             .unwrap_err();
         assert_eq!(

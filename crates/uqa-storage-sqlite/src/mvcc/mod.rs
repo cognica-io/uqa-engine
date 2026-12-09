@@ -52,8 +52,9 @@ use std::sync::Arc;
 
 use rusqlite::Connection;
 use uqa_storage::mvcc::{
-    CommitReceipt, CommitResult, CommitStatus, CommittedRecordSnapshot, DatabaseId,
-    PreparedRecordCommit, StorageTransactionId, VersionError, VersionResult, VersionedPersistence,
+    AutonomousRecordWriter, CommitFailure, CommitReceipt, CommitResult, CommitSequence,
+    CommitStatus, CommittedRecordSnapshot, DatabaseId, PreparedRecordCommit, StorageTransactionId,
+    VersionError, VersionResult, VersionedPersistence,
 };
 use uqa_storage::read_control::StorageReadControl;
 
@@ -357,9 +358,58 @@ impl SQLiteRecordStore {
         }
         Ok(())
     }
+
+    fn publish_prepared(
+        &self,
+        owner: write::CommitOwner,
+        prepared: &PreparedRecordCommit,
+        deferred_sequence: bool,
+        control: &StorageReadControl,
+    ) -> CommitResult {
+        control.cancellation().check().map_err(VersionError::from)?;
+        let _bindings = write::reserve_bindings(prepared, control)?;
+        self.with_admission(control, |connection| {
+            let _cache = commit_cache::CommitCache::grow(connection, prepared, control)?;
+            Ok(write::commit(
+                connection,
+                owner,
+                prepared,
+                self.native,
+                deferred_sequence,
+                control,
+                |receipt| *self.data_commit.lock() = Some(receipt),
+            ))
+        })?
+    }
+}
+
+impl AutonomousRecordWriter for SQLiteRecordStore {
+    fn publish(
+        &self,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> VersionResult<CommitSequence> {
+        self.publish_prepared(
+            write::CommitOwner::Autonomous(self.identity),
+            prepared,
+            false,
+            control,
+        )
+        .map(|receipt| receipt.sequence)
+        .map_err(|error| match error {
+            CommitFailure::Rejected(error) => error,
+            CommitFailure::Indeterminate { source, .. } => {
+                VersionError::AutonomousCommitIndeterminate(source)
+            }
+        })
+    }
 }
 
 impl VersionedPersistence for SQLiteRecordStore {
+    fn autonomous_record_writer(&self) -> Option<&dyn AutonomousRecordWriter> {
+        Some(self)
+    }
+
     fn sequence_value_persistence(
         &self,
         owner: uqa_storage::mvcc::SequencePublicationLease,
@@ -624,21 +674,13 @@ impl VersionedPersistence for SQLiteRecordStore {
         control: &StorageReadControl,
     ) -> CommitResult {
         self.check_transaction(transaction)?;
-        control.cancellation().check().map_err(VersionError::from)?;
-        let _bindings = write::reserve_bindings(prepared, control)?;
         let publish = |deferred| {
-            self.with_admission(control, |connection| {
-                let _cache = commit_cache::CommitCache::grow(connection, prepared, control)?;
-                Ok(write::commit(
-                    connection,
-                    transaction,
-                    prepared,
-                    self.native,
-                    deferred,
-                    control,
-                    |receipt| *self.data_commit.lock() = Some(receipt),
-                ))
-            })?
+            self.publish_prepared(
+                write::CommitOwner::Issued(transaction),
+                prepared,
+                deferred,
+                control,
+            )
         };
         match &self.sequence_publication {
             Some(owner) => owner.with_publication(publish),

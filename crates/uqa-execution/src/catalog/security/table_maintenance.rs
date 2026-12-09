@@ -8,7 +8,11 @@
 use super::table_authorization::TableAuthorizationContext;
 use crate::catalog::notices::CatalogNotices;
 use uqa_sql::{
-    catalog::security::table::{role_has_privilege, TableACLPrivilege, TablePrivilegeCheck},
+    catalog::{
+        roles::{role_inherits, RoleMembershipCatalog},
+        security::table::{role_has_privilege, TableACLPrivilege, TablePrivilegeCheck},
+    },
+    maintenance::MaintenanceCommand,
     SQLError,
 };
 pub struct TableMaintenanceContext<'a> {
@@ -16,46 +20,36 @@ pub struct TableMaintenanceContext<'a> {
     pub notices: &'a dyn CatalogNotices,
 }
 impl TableMaintenanceContext<'_> {
-    pub fn maintenance_table_names(&self, operation: &str) -> Result<Vec<String>, SQLError> {
-        self.authorization
-            .registry
-            .refresh_tables()
-            .map_err(|error| SQLError::Internal(format!("load tables for {operation}: {error}")))?;
-        let tables = self
-            .authorization
-            .registry
-            .tables()
-            .security_entries()
-            .collect::<Vec<_>>();
-        let current_user = self.authorization.names.current_role();
-        let roles = self.authorization.roles.role_definitions();
-        let memberships = self.authorization.roles.role_memberships();
-        let mut permitted = Vec::new();
-        let mut denied = Vec::new();
-        for (relation, security) in tables {
-            let security = security.resolve(&roles).map_err(SQLError::Internal)?;
-            if role_has_privilege(
-                &security,
-                &current_user,
-                TablePrivilegeCheck {
-                    privilege: TableACLPrivilege::Maintain,
-                    grant_option: false,
-                },
-                &roles,
-                &memberships,
-            ) {
-                permitted.push(relation.qualified_name());
-            } else {
-                denied.push(relation.name);
-            }
+    pub fn permits_maintenance(
+        &self,
+        name: &str,
+        command: MaintenanceCommand,
+    ) -> Result<bool, SQLError> {
+        let (name, table) = self.authorization.bound_table_for_security(name)?;
+        let allowed = {
+            let current = self.authorization.names.current_role();
+            let bound = table.security();
+            let roles = self.authorization.roles.role_definitions();
+            let grants = self.authorization.roles.role_memberships();
+            let security = bound.resolve(&roles).map_err(SQLError::Internal)?;
+            // The engine table registry contains relations of the connected database.
+            grants
+                .current_database()
+                .is_some_and(|db| role_inherits(&roles, &grants, &current, &db.role_owner))
+                || role_has_privilege(
+                    &security,
+                    &current,
+                    TablePrivilegeCheck {
+                        privilege: TableACLPrivilege::Maintain,
+                        grant_option: false,
+                    },
+                    &roles,
+                    &grants,
+                )
+        };
+        if !allowed {
+            self.notices.notice(command.permission_warning(&name.name));
         }
-        drop(memberships);
-        drop(roles);
-        for name in denied {
-            self.notices.notice(uqa_sql::SQLNotice::warning(format!(
-                "permission denied to {operation} \"{name}\", skipping it"
-            )));
-        }
-        Ok(permitted)
+        Ok(allowed)
     }
 }

@@ -8,7 +8,6 @@
 
 use crate::schema::ctas::CreateTableAsExecution;
 use uqa_sql::ast::{CreateForeignServer, CreateForeignTable};
-use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::plan::{
     CommandPlan, DeletePlan, ExpressionPlan, InsertPlan, MergePlan, QueryPlan, UnifiedPlan,
@@ -767,28 +766,21 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 unbound_parameters,
             } => self.execute_explain(body, options, unbound_parameters.as_deref()),
             CommandPlan::Analyze { table } => {
-                let context = self.context.schemas.inputs.vacuum_execution_context();
-                let targets = if let Some(requested) = table.as_deref() {
-                    let Some((canonical, RelationKind::Table)) =
-                        context.catalog.resolve_relation_kind(requested)?
-                    else {
-                        return Err(SQLError::UnknownTable(requested.to_string()));
-                    };
-                    context.privileges.ensure_maintain(&canonical)?;
-                    vec![requested.to_string()]
-                } else {
-                    context.statistics.table_names("analyze")?
-                };
-                for target in targets {
-                    context
-                        .statistics
-                        .analyze_target(&target, &[], true)
-                        .map_err(|error| {
-                            uqa_sql::catalog::errors::storage_error("ANALYZE", &error)
-                        })?;
-                }
-                Ok(SQLResult::empty())
+                let target = table.as_ref().map(|name| uqa_sql::ast::VacuumTarget {
+                    catalog: None,
+                    table: name.clone(),
+                    include_descendants: true,
+                    columns: Vec::new(),
+                });
+                crate::maintenance::run_analyze(
+                    &self.context.schemas.inputs.vacuum_execution_context(),
+                    target.as_slice(),
+                )
             }
+            CommandPlan::AnalyzeTargets(targets) => crate::maintenance::run_analyze(
+                &self.context.schemas.inputs.vacuum_execution_context(),
+                targets,
+            ),
             CommandPlan::LockTable(statement) => super::table_locks::execute(
                 self.context.schemas.inputs.table_lock_context(),
                 statement,

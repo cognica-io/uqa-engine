@@ -337,6 +337,9 @@ impl UnifiedPlan {
                 unbound_parameters: None,
             })),
             Statement::Analyze { table } => Self::Command(Box::new(CommandPlan::Analyze { table })),
+            Statement::AnalyzeTargets(targets) => {
+                Self::Command(Box::new(CommandPlan::AnalyzeTargets(targets)))
+            }
             Statement::Vacuum(vacuum) => Self::Command(Box::new(CommandPlan::Vacuum(vacuum))),
             Statement::LockTable(lock) => Self::Command(Box::new(CommandPlan::LockTable(lock))),
             Statement::Truncate {
@@ -630,7 +633,7 @@ impl CommandPlan {
             Self::Discard { .. } => "Discard",
             Self::Load { .. } => "Load",
             Self::Explain { .. } => "Explain",
-            Self::Analyze { .. } => "Analyze",
+            Self::Analyze { .. } | Self::AnalyzeTargets(_) => "Analyze",
             Self::Vacuum(_) => "Vacuum",
             Self::LockTable(_) => "LockTable",
             Self::Truncate { .. } => "Truncate",

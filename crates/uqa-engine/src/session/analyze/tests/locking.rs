@@ -29,6 +29,132 @@ fn wait_for_relation(
     writer.row_locks.waiting_for_relation(session, relation)
 }
 
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn analyze_reports_multiple_sample_blocks_until_publication_or_cancellation(
+    #[case] provider: usize,
+    #[values(false, true)] automatic: bool,
+    #[values(false, true)] cancel: bool,
+) {
+    let (_directory, blocker, observer) = sessions(provider);
+    blocker
+        .sql(
+            "CREATE TABLE sample_parent(id integer);
+        CREATE TABLE sample_child() INHERITS(sample_parent);
+        INSERT INTO sample_parent VALUES (1); INSERT INTO sample_child VALUES (2)",
+            &[],
+        )
+        .unwrap();
+    // Independent durable allocators start each session on a fresh block. For a
+    // serialized allocator, publish the end of the first block before inserting.
+    blocker
+        .with_storage_maintenance_scope(|engine| {
+            let parent = engine.try_table("public.sample_parent")?.unwrap();
+            if let Some(catalog) = engine.serialized_tuple_catalog(&parent) {
+                engine.prepare_storage_maintenance_writer()?;
+                parent.document_id_namespace().seed_serialized_tuple_end(
+                    catalog,
+                    uqa_storage::TupleLocation::new(0, uqa_storage::TupleLocation::MAX_OFFSET)
+                        .unwrap(),
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    observer
+        .sql("INSERT INTO sample_parent VALUES (3)", &[])
+        .unwrap();
+    let positions = observer
+        .sql(
+            "SELECT ctid::text AS position FROM ONLY sample_parent ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(positions.rows.len(), 2);
+    assert_eq!(positions.rows[0]["position"], Value::Str("(0,1)".into()));
+    assert_eq!(positions.rows[1]["position"], Value::Str("(1,1)".into()));
+    let worker = if automatic {
+        let storage = blocker.storage.provider.as_ref().unwrap();
+        Engine::from_maintenance_session(
+            storage.open_session().unwrap(),
+            Arc::clone(storage),
+            &blocker.extensions,
+            Arc::clone(&blocker.row_locks),
+            Arc::clone(&blocker.notification_hub),
+        )
+        .unwrap()
+    } else {
+        blocker.new_session().unwrap()
+    };
+    let pid = worker.backend_process_id();
+    let session = worker.session_id;
+    let token = worker.cancellation_token();
+    let relation = blocker
+        .sql_relation_lock_key("public.sample_child")
+        .unwrap();
+    blocker
+        .sql(
+            "BEGIN; LOCK TABLE ONLY sample_child IN ACCESS EXCLUSIVE MODE",
+            &[],
+        )
+        .unwrap();
+    let work = thread::spawn(move || {
+        if automatic {
+            worker
+                .run_automatic_analyze("public.sample_parent")
+                .map_err(|error| {
+                    uqa_sql::catalog::errors::storage_error("automatic ANALYZE", &error)
+                })
+        } else {
+            worker.sql("ANALYZE ONLY sample_parent", &[]).map(|_| true)
+        }
+    });
+    let waited = wait_for_relation(&blocker, session, relation, || work.is_finished());
+    let query = format!(
+        "SELECT a.backend_type,p.relid='sample_parent'::regclass AS target,
+               p.phase,p.sample_blks_total,p.sample_blks_scanned
+          FROM pg_catalog.pg_stat_progress_analyze p JOIN pg_catalog.pg_stat_activity a USING(pid)
+         WHERE p.pid={pid}"
+    );
+    let observation = observer.sql(&query, &[]);
+    if cancel {
+        token.cancel();
+    } else {
+        blocker.sql("COMMIT", &[]).unwrap();
+    }
+    let completed = work.join().unwrap();
+    if cancel {
+        blocker.sql("COMMIT", &[]).unwrap();
+        assert_eq!(completed.unwrap_err().sqlstate(), Some("57014"));
+    } else {
+        assert!(completed.unwrap());
+    }
+    assert!(waited);
+    let rows = observation.unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["backend_type"],
+        Value::Str(
+            if automatic {
+                "autovacuum worker"
+            } else {
+                "client backend"
+            }
+            .into()
+        )
+    );
+    assert_eq!(rows[0]["target"], Value::Bool(true));
+    assert_eq!(
+        rows[0]["phase"],
+        Value::Str("acquiring inherited sample rows".into())
+    );
+    assert_eq!(rows[0]["sample_blks_total"], Value::Int(2));
+    assert_eq!(rows[0]["sample_blks_scanned"], Value::Int(2));
+    assert!(observer.sql(&query, &[]).unwrap().rows.is_empty());
+}
+
 #[test]
 fn competing_analysis_waits_until_commit_rollback_or_savepoint_undo() {
     for provider in 0..3 {
@@ -97,6 +223,69 @@ fn cancelling_a_waiting_analysis_preserves_its_sqlstate_and_releases_its_scope()
     }
 }
 
+fn commit_drop_during_lookup(
+    owner: &Engine,
+    analyst: Engine,
+    relation: u64,
+    statement: String,
+) -> (Engine, Result<uqa_sql::SQLResult, uqa_sql::SQLError>) {
+    let session = analyst.session_id;
+    let cancel = analyst.cancellation_token();
+    let (send, done) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let result = analyst.sql(&statement, &[]);
+        let _ = send.send(result);
+        analyst
+    });
+    let waited = wait_for_relation(owner, session, relation, || worker.is_finished());
+    owner.sql("COMMIT", &[]).unwrap();
+    let result = done.recv_timeout(Duration::from_secs(30));
+    if result.is_err() {
+        cancel.cancel();
+    }
+    let analyst = worker.join().unwrap();
+    assert!(waited, "maintenance lookup bypassed the uncommitted drop");
+    (analyst, result.unwrap())
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn maintenance_rechecks_the_original_search_path_after_waiting_for_drop(
+    #[case] provider: usize,
+    #[values("ANALYZE", "VACUUM ANALYZE")] command: &str,
+    #[values(false, true)] qualified: bool,
+) {
+    let (_directory, owner, analyst) = sessions(provider);
+    owner
+        .sql(
+            "CREATE SCHEMA front; CREATE SCHEMA fallback;
+         CREATE TABLE front.t (v int); CREATE TABLE fallback.t (v int);
+         INSERT INTO fallback.t VALUES (1), (2)",
+            &[],
+        )
+        .unwrap();
+    analyst
+        .sql("SET search_path TO front, fallback", &[])
+        .unwrap();
+    let relation = owner.sql_relation_lock_key("front.t").unwrap();
+    owner.sql("BEGIN; DROP TABLE front.t", &[]).unwrap();
+    let name = if qualified { "front.t" } else { "t" };
+    let (analyst, result) =
+        commit_drop_during_lookup(&owner, analyst, relation, format!("{command} {name}"));
+    let catalog = analyst.storage.catalog.as_ref().unwrap();
+    let statistics = catalog.load_column_stats("fallback.t").unwrap();
+    if qualified {
+        assert_eq!(result.unwrap_err().sqlstate(), Some("42P01"));
+        assert!(statistics.is_empty());
+    } else {
+        result.unwrap();
+        assert_eq!(statistics.len(), 1);
+        assert_eq!(statistics[0].row_count, 2);
+    }
+}
+
 #[test]
 fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_lock() {
     for provider in 0..3 {
@@ -112,23 +301,8 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
                     )
                     .unwrap();
             }
-            let session = second.session_id;
-            let cancel = second.runtime.cancellation.clone();
-            let (send, done) = mpsc::channel();
-            let worker = thread::spawn(move || {
-                let result = second.sql("ANALYZE t", &[]);
-                let _ = send.send(result);
-                second
-            });
-            let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
-            first.sql("COMMIT", &[]).unwrap();
-            let result = done.recv_timeout(Duration::from_secs(30));
-            if result.is_err() {
-                cancel.cancel();
-            }
-            let second = worker.join().unwrap();
-            assert!(waited, "provider {provider}: name binding bypassed DROP");
-            let result = result.unwrap();
+            let (second, result) =
+                commit_drop_during_lookup(&first, second, relation, "ANALYZE t".into());
             if replace {
                 result.unwrap();
                 assert_eq!(persisted_rows(&second), 2);
@@ -137,6 +311,27 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
             }
         }
     }
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn scheduled_analysis_skips_a_removed_schema_and_named_analysis_reports_it(
+    #[case] provider: usize,
+) {
+    let (_directory, owner, analyst) = sessions(provider);
+    owner
+        .sql(
+            "CREATE SCHEMA scheduled; CREATE TABLE scheduled.t (v int)",
+            &[],
+        )
+        .unwrap();
+    analyst.sql("ANALYZE scheduled.t", &[]).unwrap();
+    owner.sql("DROP SCHEMA scheduled CASCADE", &[]).unwrap();
+    assert!(!analyst.run_automatic_analyze("scheduled.t").unwrap());
+    let error = analyst.sql("ANALYZE scheduled.t", &[]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("3F000"));
 }
 
 #[test]

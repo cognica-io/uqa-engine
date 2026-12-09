@@ -83,6 +83,23 @@ impl CatalogContext<'_> {
     ) -> Result<Vec<super::services::CatalogColumnStatistic>, SQLError> {
         self.counts.table_column_statistics(name)
     }
+    pub fn index_row_estimate(
+        &self,
+        table: &str,
+        identity: &[u8; 16],
+    ) -> Result<Option<u64>, SQLError> {
+        self.counts.index_row_estimate(table, identity)
+    }
+
+    pub fn index_column_statistics(
+        &self,
+        table: &str,
+        identity: &[u8; 16],
+        attribute_names: &[String],
+    ) -> Result<Vec<super::services::CatalogColumnStatistic>, SQLError> {
+        self.counts
+            .index_column_statistics(table, identity, attribute_names)
+    }
     pub fn resolve_bound_relation_kind(&self, name: &str) -> Result<RelationResolution, SQLError> {
         let mut resolution = self.session.relation_name_resolution();
         resolution.set_lookup_mode(RelationLookupMode::Bound);

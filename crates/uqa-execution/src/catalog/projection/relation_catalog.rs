@@ -285,6 +285,13 @@ pub fn build_pg_class(
         .iter()
         .chain(super::pg_catalog::system_indexes::indexes())
     {
+        let tuples = if let Some(binding) = &index.definition.catalog {
+            context
+                .index_row_estimate(&index.table_name, &binding.identity.object_id)?
+                .map_or(0.0, |rows| rows as f64)
+        } else {
+            0.0
+        };
         let mut index_row = pg_class_row(
             catalog,
             &index.relation.schema,
@@ -294,7 +301,7 @@ pub fn build_pg_class(
                 index.columns.len() + index.definition.included_columns.len(),
                 "pg_class index column count",
             )?,
-            0.0,
+            tuples,
             false,
         );
         index_row.insert("oid".into(), int_value(index.oid()));

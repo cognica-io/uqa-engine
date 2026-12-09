@@ -36,15 +36,23 @@ pub(crate) fn range_var_name(relation: &RangeVar) -> Result<String> {
 }
 
 pub(crate) fn local_relation_name(database: &str, schema: &str, name: &str) -> Result<String> {
+    check_relation_database(database, format_args!("{schema}.{name}"))?;
+    Ok(schema_relation_name(schema, name))
+}
+
+pub(crate) fn check_relation_database(
+    database: &str,
+    relation: impl std::fmt::Display,
+) -> Result<()> {
     if !database.is_empty() && database != crate::catalog::DATABASE_NAME {
         return Err(SQLError::Routine {
             sqlstate: "0A000".into(),
             message: format!(
-                "cross-database references are not implemented: \"{database}.{schema}.{name}\""
+                "cross-database references are not implemented: \"{database}.{relation}\""
             ),
         });
     }
-    Ok(schema_relation_name(schema, name))
+    Ok(())
 }
 
 /// A relation whose database is represented separately by the caller.

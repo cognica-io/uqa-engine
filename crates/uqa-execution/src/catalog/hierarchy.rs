@@ -60,37 +60,64 @@ where
     I: Iterator<Item = (&'a RelationIdentity, &'a T)>,
     C: Fn(&T, &str) -> bool,
 {
-    let mut traversal = HierarchyTraversal {
+    let mut output = ProductionVec::new(*control);
+    visit_hierarchy_entries(
+        root,
+        include_descendants,
         entries,
         is_child,
-        visiting: ProductionMap::new(*control),
-        visited: ProductionMap::new(*control),
-        output: ProductionVec::new(*control),
-        control: *control,
-    };
-    if include_descendants {
-        traversal.visit(root)?;
-    } else {
-        traversal
-            .output
-            .push_produced(root.qualified_name_with_control(control)?)?;
-    }
-    Ok(traversal.output.finish()?)
+        control,
+        |identity| {
+            output.push_produced(identity.qualified_name_with_control(control)?)?;
+            Ok(())
+        },
+    )?;
+    Ok(output.finish()?)
 }
 
-struct HierarchyTraversal<'a, 'c, F, C> {
+/// Visit each identity while the caller retains the same catalog generation. Query scans project names and maintenance captures the object's durable identity.
+pub fn visit_hierarchy_entries<'a, T: 'a, I, F, C, V>(
+    root: &'a RelationIdentity,
+    include_descendants: bool,
     entries: F,
     is_child: C,
-    visiting: ProductionMap<'c, &'a RelationIdentity, ()>,
-    visited: ProductionMap<'c, &'a RelationIdentity, ()>,
-    output: ProductionVec<'c, String>,
-    control: ProductionControl<'c>,
-}
-impl<'a, T: 'a, I, F, C> HierarchyTraversal<'a, '_, F, C>
+    control: &ProductionControl<'_>,
+    mut output: V,
+) -> Result<(), SQLError>
 where
     F: Fn() -> I,
     I: Iterator<Item = (&'a RelationIdentity, &'a T)>,
     C: Fn(&T, &str) -> bool,
+    V: FnMut(&'a RelationIdentity) -> Result<(), SQLError>,
+{
+    if !include_descendants {
+        return output(root);
+    }
+    HierarchyTraversal {
+        entries,
+        is_child,
+        visiting: ProductionMap::new(*control),
+        visited: ProductionMap::new(*control),
+        output,
+        control: *control,
+    }
+    .visit(root)
+}
+
+struct HierarchyTraversal<'a, 'c, F, C, V> {
+    entries: F,
+    is_child: C,
+    visiting: ProductionMap<'c, &'a RelationIdentity, ()>,
+    visited: ProductionMap<'c, &'a RelationIdentity, ()>,
+    output: V,
+    control: ProductionControl<'c>,
+}
+impl<'a, T: 'a, I, F, C, V> HierarchyTraversal<'a, '_, F, C, V>
+where
+    F: Fn() -> I,
+    I: Iterator<Item = (&'a RelationIdentity, &'a T)>,
+    C: Fn(&T, &str) -> bool,
+    V: FnMut(&'a RelationIdentity) -> Result<(), SQLError>,
 {
     fn visit(&mut self, parent: &'a RelationIdentity) -> Result<(), SQLError> {
         self.control.check()?;
@@ -107,8 +134,7 @@ where
             return Ok(());
         }
         self.visiting.insert_copy(parent, ())?;
-        self.output
-            .push_produced(parent.qualified_name_with_control(&self.control)?)?;
+        (self.output)(parent)?;
         let name = parent.qualified_name_with_control(&self.control)?;
         for (identity, table) in (self.entries)() {
             self.control.check()?;

@@ -729,7 +729,7 @@ fn index_attribute_name(index: &pg_query::protobuf::IndexElem) -> String {
             .expr
             .as_deref()
             .and_then(super::select::implicit_projection_name)
-            .unwrap_or_else(|| "expr".into())
+            .unwrap_or_else(|| crate::schema::indexes::keys::DEFAULT_EXPRESSION_NAME.into())
     }
 }
 

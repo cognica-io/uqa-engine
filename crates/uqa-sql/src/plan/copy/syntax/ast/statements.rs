@@ -320,6 +320,7 @@ syntax_enum!(observe crate::ast::Statement {
     Load { library },
     Explain { options, body },
     Analyze { table },
+    AnalyzeTargets(value0),
     Vacuum(value0),
     LockTable(value0),
     Truncate { tables, cascade, restart_identity },

@@ -5,10 +5,10 @@
 //
 
 use super::{
-    invalid, value_error, ColumnStatistics, ColumnStats, SQLError, MAGIC, TAG_AVG_WIDTH,
-    TAG_DISTINCT_COUNT, TAG_DISTRIBUTION_ROW_COUNT, TAG_HISTOGRAM, TAG_INHERITED, TAG_LOCAL_STATS,
-    TAG_MAX_VALUE, TAG_MCV_FREQUENCIES, TAG_MCV_VALUES, TAG_MIN_VALUE, TAG_NULL_COUNT,
-    TAG_PG_STADISTINCT, TAG_ROW_COUNT,
+    invalid, value_error, ColumnStatistics, ColumnStats, IndexColumnStatistics, SQLError,
+    INDEX_MAGIC, MAGIC, TAG_AVG_WIDTH, TAG_DISTINCT_COUNT, TAG_DISTRIBUTION_ROW_COUNT,
+    TAG_HISTOGRAM, TAG_INHERITED, TAG_LOCAL_STATS, TAG_MAX_VALUE, TAG_MCV_FREQUENCIES,
+    TAG_MCV_VALUES, TAG_MIN_VALUE, TAG_NULL_COUNT, TAG_PG_STADISTINCT, TAG_ROW_COUNT,
 };
 use crate::cardinality::stats::columns::Builder;
 use std::{cmp::Ordering, io::Read};
@@ -258,13 +258,41 @@ pub(super) fn read(
 pub(super) async fn read_from(
     mut input: AsyncImageInput<'_>,
 ) -> Result<ColumnStatistics, SQLError> {
-    let memory = input.memory;
-    let cancellation = input.cancellation;
-    if input.array::<8>().await? != MAGIC {
+    let header = input.array::<8>().await?;
+    if header != MAGIC && header != INDEX_MAGIC {
         return Err(invalid("version header"));
     }
     let count = input.count().await?;
-    let control = ProductionControl::new(memory, cancellation, cancellation);
+    let index_count = if header == INDEX_MAGIC {
+        input.count().await?
+    } else {
+        0
+    };
+    let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
+    let mut table = read_columns(&mut input, count).await?;
+    let mut indexes = super::super::IndexPopulations::default();
+    let mut previous = None;
+    for _ in 0..index_count {
+        let identity = input.array::<16>().await?;
+        if previous.is_some_and(|prior| prior >= identity) {
+            return Err(invalid("index identity order"));
+        }
+        previous = Some(identity);
+        let rows = u64::from_le_bytes(input.array().await?);
+        let count = input.count().await?;
+        let columns = read_columns(&mut input, count).await?;
+        indexes.insert(identity, IndexColumnStatistics { rows, columns }, control)?;
+    }
+    input.end().await?;
+    table.set_index_populations(indexes, control)?;
+    Ok(table)
+}
+
+async fn read_columns(
+    input: &mut AsyncImageInput<'_>,
+    count: usize,
+) -> Result<ColumnStatistics, SQLError> {
+    let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
     let mut columns = Builder::new(control);
     let mut pending: Option<(Produced<String>, Produced<ColumnStats>)> = None;
     for _ in 0..count {
@@ -273,7 +301,7 @@ pub(super) async fn read_from(
             return Err(invalid("column name order"));
         }
         if let Some((previous, _)) = &pending {
-            if !increasing(previous, &name, &mut input).await? {
+            if !increasing(previous, &name, input).await? {
                 return Err(invalid("column name order"));
             }
         }
@@ -282,10 +310,9 @@ pub(super) async fn read_from(
         }
         let (name, reservation) = name.into_parts();
         let name = control.finish(name, Some(reservation))?;
-        let (stats, reservation) = distribution(&mut input).await?.into_parts();
+        let (stats, reservation) = distribution(input).await?.into_parts();
         pending = Some((name, control.finish(stats, Some(reservation))?));
     }
-    input.end().await?;
     if let Some((name, stats)) = pending {
         columns.insert_owned(name, stats)?;
     }

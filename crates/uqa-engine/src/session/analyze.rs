@@ -7,6 +7,8 @@
 //! Column-statistics collection, persistence, and lazy refresh.
 
 mod automatic;
+mod indexes;
+mod progress;
 #[cfg(test)]
 mod tests;
 
@@ -15,8 +17,40 @@ use super::{
     collect_analyze_values, Arc, BTreeMap, CatalogFacade, ColumnStatsInput, Engine,
     StorageBackendError, StorageBackendResult, TableState,
 };
+use indexes::{AnalyzePopulation, LocalIndexes};
+use progress::AnalyzeCommand;
 use uqa_core::memory::{ProductionControl, ProductionVec};
+use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
 use uqa_planner::ColumnStatistics;
+use uqa_sql::catalog::backend_progress::analyze::Phase;
+
+#[derive(Clone, Copy)]
+enum AnalyzeScan<'a> {
+    Lazy,
+    Explicit {
+        command: &'a AnalyzeCommand<'a>,
+        all_columns: bool,
+    },
+    Automatic(&'a AnalyzeCommand<'a>),
+}
+
+impl<'a> AnalyzeScan<'a> {
+    fn command(self) -> Option<&'a AnalyzeCommand<'a>> {
+        match self {
+            Self::Lazy => None,
+            Self::Explicit { command, .. } | Self::Automatic(command) => Some(command),
+        }
+    }
+
+    /// The explicit command writes its sample in this transaction. The automatic worker
+    /// admits its writer separately when it checks and publishes the captured generation.
+    fn prepare_writer(self, engine: &Engine) -> StorageBackendResult<()> {
+        if matches!(self, Self::Explicit { .. }) {
+            engine.prepare_storage_maintenance_writer()?;
+        }
+        Ok(())
+    }
+}
 
 struct HierarchyAnalyzeInputs {
     row_count: u64,
@@ -104,44 +138,44 @@ impl Engine {
     /// frequency), and stores the result on the per-table state so the
     /// cardinality estimator can read it on subsequent queries.
     pub fn run_analyze(&self, table: Option<&str>) -> StorageBackendResult<()> {
-        self.analyze_targets(table, None, true, false)
+        self.with_storage_maintenance_scope(|engine| {
+            use uqa_execution::maintenance::analyze::{
+                prepare_requested_target, prepare_targets, run_locked_targets,
+            };
+            let context = engine.analyze_execution_context(false);
+            let locking = |error| StorageBackendError::backend("ANALYZE locking", error);
+            if let Some(name) = table {
+                if let Some(target) = prepare_requested_target(&context, name).map_err(locking)? {
+                    engine.analyze_locked_table(&target.name, None)?;
+                }
+                return Ok(());
+            }
+            // The Rust database-wide operation publishes in one transaction. Acquire all logical
+            // locks before its first table can become the serialized provider's writer.
+            let targets = prepare_targets(&context, None).map_err(locking)?;
+            run_locked_targets(&targets, |name| engine.analyze_locked_table(name, None))
+        })
     }
 
     pub(crate) fn run_analyze_target(
         &self,
-        table: &str,
+        target: uqa_execution::maintenance::analyze::SelectedAnalyzeTarget,
         columns: &[String],
-        include_descendants: bool,
-    ) -> StorageBackendResult<()> {
-        self.analyze_targets(
-            Some(table),
-            (!columns.is_empty()).then_some(columns),
-            include_descendants,
-            true,
-        )
-    }
-
-    fn analyze_targets(
-        &self,
-        table: Option<&str>,
-        columns: Option<&[String]>,
-        include_descendants: bool,
-        check_privileges: bool,
+        command: uqa_sql::maintenance::MaintenanceCommand,
     ) -> StorageBackendResult<()> {
         self.with_storage_maintenance_scope(|engine| {
-            let targets = uqa_execution::maintenance::analyze::prepare_targets(
-                &engine.analyze_execution_context(check_privileges),
-                table,
-                include_descendants,
+            let selected = uqa_execution::maintenance::analyze::admit_target(
+                &engine.analyze_execution_context(true),
+                target,
+                command,
+                crate::row_locks::RelationLockMode::ShareUpdateExclusive,
             )
             .map_err(|error| StorageBackendError::backend("ANALYZE locking", error))?;
-            if targets.is_empty() {
-                return Ok(());
+            if let Some(target) = selected {
+                engine
+                    .analyze_locked_table(&target.name, (!columns.is_empty()).then_some(columns))?;
             }
-            engine.prepare_storage_maintenance_writer()?;
-            uqa_execution::maintenance::analyze::run_locked_targets(&targets, |name| {
-                engine.analyze_locked_table(name, columns, include_descendants)
-            })
+            Ok(())
         })
     }
 
@@ -149,12 +183,11 @@ impl Engine {
         &self,
         name: &str,
         columns: Option<&[String]>,
-        include_descendants: bool,
     ) -> StorageBackendResult<()> {
         let table = self.try_table(name)?.ok_or_else(|| {
             StorageBackendError::Other(format!("locked ANALYZE target `{name}` does not exist"))
         })?;
-        self.analyze_table(name, &table, true, columns, include_descendants)?;
+        self.analyze_table(name, &table, true, columns)?;
         self.note_table_data_changed();
         Ok(())
     }
@@ -223,79 +256,35 @@ impl Engine {
         Ok(())
     }
 
-    fn resolve_analyze_columns<'a>(
-        canonical_table_name: &str,
-        t: &TableState,
-        requested_columns: Option<&[String]>,
-        control: ProductionControl<'a>,
-    ) -> StorageBackendResult<ProductionVec<'a, String>> {
-        let available = t.columns.snapshot();
-        let visible = |column: &&uqa_sql::ast::ColumnDef| {
-            !column.generated.as_ref().is_some_and(|generated| {
-                generated.kind == uqa_sql::ast::GeneratedColumnKind::Virtual
-            })
-        };
-        let mut columns = ProductionVec::new(control);
-        let names: &mut dyn Iterator<Item = &String> = if let Some(requested) = requested_columns {
-            &mut requested.iter()
-        } else {
-            &mut available.iter().filter(visible).map(|column| &column.name)
-        };
-        for name in names {
-            columns
-                .push_produced(control.copy_text(name).map_err(|error| {
-                    StorageBackendError::backend(
-                        "ANALYZE column name",
-                        uqa_sql::SQLError::from(error),
-                    )
-                })?)
-                .map_err(|error| {
-                    StorageBackendError::backend(
-                        "ANALYZE column selection",
-                        uqa_sql::SQLError::from(error),
-                    )
-                })?;
-        }
-        if let Some(column) = columns.iter().find(|name| {
-            !available
-                .iter()
-                .filter(visible)
-                .any(|column| &column.name == *name)
-        }) {
-            return Err(StorageBackendError::Other(format!(
-                "column `{column}` of relation `{canonical_table_name}` does not exist"
-            )));
-        }
-        Ok(columns)
-    }
-
     fn analyze_table(
         &self,
         canonical_table_name: &str,
         t: &Arc<TableState>,
         persist: bool,
         requested_columns: Option<&[String]>,
-        include_descendants: bool,
     ) -> StorageBackendResult<()> {
         let retained = self
             .query_retention_control()
             .map_err(|error| StorageBackendError::backend("ANALYZE resources", error))?;
+        let command = persist.then(|| AnalyzeCommand::begin(self, t, &retained));
         let control = ProductionControl::new(
             retained.memory(),
             retained.cancellation(),
             &self.runtime.cancellation,
         );
-        let columns =
-            Self::resolve_analyze_columns(canonical_table_name, t, requested_columns, control)?;
+        let columns = uqa_sql::maintenance::select_analyze_columns(
+            canonical_table_name,
+            &t.columns.snapshot(),
+            requested_columns,
+            control,
+        )
+        .map_err(|error| StorageBackendError::backend("ANALYZE column selection", error))?;
         let all_members = self
             .hierarchy_scan_tables(canonical_table_name, true)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        let is_partitioned = t.hierarchy.read().partition_spec.is_some();
-        let has_children = all_members.len() > 1;
-        let scans_descendants = is_partitioned || has_children || include_descendants;
         let sampled_generations =
             if persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary {
-                self.sampled_data_generations(canonical_table_name, scans_descendants)?
+                self.sampled_data_generations(canonical_table_name, true)?
             } else {
                 None
             };
@@ -303,19 +292,26 @@ impl Engine {
         let sampled_at = self.statistics_sample_sequence();
         let (stats_out, row_count) = self.collect_table_analyze_statistics(
             canonical_table_name,
-            is_partitioned,
             &all_members,
             &columns,
             control,
+            command
+                .as_ref()
+                .map_or(AnalyzeScan::Lazy, |command| AnalyzeScan::Explicit {
+                    command,
+                    all_columns: requested_columns.is_none(),
+                }),
         )?;
 
+        if let Some(command) = &command {
+            command.phase(Phase::Finalize);
+        }
         let stats_out = if requested_columns.is_some() {
             t.column_stats
                 .read()
                 .with_replacements(&stats_out, control)
-                .map_err(|error| {
-                    StorageBackendError::backend("ANALYZE partial statistics", error)
-                })?
+                .map_err(|error| StorageBackendError::backend("ANALYZE partial statistics", error))?
+                .with_indexes_from(&stats_out)
         } else {
             stats_out
         };
@@ -372,82 +368,172 @@ impl Engine {
     fn collect_table_analyze_statistics(
         &self,
         canonical_table_name: &str,
-        is_partitioned: bool,
         all_members: &[String],
         columns: &[String],
         control: ProductionControl<'_>,
+        scan: AnalyzeScan<'_>,
     ) -> StorageBackendResult<(ColumnStatistics, u64)> {
-        let table = self.try_table(canonical_table_name)?;
-        let column_types = Self::resolve_column_types(table.as_ref(), columns);
-        let previous = table.as_ref().map(|t| t.column_stats.read().clone());
-        if is_partitioned {
-            let (raw, rows) = self.collect_members_analyze_statistics(
-                all_members,
+        let command = scan.command();
+        let table = self.try_table(canonical_table_name)?.ok_or_else(|| {
+            StorageBackendError::Other(format!(
+                "ANALYZE target `{canonical_table_name}` does not exist"
+            ))
+        })?;
+        let column_types = Self::resolve_column_types(Some(&table), columns);
+        let previous = table.column_stats.read().clone();
+        let partitioned = table.hierarchy.read().partition_spec.is_some();
+        let inherited = partitioned || all_members.len() > 1;
+        let indexes = command
+            .filter(|_| !partitioned)
+            .map(|command| LocalIndexes {
+                table: canonical_table_name,
+                previous: &previous,
+                collect_expressions: !matches!(
+                    scan,
+                    AnalyzeScan::Explicit {
+                        all_columns: false,
+                        ..
+                    }
+                ),
+                reads: command.reads,
+            });
+        let local = if partitioned {
+            None
+        } else {
+            if let Some(command) = command {
+                if !inherited {
+                    scan.prepare_writer(self)?;
+                }
+                command.phase(Phase::AcquireSampleRows);
+            }
+            Some(self.collect_members_analyze_statistics(
+                std::slice::from_ref(&table),
                 columns,
                 &column_types,
                 control,
+                scan,
+                AnalyzePopulation::Local(indexes),
+            )?)
+        };
+        if inherited {
+            let locked;
+            let names = if let Some(command) = command {
+                locked = command.inherited_members(canonical_table_name)?;
+                scan.prepare_writer(self)?;
+                locked.as_slice()
+            } else {
+                all_members
+            };
+            let sources = self.analyze_inherited_heaps(names, control)?;
+            if let Some(command) = command {
+                command.children(sources.len())?;
+            }
+            let (raw, rows) = self.collect_members_analyze_statistics(
+                &sources,
+                columns,
+                &column_types,
+                control,
+                scan,
+                AnalyzePopulation::Inherited,
             )?;
             let tagged = raw
-                .with_population_metadata(true, None, previous.as_ref(), control)
-                .map_err(|error| {
-                    StorageBackendError::backend("ANALYZE partition statistics", error)
-                })?;
-            return Ok((tagged, rows));
-        }
-        if all_members.len() > 1 {
-            let (inherited_raw, rows) = self.collect_members_analyze_statistics(
-                all_members,
-                columns,
-                &column_types,
-                control,
-            )?;
-            let local_only = [canonical_table_name.to_owned()];
-            let (local_raw, _) = self.collect_members_analyze_statistics(
-                &local_only,
-                columns,
-                &column_types,
-                control,
-            )?;
-            let combined = inherited_raw
-                .with_population_metadata(true, Some(&local_raw), previous.as_ref(), control)
+                .with_population_metadata(
+                    true,
+                    local.as_ref().map(|(stats, _)| stats),
+                    Some(&previous),
+                    control,
+                )
                 .map_err(|error| {
                     StorageBackendError::backend("ANALYZE inherited statistics", error)
                 })?;
-            return Ok((combined, rows));
+            let index_source = local
+                .as_ref()
+                .filter(|_| indexes.is_some())
+                .map_or(&previous, |(stats, _)| stats);
+            return Ok((tagged.with_indexes_from(index_source), rows));
         }
-        let local_only = [canonical_table_name.to_owned()];
-        let (raw, rows) =
-            self.collect_members_analyze_statistics(&local_only, columns, &column_types, control)?;
+        let (raw, rows) = local.expect("an ordinary table has a local sample");
         let tagged = raw
-            .with_population_metadata(false, None, previous.as_ref(), control)
+            .with_population_metadata(false, None, Some(&previous), control)
             .map_err(|error| StorageBackendError::backend("ANALYZE local statistics", error))?;
-        Ok((tagged, rows))
+        Ok((
+            tagged.with_indexes_from(if indexes.is_some() { &raw } else { &previous }),
+            rows,
+        ))
+    }
+
+    fn analyze_inherited_heaps<'a>(
+        &self,
+        names: &[String],
+        control: ProductionControl<'a>,
+    ) -> StorageBackendResult<ProductionVec<'a, Arc<TableState>>> {
+        let mut sources = ProductionVec::new(control);
+        for name in names {
+            let member = self.try_table(name)?.ok_or_else(|| {
+                StorageBackendError::Other(format!(
+                    "ANALYZE hierarchy member `{name}` does not exist"
+                ))
+            })?;
+            if member.hierarchy.read().partition_spec.is_none() {
+                control
+                    .finish(member, control.empty_reservation())
+                    .and_then(|member| sources.push_produced(member))
+                    .map_err(|error| {
+                        StorageBackendError::backend(
+                            "ANALYZE relation sources",
+                            uqa_sql::SQLError::from(error),
+                        )
+                    })?;
+            }
+        }
+        Ok(sources)
     }
 
     fn collect_members_analyze_statistics(
         &self,
-        members: &[String],
+        members: &[Arc<TableState>],
         columns: &[String],
         column_types: &[Option<uqa_sql::ast::ColumnType>],
         control: ProductionControl<'_>,
+        scan: AnalyzeScan<'_>,
+        population: AnalyzePopulation<'_>,
     ) -> StorageBackendResult<(ColumnStatistics, u64)> {
         control.check().map_err(|error| {
             StorageBackendError::backend("ANALYZE resources", uqa_sql::SQLError::from(error))
         })?;
-        let snapshots = members.iter().map(|member_name| {
-            let member = self.try_table(member_name)?.ok_or_else(|| {
-                StorageBackendError::Other(format!(
-                    "ANALYZE hierarchy member `{member_name}` does not exist"
-                ))
-            })?;
-            let snapshot = member.document_store.read().snapshot()?;
-            Ok(snapshot)
+        let command = scan.command();
+        let indexes = population.indexes();
+        let mut local_snapshot = None;
+        let sources = members.iter().map(|member| {
+            let source = if let Some(command) = command {
+                command.source(member, matches!(population, AnalyzePopulation::Inherited))?
+            } else {
+                AnalyzeSource {
+                    store: member.document_store.read().snapshot()?,
+                    sample: None,
+                }
+            };
+            if indexes.is_some() {
+                local_snapshot = Some(Arc::clone(&source.store));
+            }
+            Ok(source)
         });
+        if let AnalyzeScan::Automatic(command) = scan {
+            return automatic::collect_sample(
+                self,
+                sources,
+                columns,
+                column_types,
+                control,
+                command,
+                indexes,
+            );
+        }
         let workspace = self
             .work_mem_bytes()
             .map_err(|error| StorageBackendError::backend("ANALYZE workspace", error))?;
-        let inputs = uqa_execution::maintenance::analyze::values::collect_values_with_types(
-            snapshots,
+        let inputs = collect_relations(
+            sources,
             columns,
             column_types,
             workspace,
@@ -456,6 +542,34 @@ impl Engine {
             crate::statistics::value_size::accepts,
         )
         .map_err(|error| StorageBackendError::backend("ANALYZE value collection", error))?;
+        if let Some(command) = command {
+            command.phase(Phase::ComputeStatistics);
+        }
+        let stats =
+            Self::compile_analyze_observations(&inputs, columns, column_types, None, control)?;
+        let rows = inputs.row_count;
+        let stats = if let Some((indexes, snapshot)) = indexes.zip(local_snapshot.as_ref()) {
+            self.analyze_index_statistics(
+                stats,
+                indexes,
+                uqa_execution::maintenance::analyze::indexes::LocalSample::All(snapshot),
+                rows,
+                rows,
+                workspace,
+            )?
+        } else {
+            stats
+        };
+        Ok((stats, rows))
+    }
+
+    fn compile_analyze_observations(
+        inputs: &uqa_execution::maintenance::analyze::values::AnalyzeObservations,
+        columns: &[String],
+        column_types: &[Option<uqa_sql::ast::ColumnType>],
+        estimated_population: Option<u64>,
+        control: ProductionControl<'_>,
+    ) -> StorageBackendResult<ColumnStatistics> {
         let counts = columns
             .iter()
             .zip(&inputs.counts)
@@ -472,7 +586,7 @@ impl Engine {
                         comparable: count.comparable,
                         total_width: Some(count.total_width),
                         fixed_width,
-                        estimated_population: None,
+                        estimated_population,
                         ordered,
                     },
                 )
@@ -490,7 +604,7 @@ impl Engine {
             control,
         )
         .map_err(|error| StorageBackendError::backend("ANALYZE distributions", error))?;
-        Ok((stats, inputs.row_count))
+        Ok(stats)
     }
 
     /// `sampled_at` is the commit sequence the statistics were sampled at, or `None` when it is not known.
@@ -574,6 +688,15 @@ impl Engine {
             })
             .collect::<Vec<_>>();
         catalog.replace_column_stats(table_name, &rows)?;
+        Self::persist_statistics_extensions(catalog, table_name, object_id, stats)
+    }
+
+    pub(crate) fn persist_statistics_extensions(
+        catalog: &dyn CatalogFacade,
+        table_name: &str,
+        object_id: [u8; 16],
+        stats: &ColumnStatistics,
+    ) -> StorageBackendResult<()> {
         let ext_key = uqa_planner::stored_column_statistics::extensions_metadata_key(table_name);
         if let Some(ext_json) =
             uqa_planner::stored_column_statistics::encode_table_extensions(object_id, stats)?
@@ -654,7 +777,7 @@ impl Engine {
                     }
                 };
                 if due {
-                    self.analyze_table(&canonical_name, &t, false, None, true)?;
+                    self.analyze_table(&canonical_name, &t, false, None)?;
                 }
                 return Ok(t.column_stats.read().clone());
             }
@@ -689,6 +812,43 @@ impl Engine {
         Ok(stats)
     }
 
+    pub(crate) fn read_index_statistics<T>(
+        &self,
+        table: &str,
+        identity: &[u8; 16],
+        project: impl FnOnce(&uqa_planner::cardinality::IndexColumnStatistics) -> T,
+    ) -> Result<Option<T>, uqa_sql::SQLError> {
+        let Some(state) = self.try_query_table(table).map_err(|error| {
+            uqa_sql::catalog::errors::storage_error("index statistics table", &error)
+        })?
+        else {
+            return Ok(None);
+        };
+        let columns = state.column_stats.read();
+        Ok(columns.index_statistics_for(identity).map(project))
+    }
+
+    pub(crate) fn project_column_statistics(
+        column_name: &str,
+        stats: &uqa_planner::ColumnStats,
+        inherited: bool,
+    ) -> uqa_execution::catalog::services::CatalogColumnStatistic {
+        uqa_execution::catalog::services::CatalogColumnStatistic {
+            column_name: column_name.to_owned(),
+            row_count: stats.effective_distribution_row_count(),
+            null_count: stats.null_count,
+            distinct_count: stats.distinct_count,
+            avg_width: stats.avg_width,
+            inherited,
+            pg_stadistinct: stats.pg_stadistinct,
+            min_value: stats.min_value.clone(),
+            max_value: stats.max_value.clone(),
+            histogram: stats.histogram.clone(),
+            mcv_values: stats.mcv_values.clone(),
+            mcv_frequencies: stats.mcv_frequencies.clone(),
+        }
+    }
+
     pub(crate) fn table_column_statistics(
         &self,
         table: &str,
@@ -706,20 +866,7 @@ impl Engine {
         let mut projected = Vec::with_capacity(column_stats.len());
         for (column_name, cs) in column_stats.iter() {
             if let Some(local) = cs.local_stats.as_deref() {
-                projected.push(uqa_execution::catalog::services::CatalogColumnStatistic {
-                    column_name: column_name.clone(),
-                    row_count: local.effective_distribution_row_count(),
-                    null_count: local.null_count,
-                    distinct_count: local.distinct_count,
-                    avg_width: local.avg_width,
-                    inherited: false,
-                    pg_stadistinct: local.pg_stadistinct,
-                    min_value: local.min_value.clone(),
-                    max_value: local.max_value.clone(),
-                    histogram: local.histogram.clone(),
-                    mcv_values: local.mcv_values.clone(),
-                    mcv_frequencies: local.mcv_frequencies.clone(),
-                });
+                projected.push(Self::project_column_statistics(column_name, local, false));
             }
             let resolved_inherited = if is_partitioned {
                 Some(true)
@@ -735,20 +882,7 @@ impl Engine {
                 (!has_children).then_some(false)
             };
             if let Some(inherited) = resolved_inherited {
-                projected.push(uqa_execution::catalog::services::CatalogColumnStatistic {
-                    column_name: column_name.clone(),
-                    row_count: cs.effective_distribution_row_count(),
-                    null_count: cs.null_count,
-                    distinct_count: cs.distinct_count,
-                    avg_width: cs.avg_width,
-                    inherited,
-                    pg_stadistinct: cs.pg_stadistinct,
-                    min_value: cs.min_value.clone(),
-                    max_value: cs.max_value.clone(),
-                    histogram: cs.histogram.clone(),
-                    mcv_values: cs.mcv_values.clone(),
-                    mcv_frequencies: cs.mcv_frequencies.clone(),
-                });
+                projected.push(Self::project_column_statistics(column_name, cs, inherited));
             }
         }
         Ok(projected)

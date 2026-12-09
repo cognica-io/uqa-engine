@@ -16,6 +16,7 @@ use crate::{
     schema::relation_alteration::RelationAlterTarget,
     SQLError,
 };
+use uqa_core::RelationIdentity;
 
 pub enum BoundTableAlteration {
     Table(AlterTableStmt),
@@ -23,8 +24,14 @@ pub enum BoundTableAlteration {
     View(AlterViewStmt),
     ForeignTable(AlterForeignTableStmt),
     IndexRename {
-        name: String,
+        relation: RelationIdentity,
         new_name: String,
+    },
+    IndexAttributeRename {
+        relation: RelationIdentity,
+        from: String,
+        to: String,
+        recurse: bool,
     },
     ViewEvents {
         name: String,
@@ -63,21 +70,29 @@ pub fn bind_table_alteration<K: Into<CatalogRelationKind>>(
     ) {
         super::syntax::validate_relation_actions(&relation.name, kind, &statement.actions)?;
     }
-    let bound = match kind {
+    if matches!(
+        kind,
         CatalogRelationKind::Index | CatalogRelationKind::PartitionedIndex
-            if matches!(
-                statement.actions.as_slice(),
-                [AlterTableAction::RenameTable { .. }]
-            ) =>
-        {
-            let AlterTableAction::RenameTable { to } = &statement.actions[0] else {
-                unreachable!();
-            };
-            BoundTableAlteration::IndexRename {
-                name: canonical,
-                new_name: to.clone(),
+    ) {
+        match statement.actions.as_slice() {
+            [AlterTableAction::RenameColumn { from, to, .. }] => {
+                return Ok(BoundTableAlteration::IndexAttributeRename {
+                    relation,
+                    from: from.clone(),
+                    to: to.clone(),
+                    recurse: statement.recurse,
+                });
             }
+            [AlterTableAction::RenameTable { to }] => {
+                return Ok(BoundTableAlteration::IndexRename {
+                    relation,
+                    new_name: to.clone(),
+                });
+            }
+            _ => {}
         }
+    }
+    let bound = match kind {
         CatalogRelationKind::Table | CatalogRelationKind::PartitionedTable => {
             statement.table = canonical;
             BoundTableAlteration::Table(statement)

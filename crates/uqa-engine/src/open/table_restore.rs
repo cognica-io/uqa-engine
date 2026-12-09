@@ -253,7 +253,7 @@ impl Engine {
             next_id,
             tuple_versions: crate::state::TableTupleVersions::persistent(backend.clone()),
             maps_integer_keys,
-            statistics: column_stats.into(),
+            statistics: column_stats,
             statistics_loaded: true,
             statistics_dirty: column_stats_dirty,
             maintenance: MaintenanceState::default(),

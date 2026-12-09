@@ -360,3 +360,21 @@ fn retained_index_cache_rejects_duplicate_identities_without_publishing_an_owner
         assert!(builder.finish(&control).is_err());
     }
 }
+
+#[test]
+fn physical_tuple_counts_include_keys_with_null_attributes() {
+    let rows = [
+        (1, Value::Null),
+        (2, Value::Row(vec![Value::Null].into())),
+        (3, Value::Row(vec![Value::Int(7), Value::Null].into())),
+        (4, Value::Null),
+    ];
+    for allowance in [0, 64 * 1024] {
+        let cache = build(&rows, false, allowance);
+        assert_eq!(cache.is_spilled(), allowance == 0);
+        let reads = StorageReadControl::with_limit(1 << 20);
+        assert_eq!(cache.physical_tuple_count(&reads).unwrap(), 2);
+        reads.cancellation().cancel();
+        assert!(cache.physical_tuple_count(&reads).is_err());
+    }
+}

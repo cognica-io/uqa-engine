@@ -14,7 +14,7 @@ use uqa_execution::catalog::activity::{
 };
 use uqa_sql::catalog::wait_events::BackendWait;
 
-struct SessionCopy<'a>(&'a SessionContext);
+pub(super) struct SessionProgress<'a>(&'a SessionContext);
 
 impl SessionContext {
     fn replace_progress(&self, value: Option<CommandProgress>) {
@@ -25,21 +25,27 @@ impl SessionContext {
         }
     }
 
+    pub(super) fn begin_progress(&self, progress: CommandProgress) -> Option<SessionProgress<'_>> {
+        if !self.track_activities() || self.activity_connection.read().is_none() {
+            return None;
+        }
+        self.replace_progress(Some(progress));
+        Some(SessionProgress(self))
+    }
+
     pub(crate) fn begin_copy_progress(
         &self,
         direction: uqa_sql::copy::CopyDirection,
         relation: Option<u32>,
     ) -> Option<Box<dyn uqa_execution::copy::CopyProgress + '_>> {
-        if !self.track_activities() || self.activity_connection.read().is_none() {
-            return None;
-        }
-        self.replace_progress(Some(CommandProgress::copy(direction, relation)));
-        Some(Box::new(SessionCopy(self)))
+        Some(Box::new(self.begin_progress(CommandProgress::copy(
+            direction, relation,
+        ))?))
     }
 }
 
-impl SessionCopy<'_> {
-    fn update(&self, update: impl FnOnce(&mut CommandProgress)) {
+impl SessionProgress<'_> {
+    pub(super) fn update(&self, update: impl FnOnce(&mut CommandProgress)) {
         let mut command = self.0.command_activity.lock();
         if let Some(progress) = command.progress.as_mut() {
             let progress = Arc::make_mut(progress);
@@ -51,7 +57,7 @@ impl SessionCopy<'_> {
     }
 }
 
-impl uqa_execution::copy::CopyProgress for SessionCopy<'_> {
+impl uqa_execution::copy::CopyProgress for SessionProgress<'_> {
     fn received(&self, bytes: usize) {
         self.update(|progress| progress.received_copy_bytes(bytes));
     }
@@ -63,7 +69,7 @@ impl uqa_execution::copy::CopyProgress for SessionCopy<'_> {
     }
 }
 
-impl Drop for SessionCopy<'_> {
+impl Drop for SessionProgress<'_> {
     fn drop(&mut self) {
         self.0.replace_progress(None);
     }

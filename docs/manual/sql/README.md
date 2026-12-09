@@ -119,7 +119,7 @@ ANALYZE consumes query output through the ordinary consumer and discards rows af
 
 `EXPLAIN ANALYZE DECLARE` executes the source query without creating a cursor. `EXPLAIN EXECUTE` binds and explains the selected prepared query. CREATE TABLE AS and materialized-view bodies plan their source query and create the destination only with ANALYZE; WITH NO DATA leaves it empty. An existing target is checked before source planning. These destinations can be created in a read-only transaction, matching PostgreSQL, while the SQL read-only characteristic remains set and subsequent ordinary INSERT, UPDATE and DELETE remain forbidden.
 
-The separate `ANALYZE` command collects optimizer statistics for all tables or one table; options and column lists are not implemented.
+`ANALYZE` collects optimizer statistics for the database or for named tables. Each table accepts a column list. Use `ANALYZE ONLY parent(id), other(amount)` to refresh the parent's statistics for `id` and analyze `amount` on the other table and its descendants. Standalone command options remain unsupported.
 
 ```sql
 ANALYZE articles;

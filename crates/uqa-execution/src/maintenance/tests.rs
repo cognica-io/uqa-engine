@@ -6,11 +6,7 @@
 
 use super::*;
 use std::cell::{Cell, RefCell};
-use uqa_sql::catalog::resolution::RelationKind;
-use uqa_sql::{
-    ast::{VacuumOption, VacuumTarget},
-    maintenance::{VacuumCatalog, VacuumPrivileges, VacuumRelation},
-};
+use uqa_sql::ast::{VacuumOption, VacuumTarget};
 use uqa_storage::{StorageBackendResult, StoredDocument};
 
 #[derive(Default)]
@@ -24,13 +20,10 @@ struct Fixture {
 impl Fixture {
     fn context(&self) -> VacuumContext<'_> {
         VacuumContext {
-            catalog: self,
-            privileges: self,
             relations: self,
-            locks: self,
             storage: self,
             rows: self,
-            statistics: self,
+            maintenance: self,
             transactions: self,
         }
     }
@@ -39,48 +32,9 @@ impl Fixture {
         self.failure.borrow_mut().take().map_or(Ok(()), Err)
     }
 }
-struct Relation;
-impl VacuumRelation for Relation {
-    fn column_names(&self) -> BTreeSet<String> {
-        BTreeSet::new()
-    }
-}
-impl VacuumCatalog for Fixture {
-    fn resolve_relation_kind(
-        &self,
-        name: &str,
-    ) -> Result<Option<(String, RelationKind)>, SQLError> {
-        Ok((name == "t").then(|| (name.into(), RelationKind::Table)))
-    }
-    fn require_table(&self, _: &str) -> Result<Box<dyn VacuumRelation + '_>, SQLError> {
-        Ok(Box::new(Relation))
-    }
-}
-impl VacuumPrivileges for Fixture {
-    fn ensure_maintain(&self, _: &str) -> Result<(), SQLError> {
-        if self.denied.get() {
-            return Err(SQLError::Routine {
-                sqlstate: "42501".into(),
-                message: "denied".into(),
-            });
-        }
-        Ok(())
-    }
-}
 impl VacuumRelations for Fixture {
     fn require_table(&self, _: &str) -> Result<Box<dyn VacuumTable + '_>, SQLError> {
         panic!("ordinary VACUUM must not rewrite tuples")
-    }
-    fn scan_tables(&self, _: &str, _: bool) -> Result<Vec<String>, SQLError> {
-        panic!("ordinary VACUUM must not rewrite tuples")
-    }
-}
-impl VacuumLocks for Fixture {
-    fn lock_exclusive(&self, _: &str) -> Result<(), SQLError> {
-        panic!("ordinary VACUUM must not acquire rewrite locks")
-    }
-    fn release_session(&self) {
-        panic!("ordinary VACUUM must not release caller locks")
     }
 }
 impl VacuumStorage for Fixture {
@@ -111,20 +65,42 @@ impl VacuumRows for Fixture {
         panic!("ordinary VACUUM must not publish data changes")
     }
 }
-impl VacuumStatisticsRefresh for Fixture {
-    fn table_names(&self, _: &str) -> Result<Vec<String>, SQLError> {
-        Ok(vec!["t".into()])
+impl RelationMaintenance for Fixture {
+    fn select_targets(
+        &self,
+        name: Option<&str>,
+        _: bool,
+        _: MaintenanceCommand,
+    ) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
+        if let Some(name) = name.filter(|name| *name != "t") {
+            return Err(SQLError::UnknownTable(name.into()));
+        }
+        let target = analyze::AnalyzeTarget {
+            name: name.unwrap_or("t").into(),
+            object_id: [1; 16],
+            partitioned: false,
+        };
+        Ok(vec![if name.is_some() {
+            SelectedAnalyzeTarget::Named(target)
+        } else {
+            SelectedAnalyzeTarget::Discovered(target)
+        }])
     }
-    fn analyze_target(&self, _: &str, _: &[String], _: bool) -> StorageBackendResult<()> {
+    fn vacuum_target(&self, _: &SelectedAnalyzeTarget, _: bool) -> StorageBackendResult<bool> {
+        Ok(!self.denied.get())
+    }
+    fn analyze_target(
+        &self,
+        _: SelectedAnalyzeTarget,
+        _: &[String],
+        _: MaintenanceCommand,
+    ) -> StorageBackendResult<()> {
         self.operation("analyze")
     }
 }
 impl VacuumTransactions for Fixture {
     fn depth(&self) -> usize {
         self.depth.get()
-    }
-    fn with_maintenance_write(&self, _: VacuumWrite<'_>) -> StorageBackendResult<()> {
-        panic!("ordinary VACUUM must not start a rewrite transaction")
     }
 }
 
@@ -166,28 +142,28 @@ fn vacuum_routes_reclamation_before_analysis_and_keeps_database_stats_separate()
 
 #[test]
 fn vacuum_validates_before_reclaiming_and_preserves_resource_failures() {
-    for (options, target, depth, denied, state) in [
-        (vec!["invalid"], None, 1, false, "42601"),
-        (vec![], None, 1, false, "25001"),
-        (
-            vec!["full", "disable_page_skipping"],
-            None,
-            1,
-            false,
-            "0A000",
-        ),
-        (vec![], Some("missing"), 1, false, "25001"),
-        (vec!["invalid"], None, 0, false, "42601"),
-        (vec![], Some("missing"), 0, false, "42P01"),
-        (vec![], Some("t"), 0, true, "42501"),
+    for (options, target, depth, state) in [
+        (vec!["invalid"], None, 1, "42601"),
+        (vec![], None, 1, "25001"),
+        (vec!["full", "disable_page_skipping"], None, 1, "0A000"),
+        (vec![], Some("missing"), 1, "25001"),
+        (vec!["invalid"], None, 0, "42601"),
+        (vec![], Some("missing"), 0, "42P01"),
     ] {
         let fixture = Fixture::default();
         fixture.depth.set(depth);
-        fixture.denied.set(denied);
         let error = run_vacuum(&fixture.context(), &statement(&options, target)).unwrap_err();
         assert_eq!(error.sqlstate(), Some(state));
         assert!(fixture.calls.borrow().is_empty());
     }
+    let denied = Fixture::default();
+    denied.denied.set(true);
+    run_vacuum(
+        &denied.context(),
+        &statement(&["full", "analyze"], Some("t")),
+    )
+    .unwrap();
+    assert!(denied.calls.borrow().is_empty());
     for full in [false, true] {
         for (failure, state) in [
             (

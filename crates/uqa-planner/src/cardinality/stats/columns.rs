@@ -13,9 +13,12 @@ mod builder;
 mod copy;
 mod footprint;
 mod image;
+mod indexes;
 pub(crate) use builder::Builder;
 use builder::ColumnName;
 pub use image::ColumnStatisticsImageReader;
+pub use indexes::IndexColumnStatistics;
+pub(super) use indexes::IndexPopulations;
 #[cfg(test)]
 mod tests;
 
@@ -23,11 +26,15 @@ type AdmittedColumns = BudgetedMap<ColumnName, Produced<ColumnStats>>;
 
 /// Column statistics shared by cost estimators, relation descriptors and catalog readers. Empty collections allocate nothing. Captured catalog generations keep their original ownership, including producer reservations for newly collected distributions.
 #[derive(Clone)]
-pub struct ColumnStatistics(Columns, Result<usize, Arc<SQLError>>);
+pub struct ColumnStatistics(
+    Columns,
+    Result<usize, Arc<SQLError>>,
+    Option<Arc<Produced<IndexPopulations>>>,
+);
 
 impl Default for ColumnStatistics {
     fn default() -> Self {
-        Self(Columns::Empty, Ok(0))
+        Self(Columns::Empty, Ok(0), None)
     }
 }
 
@@ -53,7 +60,7 @@ impl From<Arc<BTreeMap<String, ColumnStats>>> for ColumnStatistics {
     fn from(columns: Arc<BTreeMap<String, ColumnStats>>) -> Self {
         let bytes =
             footprint::ordinary(&columns, &ProductionControl::uncontrolled()).map_err(Arc::new);
-        Self(Columns::Ordinary(columns), bytes)
+        Self(Columns::Ordinary(columns), bytes, None)
     }
 }
 
@@ -70,8 +77,11 @@ impl ColumnStatistics {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, SQLError> {
         control.check()?;
-        let bytes = self.1.as_ref().map_err(|error| (**error).clone())?;
-        let memory = control.reserve(*bytes)?;
+        let bytes = *self.1.as_ref().map_err(|error| (**error).clone())?;
+        let bytes = bytes
+            .checked_add(self.2.as_ref().map_or(0, |indexes| indexes.bytes))
+            .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?;
+        let memory = control.reserve(bytes)?;
         Ok(control.finish(self.clone(), memory)?)
     }
 
@@ -156,7 +166,9 @@ impl ColumnStatistics {
             control.check()?;
             output.insert(name, copy::column(stats, control)?)?;
         }
-        output.finish()
+        let mut output = output.finish()?;
+        output.2.clone_from(&self.2);
+        Ok(output)
     }
 
     /// Tag this generation's population inheritance provenance and merge local/prior distributions under the invoking allowance.
@@ -257,7 +269,7 @@ impl ColumnStatistics {
     /// Standalone statistics builders detach before changing a shared generation. Native publication uses the admitted producer.
     pub(super) fn insert(&mut self, name: String, stats: ColumnStats) {
         if !matches!(self.0, Columns::Ordinary(_)) {
-            *self = Self::from(Arc::new(self.to_owned_map()));
+            *self = Self::from(Arc::new(self.to_owned_map())).with_indexes_from(self);
         }
         let Columns::Ordinary(columns) = &mut self.0 else {
             unreachable!()

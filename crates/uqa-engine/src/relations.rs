@@ -100,15 +100,21 @@ impl Engine {
 
     /// Bind a table named as a secondary DDL relation, where `PostgreSQL` distinguishes an absent qualified schema from an absent relation.
     pub(crate) fn resolve_visible_table_reference(&self, name: &str) -> Result<String, SQLError> {
+        self.lookup_visible_table_reference(name)?
+            .ok_or_else(|| SQLError::UnknownTable(name.to_string()))
+    }
+
+    pub(crate) fn lookup_visible_table_reference(
+        &self,
+        name: &str,
+    ) -> Result<Option<String>, SQLError> {
         match self.resolve_visible_relation_kind(name)? {
-            RelationResolution::Found(canonical, RelationKind::Table) => Ok(canonical),
+            RelationResolution::Found(canonical, RelationKind::Table) => Ok(Some(canonical)),
             RelationResolution::MissingSchema(schema) => Err(SQLError::Routine {
                 sqlstate: "3F000".into(),
                 message: format!("schema \"{schema}\" does not exist"),
             }),
-            RelationResolution::Found(_, _) | RelationResolution::MissingRelation => {
-                Err(SQLError::UnknownTable(name.to_string()))
-            }
+            RelationResolution::Found(_, _) | RelationResolution::MissingRelation => Ok(None),
         }
     }
 

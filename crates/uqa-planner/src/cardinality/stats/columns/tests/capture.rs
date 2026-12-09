@@ -27,6 +27,39 @@ fn fixture() -> ColumnStatistics {
 }
 
 #[test]
+fn captured_index_only_statistics_charge_the_entire_shared_population() {
+    let token = CancellationToken::new();
+    let owner = MemoryBudget::new(1 << 20);
+    let source = ColumnStatistics::default()
+        .with_index_statistics(
+            [Ok((
+                [3; 16],
+                IndexColumnStatistics {
+                    rows: 7,
+                    columns: ColumnStatistics::default(),
+                },
+            ))],
+            ProductionControl::new(&owner, &token, &token),
+        )
+        .unwrap();
+    let bytes = owner.used();
+    let reader = MemoryBudget::new(bytes);
+    let retained = source
+        .capture_with_control(&ProductionControl::new(&reader, &token, &token))
+        .unwrap();
+    assert_eq!(reader.used(), bytes);
+    let short = MemoryBudget::new(bytes - 1);
+    assert!(source
+        .capture_with_control(&ProductionControl::new(&short, &token, &token))
+        .is_err());
+    assert_eq!(short.used(), 0);
+    drop(source);
+    assert_eq!(retained.index_statistics_for(&[3; 16]).unwrap().rows, 7);
+    drop(retained);
+    assert_eq!((reader.used(), owner.used()), (0, 0));
+}
+
+#[test]
 fn statistics_capture_shares_native_roots_without_population_work_or_allocation() {
     let source = fixture();
     let token = CancellationToken::new();

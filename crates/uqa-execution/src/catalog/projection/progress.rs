@@ -11,7 +11,7 @@ use uqa_core::Value;
 use uqa_sql::{
     catalog::{
         backend_progress::{
-            copy::{Column, COLUMNS},
+            view::{Column, View},
             ProgressCommand, PARAMETER_COUNT,
         },
         DATABASE_NAME, DATABASE_OID,
@@ -65,12 +65,13 @@ pub fn stream(
     Ok(crate::SQLRowStream::new(rows.into_iter().map(Ok)))
 }
 
-pub(super) fn copy_rows(
+pub(super) fn rows(
     context: &CatalogContext<'_>,
     catalog: &CatalogReadView,
+    view: View,
 ) -> Result<Vec<ResultRow>, SQLError> {
-    selected(context, catalog, ProgressCommand::Copy, |pid, progress| {
-        super::helpers::rows::row(COLUMNS.iter().map(|(column, name, _)| {
+    selected(context, catalog, view.command, |pid, progress| {
+        super::helpers::rows::row(view.columns.iter().map(|&column| {
             let value = match column {
                 Column::PID => Value::Int(i64::from(pid)),
                 Column::DatabaseOID => Value::Int(DATABASE_OID),
@@ -78,20 +79,11 @@ pub(super) fn copy_rows(
                 Column::RelationOID => {
                     progress.map_or(Value::Null, |p| Value::Int(i64::from(p.relation)))
                 }
-                Column::Parameter(parameter) => progress.map_or(Value::Null, |p| {
-                    let value = p.parameters[*parameter as usize];
-                    let labels = parameter.labels();
-                    if labels.is_empty() {
-                        Value::Int(value)
-                    } else {
-                        labels
-                            .iter()
-                            .find(|(code, _)| *code == value)
-                            .map_or(Value::Null, |(_, label)| Value::Str((*label).to_owned()))
-                    }
-                }),
+                Column::Parameter { index, output, .. } => {
+                    progress.map_or(Value::Null, |p| output.value(p.parameters[index]))
+                }
             };
-            (*name, value)
+            (column.name(), value)
         }))
     })
 }

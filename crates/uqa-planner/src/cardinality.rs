@@ -42,8 +42,8 @@ pub use stats::stored as stored_column_statistics;
 pub(crate) use stats::RelationStatsRef;
 pub use stats::{
     AccessParadigm, ColumnStatistics, ColumnStatisticsImageReader, ColumnStats, EdgeSample,
-    GraphStats, GraphStoreSampler, LocalAccessEstimate, RelationStats, Selectivity,
-    GRAPH_AVG_DEGREE_DEFAULT, JACCARD_JOIN_SELECTIVITY,
+    GraphStats, GraphStoreSampler, IndexColumnStatistics, LocalAccessEstimate, RelationStats,
+    Selectivity, GRAPH_AVG_DEGREE_DEFAULT, JACCARD_JOIN_SELECTIVITY,
 };
 
 use ast_helpers::{

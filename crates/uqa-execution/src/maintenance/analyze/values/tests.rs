@@ -8,6 +8,88 @@ use super::*;
 use uqa_storage::document_store::MemoryDocumentStore;
 
 #[test]
+fn scan_counts_distinct_tuple_blocks_across_out_of_order_and_repeated_locations() {
+    use std::cell::RefCell;
+    use uqa_storage::{DocumentMetadata, StoredDocument, TupleLocation};
+
+    #[derive(Debug, PartialEq)]
+    enum Event {
+        Begin(Option<u32>, i64),
+        Blocks(i64),
+        End(Option<u32>, i64),
+    }
+    struct Observer(RefCell<Vec<Event>>);
+    impl SampleProgress for Observer {
+        fn begin_relation(&self, child: Option<u32>, blocks: i64) {
+            self.0.borrow_mut().push(Event::Begin(child, blocks));
+        }
+        fn visited_blocks(&self, count: i64) {
+            self.0.borrow_mut().push(Event::Blocks(count));
+        }
+        fn end_relation(&self, child: Option<u32>, blocks: i64) {
+            self.0.borrow_mut().push(Event::End(child, blocks));
+        }
+    }
+
+    let mut documents = MemoryDocumentStore::new();
+    for (id, block, offset) in [(1, 2, 1), (2, 0, 1), (3, 2, 2), (4, 1, 1)] {
+        documents
+            .put_stored(
+                id,
+                StoredDocument::with_metadata(
+                    uqa_storage::document_store::Document::new(),
+                    DocumentMetadata::default()
+                        .with_tuple_location(TupleLocation::new(block, offset).unwrap()),
+                ),
+            )
+            .unwrap();
+    }
+    let sink = Observer(RefCell::default());
+    let source = AnalyzeSource {
+        store: documents.snapshot().unwrap(),
+        sample: Some(RelationSample {
+            observer: &sink,
+            child: Some(7),
+            blocks: 3,
+        }),
+    };
+    let cancelled = CancellationToken::new();
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let mut received = Vec::new();
+    source
+        .visit_id_batches(1, &cancelled, control, |ids| {
+            received.extend_from_slice(ids);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(received, [1, 2, 3, 4]);
+    assert_eq!(
+        *sink.0.borrow(),
+        [
+            Event::Begin(Some(7), 3),
+            Event::Blocks(1),
+            Event::Blocks(2),
+            Event::Blocks(3),
+            Event::End(Some(7), 3)
+        ]
+    );
+
+    sink.0.borrow_mut().clear();
+    let error = source
+        .visit_id_batches(1, &cancelled, control, |_| {
+            cancelled.cancel();
+            Ok(())
+        })
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("57014"));
+    assert!(!sink
+        .0
+        .borrow()
+        .iter()
+        .any(|event| matches!(event, Event::End(..))));
+}
+
+#[test]
 fn analyze_capture_bounds_complete_population_and_keeps_column_order() {
     let mut documents = MemoryDocumentStore::new();
     for id in 0..32_768 {

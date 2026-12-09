@@ -502,6 +502,17 @@ pub struct VacuumTarget {
     pub columns: Vec<String>,
 }
 
+impl VacuumTarget {
+    /// Keep the requested search-path name until the maintenance lock has been acquired.
+    pub fn local_relation_name(&self) -> Result<&str, crate::SQLError> {
+        crate::compiler::check_relation_database(
+            self.catalog.as_deref().unwrap_or_default(),
+            &self.table,
+        )?;
+        Ok(&self.table)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VacuumStmt {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -787,6 +798,8 @@ pub enum Statement {
     Collation(CollationStmt),
     EventTrigger(EventTriggerStmt),
     ReassignOwned(ReassignOwnedStmt),
+    /// Explicit relation, inheritance and column selections for one ANALYZE command.
+    AnalyzeTargets(Vec<VacuumTarget>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

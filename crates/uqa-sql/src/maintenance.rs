@@ -5,30 +5,42 @@
 //
 
 //! Interpret VACUUM options and bind target relation metadata before storage maintenance.
-use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{VacuumOption, VacuumOptionValue, VacuumStmt},
     SQLError,
 };
 use std::collections::BTreeSet;
+use uqa_core::memory::{ProductionControl, ProductionMap, ProductionVec};
 pub struct VacuumOptions {
     flags: VacuumFlags,
 }
-pub struct ResolvedVacuumTarget {
-    pub table: String,
-    pub include_descendants: bool,
-    pub columns: Vec<String>,
-}
-pub trait VacuumRelation {
-    fn column_names(&self) -> BTreeSet<String>;
-}
-pub trait VacuumCatalog {
-    fn resolve_relation_kind(&self, name: &str)
-        -> Result<Option<(String, RelationKind)>, SQLError>;
-    fn require_table(&self, name: &str) -> Result<Box<dyn VacuumRelation + '_>, SQLError>;
-}
 pub trait VacuumPrivileges {
-    fn ensure_maintain(&self, table: &str) -> Result<(), SQLError>;
+    fn permits_maintenance(
+        &self,
+        table: &str,
+        command: MaintenanceCommand,
+    ) -> Result<bool, SQLError>;
+}
+#[derive(Clone, Copy)]
+pub enum MaintenanceCommand {
+    Analyze,
+    Vacuum,
+}
+
+impl MaintenanceCommand {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Analyze => "analyze",
+            Self::Vacuum => "vacuum",
+        }
+    }
+
+    pub fn permission_warning(self, name: &str) -> crate::SQLNotice {
+        crate::SQLNotice::warning(format!(
+            "permission denied to {} \"{name}\", skipping it",
+            self.name()
+        ))
+    }
 }
 #[derive(Clone, Copy, Default)]
 struct VacuumFlags(u8);
@@ -306,56 +318,52 @@ pub fn analyze_vacuum(statement: &VacuumStmt) -> Result<VacuumOptions, SQLError>
 
     Ok(execution)
 }
-pub fn bind_vacuum_targets(
-    catalog: &dyn VacuumCatalog,
-    privileges: &dyn VacuumPrivileges,
-    statement: &VacuumStmt,
-) -> Result<Vec<ResolvedVacuumTarget>, SQLError> {
-    let mut resolved_targets = Vec::with_capacity(statement.targets.len());
-    for target in &statement.targets {
-        if target
-            .catalog
-            .as_deref()
-            .is_some_and(|catalog| catalog != crate::catalog::DATABASE_NAME)
-        {
-            let qualified = format!(
-                "{}.{}",
-                target.catalog.as_deref().expect("checked catalog"),
-                target.table
-            );
-            return Err(SQLError::Routine {
-                sqlstate: "0A000".into(),
-                message: format!("cross-database references are not implemented: \"{qualified}\""),
-            });
+
+/// Virtual generated attributes are valid column selections and have no stored values to sample.
+pub fn analyze_stored_column(column: &crate::ast::ColumnDef) -> bool {
+    !column
+        .generated
+        .as_ref()
+        .is_some_and(|generated| generated.kind == crate::ast::GeneratedColumnKind::Virtual)
+}
+
+pub fn select_analyze_columns<'a>(
+    table: &str,
+    declared: &[crate::ast::ColumnDef],
+    requested: Option<&[String]>,
+    control: ProductionControl<'a>,
+) -> Result<ProductionVec<'a, String>, SQLError> {
+    let mut selected = ProductionVec::new(control);
+    let mut add = |column: &crate::ast::ColumnDef| -> Result<(), SQLError> {
+        if analyze_stored_column(column) {
+            selected.push_produced(control.copy_text(&column.name)?)?;
         }
-        let canonical = match catalog.resolve_relation_kind(&target.table)? {
-            Some((canonical, RelationKind::Table)) => canonical,
-            Some(_) | None => return Err(SQLError::UnknownTable(target.table.clone())),
-        };
-        let table = catalog.require_table(&canonical)?;
-        if !target.columns.is_empty() {
-            let available = table.column_names();
-            if let Some(column) = target
-                .columns
+        Ok(())
+    };
+    if let Some(requested) = requested {
+        let mut seen = ProductionMap::new(control);
+        for name in requested {
+            let column = declared
                 .iter()
-                .find(|column| !available.contains(column.as_str()))
-            {
+                .find(|column| &column.name == name)
+                .ok_or_else(|| crate::schema::columns::undefined_relation_column(table, name))?;
+            if seen.insert_copy(name.as_str(), ())?.is_some() {
+                let relation = uqa_core::RelationIdentity::from_legacy_name(table)
+                    .map_err(SQLError::Internal)?;
                 return Err(SQLError::Routine {
-                    sqlstate: "42703".into(),
+                    sqlstate: "42701".into(),
                     message: format!(
-                        "column \"{column}\" of relation \"{}\" does not exist",
-                        target.table
+                        "column \"{name}\" of relation \"{}\" appears more than once",
+                        relation.name
                     ),
                 });
             }
+            add(column)?;
         }
-        privileges.ensure_maintain(&canonical)?;
-        resolved_targets.push(ResolvedVacuumTarget {
-            table: canonical,
-            include_descendants: target.include_descendants,
-            columns: target.columns.clone(),
-        });
+    } else {
+        for column in declared {
+            add(column)?;
+        }
     }
-
-    Ok(resolved_targets)
+    Ok(selected)
 }

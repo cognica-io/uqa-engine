@@ -68,8 +68,7 @@ impl DroppedAttribute {
 pub fn column_number(column: &ColumnDef, position: usize) -> Result<i16, SQLError> {
     let number = match column.attribute_number {
         Some(number) => number,
-        None => i16::try_from(position + 1)
-            .map_err(|_| SQLError::Internal("attribute number is out of range".into()))?,
+        None => consecutive_number(position)?,
     };
     if number <= 0 {
         return Err(SQLError::Internal(
@@ -77,6 +76,14 @@ pub fn column_number(column: &ColumnDef, position: usize) -> Result<i16, SQLErro
         ));
     }
     Ok(number)
+}
+
+/// Attribute number of a slot in a declaration with consecutive attributes.
+pub fn consecutive_number(position: usize) -> Result<i16, SQLError> {
+    i16::try_from(position)
+        .ok()
+        .and_then(|number| number.checked_add(1))
+        .ok_or_else(|| SQLError::Internal("attribute number is out of range".into()))
 }
 
 pub fn column_names(columns: &[ColumnDef]) -> Result<Vec<(i16, String)>, SQLError> {
@@ -99,13 +106,7 @@ pub fn consecutive_names(names: Vec<String>) -> Result<Vec<(i16, String)>, SQLEr
     names
         .into_iter()
         .enumerate()
-        .map(|(index, name)| {
-            Ok((
-                i16::try_from(index + 1)
-                    .map_err(|_| SQLError::Internal("attribute number is out of range".into()))?,
-                name,
-            ))
-        })
+        .map(|(index, name)| Ok((consecutive_number(index)?, name)))
         .collect()
 }
 

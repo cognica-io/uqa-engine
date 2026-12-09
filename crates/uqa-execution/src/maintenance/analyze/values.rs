@@ -7,7 +7,7 @@
 //! Capture statistics observations and sort their exact Core identities within the caller's allowance.
 
 use std::sync::Arc;
-use uqa_core::{CancellationToken, Value};
+use uqa_core::{CancellationToken, DocId, Value};
 use uqa_sql::SQLError;
 use uqa_storage::{DocumentStore, StorageBackendResult};
 
@@ -19,6 +19,8 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+
+pub(super) const ROW_BATCH: usize = 128;
 
 #[derive(Default)]
 pub struct ColumnObservationCounts {
@@ -60,16 +62,76 @@ pub fn collect_values(
     )
 }
 
-struct ValueCollector<'a, F> {
+pub(super) struct ValueCollector<'a, F> {
     column_types: &'a [Option<uqa_sql::ast::ColumnType>],
     counts: Vec<ColumnObservationCounts>,
+    row_count: u64,
+    schema: RowSchema,
     rows: SpillBuffer,
     writer: SpillBatchWriter,
     control: uqa_core::memory::ProductionControl<'a>,
     accepts: F,
 }
 
-impl<F: Fn(&Value) -> bool> ValueCollector<'_, F> {
+impl<'a, F: Fn(&Value) -> bool> ValueCollector<'a, F> {
+    pub(super) fn new(
+        column_count: usize,
+        column_types: &'a [Option<uqa_sql::ast::ColumnType>],
+        bytes: usize,
+        control: uqa_core::memory::ProductionControl<'a>,
+        accepts: F,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        let schema = RowSchema::with_internal_relation_types(
+            uqa_sql::ast::InternalRelationId::allocate(),
+            vec![None; 2],
+        );
+        Ok(Self {
+            column_types,
+            counts: (0..column_count)
+                .map(|_| ColumnObservationCounts::default())
+                .collect(),
+            row_count: 0,
+            rows: SpillBuffer::new(bytes / 8),
+            writer: SpillBatchWriter::new(schema.clone()).map_err(physical_exec_error)?,
+            schema,
+            control,
+            accepts,
+        })
+    }
+
+    pub(super) fn record_row(
+        &mut self,
+        values: impl IntoIterator<Item = Value>,
+    ) -> Result<(), SQLError> {
+        self.control.check()?;
+        let mut values = values.into_iter();
+        for column in 0..self.counts.len() {
+            let value = values.next().ok_or_else(projection_width)?;
+            self.record(column, value)?;
+        }
+        if values.next().is_some() {
+            return Err(projection_width());
+        }
+        add(&mut self.row_count, 1)
+    }
+
+    pub(super) fn finish(
+        mut self,
+        bytes: usize,
+        cancellation: &CancellationToken,
+    ) -> Result<AnalyzeObservations, SQLError> {
+        self.writer
+            .finish(&mut self.rows)
+            .map_err(physical_exec_error)?;
+        let values = materialize_sorted_values(self.schema, self.rows, bytes, cancellation)?;
+        Ok(AnalyzeObservations {
+            row_count: self.row_count,
+            counts: self.counts,
+            values,
+        })
+    }
+
     fn record(&mut self, column: usize, value: Value) -> Result<(), SQLError> {
         let count = &mut self.counts[column];
         if matches!(value, Value::Null) {
@@ -104,6 +166,10 @@ impl<F: Fn(&Value) -> bool> ValueCollector<'_, F> {
     }
 }
 
+fn projection_width() -> SQLError {
+    SQLError::Internal("ANALYZE projection changed its column count".into())
+}
+
 /// Typed variant of [`collect_values`] using declared column types and active resource controls to compute exact `PostgreSQL` 18 datum widths and comparable counts.
 pub fn collect_values_with_types(
     snapshots: impl IntoIterator<Item = StorageBackendResult<Arc<dyn DocumentStore>>>,
@@ -114,75 +180,130 @@ pub fn collect_values_with_types(
     control: uqa_core::memory::ProductionControl<'_>,
     accepts: impl Fn(&Value) -> bool,
 ) -> Result<AnalyzeObservations, SQLError> {
-    cancellation.check()?;
-    control.check()?;
-    let schema = RowSchema::with_internal_relation_types(
-        uqa_sql::ast::InternalRelationId::allocate(),
-        vec![None; 2],
-    );
-    let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
-    let mut collector = ValueCollector {
+    let sources = snapshots.into_iter().map(|result| {
+        result.map(|store| AnalyzeSource {
+            store,
+            sample: None,
+        })
+    });
+    collect_relations(
+        sources,
+        columns,
         column_types,
-        counts: (0..columns.len())
-            .map(|_| ColumnObservationCounts::default())
-            .collect(),
-        rows: SpillBuffer::new(bytes / 8),
-        writer: SpillBatchWriter::new(schema.clone()).map_err(physical_exec_error)?,
+        bytes,
+        cancellation,
         control,
         accepts,
-    };
-    let mut row_count = 0;
-    for snapshot in snapshots {
-        let snapshot = snapshot.map_err(storage)?;
+    )
+}
+
+/// A table scan reports its own tuple blocks and its position in an inherited sample.
+pub trait SampleProgress {
+    fn begin_relation(&self, child: Option<u32>, blocks: i64);
+    fn visited_blocks(&self, count: i64);
+    fn end_relation(&self, child: Option<u32>, blocks: i64);
+}
+
+pub struct RelationSample<'a> {
+    pub observer: &'a dyn SampleProgress,
+    pub child: Option<u32>,
+    pub blocks: i64,
+}
+
+pub struct AnalyzeSource<'a> {
+    pub store: Arc<dyn DocumentStore>,
+    pub sample: Option<RelationSample<'a>>,
+}
+
+impl AnalyzeSource<'_> {
+    /// Visit this retained relation in document order. Both an exact sample and a reservoir
+    /// advance the same counters after their consumer has accepted a batch.
+    pub fn visit_id_batches(
+        &self,
+        batch_size: usize,
+        cancellation: &CancellationToken,
+        control: uqa_core::memory::ProductionControl<'_>,
+        mut visit: impl FnMut(&[DocId]) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let mut visited = uqa_core::memory::ProductionMap::new(control);
+        if let Some(sample) = &self.sample {
+            sample.observer.begin_relation(sample.child, sample.blocks);
+        }
         let mut after = None;
         loop {
             cancellation.check()?;
             control.check()?;
-            let ids = snapshot.next_doc_ids(after, 128).map_err(storage)?;
-            if ids.is_empty() {
-                break;
-            }
-            after = ids.last().copied();
-            add(
-                &mut row_count,
-                u64::try_from(ids.len()).map_err(|_| overflow())?,
-            )?;
-            let mut failure = None;
-            let result = snapshot.for_each_fields_multi(&ids, &fields, &mut |_, values| {
-                let result = (|| {
-                    cancellation.check()?;
-                    if values.len() != columns.len() {
-                        return Err(SQLError::Internal(
-                            "ANALYZE projection changed its column count".into(),
-                        ));
+            let ids = self
+                .store
+                .next_doc_ids(after, batch_size)
+                .map_err(storage)?;
+            let Some(last) = ids.last() else { break };
+            after = Some(*last);
+            visit(&ids)?;
+            if let Some(sample) = self.sample.as_ref().filter(|sample| sample.blocks > 1) {
+                let previous = visited.len();
+                for id in ids {
+                    if let Some(location) = self
+                        .store
+                        .get_metadata(id)
+                        .map_err(storage)?
+                        .and_then(uqa_storage::DocumentMetadata::tuple_location)
+                    {
+                        if visited.get(&location.block()).is_none() {
+                            visited.insert_copy(location.block(), ())?;
+                        }
                     }
-                    for (column, value) in values.into_iter().enumerate() {
-                        collector.record(column, value)?;
-                    }
-                    Ok::<_, SQLError>(())
-                })();
-                if let Err(error) = result {
-                    failure = Some(error);
-                    return false;
                 }
-                true
-            });
+                if visited.len() != previous {
+                    sample
+                        .observer
+                        .visited_blocks(i64::try_from(visited.len()).map_err(|_| overflow())?);
+                }
+            }
+        }
+        if let Some(sample) = &self.sample {
+            sample.observer.end_relation(sample.child, sample.blocks);
+        }
+        Ok(())
+    }
+}
+
+pub fn collect_relations<'a>(
+    sources: impl IntoIterator<Item = StorageBackendResult<AnalyzeSource<'a>>>,
+    columns: &[String],
+    column_types: &[Option<uqa_sql::ast::ColumnType>],
+    bytes: usize,
+    cancellation: &CancellationToken,
+    control: uqa_core::memory::ProductionControl<'_>,
+    accepts: impl Fn(&Value) -> bool,
+) -> Result<AnalyzeObservations, SQLError> {
+    cancellation.check()?;
+    let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut collector = ValueCollector::new(columns.len(), column_types, bytes, control, accepts)?;
+    for source in sources {
+        let source = source.map_err(storage)?;
+        source.visit_id_batches(ROW_BATCH, cancellation, control, |ids| {
+            let mut failure = None;
+            let result = source
+                .store
+                .for_each_fields_multi(ids, &fields, &mut |_, values| {
+                    let result = cancellation
+                        .check()
+                        .map_err(SQLError::from)
+                        .and_then(|()| collector.record_row(values));
+                    if let Err(error) = result {
+                        failure = Some(error);
+                        return false;
+                    }
+                    true
+                });
             if let Some(error) = failure {
                 return Err(error);
             }
-            result.map_err(storage)?;
-        }
+            result.map_err(storage)
+        })?;
     }
-    collector
-        .writer
-        .finish(&mut collector.rows)
-        .map_err(physical_exec_error)?;
-    let values = materialize_sorted_values(schema, collector.rows, bytes, cancellation)?;
-    Ok(AnalyzeObservations {
-        row_count,
-        counts: collector.counts,
-        values,
-    })
+    collector.finish(bytes, cancellation)
 }
 
 fn materialize_sorted_values(

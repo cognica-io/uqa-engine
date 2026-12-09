@@ -181,6 +181,9 @@ impl Copying<'_> {
             Statement::Analyze { table } => CommandPlan::Analyze {
                 table: self.field("table", |copying| table.copy_syntax(copying))?,
             },
+            Statement::AnalyzeTargets(targets) => CommandPlan::AnalyzeTargets(
+                self.field("value0", |copying| targets.copy_syntax(copying))?,
+            ),
             Statement::Vacuum(value) => {
                 CommandPlan::Vacuum(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

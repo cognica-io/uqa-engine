@@ -1,0 +1,332 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_analyze LIMIT 0"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT * FROM pg_stat_progress_analyze LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_stat_progress_analyze'::regclass"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_stat_progress_analyze'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_analyze'::regclass,false) AS definition"
+    },
+    {
+      "id": "owner",
+      "sql": "SELECT c.relowner=(SELECT c2.relowner FROM pg_class c2 WHERE c2.oid='pg_catalog.pg_class'::regclass) AS owned_by_bootstrap,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_class c WHERE c.oid='pg_catalog.pg_stat_progress_analyze'::regclass"
+    },
+    {
+      "id": "idle",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_analyze WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "idle_record",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('aNaLyZe') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA analyze_shadow"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE VIEW analyze_shadow.pg_stat_progress_analyze AS SELECT 'shadow'::text AS source"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION analyze_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET LOCAL search_path=analyze_shadow,pg_catalog"
+    },
+    {
+      "id": "short_name",
+      "sql": "SELECT source FROM pg_stat_progress_analyze"
+    },
+    {
+      "id": "shadowed",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_analyze WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "resolved_view",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_analyze'::regclass,false) AS definition"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "columns_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "generated_table",
+      "sql": "CREATE TABLE analysis_columns(id integer, stored integer GENERATED ALWAYS AS (id+1) STORED, virtual_value integer GENERATED ALWAYS AS (id+2) VIRTUAL, \"I\" integer)"
+    },
+    {
+      "id": "generated_rows",
+      "sql": "INSERT INTO analysis_columns(id,\"I\") VALUES (1,3),(2,4)"
+    },
+    {
+      "id": "column_errors",
+      "sql": "SAVEPOINT selecting"
+    },
+    {
+      "id": "duplicate_column",
+      "sql": "ANALYZE analysis_columns(id,id)"
+    },
+    {
+      "id": "after_duplicate",
+      "sql": "ROLLBACK TO selecting"
+    },
+    {
+      "id": "missing_column",
+      "sql": "ANALYZE analysis_columns(missing)"
+    },
+    {
+      "id": "after_missing",
+      "sql": "ROLLBACK TO selecting"
+    },
+    {
+      "id": "virtual",
+      "sql": "ANALYZE analysis_columns(virtual_value)"
+    },
+    {
+      "id": "stored",
+      "sql": "ANALYZE analysis_columns(stored)"
+    },
+    {
+      "id": "quoted",
+      "sql": "ANALYZE uqa.public.analysis_columns(\"I\",id)"
+    },
+    {
+      "id": "selected_statistics",
+      "sql": "SELECT attname,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats WHERE tablename='analysis_columns' ORDER BY attname"
+    },
+    {
+      "id": "nested_parent",
+      "sql": "CREATE TABLE analysis_part(id integer) PARTITION BY RANGE(id)"
+    },
+    {
+      "id": "nested_branch",
+      "sql": "CREATE TABLE analysis_branch PARTITION OF analysis_part FOR VALUES FROM (0) TO (10) PARTITION BY RANGE(id)"
+    },
+    {
+      "id": "nested_low",
+      "sql": "CREATE TABLE analysis_low PARTITION OF analysis_branch FOR VALUES FROM (0) TO (5)"
+    },
+    {
+      "id": "nested_high",
+      "sql": "CREATE TABLE analysis_high PARTITION OF analysis_branch FOR VALUES FROM (5) TO (10)"
+    },
+    {
+      "id": "part_rows",
+      "sql": "INSERT INTO analysis_part VALUES (1),(2),(6),(7)"
+    },
+    {
+      "id": "ordinary_parent",
+      "sql": "CREATE TABLE analysis_base(id integer)"
+    },
+    {
+      "id": "ordinary_child",
+      "sql": "CREATE TABLE analysis_child() INHERITS (analysis_base)"
+    },
+    {
+      "id": "ordinary_rows",
+      "sql": "INSERT INTO analysis_base VALUES (1),(2)"
+    },
+    {
+      "id": "child_rows",
+      "sql": "INSERT INTO analysis_child VALUES (6),(7)"
+    },
+    {
+      "id": "only_targets",
+      "sql": "ANALYZE ONLY analysis_part(id), ONLY analysis_base(id)"
+    },
+    {
+      "id": "only_statistics",
+      "sql": "SELECT tablename,inherited,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats WHERE tablename IN ('analysis_part','analysis_branch','analysis_low','analysis_high','analysis_base','analysis_child') ORDER BY tablename,inherited"
+    },
+    {
+      "id": "all_descendants",
+      "sql": "ANALYZE analysis_part(id), analysis_base(id)"
+    },
+    {
+      "id": "descendant_statistics",
+      "sql": "SELECT tablename,inherited,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats WHERE tablename IN ('analysis_part','analysis_branch','analysis_low','analysis_high','analysis_base','analysis_child') ORDER BY tablename,inherited"
+    },
+    {
+      "id": "discard_columns",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "create_worker",
+      "sql": "CREATE ROLE analysis_worker"
+    },
+    {
+      "id": "create_table_owner",
+      "sql": "CREATE ROLE analysis_owner"
+    },
+    {
+      "id": "table_owner_rights",
+      "sql": "GRANT CREATE ON SCHEMA public TO analysis_owner"
+    },
+    {
+      "id": "assume_owner",
+      "sql": "SET ROLE analysis_owner"
+    },
+    {
+      "id": "create_parent",
+      "sql": "CREATE TABLE analysis_acl_root(id integer)"
+    },
+    {
+      "id": "partition_owner",
+      "sql": "CREATE TABLE analysis_acl_partition(id integer) PARTITION BY RANGE(id)"
+    },
+    {
+      "id": "create_child",
+      "sql": "CREATE TABLE analysis_acl_child() INHERITS (analysis_acl_root)"
+    },
+    {
+      "id": "acl_rows",
+      "sql": "INSERT INTO analysis_acl_child VALUES (3),(5)"
+    },
+    {
+      "id": "grant_child",
+      "sql": "GRANT MAINTAIN ON analysis_acl_child TO analysis_worker"
+    },
+    {
+      "id": "assume_bootstrap",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "private_changes",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "private_row",
+      "sql": "INSERT INTO analysis_acl_child VALUES (7)"
+    },
+    {
+      "id": "assume_worker",
+      "sql": "SET ROLE analysis_worker"
+    },
+    {
+      "id": "denied_parent",
+      "sql": "ANALYZE analysis_acl_root(id)"
+    },
+    {
+      "id": "see_child",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "child_statistics",
+      "sql": "SELECT histogram_bounds::text AS bounds FROM pg_stats WHERE tablename='analysis_acl_child' AND attname='id'"
+    },
+    {
+      "id": "finish_private_changes",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "restore_worker",
+      "sql": "SET ROLE analysis_worker"
+    },
+    {
+      "id": "vacuum_denied_parent",
+      "sql": "VACUUM (FULL, ANALYZE) analysis_acl_root(id)"
+    },
+    {
+      "id": "denied_partition_only",
+      "sql": "VACUUM ONLY analysis_acl_partition"
+    },
+    {
+      "id": "worker_ends",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "swap_privileges",
+      "sql": "REVOKE MAINTAIN ON analysis_acl_child FROM analysis_worker"
+    },
+    {
+      "id": "grant_parent",
+      "sql": "GRANT MAINTAIN ON analysis_acl_root TO analysis_worker"
+    },
+    {
+      "id": "worker_parent",
+      "sql": "SET ROLE analysis_worker"
+    },
+    {
+      "id": "denied_child",
+      "sql": "ANALYZE analysis_acl_root(id)"
+    },
+    {
+      "id": "vacuum_denied_child",
+      "sql": "VACUUM (FULL, ANALYZE) analysis_acl_root(id)"
+    },
+    {
+      "id": "only_parent",
+      "sql": "VACUUM (ANALYZE) ONLY analysis_acl_root(id)"
+    },
+    {
+      "id": "end_worker",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owner_membership",
+      "sql": "GRANT uqa TO analysis_worker WITH INHERIT TRUE, SET FALSE"
+    },
+    {
+      "id": "inherit_database_owner",
+      "sql": "SET ROLE analysis_worker"
+    },
+    {
+      "id": "check_database_owner",
+      "sql": "SELECT pg_has_role(current_user,'pg_database_owner','USAGE') AS database_owner, has_table_privilege(current_user,'analysis_acl_child','MAINTAIN') AS table_maintain"
+    },
+    {
+      "id": "owner_analyze_child",
+      "sql": "ANALYZE ONLY analysis_acl_child(id)"
+    },
+    {
+      "id": "owner_vacuum_child",
+      "sql": "VACUUM (ANALYZE) ONLY analysis_acl_child(id)"
+    },
+    {
+      "id": "owner_partition_only",
+      "sql": "VACUUM (ANALYZE) ONLY analysis_acl_partition"
+    },
+    {
+      "id": "reset_worker",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "remove_tables",
+      "sql": "DROP TABLE analysis_acl_child, analysis_acl_root, analysis_acl_partition"
+    },
+    {
+      "id": "remove_schema_grant",
+      "sql": "REVOKE CREATE ON SCHEMA public FROM analysis_owner"
+    },
+    {
+      "id": "remove_roles",
+      "sql": "DROP ROLE analysis_worker, analysis_owner"
+    }
+  ]
+}

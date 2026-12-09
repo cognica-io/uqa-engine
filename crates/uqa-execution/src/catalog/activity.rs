@@ -167,19 +167,26 @@ pub struct CommandProgress {
 }
 
 impl CommandProgress {
+    pub fn new(
+        command: uqa_sql::catalog::backend_progress::ProgressCommand,
+        relation: u32,
+    ) -> Self {
+        Self {
+            command,
+            relation,
+            parameters: [0; uqa_sql::catalog::backend_progress::PARAMETER_COUNT],
+        }
+    }
+
     pub fn copy(direction: uqa_sql::copy::CopyDirection, target: Option<u32>) -> Self {
         use uqa_sql::catalog::backend_progress::{
             copy::{Parameter, PIPE},
-            ProgressCommand, PARAMETER_COUNT,
+            ProgressCommand,
         };
-        let mut parameters = [0; PARAMETER_COUNT];
-        parameters[Parameter::Command as usize] = direction.progress_code();
-        parameters[Parameter::Type as usize] = PIPE;
-        Self {
-            command: ProgressCommand::Copy,
-            relation: target.unwrap_or_default(),
-            parameters,
-        }
+        let mut progress = Self::new(ProgressCommand::Copy, target.unwrap_or_default());
+        progress.parameters[Parameter::Command as usize] = direction.progress_code();
+        progress.parameters[Parameter::Type as usize] = PIPE;
+        progress
     }
 
     pub fn received_copy_bytes(&mut self, bytes: usize) {

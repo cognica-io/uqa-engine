@@ -10,7 +10,7 @@ use super::*;
 use crate::ast::{VacuumOption, VacuumOptionValue, VacuumTarget};
 
 #[test]
-fn analyze_preserves_its_relation_and_rejects_dropped_semantics() {
+fn analyze_preserves_relation_lists_columns_and_inheritance() {
     let Statement::Analyze { table } = first("ANALYZE app.docs") else {
         panic!("not ANALYZE");
     };
@@ -20,16 +20,32 @@ fn analyze_preserves_its_relation_and_rejects_dropped_semantics() {
     };
     assert!(table.is_none());
 
-    for (sql, expected) in [
-        ("ANALYZE docs (title)", "column lists"),
-        ("ANALYZE (VERBOSE) docs", "options"),
-    ] {
-        let error = compile(sql).expect_err(sql);
-        assert!(
-            matches!(&error, SQLError::Unsupported(message) if message.contains(expected)),
-            "unexpected error for {sql}: {error}"
-        );
-    }
+    let Statement::AnalyzeTargets(targets) =
+        first("ANALYZE ONLY app.docs (title), app.posts (\"Title\", rank)")
+    else {
+        panic!("missing ANALYZE targets");
+    };
+    assert_eq!(
+        targets,
+        vec![
+            VacuumTarget {
+                catalog: None,
+                table: "app.docs".into(),
+                include_descendants: false,
+                columns: vec!["title".into()]
+            },
+            VacuumTarget {
+                catalog: None,
+                table: "app.posts".into(),
+                include_descendants: true,
+                columns: vec!["Title".into(), "rank".into()]
+            },
+        ]
+    );
+    assert!(matches!(
+        compile("ANALYZE (VERBOSE) docs"),
+        Err(SQLError::Unsupported(_))
+    ));
     let Statement::Vacuum(vacuum) = first("VACUUM (ANALYZE, PARALLEL 2) ONLY app.docs (title)")
     else {
         panic!("not VACUUM");

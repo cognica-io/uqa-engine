@@ -101,6 +101,28 @@ fn persistent_marks(
 }
 
 impl crate::Engine {
+    /// Number of logical tuple blocks allocated to this table generation.
+    pub(crate) fn table_heap_blocks(
+        &self,
+        table: &crate::TableState,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<i64> {
+        control.check()?;
+        let last = match &table.tuple_versions {
+            TableTupleVersions::Memory(versions) => versions
+                .read()
+                .allocation_end(table.document_id_namespace()),
+            TableTupleVersions::Persistent { cursor, .. } => {
+                self.table_identifier_allocator(table)?.tuple_location_end(
+                    *cursor.lock(),
+                    self.serialized_tuple_catalog(table),
+                    control,
+                )?
+            }
+        };
+        Ok(last.map_or(0, |location| i64::from(location.block()) + 1))
+    }
+
     pub(crate) fn allocate_tuple_location(
         &self,
         name: &str,

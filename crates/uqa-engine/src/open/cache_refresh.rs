@@ -383,7 +383,7 @@ impl Engine {
                 // A private transaction may reuse a durable counter value
                 // after rollback. Never publish its payload to sibling sessions.
                 let stats = if private_snapshot {
-                    std::sync::Arc::new(load()?.into())
+                    std::sync::Arc::new(load()?)
                 } else {
                     self.statistics.statistics_snapshots.load(
                         &name,

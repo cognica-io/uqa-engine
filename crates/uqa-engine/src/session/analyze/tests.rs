@@ -642,3 +642,53 @@ fn sampled_automatic_analyze_publishes_pg18_stadistinct_in_pg_stats() {
     );
     engine.close().unwrap();
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(crate::tests::providers::Provider::SQLiteNative)]
+#[case::sqlite_kv(crate::tests::providers::Provider::SQLiteKeyValue)]
+#[case::redb(crate::tests::providers::Provider::Redb)]
+fn automatic_partial_index_statistics_use_only_matching_sample_rows(
+    #[case] provider: crate::tests::providers::Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("sampled-index"));
+    engine.release_automatic_statistics_client();
+    engine
+        .session
+        .statistics_worker
+        .store(true, Ordering::Release);
+    engine
+        .sql(
+            "CREATE TABLE sampled(id integer, active boolean);
+        CREATE INDEX sampled_expr ON sampled ((id*2)) WHERE active;
+        INSERT INTO sampled VALUES (1,true),(2,false),(3,true),(4,true);
+        ANALYZE sampled; UPDATE sampled SET active=false WHERE id=3;
+        INSERT INTO sampled VALUES (5,true)",
+            &[],
+        )
+        .unwrap();
+    let name = "public.sampled";
+    let catalog = engine.storage.catalog.as_deref().unwrap();
+    let table = engine.try_table(name).unwrap().unwrap();
+    let mut maintenance =
+        crate::statistics::MaintenanceState::load_for(catalog, name, table.object_id()).unwrap();
+    maintenance
+        .record_changes(table.object_id(), 1_000, None, crate::statistics::now_ms())
+        .unwrap();
+    maintenance.save(catalog, name).unwrap();
+    assert!(engine.run_automatic_analyze(name).unwrap());
+    let stats = engine
+        .sql(
+            "SELECT histogram_bounds::text AS h FROM pg_stats WHERE tablename='sampled_expr'",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(stats.rows[0]["h"], uqa_core::Value::Str("{2,8,10}".into()));
+    let class = engine
+        .sql(
+            "SELECT reltuples::bigint AS n FROM pg_class WHERE oid='sampled_expr'::regclass",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(class.rows[0]["n"], uqa_core::Value::Int(3));
+}
