@@ -177,6 +177,69 @@ fn cancelling_a_waiting_analysis_preserves_its_sqlstate_and_releases_its_scope()
     }
 }
 
+fn commit_drop_during_lookup(
+    owner: &Engine,
+    analyst: Engine,
+    relation: u64,
+    statement: String,
+) -> (Engine, Result<uqa_sql::SQLResult, uqa_sql::SQLError>) {
+    let session = analyst.session_id;
+    let cancel = analyst.cancellation_token();
+    let (send, done) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let result = analyst.sql(&statement, &[]);
+        let _ = send.send(result);
+        analyst
+    });
+    let waited = wait_for_relation(owner, session, relation, || worker.is_finished());
+    owner.sql("COMMIT", &[]).unwrap();
+    let result = done.recv_timeout(Duration::from_secs(30));
+    if result.is_err() {
+        cancel.cancel();
+    }
+    let analyst = worker.join().unwrap();
+    assert!(waited, "maintenance lookup bypassed the uncommitted drop");
+    (analyst, result.unwrap())
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn maintenance_rechecks_the_original_search_path_after_waiting_for_drop(
+    #[case] provider: usize,
+    #[values("ANALYZE", "VACUUM ANALYZE")] command: &str,
+    #[values(false, true)] qualified: bool,
+) {
+    let (_directory, owner, analyst) = sessions(provider);
+    owner
+        .sql(
+            "CREATE SCHEMA front; CREATE SCHEMA fallback;
+         CREATE TABLE front.t (v int); CREATE TABLE fallback.t (v int);
+         INSERT INTO fallback.t VALUES (1), (2)",
+            &[],
+        )
+        .unwrap();
+    analyst
+        .sql("SET search_path TO front, fallback", &[])
+        .unwrap();
+    let relation = owner.sql_relation_lock_key("front.t").unwrap();
+    owner.sql("BEGIN; DROP TABLE front.t", &[]).unwrap();
+    let name = if qualified { "front.t" } else { "t" };
+    let (analyst, result) =
+        commit_drop_during_lookup(&owner, analyst, relation, format!("{command} {name}"));
+    let catalog = analyst.storage.catalog.as_ref().unwrap();
+    let statistics = catalog.load_column_stats("fallback.t").unwrap();
+    if qualified {
+        assert_eq!(result.unwrap_err().sqlstate(), Some("42P01"));
+        assert!(statistics.is_empty());
+    } else {
+        result.unwrap();
+        assert_eq!(statistics.len(), 1);
+        assert_eq!(statistics[0].row_count, 2);
+    }
+}
+
 #[test]
 fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_lock() {
     for provider in 0..3 {
@@ -192,23 +255,8 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
                     )
                     .unwrap();
             }
-            let session = second.session_id;
-            let cancel = second.runtime.cancellation.clone();
-            let (send, done) = mpsc::channel();
-            let worker = thread::spawn(move || {
-                let result = second.sql("ANALYZE t", &[]);
-                let _ = send.send(result);
-                second
-            });
-            let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
-            first.sql("COMMIT", &[]).unwrap();
-            let result = done.recv_timeout(Duration::from_secs(30));
-            if result.is_err() {
-                cancel.cancel();
-            }
-            let second = worker.join().unwrap();
-            assert!(waited, "provider {provider}: name binding bypassed DROP");
-            let result = result.unwrap();
+            let (second, result) =
+                commit_drop_during_lookup(&first, second, relation, "ANALYZE t".into());
             if replace {
                 result.unwrap();
                 assert_eq!(persisted_rows(&second), 2);
@@ -217,6 +265,27 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
             }
         }
     }
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn scheduled_analysis_skips_a_removed_schema_and_named_analysis_reports_it(
+    #[case] provider: usize,
+) {
+    let (_directory, owner, analyst) = sessions(provider);
+    owner
+        .sql(
+            "CREATE SCHEMA scheduled; CREATE TABLE scheduled.t (v int)",
+            &[],
+        )
+        .unwrap();
+    analyst.sql("ANALYZE scheduled.t", &[]).unwrap();
+    owner.sql("DROP SCHEMA scheduled CASCADE", &[]).unwrap();
+    assert!(!analyst.run_automatic_analyze("scheduled.t").unwrap());
+    let error = analyst.sql("ANALYZE scheduled.t", &[]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("3F000"));
 }
 
 #[test]

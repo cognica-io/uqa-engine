@@ -5,7 +5,6 @@
 //
 
 //! Interpret VACUUM options and bind target relation metadata before storage maintenance.
-use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{VacuumOption, VacuumOptionValue, VacuumStmt},
     SQLError,
@@ -14,10 +13,6 @@ use std::collections::BTreeSet;
 use uqa_core::memory::{ProductionControl, ProductionMap, ProductionVec};
 pub struct VacuumOptions {
     flags: VacuumFlags,
-}
-pub trait VacuumCatalog {
-    fn resolve_relation_kind(&self, name: &str)
-        -> Result<Option<(String, RelationKind)>, SQLError>;
 }
 pub trait VacuumPrivileges {
     fn permits_maintenance(
@@ -322,28 +317,6 @@ pub fn analyze_vacuum(statement: &VacuumStmt) -> Result<VacuumOptions, SQLError>
     }
 
     Ok(execution)
-}
-pub fn resolve_maintenance_target(
-    catalog: &dyn VacuumCatalog,
-    target: &crate::ast::VacuumTarget,
-) -> Result<String, SQLError> {
-    if let Some(database) = target
-        .catalog
-        .as_deref()
-        .filter(|name| *name != crate::catalog::DATABASE_NAME)
-    {
-        let table = &target.table;
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: format!(
-                "cross-database references are not implemented: \"{database}.{table}\""
-            ),
-        });
-    }
-    match catalog.resolve_relation_kind(&target.table)? {
-        Some((canonical, RelationKind::Table)) => Ok(canonical),
-        _ => Err(SQLError::UnknownTable(target.table.clone())),
-    }
 }
 
 /// Virtual generated attributes are valid column selections and have no stored values to sample.

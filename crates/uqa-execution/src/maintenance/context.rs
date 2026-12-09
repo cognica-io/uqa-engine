@@ -8,11 +8,7 @@
 use crate::mutation::publication::DocumentVectors;
 use std::ops::{Deref, DerefMut};
 use uqa_core::DocId;
-use uqa_sql::{
-    ast::RelationPersistence,
-    maintenance::{MaintenanceCommand, VacuumCatalog},
-    SQLError,
-};
+use uqa_sql::{ast::RelationPersistence, maintenance::MaintenanceCommand, SQLError};
 use uqa_storage::{document_store::Document, DocumentStore, StorageBackendResult, StoredDocument};
 /// Saved statistics for the retained relation; maintenance chooses when to restore and persist them.
 pub trait VacuumStatistics {
@@ -78,7 +74,6 @@ pub trait VacuumTransactions {
     fn depth(&self) -> usize;
 }
 pub struct VacuumContext<'a> {
-    pub catalog: &'a dyn VacuumCatalog,
     pub relations: &'a dyn VacuumRelations,
     pub storage: &'a dyn VacuumStorage,
     pub rows: &'a dyn VacuumRows,

@@ -10,12 +10,17 @@ pub mod reservoir;
 pub mod values;
 
 use uqa_sql::{
+    catalog::resolution::RelationLookupMode,
     maintenance::{MaintenanceCommand, VacuumPrivileges},
     SQLError,
 };
 use uqa_storage::StorageBackendResult;
 
-use crate::row_locks::{RelationLockMode, ScopedRelationLock};
+use crate::row_locks::{
+    binding::{bind_relation_scoped, lock_table_identity, RelationBinding, RelationLockSession},
+    RelationLockMode,
+};
+use std::borrow::Cow;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnalyzeTarget {
@@ -31,16 +36,14 @@ pub enum SelectedAnalyzeTarget {
 }
 
 pub trait AnalyzeCatalog {
-    fn resolve(&self, name: &str) -> Result<Option<AnalyzeTarget>, SQLError>;
+    fn resolve(
+        &self,
+        name: &str,
+        mode: RelationLookupMode,
+    ) -> Result<Option<AnalyzeTarget>, SQLError>;
     fn all_tables(&self) -> Vec<AnalyzeTarget>;
     fn current_target(&self, object_id: [u8; 16]) -> Option<AnalyzeTarget>;
     fn descendants(&self, name: &str) -> Result<Vec<AnalyzeTarget>, SQLError>;
-}
-
-pub trait AnalyzeLocks {
-    fn bind_name(&self, name: &str) -> Result<ScopedRelationLock<'_>, SQLError>;
-    fn acquire(&self, name: &str, mode: RelationLockMode) -> Result<(), SQLError>;
-    fn refresh_after_wait(&self) -> Result<(), SQLError>;
 }
 
 pub trait AnalyzeNotices {
@@ -49,7 +52,7 @@ pub trait AnalyzeNotices {
 
 pub struct AnalyzeContext<'a> {
     pub catalog: &'a dyn AnalyzeCatalog,
-    pub locks: &'a dyn AnalyzeLocks,
+    pub locks: &'a dyn RelationLockSession,
     pub notices: &'a dyn AnalyzeNotices,
     pub privileges: Option<&'a dyn VacuumPrivileges>,
 }
@@ -59,21 +62,24 @@ fn with_requested<R>(
     name: &str,
     select: impl FnOnce(AnalyzeTarget) -> Result<R, SQLError>,
 ) -> Result<R, SQLError> {
-    loop {
-        let initial = context
-            .catalog
-            .resolve(name)?
-            .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
-        let _binding = context.locks.bind_name(&initial.name)?;
-        context.locks.refresh_after_wait()?;
-        let current = context
-            .catalog
-            .resolve(name)?
-            .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
-        if initial == current {
-            return select(current);
-        }
-    }
+    let (current, _lock) = bind_relation_scoped(
+        context.locks,
+        |_| RelationLockMode::AccessShare,
+        false,
+        || {
+            Ok(context
+                .catalog
+                .resolve(name, RelationLookupMode::Dynamic)?
+                .map(|target| RelationBinding {
+                    name: target.name.clone(),
+                    object_id: Some(target.object_id),
+                    value: target,
+                }))
+        },
+        |_| Ok(()),
+    )?
+    .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
+    select(current.value)
 }
 
 /// Freeze every requested object's identity before analysis starts. Each relation takes its
@@ -120,34 +126,39 @@ pub fn select_named_targets(
 /// Lock the selected object, following a rename but never adopting a replacement with the same name. Transaction and savepoint adapters retain the acquisitions.
 fn lock_identity(
     context: &AnalyzeContext<'_>,
-    mut target: AnalyzeTarget,
+    target: &AnalyzeTarget,
     mode: RelationLockMode,
     warn_missing: Option<MaintenanceCommand>,
 ) -> Result<Option<AnalyzeTarget>, SQLError> {
-    loop {
-        context.locks.acquire(&target.name, mode)?;
-        context.locks.refresh_after_wait()?;
-        let Some(current) = context.catalog.current_target(target.object_id) else {
-            if let Some(command) = warn_missing {
-                let relation = uqa_core::RelationIdentity::from_legacy_name(&target.name)
-                    .map_err(SQLError::Internal)?;
-                context.notices.notice(
-                    uqa_sql::SQLNotice::warning(format!(
-                        "skipping {} of \"{}\" --- relation no longer exists",
-                        command.name(),
-                        relation.name
-                    ))
-                    .with_sqlstate("42P01"),
-                );
-            }
-            return Ok(None);
-        };
-        if current.name == target.name {
-            return Ok(Some(current));
+    let current = lock_table_identity(
+        context.locks,
+        Cow::Borrowed(target),
+        |relation| relation.name.as_str(),
+        || {
+            Ok(context
+                .catalog
+                .current_target(target.object_id)
+                .map(Cow::Owned))
+        },
+        mode,
+        false,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    if current.is_none() {
+        if let Some(command) = warn_missing {
+            let relation = uqa_core::RelationIdentity::from_legacy_name(&target.name)
+                .map_err(SQLError::Internal)?;
+            context.notices.notice(
+                uqa_sql::SQLNotice::warning(format!(
+                    "skipping {} of \"{}\" --- relation no longer exists",
+                    command.name(),
+                    relation.name
+                ))
+                .with_sqlstate("42P01"),
+            );
         }
-        // Existing relation lock identities follow names. A renamed target must acquire its current name before the identity can be considered protected.
-        target = current;
     }
+    Ok(current.map(Cow::into_owned))
 }
 
 /// Lock every descendant currently in `parent_name`'s hierarchy under `ACCESS SHARE`,
@@ -168,7 +179,7 @@ pub fn lock_descendants(
             if locked.contains(&key) {
                 continue;
             }
-            match lock_identity(context, member.clone(), RelationLockMode::AccessShare, None)? {
+            match lock_identity(context, member, RelationLockMode::AccessShare, None)? {
                 Some(current) => {
                     let renamed = current.name != member.name;
                     locked.insert((current.name, current.object_id));
@@ -199,7 +210,7 @@ pub fn admit_target(
         SelectedAnalyzeTarget::Named(target) => (target, true),
         SelectedAnalyzeTarget::Discovered(target) => (target, false),
     };
-    let target = lock_identity(context, target, mode, named.then_some(command))?;
+    let target = lock_identity(context, &target, mode, named.then_some(command))?;
     if let (Some(target), Some(privileges)) = (&target, context.privileges) {
         if !privileges.permits_maintenance(&target.name, command)? {
             return Ok(None);
@@ -261,12 +272,15 @@ pub fn prepare_optional_target(
     context: &AnalyzeContext<'_>,
     requested: &str,
 ) -> Result<Option<AnalyzeTarget>, SQLError> {
-    let Some(target) = context.catalog.resolve(requested)? else {
+    let Some(target) = context
+        .catalog
+        .resolve(requested, RelationLookupMode::Bound)?
+    else {
         return Ok(None);
     };
     lock_identity(
         context,
-        target,
+        &target,
         RelationLockMode::ShareUpdateExclusive,
         None,
     )

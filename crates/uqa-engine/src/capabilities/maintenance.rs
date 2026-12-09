@@ -10,8 +10,8 @@ use std::sync::Arc;
 use uqa_core::DocId;
 use uqa_execution::{
     maintenance::analyze::{
-        admit_target, select_named_targets, AnalyzeCatalog, AnalyzeContext, AnalyzeLocks,
-        AnalyzeNotices, AnalyzeTarget, SelectedAnalyzeTarget,
+        admit_target, select_named_targets, AnalyzeCatalog, AnalyzeContext, AnalyzeNotices,
+        AnalyzeTarget, SelectedAnalyzeTarget,
     },
     maintenance::{
         RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations, VacuumRows,
@@ -19,10 +19,10 @@ use uqa_execution::{
     },
     mutation::publication::DocumentVectors,
 };
-use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::RelationPersistence,
-    maintenance::{MaintenanceCommand, VacuumCatalog, VacuumPrivileges},
+    catalog::resolution::{bound_relation_identity, RelationLookupMode},
+    maintenance::{MaintenanceCommand, VacuumPrivileges},
     SQLError,
 };
 use uqa_storage::{document_store::Document, StorageBackendResult, StoredDocument};
@@ -38,7 +38,6 @@ impl Engine {
 
     pub(crate) fn vacuum_execution_context(&self) -> VacuumContext<'_> {
         VacuumContext {
-            catalog: self,
             relations: self,
             storage: self,
             rows: self,
@@ -59,16 +58,34 @@ impl TableState {
 }
 
 impl AnalyzeCatalog for Engine {
-    fn resolve(&self, name: &str) -> Result<Option<AnalyzeTarget>, SQLError> {
-        let Some(name) = self.try_resolve_table_name(name).map_err(|error| {
-            uqa_sql::catalog::errors::storage_error("resolve ANALYZE target", &error)
-        })?
-        else {
-            return Ok(None);
+    fn resolve(
+        &self,
+        name: &str,
+        mode: RelationLookupMode,
+    ) -> Result<Option<AnalyzeTarget>, SQLError> {
+        let identity = match mode {
+            RelationLookupMode::Dynamic => {
+                let Some(name) = self.lookup_visible_table_reference(name)? else {
+                    return Ok(None);
+                };
+                bound_relation_identity(&name)?
+            }
+            RelationLookupMode::Bound => {
+                self.synchronize_table_catalog().map_err(|error| {
+                    uqa_sql::catalog::errors::storage_error(
+                        "refresh scheduled ANALYZE targets",
+                        &error,
+                    )
+                })?;
+                bound_relation_identity(name)?
+            }
         };
-        self.try_table(&name)
-            .map(|table| table.map(|table| table.maintenance_target(name)))
-            .map_err(|error| uqa_sql::catalog::errors::storage_error("read ANALYZE target", &error))
+        Ok(self
+            .storage
+            .tables
+            .read()
+            .get(&identity)
+            .map(|table| table.maintenance_target(identity.qualified_name())))
     }
 
     fn all_tables(&self) -> Vec<AnalyzeTarget> {
@@ -110,36 +127,9 @@ impl AnalyzeCatalog for Engine {
     }
 }
 
-impl AnalyzeLocks for Engine {
-    fn bind_name(&self, name: &str) -> Result<crate::row_locks::ScopedRelationLock<'_>, SQLError> {
-        self.temporary_relation_lock(name, crate::row_locks::RelationLockMode::AccessShare)
-    }
-
-    fn acquire(
-        &self,
-        name: &str,
-        mode: crate::row_locks::RelationLockMode,
-    ) -> Result<(), SQLError> {
-        self.prepare_transaction_lock_wait()?;
-        self.lock_relation(name, mode)
-    }
-
-    fn refresh_after_wait(&self) -> Result<(), SQLError> {
-        self.refresh_explicit_statement_snapshot()
-    }
-}
-
 impl AnalyzeNotices for Engine {
     fn notice(&self, notice: uqa_sql::SQLNotice) {
         self.push_sql_notice(notice);
-    }
-}
-impl VacuumCatalog for Engine {
-    fn resolve_relation_kind(
-        &self,
-        name: &str,
-    ) -> Result<Option<(String, RelationKind)>, SQLError> {
-        self.try_resolve_visible_relation_kind(name)
     }
 }
 impl VacuumPrivileges for Engine {

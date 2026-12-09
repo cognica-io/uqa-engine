@@ -181,7 +181,7 @@ impl AnalyzeSource<'_> {
                         .store
                         .get_metadata(id)
                         .map_err(storage)?
-                        .and_then(|meta| meta.tuple_location())
+                        .and_then(uqa_storage::DocumentMetadata::tuple_location)
                     {
                         if visited.get(&location.block()).is_none() {
                             visited.insert_copy(location.block(), ())?;

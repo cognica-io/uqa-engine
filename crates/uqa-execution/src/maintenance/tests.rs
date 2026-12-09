@@ -6,11 +6,7 @@
 
 use super::*;
 use std::cell::{Cell, RefCell};
-use uqa_sql::catalog::resolution::RelationKind;
-use uqa_sql::{
-    ast::{VacuumOption, VacuumTarget},
-    maintenance::VacuumCatalog,
-};
+use uqa_sql::ast::{VacuumOption, VacuumTarget};
 use uqa_storage::{StorageBackendResult, StoredDocument};
 
 #[derive(Default)]
@@ -24,7 +20,6 @@ struct Fixture {
 impl Fixture {
     fn context(&self) -> VacuumContext<'_> {
         VacuumContext {
-            catalog: self,
             relations: self,
             storage: self,
             rows: self,
@@ -35,14 +30,6 @@ impl Fixture {
     fn operation(&self, name: &'static str) -> StorageBackendResult<()> {
         self.calls.borrow_mut().push(name);
         self.failure.borrow_mut().take().map_or(Ok(()), Err)
-    }
-}
-impl VacuumCatalog for Fixture {
-    fn resolve_relation_kind(
-        &self,
-        name: &str,
-    ) -> Result<Option<(String, RelationKind)>, SQLError> {
-        Ok((name == "t").then(|| (name.into(), RelationKind::Table)))
     }
 }
 impl VacuumRelations for Fixture {
@@ -85,6 +72,9 @@ impl RelationMaintenance for Fixture {
         _: bool,
         _: MaintenanceCommand,
     ) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
+        if let Some(name) = name.filter(|name| *name != "t") {
+            return Err(SQLError::UnknownTable(name.into()));
+        }
         let target = analyze::AnalyzeTarget {
             name: name.unwrap_or("t").into(),
             object_id: [1; 16],

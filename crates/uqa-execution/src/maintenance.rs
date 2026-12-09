@@ -42,9 +42,8 @@ fn select_targets<'a>(
     }
     let mut selected = Vec::new();
     for request in requested {
-        let name = uqa_sql::maintenance::resolve_maintenance_target(context.catalog, request)?;
         let relations = context.maintenance.select_targets(
-            Some(&name),
+            Some(request.local_relation_name()?),
             request.include_descendants,
             command,
         )?;

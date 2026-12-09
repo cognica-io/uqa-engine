@@ -104,9 +104,24 @@ pub fn bind_relation_with_mode<T>(
     session: &dyn RelationLockSession,
     mode: impl Fn(&RelationBinding<T>) -> RelationLockMode,
     nowait: bool,
+    resolve: impl FnMut() -> Result<Option<RelationBinding<T>>, SQLError>,
+    validate: impl FnMut(&RelationBinding<T>) -> Result<(), SQLError>,
+) -> Result<Option<RelationBinding<T>>, SQLError> {
+    let selected = bind_relation_scoped(session, mode, nowait, resolve, validate)?;
+    Ok(selected.map(|(binding, lock)| {
+        lock.retain();
+        binding
+    }))
+}
+
+/// Keep the checked binding protected while its caller enumerates related objects or retains the lock for its transaction.
+pub(crate) fn bind_relation_scoped<T>(
+    session: &dyn RelationLockSession,
+    mode: impl Fn(&RelationBinding<T>) -> RelationLockMode,
+    nowait: bool,
     mut resolve: impl FnMut() -> Result<Option<RelationBinding<T>>, SQLError>,
     mut validate: impl FnMut(&RelationBinding<T>) -> Result<(), SQLError>,
-) -> Result<Option<RelationBinding<T>>, SQLError> {
+) -> Result<Option<(RelationBinding<T>, ScopedRelationLock<'_>)>, SQLError> {
     loop {
         let Some(initial) = resolve()? else {
             return Ok(None);
@@ -123,8 +138,7 @@ pub fn bind_relation_with_mode<T>(
             && lock_mode == mode(&current)
         {
             validate(&current)?;
-            guard.retain();
-            return Ok(Some(current));
+            return Ok(Some((current, guard)));
         }
     }
 }
@@ -170,7 +184,7 @@ pub fn lock_relation_identity(
     )
 }
 
-fn lock_table_identity<T>(
+pub(crate) fn lock_table_identity<T>(
     session: &dyn RelationLockSession,
     mut name: T,
     as_name: impl Fn(&T) -> &str,

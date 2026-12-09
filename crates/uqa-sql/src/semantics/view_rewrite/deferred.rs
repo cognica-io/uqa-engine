@@ -176,10 +176,7 @@ impl DeferredOuterRewrite {
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
         for expression in self.expressions() {
-            visit(&expression.scalar)?;
-            for query in &expression.subqueries {
-                query.try_visit_scalar_expressions(visit)?;
-            }
+            expression.try_visit_scalar_expressions(visit)?;
         }
         Ok(())
     }

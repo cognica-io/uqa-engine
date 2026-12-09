@@ -17,6 +17,16 @@ fn subqueries<'a, E>(
     Ok(())
 }
 
+impl crate::plan::ExpressionPlan {
+    pub(crate) fn try_visit_scalar_expressions<'a, E>(
+        &'a self,
+        visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
+    ) -> Result<(), E> {
+        visit(&self.scalar)?;
+        subqueries(&self.subqueries, visit)
+    }
+}
+
 impl CommandPlan {
     /// Visit scalar roots without copying the plan or collecting its children. Mutations retain their analysis order: CTEs, direct expressions, query inputs, then source inputs. Query-bearing utilities share the scalar rewrite's ownership boundary.
     pub fn visit_scalar_expressions(&self, visit: &mut dyn FnMut(&ScalarExpr)) {
@@ -42,12 +52,9 @@ impl CommandPlan {
             Self::Explain { body, .. } | Self::Prepare { body, .. } => {
                 body.try_visit_scalar_expressions(visit)
             }
-            Self::Execute { params, .. } | Self::Call { args: params, .. } => {
-                params.iter().try_for_each(|expression| {
-                    visit(&expression.scalar)?;
-                    subqueries(&expression.subqueries, visit)
-                })
-            }
+            Self::Execute { params, .. } | Self::Call { args: params, .. } => params
+                .iter()
+                .try_for_each(|plan| plan.try_visit_scalar_expressions(visit)),
             Self::CreateTable(_)
             | Self::CreateTableIfNotExists(_)
             | Self::CreateIndex(_)

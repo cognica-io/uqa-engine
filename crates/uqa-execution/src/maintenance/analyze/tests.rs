@@ -7,7 +7,7 @@
 //! Target binding and lock waits preserve relation identity and hierarchy lifetime.
 
 use super::*;
-use crate::row_locks::RowLockManager;
+use crate::row_locks::{RowLockManager, ScopedRelationLock};
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -46,7 +46,11 @@ impl Fixture {
 }
 
 impl AnalyzeCatalog for Fixture {
-    fn resolve(&self, name: &str) -> Result<Option<AnalyzeTarget>, SQLError> {
+    fn resolve(
+        &self,
+        name: &str,
+        _: RelationLookupMode,
+    ) -> Result<Option<AnalyzeTarget>, SQLError> {
         Ok(self
             .tables
             .borrow()
@@ -72,22 +76,23 @@ impl AnalyzeCatalog for Fixture {
     }
 }
 
-impl AnalyzeLocks for Fixture {
-    fn bind_name(&self, name: &str) -> Result<ScopedRelationLock<'_>, SQLError> {
-        self.acquired
-            .borrow_mut()
-            .push((name.into(), RelationLockMode::AccessShare));
-        self.manager.acquire_scoped_relation(
-            1,
-            self.manager.table_key(name),
-            RelationLockMode::AccessShare,
-            (0, 1),
-            &uqa_core::CancellationToken::new(),
-        )
-    }
-    fn acquire(&self, name: &str, mode: RelationLockMode) -> Result<(), SQLError> {
+impl RelationLockSession for Fixture {
+    fn acquire(
+        &self,
+        name: &str,
+        mode: RelationLockMode,
+        _nowait: bool,
+    ) -> Result<Option<ScopedRelationLock<'_>>, SQLError> {
         self.acquired.borrow_mut().push((name.into(), mode));
-        Ok(())
+        self.manager
+            .acquire_scoped_relation(
+                1,
+                self.manager.table_key(name),
+                mode,
+                (0, 1),
+                &uqa_core::CancellationToken::new(),
+            )
+            .map(Some)
     }
     fn refresh_after_wait(&self) -> Result<(), SQLError> {
         if let Some(Some(tables)) = self.changes.borrow_mut().pop_front() {
@@ -161,6 +166,58 @@ fn an_object_renamed_after_binding_is_locked_again_under_its_current_name() {
     .unwrap();
     assert_eq!(analyzed, ["new"]);
     assert_eq!(*fixture.authorized.borrow(), ["new"]);
+    assert!(fixture
+        .manager
+        .try_acquire_relation(
+            2,
+            fixture.manager.table_key("old"),
+            RelationLockMode::AccessExclusive,
+            0,
+            &uqa_core::CancellationToken::new(),
+        )
+        .unwrap());
+    assert!(!fixture
+        .manager
+        .try_acquire_relation(
+            2,
+            fixture.manager.table_key("new"),
+            RelationLockMode::AccessExclusive,
+            0,
+            &uqa_core::CancellationToken::new(),
+        )
+        .unwrap());
+}
+
+#[test]
+fn dropping_a_renamed_target_reports_the_requested_relation_and_releases_its_locks() {
+    let fixture = Fixture::default();
+    *fixture.tables.borrow_mut() = vec![target("original", 1)];
+    fixture
+        .changes
+        .borrow_mut()
+        .extend([None, Some(vec![target("renamed", 1)]), Some(Vec::new())]);
+    assert!(prepare_requested_target(&fixture.context(), "original")
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        *fixture.notices.borrow(),
+        [uqa_sql::SQLNotice::warning(
+            "skipping analyze of \"original\" --- relation no longer exists"
+        )
+        .with_sqlstate("42P01")]
+    );
+    for spelling in ["original", "renamed"] {
+        assert!(fixture
+            .manager
+            .try_acquire_relation(
+                2,
+                fixture.manager.table_key(spelling),
+                RelationLockMode::AccessExclusive,
+                0,
+                &uqa_core::CancellationToken::new()
+            )
+            .unwrap());
+    }
 }
 
 #[test]
