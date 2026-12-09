@@ -40,12 +40,33 @@ pub trait MutationCommandRows {
         retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<DocumentMetadata, SQLError>;
 
-    fn stage_shared_command_document(
+    /// Put the physical row version in its reserved heap slot. Later index or view checks can still reject this row.
+    fn install_tuple(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        metadata: DocumentMetadata,
+    ) -> Result<(), SQLError>;
+
+    /// Publish the indexed command row for subsequent input rows. During uniqueness checks the previous row with the same document identity must still be visible.
+    fn update_command_overlay(
         &self,
         table: &str,
         doc_id: DocId,
         document: Option<(std::sync::Arc<Document>, DocumentMetadata)>,
     ) -> Result<(), SQLError>;
+
+    fn stage_shared_command_document(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        document: Option<(std::sync::Arc<Document>, DocumentMetadata)>,
+    ) -> Result<(), SQLError> {
+        if let Some((_, metadata)) = &document {
+            self.install_tuple(table, doc_id, *metadata)?;
+        }
+        self.update_command_overlay(table, doc_id, document)
+    }
     fn stage_command_document(
         &self,
         table: &str,

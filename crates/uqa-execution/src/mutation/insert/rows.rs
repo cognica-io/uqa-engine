@@ -18,7 +18,7 @@ use crate::{
         prepared::PreparedInsertConflict,
         returning::{build_returning_row, ReturningProjectionRow},
         row_images::{MutationRowImage, MutationRowImages},
-        staging::stage_rewrite_with_header,
+        staging::{stage_rewrite_with_header, MutationCommandRows},
     },
     query::CTEScope,
 };
@@ -171,6 +171,23 @@ type InsertEffects = (
     Vec<crate::mutation::triggers::AfterRowTriggerEvent>,
 );
 
+/// Insert the physical tuple first. A rejected index key or view check leaves that tuple in the heap while the command continues to expose the previous row.
+pub(crate) fn stage_heap_insert<S: Clone + 'static>(
+    commands: &dyn MutationCommandRows,
+    check: ViewCheckContext<'_, S>,
+    shared: Option<&Arc<Document>>,
+) -> Result<(), SQLError> {
+    let table = check.storage_table;
+    let id = check.doc_id;
+    let metadata = check.metadata;
+    let document = check.document;
+    commands.install_tuple(table, id, metadata)?;
+    validate_key_constraints(check.constraints, table, document, None)?;
+    validate_view_checks(check)?;
+    let fields = shared.map_or_else(|| Arc::new(document.clone()), Arc::clone);
+    commands.update_command_overlay(table, id, Some((fields, metadata)))
+}
+
 pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
     context: PreparedInsertRowContext<'a, S, impl Borrow<MutationPreparationContext<'a, S>>>,
     prepared: &mut PreparedInsertConflict,
@@ -208,42 +225,24 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
         PreparedInsertConflict::Insert {
             doc_id, metadata, ..
         } => {
-            validate_key_constraints(
-                services.referential.constraints,
-                storage_table,
-                document,
-                None,
+            stage_heap_insert(
+                services.staging.commands,
+                ViewCheckContext {
+                    services: services.referential.assignment,
+                    constraints: services.referential.constraints,
+                    statement,
+                    table: &stmt.table,
+                    storage_table,
+                    target_qualifier: &stmt.target_qualifier,
+                    doc_id: *doc_id,
+                    document,
+                    metadata: *metadata,
+                    checks: &stmt.view_checks,
+                    params,
+                    scope,
+                },
+                shared_document,
             )?;
-            validate_view_checks(ViewCheckContext {
-                services: services.referential.assignment,
-                constraints: services.referential.constraints,
-                statement,
-                table: &stmt.table,
-                storage_table,
-                target_qualifier: &stmt.target_qualifier,
-                doc_id: *doc_id,
-                document,
-                metadata: *metadata,
-                checks: &stmt.view_checks,
-                params,
-                scope,
-            })?;
-            if let Some(shared_document) = shared_document {
-                services.staging.commands.stage_shared_command_document(
-                    storage_table,
-                    *doc_id,
-                    Some((Arc::clone(shared_document), *metadata)),
-                )?;
-            } else {
-                services.staging.commands.stage_command_document(
-                    storage_table,
-                    *doc_id,
-                    Some(uqa_storage::StoredDocument::with_metadata(
-                        document.clone(),
-                        *metadata,
-                    )),
-                )?;
-            }
             let mut after_row_events = Vec::new();
             if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
                 &services.referential.triggers,

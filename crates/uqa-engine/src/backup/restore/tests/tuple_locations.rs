@@ -243,37 +243,43 @@ fn physical_record(db: &Engine, location: TupleLocation) -> Option<TupleVersionR
         .unwrap()
 }
 
-#[test]
-fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rollback() {
+fn memory_heap_and_rows(
+    db: &Engine,
+) -> (
+    BTreeMap<TupleLocation, TupleVersionRecord>,
+    Vec<uqa_sql::ResultRow>,
+) {
     use uqa_storage::memory_capture::MemoryCaptureSource;
 
-    let observe = |db: &Engine| {
-        let state = db.require_table("located").unwrap();
-        let crate::state::TableTupleVersions::Memory(versions) = &state.tuple_versions else {
-            unreachable!()
-        };
-        let table = state.document_id_namespace();
-        let control = StorageReadControl::with_limit(4 << 20);
-        let saved = versions.read().freeze(&control).unwrap();
-        let mut records = BTreeMap::new();
-        let mut after = None;
-        while let Some((location, record)) = saved.next_record(table, after).unwrap() {
-            assert_eq!(
-                state
-                    .tuple_versions
-                    .read_mark(table, location, &control)
-                    .unwrap(),
-                record.mark()
-            );
-            records.insert(location, record);
-            after = Some(location);
-        }
-        let live = db
-            .sql("SELECT id,n,ctid,xmin FROM located ORDER BY id", &[])
-            .unwrap()
-            .rows;
-        (records, live)
+    let state = db.require_table("located").unwrap();
+    let crate::state::TableTupleVersions::Memory(versions) = &state.tuple_versions else {
+        unreachable!()
     };
+    let table = state.document_id_namespace();
+    let control = StorageReadControl::with_limit(4 << 20);
+    let saved = versions.read().freeze(&control).unwrap();
+    let mut records = BTreeMap::new();
+    let mut after = None;
+    while let Some((location, record)) = saved.next_record(table, after).unwrap() {
+        assert_eq!(
+            state
+                .tuple_versions
+                .read_mark(table, location, &control)
+                .unwrap(),
+            record.mark()
+        );
+        records.insert(location, record);
+        after = Some(location);
+    }
+    let live = db
+        .sql("SELECT id,n,ctid,xmin FROM located ORDER BY id", &[])
+        .unwrap()
+        .rows;
+    (records, live)
+}
+
+#[test]
+fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rollback() {
     let ((initial, before), (changed, after)) = compare_full_and_incremental_restores(
         Provider::Memory,
         |db| {
@@ -309,7 +315,7 @@ fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rol
                     BEGIN; SELECT id FROM located WHERE id=1 FOR UPDATE; COMMIT", &[]).unwrap();
             db.sql("VACUUM (INDEX_CLEANUP OFF) located", &[]).unwrap();
         },
-        observe,
+        memory_heap_and_rows,
     );
     assert_eq!(before, after);
     assert_eq!(initial.len(), 2);
@@ -333,6 +339,62 @@ fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rol
     assert_eq!(replacements[0], (replacements[1].0, true));
     assert!(!replacements[1].1);
     assert_eq!(abandoned_inserts, [3, 4, 5]);
+}
+
+#[rstest::rstest]
+#[case::unique("INSERT INTO located VALUES (2,1)", Some("23505"), Some(2))]
+#[case::same_document("INSERT INTO located VALUES (1,2)", Some("23505"), Some(1))]
+#[case::query_source("INSERT INTO located SELECT 2,1", Some("23505"), Some(2))]
+#[case::skip(
+    "INSERT INTO located VALUES (2,1) ON CONFLICT (n) DO NOTHING",
+    None,
+    None
+)]
+#[case::check("INSERT INTO located VALUES (2,-1)", Some("23514"), None)]
+#[case::expression("INSERT INTO located VALUES (2,0)", Some("22012"), Some(2))]
+#[case::view_check("INSERT INTO visible VALUES (2,3)", Some("44000"), Some(2))]
+#[case::merge("MERGE INTO located USING (VALUES (2,1)) AS s(id,n) ON false WHEN NOT MATCHED THEN INSERT (id,n) VALUES (s.id,s.n)", Some("23505"), Some(2))]
+fn memory_restores_the_heap_insert_at_the_point_of_index_validation(
+    #[case] statement: &str,
+    #[case] sqlstate: Option<&str>,
+    #[case] installed: Option<DocId>,
+) {
+    let ((initial, before), (mut changed, after)) = compare_full_and_incremental_restores(
+        Provider::Memory,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer UNIQUE CHECK(n>=0));
+                CREATE INDEX quotient ON located ((1/n)); INSERT INTO located VALUES (1,1);
+                CREATE VIEW visible AS SELECT * FROM located WHERE n < 3 WITH CHECK OPTION",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let result = db.sql(statement, &[]);
+            match sqlstate {
+                Some(state) => {
+                    assert_eq!(result.unwrap_err().sqlstate(), Some(state), "{statement}");
+                }
+                None => assert_eq!(result.unwrap().affected_rows, 0),
+            }
+        },
+        memory_heap_and_rows,
+    );
+    assert_eq!(before, after);
+    assert_eq!(initial.len(), 1);
+    let (address, original) = initial.first_key_value().unwrap();
+    assert_eq!(changed.remove(address), Some(*original));
+    assert_eq!(changed.len(), usize::from(installed.is_some()));
+    if let Some(document) = installed {
+        let (other, record) = changed.pop_first().unwrap();
+        assert!(other > *address);
+        let origin = record.origin().unwrap();
+        assert_eq!(origin.document, document);
+        assert!(origin.xmin.is_some());
+        assert_ne!(origin.xmin, original.origin().unwrap().xmin);
+        assert!(record.mark().is_none());
+    }
 }
 
 #[test]

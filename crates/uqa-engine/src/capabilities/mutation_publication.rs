@@ -205,13 +205,29 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         self.retire_document_version(table, &state, doc_id, metadata, operation, retirements)
     }
 
-    fn stage_shared_command_document(
+    fn install_tuple(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        metadata: uqa_storage::DocumentMetadata,
+    ) -> Result<(), SQLError> {
+        let state = self.require_table(table)?;
+        state.tuple_versions.install_document(
+            state.document_id_namespace(),
+            doc_id,
+            metadata,
+            &self.query_retention_control()?,
+            || Ok(()),
+        )
+    }
+
+    fn update_command_overlay(
         &self,
         table: &str,
         doc_id: DocId,
         document: Option<(std::sync::Arc<Document>, uqa_storage::DocumentMetadata)>,
     ) -> Result<(), SQLError> {
-        Engine::stage_shared_command_document(self, table, doc_id, document)
+        Engine::update_command_overlay(self, table, doc_id, document)
     }
 }
 impl Engine {

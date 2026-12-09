@@ -22,8 +22,7 @@ use crate::{
         assignment::{validate_view_checks, ViewCheckContext},
         command_scope::MutationOverlayScope,
         constraints::{
-            lock_document_key_dependencies, partition_insert_target, validate_key_constraints,
-            ConstraintStatement,
+            lock_document_key_dependencies, partition_insert_target, ConstraintStatement,
         },
         errors::{dml_storage_error, missing_document_error},
         expressions::eval_mutation_expr,
@@ -715,32 +714,27 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             &document,
                             None,
                         )?;
-                        validate_key_constraints(constraints, &storage_table, &document, None)?;
                         let metadata = assignment
                             .rows
                             .tuples
                             .allocate_tuple_version(&storage_table)?;
-                        validate_view_checks(ViewCheckContext {
-                            services: assignment,
-                            constraints,
-                            statement,
-                            table: target_table,
-                            storage_table: &storage_table,
-                            target_qualifier: &target_qual,
-                            doc_id,
-                            document: &document,
-                            metadata,
-                            checks: &stmt.view_checks,
-                            params,
-                            scope: &snapshot_ctes,
-                        })?;
-                        preparation.staging.commands.stage_command_document(
-                            &storage_table,
-                            doc_id,
-                            Some(uqa_storage::StoredDocument::with_metadata(
-                                document.clone(),
+                        crate::mutation::insert::rows::stage_heap_insert(
+                            preparation.staging.commands,
+                            ViewCheckContext {
+                                services: assignment,
+                                constraints,
+                                statement,
+                                table: target_table,
+                                storage_table: &storage_table,
+                                target_qualifier: &target_qual,
+                                doc_id,
+                                document: &document,
                                 metadata,
-                            )),
+                                checks: &stmt.view_checks,
+                                params,
+                                scope: &snapshot_ctes,
+                            },
+                            None,
                         )?;
                         if let Some(event) =
                             crate::mutation::triggers::AfterRowTriggerEvent::prepare(
