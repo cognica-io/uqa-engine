@@ -172,6 +172,7 @@ virtual_relations! {
     PgBackendMemoryContexts => ("pg_catalog", "pg_backend_memory_contexts", View, 12142, 131, 2641; 12_144, 12_143, 0x0),
     PgAIOs => ("pg_catalog", "pg_aios", View, 12355, 132, 2657; 12_357, 12_356, 0x0),
     PgStatProgressCopy => ("pg_catalog", "pg_stat_progress_copy", View, 12333, 133, 2673; 12_335, 12_334, 0x0),
+    PgStatProgressAnalyze => ("pg_catalog", "pg_stat_progress_analyze", View, 12309, 134, 2689; 12_311, 12_310, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -202,6 +203,14 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
 }
 
 impl VirtualRelation {
+    pub const fn progress_view(self) -> Option<super::backend_progress::view::View> {
+        match self {
+            Self::PgStatProgressCopy => Some(super::backend_progress::copy::VIEW),
+            Self::PgStatProgressAnalyze => Some(super::backend_progress::analyze::VIEW),
+            _ => None,
+        }
+    }
+
     pub const fn activity_view(self) -> Option<super::backend_activity::ActivityView> {
         use super::backend_activity::ActivityView;
         match self {
@@ -359,6 +368,16 @@ impl VirtualRelation {
 
     /// Bootstrap views that project the OUT parameters of one built-in function.
     pub const fn record_function_view(self) -> Option<RecordFunctionView> {
+        if let Some(view) = self.progress_view() {
+            return Some(RecordFunctionView {
+                routine: super::backend_progress::ROUTINE,
+                alias: "s",
+                columns: super::backend_progress::NAMES
+                    .split_at(super::backend_progress::ROUTINE.argument_types.len())
+                    .1,
+                projection: RecordProjection::Progress(view),
+            });
+        }
         if let Some(fields) = self.observation_fields() {
             return Some(RecordFunctionView {
                 routine: fields.routine,
@@ -385,14 +404,6 @@ impl VirtualRelation {
                 alias: super::wait_events::ROUTINE.name,
                 columns: &super::wait_events::NAMES,
                 projection: RecordProjection::Fields,
-            }),
-            Self::PgStatProgressCopy => Some(RecordFunctionView {
-                routine: super::backend_progress::ROUTINE,
-                alias: "s",
-                columns: super::backend_progress::NAMES
-                    .split_at(super::backend_progress::ROUTINE.argument_types.len())
-                    .1,
-                projection: RecordProjection::CopyProgress,
             }),
             other => match other.activity_view() {
                 Some(activity) => Some(RecordFunctionView {
@@ -423,7 +434,7 @@ impl VirtualRelation {
 pub(crate) enum RecordProjection {
     Fields,
     Activity(super::backend_activity::ActivityView),
-    CopyProgress,
+    Progress(super::backend_progress::view::View),
 }
 
 /// The retained range alias and OUT columns of a view over a set-returning function.

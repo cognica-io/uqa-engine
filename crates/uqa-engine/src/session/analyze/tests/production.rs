@@ -39,7 +39,7 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
     );
     let members = ["public.distribution".to_owned()];
     let error = engine
-        .collect_table_analyze_statistics("public.distribution", false, &members, &columns, control)
+        .collect_table_analyze_statistics("public.distribution", &members, &columns, control, None)
         .unwrap_err();
     let error = uqa_sql::catalog::errors::storage_error("test statistics admission", &error);
     assert_eq!(error.sqlstate(), Some("53200"), "{provider:?}: {error}");
@@ -51,7 +51,7 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
         &engine.runtime.cancellation,
     );
     let (statistics, rows) = engine
-        .collect_table_analyze_statistics("public.distribution", false, &members, &columns, control)
+        .collect_table_analyze_statistics("public.distribution", &members, &columns, control, None)
         .unwrap();
     assert_eq!(rows, 128);
     assert_eq!(statistics["payload"].distinct_count, 128);
@@ -179,10 +179,10 @@ fn memory_lazy_statistics_cancelled_collection_keeps_the_old_snapshot() {
         let error = engine
             .collect_table_analyze_statistics(
                 "public.distribution",
-                false,
                 &members,
                 &["payload".into()],
                 control,
+                None,
             )
             .unwrap_err();
         assert_eq!(

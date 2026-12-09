@@ -10,7 +10,9 @@ use super::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType};
 use crate::{ColumnType, SQLError};
 use serde::{Deserialize, Serialize};
 
+pub mod analyze;
 pub mod copy;
+pub mod view;
 
 pub const NAMES: &[&str] = &[
     "cmdtype", "pid", "datid", "relid", "param1", "param2", "param3", "param4", "param5", "param6",

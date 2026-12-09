@@ -114,6 +114,50 @@ pub fn collect_values_with_types(
     control: uqa_core::memory::ProductionControl<'_>,
     accepts: impl Fn(&Value) -> bool,
 ) -> Result<AnalyzeObservations, SQLError> {
+    let sources = snapshots.into_iter().map(|result| {
+        result.map(|store| AnalyzeSource {
+            store,
+            sample: None,
+        })
+    });
+    collect_relations(
+        sources,
+        columns,
+        column_types,
+        bytes,
+        cancellation,
+        control,
+        accepts,
+    )
+}
+
+/// A table scan reports its own tuple blocks and its position in an inherited sample.
+pub trait SampleProgress {
+    fn begin_relation(&self, child: Option<u32>, blocks: i64);
+    fn visited_blocks(&self, count: i64);
+    fn end_relation(&self, child: Option<u32>, blocks: i64);
+}
+
+pub struct RelationSample<'a> {
+    pub observer: &'a dyn SampleProgress,
+    pub child: Option<u32>,
+    pub blocks: i64,
+}
+
+pub struct AnalyzeSource<'a> {
+    pub store: Arc<dyn DocumentStore>,
+    pub sample: Option<RelationSample<'a>>,
+}
+
+pub fn collect_relations<'a>(
+    sources: impl IntoIterator<Item = StorageBackendResult<AnalyzeSource<'a>>>,
+    columns: &[String],
+    column_types: &[Option<uqa_sql::ast::ColumnType>],
+    bytes: usize,
+    cancellation: &CancellationToken,
+    control: uqa_core::memory::ProductionControl<'_>,
+    accepts: impl Fn(&Value) -> bool,
+) -> Result<AnalyzeObservations, SQLError> {
     cancellation.check()?;
     control.check()?;
     let schema = RowSchema::with_internal_relation_types(
@@ -132,8 +176,15 @@ pub fn collect_values_with_types(
         accepts,
     };
     let mut row_count = 0;
-    for snapshot in snapshots {
-        let snapshot = snapshot.map_err(storage)?;
+    for source in sources {
+        let AnalyzeSource {
+            store: snapshot,
+            sample,
+        } = source.map_err(storage)?;
+        let mut visited = uqa_core::memory::ProductionMap::new(control);
+        if let Some(sample) = &sample {
+            sample.observer.begin_relation(sample.child, sample.blocks);
+        }
         let mut after = None;
         loop {
             cancellation.check()?;
@@ -171,6 +222,28 @@ pub fn collect_values_with_types(
                 return Err(error);
             }
             result.map_err(storage)?;
+            if let Some(sample) = sample.as_ref().filter(|sample| sample.blocks > 1) {
+                let previous = visited.len();
+                for &id in &ids {
+                    if let Some(location) = snapshot
+                        .get_metadata(id)
+                        .map_err(storage)?
+                        .and_then(|meta| meta.tuple_location())
+                    {
+                        if visited.get(&location.block()).is_none() {
+                            visited.insert_copy(location.block(), ())?;
+                        }
+                    }
+                }
+                if visited.len() != previous {
+                    sample
+                        .observer
+                        .visited_blocks(i64::try_from(visited.len()).map_err(|_| overflow())?);
+                }
+            }
+        }
+        if let Some(sample) = &sample {
+            sample.observer.end_relation(sample.child, sample.blocks);
         }
     }
     collector

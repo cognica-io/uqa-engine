@@ -1,0 +1,158 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use uqa_core::Value;
+use uqa_engine::Engine;
+use uqa_sql::{ResultRow, SQLError, SQLParam};
+
+const OBSERVATION: &str =
+    "SELECT datname=current_database() AS current_database, relid=$2::regclass AS target,
+            phase,sample_blks_total,sample_blks_scanned,ext_stats_total,ext_stats_computed,
+            child_tables_total,child_tables_done,current_child_table_relid,delay_time
+     FROM pg_catalog.pg_stat_progress_analyze WHERE pid=$1::integer";
+
+fn observations(db: &Engine, pid: i32, table: &str) -> Result<Vec<ResultRow>, SQLError> {
+    let params = [
+        SQLParam::Scalar(Value::Int(i64::from(pid))),
+        SQLParam::Scalar(Value::Str(table.into())),
+    ];
+    db.sql(OBSERVATION, &params).map(|result| result.rows)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Hierarchy {
+    Partitioned,
+    Inherited,
+}
+
+impl Hierarchy {
+    fn create(self, db: &Engine) {
+        let ddl = match self {
+            Self::Partitioned => {
+                "CREATE TABLE parent(id integer) PARTITION BY RANGE(id);
+                CREATE TABLE child PARTITION OF parent FOR VALUES FROM (0) TO (10);
+                INSERT INTO parent VALUES (1),(2)"
+            }
+            Self::Inherited => {
+                "CREATE TABLE parent(id integer);
+                CREATE TABLE child() INHERITS(parent);
+                INSERT INTO parent VALUES (1); INSERT INTO child VALUES (2)"
+            }
+        };
+        db.sql(ddl, &[]).unwrap();
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Wait {
+    Parent,
+    Child,
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn analyze_reports_progress_at_the_relation_wait(
+    #[case] provider: usize,
+    #[values(Hierarchy::Partitioned, Hierarchy::Inherited)] hierarchy: Hierarchy,
+    #[values(Wait::Parent, Wait::Child)] wait: Wait,
+    #[values(false, true)] cancel: bool,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("analyze"));
+    hierarchy.create(&db);
+    let blocker = db.new_session().unwrap();
+    let worker = db.new_session().unwrap();
+    let limited = db.new_session().unwrap();
+    limited.sql("SET ROLE pg_read_all_data", &[]).unwrap();
+    let locked = match wait {
+        Wait::Parent => "parent",
+        Wait::Child => "child",
+    };
+    blocker
+        .sql(
+            &format!("BEGIN; LOCK TABLE ONLY {locked} IN ACCESS EXCLUSIVE MODE"),
+            &[],
+        )
+        .unwrap();
+    let pid = worker.backend_process_id();
+    let token = worker.cancellation_token();
+    let handle = std::thread::spawn(move || worker.sql("ANALYZE ONLY parent", &[]));
+    let blocked = crate::waits::blocked_by(&db, pid, blocker.backend_process_id(), || {
+        handle.is_finished()
+    });
+    let owner = observations(&db, pid, "parent");
+    let reader = observations(&limited, pid, "parent");
+    if cancel {
+        token.cancel();
+    } else {
+        blocker.sql("ROLLBACK", &[]).unwrap();
+    }
+    let completed = handle.join().unwrap();
+    if cancel {
+        blocker.sql("ROLLBACK", &[]).unwrap();
+    }
+    assert!(blocked, "ANALYZE did not wait for {locked}");
+    if cancel {
+        assert_eq!(completed.unwrap_err().sqlstate(), Some("57014"));
+    } else {
+        completed.unwrap();
+    }
+    assert!(observations(&db, pid, "parent").unwrap().is_empty());
+    let owner = owner.unwrap();
+    let reader = reader.unwrap();
+    if matches!(wait, Wait::Parent) {
+        assert!(owner.is_empty());
+        assert!(reader.is_empty());
+        return;
+    }
+    assert_eq!((owner.len(), reader.len()), (1, 1));
+    let (owner, reader) = (&owner[0], &reader[0]);
+    assert_eq!(owner["current_database"], Value::Bool(true));
+    assert_eq!(reader["current_database"], Value::Bool(true));
+    assert_eq!(owner["target"], Value::Bool(true));
+    assert_eq!(
+        owner["phase"],
+        Value::Str("acquiring inherited sample rows".into())
+    );
+    let blocks = match hierarchy {
+        Hierarchy::Partitioned => 0,
+        Hierarchy::Inherited => 1,
+    };
+    assert_eq!(owner["sample_blks_total"], Value::Int(blocks));
+    assert_eq!(owner["sample_blks_scanned"], Value::Int(blocks));
+    for field in [
+        "ext_stats_total",
+        "ext_stats_computed",
+        "child_tables_total",
+        "child_tables_done",
+        "current_child_table_relid",
+    ] {
+        assert_eq!(owner[field], Value::Int(0), "{field}");
+    }
+    assert_eq!(owner["delay_time"], Value::Float(0.0));
+    for field in owner
+        .keys()
+        .filter(|field| field.as_str() != "current_database")
+    {
+        assert_eq!(reader[field], Value::Null, "{field}");
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn analyze_view_matches_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("analysis"));
+    crate::pg18_oracle::verify(
+        &db,
+        include_str!("../../../../../tests/parity/pg18/analyze_progress.expected.json"),
+    );
+}

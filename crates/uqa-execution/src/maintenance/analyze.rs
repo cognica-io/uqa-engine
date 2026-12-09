@@ -93,15 +93,19 @@ fn lock_identity(
 
 /// Lock every descendant currently in `parent_name`'s hierarchy under `ACCESS SHARE`,
 /// retrying enumeration if a child is renamed or dropped between enumeration and locking.
-fn lock_descendants(context: &AnalyzeContext<'_>, parent_name: &str) -> Result<(), SQLError> {
+pub fn lock_descendants(
+    context: &AnalyzeContext<'_>,
+    parent_name: &str,
+) -> Result<Vec<String>, SQLError> {
     let mut locked = std::collections::HashSet::<(String, [u8; 16])>::new();
     loop {
         let mut settled = true;
-        for member in context.catalog.descendants(parent_name)? {
+        let members = context.catalog.descendants(parent_name)?;
+        for member in &members {
             if member == parent_name {
                 continue;
             }
-            let Some(child) = context.catalog.resolve(&member)? else {
+            let Some(child) = context.catalog.resolve(member)? else {
                 context.locks.refresh_after_wait()?;
                 settled = false;
                 break;
@@ -112,7 +116,7 @@ fn lock_descendants(context: &AnalyzeContext<'_>, parent_name: &str) -> Result<(
             }
             match lock_identity(context, child, RelationLockMode::AccessShare, true)? {
                 Some(current) => {
-                    let renamed = current.name != member;
+                    let renamed = &current.name != member;
                     locked.insert((current.name, current.object_id));
                     if renamed {
                         settled = false;
@@ -126,9 +130,33 @@ fn lock_descendants(context: &AnalyzeContext<'_>, parent_name: &str) -> Result<(
             }
         }
         if settled {
-            return Ok(());
+            return Ok(members);
         }
     }
+}
+
+fn admit_target(
+    context: &AnalyzeContext<'_>,
+    target: AnalyzeTarget,
+) -> Result<Option<AnalyzeTarget>, SQLError> {
+    let target = lock_identity(
+        context,
+        target,
+        RelationLockMode::ShareUpdateExclusive,
+        true,
+    )?;
+    if let (Some(target), Some(privileges)) = (&target, context.privileges) {
+        privileges.ensure_maintain(&target.name)?;
+    }
+    Ok(target)
+}
+
+/// Select the relation under its own ANALYZE lock. The inherited sample takes the child locks after the local sample.
+pub fn prepare_requested_target(
+    context: &AnalyzeContext<'_>,
+    name: &str,
+) -> Result<Option<AnalyzeTarget>, SQLError> {
+    admit_target(context, bind_requested(context, name)?)
 }
 
 pub fn prepare_targets(
@@ -142,18 +170,9 @@ pub fn prepare_targets(
     };
     let mut targets = Vec::with_capacity(selected.len());
     for target in selected {
-        let Some(target) = lock_identity(
-            context,
-            target,
-            RelationLockMode::ShareUpdateExclusive,
-            true,
-        )?
-        else {
+        let Some(target) = admit_target(context, target)? else {
             continue;
         };
-        if let Some(privileges) = context.privileges {
-            privileges.ensure_maintain(&target.name)?;
-        }
         // PostgreSQL collects inherited statistics for a parent table even under ANALYZE ONLY,
         // so every descendant source takes ACCESS SHARE under its settled identity.
         let _ = include_descendants;

@@ -7,7 +7,7 @@
 //! Bound query definitions for catalog views over backend observation functions.
 
 use crate::catalog::{
-    backend_progress::ProgressCommand, lock_observation::LockObservation, operators::OperandType,
+    backend_progress::view as progress, lock_observation::LockObservation, operators::OperandType,
     RecordProjection,
 };
 use crate::plan::{
@@ -49,8 +49,8 @@ impl crate::catalog::RecordFunctionView {
             RecordProjection::Activity(_) => {
                 vec![typed(uqa_core::Value::Null, crate::ColumnType::Integer)]
             }
-            RecordProjection::CopyProgress => vec![typed(
-                uqa_core::Value::Str(ProgressCommand::Copy.name().into()),
+            RecordProjection::Progress(view) => vec![typed(
+                uqa_core::Value::Str(view.command.name().into()),
                 crate::ColumnType::Text,
             )],
         };
@@ -69,7 +69,9 @@ impl crate::catalog::RecordFunctionView {
             RecordProjection::Activity(activity) => {
                 activity.project_query(&mut block, source, self.alias);
             }
-            RecordProjection::CopyProgress => project_copy(&mut block, source, self.alias),
+            RecordProjection::Progress(view) => {
+                project_progress(&mut block, source, self.alias, view)
+            }
             RecordProjection::Fields => {
                 block.projections = self
                     .columns
@@ -136,8 +138,12 @@ fn column(qualifier: &str, name: &str) -> ScalarExpr {
 }
 
 fn typed(value: uqa_core::Value, ty: crate::ColumnType) -> ScalarExpr {
+    cast(ScalarExpr::Literal(value), ty)
+}
+
+fn cast(expr: ScalarExpr, ty: crate::ColumnType) -> ScalarExpr {
     ScalarExpr::Cast {
-        expr: Box::new(ScalarExpr::Literal(value)),
+        expr: Box::new(expr),
         ty: ty.catalog_name(),
         implicit: false,
     }
@@ -182,46 +188,31 @@ fn join_catalog(
     }
 }
 
-fn project_copy(block: &mut QueryBlockPlan, source: SourcePlan, alias: &str) {
-    use crate::catalog::backend_progress::copy::{Column, COLUMNS};
-    use uqa_core::Value;
-    block.projections = COLUMNS
+fn project_progress(
+    block: &mut QueryBlockPlan,
+    source: SourcePlan,
+    alias: &str,
+    view: progress::View,
+) {
+    use progress::Column;
+    block.projections = view
+        .columns
         .iter()
-        .map(|(field, name, _)| {
+        .map(|&field| {
+            let name = field.name();
             let (expr, renamed) = match field {
                 Column::PID | Column::DatabaseOID | Column::RelationOID => {
                     (column(alias, name), false)
                 }
                 Column::DatabaseName => (column("d", name), false),
-                Column::Parameter(parameter) => {
-                    let value = column(alias, parameter.output_name());
-                    let labels = parameter.labels();
-                    let expr = if labels.is_empty() {
-                        value
-                    } else {
-                        ScalarExpr::Case {
-                            base: Some(Box::new(value)),
-                            when: labels
-                                .iter()
-                                .map(|&(code, label)| {
-                                    (
-                                        ScalarExpr::Literal(Value::Int(code)),
-                                        typed(Value::Str(label.into()), crate::ColumnType::Text),
-                                    )
-                                })
-                                .collect(),
-                            else_branch: Some(Box::new(typed(
-                                Value::Null,
-                                crate::ColumnType::Text,
-                            ))),
-                        }
-                    };
-                    (expr, true)
+                Column::Parameter { index, output, .. } => {
+                    let value = column(alias, progress::parameter_name(index));
+                    (progress_expression(value, output), true)
                 }
             };
             ProjectionPlan {
                 expr,
-                alias: renamed.then(|| (*name).to_owned()),
+                alias: renamed.then(|| name.to_owned()),
             }
         })
         .collect();
@@ -231,4 +222,34 @@ fn project_copy(block: &mut QueryBlockPlan, source: SourcePlan, alias: &str) {
         "d",
         column(alias, "datid"),
     ));
+}
+
+fn progress_expression(value: ScalarExpr, output: progress::Output) -> ScalarExpr {
+    use progress::Output;
+    use uqa_core::Value;
+    match output {
+        Output::Counter => value,
+        Output::OID => cast(value, crate::ColumnType::Oid),
+        Output::Labels(labels) => ScalarExpr::Case {
+            base: Some(Box::new(value)),
+            when: labels
+                .iter()
+                .map(|&(code, label)| {
+                    (
+                        ScalarExpr::Literal(Value::Int(code)),
+                        typed(Value::Str(label.into()), crate::ColumnType::Text),
+                    )
+                })
+                .collect(),
+            else_branch: Some(Box::new(typed(Value::Null, crate::ColumnType::Text))),
+        },
+        Output::Milliseconds => ScalarExpr::Binary {
+            op: crate::ast::BinaryOp::Divide,
+            lhs: Box::new(cast(value, crate::ColumnType::DoublePrecision)),
+            rhs: Box::new(typed(
+                Value::Int(i64::from(progress::NANOSECONDS_PER_MILLISECOND)),
+                crate::ColumnType::DoublePrecision,
+            )),
+        },
+    }
 }
