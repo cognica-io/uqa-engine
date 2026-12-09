@@ -10,14 +10,14 @@ use super::{codec, RedbRecordStore, HEADS, METADATA, VERSIONS};
 use crate::error::redb_error;
 use redb::ReadableTable;
 use uqa_storage::mvcc::{
-    CommitSequence, MetadataEpoch, ReclamationHorizon, VersionError, VersionResult,
+    CommitSequence, ReclamationHorizon, VersionError, VersionReclamation, VersionResult,
 };
 use uqa_storage::read_control::StorageReadControl;
 
 pub(super) fn reclaim(
     store: &RedbRecordStore,
     oldest: Option<CommitSequence>,
-    oldest_metadata: Option<MetadataEpoch>,
+    scope: VersionReclamation<'_>,
     control: &StorageReadControl,
 ) -> VersionResult<u64> {
     control.cancellation().check()?;
@@ -34,10 +34,14 @@ pub(super) fn reclaim(
             .open_table(super::image_fingerprints::TABLE)
             .map_err(redb_error)?;
         let mut bodies = None;
-        for entry in heads.iter().map_err(redb_error)? {
+        let prefix = scope.record_prefix();
+        for entry in heads.range(prefix..).map_err(redb_error)? {
             control.cancellation().check()?;
             let (key, head) = entry.map_err(redb_error)?;
             let key = key.value();
+            if !key.starts_with(prefix) {
+                break;
+            }
             let head = super::heads::RecordHead::decode(head.value())?;
             let cutoff = if head.inline.is_some() && head.revision <= horizon.sequence().as_u64() {
                 Some(head.revision)
@@ -78,7 +82,9 @@ pub(super) fn reclaim(
             }
         }
     }
-    super::backup_metadata::reclaim(&transaction, oldest_metadata, control)?;
+    if let VersionReclamation::Database { oldest_metadata } = scope {
+        super::backup_metadata::reclaim(&transaction, oldest_metadata, control)?;
+    }
     control.cancellation().check()?;
     transaction.commit().map_err(redb_error)?;
     Ok(removed)

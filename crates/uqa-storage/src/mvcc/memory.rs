@@ -190,14 +190,36 @@ impl MemoryVersionStore {
 
     /// Reclaim histories under the same gate that admits new snapshots.
     pub fn reclaim(&self) -> VersionResult<usize> {
+        self.reclaim_prefix(
+            &[],
+            &StorageReadControl::new(&self.database.memory, &uqa_core::CancellationToken::new()),
+        )
+    }
+
+    /// Visit only the ordered keys in this physical prefix while retained snapshots pin their predecessors.
+    pub fn reclaim_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<usize> {
+        control.cancellation().check()?;
         let mut state = self.database.state.lock();
         let horizon = state
             .snapshots
             .first_key_value()
             .map_or(state.sequence, |(sequence, _)| *sequence);
-        state.records.values_mut().try_fold(0, |removed, entry| {
-            Ok(removed + entry.history.reclaim_before(horizon)?)
-        })
+        let mut removed = 0;
+        for (key, entry) in state.records.range_mut::<[u8], _>((
+            std::ops::Bound::Included(prefix),
+            std::ops::Bound::Unbounded,
+        )) {
+            control.cancellation().check()?;
+            if !key.bytes().starts_with(prefix) {
+                break;
+            }
+            removed += entry.history.reclaim_before(horizon)?;
+        }
+        Ok(removed)
     }
 }
 

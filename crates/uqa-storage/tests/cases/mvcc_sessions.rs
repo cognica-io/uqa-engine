@@ -352,6 +352,16 @@ impl VersionedPersistence for Persistence {
         self.store.reclaim().map(|count| count as u64)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<u64> {
+        self.store
+            .reclaim_prefix(prefix, control)
+            .map(|count| count as u64)
+    }
+
     fn reclaim_tombstones(
         &self,
         request: &uqa_storage::mvcc::TombstoneReclamationRequest<'_>,

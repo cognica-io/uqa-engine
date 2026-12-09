@@ -319,6 +319,17 @@ pub trait VersionedPersistence: Send + Sync {
     /// Atomically remove obsolete historical revisions under snapshot admission. Preserve the newest revision at/before every live snapshot, all newer revisions, head tombstones and every transaction receipt. Neither visibility nor transaction allocation advances. Wrappers must forward the capability and its resource/cancellation control.
     fn reclaim_versions(&self, control: &StorageReadControl) -> VersionResult<u64>;
 
+    /// Collect obsolete revisions of keys beginning with this physical prefix under the same record snapshot horizon. This operation retains other key ranges, database-wide metadata, and receipt state.
+    fn reclaim_version_prefix(
+        &self,
+        _prefix: &[u8],
+        _control: &StorageReadControl,
+    ) -> VersionResult<u64> {
+        Err(VersionError::InvalidEncoding(
+            "scoped version reclamation is not implemented by this provider",
+        ))
+    }
+
     /// Physical encoding of shared vector-field coordination records. Native providers and wrappers must preserve the original layout selection.
     fn vector_field_guard_layout(&self) -> &dyn super::VectorFieldGuardLayout {
         &crate::key_value::KeyValueVectorFieldGuards

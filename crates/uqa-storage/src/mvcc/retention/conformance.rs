@@ -66,7 +66,7 @@ pub fn verify_version_reclamation(store: &dyn VersionedPersistence) -> VersionRe
     assert!(old.get(b"retention-b", &control)?.is_none());
     drop(empty);
     drop(old);
-    assert_eq!(store.reclaim_versions(&control)?, 0);
+    assert_eq!(store.reclaim_version_prefix(b"retention-a", &control)?, 0);
     assert_eq!(
         &***clone
             .get(b"retention-a", &control)?
@@ -76,7 +76,7 @@ pub fn verify_version_reclamation(store: &dyn VersionedPersistence) -> VersionRe
         b"first"
     );
     drop(clone);
-    assert_eq!(store.reclaim_versions(&control)?, 2);
+    verify_selected_range(store, &control)?;
     let tombstone = deleted.get(b"retention-a", &control)?.unwrap();
     assert!(tombstone.value().is_none());
     assert_eq!(tombstone.sequence(), removed_receipt.sequence);
@@ -111,6 +111,24 @@ pub fn verify_version_reclamation(store: &dyn VersionedPersistence) -> VersionRe
     verify_head_and_cancellation(store, removed_receipt.sequence, &control)
 }
 
+fn verify_selected_range(
+    store: &dyn VersionedPersistence,
+    control: &StorageReadControl,
+) -> VersionResult<()> {
+    // An adjacent prefix on either side and a key extending the target must leave its two obsolete revisions intact.
+    for other in [
+        &b"retention-0"[..],
+        b"retention-b",
+        b"retention-ab",
+        &[u8::MAX],
+    ] {
+        assert_eq!(store.reclaim_version_prefix(other, control)?, 0);
+    }
+    assert_eq!(store.reclaim_version_prefix(b"retention-a", control)?, 2);
+    assert_eq!(store.reclaim_version_prefix(b"retention-a", control)?, 0);
+    Ok(())
+}
+
 fn verify_independent_snapshot_allowances(store: &dyn VersionedPersistence) -> VersionResult<()> {
     let first_control = StorageReadControl::with_limit(1 << 20);
     let other_control = StorageReadControl::with_limit(1 << 20);
@@ -140,6 +158,10 @@ fn verify_head_and_cancellation(
         .value()
         .is_none());
     control.cancellation().cancel();
+    assert!(matches!(
+        store.reclaim_version_prefix(b"retention-a", control),
+        Err(VersionError::Cancelled(_))
+    ));
     assert!(matches!(
         store.reclaim_versions(control),
         Err(VersionError::Cancelled(_))

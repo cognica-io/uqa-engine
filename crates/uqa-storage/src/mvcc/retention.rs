@@ -19,6 +19,24 @@ use uqa_core::memory::MemoryReservation;
 use super::{CommitSequence, VersionError, VersionResult};
 use crate::read_control::StorageReadControl;
 
+/// The byte records admitted to physical history collection. A database sweep also owns its metadata history, whose oldest retained epoch is independent of record sequence numbers.
+#[derive(Clone, Copy)]
+pub enum VersionReclamation<'a> {
+    Database {
+        oldest_metadata: Option<super::MetadataEpoch>,
+    },
+    RecordPrefix(&'a [u8]),
+}
+
+impl<'a> VersionReclamation<'a> {
+    pub const fn record_prefix(self) -> &'a [u8] {
+        match self {
+            Self::Database { .. } => &[],
+            Self::RecordPrefix(prefix) => prefix,
+        }
+    }
+}
+
 /// A typed ordered retention boundary. Record commits and autonomous metadata epochs use independent registries and cannot be interchanged by callers.
 pub trait SnapshotBoundary: Copy + Ord + Send + Sync + 'static {}
 

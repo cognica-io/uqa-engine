@@ -128,6 +128,16 @@ impl VersionedPersistence for Database {
         self.records.reclaim().map(|count| count as u64)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<u64> {
+        self.records
+            .reclaim_prefix(prefix, control)
+            .map(|count| count as u64)
+    }
+
     fn commit(
         &self,
         transaction: StorageTransactionId,

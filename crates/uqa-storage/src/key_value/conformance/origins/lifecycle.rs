@@ -377,6 +377,14 @@ impl VersionedPersistence for Faults {
         self.inner.reclaim_versions(control)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<u64> {
+        self.inner.reclaim_version_prefix(prefix, control)
+    }
+
     fn vector_field_guard_layout(&self) -> &dyn crate::mvcc::VectorFieldGuardLayout {
         self.inner.vector_field_guard_layout()
     }

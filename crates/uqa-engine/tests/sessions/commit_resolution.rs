@@ -233,6 +233,14 @@ impl VersionedPersistence for FaultPersistence {
         self.inner.reclaim_versions(control)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<u64> {
+        self.inner.reclaim_version_prefix(prefix, control)
+    }
+
     fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {
         self.inner.reclaim_diskann_tombstones(control)
     }

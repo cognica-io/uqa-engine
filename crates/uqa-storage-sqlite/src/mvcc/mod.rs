@@ -620,10 +620,31 @@ impl VersionedPersistence for SQLiteRecordStore {
                         self.identity,
                         self.native,
                         oldest,
-                        metadata_oldest,
+                        uqa_storage::mvcc::VersionReclamation::Database {
+                            oldest_metadata: metadata_oldest,
+                        },
                         control,
                     )
                 })
+            })
+        })
+    }
+
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<u64> {
+        self.snapshots.reclaim(control, |oldest| {
+            self.with_admission(control, |connection| {
+                reclamation::reclaim(
+                    connection,
+                    self.identity,
+                    self.native,
+                    oldest,
+                    uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
+                    control,
+                )
             })
         })
     }
