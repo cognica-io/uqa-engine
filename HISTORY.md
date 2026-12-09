@@ -61,6 +61,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Native SQLite and SQLite Key/Value now allocate the transaction receipt and persist the changed row-version header in a single durable commit during updates, deletes and row locking.
+
 - Rust types for common table expressions now use `CTE` throughout their names, including `CTEBody`, `CTEPlan` and `CTEScope`. Serialized query and plan formats retain their existing names and fields. The Rust function registry exposes the graph algorithms as `FunctionKind::GraphPageRank` and `FunctionKind::GraphHITS`.
 
 - Stored row-policy predicates retain their PostgreSQL catalog node, relation OIDs and physical attribute numbers in table definition images.

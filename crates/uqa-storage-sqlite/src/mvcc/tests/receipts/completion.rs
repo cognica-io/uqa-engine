@@ -9,6 +9,109 @@
 use super::*;
 use uqa_storage::mvcc::RetainedTransactionAllocation;
 
+#[rstest::rstest]
+#[case::key_value(false)]
+#[case::native(true)]
+fn autonomous_tuple_publication_commits_a_changed_header_once(#[case] native: bool) {
+    use std::num::NonZeroU32;
+    use uqa_storage::{
+        document_store::identifiers::DocumentIdNamespace,
+        mvcc::{
+            MultiXactStatus, TupleVersionMark, TupleVersionMarks, TupleXmax,
+            VersionedKeyValueStore, VersionedSessionOptions,
+        },
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tuple-receipts.db");
+    let control = control();
+    let store = Arc::new(records(&open(&path, 0), native, &control));
+    let session =
+        VersionedKeyValueStore::new(store.clone(), None, VersionedSessionOptions::default());
+    let owner = DocumentIdNamespace {
+        object: [3; 16],
+        generation: [4; 16],
+    };
+    let location = uqa_core::TupleLocation::FIRST;
+    let mark = TupleVersionMark {
+        xmax: TupleXmax::single(NonZeroU32::MIN, MultiXactStatus::ForUpdate),
+        retiring_command: Some(0),
+    };
+    let commits = record_commits(&store);
+    assert!(session
+        .compare_exchange_mark(owner, location, None, mark, &control)
+        .unwrap());
+    assert_eq!(
+        commits.lock().as_slice(),
+        [false],
+        "one fully synchronized native commit"
+    );
+    assert!(!session
+        .compare_exchange_mark(owner, location, None, mark, &control)
+        .unwrap());
+    assert!(session
+        .compare_exchange_mark(owner, location, Some(mark), mark, &control)
+        .unwrap());
+    assert_eq!(commits.lock().as_slice(), [false]);
+    drop((session, store));
+    let connection = open(&path, 0);
+    let reopened = Arc::new(if native {
+        SQLiteRecordStore::for_native(&connection, &control).unwrap()
+    } else {
+        SQLiteRecordStore::new(&connection).unwrap()
+    });
+    let peer =
+        VersionedKeyValueStore::new(reopened.clone(), None, VersionedSessionOptions::default());
+    assert_eq!(
+        peer.read_mark(owner, location, &control).unwrap(),
+        Some(mark)
+    );
+    assert_eq!(reopened.reclaim_transaction_receipts(&control).unwrap(), 1);
+    assert_eq!(
+        peer.read_mark(owner, location, &control).unwrap(),
+        Some(mark)
+    );
+}
+
+#[test]
+fn rejected_and_interrupted_autonomous_writes_expose_no_pending_receipt() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("autonomous-records.db");
+    let control = control();
+    let store = SQLiteRecordStore::new(&open(&path, 0)).unwrap();
+    let original = prepared(b"key", b"first", &control);
+    let writer = store.autonomous_record_writer().unwrap();
+    let published = writer.publish(&original, &control).unwrap();
+    let allocated = store
+        .with(|connection| Ok(codec::header(connection, store.identity)?.allocated))
+        .unwrap();
+    assert!(matches!(
+        writer.publish(&original, &control),
+        Err(VersionError::WriteConflict { .. })
+    ));
+    store
+        .with(|connection| {
+            connection.commit_hook(Some(|| true))?;
+            Ok(())
+        })
+        .unwrap();
+    let later = prepared(b"other", b"second", &control);
+    assert!(matches!(
+        writer.publish(&later, &control),
+        Err(VersionError::AutonomousCommitIndeterminate(_))
+    ));
+    drop(store);
+    let recovered = SQLiteRecordStore::new(&open(&path, 0)).unwrap();
+    let header = recovered
+        .with(|connection| codec::header(connection, recovered.identity))
+        .unwrap();
+    assert_eq!((header.allocated, header.sequence), (allocated, published));
+    let snapshot = recovered.snapshot(&control).unwrap();
+    assert!(snapshot.get(b"key", &control).unwrap().is_some());
+    assert!(snapshot.get(b"other", &control).unwrap().is_none());
+    let next = recovered.allocate_transaction(&control).unwrap();
+    assert_eq!(next.allocation(), allocated + 1);
+}
+
 #[test]
 fn retained_completion_never_commits_and_waits_for_lease_release_before_reclamation() {
     for mode in 0..5 {
