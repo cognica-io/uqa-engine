@@ -141,21 +141,28 @@ impl ContainerFile {
 
     /// Reload the latest committed container map after acquiring the main-file lock. Each `SQLite` connection owns its own VFS handle, so an unlocked handle must discard cached chunks and observe commits appended by another connection before `SQLite` reads the database header again.
     pub(super) fn refresh_committed_state(&mut self) -> std::io::Result<()> {
-        let live_anchor = self.live_anchor.clone();
-        let mut current = live_anchor
-            .as_ref()
-            .map(|anchor| anchor.lock())
-            .transpose()
+        let Some(anchor) = self.live_anchor.clone() else {
+            return self.refresh_committed_state_inner();
+        };
+        let current = anchor
+            .read()
             .map_err(|_| invalid_data("compressed container anchor poisoned"))?;
         self.refresh_committed_state_inner()?;
-        if let Some(Some(trusted)) = current.as_deref_mut() {
-            let observed = self.authenticated_anchor();
+        let observed = self.authenticated_anchor();
+        if current.is_none_or(|trusted| trusted == observed) {
+            return Ok(());
+        }
+        // A reader holds SQLite's shared file lock during refresh. Only a changed trusted anchor needs publication. Recheck it under the write lock in case another reader already published it.
+        drop(current);
+        let mut current = anchor
+            .write()
+            .map_err(|_| invalid_data("compressed container anchor poisoned"))?;
+        if let Some(trusted) = current.as_mut() {
             if observed.database_id != trusted.database_id
                 || observed.generation <= trusted.generation
             {
                 self.require_trusted_anchor(*trusted)?;
             }
-            // Existing handles authenticate forward progress under the SQLite shared lock. Further physical connections inherit that admitted state.
             *trusted = observed;
         }
         Ok(())
@@ -336,7 +343,7 @@ impl ContainerFile {
         let live_anchor = self.live_anchor.clone();
         let mut current = live_anchor
             .as_ref()
-            .map(|anchor| anchor.lock())
+            .map(|anchor| anchor.write())
             .transpose()
             .map_err(|_| invalid_data("compressed container anchor poisoned"))?;
         if let Some(Some(trusted)) = current.as_deref() {

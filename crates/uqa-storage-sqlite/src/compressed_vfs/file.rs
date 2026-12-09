@@ -26,7 +26,7 @@ impl VfsFile {
                 (flags & ffi::SQLITE_OPEN_MAIN_DB != 0).then(|| options.live_anchor.clone());
             let current = live_anchor
                 .as_ref()
-                .map(|anchor| anchor.lock())
+                .map(|anchor| anchor.read())
                 .transpose()
                 .map_err(|_| invalid_data("compressed container anchor poisoned"))?;
             let initial_anchor = if matches!(scope, OpenScope::Registration)

@@ -63,7 +63,7 @@ fn register_database_options(
     {
         let mut live = entry
             .live_anchor
-            .lock()
+            .write()
             .map_err(|_| "compressed container anchor poisoned")?;
         let admitted = merge_anchors(*live, entry.trusted_anchor)?;
         if trusted_anchor.is_some() && trusted_anchor != admitted {

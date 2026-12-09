@@ -101,8 +101,8 @@ pub use resources::{
 };
 pub use restore::DatabaseRestore;
 pub use retention::{
-    verify_version_reclamation, ReclamationHorizon, SnapshotBoundary, SnapshotLease,
-    SnapshotLeaseTransport, SnapshotRegistry,
+    verify_version_reclamation, ReclamationHorizon, SnapshotBoundary, SnapshotCaptureAdmission,
+    SnapshotLease, SnapshotLeaseTransport, SnapshotRegistry,
 };
 pub use serializable::{
     admit_serializable, LocalSerializableLeases, LocalSerializableState, SafeSnapshot,

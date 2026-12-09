@@ -17,7 +17,7 @@ fn live_anchor_rejects_rollback_and_forks_when_opening_another_physical_file() {
     writer.flush().unwrap();
     let original = fs::read(&path).unwrap();
     fs::write(&fork_path, &original).unwrap();
-    *options.live_anchor.lock().unwrap() = Some(writer.authenticated_anchor());
+    *options.live_anchor.write().unwrap() = Some(writer.authenticated_anchor());
     options.trusted_anchor = Some(writer.authenticated_anchor());
     writer.live_anchor = Some(options.live_anchor.clone());
     writer.write_at(0, b"local commit").unwrap();
