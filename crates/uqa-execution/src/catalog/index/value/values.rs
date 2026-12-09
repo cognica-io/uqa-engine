@@ -54,6 +54,13 @@ impl StoredValues {
         }
     }
 
+    pub(super) fn len(&self) -> usize {
+        match &self.root {
+            Values::Native(values) => values.len(),
+            Values::Admitted(values) => values.len(),
+        }
+    }
+
     pub(super) fn get(&self, id: DocId) -> Option<&Value> {
         match &self.root {
             Values::Native(values) => values.get(&id),

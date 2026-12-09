@@ -6,6 +6,7 @@
 
 //! Resolve analysis targets, retain their logical locks and recheck identities after waits.
 
+pub mod indexes;
 pub mod reservoir;
 pub mod values;
 

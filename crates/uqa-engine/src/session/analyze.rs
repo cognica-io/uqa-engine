@@ -7,6 +7,7 @@
 //! Column-statistics collection, persistence, and lazy refresh.
 
 mod automatic;
+mod indexes;
 mod progress;
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,7 @@ use super::{
     collect_analyze_values, Arc, BTreeMap, CatalogFacade, ColumnStatsInput, Engine,
     StorageBackendError, StorageBackendResult, TableState,
 };
+use indexes::{AnalyzePopulation, LocalIndexes};
 use progress::AnalyzeCommand;
 use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
@@ -25,7 +27,10 @@ use uqa_sql::catalog::backend_progress::analyze::Phase;
 #[derive(Clone, Copy)]
 enum AnalyzeScan<'a> {
     Lazy,
-    Explicit(&'a AnalyzeCommand<'a>),
+    Explicit {
+        command: &'a AnalyzeCommand<'a>,
+        all_columns: bool,
+    },
     Automatic(&'a AnalyzeCommand<'a>),
 }
 
@@ -33,14 +38,14 @@ impl<'a> AnalyzeScan<'a> {
     fn command(self) -> Option<&'a AnalyzeCommand<'a>> {
         match self {
             Self::Lazy => None,
-            Self::Explicit(command) | Self::Automatic(command) => Some(command),
+            Self::Explicit { command, .. } | Self::Automatic(command) => Some(command),
         }
     }
 
     /// The explicit command writes its sample in this transaction. The automatic worker
     /// admits its writer separately when it checks and publishes the captured generation.
     fn prepare_writer(self, engine: &Engine) -> StorageBackendResult<()> {
-        if matches!(self, Self::Explicit(_)) {
+        if matches!(self, Self::Explicit { .. }) {
             engine.prepare_storage_maintenance_writer()?;
         }
         Ok(())
@@ -292,7 +297,10 @@ impl Engine {
             control,
             command
                 .as_ref()
-                .map_or(AnalyzeScan::Lazy, AnalyzeScan::Explicit),
+                .map_or(AnalyzeScan::Lazy, |command| AnalyzeScan::Explicit {
+                    command,
+                    all_columns: requested_columns.is_none(),
+                }),
         )?;
 
         if let Some(command) = &command {
@@ -302,9 +310,8 @@ impl Engine {
             t.column_stats
                 .read()
                 .with_replacements(&stats_out, control)
-                .map_err(|error| {
-                    StorageBackendError::backend("ANALYZE partial statistics", error)
-                })?
+                .map_err(|error| StorageBackendError::backend("ANALYZE partial statistics", error))?
+                .with_indexes_from(&stats_out)
         } else {
             stats_out
         };
@@ -376,6 +383,20 @@ impl Engine {
         let previous = table.column_stats.read().clone();
         let partitioned = table.hierarchy.read().partition_spec.is_some();
         let inherited = partitioned || all_members.len() > 1;
+        let indexes = command
+            .filter(|_| !partitioned)
+            .map(|command| LocalIndexes {
+                table: canonical_table_name,
+                previous: &previous,
+                collect_expressions: !matches!(
+                    scan,
+                    AnalyzeScan::Explicit {
+                        all_columns: false,
+                        ..
+                    }
+                ),
+                reads: command.reads,
+            });
         let local = if partitioned {
             None
         } else {
@@ -391,7 +412,7 @@ impl Engine {
                 &column_types,
                 control,
                 scan,
-                false,
+                AnalyzePopulation::Local(indexes),
             )?)
         };
         if inherited {
@@ -431,7 +452,7 @@ impl Engine {
                 &column_types,
                 control,
                 scan,
-                true,
+                AnalyzePopulation::Inherited,
             )?;
             let tagged = raw
                 .with_population_metadata(
@@ -443,13 +464,20 @@ impl Engine {
                 .map_err(|error| {
                     StorageBackendError::backend("ANALYZE inherited statistics", error)
                 })?;
-            return Ok((tagged, rows));
+            let index_source = local
+                .as_ref()
+                .filter(|_| indexes.is_some())
+                .map_or(&previous, |(stats, _)| stats);
+            return Ok((tagged.with_indexes_from(index_source), rows));
         }
         let (raw, rows) = local.expect("an ordinary table has a local sample");
         let tagged = raw
             .with_population_metadata(false, None, Some(&previous), control)
             .map_err(|error| StorageBackendError::backend("ANALYZE local statistics", error))?;
-        Ok((tagged, rows))
+        Ok((
+            tagged.with_indexes_from(if indexes.is_some() { &raw } else { &previous }),
+            rows,
+        ))
     }
 
     fn collect_members_analyze_statistics(
@@ -459,20 +487,27 @@ impl Engine {
         column_types: &[Option<uqa_sql::ast::ColumnType>],
         control: ProductionControl<'_>,
         scan: AnalyzeScan<'_>,
-        inherited: bool,
+        population: AnalyzePopulation<'_>,
     ) -> StorageBackendResult<(ColumnStatistics, u64)> {
         control.check().map_err(|error| {
             StorageBackendError::backend("ANALYZE resources", uqa_sql::SQLError::from(error))
         })?;
         let command = scan.command();
+        let indexes = population.indexes();
+        let mut local_snapshot = None;
         let sources = members.iter().map(|member| {
-            if let Some(command) = command {
-                return command.source(member, inherited);
+            let source = if let Some(command) = command {
+                command.source(member, matches!(population, AnalyzePopulation::Inherited))?
+            } else {
+                AnalyzeSource {
+                    store: member.document_store.read().snapshot()?,
+                    sample: None,
+                }
+            };
+            if indexes.is_some() {
+                local_snapshot = Some(Arc::clone(&source.store));
             }
-            Ok(AnalyzeSource {
-                store: member.document_store.read().snapshot()?,
-                sample: None,
-            })
+            Ok(source)
         });
         if let AnalyzeScan::Automatic(command) = scan {
             return automatic::collect_sample(
@@ -482,6 +517,7 @@ impl Engine {
                 column_types,
                 control,
                 command,
+                indexes,
             );
         }
         let workspace = self
@@ -500,6 +536,31 @@ impl Engine {
         if let Some(command) = command {
             command.phase(Phase::ComputeStatistics);
         }
+        let stats =
+            Self::compile_analyze_observations(&inputs, columns, column_types, None, control)?;
+        let rows = inputs.row_count;
+        let stats = if let Some((indexes, snapshot)) = indexes.zip(local_snapshot.as_ref()) {
+            self.analyze_index_statistics(
+                stats,
+                indexes,
+                uqa_execution::maintenance::analyze::indexes::LocalSample::All(snapshot),
+                rows,
+                rows,
+                workspace,
+            )?
+        } else {
+            stats
+        };
+        Ok((stats, rows))
+    }
+
+    fn compile_analyze_observations(
+        inputs: &uqa_execution::maintenance::analyze::values::AnalyzeObservations,
+        columns: &[String],
+        column_types: &[Option<uqa_sql::ast::ColumnType>],
+        estimated_population: Option<u64>,
+        control: ProductionControl<'_>,
+    ) -> StorageBackendResult<ColumnStatistics> {
         let counts = columns
             .iter()
             .zip(&inputs.counts)
@@ -516,7 +577,7 @@ impl Engine {
                         comparable: count.comparable,
                         total_width: Some(count.total_width),
                         fixed_width,
-                        estimated_population: None,
+                        estimated_population,
                         ordered,
                     },
                 )
@@ -534,7 +595,7 @@ impl Engine {
             control,
         )
         .map_err(|error| StorageBackendError::backend("ANALYZE distributions", error))?;
-        Ok((stats, inputs.row_count))
+        Ok(stats)
     }
 
     /// `sampled_at` is the commit sequence the statistics were sampled at, or `None` when it is not known.
@@ -618,6 +679,15 @@ impl Engine {
             })
             .collect::<Vec<_>>();
         catalog.replace_column_stats(table_name, &rows)?;
+        Self::persist_statistics_extensions(catalog, table_name, object_id, stats)
+    }
+
+    pub(crate) fn persist_statistics_extensions(
+        catalog: &dyn CatalogFacade,
+        table_name: &str,
+        object_id: [u8; 16],
+        stats: &ColumnStatistics,
+    ) -> StorageBackendResult<()> {
         let ext_key = uqa_planner::stored_column_statistics::extensions_metadata_key(table_name);
         if let Some(ext_json) =
             uqa_planner::stored_column_statistics::encode_table_extensions(object_id, stats)?
@@ -733,6 +803,43 @@ impl Engine {
         Ok(stats)
     }
 
+    pub(crate) fn read_index_statistics<T>(
+        &self,
+        table: &str,
+        identity: &[u8; 16],
+        project: impl FnOnce(&uqa_planner::cardinality::IndexColumnStatistics) -> T,
+    ) -> Result<Option<T>, uqa_sql::SQLError> {
+        let Some(state) = self.try_query_table(table).map_err(|error| {
+            uqa_sql::catalog::errors::storage_error("index statistics table", &error)
+        })?
+        else {
+            return Ok(None);
+        };
+        let columns = state.column_stats.read();
+        Ok(columns.index_statistics_for(identity).map(project))
+    }
+
+    pub(crate) fn project_column_statistics(
+        column_name: &str,
+        stats: &uqa_planner::ColumnStats,
+        inherited: bool,
+    ) -> uqa_execution::catalog::services::CatalogColumnStatistic {
+        uqa_execution::catalog::services::CatalogColumnStatistic {
+            column_name: column_name.to_owned(),
+            row_count: stats.effective_distribution_row_count(),
+            null_count: stats.null_count,
+            distinct_count: stats.distinct_count,
+            avg_width: stats.avg_width,
+            inherited,
+            pg_stadistinct: stats.pg_stadistinct,
+            min_value: stats.min_value.clone(),
+            max_value: stats.max_value.clone(),
+            histogram: stats.histogram.clone(),
+            mcv_values: stats.mcv_values.clone(),
+            mcv_frequencies: stats.mcv_frequencies.clone(),
+        }
+    }
+
     pub(crate) fn table_column_statistics(
         &self,
         table: &str,
@@ -750,20 +857,7 @@ impl Engine {
         let mut projected = Vec::with_capacity(column_stats.len());
         for (column_name, cs) in column_stats.iter() {
             if let Some(local) = cs.local_stats.as_deref() {
-                projected.push(uqa_execution::catalog::services::CatalogColumnStatistic {
-                    column_name: column_name.clone(),
-                    row_count: local.effective_distribution_row_count(),
-                    null_count: local.null_count,
-                    distinct_count: local.distinct_count,
-                    avg_width: local.avg_width,
-                    inherited: false,
-                    pg_stadistinct: local.pg_stadistinct,
-                    min_value: local.min_value.clone(),
-                    max_value: local.max_value.clone(),
-                    histogram: local.histogram.clone(),
-                    mcv_values: local.mcv_values.clone(),
-                    mcv_frequencies: local.mcv_frequencies.clone(),
-                });
+                projected.push(Self::project_column_statistics(column_name, local, false));
             }
             let resolved_inherited = if is_partitioned {
                 Some(true)
@@ -779,20 +873,7 @@ impl Engine {
                 (!has_children).then_some(false)
             };
             if let Some(inherited) = resolved_inherited {
-                projected.push(uqa_execution::catalog::services::CatalogColumnStatistic {
-                    column_name: column_name.clone(),
-                    row_count: cs.effective_distribution_row_count(),
-                    null_count: cs.null_count,
-                    distinct_count: cs.distinct_count,
-                    avg_width: cs.avg_width,
-                    inherited,
-                    pg_stadistinct: cs.pg_stadistinct,
-                    min_value: cs.min_value.clone(),
-                    max_value: cs.max_value.clone(),
-                    histogram: cs.histogram.clone(),
-                    mcv_values: cs.mcv_values.clone(),
-                    mcv_frequencies: cs.mcv_frequencies.clone(),
-                });
+                projected.push(Self::project_column_statistics(column_name, cs, inherited));
             }
         }
         Ok(projected)

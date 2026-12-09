@@ -161,6 +161,17 @@ impl ValueIndexCache {
         self.scan_observing_with_catalog(&predicate, None, control, || Ok(()))
     }
 
+    /// Count physical tuple keys, including tuples with NULL attributes. A scalar NULL marks a row outside the partial index.
+    pub fn physical_tuple_count(&self, control: &StorageReadControl) -> Result<usize, SQLError> {
+        control.check().map_err(storage)?;
+        if let Some(values) = &self.retained {
+            return values
+                .count_range(Excluded(&Value::Null), Unbounded, control)
+                .map_err(storage);
+        }
+        Ok(self.policy.values.len() - self.policy.nulls.len())
+    }
+
     pub fn estimate_cardinality(
         &self,
         predicate: &Predicate,

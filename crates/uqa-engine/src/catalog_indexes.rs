@@ -10,6 +10,7 @@ use super::{
 use uqa_sql::catalog::resolution::RelationKind;
 
 mod definition;
+mod statistics;
 pub(crate) use definition::{index_definition, IndexDefinition};
 
 /// The catalog row of an index with its keys, options and definition serialized as the registry stores them.
@@ -120,7 +121,10 @@ impl Engine {
         uqa_execution::schema::indexes::registry::lifecycle::register(
             &self.index_registry_context(),
             catalog_index_row(&relation, index_type, &table, columns, options, &definition)?,
-        )
+        )?;
+        self.advance_command_visibility()
+            .map_err(|error| StorageBackendError::backend("index statistics visibility", error))?;
+        self.record_built_index_statistics(&relation)
     }
 
     /// The indexes that registering this index would create on the partitions below `table`, as partition and index name.

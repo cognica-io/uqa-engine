@@ -183,6 +183,18 @@ fn collect_table_statistics(
 ) -> Result<Vec<ProjectedColumnStatistic>, SQLError> {
     let definitions = &catalog.snapshot().definitions;
     let mut rows = Vec::new();
+    let can_read = |security: Option<&uqa_sql::catalog::security::TableSecurity>, column: &str| {
+        security.is_none_or(|security| {
+            role_has_column_privilege(
+                security,
+                column,
+                resolution.current_user(),
+                TableACLPrivilege::Select,
+                &definitions.roles,
+                definitions,
+            )
+        })
+    };
     for table_name in catalog.table_names() {
         let stats = context.table_column_statistics(&table_name)?;
         if stats.is_empty() {
@@ -192,54 +204,98 @@ fn collect_table_statistics(
             .table(resolution, &table_name)?
             .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
         let relid = table_relation_oid_from(catalog, resolution, &table_name)?;
-        let (schema, table_local) = split_schema_name(&table_name)?;
+        let (schema, name) = split_schema_name(&table_name)?;
         let security = filter_column_select
             .then(|| catalog.relation_security_names(&table.security))
             .transpose()?;
-        let mut stats_by_column: HashMap<&str, Vec<&CatalogColumnStatistic>> = HashMap::new();
-        for stat in &stats {
-            stats_by_column
-                .entry(stat.column_name.as_str())
-                .or_default()
-                .push(stat);
+        project_statistics(
+            &mut rows,
+            &schema,
+            &name,
+            relid,
+            &table.columns,
+            &stats,
+            |column| can_read(security.as_ref(), column),
+        )?;
+    }
+    for index in super::catalog_index_relations(catalog, resolution)? {
+        let Some(binding) = &index.definition.catalog else {
+            continue;
+        };
+        let stats =
+            context.index_column_statistics(&index.table_name, &binding.identity.object_id)?;
+        if stats.is_empty() {
+            continue;
         }
-        for entries in stats_by_column.values_mut() {
-            entries.sort_by_key(|stat| stat.inherited);
-        }
-        for (idx, column) in table.columns.iter().enumerate() {
-            let Some(populations) = stats_by_column.get(column.name.as_str()) else {
-                continue;
-            };
-            if let Some(security) = security.as_ref() {
-                if !role_has_column_privilege(
-                    security,
-                    &column.name,
-                    resolution.current_user(),
-                    TableACLPrivilege::Select,
-                    &definitions.roles,
-                    definitions,
-                ) {
-                    continue;
-                }
-            }
-            let attnum = column_ordinal(idx, column)?;
-            for stat in populations {
-                if stat.row_count == 0 {
-                    continue;
-                }
-                rows.push(project_column_statistic(
-                    &schema,
-                    &table_local,
-                    relid,
-                    attnum,
-                    stat.inherited,
-                    column,
-                    stat,
-                )?);
-            }
-        }
+        let table = catalog
+            .table(resolution, &index.table_name)?
+            .ok_or_else(|| SQLError::UnknownTable(index.table_name.clone()))?;
+        let columns = index.attributes(&table.columns, table.columns_declared)?;
+        let security = filter_column_select
+            .then(|| {
+                catalog.relation_security_names(
+                    &uqa_sql::catalog::security::BoundTableSecurity::owner(
+                        table.security.role_owner,
+                    ),
+                )
+            })
+            .transpose()?;
+        project_statistics(
+            &mut rows,
+            &index.relation.schema,
+            &index.relation.name,
+            index.oid(),
+            &columns,
+            &stats,
+            |column| can_read(security.as_ref(), column),
+        )?;
     }
     Ok(rows)
+}
+
+fn project_statistics(
+    rows: &mut Vec<ProjectedColumnStatistic>,
+    schema: &str,
+    relation: &str,
+    relid: i64,
+    columns: &[ColumnDef],
+    stats: &[CatalogColumnStatistic],
+    can_read: impl Fn(&str) -> bool,
+) -> Result<(), SQLError> {
+    let mut stats_by_column: HashMap<&str, Vec<&CatalogColumnStatistic>> = HashMap::new();
+    for stat in stats {
+        stats_by_column
+            .entry(stat.column_name.as_str())
+            .or_default()
+            .push(stat);
+    }
+    for entries in stats_by_column.values_mut() {
+        entries.sort_by_key(|stat| stat.inherited);
+    }
+    for (idx, column) in columns.iter().enumerate() {
+        let Some(populations) = stats_by_column.get(column.name.as_str()) else {
+            continue;
+        };
+        if !can_read(&column.name) {
+            continue;
+        }
+        let attnum = column_ordinal(idx, column)?;
+        for stat in populations {
+            if stat.row_count == 0 {
+                continue;
+            }
+            rows.push(project_column_statistic(
+                schema,
+                relation,
+                relid,
+                attnum,
+                stat.inherited,
+                column,
+                stat,
+            )?);
+        }
+    }
+    Ok(())
 }
 
 fn project_column_statistic(

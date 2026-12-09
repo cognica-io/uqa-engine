@@ -103,3 +103,58 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
         )
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restore_partial_index_statistics(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE samples(id integer, active boolean);
+                INSERT INTO samples VALUES (1,true),(2,false),(3,true),(4,true);
+                CREATE INDEX times_two ON samples ((id*2)) WHERE active;
+                CREATE INDEX times_three ON samples ((id*3)) WHERE active;
+                CREATE INDEX complete_keys ON samples (id);
+                ANALYZE samples",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP INDEX times_three; ALTER INDEX times_two RENAME TO doubled;
+                UPDATE samples SET id=6 WHERE id=4; ANALYZE samples;
+                CREATE INDEX times_three ON samples ((id+9))",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let result = db.sql("SELECT tablename, histogram_bounds::text AS bounds FROM pg_catalog.pg_stats
+                WHERE tablename IN ('times_two','times_three','doubled','complete_keys') ORDER BY tablename", &[]).unwrap();
+            let bounds = result
+                .rows
+                .iter()
+                .map(|row| (row["tablename"].clone(), row["bounds"].clone()))
+                .collect::<Vec<_>>();
+            let rows = db.sql("SELECT reltuples::bigint AS n FROM pg_catalog.pg_class WHERE oid='complete_keys'::regclass", &[]).unwrap().rows;
+            (bounds, rows[0]["n"].clone())
+        },
+    );
+    let entry = |name: &str, bounds: &str| (Value::Str(name.into()), Value::Str(bounds.into()));
+    assert_eq!(
+        initial,
+        (
+            vec![
+                entry("times_three", "{3,9,12}"),
+                entry("times_two", "{2,6,8}")
+            ],
+            Value::Int(4)
+        )
+    );
+    assert_eq!(changed, (vec![entry("doubled", "{2,6,12}")], Value::Int(4)));
+}

@@ -11,13 +11,18 @@ use crate::catalog::index::operator_classes::require_default_btree_operator_clas
 use crate::schema::SchemaBindingContext;
 use crate::{ast::CreateIndex, ColumnType, SQLError};
 
-pub fn key_names(keys: &[IndexKey]) -> Vec<String> {
-    unique_attribute_names(keys.iter().map(|key| match key {
+pub(crate) const DEFAULT_EXPRESSION_NAME: &str = "expr";
+
+fn key_label(key: &IndexKey) -> String {
+    match key {
         IndexKey::Column(column) => column.clone(),
-        IndexKey::Expression(expression) => {
-            expression_name(expression).map_or_else(|| "expr".into(), |(name, _)| name)
-        }
-    }))
+        IndexKey::Expression(expression) => expression_name(expression)
+            .map_or_else(|| DEFAULT_EXPRESSION_NAME.into(), |(name, _)| name),
+    }
+}
+
+pub fn key_names(keys: &[IndexKey]) -> Vec<String> {
+    unique_attribute_names(keys.iter().map(key_label))
 }
 
 pub(crate) fn unique_attribute_names(labels: impl Iterator<Item = String>) -> Vec<String> {
@@ -323,22 +328,41 @@ fn reject_unsupported_included_columns(statement: &CreateIndex) -> Result<(), SQ
 
 /// Restored declarations without retained attribute names use their original key syntax.
 pub fn attribute_names(statement: &CreateIndex) -> std::borrow::Cow<'_, [String]> {
-    if !statement.attribute_names.is_empty() {
-        return std::borrow::Cow::Borrowed(&statement.attribute_names);
+    declared_attribute_names(
+        &statement.attribute_names,
+        &statement.columns,
+        &statement.included_columns,
+    )
+}
+
+pub(crate) fn declared_attribute_names<'a>(
+    assigned: &'a [String],
+    keys: &[IndexKey],
+    included: &[String],
+) -> std::borrow::Cow<'a, [String]> {
+    if assigned.len() == keys.len() + included.len() {
+        return std::borrow::Cow::Borrowed(assigned);
     }
-    let keys: Vec<_> = statement
-        .columns
-        .iter()
-        .cloned()
-        .chain(
-            statement
-                .included_columns
-                .iter()
-                .cloned()
-                .map(IndexKey::Column),
-        )
-        .collect();
-    std::borrow::Cow::Owned(key_names(&keys))
+    // Earlier column renames retained only names for plain keys and INCLUDE columns.
+    let columns_only = !assigned.is_empty()
+        && assigned.len()
+            == keys.iter().filter(|key| key.column().is_some()).count() + included.len();
+    let mut retained = assigned.iter();
+    let mut labels = Vec::with_capacity(keys.len() + included.len());
+    for key in keys {
+        let name = if columns_only && key.column().is_none() {
+            None
+        } else {
+            retained.next()
+        };
+        labels.push(name.cloned().unwrap_or_else(|| key_label(key)));
+    }
+    labels.extend(
+        included
+            .iter()
+            .map(|name| retained.next().unwrap_or(name).clone()),
+    );
+    std::borrow::Cow::Owned(unique_attribute_names(labels.into_iter()))
 }
 
 /// Bind keys and predicates and retain the public attribute names assigned before expression simplification.
@@ -395,5 +419,29 @@ mod tests {
             panic!("index")
         };
         assert_eq!(key_names(&statement.columns), ["f1", "f11"]);
+    }
+
+    #[test]
+    fn restored_names_follow_expression_and_included_attribute_positions() {
+        let crate::Statement::CreateIndex(mut index) =
+            crate::compile("CREATE INDEX ix ON t (abs(n), n, abs(m)) INCLUDE (abs)")
+                .unwrap()
+                .remove(0)
+        else {
+            panic!("index declaration")
+        };
+        let names = index.attribute_names.clone();
+        assert_eq!(names, ["abs", "n", "abs1", "abs2"]);
+        assert!(matches!(
+            attribute_names(&index),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        index.attribute_names.clear();
+        assert_eq!(attribute_names(&index).as_ref(), names);
+        index.attribute_names = vec!["old_n".into(), "old_abs".into()];
+        assert_eq!(
+            attribute_names(&index).as_ref(),
+            ["abs", "old_n", "abs1", "old_abs"]
+        );
     }
 }

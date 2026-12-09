@@ -266,6 +266,7 @@ impl Engine {
                     .map_err(|error| {
                         StorageBackendError::backend("automatic ANALYZE column merge", error)
                     })?
+                    .with_indexes_from(&analysis.statistics)
             };
             Self::persist_column_stats_rows(catalog, name, table.object_id(), &merged_statistics)?;
             published.save(catalog, name)?;

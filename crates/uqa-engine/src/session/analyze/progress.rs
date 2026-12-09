@@ -21,7 +21,7 @@ use uqa_storage::{read_control::StorageReadControl, StorageBackendResult};
 pub(super) struct AnalyzeCommand<'a> {
     engine: &'a Engine,
     progress: Option<SessionProgress<'a>>,
-    reads: &'a StorageReadControl,
+    pub(super) reads: &'a StorageReadControl,
 }
 
 impl<'a> AnalyzeCommand<'a> {

@@ -12,7 +12,7 @@ use std::sync::{Arc, Weak};
 use parking_lot::Mutex;
 use uqa_storage::StorageBackendResult;
 
-use crate::ColumnStatsMap;
+use uqa_planner::ColumnStatistics;
 
 struct Snapshot {
     object_id: [u8; 16],
@@ -33,7 +33,7 @@ impl StatisticsSnapshots {
         name: &str,
         object_id: [u8; 16],
         revision: u64,
-        load: impl FnOnce() -> StorageBackendResult<ColumnStatsMap>,
+        load: impl FnOnce() -> StorageBackendResult<ColumnStatistics>,
     ) -> StorageBackendResult<Arc<uqa_planner::ColumnStatistics>> {
         let slot = Arc::clone(self.slots.lock().entry(name.to_owned()).or_default());
         let mut slot = slot.lock();
@@ -45,7 +45,7 @@ impl StatisticsSnapshots {
                 return Ok(statistics);
             }
         }
-        let statistics = Arc::new(load()?.into());
+        let statistics = Arc::new(load()?);
         *slot = Some(Snapshot {
             object_id,
             revision,
@@ -75,7 +75,7 @@ mod tests {
                         snapshots
                             .load("public.items", [1; 16], 5, || {
                                 calls.fetch_add(1, Ordering::AcqRel);
-                                Ok(ColumnStatsMap::new())
+                                Ok(ColumnStatistics::default())
                             })
                             .unwrap()
                     })
@@ -94,7 +94,7 @@ mod tests {
             let changed = snapshots
                 .load("public.items", object, revision, || {
                     calls.fetch_add(1, Ordering::AcqRel);
-                    Ok(ColumnStatsMap::new())
+                    Ok(ColumnStatistics::default())
                 })
                 .unwrap();
             assert!(!Arc::ptr_eq(&results[0], &changed));
@@ -113,7 +113,9 @@ mod tests {
             })
             .is_err());
         assert!(snapshots
-            .load("public.items", [1; 16], 1, || { Ok(ColumnStatsMap::new()) })
+            .load("public.items", [1; 16], 1, || {
+                Ok(ColumnStatistics::default())
+            })
             .is_ok());
     }
 }

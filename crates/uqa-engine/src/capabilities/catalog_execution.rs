@@ -240,6 +240,29 @@ impl RelationCounts for Engine {
     ) -> Result<Vec<uqa_execution::catalog::services::CatalogColumnStatistic>, SQLError> {
         Engine::table_column_statistics(self, name)
     }
+
+    fn index_row_estimate(
+        &self,
+        table: &str,
+        identity: &[u8; 16],
+    ) -> Result<Option<u64>, SQLError> {
+        self.read_index_statistics(table, identity, |index| index.rows)
+    }
+
+    fn index_column_statistics(
+        &self,
+        table: &str,
+        identity: &[u8; 16],
+    ) -> Result<Vec<uqa_execution::catalog::services::CatalogColumnStatistic>, SQLError> {
+        self.read_index_statistics(table, identity, |index| {
+            index
+                .columns
+                .iter()
+                .map(|(name, stats)| Self::project_column_statistics(name, stats, false))
+                .collect()
+        })
+        .map(Option::unwrap_or_default)
+    }
 }
 impl CatalogNamespace for Engine {
     fn current_schema_names(&self, implicit: bool) -> Result<Vec<String>, SQLError> {

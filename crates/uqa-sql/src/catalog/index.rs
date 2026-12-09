@@ -72,6 +72,17 @@ pub struct IndexDefinition {
     pub nulls_not_distinct: bool,
 }
 
+impl IndexDefinition {
+    /// Catalog names in index attribute order, including INCLUDE columns.
+    pub fn attribute_names(&self, keys: &[IndexKey]) -> std::borrow::Cow<'_, [String]> {
+        crate::schema::indexes::keys::declared_attribute_names(
+            &self.key_names,
+            keys,
+            &self.included_columns,
+        )
+    }
+}
+
 /// The index address and physical namespace survive SQL name changes. Legacy conversion retains the original physical key without rebuilding postings or evaluating stored expressions.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

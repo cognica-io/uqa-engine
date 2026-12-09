@@ -24,6 +24,7 @@ pub(in crate::session::analyze) fn collect_sample<'source>(
     column_types: &[Option<uqa_sql::ast::ColumnType>],
     control: ProductionControl<'_>,
     command: &AnalyzeCommand<'_>,
+    indexes: Option<super::super::LocalIndexes<'_>>,
 ) -> StorageBackendResult<(uqa_planner::ColumnStatistics, u64)> {
     let reservoir = sample_relations(sources, control, &engine.runtime.cancellation)
         .map_err(|error| StorageBackendError::backend("automatic ANALYZE sampling", error))?;
@@ -75,7 +76,22 @@ pub(in crate::session::analyze) fn collect_sample<'source>(
         },
     )?;
     extrapolate(&mut statistics, sample_count, reservoir.population);
-    Ok((statistics.into(), reservoir.population))
+    let statistics = if let Some(indexes) = indexes {
+        let workspace = engine
+            .work_mem_bytes()
+            .map_err(|error| StorageBackendError::backend("automatic ANALYZE workspace", error))?;
+        engine.analyze_index_statistics(
+            statistics.into(),
+            indexes,
+            uqa_execution::maintenance::analyze::indexes::LocalSample::Reservoir(&reservoir),
+            sample_count,
+            reservoir.population,
+            workspace,
+        )?
+    } else {
+        statistics.into()
+    };
+    Ok((statistics, reservoir.population))
 }
 
 fn extrapolate(statistics: &mut ColumnStatsMap, sample_count: u64, row_count: u64) {

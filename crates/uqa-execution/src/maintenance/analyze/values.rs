@@ -60,16 +60,76 @@ pub fn collect_values(
     )
 }
 
-struct ValueCollector<'a, F> {
+pub(super) struct ValueCollector<'a, F> {
     column_types: &'a [Option<uqa_sql::ast::ColumnType>],
     counts: Vec<ColumnObservationCounts>,
+    row_count: u64,
+    schema: RowSchema,
     rows: SpillBuffer,
     writer: SpillBatchWriter,
     control: uqa_core::memory::ProductionControl<'a>,
     accepts: F,
 }
 
-impl<F: Fn(&Value) -> bool> ValueCollector<'_, F> {
+impl<'a, F: Fn(&Value) -> bool> ValueCollector<'a, F> {
+    pub(super) fn new(
+        column_count: usize,
+        column_types: &'a [Option<uqa_sql::ast::ColumnType>],
+        bytes: usize,
+        control: uqa_core::memory::ProductionControl<'a>,
+        accepts: F,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        let schema = RowSchema::with_internal_relation_types(
+            uqa_sql::ast::InternalRelationId::allocate(),
+            vec![None; 2],
+        );
+        Ok(Self {
+            column_types,
+            counts: (0..column_count)
+                .map(|_| ColumnObservationCounts::default())
+                .collect(),
+            row_count: 0,
+            rows: SpillBuffer::new(bytes / 8),
+            writer: SpillBatchWriter::new(schema.clone()).map_err(physical_exec_error)?,
+            schema,
+            control,
+            accepts,
+        })
+    }
+
+    pub(super) fn record_row(
+        &mut self,
+        values: impl IntoIterator<Item = Value>,
+    ) -> Result<(), SQLError> {
+        self.control.check()?;
+        let mut values = values.into_iter();
+        for column in 0..self.counts.len() {
+            let value = values.next().ok_or_else(projection_width)?;
+            self.record(column, value)?;
+        }
+        if values.next().is_some() {
+            return Err(projection_width());
+        }
+        add(&mut self.row_count, 1)
+    }
+
+    pub(super) fn finish(
+        mut self,
+        bytes: usize,
+        cancellation: &CancellationToken,
+    ) -> Result<AnalyzeObservations, SQLError> {
+        self.writer
+            .finish(&mut self.rows)
+            .map_err(physical_exec_error)?;
+        let values = materialize_sorted_values(self.schema, self.rows, bytes, cancellation)?;
+        Ok(AnalyzeObservations {
+            row_count: self.row_count,
+            counts: self.counts,
+            values,
+        })
+    }
+
     fn record(&mut self, column: usize, value: Value) -> Result<(), SQLError> {
         let count = &mut self.counts[column];
         if matches!(value, Value::Null) {
@@ -102,6 +162,10 @@ impl<F: Fn(&Value) -> bool> ValueCollector<'_, F> {
             )
             .map_err(physical_exec_error)
     }
+}
+
+fn projection_width() -> SQLError {
+    SQLError::Internal("ANALYZE projection changed its column count".into())
 }
 
 /// Typed variant of [`collect_values`] using declared column types and active resource controls to compute exact `PostgreSQL` 18 datum widths and comparable counts.
@@ -212,46 +276,19 @@ pub fn collect_relations<'a>(
     accepts: impl Fn(&Value) -> bool,
 ) -> Result<AnalyzeObservations, SQLError> {
     cancellation.check()?;
-    control.check()?;
-    let schema = RowSchema::with_internal_relation_types(
-        uqa_sql::ast::InternalRelationId::allocate(),
-        vec![None; 2],
-    );
     let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
-    let mut collector = ValueCollector {
-        column_types,
-        counts: (0..columns.len())
-            .map(|_| ColumnObservationCounts::default())
-            .collect(),
-        rows: SpillBuffer::new(bytes / 8),
-        writer: SpillBatchWriter::new(schema.clone()).map_err(physical_exec_error)?,
-        control,
-        accepts,
-    };
-    let mut row_count = 0;
+    let mut collector = ValueCollector::new(columns.len(), column_types, bytes, control, accepts)?;
     for source in sources {
         let source = source.map_err(storage)?;
         source.visit_id_batches(128, cancellation, control, |ids| {
-            add(
-                &mut row_count,
-                u64::try_from(ids.len()).map_err(|_| overflow())?,
-            )?;
             let mut failure = None;
             let result = source
                 .store
                 .for_each_fields_multi(ids, &fields, &mut |_, values| {
-                    let result = (|| {
-                        cancellation.check()?;
-                        if values.len() != columns.len() {
-                            return Err(SQLError::Internal(
-                                "ANALYZE projection changed its column count".into(),
-                            ));
-                        }
-                        for (column, value) in values.into_iter().enumerate() {
-                            collector.record(column, value)?;
-                        }
-                        Ok::<_, SQLError>(())
-                    })();
+                    let result = cancellation
+                        .check()
+                        .map_err(SQLError::from)
+                        .and_then(|()| collector.record_row(values));
                     if let Err(error) = result {
                         failure = Some(error);
                         return false;
@@ -264,16 +301,7 @@ pub fn collect_relations<'a>(
             result.map_err(storage)
         })?;
     }
-    collector
-        .writer
-        .finish(&mut collector.rows)
-        .map_err(physical_exec_error)?;
-    let values = materialize_sorted_values(schema, collector.rows, bytes, cancellation)?;
-    Ok(AnalyzeObservations {
-        row_count,
-        counts: collector.counts,
-        values,
-    })
+    collector.finish(bytes, cancellation)
 }
 
 fn materialize_sorted_values(

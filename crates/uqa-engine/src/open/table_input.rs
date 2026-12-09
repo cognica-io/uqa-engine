@@ -399,13 +399,11 @@ async fn statistics(
     let mut source = catalog.begin_column_stats_input(name, limits, control)?;
     let mut statistics =
         StoredColumnStatistics::new(control.memory(), control.cancellation(), input.cancellation);
-    let mut has_rows = false;
     loop {
         input.checkpoint().await?;
         match source.advance()? {
             CatalogInputStep::Pending => (),
             CatalogInputStep::Row(row) => {
-                has_rows = true;
                 statistics
                     .insert(StoredColumnStats {
                         column_name: &row.column_name,
@@ -425,21 +423,19 @@ async fn statistics(
             CatalogInputStep::Complete => break,
         }
     }
-    if has_rows {
-        if let Some(ext_json) = uqa_storage::catalog::input::metadata::read_from(
-            catalog,
-            EXTENSIONS_METADATA_PREFIX,
-            name,
-            limits,
-            control,
-            input,
-        )
-        .await?
-        {
-            statistics
-                .apply_extensions(object_id, &ext_json)
-                .map_err(|error| StorageBackendError::backend("stored column statistics", error))?;
-        }
+    if let Some(ext_json) = uqa_storage::catalog::input::metadata::read_from(
+        catalog,
+        EXTENSIONS_METADATA_PREFIX,
+        name,
+        limits,
+        control,
+        input,
+    )
+    .await?
+    {
+        statistics
+            .apply_extensions(object_id, &ext_json)
+            .map_err(|error| StorageBackendError::backend("stored column statistics", error))?;
     }
     statistics
         .finish()

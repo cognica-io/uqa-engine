@@ -8,8 +8,8 @@
 
 use super::{BTreeMap, CatalogFacade, Engine, StorageBackendError, StorageBackendResult};
 use uqa_planner::stored_column_statistics::{
-    apply_table_extensions_ordinary, extensions_metadata_key, remove_column_in_extensions,
-    rename_column_in_extensions, ExtensionsEdit, StoredColumnStats, StoredColumnStatsError,
+    extensions_metadata_key, remove_column_in_extensions, rename_column_in_extensions,
+    restore_table_statistics, ExtensionsEdit, StoredColumnStats, StoredColumnStatsError,
 };
 
 fn stored_stats_error(error: StoredColumnStatsError) -> StorageBackendError {
@@ -44,7 +44,7 @@ impl Engine {
         catalog: &dyn CatalogFacade,
         table_name: &str,
         object_id: [u8; 16],
-    ) -> StorageBackendResult<BTreeMap<String, uqa_planner::ColumnStats>> {
+    ) -> StorageBackendResult<uqa_planner::ColumnStatistics> {
         let mut out = BTreeMap::new();
         for row in catalog.load_column_stats(table_name)? {
             let statistics = StoredColumnStats {
@@ -62,13 +62,10 @@ impl Engine {
             .map_err(stored_stats_error)?;
             out.insert(row.column_name, statistics);
         }
-        if !out.is_empty() {
-            if let Some(ext_json) = catalog.get_metadata(&extensions_metadata_key(table_name))? {
-                apply_table_extensions_ordinary(&mut out, object_id, &ext_json)
-                    .map_err(stored_stats_error)?;
-            }
+        if let Some(ext_json) = catalog.get_metadata(&extensions_metadata_key(table_name))? {
+            return restore_table_statistics(out, object_id, &ext_json).map_err(stored_stats_error);
         }
-        Ok(out)
+        Ok(out.into())
     }
 
     pub(crate) fn delete_table_stats_extensions(

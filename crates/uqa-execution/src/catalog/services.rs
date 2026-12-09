@@ -111,6 +111,22 @@ pub trait RelationCounts: Sync {
     ) -> Result<Vec<CatalogColumnStatistic>, SQLError> {
         Ok(Vec::new())
     }
+
+    fn index_row_estimate(
+        &self,
+        _table: &str,
+        _identity: &[u8; 16],
+    ) -> Result<Option<u64>, SQLError> {
+        Ok(None)
+    }
+
+    fn index_column_statistics(
+        &self,
+        _table: &str,
+        _identity: &[u8; 16],
+    ) -> Result<Vec<CatalogColumnStatistic>, SQLError> {
+        Ok(Vec::new())
+    }
 }
 pub use uqa_sql::catalog::view::ViewMutationCapabilities;
 pub struct ViewCatalogMetadata {

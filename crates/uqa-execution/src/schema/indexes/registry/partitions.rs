@@ -81,11 +81,7 @@ pub(in crate::schema::indexes) fn materialize(
                         child_name.qualified_name()
                     )));
                 }
-                let attributes = if parent_definition.key_names.is_empty() {
-                    std::borrow::Cow::Owned(uqa_sql::schema::indexes::keys::key_names(&parent_keys))
-                } else {
-                    std::borrow::Cow::Borrowed(parent_definition.key_names.as_slice())
-                };
+                let attributes = parent_definition.attribute_names(&parent_keys);
                 let name = uqa_sql::schema::indexes::names::allocate_index_name_from_attributes(
                     &CandidateNames {
                         catalog,

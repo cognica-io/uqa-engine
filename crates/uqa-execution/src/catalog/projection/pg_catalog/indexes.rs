@@ -74,17 +74,10 @@ impl CatalogIndexRelation {
         table_columns: &[uqa_sql::ast::ColumnDef],
         columns_declared: bool,
     ) -> Result<Vec<uqa_sql::ast::ColumnDef>, SQLError> {
-        let mut columns =
-            Vec::with_capacity(self.columns.len() + self.definition.included_columns.len());
+        let names = self.definition.attribute_names(&self.columns);
+        let mut columns = Vec::with_capacity(names.len());
         for (position, key) in self.columns.iter().enumerate() {
             let metadata = self.key_metadata(position, table_columns);
-            let name = self
-                .definition
-                .key_names
-                .get(position)
-                .map(String::as_str)
-                .or_else(|| key.column())
-                .unwrap_or("expr");
             let ty = metadata
                 .ty
                 // Document tables have no declared row schema. Their plain fields
@@ -98,7 +91,7 @@ impl CatalogIndexRelation {
                 .ok_or_else(|| {
                     SQLError::Internal("missing expression index attribute type".into())
                 })?;
-            let mut attribute = uqa_sql::ast::ColumnDef::nullable(name, ty);
+            let mut attribute = uqa_sql::ast::ColumnDef::nullable(&names[position], ty);
             attribute.collation_oid = metadata.collation_oid;
             columns.push(attribute);
         }
@@ -112,11 +105,7 @@ impl CatalogIndexRelation {
                         .then_some(const { &uqa_sql::ast::ColumnType::Text })
                 })
                 .ok_or_else(|| SQLError::UnknownColumn(name.clone()))?;
-            let attribute_name = self
-                .definition
-                .key_names
-                .get(self.columns.len() + position)
-                .unwrap_or(name);
+            let attribute_name = &names[self.columns.len() + position];
             let mut attribute = uqa_sql::ast::ColumnDef::nullable(attribute_name, ty.clone());
             attribute.collation_oid = Some(0);
             columns.push(attribute);

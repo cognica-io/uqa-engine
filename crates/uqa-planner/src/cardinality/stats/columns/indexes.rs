@@ -15,10 +15,18 @@ pub struct IndexColumnStatistics {
     pub columns: ColumnStatistics,
 }
 
-#[derive(Default)]
 pub(in crate::cardinality::stats) struct IndexPopulations {
     pub(super) entries: OwnedMap<[u8; 16], IndexColumnStatistics>,
     pub(super) bytes: usize,
+}
+
+impl Default for IndexPopulations {
+    fn default() -> Self {
+        Self {
+            entries: OwnedMap::default(),
+            bytes: size_of::<super::Produced<Self>>(),
+        }
+    }
 }
 
 impl IndexPopulations {

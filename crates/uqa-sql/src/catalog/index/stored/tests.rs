@@ -38,11 +38,11 @@ fn renamed_stored_index_preserves_identity_display_names_and_sql_references() {
     assert_eq!(keys, expected.columns);
     assert_eq!(definition.predicate, expected.predicate);
     assert_eq!(definition.included_columns, expected.included_columns);
-    assert_eq!(definition.key_names, ["old", "kept"]);
+    assert_eq!(definition.key_names, ["old", "expr", "kept"]);
     assert_eq!(definition.catalog, identity);
     rename_column_references(&mut keys, &mut definition, "kept", "renamed_kept").unwrap();
     assert_eq!(definition.included_columns, ["renamed_kept"]);
-    assert_eq!(definition.key_names, ["old", "kept"]);
+    assert_eq!(definition.key_names, ["old", "expr", "kept"]);
     assert_eq!(definition.catalog, identity);
 }
 

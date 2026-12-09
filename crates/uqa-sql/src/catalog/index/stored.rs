@@ -86,13 +86,8 @@ pub fn rename_column_references(
     to: &str,
 ) -> Result<(), String> {
     use crate::schema::dependencies::rewrites::rename_schema_expr_column;
-    if definition.key_names.is_empty() {
-        definition.key_names = keys
-            .iter()
-            .filter_map(IndexKey::column)
-            .chain(definition.included_columns.iter().map(String::as_str))
-            .map(str::to_owned)
-            .collect();
+    if let std::borrow::Cow::Owned(names) = definition.attribute_names(keys) {
+        definition.key_names = names;
     }
     for key in keys {
         match key {

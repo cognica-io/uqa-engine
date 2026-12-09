@@ -42,6 +42,14 @@ struct PreparedIndex {
 }
 
 impl PreparedIndex {
+    fn for_analysis(&self) -> crate::maintenance::analyze::indexes::AnalyzeIndex<'_> {
+        crate::maintenance::analyze::indexes::AnalyzeIndex {
+            table: &self.table,
+            keys: &self.keys,
+            definition: &self.definition,
+        }
+    }
+
     fn collations(&self, columns: &[ColumnDef]) -> KeyCollations {
         KeyCollations::from_declaration(
             &self.keys,
@@ -236,6 +244,29 @@ impl PhysicalIndexDefinitions {
         self.included_columns(table)
             .filter(|field| !search.contains(field))
             .collect()
+    }
+
+    /// Ordinary physical index declarations on the local heap, including predicate-only indexes.
+    pub fn analyze_indexes<'a>(
+        &'a self,
+        table: &'a str,
+    ) -> impl Iterator<Item = crate::maintenance::analyze::indexes::AnalyzeIndex<'a>> {
+        self.indexes
+            .values()
+            .filter(move |index| index.table == table)
+            .map(PreparedIndex::for_analysis)
+    }
+
+    pub fn analyze_index(
+        &self,
+        table: &str,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Option<crate::maintenance::analyze::indexes::AnalyzeIndex<'_>> {
+        let index = self
+            .indexes
+            .get(&(table.to_owned(), binding.physical_key.clone()))?;
+        let prepared = index.for_analysis();
+        (prepared.identity() == binding.identity.object_id).then_some(prepared)
     }
 
     fn btree_indexes<'a>(
