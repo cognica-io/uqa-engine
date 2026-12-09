@@ -19,6 +19,7 @@ pub mod document_store;
 pub mod inverted_index;
 mod observed_vfs;
 pub mod vector_index;
+mod vfs_filename;
 
 pub use btree_index::SQLiteBTreeIndexStore;
 pub use catalog::{Catalog, CURRENT_SCHEMA_VERSION};

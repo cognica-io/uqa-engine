@@ -208,16 +208,7 @@ fn failed_exclusive_upgrade_preserves_the_existing_shared_lock() {
             .open(&lock_path)
             .unwrap()
     };
-    let data = || PlainFile {
-        path: data_path.clone(),
-        file: OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&data_path)
-            .unwrap(),
-    };
+    let data = || PlainFile::open(data_path.clone().into(), false, true).unwrap();
     let mut first_handle = Box::new(FileHandle {
         file: VfsFile::Plain(data()),
         locks: FileLocks::open(&data_path, false).unwrap(),

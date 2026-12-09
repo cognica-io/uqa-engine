@@ -100,6 +100,7 @@ impl Client {
                 .args([
                     "--ignored",
                     "--exact",
+                    "--nocapture",
                     &format!("{module}::activity_client_process"),
                 ])
                 .env(DATABASE, database)

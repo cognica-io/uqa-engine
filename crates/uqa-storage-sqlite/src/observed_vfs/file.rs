@@ -10,7 +10,6 @@ use super::{parent, VFS};
 use rusqlite::ffi;
 use std::{
     ffi::{c_int, c_void, CStr},
-    path::Path,
     ptr,
 };
 use uqa_storage::file_io::{DatabaseFileIO, FileOperation};
@@ -39,23 +38,11 @@ pub(super) unsafe extern "C" fn open(
 ) -> c_int {
     let native_vfs = unsafe { parent(vfs) };
     let open = unsafe { (*native_vfs).xOpen.expect("registered VFS xOpen") };
-    if name.is_null()
-        || flags & ffi::SQLITE_OPEN_MAIN_DB == 0
-        || flags & ffi::SQLITE_OPEN_MEMORY != 0
-    {
-        // The outer allocation is at least as large as the parent's native file.
-        return unsafe { open(native_vfs, name, file, flags, actual_flags) };
-    }
-    let file_name = unsafe { CStr::from_ptr(name) };
-    #[cfg(unix)]
-    let path = Path::new(
-        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(file_name.to_bytes()),
-    );
-    #[cfg(not(unix))]
-    let path_text = file_name.to_string_lossy();
-    #[cfg(not(unix))]
-    let path = Path::new(path_text.as_ref());
-    let Ok(io) = DatabaseFileIO::open(path) else {
+    let io = (!name.is_null())
+        .then(|| unsafe { CStr::from_ptr(name) })
+        .and_then(|name| unsafe { crate::vfs_filename::DatabaseFilename::from_open(name, flags) })
+        .and_then(|filename| filename.requests());
+    let Some(io) = io else {
         // Preserve the native open result if this VFS name cannot identify a database in the filesystem.
         return unsafe { open(native_vfs, name, file, flags, actual_flags) };
     };

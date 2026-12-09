@@ -8,18 +8,19 @@
 
 use super::{
     c_int, ffi, fs, invalid_data, usize_to_u64, ContainerFile, OpenOptions, OpenOptionsEntry,
-    OpenScope, Path, PathBuf, PlainFile, Read, Seek, SeekFrom, VfsFile, Write,
+    OpenScope, Path, PlainFile, Read, Seek, SeekFrom, VfsFile, Write,
 };
 
 impl VfsFile {
     pub(super) fn open(
-        path: PathBuf,
+        path: impl Into<super::data_file::DataFilePath>,
         options: OpenOptionsEntry,
         flags: c_int,
         read_only: bool,
         scope: OpenScope,
     ) -> std::io::Result<Self> {
-        if options.key.is_none() && should_store_plain(flags, &path) {
+        let path = path.into();
+        if options.key.is_none() && should_store_plain(flags) {
             PlainFile::open(path, read_only, flags & ffi::SQLITE_OPEN_CREATE != 0).map(Self::Plain)
         } else {
             let live_anchor =
@@ -100,7 +101,11 @@ impl VfsFile {
 }
 
 impl PlainFile {
-    pub(super) fn open(path: PathBuf, read_only: bool, create: bool) -> std::io::Result<Self> {
+    pub(super) fn open(
+        path: super::data_file::DataFilePath,
+        read_only: bool,
+        create: bool,
+    ) -> std::io::Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -112,21 +117,23 @@ impl PlainFile {
                 options.create(true);
             }
         }
-        let file = options.open(&path)?;
+        let file = super::ContainerDataFile::new(options.open(&path)?, &path);
         Ok(Self { path, file })
     }
 
     pub(super) fn flush(&mut self) -> std::io::Result<()> {
-        self.file.flush()?;
-        self.file.sync_all()
+        let mut cursor = self.file.cursor();
+        cursor.flush()?;
+        cursor.sync_all()
     }
 
     pub(super) fn read_at(&mut self, offset: usize, dest: &mut [u8]) -> std::io::Result<usize> {
         let offset = usize_to_u64(offset, "plain-file read offset")?;
-        self.file.seek(SeekFrom::Start(offset))?;
+        let mut cursor = self.file.cursor();
+        cursor.seek(SeekFrom::Start(offset))?;
         let mut read = 0;
         while read < dest.len() {
-            let n = self.file.read(&mut dest[read..])?;
+            let n = cursor.read(&mut dest[read..])?;
             if n == 0 {
                 break;
             }
@@ -138,30 +145,28 @@ impl PlainFile {
 
     pub(super) fn write_at(&mut self, offset: usize, source: &[u8]) -> std::io::Result<()> {
         let offset = usize_to_u64(offset, "plain-file write offset")?;
-        self.file.seek(SeekFrom::Start(offset))?;
-        self.file.write_all(source)
+        let mut cursor = self.file.cursor();
+        cursor.seek(SeekFrom::Start(offset))?;
+        cursor.write_all(source)
     }
 
     pub(super) fn truncate_to(&mut self, size: usize) -> std::io::Result<()> {
         self.file
+            .cursor()
             .set_len(usize_to_u64(size, "plain-file truncate size")?)
     }
 
     pub(super) fn size(&self) -> std::io::Result<usize> {
-        usize::try_from(self.file.metadata()?.len())
+        usize::try_from(self.file.cursor().metadata()?.len())
             .map_err(|_| invalid_data("plain file too large"))
     }
 }
 
-fn should_store_plain(flags: c_int, path: &Path) -> bool {
+fn should_store_plain(flags: c_int) -> bool {
     let auxiliary_flags = ffi::SQLITE_OPEN_MAIN_JOURNAL
         | ffi::SQLITE_OPEN_TEMP_JOURNAL
         | ffi::SQLITE_OPEN_SUBJOURNAL
         | ffi::SQLITE_OPEN_SUPER_JOURNAL
         | ffi::SQLITE_OPEN_WAL;
-    if flags & auxiliary_flags != 0 {
-        return true;
-    }
-    let normalized = path.to_string_lossy();
-    normalized.ends_with("-journal") || normalized.ends_with("-wal") || normalized.ends_with("-shm")
+    flags & auxiliary_flags != 0
 }

@@ -44,7 +44,7 @@ pub fn during_next_transfer<T>(
     )
 }
 
-/// Observe the descriptor servicing a request, including SQLite pages still in its WAL.
+/// Observe the descriptor servicing a request, including `SQLite` pages still in its WAL.
 pub fn during_next_database_transfer<T>(
     database: &Path,
     operation: FileOperation,

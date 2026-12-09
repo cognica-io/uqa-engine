@@ -23,6 +23,16 @@ struct Peer {
 }
 
 impl Peer {
+    fn finish_capture(&mut self, killed: bool) {
+        if killed {
+            self.child.kill().unwrap();
+            assert!(!self.child.wait().unwrap().success());
+        } else {
+            self.command("publish", "capture-published");
+            self.command("release", "lease-released");
+        }
+    }
+
     fn start(path: &Path, mode: usize) -> Self {
         let (_, test) = concat!(
             module_path!(),
@@ -202,13 +212,7 @@ fn live_and_dead_processes_define_the_retention_horizon() {
             assert_eq!(own.sequence(), store.snapshot(&control).unwrap().sequence());
             assert!(file.try_admit(&control).unwrap().is_none());
             drop(own);
-            if killed {
-                peer.child.kill().unwrap();
-                assert!(!peer.child.wait().unwrap().success());
-            } else {
-                peer.command("publish", "capture-published");
-                peer.command("release", "lease-released");
-            }
+            peer.finish_capture(killed);
             assert!(file.try_admit(&control).unwrap().is_some());
             assert_eq!(store.reclaim_versions(&control).unwrap(), 1);
             assert!(matches!(

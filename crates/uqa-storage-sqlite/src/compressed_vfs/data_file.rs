@@ -9,9 +9,42 @@
 use std::{
     fs::{File, Metadata},
     io::{self, Read, Seek, SeekFrom, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use uqa_storage::file_io::{DatabaseFileIO, FileOperation};
+
+/// A physical path and the database whose VFS opened it. The association survives reopen and descriptor replacement.
+#[derive(Clone, Debug)]
+pub(super) struct DataFilePath {
+    native: PathBuf,
+    requests: Option<DatabaseFileIO>,
+}
+
+impl DataFilePath {
+    pub(super) fn new(native: PathBuf, requests: Option<DatabaseFileIO>) -> Self {
+        Self { native, requests }
+    }
+}
+
+impl From<PathBuf> for DataFilePath {
+    fn from(native: PathBuf) -> Self {
+        let requests = DatabaseFileIO::open(&native).ok();
+        Self::new(native, requests)
+    }
+}
+
+impl AsRef<Path> for DataFilePath {
+    fn as_ref(&self) -> &Path {
+        &self.native
+    }
+}
+
+impl std::ops::Deref for DataFilePath {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.native
+    }
+}
 
 #[derive(Debug)]
 pub(super) struct ContainerDataFile {
@@ -20,11 +53,10 @@ pub(super) struct ContainerDataFile {
 }
 
 impl ContainerDataFile {
-    pub(super) fn new(file: File, database: &Path) -> Self {
-        // The open descriptor remains usable if its parent directory disappears before the database identity can be resolved.
+    pub(super) fn new(file: File, path: &DataFilePath) -> Self {
         Self {
             file,
-            requests: DatabaseFileIO::open(database).ok(),
+            requests: path.requests.clone(),
         }
     }
 

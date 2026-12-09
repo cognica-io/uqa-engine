@@ -107,7 +107,7 @@ fn a_resumed_scan_reads_only_the_records_after_its_resume_point() {
     std::fs::write(&path, bytes).unwrap();
     assert!(ContainerFile::load(path.clone(), key).is_err());
 
-    let source = ContainerDataFile::new(File::open(&path).unwrap(), &path);
+    let source = ContainerDataFile::new(File::open(&path).unwrap(), &path.clone().into());
     let mut file = source.cursor();
     let mut header_bytes = [0_u8; HEADER_SIZE];
     file.read_exact(&mut header_bytes).unwrap();

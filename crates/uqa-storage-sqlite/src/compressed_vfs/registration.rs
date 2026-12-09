@@ -213,13 +213,6 @@ pub(super) fn options_for_path(path: &Path) -> std::io::Result<OpenOptionsEntry>
     if let Some(options) = registry.get(&normalized) {
         return Ok(options.clone());
     }
-    for suffix in ["-journal", "-wal", "-shm"] {
-        if let Some(base) = normalized.strip_suffix(suffix) {
-            if let Some(options) = registry.get(base) {
-                return Ok(options.clone());
-            }
-        }
-    }
     Ok(OpenOptionsEntry {
         compression: SQLiteCompressionOptions::default(),
         key: None,

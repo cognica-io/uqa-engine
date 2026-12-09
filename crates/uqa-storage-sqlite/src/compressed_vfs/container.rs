@@ -12,15 +12,19 @@ use super::{
     keys_from_key, parse_header, scan_committed_records, scan_committed_records_after,
     usize_to_u64, verify_header_authentication, Aead, AuthenticatedChunkRecord, BTreeMap,
     ChunkCache, ChunkEntry, CommittedState, ContainerDataFile, ContainerFile, ContainerFileCursor,
-    File, Header, HeaderMetadata, OpenOptions, OpenOptionsEntry, PathBuf, Payload, Read,
-    ResumePoint, SQLiteCompressedContainerAnchor, Seek, SeekFrom, Write, AEAD_TAG_LEN,
-    AUTH_TAG_LEN, CHUNK_AUTHENTICATED, CHUNK_COMMIT, CHUNK_COMPRESSED, CHUNK_ENCRYPTED,
-    CLEAN_CHUNK_CACHE_BYTES, COMMIT_CHUNK_ID, DIRTY_CHUNK_PUBLISH_BYTES, ENTRY_SIZE, FILE_ID_LEN,
-    FLAG_ENCRYPTED, HEADER_SIZE, NONCE_LEN, SALT_LEN,
+    File, Header, HeaderMetadata, OpenOptions, OpenOptionsEntry, Payload, Read, ResumePoint,
+    SQLiteCompressedContainerAnchor, Seek, SeekFrom, Write, AEAD_TAG_LEN, AUTH_TAG_LEN,
+    CHUNK_AUTHENTICATED, CHUNK_COMMIT, CHUNK_COMPRESSED, CHUNK_ENCRYPTED, CLEAN_CHUNK_CACHE_BYTES,
+    COMMIT_CHUNK_ID, DIRTY_CHUNK_PUBLISH_BYTES, ENTRY_SIZE, FILE_ID_LEN, FLAG_ENCRYPTED,
+    HEADER_SIZE, NONCE_LEN, SALT_LEN,
 };
 
 impl ContainerFile {
-    pub(super) fn open(path: PathBuf, options: OpenOptionsEntry) -> std::io::Result<Self> {
+    pub(super) fn open(
+        path: impl Into<super::data_file::DataFilePath>,
+        options: OpenOptionsEntry,
+    ) -> std::io::Result<Self> {
+        let path = path.into();
         if path.exists() && path.metadata()?.len() > 0 {
             return Self::load(path, options.key.as_deref());
         }
@@ -58,7 +62,11 @@ impl ContainerFile {
         })
     }
 
-    pub(super) fn load(path: PathBuf, key: Option<&str>) -> std::io::Result<Self> {
+    pub(super) fn load(
+        path: impl Into<super::data_file::DataFilePath>,
+        key: Option<&str>,
+    ) -> std::io::Result<Self> {
+        let path = path.into();
         let source = ContainerDataFile::new(File::open(&path)?, &path);
         let mut file = source.cursor();
         let mut header_bytes = [0_u8; HEADER_SIZE];

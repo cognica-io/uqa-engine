@@ -244,7 +244,7 @@ struct AuthenticatedChunkRecord {
 
 #[derive(Debug)]
 struct ContainerFile {
-    path: PathBuf,
+    path: data_file::DataFilePath,
     committed_file: Option<ContainerDataFile>,
     live_anchor: Option<Arc<RwLock<Option<SQLiteCompressedContainerAnchor>>>>,
     logical_len: usize,
@@ -284,8 +284,8 @@ enum VfsFile {
 
 #[derive(Debug)]
 struct PlainFile {
-    path: PathBuf,
-    file: File,
+    path: data_file::DataFilePath,
+    file: ContainerDataFile,
 }
 
 static REGISTRY: OnceLock<Mutex<BTreeMap<String, OpenOptionsEntry>>> = OnceLock::new();
