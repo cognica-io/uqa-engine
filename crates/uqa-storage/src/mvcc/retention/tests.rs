@@ -9,6 +9,45 @@
 use super::*;
 
 #[test]
+fn independent_captures_read_concurrently_and_share_the_published_lease() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    let registry = Arc::new(SnapshotRegistry::default());
+    let control = StorageReadControl::with_limit(1 << 20);
+    let sequence = CommitSequence::from_u64(2);
+    let (entered, reading) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let (published, captured) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let registry = &registry;
+        let control = &control;
+        let first = scope.spawn(move || {
+            registry.capture(control, || {
+                entered.send(()).unwrap();
+                resume.recv().unwrap();
+                Ok(sequence)
+            })
+        });
+        reading.recv().unwrap();
+        let second = scope.spawn(move || {
+            let lease = registry.capture(control, || Ok(sequence)).unwrap();
+            published.send(()).unwrap();
+            lease
+        });
+        let observed = captured.recv_timeout(Duration::from_secs(10));
+        release.send(()).unwrap();
+        let first = first.join().unwrap().unwrap();
+        let second = second.join().unwrap();
+        assert!(
+            observed.is_ok(),
+            "a peer snapshot waited for an independent file read"
+        );
+        assert!(Arc::ptr_eq(&first, &second));
+    });
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
 fn independent_allowances_own_snapshot_retention_separately() {
     let registry = Arc::new(SnapshotRegistry::default());
     let first_control = StorageReadControl::with_limit(1 << 20);
