@@ -40,6 +40,25 @@ impl DatabaseCatalogInput {
         mutations: &MemoryBudget,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
+        Self::read(catalog, Some(roles), limits, mutations, control)
+    }
+
+    /// Historical catalog rows keep the OIDs of roles that may since have been dropped. The SQL projection resolves their display names at read time.
+    pub(super) fn historical_tuple(
+        catalog: Arc<dyn CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Self::read(catalog, None, limits, control.memory(), control)
+    }
+
+    fn read(
+        catalog: Arc<dyn CatalogFacade>,
+        restoration_roles: Option<RoleDefinitions>,
+        limits: CatalogInputLimits,
+        mutations: &MemoryBudget,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
         control.check()?;
         limits.validate()?;
         let retained = control.clone();
@@ -77,11 +96,13 @@ impl DatabaseCatalogInput {
                 .into_budgeted()
                 .unwrap_or_else(|_| unreachable!("database authority input is admitted"));
                 super::persistence::require_version(stored.database_security_format)?;
-                stored
-                    .security
-                    .validate_from_input(&roles, &production, &mut work)
-                    .await
-                    .map_err(sql_error)?;
+                if let Some(roles) = &restoration_roles {
+                    stored
+                        .security
+                        .validate_from_input(roles, &production, &mut work)
+                        .await
+                        .map_err(sql_error)?;
+                }
                 let (stored, memory) = stored.into_parts();
                 let value = adopt(
                     Budgeted::new(stored.security, memory),

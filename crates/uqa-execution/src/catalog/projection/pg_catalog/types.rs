@@ -358,13 +358,10 @@ pub(super) fn type_acl_value(
     let Some(acl) = acl else {
         return Ok(Value::Null);
     };
-    super::super::helpers::rows::catalog_array(
-        super::super::helpers::acl::object_acl_items(
-            &catalog.snapshot().definitions.roles,
-            acl,
-            'U',
-            "type",
-        )?,
+    super::super::helpers::acl::object_acl_array(
+        &catalog.snapshot().definitions.roles,
+        acl,
+        uqa_sql::catalog::security::rights::Privilege::Usage,
         "pg_type.typacl",
     )
 }

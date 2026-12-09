@@ -8,7 +8,7 @@
 
 use super::super::{
     helpers::{
-        acl::{acl_identifier, object_acl_items},
+        acl::{acl_identifier, object_acl_array},
         rows::{catalog_array, int_value, row, str_value},
     },
     relation_catalog::table_acl_catalog_value,
@@ -104,8 +104,10 @@ pub(in crate::catalog::projection) fn rows(
                 ("privtype", str_value("i")),
                 (
                     "initprivs",
-                    catalog_array(
-                        object_acl_items(roles, acl, 'X', "builtin routine")?,
+                    object_acl_array(
+                        roles,
+                        acl,
+                        uqa_sql::catalog::security::rights::Privilege::Execute,
                         "pg_init_privs.initprivs",
                     )?,
                 ),

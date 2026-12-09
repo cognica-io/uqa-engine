@@ -14,7 +14,7 @@ use uqa_sql::{ResultRow, SQLError};
 
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 
-use super::super::helpers::acl::acl_identifier;
+use super::super::helpers::acl::bound_acl_array;
 use super::super::helpers::oids::{
     current_user_oid, namespace_oid, relation_oid, split_schema_name, stable_oid,
 };
@@ -419,9 +419,13 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
             } else {
                 current.as_ref()
             };
-            let security = bound
-                .resolve(&catalog.snapshot().definitions.roles)
-                .map_err(SQLError::Internal)?;
+            let acl = bound.acl.as_ref().map_or(Ok(Value::Null), |entries| {
+                bound_acl_array(
+                    &catalog.snapshot().definitions.roles,
+                    entries,
+                    "pg_database.datacl",
+                )
+            })?;
             Ok(row([
                 ("oid", int_value(i64::from(database.oid))),
                 ("datname", str_value(database.name)),
@@ -452,47 +456,8 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                     "datcollversion",
                     str_value(uqa_sql::catalog::collations::BUILTIN_PROVIDER_VERSION),
                 ),
-                ("datacl", database_acl_catalog_value(&security)?),
+                ("datacl", acl),
             ]))
         })
         .collect()
-}
-
-fn database_acl_catalog_value(
-    security: &crate::catalog::security::DatabaseSecurity,
-) -> Result<Value, SQLError> {
-    let Some(acl) = security.acl.as_ref() else {
-        return Ok(Value::Null);
-    };
-    catalog_array(
-        acl.iter()
-            .map(|entry| {
-                let grantee = entry
-                    .role
-                    .role_name()
-                    .map_or_else(String::new, acl_identifier);
-                let grantor =
-                    acl_identifier(entry.grantor.as_deref().unwrap_or(&security.role_owner));
-                let mut privileges = String::new();
-                for (enabled, grant_option, code) in [
-                    (entry.privileges.create, entry.grant_options.create, 'C'),
-                    (
-                        entry.privileges.temporary,
-                        entry.grant_options.temporary,
-                        'T',
-                    ),
-                    (entry.privileges.connect, entry.grant_options.connect, 'c'),
-                ] {
-                    if enabled {
-                        privileges.push(code);
-                        if grant_option {
-                            privileges.push('*');
-                        }
-                    }
-                }
-                str_value(format!("{grantee}={privileges}/{grantor}"))
-            })
-            .collect(),
-        "pg_database.datacl",
-    )
 }

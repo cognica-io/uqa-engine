@@ -45,11 +45,16 @@ pub fn pg_get_userbyid_value(
     )))
 }
 
-pub fn role_name_by_oid(roles: &super::RoleDefinitions, oid: i64) -> String {
+pub fn lookup_role_name_by_oid(roles: &super::RoleDefinitions, oid: i64) -> Option<&str> {
     roles
         .values()
         .find(|role| role.oid == oid)
-        .map_or_else(|| format!("unknown (OID={oid})"), |role| role.name.clone())
+        .map(|role| role.name.as_str())
+}
+
+pub fn role_name_by_oid(roles: &super::RoleDefinitions, oid: i64) -> String {
+    lookup_role_name_by_oid(roles, oid)
+        .map_or_else(|| format!("unknown (OID={oid})"), str::to_owned)
 }
 
 pub fn pg_has_role_value(

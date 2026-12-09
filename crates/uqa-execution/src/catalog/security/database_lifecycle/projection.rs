@@ -39,14 +39,9 @@ pub(in crate::catalog) fn database_row(
         maximum_key_bytes: limit,
         maximum_value_bytes: limit,
     };
-    let mut input = DatabaseCatalogInput::new(
-        physical.catalog.clone(),
-        (*definitions.roles).clone(),
-        limits,
-        control.memory(),
-        control,
-    )
-    .map_err(read_error)?;
+    let mut input =
+        DatabaseCatalogInput::historical_tuple(physical.catalog.clone(), limits, control)
+            .map_err(read_error)?;
     let row = loop {
         if let Some(row) = input.advance(usize::MAX).map_err(read_error)? {
             break row;
