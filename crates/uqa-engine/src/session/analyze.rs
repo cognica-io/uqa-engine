@@ -424,25 +424,7 @@ impl Engine {
             } else {
                 all_members
             };
-            let mut sources = ProductionVec::new(control);
-            for name in names {
-                let member = self.try_table(name)?.ok_or_else(|| {
-                    StorageBackendError::Other(format!(
-                        "ANALYZE hierarchy member `{name}` does not exist"
-                    ))
-                })?;
-                if member.hierarchy.read().partition_spec.is_none() {
-                    control
-                        .finish(member, control.empty_reservation())
-                        .and_then(|member| sources.push_produced(member))
-                        .map_err(|error| {
-                            StorageBackendError::backend(
-                                "ANALYZE relation sources",
-                                uqa_sql::SQLError::from(error),
-                            )
-                        })?;
-                }
-            }
+            let sources = self.analyze_inherited_heaps(names, control)?;
             if let Some(command) = command {
                 command.children(sources.len())?;
             }
@@ -478,6 +460,33 @@ impl Engine {
             tagged.with_indexes_from(if indexes.is_some() { &raw } else { &previous }),
             rows,
         ))
+    }
+
+    fn analyze_inherited_heaps<'a>(
+        &self,
+        names: &[String],
+        control: ProductionControl<'a>,
+    ) -> StorageBackendResult<ProductionVec<'a, Arc<TableState>>> {
+        let mut sources = ProductionVec::new(control);
+        for name in names {
+            let member = self.try_table(name)?.ok_or_else(|| {
+                StorageBackendError::Other(format!(
+                    "ANALYZE hierarchy member `{name}` does not exist"
+                ))
+            })?;
+            if member.hierarchy.read().partition_spec.is_none() {
+                control
+                    .finish(member, control.empty_reservation())
+                    .and_then(|member| sources.push_produced(member))
+                    .map_err(|error| {
+                        StorageBackendError::backend(
+                            "ANALYZE relation sources",
+                            uqa_sql::SQLError::from(error),
+                        )
+                    })?;
+            }
+        }
+        Ok(sources)
     }
 
     fn collect_members_analyze_statistics(

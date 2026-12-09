@@ -9,6 +9,7 @@
 use super::{Engine, RelationIdentity, StorageBackendError, StorageBackendResult};
 use uqa_execution::maintenance::analyze::indexes::LocalSample;
 use uqa_planner::cardinality::IndexColumnStatistics;
+use uqa_planner::ColumnStatistics;
 use uqa_storage::ValueIndexKey;
 
 impl Engine {
@@ -78,7 +79,7 @@ impl Engine {
             };
             let new_index = IndexColumnStatistics {
                 rows,
-                columns: Default::default(),
+                columns: ColumnStatistics::default(),
             };
             let indexes = previous
                 .index_statistics()
