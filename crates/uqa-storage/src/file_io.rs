@@ -123,7 +123,7 @@ impl DatabaseFileIO {
             },
             || {
                 #[cfg(feature = "test-support")]
-                test_support::before(&self.path, operation, offset, length);
+                test_support::before(&self.registry, &self.path, operation, offset, length);
                 perform()
             },
             raw_result,

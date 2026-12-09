@@ -226,7 +226,7 @@ fn select_relation_rows(
         VirtualRelation::PgBackendMemoryContexts => {
             super::backend_memory::catalog_rows(projection.session)?
         }
-        VirtualRelation::PgAIOs => active_io::rows(context)?,
+        VirtualRelation::PgAIOs => return active_io::rows(context).map(CatalogRows::Stream),
         VirtualRelation::PgShmemAllocations | VirtualRelation::PgShmemAllocationsNUMA => {
             shared_memory::rows(
                 context,

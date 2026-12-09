@@ -8,6 +8,8 @@
 
 mod files;
 mod record;
+#[cfg(test)]
+mod tests;
 
 use cap_std::fs::Dir;
 use parking_lot::Mutex;
@@ -55,8 +57,9 @@ impl Drop for Owner {
 }
 
 struct Slot {
-    _owner: Owner,
     record: record::Writer,
+    // Fields drop in order. Retire the writer before the kernel releases its slot to another process.
+    _owner: Owner,
     id: usize,
 }
 
@@ -125,16 +128,13 @@ impl SharedFileSlots for Table {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => break,
                 Err(error) => return Err(error.into()),
             };
-            if files::try_lock(&owner, false)? {
-                owner.unlock()?;
+            if files::unowned(&owner)? {
                 continue;
             }
             let file = files::open(&directory, &record_name(id), false)?;
-            if let Some(row) = record::read(&file, &self.database, id, control)? {
+            if let Some(row) = record::read(&file, &owner, &self.database, id, control)? {
                 // The process may have exited between opening the owner and reading the slot.
-                if files::try_lock(&owner, false)? {
-                    owner.unlock()?;
-                } else {
+                if !files::unowned(&owner)? {
                     output.push_produced(row)?;
                 }
             }

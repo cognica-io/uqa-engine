@@ -86,6 +86,15 @@ pub(super) fn try_lock(file: &File, shared: bool) -> io::Result<bool> {
 
 pub(super) struct Lock<'a>(&'a File);
 
+/// The observer opens a separate description. Taking its exclusive lock proves that the publisher has released its lease.
+pub(super) fn unowned(file: &File) -> io::Result<bool> {
+    if try_lock(file, false)? {
+        file.unlock()?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 impl<'a> Lock<'a> {
     pub(super) fn exclusive(file: &'a File) -> io::Result<Self> {
         file.lock()?;

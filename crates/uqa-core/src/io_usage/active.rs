@@ -71,7 +71,7 @@ pub enum FileObservationError {
 }
 
 /// The native owner holds a database-wide slot across local request reuse. Its first generation follows the previous owner, including after process exit.
-pub trait PublishedFileSlot: Send + Sync {
+pub trait PublishedFileSlot: Send {
     fn id(&self) -> usize;
     fn first_generation(&self) -> u64;
     fn publish(&mut self, row: &ActiveFileIO) -> io::Result<()>;
@@ -92,13 +92,15 @@ enum Slot {
         generation: u64,
         next: Option<usize>,
     },
-    Active(ActiveFileIO),
+    Active {
+        row: ActiveFileIO,
+        publication_error: Option<Arc<io::Error>>,
+    },
 }
 
 struct Entry {
     slot: Slot,
     publisher: Option<Box<dyn PublishedFileSlot>>,
-    publication_error: Option<Arc<io::Error>>,
 }
 
 impl Entry {
@@ -107,13 +109,18 @@ impl Entry {
             return;
         };
         let result = match &self.slot {
-            Slot::Active(row) => publisher.publish(row),
+            Slot::Active { row, .. } => publisher.publish(row),
             Slot::Idle { .. } => publisher.clear(),
         };
         if let Err(error) = result {
             // Releasing native ownership hides the last published row from peers. The provider must still return the result of its actual file operation.
             self.publisher = None;
-            self.publication_error = Some(Arc::new(error));
+            if let Slot::Active {
+                publication_error, ..
+            } = &mut self.slot
+            {
+                *publication_error = Some(Arc::new(error));
+            }
         }
     }
 }
@@ -151,25 +158,26 @@ impl ActiveIORegistry {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Vec<ActiveFileIO>>, FileObservationError> {
         control.check()?;
+        let count = self.slots.lock().entries.len();
         if let Some(shared) = &self.shared {
-            if let Some(error) = self
-                .slots
-                .lock()
-                .entries
-                .iter()
-                .find_map(|entry| entry.publication_error.clone())
-            {
-                return Err(io::Error::new(error.kind(), error).into());
+            for index in 0..count {
+                control.check()?;
+                if let Slot::Active {
+                    publication_error: Some(error),
+                    ..
+                } = &self.slots.lock().entries[index].slot
+                {
+                    return Err(io::Error::new(error.kind(), Arc::clone(error)).into());
+                }
             }
             return shared.snapshot(control);
         }
-        let count = self.slots.lock().entries.len();
         let mut rows = ProductionVec::new(*control);
         for index in 0..count {
             control.check()?;
             let entry = match &self.slots.lock().entries[index].slot {
                 Slot::Idle { .. } => continue,
-                Slot::Active(row) => row.clone(),
+                Slot::Active { row, .. } => row.clone(),
             };
             rows.push_produced(control.finish(entry, control.empty_reservation())?)?;
         }
@@ -192,7 +200,6 @@ impl ActiveIORegistry {
                     next: None,
                 },
                 publisher: None,
-                publication_error: None,
             });
             index
         };
@@ -201,28 +208,31 @@ impl ActiveIORegistry {
             unreachable!("new request owns an idle slot")
         };
         let mut next_generation = generation.wrapping_add(1);
+        let mut publication_error = None;
         if let Some(shared) = &self.shared {
             if entry.publisher.is_none() {
                 match shared.allocate() {
                     Ok(publisher) => {
                         next_generation = publisher.first_generation();
                         entry.publisher = Some(publisher);
-                        entry.publication_error = None;
                     }
-                    Err(error) => entry.publication_error = Some(Arc::new(error)),
+                    Err(error) => publication_error = Some(Arc::new(error)),
                 }
             }
         }
-        entry.slot = Slot::Active(ActiveFileIO {
-            pid,
-            id: entry
-                .publisher
-                .as_ref()
-                .map_or(index, |publisher| publisher.id()),
-            generation: next_generation,
-            state: FileIOState::HandedOut,
-            transfer: None,
-        });
+        entry.slot = Slot::Active {
+            row: ActiveFileIO {
+                pid,
+                id: entry
+                    .publisher
+                    .as_ref()
+                    .map_or(index, |publisher| publisher.id()),
+                generation: next_generation,
+                state: FileIOState::HandedOut,
+                transfer: None,
+            },
+            publication_error,
+        };
         entry.publish();
         FileHandle {
             registry: self,
@@ -288,7 +298,7 @@ impl FileHandle<'_> {
     fn update(&self, operation: impl FnOnce(&mut ActiveFileIO)) {
         let mut slots = self.registry.slots.lock();
         let entry = &mut slots.entries[self.id];
-        let Slot::Active(row) = &mut entry.slot else {
+        let Slot::Active { row, .. } = &mut entry.slot else {
             unreachable!("a live file handle owns its slot")
         };
         operation(row);
@@ -301,7 +311,7 @@ impl Drop for FileHandle<'_> {
         let mut slots = self.registry.slots.lock();
         let next = slots.first_idle;
         let entry = &mut slots.entries[self.id];
-        let Slot::Active(row) = &entry.slot else {
+        let Slot::Active { row, .. } = &entry.slot else {
             unreachable!("a live file handle owns its slot")
         };
         entry.slot = Slot::Idle {

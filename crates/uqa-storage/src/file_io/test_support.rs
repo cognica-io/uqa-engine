@@ -6,16 +6,24 @@
 
 //! Synchronize a native provider test at the transfer issued by its SQL thread.
 
-use super::FileOperation;
+use super::{registry_for_canonical_path, ActiveIORegistry, FileOperation};
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
+enum Target {
+    File(PathBuf),
+    Database(Arc<ActiveIORegistry>),
+}
+
+type Submitted = Box<dyn FnOnce(&Path, u64, usize)>;
+
 struct Pending {
-    path: PathBuf,
+    target: Target,
     operation: FileOperation,
-    entered: Box<dyn FnOnce(u64, usize)>,
+    entered: Submitted,
 }
 
 thread_local! {
@@ -28,10 +36,39 @@ pub fn during_next_transfer<T>(
     entered: impl FnOnce(u64, usize) + 'static,
     run: impl FnOnce() -> T,
 ) -> T {
-    let _previous = Scope(NEXT.replace(Some(Pending {
-        path: path.to_owned(),
+    during(
+        Target::File(path.to_owned()),
         operation,
-        entered: Box::new(entered),
+        Box::new(move |_, offset, length| entered(offset, length)),
+        run,
+    )
+}
+
+/// Observe the descriptor servicing a request, including SQLite pages still in its WAL.
+pub fn during_next_database_transfer<T>(
+    database: &Path,
+    operation: FileOperation,
+    entered: impl FnOnce(&Path, u64, usize) + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    during(
+        Target::Database(registry_for_canonical_path(database)),
+        operation,
+        Box::new(entered),
+        run,
+    )
+}
+
+fn during<T>(
+    target: Target,
+    operation: FileOperation,
+    entered: Submitted,
+    run: impl FnOnce() -> T,
+) -> T {
+    let _previous = Scope(NEXT.replace(Some(Pending {
+        target,
+        operation,
+        entered,
     })));
     run()
 }
@@ -44,18 +81,27 @@ impl Drop for Scope {
     }
 }
 
-pub(super) fn before(path: &Path, operation: FileOperation, offset: u64, length: usize) {
+pub(super) fn before(
+    registry: &Arc<ActiveIORegistry>,
+    path: &Path,
+    operation: FileOperation,
+    offset: u64,
+    length: usize,
+) {
     let pending = NEXT.with_borrow_mut(|next| {
-        if next
-            .as_ref()
-            .is_some_and(|hook| hook.path == path && hook.operation == operation)
-        {
+        if next.as_ref().is_some_and(|hook| {
+            hook.operation == operation
+                && match &hook.target {
+                    Target::File(file) => file == path,
+                    Target::Database(database) => Arc::ptr_eq(database, registry),
+                }
+        }) {
             next.take()
         } else {
             None
         }
     });
     if let Some(pending) = pending {
-        (pending.entered)(offset, length);
+        (pending.entered)(path, offset, length);
     }
 }

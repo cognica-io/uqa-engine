@@ -6,8 +6,18 @@
 
 //! The fixed record contains request metadata and its completion word. Only a secondary file needs a stored pathname, in the host's native representation.
 
+mod access;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    target_has_atomic = "64"
+))]
+mod mapping;
+#[cfg(test)]
+mod tests;
+
 use super::files::Lock;
 use crate::native_file::{read_exact_at, write_all_at};
+use access::Access;
 use std::{
     ffi::OsString,
     fs::File,
@@ -29,6 +39,8 @@ type Word = [u8; 8];
 #[derive(Clone, Copy)]
 enum Field {
     Signature,
+    Mode,
+    Revision,
     Generation,
     PID,
     Attributes,
@@ -37,6 +49,11 @@ enum Field {
     HandleData,
     PathLength,
     State,
+}
+impl Field {
+    const fn offset(self) -> u64 {
+        (self as usize * size_of::<Word>()) as u64
+    }
 }
 const FIELDS: usize = Field::State as usize + 1;
 const RECORD_BYTES: usize = FIELDS * size_of::<Word>();
@@ -168,15 +185,16 @@ impl Record {
 
 pub(super) struct Writer {
     file: File,
+    access: Access,
     database: Arc<Path>,
     first_generation: u64,
-    has_secondary_path: bool,
+    secondary_path: Option<(Arc<Path>, usize)>,
 }
 
 impl Writer {
     pub(super) fn claim(file: File, database: Arc<Path>) -> io::Result<Self> {
         // Assignment holds the allocator lock. No previous owner or observer can be using this record.
-        let generation = if file.metadata()?.len() == 0 {
+        let generation = if file.metadata()?.len() < RECORD_BYTES as u64 {
             0
         } else {
             Record::read(&file)?
@@ -185,47 +203,76 @@ impl Writer {
         };
         Record::idle(generation).write(&file)?;
         file.set_len(RECORD_BYTES as u64)?;
+        let access = Access::claim(&file);
+        access.record_mode(&file)?;
         Ok(Self {
             file,
+            access,
             database,
             first_generation: generation,
-            has_secondary_path: false,
+            secondary_path: None,
         })
     }
     pub(super) fn first_generation(&self) -> u64 {
         self.first_generation
     }
     pub(super) fn publish(&mut self, row: &ActiveFileIO) -> io::Result<()> {
-        let _locked = Lock::exclusive(&self.file)?;
         if matches!(row.state, FileIOState::HandedOut | FileIOState::Defined) {
-            let length = match &row.transfer {
-                Some(transfer) if transfer.path != self.database => {
-                    write_path(&self.file, &transfer.path)?
+            let secondary = row
+                .transfer
+                .as_ref()
+                .map(|transfer| &transfer.path)
+                .filter(|path| **path != self.database);
+            let cached = secondary.and_then(|path| {
+                self.secondary_path
+                    .as_ref()
+                    .filter(|(saved, _)| saved == path)
+                    .map(|(_, length)| *length)
+            });
+            let _locked = (self.access.positioned() || (secondary.is_some() && cached.is_none()))
+                .then(|| Lock::exclusive(&self.file))
+                .transpose()?;
+            let length = match (secondary, cached) {
+                (_, Some(length)) => length,
+                (Some(path), None) => {
+                    let length = write_path(&self.file, path)?;
+                    self.secondary_path = Some((Arc::clone(path), length));
+                    length
                 }
-                _ => 0,
+                (None, None) => 0,
             };
-            self.has_secondary_path |= length != 0;
-            return Record::metadata(row, length)?.write(&self.file);
+            return self
+                .access
+                .metadata(&self.file, &Record::metadata(row, length)?);
         }
-        write_state(&self.file, Some(row.state))
+        let _locked = self
+            .access
+            .positioned()
+            .then(|| Lock::exclusive(&self.file))
+            .transpose()?;
+        self.access.state(&self.file, state_word(Some(row.state)))
     }
     pub(super) fn clear(&mut self) -> io::Result<()> {
-        let _locked = Lock::exclusive(&self.file)?;
-        write_state(&self.file, None)?;
-        if self.has_secondary_path {
-            self.file.set_len(RECORD_BYTES as u64)?;
-            self.has_secondary_path = false;
-        }
-        Ok(())
+        let _locked = self
+            .access
+            .positioned()
+            .then(|| Lock::exclusive(&self.file))
+            .transpose()?;
+        self.access.state(&self.file, state_word(None))
     }
 }
 
-fn write_state(file: &File, state: Option<FileIOState>) -> io::Result<()> {
-    write_all_at(
-        file,
-        &state_word(state),
-        (Field::State as usize * size_of::<Word>()) as u64,
-    )
+impl Drop for Writer {
+    fn drop(&mut self) {
+        // The slot retains at most one secondary pathname for repeated WAL or journal I/O. An idle state hides it. Release the tail before returning the native lease.
+        if self.secondary_path.is_some() {
+            if let Ok(_guard) = Lock::exclusive(&self.file) {
+                if self.access.state(&self.file, state_word(None)).is_ok() {
+                    let _ = self.file.set_len(RECORD_BYTES as u64);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -249,13 +296,16 @@ fn write_path(file: &File, path: &Path) -> io::Result<usize> {
 #[cfg(unix)]
 fn decode_path(bytes: Vec<u8>) -> io::Result<PathBuf> {
     use std::os::unix::ffi::OsStringExt;
+    if bytes.contains(&0) {
+        return Err(invalid());
+    }
     Ok(PathBuf::from(OsString::from_vec(bytes)))
 }
 #[cfg(windows)]
 fn decode_path(bytes: Vec<u8>) -> io::Result<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     let (units, remainder) = bytes.as_chunks::<2>();
-    if !remainder.is_empty() {
+    if !remainder.is_empty() || units.contains(&[0, 0]) {
         return Err(invalid());
     }
     let wide: Vec<_> = units.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
@@ -264,12 +314,14 @@ fn decode_path(bytes: Vec<u8>) -> io::Result<PathBuf> {
 
 pub(super) fn read(
     file: &File,
+    owner: &File,
     database: &Arc<Path>,
     id: usize,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ActiveFileIO>>, FileObservationError> {
-    let _guard = Lock::read(file, control)?;
-    let record = Record::read(file)?;
+    let Some((record, _guard)) = Access::snapshot(file, owner, control)? else {
+        return Ok(None);
+    };
     let Some(state) = decode_state(record.0[Field::State as usize])? else {
         return Ok(None);
     };
@@ -293,9 +345,10 @@ pub(super) fn read(
         let path = if length == 0 {
             Arc::clone(database)
         } else {
+            let available = file.metadata()?.len();
             if (RECORD_BYTES as u64)
                 .checked_add(length as u64)
-                .is_none_or(|needed| needed > file.metadata().map_or(0, |metadata| metadata.len()))
+                .is_none_or(|needed| needed > available)
             {
                 return Err(invalid().into());
             }

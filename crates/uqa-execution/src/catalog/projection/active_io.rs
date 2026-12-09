@@ -12,7 +12,7 @@ use uqa_core::{
     memory::{MemoryError, ProductionControl},
     Value,
 };
-use uqa_sql::{catalog::lock_observation::LockObservation, ResultRow, SQLError};
+use uqa_sql::{catalog::lock_observation::LockObservation, SQLError};
 
 fn values(io: ActiveFileIO) -> Result<[Value; 15], SQLError> {
     let mut fields = [const { Value::Null }; 15];
@@ -79,16 +79,18 @@ fn snapshot(
             }
         })?
         .into_parts();
+    let resources = control.capture();
     Ok(handles.into_iter().map(move |handle| {
         let _retained = &memory;
+        resources.control().check()?;
         values(handle)
     }))
 }
 
-pub(super) fn rows(context: &CatalogContext<'_>) -> Result<Vec<ResultRow>, SQLError> {
-    snapshot(context, &ProductionControl::uncontrolled())?
-        .map(|fields| {
-            context.session.check_interrupt()?;
+pub(super) fn rows(context: &CatalogContext<'_>) -> Result<super::CatalogRowIterator, SQLError> {
+    let resources = context.session.catalog_row_resources()?;
+    Ok(Box::new(snapshot(context, &resources.control())?.map(
+        |fields| {
             Ok(super::helpers::rows::row(
                 LockObservation::ActiveIO
                     .output_names()
@@ -96,8 +98,8 @@ pub(super) fn rows(context: &CatalogContext<'_>) -> Result<Vec<ResultRow>, SQLEr
                     .copied()
                     .zip(fields?),
             ))
-        })
-        .collect()
+        },
+    )))
 }
 
 pub fn stream(

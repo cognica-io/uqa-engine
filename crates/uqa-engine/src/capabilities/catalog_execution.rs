@@ -105,6 +105,12 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn catalog_row_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        Ok(self
+            .query_retention_control()?
+            .production_control()
+            .capture())
+    }
     fn backend_memory_contexts(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

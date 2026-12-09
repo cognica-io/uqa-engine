@@ -332,7 +332,8 @@ impl BackendMemorySnapshot {
 pub(crate) fn catalog_rows(
     session: &dyn super::services::CatalogSession,
 ) -> Result<Vec<uqa_sql::ResultRow>, SQLError> {
-    let snapshot = session.backend_memory_contexts(&ProductionControl::uncontrolled())?;
+    let resources = session.catalog_row_resources()?;
+    let snapshot = session.backend_memory_contexts(&resources.control())?;
     snapshot
         .into_iter()
         .flat_map(BackendMemorySnapshot::into_rows)
