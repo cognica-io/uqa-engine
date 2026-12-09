@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Sequence operations and their PostgreSQL procedure signatures.
+//! Sequence operations and their `PostgreSQL` procedure signatures.
 
 use super::BuiltinRoutineCatalogEntry;
 use crate::ast::FunctionBinding;
@@ -65,15 +65,15 @@ impl SequenceFunction {
         Self::for_call(name, binding).is_some_and(|operation| operation != Self::Last)
     }
 
-    pub(crate) fn signature(self, arity: usize) -> Option<BuiltinRoutineCatalogEntry> {
+    pub(crate) fn signature(self, arity: usize) -> Option<&'static BuiltinRoutineCatalogEntry> {
         self.signatures()
             .find(|entry| entry.argument_types.len() == arity)
     }
 
-    pub(crate) fn signatures(self) -> impl Iterator<Item = BuiltinRoutineCatalogEntry> {
+    pub(crate) fn signatures(self) -> impl Iterator<Item = &'static BuiltinRoutineCatalogEntry> {
         Self::SIGNATURES
-            .into_iter()
-            .filter_map(move |(operation, entry)| (operation == self).then_some(entry))
+            .iter()
+            .filter_map(move |(operation, entry)| (*operation == self).then_some(entry))
     }
 }
 

@@ -113,7 +113,6 @@ impl Read for Input {
 
 struct Output {
     bytes: Vec<u8>,
-    lines: usize,
     observed_first_row: bool,
     at_record: Sender<usize>,
     resume: Receiver<io::Result<()>>,
@@ -132,11 +131,15 @@ impl Output {
 
 impl Write for Output {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.lines == 2 && !self.observed_first_row {
+        if !self.observed_first_row
+            && self
+                .bytes
+                .strip_suffix(b"\n")
+                .is_some_and(|records| records.contains(&b'\n'))
+        {
             self.observe()?;
             self.observed_first_row = true;
         }
-        self.lines += bytes.iter().filter(|&&byte| byte == b'\n').count();
         self.bytes.write(bytes)
     }
 
@@ -178,7 +181,6 @@ fn output_counts_complete_records_until_success_or_failed_delivery(#[case] provi
         let worker = std::thread::spawn(move || {
             let mut sink = Output {
                 bytes: Vec::new(),
-                lines: 0,
                 observed_first_row: false,
                 at_record,
                 resume,

@@ -65,7 +65,7 @@ pub(super) fn run<S: Clone + 'static>(
     destination: Option<ReturningDestination<'_>>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    let services = context.insert_source();
+    let services = &context.insert_source();
     let referential = &services.rows.referential;
     let triggers = &referential.triggers;
     let table = &state.stmt.table;
@@ -139,7 +139,7 @@ pub(super) fn run<S: Clone + 'static>(
     batch.flush(state, services, destination, rows.progress, None)
 }
 
-/// One spill store shares work_mem across partitions. Each position belongs to one destination in creation order.
+/// One spill store shares `work_mem` across partitions. Each position belongs to one destination in creation order.
 struct CopyBatch {
     rows: BufferedIndexedSpill,
     order: VecDeque<Arc<str>>,
@@ -182,7 +182,7 @@ impl CopyBatch {
     fn flush<S: Clone + 'static>(
         &mut self,
         state: &mut InsertSelectConsumerState<S>,
-        services: InsertSourceContext<'_, S>,
+        services: &InsertSourceContext<'_, S>,
         destination: Option<ReturningDestination<'_>>,
         progress: Option<&dyn CopyProgress>,
         current: Option<&str>,

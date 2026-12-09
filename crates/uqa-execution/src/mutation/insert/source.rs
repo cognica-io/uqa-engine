@@ -209,9 +209,9 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         destination: Option<crate::mutation::returning::ReturningDestination<'_>>,
     ) -> Result<crate::query::consumer::QueryConsumerControl, SQLError> {
         let mut state = self.state.borrow_mut();
-        let routed = state.route(services, source_row)?;
-        if let Some(input) = state.prepare(services, routed, policies)? {
-            state.stage(services, input, destination)?;
+        let routed = state.route(&services, source_row)?;
+        if let Some(input) = state.prepare(&services, routed, policies)? {
+            state.stage(&services, input, destination)?;
         }
         Ok(crate::query::consumer::QueryConsumerControl::Continue)
     }
@@ -224,7 +224,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
     )]
     pub(super) fn route(
         &mut self,
-        services: InsertSourceContext<'_, S>,
+        services: &InsertSourceContext<'_, S>,
         source_row: crate::OwnedPhysicalRow,
     ) -> Result<RoutedInsertInput, SQLError> {
         services.runtime.check_cancelled()?;
@@ -244,12 +244,9 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
             has_prepared_auto_identity,
             ..
         } = self;
-        let services = InsertSourceContext {
-            rows: services
-                .rows
-                .with_domain_defaults(stmt.prepared_domain_defaults.as_deref()),
-            ..services
-        };
+        let rows = services
+            .rows
+            .with_domain_defaults(stmt.prepared_domain_defaults.as_deref());
         let columns = columns
             .as_ref()
             .ok_or_else(|| {
@@ -277,7 +274,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
                 continue;
             }
             if uqa_sql::assignment::columns::generated_column_kind(
-                services.rows.referential.assignment.columns,
+                rows.referential.assignment.columns,
                 &stmt.table,
                 &column.column,
             )?
@@ -297,7 +294,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
                 .cloned()
                 .unwrap_or(uqa_core::Value::Null);
             let value = crate::mutation::assignment::coerce_mutation_assignment(
-                services.rows.referential.assignment,
+                rows.referential.assignment,
                 snapshot_scope,
                 crate::mutation::assignment::MutationAssignmentTarget {
                     table: &stmt.table,
@@ -317,7 +314,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
             document.insert(column.column.clone(), value);
         }
         apply_missing_column_defaults(
-            services.rows.referential.assignment,
+            rows.referential.assignment,
             &stmt.table,
             &mut document,
             params,
@@ -334,14 +331,14 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
         *has_prepared_auto_identity |= prepared_auto_identity.is_some();
         let statement = ConstraintStatement::new(statement_relation, supplied_columns);
         let target_table = partition_insert_target(
-            services.rows.referential.constraints,
+            rows.referential.constraints,
             statement,
             &stmt.table,
             &document,
             params,
             stmt.include_descendants,
         )?;
-        services.rows.referential.locking.session.lock_relation(
+        rows.referential.locking.session.lock_relation(
             &target_table,
             crate::row_locks::RelationLockMode::RowExclusive,
         )?;
@@ -367,7 +364,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
 
     pub(super) fn prepare(
         &mut self,
-        services: InsertSourceContext<'_, S>,
+        services: &InsertSourceContext<'_, S>,
         routed: RoutedInsertInput,
         policies: &crate::mutation::policies::MutationPolicies<'_>,
     ) -> Result<Option<PreparedInsertSpillRow>, SQLError> {
@@ -395,7 +392,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
 
     pub(super) fn stage(
         &mut self,
-        services: InsertSourceContext<'_, S>,
+        services: &InsertSourceContext<'_, S>,
         input: PreparedInsertSpillRow,
         destination: Option<crate::mutation::returning::ReturningDestination<'_>>,
     ) -> Result<(), SQLError> {

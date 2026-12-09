@@ -67,7 +67,7 @@ impl crate::catalog::RecordFunctionView {
         };
         match self.projection {
             RecordProjection::Activity(activity) => {
-                activity.project_query(&mut block, source, self.alias)
+                activity.project_query(&mut block, source, self.alias);
             }
             RecordProjection::CopyProgress => project_copy(&mut block, source, self.alias),
             RecordProjection::Fields => {

@@ -323,7 +323,6 @@ fn lock_observation_rows(
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::operators::OperandType;
-    use uqa_storage::mvcc::MultiXactLookup;
     match (operation, arguments) {
         (LockObservation::BackendMemoryContexts, []) => {
             context.session.backend_memory_rows(control)
@@ -369,64 +368,72 @@ fn lock_observation_rows(
             Ok(crate::SQLRowStream::new(std::iter::empty()))
         }
         (LockObservation::MultiXactMembers, [(_, value)]) => {
-            let converted;
-            let xid = if let Value::Int(xid) = value {
-                *xid
-            } else {
-                converted = uqa_sql::expr::cast_value_from_with_control(
-                    value,
-                    OperandType::Xid.catalog_name(),
-                    None,
-                    control,
-                )?;
-                let Value::Int(xid) = *converted else {
-                    return Err(SQLError::Internal(
-                        "xid input did not produce a transaction ID".into(),
-                    ));
-                };
-                xid
-            };
-            let id = u32::try_from(xid)
-                .ok()
-                .and_then(std::num::NonZeroU32::new)
-                .ok_or_else(|| SQLError::Routine {
-                    sqlstate: "22023".into(),
-                    message: format!("invalid MultiXactId: {xid}"),
-                })?;
-            let members = match context.session.lookup_multi_xact(id)? {
-                MultiXactLookup::Members(members) => members,
-                MultiXactLookup::BeforeRetention => {
-                    return Err(SQLError::Routine {
-                        sqlstate: "XX000".into(),
-                        message: format!(
-                            "MultiXactId {id} does no longer exist -- apparent wraparound"
-                        ),
-                    })
-                }
-                MultiXactLookup::NotCreated => {
-                    return Err(SQLError::Routine {
-                        sqlstate: "XX000".into(),
-                        message: format!(
-                            "MultiXactId {id} has not been created yet -- apparent wraparound"
-                        ),
-                    })
-                }
-            };
-            Ok(crate::SQLRowStream::new((0..members.members().len()).map(
-                move |i| {
-                    let member = members.members()[i];
-                    Ok(crate::PhysicalRow::from_values(vec![
-                        Value::Int(i64::from(member.xid.get())),
-                        Value::Str(member.status.sql_name().into()),
-                    ]))
-                },
-            )))
+            multi_xact_members(context, value, control)
         }
         _ => Err(uqa_sql::expr::unknown_function_error(
             operation.identity().name,
             arguments,
         )),
     }
+}
+
+fn multi_xact_members(
+    context: &TableFunctionContext<'_>,
+    value: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    use uqa_sql::catalog::operators::OperandType;
+    use uqa_storage::mvcc::MultiXactLookup;
+    let converted;
+    let xid = if let Value::Int(xid) = value {
+        *xid
+    } else {
+        converted = uqa_sql::expr::cast_value_from_with_control(
+            value,
+            OperandType::Xid.catalog_name(),
+            None,
+            control,
+        )?;
+        let Value::Int(xid) = *converted else {
+            return Err(SQLError::Internal(
+                "xid input did not produce a transaction ID".into(),
+            ));
+        };
+        xid
+    };
+    let id = u32::try_from(xid)
+        .ok()
+        .and_then(std::num::NonZeroU32::new)
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "22023".into(),
+            message: format!("invalid MultiXactId: {xid}"),
+        })?;
+    let members = match context.session.lookup_multi_xact(id)? {
+        MultiXactLookup::Members(members) => members,
+        MultiXactLookup::BeforeRetention => {
+            return Err(SQLError::Routine {
+                sqlstate: "XX000".into(),
+                message: format!("MultiXactId {id} does no longer exist -- apparent wraparound"),
+            })
+        }
+        MultiXactLookup::NotCreated => {
+            return Err(SQLError::Routine {
+                sqlstate: "XX000".into(),
+                message: format!(
+                    "MultiXactId {id} has not been created yet -- apparent wraparound"
+                ),
+            })
+        }
+    };
+    Ok(crate::SQLRowStream::new((0..members.members().len()).map(
+        move |i| {
+            let member = members.members()[i];
+            Ok(crate::PhysicalRow::from_values(vec![
+                Value::Int(i64::from(member.xid.get())),
+                Value::Str(member.status.sql_name().into()),
+            ]))
+        },
+    )))
 }
 
 fn parser_token_types(

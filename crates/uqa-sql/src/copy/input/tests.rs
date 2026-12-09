@@ -122,11 +122,11 @@ impl Read for Fragments<'_> {
 #[test]
 fn short_reads_preserve_postgresql_text_and_csv_records() {
     let columns = ["a".to_string(), "b".to_string()];
-    let cases: &[(&str, &[u8], &[[&str; 2]])] = &[
+    let cases = [
         (
             "",
-            b"one\ttwo\rthree\tfour\r",
-            &[["one", "two"], ["three", "four"]],
+            &b"one\ttwo\rthree\tfour\r"[..],
+            &[["one", "two"], ["three", "four"]][..],
         ),
         (
             "",
@@ -150,7 +150,7 @@ fn short_reads_preserve_postgresql_text_and_csv_records() {
             &[["a\"b!", "cd"]],
         ),
     ];
-    for &(format, data, expected) in cases {
+    for (format, data, expected) in cases {
         let options = compile_copy(&format!("COPY t FROM STDIN {format}"))
             .unwrap()
             .options;
