@@ -6,6 +6,7 @@
 
 //! Resolve analysis targets, retain their logical locks and recheck identities after waits.
 
+pub mod reservoir;
 pub mod values;
 
 use uqa_sql::{maintenance::VacuumPrivileges, SQLError};

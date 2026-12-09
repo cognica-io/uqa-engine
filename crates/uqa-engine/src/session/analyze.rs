@@ -21,6 +21,31 @@ use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_planner::ColumnStatistics;
 use uqa_sql::catalog::backend_progress::analyze::Phase;
 
+#[derive(Clone, Copy)]
+enum AnalyzeScan<'a> {
+    Lazy,
+    Explicit(&'a AnalyzeCommand<'a>),
+    Automatic(&'a AnalyzeCommand<'a>),
+}
+
+impl<'a> AnalyzeScan<'a> {
+    fn command(self) -> Option<&'a AnalyzeCommand<'a>> {
+        match self {
+            Self::Lazy => None,
+            Self::Explicit(command) | Self::Automatic(command) => Some(command),
+        }
+    }
+
+    /// The explicit command writes its sample in this transaction. The automatic worker
+    /// admits its writer separately when it checks and publishes the captured generation.
+    fn prepare_writer(self, engine: &Engine) -> StorageBackendResult<()> {
+        if matches!(self, Self::Explicit(_)) {
+            engine.prepare_storage_maintenance_writer()?;
+        }
+        Ok(())
+    }
+}
+
 struct HierarchyAnalyzeInputs {
     row_count: u64,
     estimated_population: Option<u64>,
@@ -314,7 +339,9 @@ impl Engine {
             &all_members,
             &columns,
             control,
-            command.as_ref(),
+            command
+                .as_ref()
+                .map_or(AnalyzeScan::Lazy, AnalyzeScan::Explicit),
         )?;
 
         if let Some(command) = &command {
@@ -386,8 +413,9 @@ impl Engine {
         all_members: &[String],
         columns: &[String],
         control: ProductionControl<'_>,
-        command: Option<&AnalyzeCommand<'_>>,
+        scan: AnalyzeScan<'_>,
     ) -> StorageBackendResult<(ColumnStatistics, u64)> {
+        let command = scan.command();
         let table = self.try_table(canonical_table_name)?.ok_or_else(|| {
             StorageBackendError::Other(format!(
                 "ANALYZE target `{canonical_table_name}` does not exist"
@@ -402,7 +430,7 @@ impl Engine {
         } else {
             if let Some(command) = command {
                 if !inherited {
-                    self.prepare_storage_maintenance_writer()?;
+                    scan.prepare_writer(self)?;
                 }
                 command.phase(Phase::AcquireSampleRows);
             }
@@ -411,7 +439,7 @@ impl Engine {
                 columns,
                 &column_types,
                 control,
-                command,
+                scan,
                 false,
             )?)
         };
@@ -419,7 +447,7 @@ impl Engine {
             let locked;
             let names = if let Some(command) = command {
                 locked = command.inherited_members(canonical_table_name)?;
-                self.prepare_storage_maintenance_writer()?;
+                scan.prepare_writer(self)?;
                 locked.as_slice()
             } else {
                 all_members
@@ -451,7 +479,7 @@ impl Engine {
                 columns,
                 &column_types,
                 control,
-                command,
+                scan,
                 true,
             )?;
             let tagged = raw
@@ -479,13 +507,14 @@ impl Engine {
         columns: &[String],
         column_types: &[Option<uqa_sql::ast::ColumnType>],
         control: ProductionControl<'_>,
-        command: Option<&AnalyzeCommand<'_>>,
+        scan: AnalyzeScan<'_>,
         inherited: bool,
     ) -> StorageBackendResult<(ColumnStatistics, u64)> {
         control.check().map_err(|error| {
             StorageBackendError::backend("ANALYZE resources", uqa_sql::SQLError::from(error))
         })?;
         use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
+        let command = scan.command();
         let sources = members.iter().map(|member| {
             if let Some(command) = command {
                 return command.source(member, inherited);
@@ -495,6 +524,16 @@ impl Engine {
                 sample: None,
             })
         });
+        if let AnalyzeScan::Automatic(command) = scan {
+            return automatic::collect_sample(
+                self,
+                sources,
+                columns,
+                column_types,
+                control,
+                command,
+            );
+        }
         let workspace = self
             .work_mem_bytes()
             .map_err(|error| StorageBackendError::backend("ANALYZE workspace", error))?;

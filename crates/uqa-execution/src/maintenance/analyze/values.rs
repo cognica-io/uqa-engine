@@ -7,7 +7,7 @@
 //! Capture statistics observations and sort their exact Core identities within the caller's allowance.
 
 use std::sync::Arc;
-use uqa_core::{CancellationToken, Value};
+use uqa_core::{CancellationToken, DocId, Value};
 use uqa_sql::SQLError;
 use uqa_storage::{DocumentStore, StorageBackendResult};
 
@@ -149,6 +149,59 @@ pub struct AnalyzeSource<'a> {
     pub sample: Option<RelationSample<'a>>,
 }
 
+impl AnalyzeSource<'_> {
+    /// Visit this retained relation in document order. Both an exact sample and a reservoir
+    /// advance the same counters after their consumer has accepted a batch.
+    pub fn visit_id_batches(
+        &self,
+        batch_size: usize,
+        cancellation: &CancellationToken,
+        control: uqa_core::memory::ProductionControl<'_>,
+        mut visit: impl FnMut(&[DocId]) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let mut visited = uqa_core::memory::ProductionMap::new(control);
+        if let Some(sample) = &self.sample {
+            sample.observer.begin_relation(sample.child, sample.blocks);
+        }
+        let mut after = None;
+        loop {
+            cancellation.check()?;
+            control.check()?;
+            let ids = self
+                .store
+                .next_doc_ids(after, batch_size)
+                .map_err(storage)?;
+            let Some(last) = ids.last() else { break };
+            after = Some(*last);
+            visit(&ids)?;
+            if let Some(sample) = self.sample.as_ref().filter(|sample| sample.blocks > 1) {
+                let previous = visited.len();
+                for id in ids {
+                    if let Some(location) = self
+                        .store
+                        .get_metadata(id)
+                        .map_err(storage)?
+                        .and_then(|meta| meta.tuple_location())
+                    {
+                        if visited.get(&location.block()).is_none() {
+                            visited.insert_copy(location.block(), ())?;
+                        }
+                    }
+                }
+                if visited.len() != previous {
+                    sample
+                        .observer
+                        .visited_blocks(i64::try_from(visited.len()).map_err(|_| overflow())?);
+                }
+            }
+        }
+        if let Some(sample) = &self.sample {
+            sample.observer.end_relation(sample.child, sample.blocks);
+        }
+        Ok(())
+    }
+}
+
 pub fn collect_relations<'a>(
     sources: impl IntoIterator<Item = StorageBackendResult<AnalyzeSource<'a>>>,
     columns: &[String],
@@ -177,74 +230,39 @@ pub fn collect_relations<'a>(
     };
     let mut row_count = 0;
     for source in sources {
-        let AnalyzeSource {
-            store: snapshot,
-            sample,
-        } = source.map_err(storage)?;
-        let mut visited = uqa_core::memory::ProductionMap::new(control);
-        if let Some(sample) = &sample {
-            sample.observer.begin_relation(sample.child, sample.blocks);
-        }
-        let mut after = None;
-        loop {
-            cancellation.check()?;
-            control.check()?;
-            let ids = snapshot.next_doc_ids(after, 128).map_err(storage)?;
-            if ids.is_empty() {
-                break;
-            }
-            after = ids.last().copied();
+        let source = source.map_err(storage)?;
+        source.visit_id_batches(128, cancellation, control, |ids| {
             add(
                 &mut row_count,
                 u64::try_from(ids.len()).map_err(|_| overflow())?,
             )?;
             let mut failure = None;
-            let result = snapshot.for_each_fields_multi(&ids, &fields, &mut |_, values| {
-                let result = (|| {
-                    cancellation.check()?;
-                    if values.len() != columns.len() {
-                        return Err(SQLError::Internal(
-                            "ANALYZE projection changed its column count".into(),
-                        ));
+            let result = source
+                .store
+                .for_each_fields_multi(ids, &fields, &mut |_, values| {
+                    let result = (|| {
+                        cancellation.check()?;
+                        if values.len() != columns.len() {
+                            return Err(SQLError::Internal(
+                                "ANALYZE projection changed its column count".into(),
+                            ));
+                        }
+                        for (column, value) in values.into_iter().enumerate() {
+                            collector.record(column, value)?;
+                        }
+                        Ok::<_, SQLError>(())
+                    })();
+                    if let Err(error) = result {
+                        failure = Some(error);
+                        return false;
                     }
-                    for (column, value) in values.into_iter().enumerate() {
-                        collector.record(column, value)?;
-                    }
-                    Ok::<_, SQLError>(())
-                })();
-                if let Err(error) = result {
-                    failure = Some(error);
-                    return false;
-                }
-                true
-            });
+                    true
+                });
             if let Some(error) = failure {
                 return Err(error);
             }
-            result.map_err(storage)?;
-            if let Some(sample) = sample.as_ref().filter(|sample| sample.blocks > 1) {
-                let previous = visited.len();
-                for &id in &ids {
-                    if let Some(location) = snapshot
-                        .get_metadata(id)
-                        .map_err(storage)?
-                        .and_then(|meta| meta.tuple_location())
-                    {
-                        if visited.get(&location.block()).is_none() {
-                            visited.insert_copy(location.block(), ())?;
-                        }
-                    }
-                }
-                if visited.len() != previous {
-                    sample
-                        .observer
-                        .visited_blocks(i64::try_from(visited.len()).map_err(|_| overflow())?);
-                }
-            }
-        }
-        if let Some(sample) = &sample {
-            sample.observer.end_relation(sample.child, sample.blocks);
-        }
+            result.map_err(storage)
+        })?;
     }
     collector
         .writer

@@ -10,6 +10,8 @@ mod sampling;
 #[cfg(test)]
 mod tests;
 
+use super::{AnalyzeCommand, AnalyzeScan, Phase};
+pub(super) use sampling::collect_sample;
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
 
 use uqa_sql::ast::{ColumnDef, ColumnType, GeneratedColumnKind};
@@ -65,17 +67,27 @@ impl Engine {
             else {
                 return Ok(false);
             };
-            let Some(analysis) = engine.collect_automatic_analysis(&target.name)? else {
-                return Ok(false);
-            };
-            engine.publish_automatic_analysis(&target.name, analysis)
+            Ok(engine
+                .with_automatic_sample(&target.name, |analysis| {
+                    engine.publish_automatic_analysis(&target.name, analysis)
+                })?
+                .unwrap_or(false))
         })
     }
 
+    #[cfg(test)]
     fn collect_automatic_analysis(
         &self,
         name: &str,
     ) -> StorageBackendResult<Option<AutomaticAnalysis>> {
+        self.with_automatic_sample(name, Ok)
+    }
+
+    fn with_automatic_sample<R>(
+        &self,
+        name: &str,
+        consume: impl FnOnce(AutomaticAnalysis) -> StorageBackendResult<R>,
+    ) -> StorageBackendResult<Option<R>> {
         let Some(table) = self.try_table(name)? else {
             return Ok(None);
         };
@@ -91,6 +103,10 @@ impl Engine {
         ) {
             return Ok(None);
         }
+        let retained = self
+            .query_retention_control()
+            .map_err(|error| StorageBackendError::backend("automatic ANALYZE resources", error))?;
+        let command = AnalyzeCommand::begin(self, &table, &retained);
         let definitions = table.columns.snapshot();
         let columns = definitions
             .iter()
@@ -107,8 +123,18 @@ impl Engine {
         let data_generations = self.sampled_data_generations(name, true)?;
         let publication = self.statistics_publication_identity(name)?;
         let sampled_at = self.statistics_sample_sequence();
-        let (statistics, row_count) = sampling::collect(self, name, &columns)?;
-        Ok(Some(AutomaticAnalysis {
+        let members = self
+            .hierarchy_scan_tables(name, true)
+            .map_err(|error| StorageBackendError::backend("automatic ANALYZE sources", error))?;
+        let (statistics, row_count) = self.collect_table_analyze_statistics(
+            name,
+            &members,
+            &columns,
+            retained.production_control(),
+            AnalyzeScan::Automatic(&command),
+        )?;
+        command.phase(Phase::Finalize);
+        consume(AutomaticAnalysis {
             object_id: table.object_id(),
             maintenance,
             columns: definitions,
@@ -117,7 +143,8 @@ impl Engine {
             sampled_at,
             row_count,
             statistics,
-        }))
+        })
+        .map(Some)
     }
 
     fn statistics_publication_identity(

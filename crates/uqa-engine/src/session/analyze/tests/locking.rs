@@ -29,6 +29,86 @@ fn wait_for_relation(
     writer.row_locks.waiting_for_relation(session, relation)
 }
 
+#[rstest::rstest]
+#[case::sqlite_native(0)]
+#[case::sqlite_kv(1)]
+#[case::redb(2)]
+fn automatic_analyze_reports_the_inherited_sample_until_publication_or_cancellation(
+    #[case] provider: usize,
+    #[values(false, true)] cancel: bool,
+) {
+    let (_directory, blocker, observer) = sessions(provider);
+    blocker
+        .sql(
+            "CREATE TABLE sample_parent(id integer);
+        CREATE TABLE sample_child() INHERITS(sample_parent);
+        INSERT INTO sample_parent VALUES (1); INSERT INTO sample_child VALUES (2)",
+            &[],
+        )
+        .unwrap();
+    let storage = blocker.storage.provider.as_ref().unwrap();
+    let worker = Engine::from_maintenance_session(
+        storage.open_session().unwrap(),
+        Arc::clone(storage),
+        &blocker.extensions,
+        Arc::clone(&blocker.row_locks),
+        Arc::clone(&blocker.notification_hub),
+    )
+    .unwrap();
+    let pid = worker.backend_process_id();
+    let session = worker.session_id;
+    let token = worker.cancellation_token();
+    let relation = blocker
+        .sql_relation_lock_key("public.sample_child")
+        .unwrap();
+    blocker
+        .sql(
+            "BEGIN; LOCK TABLE ONLY sample_child IN ACCESS EXCLUSIVE MODE",
+            &[],
+        )
+        .unwrap();
+    let work = thread::spawn(move || worker.run_automatic_analyze("public.sample_parent"));
+    let waited = wait_for_relation(&blocker, session, relation, || work.is_finished());
+    let query = format!(
+        "SELECT a.backend_type,p.relid='sample_parent'::regclass AS target,
+               p.phase,p.sample_blks_total,p.sample_blks_scanned
+          FROM pg_catalog.pg_stat_progress_analyze p JOIN pg_catalog.pg_stat_activity a USING(pid)
+         WHERE p.pid={pid}"
+    );
+    let observation = observer.sql(&query, &[]);
+    if cancel {
+        token.cancel();
+    } else {
+        blocker.sql("COMMIT", &[]).unwrap();
+    }
+    let completed = work.join().unwrap();
+    if cancel {
+        blocker.sql("COMMIT", &[]).unwrap();
+        let error = completed.unwrap_err();
+        assert_eq!(
+            uqa_sql::catalog::errors::storage_error("automatic ANALYZE", &error).sqlstate(),
+            Some("57014")
+        );
+    } else {
+        assert!(completed.unwrap());
+    }
+    assert!(waited);
+    let rows = observation.unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["backend_type"],
+        Value::Str("autovacuum worker".into())
+    );
+    assert_eq!(rows[0]["target"], Value::Bool(true));
+    assert_eq!(
+        rows[0]["phase"],
+        Value::Str("acquiring inherited sample rows".into())
+    );
+    assert_eq!(rows[0]["sample_blks_total"], Value::Int(1));
+    assert_eq!(rows[0]["sample_blks_scanned"], Value::Int(1));
+    assert!(observer.sql(&query, &[]).unwrap().rows.is_empty());
+}
+
 #[test]
 fn competing_analysis_waits_until_commit_rollback_or_savepoint_undo() {
     for provider in 0..3 {
