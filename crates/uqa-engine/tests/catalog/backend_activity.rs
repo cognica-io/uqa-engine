@@ -13,6 +13,8 @@ mod cross_process;
 
 #[path = "backend_activity/analyze_progress.rs"]
 mod analyze_progress;
+#[path = "backend_activity/vacuum_progress.rs"]
+mod vacuum_progress;
 
 #[rstest::rstest]
 #[case::memory(0)]

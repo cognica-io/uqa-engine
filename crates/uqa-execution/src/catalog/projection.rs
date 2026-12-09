@@ -226,13 +226,13 @@ fn select_relation_rows(
         VirtualRelation::PgStatActivity
         | VirtualRelation::PgStatSSL
         | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
-        VirtualRelation::PgStatProgressCopy | VirtualRelation::PgStatProgressAnalyze => {
-            progress::rows(
-                context,
-                catalog,
-                relation.progress_view().expect("progress relation"),
-            )?
-        }
+        VirtualRelation::PgStatProgressCopy
+        | VirtualRelation::PgStatProgressAnalyze
+        | VirtualRelation::PgStatProgressVacuum => progress::rows(
+            context,
+            catalog,
+            relation.progress_view().expect("progress relation"),
+        )?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgBackendMemoryContexts => {
             super::backend_memory::catalog_rows(projection.session)?

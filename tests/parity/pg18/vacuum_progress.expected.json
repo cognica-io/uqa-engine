@@ -1,0 +1,602 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_vacuum LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "datname",
+            "relid",
+            "phase",
+            "heap_blks_total",
+            "heap_blks_scanned",
+            "heap_blks_vacuumed",
+            "index_vacuum_count",
+            "max_dead_tuple_bytes",
+            "dead_tuple_bytes",
+            "num_dead_item_ids",
+            "indexes_total",
+            "indexes_processed",
+            "delay_time"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            26,
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_progress_vacuum LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "datname",
+            "relid",
+            "phase",
+            "heap_blks_total",
+            "heap_blks_scanned",
+            "heap_blks_vacuumed",
+            "index_vacuum_count",
+            "max_dead_tuple_bytes",
+            "dead_tuple_bytes",
+            "num_dead_item_ids",
+            "indexes_total",
+            "indexes_processed",
+            "delay_time"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            26,
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unqualified"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_stat_progress_vacuum'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relnatts"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21
+          ],
+          "rows": [
+            [
+              "12314",
+              "pg_stat_progress_vacuum",
+              "v",
+              "12316",
+              "12315",
+              "15"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relation"
+    },
+    {
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_stat_progress_vacuum'::regclass AND a.attnum>0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 15"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "atttypmod",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            21,
+            23,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "2",
+              "datid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "3",
+              "datname",
+              "19",
+              "64",
+              "-1",
+              "f",
+              "950"
+            ],
+            [
+              "4",
+              "relid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "5",
+              "phase",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "6",
+              "heap_blks_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "7",
+              "heap_blks_scanned",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "8",
+              "heap_blks_vacuumed",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "9",
+              "index_vacuum_count",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "10",
+              "max_dead_tuple_bytes",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "11",
+              "dead_tuple_bytes",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12",
+              "num_dead_item_ids",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "13",
+              "indexes_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "14",
+              "indexes_processed",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "15",
+              "delay_time",
+              "701",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_vacuum'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT s.pid,\n    s.datid,\n    d.datname,\n    s.relid,\n        CASE s.param1\n            WHEN 0 THEN 'initializing'::text\n            WHEN 1 THEN 'scanning heap'::text\n            WHEN 2 THEN 'vacuuming indexes'::text\n            WHEN 3 THEN 'vacuuming heap'::text\n            WHEN 4 THEN 'cleaning up indexes'::text\n            WHEN 5 THEN 'truncating heap'::text\n            WHEN 6 THEN 'performing final cleanup'::text\n            ELSE NULL::text\n        END AS phase,\n    s.param2 AS heap_blks_total,\n    s.param3 AS heap_blks_scanned,\n    s.param4 AS heap_blks_vacuumed,\n    s.param5 AS index_vacuum_count,\n    s.param6 AS max_dead_tuple_bytes,\n    s.param7 AS dead_tuple_bytes,\n    s.param8 AS num_dead_item_ids,\n    s.param9 AS indexes_total,\n    s.param10 AS indexes_processed,\n    ((s.param11)::double precision / (1000000)::double precision) AS delay_time\n   FROM (pg_stat_get_progress_info('VACUUM'::text) s(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20)\n     LEFT JOIN pg_database d ON ((s.datid = d.oid)));"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    },
+    {
+      "sql": "SELECT c.relowner=(SELECT c2.relowner FROM pg_class c2 WHERE c2.oid='pg_catalog.pg_class'::regclass) AS owned_by_bootstrap,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_class c WHERE c.oid='pg_catalog.pg_stat_progress_vacuum'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "owned_by_bootstrap",
+            "reader",
+            "writer"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owner"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_vacuum WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "idle"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('vAcUuM') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "idle_record"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "CREATE SCHEMA vacuum_shadow",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "CREATE VIEW vacuum_shadow.pg_stat_progress_vacuum AS SELECT 'shadow'::text AS source",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION vacuum_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_routine"
+    },
+    {
+      "sql": "SET LOCAL search_path=vacuum_shadow,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "search_path"
+    },
+    {
+      "sql": "SELECT source FROM pg_stat_progress_vacuum",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "shadow"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "short_name"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_vacuum WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadowed"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_vacuum'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT s.pid,\n    s.datid,\n    d.datname,\n    s.relid,\n        CASE s.param1\n            WHEN 0 THEN 'initializing'::text\n            WHEN 1 THEN 'scanning heap'::text\n            WHEN 2 THEN 'vacuuming indexes'::text\n            WHEN 3 THEN 'vacuuming heap'::text\n            WHEN 4 THEN 'cleaning up indexes'::text\n            WHEN 5 THEN 'truncating heap'::text\n            WHEN 6 THEN 'performing final cleanup'::text\n            ELSE NULL::text\n        END AS phase,\n    s.param2 AS heap_blks_total,\n    s.param3 AS heap_blks_scanned,\n    s.param4 AS heap_blks_vacuumed,\n    s.param5 AS index_vacuum_count,\n    s.param6 AS max_dead_tuple_bytes,\n    s.param7 AS dead_tuple_bytes,\n    s.param8 AS num_dead_item_ids,\n    s.param9 AS indexes_total,\n    s.param10 AS indexes_processed,\n    ((s.param11)::double precision / (1000000)::double precision) AS delay_time\n   FROM (pg_catalog.pg_stat_get_progress_info('VACUUM'::text) s(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20)\n     LEFT JOIN pg_database d ON ((s.datid = d.oid)));"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "resolved_view"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    }
+  ]
+}
