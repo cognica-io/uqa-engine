@@ -213,6 +213,7 @@ pub fn remove(
         return Ok(false);
     }
     let mut candidate = comments.clone();
+    let mut durable = uqa_core::memory::BudgetedVec::new(comments.budget());
     let mut changed = false;
     for target in targets {
         let address = CommentAddress::from(target);
@@ -232,12 +233,15 @@ pub fn remove(
             }
             changed = true;
             if !comments.is_temporary(stored) {
-                if let Some(catalog) = publication.comment_catalog() {
-                    catalog.delete_metadata(&key(*stored)).map_err(|error| {
-                        uqa_sql::catalog::errors::storage_error("remove catalog comment", &error)
-                    })?;
-                }
+                durable.push(*stored)?;
             }
+        }
+    }
+    for &object in durable.iter() {
+        if let Some(catalog) = publication.comment_catalog() {
+            catalog.delete_metadata(&key(object)).map_err(|error| {
+                uqa_sql::catalog::errors::storage_error("remove catalog comment", &error)
+            })?;
         }
     }
     if changed {
@@ -432,12 +436,7 @@ mod tests {
             restore(&publication.catalog, &publication.comments.borrow()).unwrap()[&first.into()],
             "replacement"
         );
-        remove(
-            &publication,
-            first.class_id,
-            &BTreeSet::from([first.object_id]),
-        )
-        .unwrap();
+        remove(&publication, [first]).unwrap();
         assert_eq!(
             restore(&publication.catalog, &publication.comments.borrow()).unwrap(),
             CommentRegistry::try_from_iter([(
@@ -520,9 +519,15 @@ mod tests {
             Some("53200")
         );
         assert_eq!(
-            remove(&publication, 1247, &BTreeSet::from([20_000]))
-                .unwrap_err()
-                .sqlstate(),
+            remove(
+                &publication,
+                [ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::TYPE_CLASS,
+                    20_000
+                )]
+            )
+            .unwrap_err()
+            .sqlstate(),
             Some("53200")
         );
         assert_eq!(publication.persistence_calls.get(), 0);
