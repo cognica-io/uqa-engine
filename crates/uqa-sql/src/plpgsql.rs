@@ -43,6 +43,8 @@ pub struct PLpgSQLFunction {
     pub compilation: PLpgSQLCompilationIdentity,
     /// Scalar result identity from the compiled signature, including the implicit void result of an anonymous block.
     pub scalar_result_oid: Option<i64>,
+    /// Trigger entry point selected by the declared result, including SETOF handlers.
+    pub trigger_result: Option<crate::ast::ExpressionPseudoType>,
     pub datums: Vec<PLpgSQLDatum>,
     pub action: PLpgSQLBlock,
     /// Datum holding the implicit `NEW` record for a trigger function.

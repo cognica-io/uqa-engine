@@ -228,6 +228,19 @@ impl ExpressionType {
         self.is_sql_unknown() && self.literal.is_some()
     }
 
+    pub(in crate::binding::preparation) fn pseudo_cast_input(
+        &self,
+    ) -> crate::type_resolution::pseudo_cast::Input {
+        use crate::type_resolution::pseudo_cast::Input;
+        if self.has_unknown_string() {
+            Input::String
+        } else if self.ty.is_none() && self.unknown == UnknownOrigin::Literal {
+            Input::Null
+        } else {
+            Input::Expression
+        }
+    }
+
     /// A transparent cast of an unknown constant can itself be replaced when its surrounding context chooses an input type.
     pub(in crate::binding::preparation) fn bind_literal_site(&mut self, expression: &ScalarExpr) {
         if let Some((origin, _)) = &mut self.literal {

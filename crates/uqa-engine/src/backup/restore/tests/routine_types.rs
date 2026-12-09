@@ -15,6 +15,78 @@ use uqa_sql::ast::{Expr, FunctionBody, Statement};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restores_trigger_handler_and_shadowing_return_type_identities(#[case] provider: Provider) {
+    let (before, after) = providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE SCHEMA handlers;
+                 CREATE TYPE handlers.trigger AS ENUM ('row');
+                 CREATE TYPE handlers.event_trigger AS ENUM ('before', 'after');
+                 CREATE FUNCTION handlers.kept(v text) RETURNS handlers.trigger
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN v::handlers.trigger; END $$;
+                 CREATE FUNCTION handlers.changed() RETURNS handlers.event_trigger
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN 'before'::handlers.event_trigger; END $$;
+                 CREATE FUNCTION handlers.row_handler() RETURNS pg_catalog.trigger
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+                 CREATE FUNCTION handlers.removed() RETURNS pg_catalog.event_trigger
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "CREATE OR REPLACE FUNCTION handlers.changed() RETURNS handlers.event_trigger
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN 'after'::handlers.event_trigger; END $$;
+                 DROP FUNCTION handlers.removed();
+                 CREATE FUNCTION handlers.added() RETURNS pg_catalog.event_trigger
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let definitions = db
+                .sql(
+                    "SELECT p.oid, p.proname::text AS name, p.prorettype
+                 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'handlers' ORDER BY p.proname",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            let values = db.sql(
+                "SELECT handlers.kept('row')::text AS kept, handlers.changed()::text AS changed", &[],
+            ).unwrap();
+            assert_eq!(values.rows[0]["kept"], Value::Str("row".into()));
+            assert_eq!(
+                db.sql("SELECT handlers.row_handler()", &[])
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("0A000")
+            );
+            (definitions, values.rows[0]["changed"].clone())
+        },
+    );
+    assert_eq!(before.1, Value::Str("before".into()));
+    assert_eq!(after.1, Value::Str("after".into()));
+    for (definitions, expected) in [
+        (before.0, ["changed", "kept", "removed", "row_handler"]),
+        (after.0, ["added", "changed", "kept", "row_handler"]),
+    ] {
+        assert_eq!(definitions.len(), expected.len());
+        for (row, name) in definitions.iter().zip(expected) {
+            assert_eq!(row["name"], Value::Str(name.into()));
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_routine_types_reject_missing_default_and_original_body_references(
     #[case] provider: Provider,
 ) {

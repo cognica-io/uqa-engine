@@ -7,20 +7,48 @@
 //! `PostgreSQL` accepts polymorphic cast targets before it tries ordinary binary or I/O coercion.
 
 use crate::{ast::ExpressionPseudoType as P, ColumnType, SQLError};
-use uqa_core::memory::ProductionControl;
+use uqa_core::{
+    memory::{Produced, ProductionControl},
+    Value,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Input {
+    Expression,
+    Null,
+    String,
+}
+
+impl Input {
+    pub(crate) fn expression(expr: &crate::ScalarExpr) -> Self {
+        match expr {
+            crate::ScalarExpr::Literal(value) => Self::value(value),
+            _ => Self::Expression,
+        }
+    }
+
+    fn value(value: &Value) -> Self {
+        match value {
+            Value::Null => Self::Null,
+            Value::Str(_) => Self::String,
+            _ => Self::Expression,
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Coercion<'a> {
     Preserve,
     Unknown,
     Relabel(&'a ColumnType),
+    InputFunction(&'a ColumnType),
 }
 
-/// Classify an already resolved catalog target and operand. An absent source denotes an unknown input. Only a non-null unknown constant invokes the pseudo-type's rejecting input function during analysis.
+/// Unknown constants go through the target's input function during analysis. An explicit I/O cast of a typed expression invokes it when the operand is evaluated.
 pub(crate) fn select<'a>(
     target: &'a ColumnType,
     source: Option<&'a ColumnType>,
-    unknown_string: bool,
+    input: Input,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Coercion<'a>>, SQLError> {
     if !matches!(target, ColumnType::Pseudo(_) | ColumnType::AnyArray) {
@@ -44,6 +72,15 @@ pub(crate) fn select<'a>(
         Some(ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector)
     );
     let coercion = match target {
+        ColumnType::Pseudo(P::Trigger | P::EventTrigger) => match base {
+            Some(ty) if ty == target => Some(Coercion::Preserve),
+            Some(ty) if super::cast_compatibility::is_string_io_type(ty) => {
+                Some(Coercion::InputFunction(target))
+            }
+            None if input == Input::Expression => Some(Coercion::Relabel(target)),
+            None => return Err(rejected_input(target, control)?),
+            Some(_) => None,
+        },
         ColumnType::Pseudo(P::AnyNonArray | P::AnyCompatibleNonArray) => {
             (!array).then_some(Coercion::Preserve)
         }
@@ -86,15 +123,8 @@ pub(crate) fn select<'a>(
                 } else {
                     Coercion::Preserve
                 })
-            } else if unknown_string {
-                let name = target.regtype_name_with_control(control)?;
-                return Err(SQLError::Routine {
-                    sqlstate: "0A000".into(),
-                    message: control
-                        .format(format_args!("cannot accept a value of type {}", &**name))?
-                        .into_parts()
-                        .0,
-                });
+            } else if input == Input::String {
+                return Err(rejected_input(target, control)?);
             } else {
                 Some(Coercion::Relabel(target))
             }
@@ -119,6 +149,33 @@ pub(crate) fn select<'a>(
             .into_parts()
             .0,
     })
+}
+
+fn rejected_input(
+    target: &ColumnType,
+    control: &ProductionControl<'_>,
+) -> Result<SQLError, SQLError> {
+    let name = target.regtype_name_with_control(control)?;
+    Ok(SQLError::Routine {
+        sqlstate: "0A000".into(),
+        message: control
+            .format(format_args!("cannot accept a value of type {}", &**name))?
+            .into_parts()
+            .0,
+    })
+}
+
+pub(crate) fn cast_value(
+    target: &ColumnType,
+    source: Option<&ColumnType>,
+    value: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    if let Some(Coercion::InputFunction(ty)) = select(target, source, Input::value(value), control)?
+    {
+        return Err(rejected_input(ty, control)?);
+    }
+    Ok(control.copy_value(value)?)
 }
 
 #[cfg(test)]

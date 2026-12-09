@@ -1,0 +1,735 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA handler_types",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.row_hook() RETURNS pg_catalog.trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "row_function"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.ddl_hook() RETURNS pg_catalog.event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "ddl_function"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.ddl_hook(integer) RETURNS integer LANGUAGE sql AS 'SELECT $1'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "overload"
+    },
+    {
+      "sql": "SELECT handler_types.row_hook() AS row_hook LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "row_hook"
+          ],
+          "type_oids": [
+            2279
+          ],
+          "rows": []
+        }
+      ],
+      "id": "lazy_row"
+    },
+    {
+      "sql": "SELECT handler_types.ddl_hook() AS ddl_hook LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ddl_hook"
+          ],
+          "type_oids": [
+            3838
+          ],
+          "rows": []
+        }
+      ],
+      "id": "lazy_ddl"
+    },
+    {
+      "sql": "SELECT handler_types.row_hook()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "trigger functions can only be called as triggers",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "call_row"
+    },
+    {
+      "sql": "SELECT handler_types.ddl_hook()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "trigger functions can only be called as triggers",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "call_ddl"
+    },
+    {
+      "sql": "SELECT handler_types.ddl_hook(17) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "17"
+            ]
+          ]
+        }
+      ],
+      "id": "call_overload"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.set_hook() RETURNS SETOF pg_catalog.event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_handler"
+    },
+    {
+      "sql": "SELECT handler_types.set_hook()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "trigger functions can only be called as triggers",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "set_call"
+    },
+    {
+      "sql": "SELECT handler_types.set_hook() AS hook LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "hook"
+          ],
+          "type_oids": [
+            3838
+          ],
+          "rows": []
+        }
+      ],
+      "id": "set_lazy"
+    },
+    {
+      "sql": "PREPARE handler_return AS SELECT handler_types.ddl_hook()",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "prepare"
+    },
+    {
+      "sql": "SELECT result_types::text AS types FROM pg_prepared_statements WHERE name = 'handler_return'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "types"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{event_trigger}"
+            ]
+          ]
+        }
+      ],
+      "id": "prepared_type"
+    },
+    {
+      "sql": "EXECUTE handler_return",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "trigger functions can only be called as triggers",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "execute"
+    },
+    {
+      "sql": "DEALLOCATE handler_return",
+      "command_tags": [
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deallocate"
+    },
+    {
+      "sql": "SELECT NULL::pg_catalog.event_trigger",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type event_trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "null"
+    },
+    {
+      "sql": "SELECT NULL::pg_catalog.trigger",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "null_row"
+    },
+    {
+      "sql": "SELECT 'unused'::event_trigger",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type event_trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "literal"
+    },
+    {
+      "sql": "SELECT 17::event_trigger",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42846",
+        "message": "cannot cast type integer to event_trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "integer"
+    },
+    {
+      "sql": "PREPARE handler_input(text) AS SELECT $1::event_trigger",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "prepare_text"
+    },
+    {
+      "sql": "SELECT result_types::text AS types FROM pg_prepared_statements WHERE name = 'handler_input'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "types"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{event_trigger}"
+            ]
+          ]
+        }
+      ],
+      "id": "text_result"
+    },
+    {
+      "sql": "EXECUTE handler_input('unused')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type event_trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "text_input"
+    },
+    {
+      "sql": "EXECUTE handler_input(NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type event_trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "text_null"
+    },
+    {
+      "sql": "DEALLOCATE handler_input",
+      "command_tags": [
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deallocate_text"
+    },
+    {
+      "sql": "CREATE TYPE handler_types.event_trigger AS ENUM ('ordinary')",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_type"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.qualified_hook() RETURNS handler_types.event_trigger LANGUAGE sql AS $$ SELECT 'ordinary'::handler_types.event_trigger $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT handler_types.qualified_hook()::text AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ordinary"
+            ]
+          ]
+        }
+      ],
+      "id": "call_qualified"
+    },
+    {
+      "sql": "SET search_path TO handler_types, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "path"
+    },
+    {
+      "sql": "CREATE TYPE handler_types.trigger AS ENUM ('row')",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "row_shadow_type"
+    },
+    {
+      "sql": "CREATE FUNCTION row_shadow() RETURNS trigger LANGUAGE sql AS $$ SELECT 'row'::trigger $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "row_shadow"
+    },
+    {
+      "sql": "SELECT row_shadow()::text AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "row"
+            ]
+          ]
+        }
+      ],
+      "id": "call_row_shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION shadow_hook() RETURNS event_trigger LANGUAGE sql AS $$ SELECT 'ordinary'::event_trigger $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT shadow_hook()::text AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ordinary"
+            ]
+          ]
+        }
+      ],
+      "id": "call_shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION procedural_shadow(v text) RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN v::handler_types.event_trigger; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "procedural_shadow"
+    },
+    {
+      "sql": "SELECT procedural_shadow('ordinary')::text AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ordinary"
+            ]
+          ]
+        }
+      ],
+      "id": "call_procedural_shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION procedural_row_shadow(v text) RETURNS handler_types.trigger LANGUAGE plpgsql AS $$ BEGIN RETURN v::handler_types.trigger; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "procedural_row_shadow"
+    },
+    {
+      "sql": "SELECT procedural_row_shadow('row')::text AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "row"
+            ]
+          ]
+        }
+      ],
+      "id": "call_procedural_row_shadow"
+    },
+    {
+      "sql": "SELECT NULL::pg_catalog.event_trigger",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type event_trigger",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "explicit_builtin"
+    },
+    {
+      "sql": "SET search_path TO handler_types",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "implicit_catalog"
+    },
+    {
+      "sql": "CREATE FUNCTION default_hook() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "implicit_handler"
+    },
+    {
+      "sql": "SELECT default_hook() AS result LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            3838
+          ],
+          "rows": []
+        }
+      ],
+      "id": "implicit_type"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP SCHEMA handler_types CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cleanup"
+    }
+  ]
+}

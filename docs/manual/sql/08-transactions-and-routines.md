@@ -564,6 +564,8 @@ This is a deliberate subset. Validate every routine body during migration instea
 
 ## Triggers
 
+PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call raises `0A000` when the query evaluates it. A function returning a user-defined type with either name follows the ordinary function calling rules.
+
 ### Syntax
 
 The implemented ordinary creation form is `CREATE [OR REPLACE] TRIGGER name { BEFORE | AFTER } event [ OR event ... ] ON relation [ REFERENCING { OLD TABLE [ AS ] old_transition_name | NEW TABLE [ AS ] new_transition_name } [...] ] [ FOR EACH { ROW | STATEMENT } ] [ WHEN (condition) ] EXECUTE FUNCTION function_name([argument, ...])`, where an event is `INSERT`, `UPDATE [ OF column [, ...] ]`, `DELETE`, or `TRUNCATE`. The implemented constraint form is `CREATE CONSTRAINT TRIGGER name AFTER event [ OR event ... ] ON relation [ FROM referenced_relation ] [ NOT DEFERRABLE | DEFERRABLE ] [ INITIALLY IMMEDIATE | INITIALLY DEFERRED ] FOR EACH ROW [ WHEN (condition) ] EXECUTE FUNCTION function_name([argument, ...])`, where the event is `INSERT`, `UPDATE [ OF column [, ...] ]`, or `DELETE`. Lifecycle forms are `DROP TRIGGER [ IF EXISTS ] name ON relation`, `ALTER TRIGGER name ON relation RENAME TO new_name`, `ALTER TABLE relation RENAME CONSTRAINT name TO new_name`, `ALTER TABLE relation { ENABLE | DISABLE } TRIGGER { name | ALL | USER }`, and `ALTER FOREIGN TABLE relation { ENABLE | DISABLE } TRIGGER { name | ALL | USER }`; `SET CONSTRAINTS { ALL | name [, ...] } { DEFERRED | IMMEDIATE }` controls deferrable constraint triggers inside a transaction.

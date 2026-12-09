@@ -23,7 +23,10 @@ pub use production::routine_type_oid_with_control;
 
 /// Whether an exact identifier occupies the built-in `pg_catalog` type namespace, including generated array names. Modifier validation remains separate from name occupancy.
 pub fn builtin_catalog_type_name_exists(name: &str) -> bool {
-    builtin_scalar_type_by_name(name).is_some() || builtin_array_element_by_name(name).is_some()
+    builtin_scalar_type_by_name(name).is_some()
+        || builtin_array_element_by_name(name).is_some()
+        || P::from_name(name).is_some()
+        || routine_pseudo_type_oid(name).is_some()
 }
 
 /// Polymorphic catalog input for operators on an already resolved, non-domain type.
@@ -189,7 +192,7 @@ const ROUTINE_PSEUDO_TYPES: &[(&str, i64)] = &[
     (P::Any.name(), P::Any as i64),
     ("anyarray", 2277),
     ("void", 2278),
-    ("trigger", 2279),
+    (P::Trigger.name(), P::Trigger as i64),
     ("internal", 2281),
     ("fdw_handler", 3115),
     ("table_am_handler", 269),
@@ -198,7 +201,7 @@ const ROUTINE_PSEUDO_TYPES: &[(&str, i64)] = &[
     (P::AnyNonArray.name(), P::AnyNonArray as i64),
     (P::AnyEnum.name(), P::AnyEnum as i64),
     (P::AnyRange.name(), P::AnyRange as i64),
-    ("event_trigger", 3838),
+    (P::EventTrigger.name(), P::EventTrigger as i64),
     (P::AnyMultiRange.name(), P::AnyMultiRange as i64),
     (
         P::AnyCompatibleMultiRange.name(),
@@ -659,6 +662,8 @@ fn pseudo_routine_oids(pseudo: P) -> PgTypeRoutineOids {
         P::Unknown => PgTypeRoutineOids::new(109, 110, 2416, 2417),
         P::CString => PgTypeRoutineOids::new(2292, 2293, 2500, 2501),
         P::Any => PgTypeRoutineOids::new(2294, 2295, 0, 0),
+        P::Trigger => PgTypeRoutineOids::new(2300, 2301, 0, 0),
+        P::EventTrigger => PgTypeRoutineOids::new(3594, 3595, 0, 0),
         P::AnyElement => PgTypeRoutineOids::new(2312, 2313, 0, 0),
         P::AnyNonArray => PgTypeRoutineOids::new(2777, 2778, 0, 0),
         P::AnyEnum => PgTypeRoutineOids::new(3504, 3505, 0, 0),

@@ -361,13 +361,12 @@ fn cast_with_resolved_types(
     let source_type = resolved_source_type.as_deref();
     let target_column_type = resolved_target.as_deref().or(parsed_target.as_deref());
     if let Some(target @ (ColumnType::Pseudo(_) | ColumnType::AnyArray)) = target_column_type {
-        crate::type_resolution::pseudo_cast::select(
+        return crate::type_resolution::pseudo_cast::cast_value(
             target,
             source_type,
-            matches!(value, Value::Str(_)),
+            value,
             control,
-        )?;
-        return Ok(control.copy_value(value)?);
+        );
     }
     let _date_order = datestyle::input_scope(value, target_column_type, engine, control)?;
     let _time_zone = timezone::input_scope(value, target_column_type, engine, control)?;

@@ -101,12 +101,6 @@ fn execute_entry(
         } => (allow_nonatomic, record_target, descriptions, true),
         RoutineEntry::CatalogCallback => (false, None, None, false),
     };
-    if uqa_sql::routines::declaration::routine_returns_trigger(&function.def) {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "trigger functions can only be called as triggers".into(),
-        });
-    }
     let _guard = DepthGuard::enter(context.session)?;
     let _transition_scope = crate::mutation::triggers::enter_empty_transition_relation_scope();
     let specialized = specialized_definition(&function.def, invocation)?;
@@ -257,6 +251,12 @@ fn execute_plpgsql_language(
     record_target: Option<&[uqa_sql::routines::result_check::SQLFunctionResultColumn]>,
     descriptions: Option<crate::routines::descriptions::RoutineBodyDescriptions<'_>>,
 ) -> Result<RoutineOutcome, SQLError> {
+    if parsed.trigger_result.is_some() {
+        return Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: "trigger functions can only be called as triggers".into(),
+        });
+    }
     let mut interpreter = Interpreter::new(context.runtime, definition, parsed, bound)?;
     interpreter.set_descriptions(parsed, descriptions)?;
     interpreter.set_record_target(context.types, record_target);

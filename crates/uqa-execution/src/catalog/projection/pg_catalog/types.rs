@@ -9,7 +9,7 @@
 mod builtins;
 mod identities;
 pub(in crate::catalog::projection) use identities::builtin_type_identity_by_name;
-mod polymorphic;
+mod pseudo;
 mod ranges;
 mod shells;
 pub use ranges::build_pg_range_with_catalog;
@@ -19,7 +19,7 @@ mod operator_types;
 mod routine_internal;
 
 fn routine_and_operator_types() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>> {
-    polymorphic::metadata()
+    pseudo::metadata()
         .chain(routine_internal::metadata())
         .chain(operator_types::metadata())
 }

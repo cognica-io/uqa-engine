@@ -90,7 +90,9 @@ projected_enum!(ExpressionPseudoType {
     AnyCompatible,
     AnyCompatibleArray,
     AnyCompatibleNonArray,
-    AnyCompatibleRange
+    AnyCompatibleRange,
+    Trigger,
+    EventTrigger
 });
 
 projected_enum!(RangeSubtype {

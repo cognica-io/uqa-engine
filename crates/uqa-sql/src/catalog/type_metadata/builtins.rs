@@ -107,7 +107,7 @@ const TYPES: &[(ColumnType, &str)] = &[
 
 #[cfg(test)]
 #[test]
-fn builtin_name_occupancy_matches_declared_scalar_and_array_oids() {
+fn builtin_name_occupancy_matches_scalar_array_and_pseudo_type_declarations() {
     let mut declared = std::collections::HashSet::new();
     for (ty, name) in TYPES {
         declared.insert((*name).to_owned());
@@ -115,25 +115,34 @@ fn builtin_name_occupancy_matches_declared_scalar_and_array_oids() {
             declared.insert(pg_type_name(&ColumnType::Array(Box::new(ty.clone()))));
         }
     }
-    let names = TYPES.iter().map(|(_, name)| *name).chain([
-        "integer",
-        "boolean",
-        "double precision",
-        "timestamp with time zone",
-        "unknown",
-        "cstring",
-        "tid",
-        "pg_lsn",
-        "money",
-        "inet",
-        "fdw_handler",
-        "anyelement",
-        "",
-        "a\"b",
-        "a.b",
-        "가나다",
-        "not_a_type",
-    ]);
+    let pseudo_names = super::P::ALL
+        .into_iter()
+        .map(super::P::name)
+        .chain(super::ROUTINE_PSEUDO_TYPES.iter().map(|(name, _)| *name));
+    declared.extend(pseudo_names.clone().map(str::to_owned));
+    let names = TYPES
+        .iter()
+        .map(|(_, name)| *name)
+        .chain(pseudo_names)
+        .chain([
+            "integer",
+            "boolean",
+            "double precision",
+            "timestamp with time zone",
+            "unknown",
+            "cstring",
+            "tid",
+            "pg_lsn",
+            "money",
+            "inet",
+            "fdw_handler",
+            "anyelement",
+            "",
+            "a\"b",
+            "a.b",
+            "가나다",
+            "not_a_type",
+        ]);
     for name in names {
         for candidate in [
             name.to_owned(),
