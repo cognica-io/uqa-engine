@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use std::collections::BTreeMap;
 
 fn metadata(name: &str) -> CursorMetadata {
     CursorMetadata {
@@ -66,4 +67,36 @@ fn dropping_the_session_before_its_executor_does_not_retain_registry_state() {
     drop(registry);
     assert!(state.upgrade().is_none());
     drop(registration);
+}
+
+#[test]
+fn entered_cursor_follows_worker_dispatch_and_restores_its_enclosing_scope() {
+    use crate::statement::{portal::ActivePortal, thread_context::StatementThreadContext};
+
+    let first = PortalRegistry::default()
+        .register(metadata("cursor"))
+        .unwrap();
+    let second = PortalRegistry::default()
+        .register(metadata("cursor"))
+        .unwrap();
+    let _outer = first.enter();
+    assert!(ActivePortal::current().is_cursor(&first.metadata));
+    let worker = {
+        let _inner = second.enter();
+        let context = StatementThreadContext::current();
+        let selected = Arc::clone(&second.metadata);
+        let other = Arc::clone(&first.metadata);
+        std::thread::spawn(move || {
+            assert!(!ActivePortal::current().is_cursor(&selected));
+            {
+                let _statement = context.enter();
+                assert!(ActivePortal::current().is_cursor(&selected));
+                assert!(!ActivePortal::current().is_cursor(&other));
+            }
+            assert!(!ActivePortal::current().is_cursor(&selected));
+        })
+    };
+    assert!(ActivePortal::current().is_cursor(&first.metadata));
+    assert!(!ActivePortal::current().is_cursor(&second.metadata));
+    worker.join().unwrap();
 }

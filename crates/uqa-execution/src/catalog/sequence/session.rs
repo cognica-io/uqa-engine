@@ -12,6 +12,19 @@ pub struct SessionSequenceValue {
     pub value: i64,
 }
 
+impl uqa_core::memory::ObserveAllocations for SessionSequenceValue {
+    fn may_own_allocations() -> bool {
+        false
+    }
+
+    fn observe_allocations<'a>(
+        &'a self,
+        _: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct SessionSequenceCache {
     pub object_id: [u8; 16],
@@ -25,6 +38,15 @@ pub struct SessionSequenceCache {
 pub struct SessionLastSequenceReference {
     pub relation: RelationIdentity,
     pub object_id: [u8; 16],
+}
+
+impl uqa_core::memory::ObserveAllocations for SessionLastSequenceReference {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.relation)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

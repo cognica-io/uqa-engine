@@ -217,6 +217,16 @@ pub(super) struct SpilledRows {
     view: Arc<PrivateRecordSnapshot>,
 }
 
+impl uqa_core::memory::ObserveAllocations for SpilledRows {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        self.records.observe_writer_handle(observer)?;
+        observer.child(&self.view)
+    }
+}
+
 impl Clone for SpilledRows {
     fn clone(&self) -> Self {
         Self {

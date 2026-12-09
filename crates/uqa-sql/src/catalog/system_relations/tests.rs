@@ -275,6 +275,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                                 | VirtualRelation::PgShadow
                                 | VirtualRelation::PgUserMapping
                                 | VirtualRelation::PgStatistic
+                                | VirtualRelation::PgBackendMemoryContexts
                                 | VirtualRelation::PgShmemAllocations
                                 | VirtualRelation::PgShmemAllocationsNUMA
                                 | VirtualRelation::AgGraph

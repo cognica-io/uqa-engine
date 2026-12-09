@@ -622,6 +622,20 @@ pub struct DeferredConstraintTriggerEvent {
     pub trigger: uqa_sql::catalog::events::StoredTrigger,
 }
 
+impl uqa_core::memory::ObserveAllocations for DeferredConstraintTriggerEvent {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> std::result::Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.constraint)?;
+        observer.child(&self.firing_relation)?;
+        observer.child(&self.table)?;
+        observer.child(&self.old)?;
+        observer.child(&self.new)?;
+        observer.child(&self.trigger)
+    }
+}
+
 pub fn fire_deferred_constraint_trigger_event(
     context: &TriggerContext<'_>,
     event: &DeferredConstraintTriggerEvent,

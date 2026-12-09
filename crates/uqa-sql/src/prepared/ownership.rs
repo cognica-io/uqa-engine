@@ -33,6 +33,17 @@ impl<T> Clone for SharedPreparedInput<T> {
     }
 }
 
+impl<T: uqa_core::memory::ObserveAllocations> uqa_core::memory::ObserveAllocations
+    for SharedPreparedInput<T>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
 impl<T> Deref for SharedPreparedInput<T> {
     type Target = T;
     fn deref(&self) -> &T {

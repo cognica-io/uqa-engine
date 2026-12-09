@@ -82,21 +82,29 @@ impl SyntaxCopy for crate::ast::CreateFunction {
     }
 }
 
-syntax_struct!(crate::ast::DropFunctionItem { name, arg_types });
+observe_syntax!(struct crate::ast::CreateFunction {
+    object_id, catalog_revision, catalog_oid, name, or_replace, is_procedure,
+    params, returns, return_type_reference, return_written_type, language, body,
+    body_origin, sql_body_form, creation_search_path, volatility, strict, owner,
+    security, parallel, support, cost, rows, config, config_actions,
+    attribute_clauses, transform_type_oids, execute_acl
+});
 
-syntax_struct!(crate::ast::DropFunctionStmt {
+syntax_struct!(observe crate::ast::DropFunctionItem { name, arg_types });
+
+syntax_struct!(observe crate::ast::DropFunctionStmt {
     is_procedure,
     if_exists,
     cascade,
     items
 });
 
-syntax_enum!(crate::ast::FunctionBody {
+syntax_enum!(observe crate::ast::FunctionBody {
     Source(value0),
     Statements(value0)
 });
 
-native_struct!(crate::ast::FunctionParam {
+native_struct!(observe crate::ast::FunctionParam {
     name,
     type_name,
     type_reference,
@@ -106,7 +114,7 @@ native_struct!(crate::ast::FunctionParam {
     default_type
 });
 
-syntax_enum!(crate::ast::FunctionParamMode {
+syntax_enum!(observe crate::ast::FunctionParamMode {
     In,
     Out,
     InOut,
@@ -114,33 +122,33 @@ syntax_enum!(crate::ast::FunctionParamMode {
     Table
 });
 
-syntax_enum!(crate::ast::FunctionReturns {
+syntax_enum!(observe crate::ast::FunctionReturns {
     None,
     Scalar { type_name },
     SetOf { type_name },
     Table
 });
 
-syntax_enum!(crate::ast::FunctionVolatility {
+syntax_enum!(observe crate::ast::FunctionVolatility {
     Immutable,
     Stable,
     Volatile
 });
 
-native_struct!(crate::ast::RoutineColumnTypeReference {
+native_struct!(observe crate::ast::RoutineColumnTypeReference {
     schema,
     relation,
     column
 });
 
-native_enum!(crate::ast::RoutineDefaultType {
+native_enum!(observe crate::ast::RoutineDefaultType {
     Concrete(value0),
     Polymorphic(value0)
 });
 
-syntax_enum!(crate::ast::SQLBodyForm { Return, Atomic });
+syntax_enum!(observe crate::ast::SQLBodyForm { Return, Atomic });
 
-syntax_struct!(crate::ast::RoutineTarget {
+syntax_struct!(observe crate::ast::RoutineTarget {
     name,
     arg_types,
     arg_type_references

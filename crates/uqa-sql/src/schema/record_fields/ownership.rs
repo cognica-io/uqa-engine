@@ -19,6 +19,19 @@ pub(super) enum Storage {
     Owned(Arc<Vec<Option<ColumnType>>>),
     Produced(Arc<Produced<Vec<Option<ColumnType>>>>),
 }
+impl uqa_core::memory::ObserveAllocations for RecordFields {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self.0.as_ref() {
+            Some(Storage::Ordinary(fields)) => observer.child(fields),
+            Some(Storage::Owned(fields)) => observer.child(fields),
+            Some(Storage::Produced(fields)) => observer.child(fields),
+            None => Ok(()),
+        }
+    }
+}
 impl RecordFields {
     pub fn from_produced(
         types: Produced<Vec<Option<ColumnType>>>,

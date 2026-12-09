@@ -26,6 +26,15 @@ impl DescriptorLookup for Descriptors {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DescriptorSet(Option<Arc<Produced<OwnedMap<u32, OwnedCompositeTypeDescriptor>>>>);
 
+impl uqa_core::memory::ObserveAllocations for DescriptorSet {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
 impl DescriptorSet {
     pub(crate) fn owner(&self, oid: u32) -> Option<OwnedCompositeTypeDescriptor> {
         self.0.as_ref()?.get(&oid).cloned()

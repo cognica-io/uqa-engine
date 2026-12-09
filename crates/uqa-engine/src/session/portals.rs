@@ -38,6 +38,20 @@ type SessionPortalTableSource = (
     std::sync::Arc<TableState>,
 );
 
+/// The operation owns the cursor outside the session map while its query runs. Returning the entry on drop also restores the cursor after an error or unwind.
+struct CheckedOutPortal<'a> {
+    session: &'a crate::state::SessionContext,
+    entry: Option<(String, SessionPortalState)>,
+}
+
+impl Drop for CheckedOutPortal<'_> {
+    fn drop(&mut self) {
+        if let Some((name, state)) = self.entry.take() {
+            self.session.portals.lock().insert(name, state);
+        }
+    }
+}
+
 impl Engine {
     pub(crate) fn allocate_session_portal_name(&self) -> String {
         self.session.portal_registry.allocate_name()
@@ -72,16 +86,22 @@ impl Engine {
         } = self.capture_query_read_snapshot(&table_dependencies)?;
         let view_snapshots = catalog_snapshot.views.clone();
         let sql_function_snapshots = catalog_snapshot.sql_user_functions.clone();
+        let query = std::sync::Arc::new(uqa_execution::statement::portal::PortalQuery {
+            plan: query,
+            params,
+        });
         // A scrollable held cursor is rewound at commit. A forward-only cursor keeps its current executor position.
         let restart = (holdable && scrollable).then(|| SessionPortalRestart {
-            query: query.clone(),
-            params: params.clone(),
+            query: std::sync::Arc::clone(&query),
             table_snapshots: std::sync::Arc::clone(&table_snapshots),
             view_snapshots: view_snapshots.clone(),
             sql_function_snapshots: sql_function_snapshots.clone(),
             catalog_snapshot: std::sync::Arc::clone(&catalog_snapshot),
         });
-        let registration = self.session.portal_registry.register(metadata)?;
+        let registration = self
+            .session
+            .portal_registry
+            .register_query(metadata, &query)?;
         let mut portals = self.session.portals.lock();
         portals.insert(
             name,
@@ -89,7 +109,6 @@ impl Engine {
                 snapshot: Some(std::sync::Arc::clone(&table_snapshots.horizon)),
                 data: SessionPortalData::Pending {
                     query,
-                    params,
                     table_snapshots,
                     view_snapshots,
                     sql_function_snapshots,
@@ -103,7 +122,7 @@ impl Engine {
                 holdable,
                 pinned_transaction_control: PinnedPortalTransactionControl::MakeHoldable,
                 pin_count: 0,
-                _registration: registration,
+                registration,
             },
         );
         Ok(())
@@ -142,7 +161,7 @@ impl Engine {
                 holdable: false,
                 pinned_transaction_control: PinnedPortalTransactionControl::Reject,
                 pin_count: 0,
-                _registration: registration,
+                registration,
             },
         );
         Ok(())
@@ -180,17 +199,11 @@ impl Engine {
         &self,
         fetch: &FetchCursorStmt,
     ) -> Result<SQLResult, SQLError> {
-        let mut state = self
-            .session
-            .portals
-            .lock()
-            .remove(&fetch.name)
-            .ok_or_else(|| cursor_error(&fetch.name, "does not exist", "34000"))?;
-        let result = (|| {
-            if uses_query_worker(&state) {
+        self.with_session_portal(&fetch.name, |state| {
+            if uses_query_worker(state) {
                 return fetch_query_portal(
                     self,
-                    &mut state,
+                    state,
                     fetch.direction,
                     fetch.count,
                     fetch.move_only,
@@ -198,22 +211,36 @@ impl Engine {
             }
             ensure_portal_rows_for_fetch(
                 self,
-                &mut state,
+                state,
                 fetch.direction,
                 fetch.count,
                 fetch.move_only,
             )?;
-            let indices = fetch_indices(&mut state, fetch.direction, fetch.count, fetch.move_only)?;
+            let indices = fetch_indices(state, fetch.direction, fetch.count, fetch.move_only)?;
             if fetch.move_only {
                 return Ok(SQLResult::from_affected(indices.len() as u64));
             }
-            select_portal_rows(&mut state, &indices)
-        })();
-        self.session
+            select_portal_rows(state, &indices)
+        })
+    }
+
+    fn with_session_portal<T>(
+        &self,
+        name: &str,
+        operation: impl FnOnce(&mut SessionPortalState) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let entry = self
+            .session
             .portals
             .lock()
-            .insert(fetch.name.clone(), state);
-        result
+            .remove_entry(name)
+            .ok_or_else(|| cursor_error(name, "does not exist", "34000"))?;
+        let _active = entry.1.registration.enter();
+        let mut portal = CheckedOutPortal {
+            session: &self.session,
+            entry: Some(entry),
+        };
+        operation(&mut portal.entry.as_mut().expect("checked-out portal").1)
     }
 
     pub(crate) fn materialize_holdable_session_portals(&self) -> Result<bool, SQLError> {
@@ -276,16 +303,10 @@ impl Engine {
 
     fn materialize_named_session_portals(&self, names: &[String]) -> Result<(), SQLError> {
         for name in names {
-            let mut state = self
-                .session
-                .portals
-                .lock()
-                .remove(name)
-                .ok_or_else(|| cursor_error(name, "does not exist", "34000"))?;
-            let _row_lock_statement = self.begin_row_lock_statement();
-            let result = materialize_portal_to_end(self, &mut state);
-            self.session.portals.lock().insert(name.clone(), state);
-            result?;
+            self.with_session_portal(name, |state| {
+                let _row_lock_statement = self.begin_row_lock_statement();
+                materialize_portal_to_end(self, state)
+            })?;
         }
         Ok(())
     }

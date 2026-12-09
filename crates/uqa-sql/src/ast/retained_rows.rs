@@ -20,6 +20,15 @@ pub struct RetainedRowSource {
     rows: usize,
 }
 
+impl uqa_core::memory::ObserveAllocations for RetainedRowSource {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.schema)
+    }
+}
+
 impl RetainedRowSource {
     pub fn new(
         relation: InternalRelationId,

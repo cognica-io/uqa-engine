@@ -99,6 +99,17 @@ pub struct PreparedInvalidationLog {
     levels: Vec<BTreeSet<PreparedCatalogChange>>,
 }
 
+impl uqa_core::memory::ObserveAllocations for PreparedInvalidationLog {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> std::result::Result<(), uqa_core::ValueRetentionError> {
+        // Catalog changes are fixed-size identities. The standard set does not expose its node capacity.
+        observer
+            .buffer::<BTreeSet<PreparedCatalogChange>>(self.levels.len(), self.levels.capacity())
+    }
+}
+
 impl PreparedInvalidationLog {
     pub fn invalidate_with_routines<'a>(
         &self,

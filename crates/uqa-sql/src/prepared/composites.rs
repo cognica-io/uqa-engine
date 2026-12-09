@@ -24,6 +24,17 @@ pub struct CompositeInputs {
     planned_scope: Option<DescriptorSet>,
 }
 
+impl uqa_core::memory::ObserveAllocations for CompositeInputs {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.original)?;
+        observer.child(&self.planned)?;
+        observer.child(&self.planned_scope)
+    }
+}
+
 impl CompositeInputs {
     pub(super) fn has_inputs(&self) -> bool {
         !self.original.is_empty()

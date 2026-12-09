@@ -24,6 +24,9 @@ type Entry<K, V> = Arc<Budgeted<(K, V)>>;
 type SharedNode<K, V> = Arc<Budgeted<Node<K, V>>>;
 type Link<K, V> = Option<SharedNode<K, V>>;
 
+use crate::memory::{AllocationObserver, ObserveAllocations};
+use crate::ValueRetentionError;
+
 struct Node<K, V> {
     entry: Entry<K, V>,
     left: Link<K, V>,
@@ -31,11 +34,31 @@ struct Node<K, V> {
     height: u8,
 }
 
+impl<K: ObserveAllocations, V: ObserveAllocations> ObserveAllocations for Node<K, V> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.entry)?;
+        observer.child(&self.left)?;
+        observer.child(&self.right)
+    }
+}
+
 /// A persistent ordered map with logarithmic lookup, insertion and deletion. Cloning shares a root without copying entries or allocating. Updates reserve their complete path construction before mutation. Insertion reuses unique nodes; immutable deletion copies the affected paths and rotation pivots. Unchanged entries and subtrees keep their original reservations until their last root is dropped. Keys and values retain their separately owned payloads.
 pub struct BudgetedSharedMap<K, V> {
     root: Link<K, V>,
     len: usize,
     memory: MemoryBudget,
+}
+
+impl<K: ObserveAllocations, V: ObserveAllocations> ObserveAllocations for BudgetedSharedMap<K, V> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.root)
+    }
 }
 
 /// An exclusively borrowed insertion with its key comparisons and structural allowance already complete. Dropping it leaves the original root unchanged; publication supplies the separately owned value without another comparison or admission.
@@ -55,6 +78,17 @@ impl<K, V> PreparedSharedMapInsert<'_, K, V> {
 pub struct BudgetedSharedMapSnapshot<K, V> {
     root: Link<K, V>,
     len: usize,
+}
+
+impl<K: ObserveAllocations, V: ObserveAllocations> ObserveAllocations
+    for BudgetedSharedMapSnapshot<K, V>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.root)
+    }
 }
 
 impl<K, V> Clone for BudgetedSharedMapSnapshot<K, V> {

@@ -28,6 +28,16 @@ pub struct RelationIdentity {
     pub name: String,
 }
 
+impl crate::memory::ObserveAllocations for RelationIdentity {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut crate::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), crate::ValueRetentionError> {
+        observer.child(&self.schema)?;
+        observer.child(&self.name)
+    }
+}
+
 impl RelationIdentity {
     pub fn new(schema: impl Into<String>, name: impl Into<String>) -> Self {
         Self {

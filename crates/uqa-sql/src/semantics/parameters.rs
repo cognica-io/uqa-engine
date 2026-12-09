@@ -38,6 +38,18 @@ pub struct ParameterScopes<T> {
     functions: Vec<BTreeMap<String, T>>,
 }
 
+impl<T: uqa_core::memory::ObserveAllocations> uqa_core::memory::ObserveAllocations
+    for ParameterScopes<T>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.transaction)?;
+        observer.child(&self.functions)
+    }
+}
+
 impl<T> Default for ParameterScopes<T> {
     fn default() -> Self {
         Self {

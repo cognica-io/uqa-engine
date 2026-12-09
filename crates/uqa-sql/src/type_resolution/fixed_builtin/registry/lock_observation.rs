@@ -54,6 +54,7 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(LockObservation, LockObservation::MultiXactMembers),
     declaration!(LockObservation, LockObservation::Activity),
     declaration!(LockObservation, LockObservation::SharedMemoryAllocations),
+    declaration!(LockObservation, LockObservation::BackendMemoryContexts),
     declaration!(
         LockObservation,
         LockObservation::SharedMemoryAllocationsNUMA

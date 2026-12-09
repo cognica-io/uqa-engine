@@ -531,13 +531,15 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
     }
 }
 
+pub(crate) const INTEGER_ARRAY_OID: i64 = 1007;
+
 pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
     match ty {
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::SmallInteger => 1005,
-        ColumnType::Integer => 1007,
+        ColumnType::Integer => INTEGER_ARRAY_OID,
         ColumnType::BigInteger => 1016,
         ColumnType::Oid => 1028,
         ColumnType::Xid => 1011,

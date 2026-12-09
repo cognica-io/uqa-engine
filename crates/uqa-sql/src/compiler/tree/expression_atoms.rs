@@ -10,7 +10,7 @@ use super::{
     compile_expr, compile_qualified_name, compile_sort_options, compile_window_frame, Expr,
     NodeEnum, OrderBy, Result, SQLError, Value, WindowReference, WindowReferenceKind, WindowSpec,
 };
-use crate::ast::{FunctionBinding, FunctionOrderSyntax};
+use crate::ast::{FunctionBinding, FunctionOrderSyntax, WindowDefinitionSyntax};
 
 mod production;
 pub(in crate::compiler) use production::{
@@ -245,7 +245,7 @@ fn compile_window_spec_parts(
     let frame = compile_window_frame(w)?;
     Ok(WindowSpec {
         definition: None,
-        raw_definition: Some(super::window::raw_definition(w)),
+        raw_definition: Some(WindowDefinitionSyntax::from_definition(w)),
         reference,
         partition_by,
         order_by,

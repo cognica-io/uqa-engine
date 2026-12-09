@@ -134,6 +134,7 @@ fn register_definition(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     let _statement_thread = super::thread_context::StatementThreadContext {
+        portal: super::portal::ActivePortal::current(),
         retained_rows: crate::query::sources::retained_source::RetainedRowContext::current(),
         io: uqa_core::io_usage::IOContext::current(),
         regex_cache: uqa_sql::expr::current_regex_cache(),

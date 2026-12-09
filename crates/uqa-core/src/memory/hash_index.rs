@@ -30,6 +30,18 @@ pub struct BudgetedHashIndex<K, V, H> {
     len: usize,
 }
 
+impl<K: super::ObserveAllocations, V: super::ObserveAllocations, H> super::ObserveAllocations
+    for BudgetedHashIndex<K, V, H>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut super::AllocationObserver<'a, '_>,
+    ) -> Result<(), crate::ValueRetentionError> {
+        observer.buffer::<Option<Entry<K, V>>>(self.len, self.buckets.capacity())?;
+        observer.entries(self.iter())
+    }
+}
+
 impl<K: Eq + Hash, V, H: BuildHasher> BudgetedHashIndex<K, V, H> {
     pub fn build<E: From<MemoryError>>(
         budget: &MemoryBudget,

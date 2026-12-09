@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::SchemaAuthorization {
+syntax_enum!(observe crate::ast::SchemaAuthorization {
     Role(value0),
     CurrentUser,
     SessionUser

@@ -12,6 +12,16 @@ use crate::ast::InternalColumnRef;
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct RelationPresence(Option<Arc<PresenceBindings>>);
 
+impl uqa_core::memory::ObserveAllocations for RelationPresence {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+super::observation::fields!(PresenceBindings, [bindings], [_memory]);
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct PresenceBindings {
     bindings: SchemaMap<Box<str>, InternalColumnRef>,

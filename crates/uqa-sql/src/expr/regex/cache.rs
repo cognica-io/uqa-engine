@@ -12,7 +12,9 @@ use std::{
     rc::Rc,
     sync::{Arc, Mutex},
 };
-use uqa_core::memory::{BudgetedString, BudgetedVec, MemoryBudget, MemoryError, MemoryReservation};
+use uqa_core::memory::{
+    AllocationUsage, BudgetedString, BudgetedVec, MemoryBudget, MemoryError, MemoryReservation,
+};
 use uqa_pg_regex::{CompileFlags, RegexCollation, RegexResources, RetainedRegex};
 
 const CAPACITY: usize = 32;
@@ -101,6 +103,31 @@ struct Entries {
     generation: u64,
 }
 
+/// Borrow the cache allocation and the live compiled patterns while their storage is stable.
+pub struct RegexCacheMemory<'a>(std::sync::MutexGuard<'a, Entries>);
+
+impl RegexCacheMemory<'_> {
+    pub fn index(&self) -> AllocationUsage {
+        AllocationUsage {
+            used_bytes: size_of_val(self.0.values.as_slice()),
+            allocated_bytes: self.0.values.capacity() * size_of::<Entry>(),
+        }
+    }
+
+    pub fn patterns(&self) -> impl Iterator<Item = (&str, AllocationUsage, usize)> {
+        self.0.values.iter().map(|entry| {
+            let (pattern, _) = entry.key.parts();
+            let usage = AllocationUsage {
+                used_bytes: entry.regex.reserved_bytes() + entry.key.bytes.len(),
+                allocated_bytes: entry.reserved_bytes(),
+            };
+            let blocks =
+                entry.regex.allocation_count() + usize::from(entry.key.bytes.capacity() != 0);
+            (pattern, usage, blocks)
+        })
+    }
+}
+
 /// A logical session's bounded regular-expression cache. The supplied allowance owns pattern keys, cache slots and compiled contexts. Active calls temporarily remove their entry so independent workers never serialize matching on this lock. In-flight entries remain charged; at most 32 completed patterns are retained.
 pub struct RegexCache {
     pub(super) budget: MemoryBudget,
@@ -108,6 +135,14 @@ pub struct RegexCache {
 }
 
 impl RegexCache {
+    pub fn memory(&self) -> RegexCacheMemory<'_> {
+        RegexCacheMemory(
+            self.entries
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        )
+    }
+
     pub fn new(budget: MemoryBudget) -> Self {
         Self {
             budget,

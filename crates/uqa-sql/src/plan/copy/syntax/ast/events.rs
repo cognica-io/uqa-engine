@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::CreateRule {
+syntax_struct!(observe crate::ast::CreateRule {
     name,
     table,
     event,
@@ -16,7 +16,7 @@ syntax_struct!(crate::ast::CreateRule {
     or_replace
 });
 
-syntax_struct!(crate::ast::CreateTrigger {
+syntax_struct!(observe crate::ast::CreateTrigger {
     name,
     table,
     function,
@@ -33,54 +33,54 @@ syntax_struct!(crate::ast::CreateTrigger {
     or_replace
 });
 
-syntax_struct!(crate::ast::DropRule {
+syntax_struct!(observe crate::ast::DropRule {
     name,
     table,
     if_exists,
     cascade
 });
 
-syntax_struct!(crate::ast::DropTrigger {
+syntax_struct!(observe crate::ast::DropTrigger {
     name,
     table,
     if_exists,
     cascade
 });
 
-syntax_enum!(crate::ast::EventEnableMode {
+syntax_enum!(observe crate::ast::EventEnableMode {
     Origin,
     Disabled,
     Replica,
     Always
 });
 
-syntax_enum!(crate::ast::RuleEvent {
+syntax_enum!(observe crate::ast::RowCommand {
     Select,
     Insert,
     Update,
     Delete
 });
 
-syntax_enum!(crate::ast::TriggerDeferrability {
+syntax_enum!(observe crate::ast::TriggerDeferrability {
     NotDeferrable,
     InitiallyImmediate,
     InitiallyDeferred
 });
 
-syntax_enum!(crate::ast::TriggerEvent {
+syntax_enum!(observe crate::ast::TriggerEvent {
     Insert,
     Update,
     Delete,
     Truncate
 });
 
-syntax_enum!(crate::ast::TriggerTiming {
+syntax_enum!(observe crate::ast::TriggerTiming {
     Before,
     After,
     InsteadOf
 });
 
-syntax_struct!(crate::ast::TriggerTransitionRelation {
+syntax_struct!(observe crate::ast::TriggerTransitionRelation {
     name,
     is_new,
     is_table

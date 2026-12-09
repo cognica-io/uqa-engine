@@ -30,6 +30,22 @@ pub(crate) struct RecordMetadata {
     pub descriptor: Option<Arc<RecordDescriptor>>,
 }
 
+super::observation::fields!(RecordMetadata, [types, descriptor], []);
+super::observation::fields!(RecordDescriptor, [types, names, fields], [memory]);
+
+impl uqa_core::memory::ObserveAllocations for RecordFieldMetadata {
+    fn observe_allocations<'a>(
+        &'a self,
+        _: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        let Self {
+            collation_oid: _,
+            sql_unknown: _,
+        } = self;
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RecordFieldMetadata {
     pub collation_oid: u32,

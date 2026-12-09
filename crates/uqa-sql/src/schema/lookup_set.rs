@@ -10,6 +10,17 @@ use uqa_core::memory::{Produced, ProductionControl};
 
 pub(crate) struct SchemaSet<T>(SchemaMap<T, ()>);
 
+impl<T: uqa_core::memory::ObserveAllocations> uqa_core::memory::ObserveAllocations
+    for SchemaSet<T>
+{
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
 impl<T> SchemaSet<T> {
     pub(in crate::schema) fn into_map(self) -> SchemaMap<T, ()> {
         self.0

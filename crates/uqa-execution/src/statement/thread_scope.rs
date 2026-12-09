@@ -10,6 +10,7 @@ use super::thread_context::StatementThreadContext;
 
 /// Keeps one statement's temporal input, cancellation and retained regex cache entered on the invoking thread until it drops, on every exit of the work it covers.
 pub struct StatementThreadScope {
+    _portal: super::portal::ActivePortalScope,
     _retained_rows: crate::query::sources::retained_source::RetainedRowThreadScope,
     _io: uqa_core::io_usage::IOScope,
     _regex_cache: uqa_sql::expr::RegexCacheScope,
@@ -20,6 +21,7 @@ pub struct StatementThreadScope {
 impl StatementThreadScope {
     pub(super) fn enter(context: &StatementThreadContext) -> Self {
         Self {
+            _portal: context.portal.enter(),
             _retained_rows: context.retained_rows.enter(),
             _io: context.io.enter(),
             _regex_cache: uqa_sql::expr::RegexCacheScope::enter(context.regex_cache.clone()),

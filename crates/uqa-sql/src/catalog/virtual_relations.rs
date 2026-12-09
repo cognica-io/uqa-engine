@@ -168,6 +168,7 @@ virtual_relations! {
     PgStatGSSAPI => ("pg_catalog", "pg_stat_gssapi", View, 12257, 126, 2561; 12_259, 12_258, 0x0),
     PgShmemAllocations => ("pg_catalog", "pg_shmem_allocations", View, 12134, 127, 2577; 12_136, 12_135, 0x0),
     PgShmemAllocationsNUMA => ("pg_catalog", "pg_shmem_allocations_numa", View, 12138, 128, 2593; 12_140, 12_139, 0x0),
+    PgBackendMemoryContexts => ("pg_catalog", "pg_backend_memory_contexts", View, 12142, 131, 2641; 12_144, 12_143, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -364,6 +365,12 @@ impl VirtualRelation {
             });
         }
         match self {
+            Self::PgBackendMemoryContexts => Some(RecordFunctionView {
+                routine: super::backend_memory_contexts::ROUTINE,
+                alias: super::backend_memory_contexts::ROUTINE.name,
+                columns: super::backend_memory_contexts::NAMES,
+                activity: None,
+            }),
             Self::PgLocks => Some(RecordFunctionView {
                 routine: super::lock_status::ROUTINE,
                 alias: "l",

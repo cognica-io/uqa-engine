@@ -6,7 +6,7 @@
 
 //! Borrowed observation of the executable's live, directly owned storage.
 
-use super::{CommandPlan, UnifiedPlan};
+use super::UnifiedPlan;
 use crate::{result::explain::ExplainPlanningMemory, SQLError};
 use uqa_core::memory::{
     AllocationObserver, AllocationUsage, ObserveAllocations, ProductionControl,
@@ -33,24 +33,6 @@ impl UnifiedPlan {
             used_bytes: usage.used_bytes,
             allocated_bytes: usage.allocated_bytes,
         })
-    }
-}
-
-impl ObserveAllocations for CommandPlan {
-    fn observe_allocations<'a>(
-        &'a self,
-        observer: &mut AllocationObserver<'a, '_>,
-    ) -> Result<(), ValueRetentionError> {
-        match self {
-            Self::Insert(plan) => observer.child(plan),
-            Self::Update(plan) => observer.child(plan),
-            Self::Delete(plan) => observer.child(plan),
-            Self::Merge(plan) => observer.child(plan),
-            _ => Err(ValueRetentionError::Malformed {
-                kind: "executable plan",
-                reason: "utility command has a separate planning boundary".into(),
-            }),
-        }
     }
 }
 

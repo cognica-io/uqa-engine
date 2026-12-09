@@ -21,6 +21,18 @@ enum DescriptorOwner {
 #[derive(Debug, Clone)]
 pub struct OwnedCompositeTypeDescriptor(DescriptorOwner);
 
+impl uqa_core::memory::ObserveAllocations for OwnedCompositeTypeDescriptor {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match &self.0 {
+            DescriptorOwner::Retained(owner) => observer.child(owner),
+            DescriptorOwner::Produced(owner) => observer.child(owner),
+        }
+    }
+}
+
 impl OwnedCompositeTypeDescriptor {
     /// Share metadata that an existing catalog owner already retains, without copying its attributes.
     pub fn retained(descriptor: Arc<CompositeTypeDescriptor>) -> Self {

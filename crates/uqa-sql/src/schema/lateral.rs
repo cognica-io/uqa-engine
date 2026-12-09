@@ -20,6 +20,32 @@ enum Denial {
     MutationTarget,
 }
 
+impl uqa_core::memory::ObserveAllocations for Denial {
+    fn observe_allocations<'a>(
+        &'a self,
+        _: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self {
+            Self::Join | Self::MutationTarget => Ok(()),
+        }
+    }
+}
+super::observation::fields!(DiagnosticNamespace, [name, columns], [memory]);
+super::observation::fields!(
+    LateralRestrictions,
+    [
+        qualifiers,
+        columns,
+        ambiguous_qualifiers,
+        namespaces,
+        column_namespaces,
+        unavailable_ambiguous_columns,
+        unavailable_qualifiers,
+        unavailable_columns
+    ],
+    [memory]
+);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DiagnosticNamespace {
     name: Box<str>,

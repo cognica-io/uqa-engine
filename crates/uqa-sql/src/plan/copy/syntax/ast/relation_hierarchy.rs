@@ -6,26 +6,26 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::PartitionBound {
+syntax_enum!(observe crate::ast::PartitionBound {
     Default,
     List(value0),
     Range { lower, upper },
     Hash { modulus, remainder }
 });
 
-syntax_struct!(crate::ast::PartitionIdentityOverride { column, original });
+syntax_struct!(observe crate::ast::PartitionIdentityOverride { column, original });
 
-syntax_enum!(crate::ast::PartitionRangeDatum {
+syntax_enum!(observe crate::ast::PartitionRangeDatum {
     MinValue,
     Value(value0),
     MaxValue
 });
 
-syntax_struct!(crate::ast::PartitionSpec { strategy, keys });
+syntax_struct!(observe crate::ast::PartitionSpec { strategy, keys });
 
-syntax_enum!(crate::ast::PartitionStrategy { List, Range, Hash });
+syntax_enum!(observe crate::ast::PartitionStrategy { List, Range, Hash });
 
-syntax_struct!(crate::ast::TableHierarchy {
+syntax_struct!(observe crate::ast::TableHierarchy {
     parents,
     parent_sequence_numbers,
     partition_spec,

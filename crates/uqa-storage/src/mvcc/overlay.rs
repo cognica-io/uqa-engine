@@ -54,6 +54,15 @@ struct Change {
     write: PreparedRecordWrite,
 }
 
+impl uqa_core::memory::ObserveAllocations for Change {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.write)
+    }
+}
+
 impl Change {
     fn new(write: PreparedRecordWrite, revision: PrivateRecordRevision) -> Self {
         Self {
@@ -258,6 +267,17 @@ pub struct PrivateRecordChanges {
 }
 
 impl PrivateRecordChanges {
+    /// Observe the writable handle retained with its corresponding immutable command snapshot. The snapshot visits the record and spill roots that both handles reference.
+    pub fn observe_writer_handle<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        if observer.shared_owner(&*self.owner)? {
+            observer.allocation(size_of::<Owner>(), size_of::<Owner>())?;
+        }
+        Ok(())
+    }
+
     /// An independent writable owner over the same evaluated roots. Later writes and savepoint operations do not change the original owner; unchanged records and spill runs keep their existing allocation leases.
     pub fn fork(&self) -> Self {
         let state = self.owner.state.lock();
@@ -692,6 +712,18 @@ pub struct PrivateRecordSnapshot {
     scopes: Option<Box<PrivateRecordSnapshot>>,
     revision: Option<PrivateRecordRevision>,
     _memory: MemoryReservation,
+}
+
+impl uqa_core::memory::ObserveAllocations for PrivateRecordSnapshot {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.records)?;
+        observer.child(&self.runs)?;
+        observer.child(&self.sources)?;
+        observer.child(&self.scopes)
+    }
 }
 
 impl PrivateRecordSnapshot {

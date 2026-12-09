@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::RoleSpecification {
+syntax_enum!(observe crate::ast::RoleSpecification {
     Named(value0),
     CurrentUser,
     SessionUser

@@ -6,17 +6,17 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::RowPolicyStmt {
+syntax_struct!(observe crate::ast::RowPolicyStmt {
     table,
     name,
     action
 });
-syntax_struct!(crate::ast::RowPolicyClauses {
+syntax_struct!(observe crate::ast::RowPolicyClauses {
     roles,
     using,
     with_check
 });
-syntax_enum!(crate::ast::RowPolicyAction {
+syntax_enum!(observe crate::ast::RowPolicyAction {
     Create { command, permissive, clauses }, Alter(value), Rename(value), Drop { if_exists, cascade }
 });
 

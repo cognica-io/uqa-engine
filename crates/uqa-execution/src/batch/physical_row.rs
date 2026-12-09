@@ -11,6 +11,10 @@ use super::{
     INLINE_ROW_FRAGMENTS, NULL_SLOT, NULL_VALUE,
 };
 
+use uqa_core::{
+    memory::{AllocationObserver, ObserveAllocations},
+    ValueRetentionError,
+};
 use uqa_storage::document_store::{
     SharedDocumentProjection, SharedDocumentRow, SharedDocumentValues,
 };
@@ -55,6 +59,21 @@ impl PartialEq for RowFragment {
                     && values.len() == *width
                     && values.iter().all(|stored| stored == *value)
             }
+        }
+    }
+}
+
+impl ObserveAllocations for RowFragment {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        match self {
+            Self::Stored { values, projection } => {
+                observer.child(values)?;
+                observer.child(projection)
+            }
+            Self::Constant { .. } => Ok(()),
         }
     }
 }
@@ -185,6 +204,22 @@ pub struct PhysicalRow {
     pub(super) fragments: RowFragments,
     pub(super) lock_origins: Option<Arc<RowLockOrigins>>,
     pub(crate) tuple_slot: super::TupleSlot,
+}
+
+impl ObserveAllocations for PhysicalRow {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Self {
+            fragments,
+            lock_origins,
+            tuple_slot,
+        } = self;
+        observer.child(fragments)?;
+        observer.child(lock_origins)?;
+        observer.child(tuple_slot)
+    }
 }
 
 impl PartialEq for PhysicalRow {

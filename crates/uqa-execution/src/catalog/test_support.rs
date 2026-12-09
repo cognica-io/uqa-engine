@@ -58,7 +58,9 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
             user_mappings: uqa_core::memory::RetainedValue::default(),
             foreign_tables: Arc::default(),
             sql_user_functions: uqa_core::memory::RetainedValue::default(),
-            role_memberships: uqa_core::memory::RetainedValue::default(),
+            role_memberships: uqa_core::memory::RetainedValue::new(
+                uqa_sql::catalog::roles::RoleMemberships::initial_catalog(),
+            ),
             domains: uqa_core::memory::RetainedValue::default(),
             enums: uqa_core::memory::RetainedValue::default(),
             ranges: uqa_core::memory::RetainedValue::default(),
@@ -84,7 +86,9 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
             graph_catalog_oids: uqa_core::memory::RetainedValue::default(),
             foreign_table_security: Arc::default(),
             system_relation_security: uqa_core::memory::RetainedValue::default(),
-            roles: uqa_core::memory::RetainedValue::default(),
+            roles: uqa_core::memory::RetainedValue::new(
+                uqa_sql::catalog::roles::RoleDefinitions::initial_catalog(),
+            ),
             triggers: uqa_core::memory::RetainedValue::default(),
             rules: uqa_core::memory::RetainedValue::default(),
         },

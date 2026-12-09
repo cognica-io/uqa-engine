@@ -96,7 +96,6 @@ fn start_streaming_portal(engine: &Engine, state: &mut SessionPortalState) {
     );
     let SessionPortalData::Pending {
         query,
-        params,
         table_snapshots,
         view_snapshots,
         sql_function_snapshots,
@@ -114,12 +113,7 @@ fn start_streaming_portal(engine: &Engine, state: &mut SessionPortalState) {
         state.transaction_origin,
     );
     state.data = SessionPortalData::Streaming {
-        worker: super::worker::start_session_portal_worker(
-            worker_engine,
-            query,
-            params,
-            state.scrollable,
-        ),
+        worker: super::worker::start_session_portal_worker(worker_engine, query, state.scrollable),
         materialized: None,
         forward_rows: 0,
         eof: false,
@@ -507,7 +501,6 @@ pub(super) fn materialize_portal_to_end(
             ..
         } => SessionPortalData::Pending {
             query: restart.query,
-            params: restart.params,
             table_snapshots: restart.table_snapshots,
             view_snapshots: restart.view_snapshots,
             sql_function_snapshots: restart.sql_function_snapshots,

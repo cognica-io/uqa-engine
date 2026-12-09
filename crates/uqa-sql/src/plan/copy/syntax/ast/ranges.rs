@@ -17,10 +17,10 @@ syntax_enum!(crate::ast::RangeSubtype {
     TimestampTz
 });
 
-syntax_struct!(crate::ast::CreateRange { name, options });
-syntax_struct!(crate::ast::RangeOption {
+syntax_struct!(observe crate::ast::CreateRange { name, options });
+syntax_struct!(observe crate::ast::RangeOption {
     name,
     value,
     position
 });
-syntax_enum!(crate::ast::RangeOptionValue { Type(value0), Name(value0), Invalid });
+syntax_enum!(observe crate::ast::RangeOptionValue { Type(value0), Name(value0), Invalid });

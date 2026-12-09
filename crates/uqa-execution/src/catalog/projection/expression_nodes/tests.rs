@@ -15,9 +15,6 @@ fn encode_projection(sql: &str) -> Result<Node, SQLError> {
         panic!("expected SELECT");
     };
     let mut snapshot = empty_catalog().snapshot().clone();
-    snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
-        uqa_sql::catalog::roles::RoleDefinitions::initial_catalog(),
-    );
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         uqa_sql::catalog::security::BoundSchemaSecurity::initial_catalog(),
     );

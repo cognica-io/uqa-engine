@@ -16,6 +16,17 @@ pub struct Batch {
     pub rows: Vec<PhysicalRow>,
 }
 
+impl uqa_core::memory::ObserveAllocations for Batch {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        let Self { schema, rows } = self;
+        observer.child(schema)?;
+        observer.child(rows)
+    }
+}
+
 impl Batch {
     /// Compatibility constructor for named rows entering the physical engine. The resulting batch is positional immediately; maps do not flow to the next operator.
     pub fn new(schema: RowSchema, rows: Vec<ResultRow>) -> Self {

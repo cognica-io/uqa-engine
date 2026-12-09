@@ -122,12 +122,7 @@ impl BackendCommand {
         }
         self.state_change = Some(now);
         if let Some((sql, buffer_bytes)) = query {
-            // PostgreSQL reserves one byte of the activity buffer for the terminator.
-            let mut end = sql.len().min(buffer_bytes.saturating_sub(1));
-            while !sql.is_char_boundary(end) {
-                end -= 1;
-            }
-            self.replace_query(&sql[..end]);
+            self.replace_query(super::display_buffer_text(sql, buffer_bytes));
             self.query_start = Some(now);
         }
     }

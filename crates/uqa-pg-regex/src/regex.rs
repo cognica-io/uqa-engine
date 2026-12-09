@@ -209,6 +209,13 @@ impl<R: RegexResources> RetainedRegex<R> {
             .map_or(0, OwnedContext::reserved_bytes)
     }
 
+    /// Number of live allocations in the compiled expression, including its heap context.
+    pub fn allocation_count(&self) -> usize {
+        self.context
+            .as_ref()
+            .map_or(0, OwnedContext::allocation_count)
+    }
+
     /// Search with the current invocation's scratch allowance and cancellation hooks.
     pub fn exec(
         &mut self,

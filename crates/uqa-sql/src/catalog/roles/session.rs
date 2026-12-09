@@ -17,6 +17,18 @@ pub struct SessionAuthorization {
     effective: Arc<RoleBinding>,
 }
 
+impl uqa_core::memory::ObserveAllocations for SessionAuthorization {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.authenticated)?;
+        observer.child(&self.session)?;
+        observer.child(&self.selected)?;
+        observer.child(&self.effective)
+    }
+}
+
 impl Default for SessionAuthorization {
     fn default() -> Self {
         Self::new(

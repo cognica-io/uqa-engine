@@ -6,9 +6,9 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::AlterDomain { name, action });
+syntax_struct!(observe crate::ast::AlterDomain { name, action });
 
-syntax_enum!(crate::ast::AlterDomainAction {
+syntax_enum!(observe crate::ast::AlterDomainAction {
     SetDefault { expression },
     AddCheck { constraint },
     AddNotNull { constraint },
@@ -16,7 +16,7 @@ syntax_enum!(crate::ast::AlterDomainAction {
     ValidateConstraint { name }
 });
 
-syntax_struct!(crate::ast::CreateDomain {
+syntax_struct!(observe crate::ast::CreateDomain {
     name,
     base,
     collation,
@@ -26,14 +26,14 @@ syntax_struct!(crate::ast::CreateDomain {
     checks
 });
 
-syntax_struct!(crate::ast::DomainCheck {
+syntax_struct!(observe crate::ast::DomainCheck {
     name,
     catalog_identity,
     expression,
     validated
 });
 
-syntax_struct!(crate::ast::DomainNotNull {
+syntax_struct!(observe crate::ast::DomainNotNull {
     name,
     catalog_identity
 });

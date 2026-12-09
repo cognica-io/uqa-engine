@@ -19,6 +19,16 @@ pub struct PreparedAnalysisDependencies {
     pub routines: OwnedSet<[u8; 16]>,
 }
 
+impl uqa_core::memory::ObserveAllocations for PreparedAnalysisDependencies {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.relations)?;
+        observer.child(&self.routines)
+    }
+}
+
 /// An exact provider-owned revision whose representation and retained resources stay opaque to SQL. Equality invokes the original type's equality; no serialization, hash or pointer-to-integer conversion discards its identity lifetime.
 #[derive(Clone)]
 pub struct PreparedDependencyRevision(Arc<dyn RevisionEquality>);
@@ -90,6 +100,31 @@ pub struct PreparedDependencySnapshot {
     pub global_catalog: Option<PreparedDependencyRevision>,
     pub relations: OwnedMap<u32, Option<PreparedDependencyRevision>>,
     pub routines: OwnedMap<[u8; 16], Option<PreparedDependencyRevision>>,
+}
+
+impl uqa_core::memory::ObserveAllocations for PreparedDependencySnapshot {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.global_catalog)?;
+        observer.child(&self.relations)?;
+        observer.child(&self.routines)
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for PreparedDependencyRevision {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        // The cache owns this immutable revision. Additional catalog resources referenced by the opaque provider remain in their provider's scope.
+        if observer.shared_owner(self.0.as_ref())? {
+            let bytes = size_of_val(self.0.as_ref());
+            observer.allocation(bytes, bytes)?;
+        }
+        Ok(())
+    }
 }
 
 impl PreparedDependencySnapshot {

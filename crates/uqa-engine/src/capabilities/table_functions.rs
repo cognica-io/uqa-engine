@@ -26,6 +26,12 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn backend_memory_rows(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::backend_memory::stream(self, control)
+    }
     fn shared_memory_rows(
         &self,
         view: uqa_sql::catalog::shared_memory::SharedMemoryView,

@@ -49,6 +49,19 @@ struct Owner<const BYTES: usize> {
     faults: tests::Faults,
 }
 
+impl<const BYTES: usize> uqa_core::memory::ObserveAllocations for BlockTemporaryFile<BYTES> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        if observer.shared_owner(self.owner.as_ref())? {
+            let bytes = size_of_val(self.owner.as_ref());
+            observer.allocation(bytes, bytes)?;
+        }
+        observer.child(&self.path)
+    }
+}
+
 pub struct TemporaryFileMetadata {
     length: u64,
 }

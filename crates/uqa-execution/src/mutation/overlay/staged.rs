@@ -37,6 +37,16 @@ pub(super) struct StagedRows {
     spilled_rows: u64,
 }
 
+impl uqa_core::memory::ObserveAllocations for StagedRows {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.memory)?;
+        observer.child(&self.spilled)
+    }
+}
+
 impl StagedRows {
     pub(super) fn new(control: &StorageReadControl) -> Self {
         Self {
