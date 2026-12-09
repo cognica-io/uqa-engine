@@ -92,7 +92,8 @@ impl TupleVersionMark {
     pub async fn read_image(
         input: &mut uqa_core::image_io::AsyncImageInput<'_>,
     ) -> StorageBackendResult<Self> {
-        Ok(TupleVersionRecord::read_image(input).await?.mark)
+        TupleVersionMark::try_from(TupleVersionRecord::read_image(input).await?)
+            .map_err(VersionError::into_storage_error)
     }
 
     /// The tag identifies the xmax namespace. A trailing command word exists only for a version that was retired.
@@ -101,7 +102,7 @@ impl TupleVersionMark {
     }
 
     pub fn decode(bytes: &[u8]) -> VersionResult<Self> {
-        Ok(TupleVersionRecord::decode(bytes)?.mark)
+        TupleVersionRecord::decode(bytes)?.try_into()
     }
 
     fn decode_payload(bytes: &[u8]) -> VersionResult<Self> {
@@ -176,7 +177,7 @@ pub trait TupleMarkRecordLayout: Send + Sync {
         record: TupleVersionRecord,
         control: &StorageReadControl,
     ) -> VersionResult<BudgetedVec<u8>> {
-        self.encode(table, location, record.mark, control)
+        self.encode(table, location, record.try_into()?, control)
     }
 
     fn decode_record(

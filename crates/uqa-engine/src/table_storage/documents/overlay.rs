@@ -144,11 +144,26 @@ impl Engine {
                 self.command_indexed_document(&table, fields, metadata, &control)
             })
             .transpose()?;
-        let mut overlays = self.session.command_mutation_overlays.lock();
-        let overlay = overlays.last_mut().ok_or_else(|| {
-            SQLError::Internal("stage document without an active command overlay".into())
-        })?;
-        overlay.stage_evaluated(&table, doc_id, document, &control)
+        let metadata = document.as_ref().map(|row| row.metadata);
+        let write = || {
+            let mut overlays = self.session.command_mutation_overlays.lock();
+            let overlay = overlays.last_mut().ok_or_else(|| {
+                SQLError::Internal("stage document without an active command overlay".into())
+            })?;
+            overlay.stage_evaluated(&table, doc_id, document, &control)
+        };
+        if let Some(metadata) = metadata {
+            let state = self.require_table(&table)?;
+            state.tuple_versions.install_document(
+                state.document_id_namespace(),
+                doc_id,
+                metadata,
+                &control,
+                write,
+            )
+        } else {
+            write()
+        }
     }
 
     fn command_indexed_document(

@@ -329,18 +329,11 @@ impl Engine {
         metadata: Option<uqa_storage::DocumentMetadata>,
     ) -> Result<(), SQLError> {
         let known_new = inserted.is_vacant();
-        let Some(table_name) = self
+        let table_name = self
             .try_resolve_table_name(table)
             .map_err(|err| SQLError::Internal(format!("resolve table `{table}`: {err}")))?
-        else {
-            return Err(SQLError::UnknownTable(table.to_string()));
-        };
-        let Some(t) = self
-            .try_table(table)
-            .map_err(|err| SQLError::Internal(format!("resolve table `{table}`: {err}")))?
-        else {
-            return Err(SQLError::UnknownTable(table.to_string()));
-        };
+            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
+        let t = self.require_table(table)?;
         let (existed, source) = if known_new {
             (false, None)
         } else {
@@ -402,11 +395,19 @@ impl Engine {
         let unused = inserted.is_unused().then(|| t.document_id_namespace());
         let mut store = t.document_store.write();
         let stored = uqa_storage::StoredDocument::with_metadata(document, metadata);
-        match unused {
-            Some(namespace) => store.put_stored_unused(doc_id, stored, namespace),
-            None => store.put_stored(doc_id, stored),
-        }
-        .map_err(|err| crate::table_storage::document_store_write_error(&err))?;
+        t.tuple_versions.install_document(
+            t.document_id_namespace(),
+            doc_id,
+            metadata,
+            &self.query_retention_control()?,
+            || {
+                match unused {
+                    Some(namespace) => store.put_stored_unused(doc_id, stored, namespace),
+                    None => store.put_stored(doc_id, stored),
+                }
+                .map_err(|err| crate::table_storage::document_store_write_error(&err))
+            },
+        )?;
         if let (Some(catalog), Some(location)) =
             (self.serialized_tuple_catalog(&t), metadata.tuple_location())
         {
@@ -433,7 +434,6 @@ impl Engine {
         } else {
             self.note_row_inserted(&table_name, doc_id)?;
         }
-        self.publish_command_document(&table_name, doc_id)?;
-        Ok(())
+        self.publish_command_document(&table_name, doc_id)
     }
 }

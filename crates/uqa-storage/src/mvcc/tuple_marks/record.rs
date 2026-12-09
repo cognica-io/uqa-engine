@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A physical header keeps the identity of the row version that was locked or retired, even after its document revision is pruned.
+//! Each installed physical row version can be identified before its first lock and after rollback or heap pruning.
 
 use super::{
     StorageBackendResult, StorageReadControl, TupleVersionMark, TupleXmax, VersionError,
@@ -19,54 +19,118 @@ pub struct TupleVersionOrigin {
     pub xmin: Option<u32>,
 }
 
-/// Older physical records contain only the mutable header. An observed document supplies its origin when it next locks or retires the same slot.
+impl TupleVersionOrigin {
+    pub fn from_document(document: DocId, metadata: crate::DocumentMetadata) -> Self {
+        Self {
+            document,
+            xmin: metadata.tuple_xmin(),
+        }
+    }
+
+    pub(super) fn bind(
+        self,
+        previous: Option<TupleVersionRecord>,
+    ) -> VersionResult<TupleVersionRecord> {
+        if previous
+            .and_then(TupleVersionRecord::origin)
+            .is_some_and(|existing| existing != self)
+        {
+            return Err(VersionError::InvalidEncoding(
+                "physical tuple address has a different row origin",
+            ));
+        }
+        Ok(match previous.and_then(TupleVersionRecord::mark) {
+            Some(mark) => TupleVersionRecord::Marked {
+                origin: Some(self),
+                mark,
+            },
+            None => TupleVersionRecord::Installed(self),
+        })
+    }
+}
+
+/// A new row can carry a lock inherited from the version it replaces. Older marked records acquire their origin when the same row is observed again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TupleVersionRecord {
-    pub origin: Option<TupleVersionOrigin>,
-    pub mark: TupleVersionMark,
+pub enum TupleVersionRecord {
+    Installed(TupleVersionOrigin),
+    Marked {
+        origin: Option<TupleVersionOrigin>,
+        mark: TupleVersionMark,
+    },
 }
 
 impl From<TupleVersionMark> for TupleVersionRecord {
     fn from(mark: TupleVersionMark) -> Self {
-        Self { origin: None, mark }
+        Self::Marked { origin: None, mark }
+    }
+}
+
+impl TryFrom<TupleVersionRecord> for TupleVersionMark {
+    type Error = VersionError;
+
+    fn try_from(record: TupleVersionRecord) -> VersionResult<Self> {
+        record
+            .mark()
+            .ok_or(VersionError::InvalidEncoding("physical tuple has no xmax"))
     }
 }
 
 impl TupleVersionRecord {
-    // This tag is outside both the single-XID status tags and the MultiXact tag.
+    // Distinct tags keep a truncated marked header from decoding as an unmarked installation.
     const WITH_ORIGIN: u8 = 0xff;
+    const INSTALLED: u8 = 0xfd;
     const MAX_BYTES: usize =
         2 + size_of::<DocId>() + size_of::<u32>() + TupleXmax::ENCODED_LEN + size_of::<u32>();
+
+    pub const fn origin(self) -> Option<TupleVersionOrigin> {
+        match self {
+            Self::Installed(origin) => Some(origin),
+            Self::Marked { origin, .. } => origin,
+        }
+    }
+
+    pub const fn mark(self) -> Option<TupleVersionMark> {
+        match self {
+            Self::Installed(_) => None,
+            Self::Marked { mark, .. } => Some(mark),
+        }
+    }
 
     pub fn encode(self, control: &StorageReadControl) -> VersionResult<BudgetedVec<u8>> {
         control.check()?;
         let mut bytes = BudgetedVec::new(control.memory());
         let word = size_of::<u32>();
-        let origin_len = self.origin.map_or(0, |origin| {
+        let origin_len = self.origin().map_or(0, |origin| {
             2 + size_of::<DocId>() + usize::from(origin.xmin.is_some()) * word
         });
-        bytes.reserve(
-            origin_len
-                + TupleXmax::ENCODED_LEN
-                + usize::from(self.mark.retiring_command.is_some()) * word,
-        )?;
-        if let Some(origin) = self.origin {
-            bytes.push(Self::WITH_ORIGIN)?;
+        let mark = self.mark();
+        let mark_len = mark.map_or(0, |m| {
+            TupleXmax::ENCODED_LEN + usize::from(m.retiring_command.is_some()) * word
+        });
+        bytes.reserve(origin_len + mark_len)?;
+        if let Some(origin) = self.origin() {
+            bytes.push(if mark.is_some() {
+                Self::WITH_ORIGIN
+            } else {
+                Self::INSTALLED
+            })?;
             bytes.push(u8::from(origin.xmin.is_some()))?;
             bytes.extend_from_slice(&origin.document.to_le_bytes())?;
             if let Some(xmin) = origin.xmin {
                 bytes.extend_from_slice(&xmin.to_le_bytes())?;
             }
         }
-        bytes.extend_from_slice(&self.mark.xmax.to_le_bytes())?;
-        if let Some(command) = self.mark.retiring_command {
-            bytes.extend_from_slice(&command.to_le_bytes())?;
+        if let Some(mark) = mark {
+            bytes.extend_from_slice(&mark.xmax.to_le_bytes())?;
+            if let Some(command) = mark.retiring_command {
+                bytes.extend_from_slice(&command.to_le_bytes())?;
+            }
         }
         Ok(bytes)
     }
 
     pub fn decode(bytes: &[u8]) -> VersionResult<Self> {
-        let (origin, mark) = if let [Self::WITH_ORIGIN, with_xmin, body @ ..] = bytes {
+        if let [tag @ (Self::WITH_ORIGIN | Self::INSTALLED), with_xmin, body @ ..] = bytes {
             let invalid = || VersionError::InvalidEncoding("invalid physical tuple origin");
             let (document, tail) = body.split_first_chunk().ok_or_else(invalid)?;
             let (xmin, mark) = match with_xmin {
@@ -77,20 +141,24 @@ impl TupleVersionRecord {
                 }
                 _ => return Err(invalid()),
             };
-            (
-                Some(TupleVersionOrigin {
-                    document: DocId::from_le_bytes(*document),
-                    xmin,
-                }),
-                mark,
-            )
+            let origin = TupleVersionOrigin {
+                document: DocId::from_le_bytes(*document),
+                xmin,
+            };
+            if *tag == Self::INSTALLED {
+                if !mark.is_empty() {
+                    return Err(invalid());
+                }
+                Ok(Self::Installed(origin))
+            } else {
+                Ok(Self::Marked {
+                    origin: Some(origin),
+                    mark: TupleVersionMark::decode_payload(mark)?,
+                })
+            }
         } else {
-            (None, bytes)
-        };
-        Ok(Self {
-            origin,
-            mark: TupleVersionMark::decode_payload(mark)?,
-        })
+            TupleVersionMark::decode_payload(bytes).map(Into::into)
+        }
     }
 
     pub async fn read_image(
@@ -105,7 +173,9 @@ impl TupleVersionRecord {
             }
             used += count;
         }
-        input.end().await?;
+        if used == bytes.len() {
+            input.end().await?;
+        }
         Self::decode(&bytes[..used]).map_err(VersionError::into_storage_error)
     }
 }
@@ -134,19 +204,17 @@ impl TupleMarkWrite {
         self,
         previous: Option<TupleVersionRecord>,
     ) -> VersionResult<Option<TupleVersionRecord>> {
-        let existing = previous.and_then(|record| record.origin);
-        if let (Some(existing), Some(origin)) = (existing, self.origin) {
-            if existing != origin {
-                return Err(VersionError::InvalidEncoding(
-                    "physical tuple address has a different row origin",
-                ));
-            }
-        }
+        let previous = match self.origin {
+            Some(origin) => Some(origin.bind(previous)?),
+            None => previous,
+        };
         Ok(
-            (previous.map(|record| record.mark) == self.expected).then_some(TupleVersionRecord {
-                origin: existing.or(self.origin),
-                mark: self.replacement,
-            }),
+            (previous.and_then(TupleVersionRecord::mark) == self.expected).then_some(
+                TupleVersionRecord::Marked {
+                    origin: previous.and_then(TupleVersionRecord::origin),
+                    mark: self.replacement,
+                },
+            ),
         )
     }
 }
@@ -156,6 +224,50 @@ mod tests {
     use super::*;
     use crate::mvcc::{MultiXactStatus, TupleMarkChange};
     use std::num::NonZeroU32;
+
+    #[test]
+    fn physical_record_images_consume_the_end_once_and_reject_trailing_bytes() {
+        use std::io::{Read, Result};
+        struct End(bool);
+        impl Read for End {
+            fn read(&mut self, _: &mut [u8]) -> Result<usize> {
+                assert!(!self.0, "physical record requested input after EOF");
+                self.0 = true;
+                Ok(0)
+            }
+        }
+        let control = StorageReadControl::with_limit(4096);
+        let decode = |bytes: &[u8]| {
+            uqa_core::image_io::decode_image(
+                &mut bytes.chain(End(false)),
+                control.memory(),
+                control.cancellation(),
+                async |mut input| TupleVersionRecord::read_image(&mut input).await,
+            )
+        };
+        let origin = TupleVersionOrigin {
+            document: 7,
+            xmin: Some(11),
+        };
+        let mark = TupleVersionMark {
+            xmax: TupleXmax::single(NonZeroU32::MIN, MultiXactStatus::Update),
+            retiring_command: Some(0),
+        };
+        for record in [
+            TupleVersionRecord::Installed(origin),
+            mark.into(),
+            TupleVersionRecord::Marked {
+                origin: Some(origin),
+                mark,
+            },
+        ] {
+            let bytes = record.encode(&control).unwrap();
+            assert_eq!(decode(&bytes).unwrap(), record);
+            let mut extra = bytes.to_vec();
+            extra.push(0);
+            assert!(decode(&extra).is_err());
+        }
+    }
 
     #[test]
     fn records_preserve_full_document_ids_and_optional_creating_and_retiring_words() {
@@ -170,7 +282,7 @@ mod tests {
             assert_eq!(TupleVersionRecord::decode(&original).unwrap(), mark.into());
             for document in [0, u64::MAX] {
                 for xmin in [None, Some(0), Some(u32::MAX)] {
-                    let record = TupleVersionRecord {
+                    let record = TupleVersionRecord::Marked {
                         origin: Some(TupleVersionOrigin { document, xmin }),
                         mark,
                     };
@@ -190,6 +302,44 @@ mod tests {
     }
 
     #[test]
+    fn an_installed_slot_encodes_its_origin_without_a_lock_or_retiring_word() {
+        let control = StorageReadControl::with_limit(4096);
+        for xmin in [None, Some(0), Some(u32::MAX)] {
+            let origin = TupleVersionOrigin {
+                document: u64::MAX,
+                xmin,
+            };
+            let record = origin.bind(None).unwrap();
+            assert_eq!(record, TupleVersionRecord::Installed(origin));
+            let bytes = record.encode(&control).unwrap();
+            assert_eq!(TupleVersionRecord::decode(&bytes).unwrap(), record);
+            assert_eq!(record.mark(), None);
+            assert!(TupleVersionMark::decode(&bytes).is_err());
+            for end in 0..bytes.len() {
+                assert!(TupleVersionRecord::decode(&bytes[..end]).is_err());
+            }
+            let mut extra = bytes.to_vec();
+            extra.push(0);
+            assert!(TupleVersionRecord::decode(&extra).is_err());
+            let mark = TupleMarkChange::Lock(TupleXmax::single(
+                NonZeroU32::MIN,
+                MultiXactStatus::ForShare,
+            ))
+            .apply(None);
+            let marked = TupleMarkWrite::unbound(None, mark)
+                .apply(Some(record))
+                .unwrap()
+                .unwrap();
+            assert_eq!(marked.origin(), Some(origin));
+            assert_eq!(marked.mark(), Some(mark));
+            assert_eq!(origin.bind(Some(marked)).unwrap(), marked);
+            assert!(TupleVersionOrigin { document: 0, xmin }
+                .bind(Some(record))
+                .is_err());
+        }
+    }
+
+    #[test]
     fn updating_or_relocking_one_address_preserves_its_first_observed_origin() {
         let xmax = TupleXmax::single(NonZeroU32::MIN, MultiXactStatus::ForUpdate);
         let locked = TupleMarkChange::Lock(xmax).apply(None);
@@ -205,7 +355,7 @@ mod tests {
         let record = bind.apply(Some(locked.into())).unwrap().unwrap();
         assert_eq!(
             record,
-            TupleVersionRecord {
+            TupleVersionRecord::Marked {
                 origin: Some(origin),
                 mark: retired
             }
@@ -215,7 +365,7 @@ mod tests {
                 .apply(Some(record))
                 .unwrap()
                 .unwrap()
-                .origin,
+                .origin(),
             Some(origin)
         );
         assert_eq!(bind.apply(Some(record)).unwrap(), None);

@@ -75,7 +75,7 @@ impl TupleVersionMarks for VersionedKeyValueStore {
     ) -> StorageBackendResult<Option<TupleVersionMark>> {
         Ok(self
             .read_record(table, location, control)?
-            .map(|record| record.mark))
+            .and_then(TupleVersionRecord::mark))
     }
 
     fn read_record(

@@ -9,6 +9,7 @@ use super::{capture, prepare, repository, Engine, RestoreOptions, StorageReadCon
 use crate::tests::providers::Provider;
 use std::collections::BTreeMap;
 use uqa_core::DocId;
+use uqa_storage::mvcc::TupleVersionRecord;
 use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument, TupleLocation};
 
 fn document(value: i64) -> Document {
@@ -233,6 +234,158 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
     metadata(db, id).unwrap().tuple_location().unwrap()
 }
 
+fn physical_record(db: &Engine, location: TupleLocation) -> Option<TupleVersionRecord> {
+    let table = db.require_table("located").unwrap();
+    let directory = db.storage.tuple_mark_writer(&table.tuple_versions).unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    directory
+        .read_record(table.document_id_namespace(), location, &control)
+        .unwrap()
+}
+
+#[test]
+fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rollback() {
+    use uqa_storage::memory_capture::MemoryCaptureSource;
+
+    let observe = |db: &Engine| {
+        let state = db.require_table("located").unwrap();
+        let crate::state::TableTupleVersions::Memory(versions) = &state.tuple_versions else {
+            unreachable!()
+        };
+        let table = state.document_id_namespace();
+        let control = StorageReadControl::with_limit(4 << 20);
+        let saved = versions.read().freeze(&control).unwrap();
+        let mut records = BTreeMap::new();
+        let mut after = None;
+        while let Some((location, record)) = saved.next_record(table, after).unwrap() {
+            assert_eq!(
+                state
+                    .tuple_versions
+                    .read_mark(table, location, &control)
+                    .unwrap(),
+                record.mark()
+            );
+            records.insert(location, record);
+            after = Some(location);
+        }
+        let live = db
+            .sql("SELECT id,n,ctid,xmin FROM located ORDER BY id", &[])
+            .unwrap()
+            .rows;
+        (records, live)
+    };
+    let ((initial, before), (changed, after)) = compare_full_and_incremental_restores(
+        Provider::Memory,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer CHECK(n>0));
+                    CREATE INDEX located_n ON located(n); INSERT INTO located VALUES (1,1)",
+                &[],
+            )
+            .unwrap();
+            db.add_document(
+                "located",
+                9,
+                Document::from([("id".into(), Value::Int(9)), ("n".into(), Value::Int(1))]),
+            )
+            .unwrap();
+        },
+        |db| {
+            let fails = |sql, state| {
+                assert_eq!(
+                    db.sql(sql, &[]).unwrap_err().sqlstate(),
+                    Some(state),
+                    "{sql}"
+                );
+            };
+            fails("INSERT INTO located VALUES (2,-1)", "23514");
+            db.sql("CREATE FUNCTION reject_row() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'reject installed row'; END$$;
+                    CREATE TRIGGER refuse AFTER INSERT ON located FOR EACH ROW EXECUTE FUNCTION reject_row()", &[]).unwrap();
+            fails("INSERT INTO located VALUES (3,1)", "P0001");
+            db.sql("DROP TRIGGER refuse ON located;
+                    BEGIN; SAVEPOINT before_row; INSERT INTO located VALUES (4,1); ROLLBACK TO before_row; COMMIT", &[]).unwrap();
+            fails("INSERT INTO located VALUES (5,1),(6,-1)", "23514");
+            db.sql("BEGIN; UPDATE located SET n=2 WHERE id=1; UPDATE located SET n=3 WHERE id=1; ROLLBACK;
+                    BEGIN; SELECT id FROM located WHERE id=1 FOR UPDATE; COMMIT", &[]).unwrap();
+            db.sql("VACUUM (INDEX_CLEANUP OFF) located", &[]).unwrap();
+        },
+        observe,
+    );
+    assert_eq!(before, after);
+    assert_eq!(initial.len(), 2);
+    let mut replacements = Vec::new();
+    let mut abandoned_inserts = Vec::new();
+    for (location, record) in changed {
+        let origin = record.origin().unwrap();
+        if let Some(old) = initial.get(&location) {
+            assert_eq!(old.origin(), Some(origin));
+            assert!(old.mark().is_none());
+            assert_eq!(record.mark().is_some(), origin.document == 1);
+        } else if origin.document == 1 {
+            replacements.push((origin.xmin.unwrap(), record.mark().is_some()));
+        } else {
+            assert!(record.mark().is_none());
+            assert!(origin.xmin.is_some());
+            abandoned_inserts.push(origin.document);
+        }
+    }
+    assert_eq!(replacements.len(), 2);
+    assert_eq!(replacements[0], (replacements[1].0, true));
+    assert!(!replacements[1].1);
+    assert_eq!(abandoned_inserts, [3, 4, 5]);
+}
+
+#[test]
+fn memory_restore_preserves_the_locker_inherited_by_a_rolled_back_replacement() {
+    use uqa_storage::mvcc::{TupleMarkChange, TupleVersionOrigin};
+
+    let destination = std::cell::OnceCell::new();
+    let ((before, absent), (after, physical)) = compare_full_and_incremental_restores(
+        Provider::Memory,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); CREATE INDEX located_n ON located(n); INSERT INTO located VALUES (1,9)", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN; SELECT id FROM located FOR KEY SHARE; UPDATE located SET n=10 WHERE id=1",
+                &[],
+            )
+            .unwrap();
+            let row = metadata(db, 1).unwrap();
+            assert_eq!(
+                row.tuple_xmin(),
+                row.tuple_xmax().map(|xmax| xmax.raw().get())
+            );
+            destination
+                .set((row.tuple_location().unwrap(), row))
+                .unwrap();
+            db.sql("ROLLBACK", &[]).unwrap();
+        },
+        |db| {
+            let live = db
+                .sql("SELECT id,n,ctid,xmin FROM located", &[])
+                .unwrap()
+                .rows;
+            let header = destination
+                .get()
+                .and_then(|(location, _)| physical_record(db, *location));
+            (live, header)
+        },
+    );
+    assert_eq!(before, after);
+    assert!(absent.is_none());
+    let (_, row) = destination.into_inner().unwrap();
+    let record = physical.unwrap();
+    assert_eq!(
+        record.origin(),
+        Some(TupleVersionOrigin::from_document(1, row))
+    );
+    assert_eq!(
+        record.mark(),
+        Some(TupleMarkChange::Lock(row.tuple_xmax().unwrap()).apply(None))
+    );
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
@@ -295,7 +448,8 @@ fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pr
                     directory
                         .read_record(table.document_id_namespace(), location, &control)
                         .unwrap()
-                        .and_then(|record| record.origin)
+                        .filter(|record| record.mark().is_some())
+                        .and_then(uqa_storage::mvcc::TupleVersionRecord::origin)
                 };
                 let rows = originals.get().unwrap().map(|(location, origin)| {
                     let current =
@@ -439,6 +593,9 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let first = capture(&db, &store, Some(parent.backup()));
     db.sql("INSERT INTO located VALUES (4)", &[]).unwrap();
     let last = location(&db, 4);
+    let last_record = TupleVersionRecord::Installed(
+        uqa_storage::mvcc::TupleVersionOrigin::from_document(4, metadata(&db, 4).unwrap()),
+    );
     db.sql("TRUNCATE located; INSERT INTO located VALUES (8)", &[])
         .unwrap();
     let retired = change(
@@ -455,13 +612,9 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let complete = db.begin_backup(&store, full, &control).unwrap();
     let later = change(address, TupleMarkChange::Lock(locker));
     db.sql("ROLLBACK", &[]).unwrap();
-    let read = |table: &crate::TableState, location| {
-        table
-            .tuple_versions
-            .read_mark(table.document_id_namespace(), location, &control)
-            .unwrap()
-    };
-    assert_eq!(read(&table, address), Some(later));
+    let mark =
+        |db: &Engine, location| physical_record(db, location).and_then(TupleVersionRecord::mark);
+    assert_eq!(mark(&db, address), Some(later));
     db.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
     let next = location(&db, 9);
     assert!(next > last);
@@ -488,10 +641,11 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
         let restored_table = restored.require_table("located").unwrap();
         assert_eq!(restored_table.document_id_namespace(), namespace);
         assert_eq!(location(&restored, 1), address);
-        assert_eq!(read(&restored_table, address), expected);
+        assert_eq!(mark(&restored, address), expected);
+        assert_eq!(mark(&restored, private), expected.map(|_| initial_mark));
         assert_eq!(
-            read(&restored_table, private),
-            expected.map(|_| initial_mark)
+            physical_record(&restored, last),
+            (next_address > last).then_some(last_record)
         );
         restored.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
         assert_eq!(location(&restored, 9), next_address);

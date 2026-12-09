@@ -58,10 +58,7 @@ impl TupleHeaderSource {
     pub fn from_row(document: DocId, metadata: uqa_storage::DocumentMetadata) -> Self {
         Self {
             initial: metadata.tuple_xmax(),
-            origin: Some(TupleVersionOrigin {
-                document,
-                xmin: metadata.tuple_xmin(),
-            }),
+            origin: Some(TupleVersionOrigin::from_document(document, metadata)),
         }
     }
 }

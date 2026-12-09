@@ -8,7 +8,8 @@
 
 use super::{
     DocumentIdNamespace, StorageBackendResult, StorageReadControl, TupleLocation, TupleMarkWrite,
-    TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, TupleVersionRecord, VersionError,
+    TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin,
+    TupleVersionRecord, VersionError,
 };
 use crate::document_store::{identifiers::DocumentIdAllocator, TupleLocationCursor};
 use crate::memory_capture::{CapturedMemoryValue, MemoryCaptureCell, MemoryCaptureSource};
@@ -80,6 +81,40 @@ impl MemoryTupleVersions {
         Ok(())
     }
 
+    /// Reserve the physical directory entry before writing the document. Once its write succeeds, publishing the installed location cannot fail.
+    pub fn prepare_installation(
+        &mut self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        origin: TupleVersionOrigin,
+        inherited: Option<super::TupleXmax>,
+    ) -> StorageBackendResult<impl FnOnce() + '_> {
+        if self
+            .allocation_end(table)
+            .is_none_or(|last| last < location)
+        {
+            return Err(
+                VersionError::InvalidEncoding("tuple installation outside allocated heap")
+                    .into_storage_error(),
+            );
+        }
+        let key = (table, location);
+        let previous = self.marks.get(&key).copied();
+        let record = origin
+            .bind(previous.or_else(|| {
+                inherited.map(|xmax| super::TupleMarkChange::Lock(xmax).apply(None).into())
+            }))
+            .map_err(VersionError::into_storage_error)?;
+        let insertion = (previous != Some(record))
+            .then(|| self.marks.prepare_insert(key, 0))
+            .transpose()?;
+        Ok(move || {
+            if let Some(insertion) = insertion {
+                insertion.publish(record);
+            }
+        })
+    }
+
     pub fn image_input(
         mut self,
         table: DocumentIdNamespace,
@@ -125,11 +160,15 @@ impl CapturedTupleVersions {
     pub fn next(
         &self,
         table: DocumentIdNamespace,
-        after: Option<TupleLocation>,
+        mut after: Option<TupleLocation>,
     ) -> StorageBackendResult<Option<(TupleLocation, TupleVersionMark)>> {
-        Ok(self
-            .next_record(table, after)?
-            .map(|(address, record)| (address, record.mark)))
+        while let Some((address, record)) = self.next_record(table, after)? {
+            if let Some(mark) = record.mark() {
+                return Ok(Some((address, mark)));
+            }
+            after = Some(address);
+        }
+        Ok(None)
     }
 
     pub fn next_record(
@@ -172,7 +211,7 @@ impl TupleVersionMarks for MemoryCaptureCell<MemoryTupleVersions> {
     ) -> StorageBackendResult<Option<TupleVersionMark>> {
         Ok(self
             .read_record(table, location, control)?
-            .map(|record| record.mark))
+            .and_then(TupleVersionRecord::mark))
     }
 
     fn read_record(
@@ -236,6 +275,60 @@ mod tests {
         mvcc::{MultiXactStatus, TupleMarkChange, TupleXmax},
     };
     use std::num::NonZeroU32;
+
+    #[test]
+    fn abandoning_a_prepared_installation_preserves_the_directory_and_allocation() {
+        let control = StorageReadControl::with_limit(64 << 10);
+        let mut versions = MemoryTupleVersions::new(control.memory());
+        let table = DocumentIdNamespace {
+            object: [1; 16],
+            generation: [2; 16],
+        };
+        let origin = TupleVersionOrigin {
+            document: u64::MAX,
+            xmin: Some(3),
+        };
+        let location = versions.allocate(table).unwrap();
+        drop(
+            versions
+                .prepare_installation(table, location, origin, None)
+                .unwrap(),
+        );
+        assert_eq!(versions.allocation_end(table), Some(location));
+        assert!(versions.marks.get(&(table, location)).is_none());
+        versions
+            .prepare_installation(table, location, origin, None)
+            .unwrap()();
+        let saved = versions.marks.get(&(table, location)).copied();
+        assert_eq!(saved, Some(TupleVersionRecord::Installed(origin)));
+        assert!(versions
+            .prepare_installation(
+                table,
+                location,
+                TupleVersionOrigin {
+                    document: 42,
+                    ..origin
+                },
+                None
+            )
+            .is_err());
+        assert_eq!(versions.marks.get(&(table, location)).copied(), saved);
+
+        let replacement = versions.allocate(table).unwrap();
+        let locker = TupleXmax::single(NonZeroU32::MIN, MultiXactStatus::ForKeyShare);
+        versions
+            .prepare_installation(table, replacement, origin, Some(locker))
+            .unwrap()();
+        versions
+            .prepare_installation(table, replacement, origin, None)
+            .unwrap()();
+        let carried = versions.marks.get(&(table, replacement)).copied().unwrap();
+        assert_eq!(carried.origin(), Some(origin));
+        assert_eq!(
+            carried.mark(),
+            Some(TupleMarkChange::Lock(locker).apply(None))
+        );
+    }
 
     #[test]
     fn mark_images_require_an_allocated_address_in_their_own_generation() {

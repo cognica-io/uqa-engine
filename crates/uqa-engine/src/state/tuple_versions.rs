@@ -36,6 +36,36 @@ impl TableTupleVersions {
         }
     }
 
+    pub(crate) fn install_document<T>(
+        &self,
+        table: DocumentIdNamespace,
+        id: uqa_core::DocId,
+        metadata: uqa_storage::DocumentMetadata,
+        control: &StorageReadControl,
+        write: impl FnOnce() -> Result<T, uqa_sql::SQLError>,
+    ) -> Result<T, uqa_sql::SQLError> {
+        match (self, metadata.tuple_location()) {
+            (Self::Memory(versions), Some(location)) => {
+                let error = |error| {
+                    uqa_execution::storage_errors::storage_error("install heap tuple", &error)
+                };
+                let mut versions = versions.write_with_control(control).map_err(error)?;
+                let publish = versions
+                    .prepare_installation(
+                        table,
+                        location,
+                        uqa_storage::mvcc::TupleVersionOrigin::from_document(id, metadata),
+                        metadata.tuple_xmax(),
+                    )
+                    .map_err(error)?;
+                let result = write()?;
+                publish();
+                Ok(result)
+            }
+            _ => write(),
+        }
+    }
+
     /// A catalog rebind for the same session retains the remainder of its reserved physical block.
     pub(crate) fn resume_session(&self, previous: &Self) {
         if let (Self::Persistent { cursor, .. }, Self::Persistent { cursor: prior, .. }) =

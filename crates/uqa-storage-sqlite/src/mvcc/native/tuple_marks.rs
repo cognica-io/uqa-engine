@@ -84,7 +84,7 @@ impl TupleMarkRecordLayout for NativeTupleMarkRecords {
         value: &[u8],
         control: &StorageReadControl,
     ) -> VersionResult<TupleVersionMark> {
-        Ok(self.decode_record(key, value, control)?.mark)
+        self.decode_record(key, value, control)?.try_into()
     }
 
     fn decode_record(
