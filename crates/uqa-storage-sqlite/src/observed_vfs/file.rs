@@ -75,16 +75,18 @@ pub(super) unsafe extern "C" fn open(
         return rc;
     }
     let method_table = unsafe { (*native).pMethods };
-    let owner = Box::new(Owner {
+    let owner = Box::into_raw(Box::new(Owner {
         native,
         methods: unsafe { forwarded(method_table) },
         io,
-    });
-    let methods = &raw const owner.methods;
+    }));
+    // SAFETY: the SQLite file owns this allocation until xClose. Its method pointer derives from that owner.
     unsafe {
         file.cast::<ObservedFile>().write(ObservedFile {
-            base: File { pMethods: methods },
-            owner: Box::into_raw(owner),
+            base: File {
+                pMethods: &raw const (*owner).methods,
+            },
+            owner,
         });
     }
     ffi::SQLITE_OK

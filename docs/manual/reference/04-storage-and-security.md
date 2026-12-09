@@ -32,6 +32,8 @@ Persistent reopen restores durable schemas, tables, rows, text postings, vector 
 
 `Engine::open_auto(path, key)` examines the file and selects the matching SQLite path. Use it when an application intentionally accepts more than one container format. Use an explicit open method when the deployment requires one specific format and should reject all others.
 
+Earlier versions could create a plain SQLite file when an unencrypted compressed database name ended in `-journal`, `-wal`, or `-shm`. Open those files with `Engine::open_auto(path, None)` or `Engine::open(path)`. Newly created compressed databases use the requested format with any of these names.
+
 ## redb provider
 
 ```rust

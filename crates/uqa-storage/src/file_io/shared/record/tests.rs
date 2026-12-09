@@ -166,6 +166,40 @@ fn a_process_that_exits_during_definition_leaves_no_visible_request() {
 }
 
 #[test]
+fn positioned_observer_honors_cancellation_while_the_writer_locks_the_record() {
+    let data = tempfile::NamedTempFile::new().unwrap();
+    let reader = data.reopen().unwrap();
+    let lease = tempfile::tempfile().unwrap();
+    let database: Arc<Path> = Arc::from(Path::new("main.db"));
+    let mut writer = Writer::claim(data.reopen().unwrap(), database.clone()).unwrap();
+    writer.access = Access::Positioned;
+    writer.access.record_mode(&writer.file).unwrap();
+    let row = submitted(writer.first_generation(), database.clone());
+    writer.publish(&row).unwrap();
+
+    let locked = super::Lock::exclusive(&writer.file).unwrap();
+    let budget = MemoryBudget::new(4096);
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let control = ProductionControl::new(&budget, &cancel, &cancel);
+    assert!(matches!(
+        read(&reader, &lease, &database, row.id, &control),
+        Err(FileObservationError::Retention(_))
+    ));
+    drop(locked);
+    let observed = read(
+        &reader,
+        &lease,
+        &database,
+        row.id,
+        &ProductionControl::uncontrolled(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(observed.state, row.state);
+}
+
+#[test]
 fn a_truncated_native_path_is_a_reported_io_error() {
     let data = tempfile::NamedTempFile::new().unwrap();
     let owner = tempfile::tempfile().unwrap();

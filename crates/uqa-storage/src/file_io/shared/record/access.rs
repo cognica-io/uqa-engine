@@ -112,9 +112,16 @@ impl Access {
         control: &ProductionControl<'_>,
     ) -> Result<Option<(Record, Option<Lock<'f>>)>, FileObservationError> {
         let _ = owner;
+        // Windows enforces the writer's lock on the header as well as the payload.
+        let prefix_guard = cfg!(windows)
+            .then(|| Lock::read(file, control))
+            .transpose()?;
         match Self::open(file)? {
             Self::Positioned => {
-                let guard = Lock::read(file, control)?;
+                let guard = match prefix_guard {
+                    Some(guard) => guard,
+                    None => Lock::read(file, control)?,
+                };
                 Ok(Some((Record::read(file)?, Some(guard))))
             }
             #[cfg(all(

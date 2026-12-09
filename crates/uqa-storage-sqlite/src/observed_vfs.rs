@@ -51,14 +51,15 @@ fn registered() -> Result<&'static str, c_int> {
     if let Some(name) = registered.get(&(native as usize)) {
         return Ok(name);
     }
-    let name =
-        CString::new(format!("uqa_file_io_{}", registered.len())).expect("numeric VFS identity");
-    let mut vfs = Box::new(VFS {
+    let name = CString::new(format!("uqa_file_io_{}", registered.len()))
+        .expect("numeric VFS identity")
+        .into_raw();
+    let vfs = Box::new(VFS {
         iVersion: version.min(3),
         szOsFile: unsafe { (*native).szOsFile }.max(size_of::<file::ObservedFile>() as c_int),
         mxPathname: unsafe { (*native).mxPathname },
         pNext: ptr::null_mut(),
-        zName: name.as_ptr(),
+        zName: name,
         pAppData: native.cast(),
         xOpen: Some(file::open),
         xDelete: method!(1, xDelete, delete),
@@ -77,13 +78,14 @@ fn registered() -> Result<&'static str, c_int> {
         xGetSystemCall: method!(3, xGetSystemCall, get_call),
         xNextSystemCall: method!(3, xNextSystemCall, next_call),
     });
-    // SAFETY: the table and its name have stable addresses and are retained for the lifetime of SQLite's registration. Registration does not replace the default.
-    let rc = unsafe { ffi::sqlite3_vfs_register(vfs.as_mut(), 0) };
-    if rc != ffi::SQLITE_OK {
+    // SAFETY: the name and the registered parent stay at their original addresses for every open connection.
+    if let Err(rc) = unsafe { crate::vfs_registration::register(vfs) } {
+        // SAFETY: SQLite did not retain the name after a failed registration.
+        drop(unsafe { CString::from_raw(name) });
         return Err(rc);
     }
-    Box::leak(vfs);
-    let name: &'static CStr = Box::leak(name.into_boxed_c_str());
+    // SAFETY: a registered VFS retains its immutable name for the lifetime of the process.
+    let name = unsafe { CStr::from_ptr(name) };
     let name = name.to_str().expect("numeric VFS identity");
     registered.insert(native as usize, name);
     Ok(name)

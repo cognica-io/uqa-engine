@@ -168,14 +168,8 @@ fn ensure_registered() -> std::result::Result<(), c_int> {
                     xGetSystemCall: None,
                     xNextSystemCall: None,
                 });
-                let leaked = Box::leak(vfs);
-                // SAFETY: `leaked` points to a process-lifetime sqlite3_vfs
-                // value whose callback function pointers and name also have
-                // process lifetime.
-                let rc = unsafe { ffi::sqlite3_vfs_register(leaked, 0) };
-                if rc != ffi::SQLITE_OK {
-                    return Err(rc);
-                }
+                // SAFETY: the table's callbacks and name have process lifetime.
+                unsafe { crate::vfs_registration::register(vfs) }?;
             }
             Ok(())
         })

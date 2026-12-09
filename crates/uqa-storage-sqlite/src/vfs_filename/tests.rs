@@ -7,7 +7,7 @@
 use super::{ffi, path, CStr, Path};
 use crate::{
     compressed_vfs, detect_database_file_format, observed_vfs, DatabaseFileFormat,
-    SQLiteCompressionOptions,
+    ManagedConnection, SQLiteCompressionOptions,
 };
 use rusqlite::{Connection, OpenFlags};
 use uqa_core::{io_usage::active::FileIOState, memory::ProductionControl};
@@ -47,6 +47,47 @@ fn compressed_main_file_format_is_independent_of_its_name(#[case] name: &str) {
 enum Journal {
     Rollback,
     WriteAhead,
+}
+
+#[rstest::rstest]
+#[case::rollback_journal("invoices-journal")]
+#[case::wal("invoices-wal")]
+#[case::shared_memory("invoices-shm")]
+fn existing_plain_database_reopens_by_format(#[case] name: &str) {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join(name);
+    let original = Connection::open(&database).unwrap();
+    original
+        .execute_batch("CREATE TABLE saved (n INTEGER); INSERT INTO saved VALUES (41)")
+        .unwrap();
+    drop(original);
+    assert_eq!(
+        detect_database_file_format(&database).unwrap(),
+        DatabaseFileFormat::PlainSQLite
+    );
+    assert!(
+        ManagedConnection::open_compressed(&database, SQLiteCompressionOptions::default()).is_err()
+    );
+    assert!(ManagedConnection::open_compressed_encrypted(
+        &database,
+        "file-key",
+        SQLiteCompressionOptions::default()
+    )
+    .is_err());
+    let automatic = ManagedConnection::open_auto(&database, None).unwrap();
+    automatic
+        .with(|sqlite| Ok(sqlite.execute_batch("UPDATE saved SET n = n + 1")?))
+        .unwrap();
+    drop(automatic);
+    let plain = ManagedConnection::open(&database).unwrap();
+    let value: i64 = plain
+        .with(|sqlite| Ok(sqlite.query_row("SELECT n FROM saved", [], |row| row.get(0))?))
+        .unwrap();
+    assert_eq!(value, 42);
+    assert_eq!(
+        detect_database_file_format(&database).unwrap(),
+        DatabaseFileFormat::PlainSQLite
+    );
 }
 
 #[rstest::rstest]
