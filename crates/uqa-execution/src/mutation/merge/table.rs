@@ -491,27 +491,6 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             .destination
                             .as_ref()
                             .map_or_else(|| old_storage_table.clone(), |(table, _)| table.clone());
-                        let primary_key_doc_id = prepared.relocation;
-                        let checked_doc_id = prepared
-                            .destination
-                            .as_ref()
-                            .map(|(_, doc_id)| *doc_id)
-                            .or(primary_key_doc_id)
-                            .unwrap_or(prepared.doc_id);
-                        validate_view_checks(ViewCheckContext {
-                            services: assignment,
-                            constraints,
-                            statement,
-                            table: target_table,
-                            storage_table: &new_storage_table,
-                            target_qualifier: &target_qual,
-                            doc_id: checked_doc_id,
-                            document: &prepared.new_document,
-                            metadata: prepared.new_metadata,
-                            checks: &stmt.view_checks,
-                            params,
-                            scope: &snapshot_ctes,
-                        })?;
                         let (rewritten_doc_id, old_metadata) = stage_rewrite_with_header(
                             &preparation.staging,
                             &mut prepared,
@@ -519,6 +498,22 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             statement,
                             Some(&updated_columns),
                             events.after_rows_mut(),
+                            |row, storage_table, doc_id| {
+                                validate_view_checks(ViewCheckContext {
+                                    services: assignment,
+                                    constraints,
+                                    statement,
+                                    table: target_table,
+                                    storage_table,
+                                    target_qualifier: &target_qual,
+                                    doc_id,
+                                    document: &row.new_document,
+                                    metadata: row.new_metadata,
+                                    checks: &stmt.view_checks,
+                                    params,
+                                    scope: &snapshot_ctes,
+                                })
+                            },
                         )?;
                         if row_affected && !stmt.returning.is_empty() {
                             returning_rows.push_to(
@@ -719,7 +714,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             .tuples
                             .allocate_tuple_version(&storage_table)?;
                         crate::mutation::insert::rows::stage_heap_insert(
-                            preparation.staging.commands,
+                            &preparation.staging,
                             ViewCheckContext {
                                 services: assignment,
                                 constraints,

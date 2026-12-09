@@ -350,6 +350,11 @@ fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rol
     None,
     None
 )]
+#[case::other_index(
+    "INSERT INTO located VALUES (2,1) ON CONFLICT (id) DO NOTHING",
+    Some("23505"),
+    Some(2)
+)]
 #[case::check("INSERT INTO located VALUES (2,-1)", Some("23514"), None)]
 #[case::expression("INSERT INTO located VALUES (2,0)", Some("22012"), Some(2))]
 #[case::view_check("INSERT INTO visible VALUES (2,3)", Some("44000"), Some(2))]
@@ -446,6 +451,107 @@ fn memory_restore_preserves_the_locker_inherited_by_a_rolled_back_replacement() 
         record.mark(),
         Some(TupleMarkChange::Lock(row.tuple_xmax().unwrap()).apply(None))
     );
+}
+
+#[rstest::rstest]
+#[case::update("UPDATE located SET n=2 WHERE id=1", "23505", Some(1))]
+#[case::primary_key("UPDATE located SET id=2 WHERE id=1", "23505", Some(2))]
+#[case::merge("MERGE INTO located USING (VALUES(1,2)) AS s(id,n) ON located.id=s.id WHEN MATCHED THEN UPDATE SET n=s.n", "23505", Some(1))]
+#[case::upsert(
+    "INSERT INTO located VALUES(1,2) ON CONFLICT(id) DO UPDATE SET n=EXCLUDED.n",
+    "23505",
+    Some(1)
+)]
+#[case::view("UPDATE visible SET n=3 WHERE id=1", "44000", Some(1))]
+#[case::check("UPDATE located SET n=-1 WHERE id=1", "23514", None)]
+fn memory_restores_both_physical_versions_of_a_rejected_update(
+    #[case] statement: &str,
+    #[case] sqlstate: &str,
+    #[case] replacement: Option<DocId>,
+) {
+    let ((initial, before), (mut changed, after)) = compare_full_and_incremental_restores(
+        Provider::Memory,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id int PRIMARY KEY, n int UNIQUE CHECK(n>=0));
+                 INSERT INTO located VALUES(1,1),(2,2);
+                 CREATE VIEW visible AS SELECT * FROM located WHERE n<3 WITH CHECK OPTION",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            assert_eq!(
+                db.sql(statement, &[]).unwrap_err().sqlstate(),
+                Some(sqlstate)
+            );
+        },
+        memory_heap_and_rows,
+    );
+    assert_eq!(before, after);
+    let mut retiring_xid = None;
+    for (location, original) in initial {
+        let record = changed.remove(&location).unwrap();
+        assert_eq!(record.origin(), original.origin());
+        let retirement = record.mark().filter(|mark| mark.retiring_command.is_some());
+        if original.origin().unwrap().document == 1 && replacement.is_some() {
+            retiring_xid = Some(retirement.unwrap().xmax.raw().get());
+        } else {
+            assert!(retirement.is_none());
+        }
+    }
+    assert_eq!(changed.len(), usize::from(replacement.is_some()));
+    if let Some(document) = replacement {
+        let (_, record) = changed.pop_first().unwrap();
+        let origin = record.origin().unwrap();
+        assert_eq!(origin.document, document);
+        assert_eq!(origin.xmin, retiring_xid);
+        assert!(record
+            .mark()
+            .is_none_or(|mark| mark.retiring_command.is_none()));
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn rejected_unique_update_retains_the_source_header_through_restore(#[case] provider: Provider) {
+    let ((before, original), (after, retired)) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id int PRIMARY KEY, n int UNIQUE);
+                 INSERT INTO located VALUES(1,1),(2,2)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            assert_eq!(
+                db.sql("UPDATE located SET n=2 WHERE id=1", &[])
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("23505")
+            );
+        },
+        |db| {
+            let rows = db
+                .sql("SELECT id,n,ctid,xmin FROM located ORDER BY id", &[])
+                .unwrap()
+                .rows;
+            (rows, physical_record(db, location(db, 1)))
+        },
+    );
+    assert_eq!(before, after);
+    assert!(original.and_then(TupleVersionRecord::mark).is_none());
+    let header = retired.unwrap();
+    let origin = header.origin().unwrap();
+    assert_eq!(origin.document, 1);
+    let mark = header.mark().unwrap();
+    assert!(mark.retiring_command.is_some());
+    assert_ne!(origin.xmin.unwrap(), mark.xmax.raw().get());
 }
 
 #[rstest::rstest]

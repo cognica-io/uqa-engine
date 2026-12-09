@@ -8,8 +8,8 @@
 use super::triggers::events::AfterRowEventSink;
 use super::{
     constraints::{
-        context::ConstraintContext, validate_document_rewrite_constraints, validate_insert_row,
-        validate_key_constraints, ConstraintStatement,
+        context::ConstraintContext, validate_document_non_key_constraints_with_old,
+        validate_insert_row, validate_key_constraints_with_previous, ConstraintStatement,
     },
     prepared::{PreparedDocumentDelete, PreparedDocumentRewrite},
     triggers::context::TriggerContext,
@@ -87,6 +87,28 @@ pub struct MutationStagingContext<'a> {
     pub constraints: ConstraintContext<'a>,
     pub triggers: TriggerContext<'a>,
 }
+
+impl MutationStagingContext<'_> {
+    /// The heap accepts a row before its indexes. A rewrite compares its new key with every row except its own previous version.
+    pub(super) fn install_indexed_tuple(
+        &self,
+        table: &str,
+        id: DocId,
+        fields: &Document,
+        metadata: DocumentMetadata,
+        previous: Option<(DocId, &Document)>,
+    ) -> Result<(), SQLError> {
+        self.commands.install_tuple(table, id, metadata)?;
+        validate_key_constraints_with_previous(
+            self.constraints,
+            table,
+            fields,
+            previous.map(|(id, _)| id),
+            previous.map(|(_, row)| row),
+        )
+    }
+}
+
 /// Stage the row that `statement` writes in place of a row, and queue the events of the change.
 pub fn stage_prepared_document_rewrite(
     context: MutationStagingContext<'_>,
@@ -103,6 +125,7 @@ pub fn stage_prepared_document_rewrite(
         statement,
         root_updated_columns,
         after_row_events,
+        |_, _, _| Ok(()),
     )
     .map(|(id, _)| id)
 }
@@ -116,6 +139,7 @@ pub(crate) fn stage_rewrite_with_header(
     statement: ConstraintStatement<'_>,
     root_updated_columns: Option<&[String]>,
     after_row_events: &mut dyn AfterRowEventSink,
+    check_view: impl FnOnce(&PreparedDocumentRewrite, &str, DocId) -> Result<(), SQLError>,
 ) -> Result<(DocId, DocumentMetadata), SQLError> {
     let trigger_updated_columns = root_updated_columns
         .or_else(|| prepared.referential_columns())
@@ -164,29 +188,23 @@ pub(crate) fn stage_rewrite_with_header(
                 &prepared.new_document,
                 params,
             )?;
-            validate_key_constraints(
-                context.constraints,
-                destination_table,
-                &prepared.new_document,
-                None,
-            )?;
             (destination_table, *destination_doc_id)
         } else {
-            validate_document_rewrite_constraints(
+            validate_document_non_key_constraints_with_old(
                 context.constraints,
-                statement,
+                Some(statement),
                 &prepared.table,
-                &prepared.old_document,
                 &prepared.new_document,
                 params,
-                prepared.doc_id,
+                Some(&prepared.old_document),
             )?;
             (
                 &prepared.table,
                 prepared.relocation.unwrap_or(prepared.doc_id),
             )
         };
-    let operation = if destination_table == &prepared.table {
+    let same_table = destination_table == &prepared.table;
+    let operation = if same_table {
         TupleRetirement::Update {
             old: Some(&prepared.old_document),
             new: &prepared.new_document,
@@ -201,15 +219,26 @@ pub(crate) fn stage_rewrite_with_header(
         operation,
         context.retirements,
     )?;
-    if destination_table != &prepared.table || rewritten_doc_id != prepared.doc_id {
+    context.install_indexed_tuple(
+        destination_table,
+        rewritten_doc_id,
+        &prepared.new_document,
+        prepared.new_metadata,
+        same_table.then_some((prepared.doc_id, &prepared.old_document)),
+    )?;
+    check_view(prepared, destination_table, rewritten_doc_id)?;
+    if !same_table || rewritten_doc_id != prepared.doc_id {
         context
             .commands
             .stage_command_document(&prepared.table, prepared.doc_id, None)?;
     }
-    context.commands.stage_command_document(
+    context.commands.update_command_overlay(
         destination_table,
         rewritten_doc_id,
-        Some(prepared.replacement()),
+        Some((
+            std::sync::Arc::new(prepared.new_document.clone()),
+            prepared.new_metadata,
+        )),
     )?;
     if let Some((destination_table, _)) = prepared.destination.as_ref() {
         if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
