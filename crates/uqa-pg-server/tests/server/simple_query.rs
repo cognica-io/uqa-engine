@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::json;
 use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
 
-use super::client::{compare_oracle, evidence, fields, Client, Fixture};
+use super::client::{compare_oracle, evidence, fields, Client, Fixture, Message};
 
 #[test]
 fn simple_query_messages_match_postgresql_over_tcp() {
@@ -188,6 +188,30 @@ fn empty_descriptors_differ_from_command_only_results() {
     }
 }
 
+fn login_message_tags(startup: &[Message]) -> String {
+    let mut messages = startup.iter();
+    assert_eq!(messages.next().unwrap().0, b'R');
+    let mut tags = String::from("R");
+    let mut saw_parameters = false;
+    for (tag, _) in messages {
+        if *tag == b'S' {
+            assert_eq!(tags, "R", "ParameterStatus must precede the backend key");
+            saw_parameters = true;
+        } else {
+            tags.push(char::from(*tag));
+        }
+    }
+    assert_eq!(saw_parameters, tags.contains('K'));
+    tags
+}
+
+fn assert_login_diagnostic(message: &Message, severity: &str, state: &str, text: &str) {
+    let diagnostic = fields(&message.1);
+    assert_eq!(diagnostic[&b'S'], severity);
+    assert_eq!(diagnostic[&b'C'], state);
+    assert_eq!(diagnostic[&b'M'], text);
+}
+
 #[test]
 fn login_triggers_run_after_the_backend_key_and_before_ready() {
     let fixture = Fixture::new();
@@ -263,42 +287,28 @@ fn login_triggers_run_after_the_backend_key_and_before_ready() {
     ] {
         let (mut client, startup) =
             Client::connect_with(address, user, database, 196_608, &[extra]);
-        let mut messages = startup.iter();
-        assert_eq!(messages.next().unwrap().0, b'R');
-        let mut tags = String::from("R");
-        let mut parameters = 0;
-        for (tag, _) in messages {
-            if *tag == b'S' {
-                assert_eq!(tags, "R", "ParameterStatus must precede the backend key");
-                parameters += 1;
-            } else {
-                tags.push(char::from(*tag));
-            }
-        }
-        assert_eq!(tags, expected, "{user} {database} {extra:?}");
-        assert_eq!(parameters != 0, expected.contains('K'));
+        assert_eq!(
+            login_message_tags(&startup),
+            expected,
+            "{user} {database} {extra:?}"
+        );
         if expected.contains('N') {
-            let notice = fields(&startup.iter().find(|(tag, _)| *tag == b'N').unwrap().1);
-            assert_eq!(notice[&b'S'], "NOTICE");
-            assert_eq!(notice[&b'C'], "00000");
+            let notice = startup.iter().find(|(tag, _)| *tag == b'N').unwrap();
             let wanted = if state.is_empty() {
                 message
             } else {
                 "seen wire_reader/wire_reader/denied"
             };
-            assert_eq!(notice[&b'M'], wanted);
+            assert_login_diagnostic(notice, "NOTICE", "00000", wanted);
         }
-        if !state.is_empty() {
-            let error = fields(&startup.last().unwrap().1);
-            assert_eq!(error[&b'S'], "FATAL");
-            assert_eq!(error[&b'C'], state);
-            assert_eq!(error[&b'M'], message);
-        } else {
+        if state.is_empty() {
             let port = client.socket.local_addr().unwrap().port().to_string();
             let response =
                 client.query("SELECT client_port FROM pg_stat_activity WHERE pid=pg_backend_pid()");
             assert!(response.iter().all(|(tag, _)| *tag != b'N'));
             assert_eq!(evidence(&response)["results"][0]["rows"], json!([[port]]));
+        } else {
+            assert_login_diagnostic(startup.last().unwrap(), "FATAL", state, message);
         }
     }
 }

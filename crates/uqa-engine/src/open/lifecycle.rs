@@ -13,6 +13,7 @@ use super::{
 };
 use uqa_storage::catalog::RelationCatalogPositions;
 
+#[derive(Clone, Copy)]
 pub(super) enum ClientStartup<'a> {
     Connect(&'a [(&'a str, &'a str)]),
     SessionSource,

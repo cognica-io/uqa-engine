@@ -13,7 +13,7 @@ use uqa_engine::{ClientSessionSource, Engine};
 use uqa_pg_wire::{
     decode_frontend_with_max, decode_startup_with_max, Authentication, BackendKeyData,
     BackendMessage, CancelKey, ErrorOrNotice, FrontendMessage, NoticeSeverity,
-    NotificationResponse, ProtocolVersion, StartupFrame, TransactionStatus,
+    NotificationResponse, ProtocolVersion, StartupFrame, StartupMessage, TransactionStatus,
 };
 use uqa_sql::SQLError;
 
@@ -184,83 +184,91 @@ fn startup<'a>(
                 if let Some(response) = negotiation.response() {
                     transport.send(&response)?;
                 }
-                let user = startup.user().unwrap_or_default();
-                if user.is_empty() {
-                    return fatal(
-                        transport,
-                        ErrorOrNotice::error(
-                            "28000",
-                            "no PostgreSQL user name specified in startup packet",
-                        ),
-                    );
-                }
-                transport.send(&BackendMessage::Authentication(Authentication::Ok))?;
-                let database_name = startup
-                    .database()
-                    .filter(|name| !name.is_empty())
-                    .unwrap_or(user);
-                let connection = uqa_engine::ClientConnection {
-                    peer: uqa_engine::ClientPeer::TCP {
-                        peer: transport.peer_addr()?,
-                        hostname: None,
-                    },
-                    ..Default::default()
-                };
-                let login = match database.prepare_login(user, database_name, connection, || {
-                    startup::parameters(&startup)
-                }) {
-                    Ok(login) => login,
-                    Err(error) => return fatal(transport, sql_error(&error)),
-                };
-                send_notices(transport, login.take_sql_notices())?;
-                let mut reported = BTreeMap::new();
-                send_parameters(transport, &mut reported, |name| login.show_variable(name))?;
-                let process_id = login.backend_process_id();
-                let mut secret = vec![
-                    0;
-                    if transport.version >= ProtocolVersion::V3_2 {
-                        32
-                    } else {
-                        4
-                    }
-                ];
-                getrandom::fill(&mut secret)
-                    .map_err(|error| io::Error::other(error.to_string()))?;
-                let secret = CancelKey::new(secret)?;
-                let registration = ClientRegistration::new(
-                    shared,
-                    process_id,
-                    Client {
-                        secret: secret.clone(),
-                        cancellation: login.cancellation_token(),
-                        executing: false,
-                    },
-                );
-                registration.begin_execution()?;
-                transport.send(&BackendMessage::BackendKeyData(BackendKeyData {
-                    process_id,
-                    secret_key: secret,
-                }))?;
-                let outcome = login.finish();
-                registration.end_execution();
-                let engine = match outcome {
-                    Ok(engine) => engine,
-                    Err(failure) => {
-                        send_notices(transport, failure.notices)?;
-                        return fatal(transport, sql_error(&failure.error));
-                    }
-                };
-                send_notices(transport, engine.take_sql_notices())?;
-                send_parameters(transport, &mut reported, |name| engine.show_variable(name))?;
-                ready(transport, &engine)?;
-                return Ok(Some(Session {
-                    registration,
-                    engine,
-                    reported,
-                }));
+                return accept_client(transport, database, shared, &startup);
             }
         }
     }
+}
+
+fn accept_client<'a>(
+    transport: &mut Transport,
+    database: &ClientSessionSource,
+    shared: &'a Shared,
+    startup: &StartupMessage,
+) -> Result<Option<Session<'a>>, ServerError> {
+    let user = startup.user().unwrap_or_default();
+    if user.is_empty() {
+        return fatal(
+            transport,
+            ErrorOrNotice::error(
+                "28000",
+                "no PostgreSQL user name specified in startup packet",
+            ),
+        );
+    }
+    transport.send(&BackendMessage::Authentication(Authentication::Ok))?;
+    let database_name = startup
+        .database()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(user);
+    let connection = uqa_engine::ClientConnection {
+        peer: uqa_engine::ClientPeer::TCP {
+            peer: transport.peer_addr()?,
+            hostname: None,
+        },
+        ..Default::default()
+    };
+    let login = match database.prepare_login(user, database_name, connection, || {
+        startup::parameters(startup)
+    }) {
+        Ok(login) => login,
+        Err(error) => return fatal(transport, sql_error(&error)),
+    };
+    send_notices(transport, login.take_sql_notices())?;
+    let mut reported = BTreeMap::new();
+    send_parameters(transport, &mut reported, |name| login.show_variable(name))?;
+    let process_id = login.backend_process_id();
+    let mut secret = vec![
+        0;
+        if transport.version >= ProtocolVersion::V3_2 {
+            32
+        } else {
+            4
+        }
+    ];
+    getrandom::fill(&mut secret).map_err(|error| io::Error::other(error.to_string()))?;
+    let secret = CancelKey::new(secret)?;
+    let registration = ClientRegistration::new(
+        shared,
+        process_id,
+        Client {
+            secret: secret.clone(),
+            cancellation: login.cancellation_token(),
+            executing: false,
+        },
+    );
+    registration.begin_execution()?;
+    transport.send(&BackendMessage::BackendKeyData(BackendKeyData {
+        process_id,
+        secret_key: secret,
+    }))?;
+    let outcome = login.finish();
+    registration.end_execution();
+    let engine = match outcome {
+        Ok(engine) => engine,
+        Err(failure) => {
+            send_notices(transport, failure.notices)?;
+            return fatal(transport, sql_error(&failure.error));
+        }
+    };
+    send_notices(transport, engine.take_sql_notices())?;
+    send_parameters(transport, &mut reported, |name| engine.show_variable(name))?;
+    ready(transport, &engine)?;
+    Ok(Some(Session {
+        registration,
+        engine,
+        reported,
+    }))
 }
 
 /// Report a session timeout's termination at `FATAL`, after which the connection closes, as a terminated backend does.
