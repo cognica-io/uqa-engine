@@ -33,6 +33,41 @@ fn catalog_signature_and_query_copy_match_postgresql(#[case] provider: usize) {
     assert_eq!(copy_to_string(&db, query), "");
 }
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::native_sqlite(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn before_trigger_observes_copy_progress_in_its_own_session(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = copy_engine(provider, &directory.path().join("progress.db"));
+    exec(&db, "CREATE TEMP TABLE current_copy(n integer, seen bigint);
+        CREATE FUNCTION pg_temp.read_copy_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM pg_catalog.pg_stat_clear_snapshot();
+            NEW.seen := (SELECT p.tuples_processed FROM pg_catalog.pg_stat_progress_copy AS p
+                         WHERE p.pid=pg_catalog.pg_backend_pid()
+                           AND p.relid='current_copy'::regclass AND p.command='COPY FROM' AND p.type='PIPE');
+            IF NEW.n=0 THEN RETURN NULL; END IF;
+            RETURN NEW;
+        END
+        $$;
+        CREATE TRIGGER read_progress BEFORE INSERT ON current_copy FOR EACH ROW EXECUTE FUNCTION pg_temp.read_copy_progress();");
+    assert_eq!(
+        db.copy_from("COPY current_copy(n) FROM STDIN", &b"3\n0\n14\n"[..])
+            .unwrap(),
+        2
+    );
+    assert!(rows(&db, VIEW, db.backend_process_id()).is_empty());
+    assert_eq!(
+        copy_to_string(
+            &db,
+            "COPY (SELECT n,seen FROM current_copy ORDER BY n) TO STDOUT"
+        ),
+        "3\t0\n14\t1\n"
+    );
+}
+
 fn rows(db: &Engine, sql: &str, pid: i32) -> Vec<ResultRow> {
     db.sql(sql, &[SQLParam::Scalar(Value::Int(i64::from(pid)))])
         .unwrap()
