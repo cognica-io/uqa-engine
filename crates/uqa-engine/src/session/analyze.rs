@@ -18,6 +18,7 @@ use super::{
 };
 use progress::AnalyzeCommand;
 use uqa_core::memory::{ProductionControl, ProductionVec};
+use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
 use uqa_planner::ColumnStatistics;
 use uqa_sql::catalog::backend_progress::analyze::Phase;
 
@@ -463,7 +464,6 @@ impl Engine {
         control.check().map_err(|error| {
             StorageBackendError::backend("ANALYZE resources", uqa_sql::SQLError::from(error))
         })?;
-        use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
         let command = scan.command();
         let sources = members.iter().map(|member| {
             if let Some(command) = command {

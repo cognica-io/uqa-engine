@@ -37,7 +37,7 @@ fn scan_counts_distinct_tuple_blocks_across_out_of_order_and_repeated_locations(
             .put_stored(
                 id,
                 StoredDocument::with_metadata(
-                    Default::default(),
+                    uqa_storage::document_store::Document::new(),
                     DocumentMetadata::default()
                         .with_tuple_location(TupleLocation::new(block, offset).unwrap()),
                 ),
