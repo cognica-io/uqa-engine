@@ -64,20 +64,19 @@ pub trait IndexRenameTransactions {
 /// Rename the public attribute on the locked index and its partitions. Key expressions, table columns and statistic attribute numbers retain their bindings.
 pub fn rename_index_attribute(
     context: &IndexRenameContext<'_>,
-    name: &str,
+    relation: &RelationIdentity,
     from: &str,
     to: &str,
     recurse: bool,
 ) -> Result<(), SQLError> {
-    let relation = RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
     context.binding.locks.prepare_definition_write()?;
     let storage = |error: StorageBackendError| storage_error("ALTER TABLE RENAME COLUMN", &error);
     let indexes = context.registry.publication.index_catalog();
     let family =
-        super::registry::lifecycle::descendants(indexes.as_ref(), &relation).map_err(storage)?;
+        super::registry::lifecycle::descendants(indexes.as_ref(), relation).map_err(storage)?;
     let (root, children) = family
         .split_first()
-        .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
+        .ok_or_else(|| SQLError::UnknownTable(relation.qualified_name()))?;
     if !recurse && !children.is_empty() {
         return Err(SQLError::Routine {
             sqlstate: "42P16".into(),
@@ -132,21 +131,20 @@ pub fn rename_index_attribute(
 
 pub fn rename_bound_index(
     context: &IndexRenameContext<'_>,
-    name: &str,
+    relation: &RelationIdentity,
     new_name: &str,
 ) -> Result<(), SQLError> {
-    let relation = RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
     context.binding.locks.prepare_definition_write()?;
     crate::schema::relation_alteration::validate_relation_alter_authority(
         &context.binding.authority,
         &context.binding.creation,
-        &relation,
+        relation,
         RelationKind::Index,
         true,
     )?;
     let target = relation_rename_target(
         context.binding.names,
-        &relation,
+        relation,
         new_name,
         "ALTER INDEX RENAME",
     )?;
@@ -163,7 +161,7 @@ pub fn rename_bound_index(
         .snapshot()
         .definitions
         .catalog_indexes
-        .get(&relation)
+        .get(relation)
         .ok_or_else(|| SQLError::Routine {
             sqlstate: "42P01".into(),
             message: format!("relation \"{}\" does not exist", relation.name),

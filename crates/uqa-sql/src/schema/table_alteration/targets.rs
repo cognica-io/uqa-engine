@@ -16,6 +16,7 @@ use crate::{
     schema::relation_alteration::RelationAlterTarget,
     SQLError,
 };
+use uqa_core::RelationIdentity;
 
 pub enum BoundTableAlteration {
     Table(AlterTableStmt),
@@ -23,11 +24,11 @@ pub enum BoundTableAlteration {
     View(AlterViewStmt),
     ForeignTable(AlterForeignTableStmt),
     IndexRename {
-        name: String,
+        relation: RelationIdentity,
         new_name: String,
     },
     IndexAttributeRename {
-        name: String,
+        relation: RelationIdentity,
         from: String,
         to: String,
         recurse: bool,
@@ -76,7 +77,7 @@ pub fn bind_table_alteration<K: Into<CatalogRelationKind>>(
         match statement.actions.as_slice() {
             [AlterTableAction::RenameColumn { from, to, .. }] => {
                 return Ok(BoundTableAlteration::IndexAttributeRename {
-                    name: canonical,
+                    relation,
                     from: from.clone(),
                     to: to.clone(),
                     recurse: statement.recurse,
@@ -84,7 +85,7 @@ pub fn bind_table_alteration<K: Into<CatalogRelationKind>>(
             }
             [AlterTableAction::RenameTable { to }] => {
                 return Ok(BoundTableAlteration::IndexRename {
-                    name: canonical,
+                    relation,
                     new_name: to.clone(),
                 });
             }
