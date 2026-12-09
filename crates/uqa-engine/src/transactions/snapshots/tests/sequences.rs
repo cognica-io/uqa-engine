@@ -148,6 +148,11 @@ fn transaction_sequence_sources_preserve_joint_durable_records_after_unread_reti
 
 #[test]
 fn transaction_sequence_source_excludes_temporary_authority_during_a_private_callback() {
+    let compact = private_sequence_capture(1, usize::MAX);
+    assert_eq!(private_sequence_capture(16_384, compact), compact);
+}
+
+fn private_sequence_capture(temporary_entries: usize, limit: usize) -> usize {
     let engine = Arc::new(Engine::new());
     sql(&engine, "CREATE SEQUENCE saved START 41; CREATE TEMP SEQUENCE temporary_sequence; GRANT USAGE ON SEQUENCE temporary_sequence TO PUBLIC");
     let temp = engine
@@ -163,7 +168,7 @@ fn transaction_sequence_source_excludes_temporary_authority_during_a_private_cal
     let mut security = catalog.security()[&temp].clone();
     let acl = security.acl.as_mut().unwrap();
     let entry = acl[0].clone();
-    acl.resize(16_384, entry);
+    acl.resize(temporary_entries, entry);
     catalog.replace_security(&temp, security).unwrap();
     drop(catalog);
     let (entered, started) = mpsc::channel();
@@ -180,9 +185,13 @@ fn transaction_sequence_source_excludes_temporary_authority_during_a_private_cal
     started
         .recv_timeout(std::time::Duration::from_secs(30))
         .unwrap();
-    let control = StorageReadControl::with_limit(8192);
+    let control = StorageReadControl::with_limit(limit);
     let selected = capture(&engine, &control);
+    let cut_bytes = control.memory().used();
     let saved = selected.sequences.captured(&selected.cut).unwrap();
+    let peak = control.memory().peak();
+    // The sequence allowance excludes the keys that identify every catalog in the database cut.
+    assert!(peak - cut_bytes <= 8192);
     assert_eq!(saved.get().unwrap().len(), 1);
     assert_eq!(
         saved.get().unwrap().iter().next().unwrap().state.current,
@@ -198,4 +207,5 @@ fn transaction_sequence_source_excludes_temporary_authority_during_a_private_cal
     );
     drop(saved);
     assert_eq!(control.memory().used(), 0);
+    peak
 }
