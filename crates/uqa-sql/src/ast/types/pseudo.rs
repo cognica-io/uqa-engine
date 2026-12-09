@@ -23,10 +23,12 @@ pub enum ExpressionPseudoType {
     AnyCompatibleArray = 5078,
     AnyCompatibleNonArray = 5079,
     AnyCompatibleRange = 5080,
+    Trigger = 2279,
+    EventTrigger = 3838,
 }
 
 impl ExpressionPseudoType {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Unknown,
         Self::CString,
         Self::Any,
@@ -40,6 +42,8 @@ impl ExpressionPseudoType {
         Self::AnyCompatibleArray,
         Self::AnyCompatibleNonArray,
         Self::AnyCompatibleRange,
+        Self::Trigger,
+        Self::EventTrigger,
     ];
 
     pub fn from_oid(oid: u32) -> Option<Self> {
@@ -65,7 +69,13 @@ impl ExpressionPseudoType {
             Self::AnyCompatibleArray => "anycompatiblearray",
             Self::AnyCompatibleNonArray => "anycompatiblenonarray",
             Self::AnyCompatibleRange => "anycompatiblerange",
+            Self::Trigger => "trigger",
+            Self::EventTrigger => "event_trigger",
         }
+    }
+
+    pub const fn is_trigger_handler(self) -> bool {
+        matches!(self, Self::Trigger | Self::EventTrigger)
     }
 }
 

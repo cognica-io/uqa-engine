@@ -195,20 +195,6 @@ pub(super) fn static_function_return_type_with_control(
 ) -> Result<Produced<ColumnType>, SQLError> {
     control.check()?;
     let invocation_return = invocation.and_then(|invocation| invocation.return_type.as_deref());
-    let declared_return = match &definition.returns {
-        FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name } => {
-            Some(type_name.as_str())
-        }
-        FunctionReturns::Table | FunctionReturns::None => None,
-    };
-    if let Some(type_name) = invocation_return.or(declared_return) {
-        if canonical_routine_type_name_with_control(type_name, control)?.as_str() == "trigger" {
-            return Err(SQLError::Routine {
-                sqlstate: "0A000".into(),
-                message: "trigger functions can only be called as triggers".into(),
-            });
-        }
-    }
     if matches!(definition.returns, FunctionReturns::Table)
         || definition.output_params().nth(1).is_some()
     {
@@ -266,7 +252,7 @@ fn resolve_return_type(
     {
         return Ok(Some(ty));
     }
-    match ColumnType::from_sql_name_with_control(name, control) {
+    match ColumnType::from_expression_type_name_with_control(name, control) {
         Ok(ty) => Ok(Some(ty)),
         Err(error)
             if matches!(error.primary(), SQLError::Cancelled(_))

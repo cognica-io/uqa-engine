@@ -101,12 +101,6 @@ fn execute_entry(
         } => (allow_nonatomic, record_target, descriptions, true),
         RoutineEntry::CatalogCallback => (false, None, None, false),
     };
-    if uqa_sql::routines::declaration::routine_returns_trigger(&function.def) {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "trigger functions can only be called as triggers".into(),
-        });
-    }
     let _guard = DepthGuard::enter(context.session)?;
     let _transition_scope = crate::mutation::triggers::enter_empty_transition_relation_scope();
     let specialized = specialized_definition(&function.def, invocation)?;
@@ -161,6 +155,18 @@ fn execute_entry(
             });
         }
         let body = if definition.language == "plpgsql" {
+            let control = context
+                .runtime
+                .planning
+                .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
+            if uqa_sql::routines::declaration::trigger_handler_type(&function.def, &control)?
+                .is_some()
+            {
+                return Err(SQLError::Routine {
+                    sqlstate: "0A000".into(),
+                    message: "trigger functions can only be called as triggers".into(),
+                });
+            }
             context.session.plpgsql_body(function, definition, None)?
         } else {
             context.lookup.routine_body(function).map_err(|error| {

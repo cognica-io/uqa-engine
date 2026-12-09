@@ -103,8 +103,7 @@ fn resolve_parsed(
     for schema in names.iter() {
         control.check()?;
         if schema == "pg_catalog"
-            && (uqa_sql::catalog::type_metadata::builtin_catalog_type_name_exists(local)
-                || uqa_sql::ast::ExpressionPseudoType::from_name(local).is_some())
+            && uqa_sql::catalog::type_metadata::builtin_catalog_type_name_exists(local)
         {
             return optional(ColumnType::from_expression_type_name_with_control(
                 type_name, control,

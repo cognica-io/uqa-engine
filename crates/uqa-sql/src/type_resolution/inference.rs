@@ -400,7 +400,7 @@ pub(super) fn polymorphic_cast_preserves_operand(
     let coercion = pseudo_cast::select(
         target,
         source.as_deref(),
-        matches!(operand, ScalarExpr::Literal(Value::Str(_))),
+        pseudo_cast::Input::expression(operand),
         control,
     )?;
     Ok(match coercion {

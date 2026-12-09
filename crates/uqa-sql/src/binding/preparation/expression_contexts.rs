@@ -60,7 +60,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let coercion = pseudo_cast::select(
             target,
             source.ty.as_deref(),
-            source.has_unknown_string(),
+            source.pseudo_cast_input(),
             &control,
         )?
         .expect("catalog pseudo-type target");
@@ -71,7 +71,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 result.mark_unknown_expression();
                 Ok(result)
             }
-            Coercion::Relabel(ty) => {
+            Coercion::Relabel(ty) | Coercion::InputFunction(ty) => {
                 let ty = ty.clone_with_control(&control)?;
                 self.parameters.coerce_unknown(&mut source, &ty)?;
                 ExpressionType::resolved_produced(Some(ty), &control)

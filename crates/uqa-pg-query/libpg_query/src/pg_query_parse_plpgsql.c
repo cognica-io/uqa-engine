@@ -419,18 +419,11 @@ pg_query_procedure_create(const char *procedureName,
  * out of stmt->options, runs interpret_function_parameter_list and
  * compute_return_type the same way upstream does, then calls
  * pg_query_procedure_create to obtain a pg_proc HeapTuple.
- *
- * is_dml_trigger / is_event_trigger are inferred from the RETURNS clause and
- * returned so the caller can attach a TriggerData / EventTriggerData node to
- * fcinfo->context, which is what plpgsql_compile_callback inspects via
- * CALLED_AS_TRIGGER / CALLED_AS_EVENT_TRIGGER.
  */
 static ProcTupWithAttrs *
 pg_query_create_function(CreateFunctionStmt *stmt,
 						 const char *language,
-						 const char *proc_source,
-						 bool *is_dml_trigger,
-						 bool *is_event_trigger)
+						 const char *proc_source)
 {
 	char	   *funcname;
 	Oid			prorettype;
@@ -447,19 +440,6 @@ pg_query_create_function(CreateFunctionStmt *stmt,
 	Oid			requiredResultType;
 
 	funcname = strVal(linitial(stmt->funcname));
-
-	*is_dml_trigger = false;
-	*is_event_trigger = false;
-	if (stmt->returnType != NULL)
-	{
-		foreach_ptr(String, val, stmt->returnType->names)
-		{
-			if (strcmp(val->sval, "trigger") == 0)
-				*is_dml_trigger = true;
-			else if (strcmp(val->sval, "event_trigger") == 0)
-				*is_event_trigger = true;
-		}
-	}
 
 	interpret_function_parameter_list(palloc0(sizeof(ParseState)),
 									  stmt->parameters,
@@ -555,8 +535,7 @@ compile_create_function_stmt_via_callback(CreateFunctionStmt *stmt, bool for_val
 	EventTriggerData eventTriggerData = {0};
 	char	   *proc_source = NULL;
 	char	   *language = "plpgsql";
-	bool		is_dml_trigger;
-	bool		is_event_trigger;
+	Form_pg_proc proc;
 
 	assert(IsA(stmt, CreateFunctionStmt));
 
@@ -579,8 +558,8 @@ compile_create_function_stmt_via_callback(CreateFunctionStmt *stmt, bool for_val
 	if (strcmp(language, "plpgsql") != 0)
 		return (PLpgSQL_function *) palloc0(sizeof(PLpgSQL_function));
 
-	wrapper = pg_query_create_function(stmt, language, proc_source,
-									   &is_dml_trigger, &is_event_trigger);
+	wrapper = pg_query_create_function(stmt, language, proc_source);
+	proc = (Form_pg_proc) GETSTRUCT(&wrapper->tup);
 
 	flinfo.fn_oid = InvalidOid;
 	flinfo.fn_expr = NULL;
@@ -591,12 +570,12 @@ compile_create_function_stmt_via_callback(CreateFunctionStmt *stmt, bool for_val
 	fcinfo->isnull = false;
 	fcinfo->nargs = 0;
 
-	if (is_dml_trigger)
+	if (proc->prorettype == TRIGGEROID)
 	{
 		triggerData.type = T_TriggerData;
 		fcinfo->context = (Node *) &triggerData;
 	}
-	else if (is_event_trigger)
+	else if (proc->prorettype == EVENT_TRIGGEROID)
 	{
 		eventTriggerData.type = T_EventTriggerData;
 		fcinfo->context = (Node *) &eventTriggerData;

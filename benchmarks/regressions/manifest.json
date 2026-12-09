@@ -72702,12 +72702,12 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
-      "test": "builtin_name_occupancy_matches_declared_scalar_and_array_oids",
+      "test": "builtin_name_occupancy_matches_scalar_array_and_pseudo_type_declarations",
       "cases": 1,
       "source": "crates/uqa-sql/src/catalog/type_metadata/builtins.rs",
       "capability": "Builtin catalog type name occupancy",
-      "workload": "Look up every declared builtin scalar name and its array spelling, SQL aliases, case variants, trailing spaces and unknown names.",
-      "invariant": "A scalar name occupies its declared catalog spelling. An array name is occupied exactly when its scalar declaration has an array OID.",
+      "workload": "Look up declared scalar, array and pseudo-type names, SQL aliases, case variants, trailing spaces and unknown names.",
+      "invariant": "Scalar and pseudo-type names occupy their declared catalog spellings. An array name is occupied exactly when its scalar declaration has an array OID.",
       "case_names": [
         ""
       ]

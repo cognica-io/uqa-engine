@@ -8,6 +8,20 @@
 
 use uqa_engine::Engine;
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn trigger_handler_types_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("handlers"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/trigger_handler_types_oracle.expected.json"),
+    );
+}
+
 fn verify_event_definitions(engine: &Engine) {
     crate::pg18_oracle::verify(
         engine,

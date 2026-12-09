@@ -55,6 +55,16 @@ pub fn cast_value_from_with_control(
     }
     let canonical = canonical_cast_spelling(ty, control)?;
     let ty = canonical.as_ref().map_or(ty, |name| name.as_str());
+    if let Some(pseudo) = crate::ast::ExpressionPseudoType::from_name(ty) {
+        let source = canonical_cast_source_with_control(source_ty, v, control)?;
+        let source = crate::ColumnType::from_expression_type_name_with_control(&source, control)?;
+        return crate::type_resolution::pseudo_cast::cast_value(
+            &crate::ColumnType::Pseudo(pseudo),
+            Some(&source),
+            v,
+            control,
+        );
+    }
     if matches!(v, Value::Null) {
         return Ok(control.finish(Value::Null, control.empty_reservation())?);
     }
@@ -165,18 +175,6 @@ pub fn cast_value_from_with_control(
         return Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?);
     }
     let value = match &**base {
-        name if name == crate::ast::ExpressionPseudoType::CString.name() => {
-            let source = canonical_cast_source_with_control(source_ty, v, control)?;
-            let source =
-                crate::ColumnType::from_expression_type_name_with_control(&source, control)?;
-            crate::type_resolution::pseudo_cast::select(
-                &crate::ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString),
-                Some(&source),
-                matches!(v, Value::Str(_)),
-                control,
-            )?;
-            return Ok(control.copy_value(v)?);
-        }
         name if name == crate::catalog::operators::OperandType::Tid.catalog_name() => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             match v {

@@ -43,7 +43,7 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             type_modifier: -1,
             collation_oid: 0,
         },
-        super::polymorphic::describe(uqa_sql::ast::ExpressionPseudoType::Unknown),
+        super::pseudo::describe(uqa_sql::ast::ExpressionPseudoType::Unknown),
         PgTypeCatalogMetadata {
             oid: 2278,
             name: "void".into(),
