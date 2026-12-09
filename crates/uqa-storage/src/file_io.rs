@@ -15,6 +15,8 @@ use std::{
     sync::{Arc, OnceLock, Weak},
 };
 pub use uqa_core::io_usage::active::FileOperation;
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+mod shared;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 #[cfg(test)]
@@ -32,6 +34,11 @@ pub fn registry_for_canonical_path(path: &Path) -> Arc<ActiveIORegistry> {
         return registry;
     }
     files.retain(|_, registry| registry.strong_count() != 0);
+    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+    let registry = Arc::new(ActiveIORegistry::with_shared_slots(Arc::new(
+        shared::Table::new(path),
+    )));
+    #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
     let registry = Arc::new(ActiveIORegistry::default());
     files.insert(path.to_owned(), Arc::downgrade(&registry));
     registry

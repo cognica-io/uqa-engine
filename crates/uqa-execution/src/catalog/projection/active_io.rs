@@ -66,7 +66,19 @@ fn snapshot(
     context: &CatalogContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<impl Iterator<Item = Result<[Value; 15], SQLError>> + Send + use<>, SQLError> {
-    let (handles, memory) = context.locks.active_io().snapshot(control)?.into_parts();
+    let (handles, memory) = context
+        .locks
+        .active_io()
+        .snapshot(control)
+        .map_err(|error| match error {
+            uqa_core::io_usage::active::FileObservationError::Retention(error) => {
+                SQLError::from(error)
+            }
+            uqa_core::io_usage::active::FileObservationError::Native(error) => {
+                SQLError::Internal(format!("read active file requests: {error}"))
+            }
+        })?
+        .into_parts();
     Ok(handles.into_iter().map(move |handle| {
         let _retained = &memory;
         values(handle)

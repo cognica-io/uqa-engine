@@ -62,6 +62,31 @@ pub struct ActiveFileIO {
     pub transfer: Option<FileTransfer>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum FileObservationError {
+    #[error(transparent)]
+    Retention(#[from] ValueRetentionError),
+    #[error("observe native file requests: {0}")]
+    Native(#[from] io::Error),
+}
+
+/// The native owner holds a database-wide slot across local request reuse. Its first generation follows the previous owner, including after process exit.
+pub trait PublishedFileSlot: Send + Sync {
+    fn id(&self) -> usize;
+    fn first_generation(&self) -> u64;
+    fn publish(&mut self, row: &ActiveFileIO) -> io::Result<()>;
+    fn clear(&mut self) -> io::Result<()>;
+}
+
+/// Native providers publish the same file-handle lifecycle used in memory. A snapshot includes all owners of the database.
+pub trait SharedFileSlots: Send + Sync {
+    fn allocate(&self) -> io::Result<Box<dyn PublishedFileSlot>>;
+    fn snapshot(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<ActiveFileIO>>, FileObservationError>;
+}
+
 enum Slot {
     Idle {
         generation: u64,
@@ -70,18 +95,49 @@ enum Slot {
     Active(ActiveFileIO),
 }
 
+struct Entry {
+    slot: Slot,
+    publisher: Option<Box<dyn PublishedFileSlot>>,
+    publication_error: Option<Arc<io::Error>>,
+}
+
+impl Entry {
+    fn publish(&mut self) {
+        let Some(publisher) = self.publisher.as_mut() else {
+            return;
+        };
+        let result = match &self.slot {
+            Slot::Active(row) => publisher.publish(row),
+            Slot::Idle { .. } => publisher.clear(),
+        };
+        if let Err(error) = result {
+            // Releasing native ownership hides the last published row from peers. The provider must still return the result of its actual file operation.
+            self.publisher = None;
+            self.publication_error = Some(Arc::new(error));
+        }
+    }
+}
+
 #[derive(Default)]
 struct Slots {
-    entries: Vec<Slot>,
+    entries: Vec<Entry>,
     first_idle: Option<usize>,
 }
 
 #[derive(Default)]
 pub struct ActiveIORegistry {
     slots: Mutex<Slots>,
+    shared: Option<Arc<dyn SharedFileSlots>>,
 }
 
 impl ActiveIORegistry {
+    pub fn with_shared_slots(shared: Arc<dyn SharedFileSlots>) -> Self {
+        Self {
+            slots: Mutex::default(),
+            shared: Some(shared),
+        }
+    }
+
     pub fn backend(self: &Arc<Self>, pid: i32) -> BackendIO {
         BackendIO {
             registry: Arc::clone(self),
@@ -93,46 +149,85 @@ impl ActiveIORegistry {
     pub fn snapshot(
         &self,
         control: &ProductionControl<'_>,
-    ) -> Result<Produced<Vec<ActiveFileIO>>, ValueRetentionError> {
+    ) -> Result<Produced<Vec<ActiveFileIO>>, FileObservationError> {
         control.check()?;
+        if let Some(shared) = &self.shared {
+            if let Some(error) = self
+                .slots
+                .lock()
+                .entries
+                .iter()
+                .find_map(|entry| entry.publication_error.clone())
+            {
+                return Err(io::Error::new(error.kind(), error).into());
+            }
+            return shared.snapshot(control);
+        }
         let count = self.slots.lock().entries.len();
         let mut rows = ProductionVec::new(*control);
         for index in 0..count {
-            control.check_cancellation()?;
-            let entry = match &self.slots.lock().entries[index] {
+            control.check()?;
+            let entry = match &self.slots.lock().entries[index].slot {
                 Slot::Idle { .. } => continue,
                 Slot::Active(row) => row.clone(),
             };
             rows.push_produced(control.finish(entry, control.empty_reservation())?)?;
         }
-        rows.finish()
+        Ok(rows.finish()?)
     }
 
     fn acquire(&self, pid: Option<i32>) -> FileHandle<'_> {
         let mut slots = self.slots.lock();
-        let (id, generation) = match slots.first_idle {
-            Some(id) => {
-                let Slot::Idle { generation, next } = slots.entries[id] else {
-                    unreachable!("free list contains a live file request")
-                };
-                slots.first_idle = next;
-                (id, generation.wrapping_add(1))
-            }
-            None => (slots.entries.len(), 0),
+        let index = if let Some(id) = slots.first_idle {
+            let Slot::Idle { next, .. } = slots.entries[id].slot else {
+                unreachable!("free list contains a live file request")
+            };
+            slots.first_idle = next;
+            id
+        } else {
+            let index = slots.entries.len();
+            slots.entries.push(Entry {
+                slot: Slot::Idle {
+                    generation: u64::MAX,
+                    next: None,
+                },
+                publisher: None,
+                publication_error: None,
+            });
+            index
         };
-        let entry = Slot::Active(ActiveFileIO {
+        let entry = &mut slots.entries[index];
+        let Slot::Idle { generation, .. } = entry.slot else {
+            unreachable!("new request owns an idle slot")
+        };
+        let mut next_generation = generation.wrapping_add(1);
+        if let Some(shared) = &self.shared {
+            if entry.publisher.is_none() {
+                match shared.allocate() {
+                    Ok(publisher) => {
+                        next_generation = publisher.first_generation();
+                        entry.publisher = Some(publisher);
+                        entry.publication_error = None;
+                    }
+                    Err(error) => entry.publication_error = Some(Arc::new(error)),
+                }
+            }
+        }
+        entry.slot = Slot::Active(ActiveFileIO {
             pid,
-            id,
-            generation,
+            id: entry
+                .publisher
+                .as_ref()
+                .map_or(index, |publisher| publisher.id()),
+            generation: next_generation,
             state: FileIOState::HandedOut,
             transfer: None,
         });
-        if id == slots.entries.len() {
-            slots.entries.push(entry);
-        } else {
-            slots.entries[id] = entry;
+        entry.publish();
+        FileHandle {
+            registry: self,
+            id: index,
         }
-        FileHandle { registry: self, id }
     }
     pub(super) fn execute<R>(
         &self,
@@ -192,23 +287,28 @@ struct FileHandle<'a> {
 impl FileHandle<'_> {
     fn update(&self, operation: impl FnOnce(&mut ActiveFileIO)) {
         let mut slots = self.registry.slots.lock();
-        let Slot::Active(row) = &mut slots.entries[self.id] else {
+        let entry = &mut slots.entries[self.id];
+        let Slot::Active(row) = &mut entry.slot else {
             unreachable!("a live file handle owns its slot")
         };
         operation(row);
+        entry.publish();
     }
 }
 
 impl Drop for FileHandle<'_> {
     fn drop(&mut self) {
         let mut slots = self.registry.slots.lock();
-        let Slot::Active(row) = &slots.entries[self.id] else {
+        let next = slots.first_idle;
+        let entry = &mut slots.entries[self.id];
+        let Slot::Active(row) = &entry.slot else {
             unreachable!("a live file handle owns its slot")
         };
-        slots.entries[self.id] = Slot::Idle {
+        entry.slot = Slot::Idle {
             generation: row.generation,
-            next: slots.first_idle,
+            next,
         };
+        entry.publish();
         slots.first_idle = Some(self.id);
     }
 }
