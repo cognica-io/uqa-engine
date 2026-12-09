@@ -74,7 +74,7 @@ fn copy_counters_follow_the_live_process_and_retire_on_exit(
         let row = &result.rows[0];
         assert_eq!(row["command"], Value::Str("COPY FROM".into()));
         assert_eq!(row["bytes_processed"], Value::Int(DATA.len() as i64));
-        assert_eq!(row["tuples_processed"], Value::Int(1));
+        assert_eq!(row["tuples_processed"], Value::Int(0));
         assert!(other.sql(VIEW, &params).unwrap().rows.is_empty());
         if completion == "crash" {
             client.0.kill().unwrap();

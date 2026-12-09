@@ -6,6 +6,23 @@
 
 use super::{BuiltinRoutineCatalogEntry, FALSE_NODE};
 
+/// The sequence advancement procedure selected by a sequence-backed default.
+pub(crate) const NEXTVAL: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    oid: 1574,
+    name: "nextval",
+    kind: "f",
+    strict: true,
+    volatility: "v",
+    parallel: "u",
+    leakproof: false,
+    return_type: 20,
+    argument_types: &[2205],
+    argument_names: &[],
+    default_arguments: 0,
+    argument_defaults: None,
+    source: "nextval_oid",
+};
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry {
         oid: 721,
@@ -502,21 +519,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "regrolein",
     },
-    BuiltinRoutineCatalogEntry {
-        oid: 1574,
-        name: "nextval",
-        kind: "f",
-        strict: true,
-        volatility: "v",
-        parallel: "u",
-        leakproof: false,
-        return_type: 20,
-        argument_types: &[2205],
-        argument_names: &[],
-        default_arguments: 0,
-        argument_defaults: None,
-        source: "nextval_oid",
-    },
+    NEXTVAL,
     BuiltinRoutineCatalogEntry {
         oid: 1575,
         name: "currval",

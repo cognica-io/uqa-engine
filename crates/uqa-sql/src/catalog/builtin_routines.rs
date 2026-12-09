@@ -324,6 +324,7 @@ mod ranges;
 mod records;
 mod regular_expressions;
 mod scalar;
+pub(crate) use scalar::NEXTVAL;
 mod sequences;
 mod series;
 mod shells;

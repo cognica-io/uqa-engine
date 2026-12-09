@@ -123,7 +123,7 @@ pub fn copy_from(
     let mut decoder = CopyDecoder::new(input, &copy.options, &columns, control)?;
     let mut rows = CopyRows {
         schema: crate::RowSchema::new(columns.clone()),
-        read_fields: &mut || decoder.read_row(),
+        read_record: &mut || decoder.read_input_record(),
         progress: progress.as_deref(),
     };
     context.statements.insert_from(
@@ -151,20 +151,23 @@ pub fn copy_from(
 pub struct CopyRows<'a> {
     pub(crate) schema: crate::RowSchema,
     pub(crate) progress: Option<&'a dyn CopyProgress>,
-    read_fields:
-        &'a mut dyn FnMut() -> Result<Option<Vec<uqa_sql::copy::CopyInputField>>, SQLError>,
+    read_record: &'a mut dyn FnMut() -> Result<Option<uqa_sql::copy::CopyInputRecord>, SQLError>,
 }
 
 impl CopyRows<'_> {
-    pub(crate) fn read(&mut self) -> Result<Option<crate::OwnedPhysicalRow>, SQLError> {
-        Ok((self.read_fields)()?.map(|fields| {
-            let values = fields
+    pub(crate) fn read(&mut self) -> Result<Option<(crate::OwnedPhysicalRow, usize)>, SQLError> {
+        Ok((self.read_record)()?.map(|record| {
+            let values = record
+                .fields
                 .into_iter()
                 .map(|field| field.map_or(Value::Null, Value::Str))
                 .collect();
-            crate::OwnedPhysicalRow::new(
-                self.schema.clone(),
-                crate::PhysicalRow::from_values(values),
+            (
+                crate::OwnedPhysicalRow::new(
+                    self.schema.clone(),
+                    crate::PhysicalRow::from_values(values),
+                ),
+                record.encoded_bytes,
             )
         }))
     }

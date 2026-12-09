@@ -19,8 +19,9 @@ use crate::ScalarExpr;
 
 mod production;
 pub use production::{
-    builtin_function_volatility_with_control, expr_contains_volatile_function_with_control,
-    function_volatility_with_binding_and_control, plan_ref_contains_volatile_function_with_control,
+    builtin_function_volatility_with_control, copy_default_needs_visible_inserts,
+    expr_contains_volatile_function_with_control, function_volatility_with_binding_and_control,
+    plan_ref_contains_volatile_function_with_control,
     query_contains_volatile_function_with_control, scalar_calls_are_volatile_with_control,
     scalar_in_scope_contains_volatile_function_with_control,
     select_contains_volatile_function_with_control,

@@ -9,6 +9,9 @@ use std::io::{self, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use uqa_sql::{ResultRow, SQLParam};
 
+#[path = "progress/input_modes.rs"]
+mod input_modes;
+
 const VIEW: &str = "SELECT * FROM pg_catalog.pg_stat_progress_copy WHERE pid=$1::int";
 const RAW: &str = "SELECT * FROM pg_catalog.pg_stat_get_progress_info('cOpY') WHERE pid=$1::int";
 
@@ -40,6 +43,55 @@ fn report(db: &Engine, pid: i32) -> ResultRow {
     let mut result = rows(db, VIEW, pid);
     assert_eq!(result.len(), 1);
     result.remove(0)
+}
+
+#[rstest::rstest]
+#[case::native_sqlite(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn ordinary_input_counts_flushed_batches(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = copy_engine(provider, &directory.path().join("batches.db"));
+    exec(&db, "CREATE TABLE copied(v text)");
+    let peer = db.new_session().unwrap();
+    let pid = peer.backend_process_id();
+    let (reading, ready) = mpsc::channel();
+    let (feed, chunks) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        peer.copy_from(
+            "COPY copied FROM STDIN WITH (FORMAT CSV)",
+            Input { reading, chunks },
+        )
+    });
+    ready.recv_timeout(crate::waits::COMPLETION).unwrap();
+    let mut bytes = 0;
+    let mut send = |data: &[u8], completed: i64| {
+        for chunk in data.chunks(4096) {
+            feed.send(chunk.to_vec()).unwrap();
+            ready.recv_timeout(crate::waits::COMPLETION).unwrap();
+        }
+        bytes += i64::try_from(data.len()).unwrap();
+        let active = report(&db, pid);
+        assert_eq!(active["bytes_processed"], Value::Int(bytes));
+        assert_eq!(active["tuples_processed"], Value::Int(completed));
+    };
+    send(b"3\n0\n14\n", 0);
+    send(&b"v\n".repeat(996), 0);
+    send(b"v\n", 1000);
+    // CSV quotes and embedded newlines occupy space in the input record. Its terminating newline does not.
+    let quoted = format!("\"{}\nx\"\n", "a".repeat(65_530));
+    send(quoted.as_bytes(), 1000);
+    send(b"z\n", 1002);
+    send(b"end\n", 1002);
+    feed.send(Vec::new()).unwrap();
+    assert_eq!(worker.join().unwrap().unwrap(), 1003);
+    assert!(rows(&db, VIEW, pid).is_empty());
+    assert_eq!(
+        db.sql("SELECT count(*) AS n FROM copied", &[])
+            .unwrap()
+            .rows[0]["n"],
+        Value::Int(1003)
+    );
 }
 
 struct Input {

@@ -39,14 +39,13 @@ pub struct StagedInsertRow {
     clippy::too_many_arguments,
     reason = "keeps DML row-image inputs aligned"
 )]
-pub(super) fn prepare_insert_row<S: Clone + 'static>(
+pub(super) fn prepare_insert_input<S: Clone + 'static>(
     services: &MutationPreparationContext<'_, S>,
     stmt: &InsertPlan,
     statement: ConstraintStatement<'_>,
     policies: &crate::mutation::policies::MutationPolicies<'_>,
     params: &[SQLParam],
     snapshot_scope: &CTEScope<S>,
-    conflict_update_columns: &[String],
     id_column: &str,
     identity_source: crate::mutation::identity::IdentitySource,
     target_table: String,
@@ -54,7 +53,7 @@ pub(super) fn prepare_insert_row<S: Clone + 'static>(
     input_slot: &crate::batch::TupleSlot,
     mut insert_identity: (DocId, bool),
     conflict_locks: &mut InsertConflictLocks,
-) -> Result<Option<StagedInsertRow>, SQLError> {
+) -> Result<Option<super::codec::PreparedInsertSpillRow>, SQLError> {
     let target = super::before_row::BeforeInsertRow {
         statement,
         target: &stmt.table,
@@ -98,12 +97,33 @@ pub(super) fn prepare_insert_row<S: Clone + 'static>(
         )?;
         PreparedInsertConflict::Unresolved
     };
-    let mut prepared = attach_prepared_insert_identity(
+    let conflict = attach_prepared_insert_identity(
         prepared,
         insert_identity,
         &target_table,
         services.referential.assignment.rows.tuples,
     )?;
+    Ok(Some(super::codec::PreparedInsertSpillRow {
+        target_table,
+        document,
+        conflict,
+    }))
+}
+
+pub(super) fn stage_insert_input<S: Clone + 'static>(
+    services: &MutationPreparationContext<'_, S>,
+    stmt: &InsertPlan,
+    statement: ConstraintStatement<'_>,
+    params: &[SQLParam],
+    snapshot_scope: &CTEScope<S>,
+    conflict_update_columns: &[String],
+    input: super::codec::PreparedInsertSpillRow,
+) -> Result<StagedInsertRow, SQLError> {
+    let super::codec::PreparedInsertSpillRow {
+        target_table,
+        document,
+        conflict: mut prepared,
+    } = input;
     let prepared_effect = !matches!(&prepared, PreparedInsertConflict::Skip);
     let document = Arc::new(document);
     let (returning, after_row_events) = stage_insert_effects(
@@ -120,14 +140,14 @@ pub(super) fn prepare_insert_row<S: Clone + 'static>(
         },
         &mut prepared,
     )?;
-    Ok(Some(StagedInsertRow {
+    Ok(StagedInsertRow {
         target_table,
         document,
         prepared,
         returning,
         after_row_events,
         prepared_effect,
-    }))
+    })
 }
 
 pub fn attach_prepared_insert_identity(

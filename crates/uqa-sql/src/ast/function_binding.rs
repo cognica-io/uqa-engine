@@ -850,7 +850,7 @@ impl FunctionBinding {
     }
 
     pub(crate) fn builtin_with_oid(
-        name: &str,
+        name: impl Into<Box<str>>,
         builtin_oid: Option<std::num::NonZeroU32>,
         input_collation: Option<crate::catalog::collations::CollationSelection>,
     ) -> Self {

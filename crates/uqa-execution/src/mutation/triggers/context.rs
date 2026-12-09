@@ -20,6 +20,8 @@ use uqa_sql::{
 
 /// Trigger definitions and relation row types observed by the active command.
 pub trait TriggerCatalog {
+    /// Whether an INSERT trigger declares a NEW transition table, including disabled triggers.
+    fn insert_declares_transition_table(&self, table: &str) -> Result<bool, SQLError>;
     fn has_row_triggers(&self, table: &str, event: TriggerEvent) -> Result<bool, SQLError>;
     fn trigger_relation_definitions(&self, table: &str) -> Result<Vec<ColumnDef>, SQLError>;
     fn rule_relation_columns(&self, table: &str) -> Result<Vec<(String, ColumnType)>, SQLError> {

@@ -13,7 +13,7 @@ use super::{
         push_prepared_insert_spill_row, PreparedInsertSpillRow,
     },
     known_new::KnownNewInserts,
-    rows::prepare_insert_row,
+    rows::{prepare_insert_input, stage_insert_input},
     source::{InsertSelectConsumer, InsertSelectIdentity, PreparedInsertSelect},
     supplied_identities::SuppliedIdentities,
     triggers::insert_statement_events,
@@ -554,14 +554,13 @@ pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
                         "prepare INSERT identity",
                     )?,
                 };
-                if let Some(staged) = prepare_insert_row(
+                if let Some(input) = prepare_insert_input(
                     &preparation,
                     stmt,
                     statement,
                     &policies,
                     params,
                     &snapshot_scope,
-                    conflict_update_columns.unwrap_or(&[]),
                     &id_column,
                     identity_source,
                     target_table,
@@ -570,6 +569,15 @@ pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
                     insert_identity,
                     &mut conflict_locks,
                 )? {
+                    let staged = stage_insert_input(
+                        &preparation,
+                        stmt,
+                        statement,
+                        params,
+                        &snapshot_scope,
+                        conflict_update_columns.unwrap_or(&[]),
+                        input,
+                    )?;
                     if let Some(returning) = staged.returning {
                         returning_rows.push_to(
                             returning,

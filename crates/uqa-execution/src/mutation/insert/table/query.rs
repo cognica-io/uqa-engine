@@ -91,12 +91,14 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
         Source::Copy(rows) => {
             let services = read_context.insert_source();
             consumer.begin(services, rows.schema.columns(), &rows.schema)?;
-            while let Some(row) = rows.read()? {
-                consumer.consume(services, row, policies, preparation.returning.destination)?;
-                if let Some(progress) = rows.progress {
-                    progress.inserted(consumer.state.borrow().affected);
-                }
-            }
+            super::super::copy::run(
+                read_context,
+                &mut consumer.state.borrow_mut(),
+                rows,
+                policies,
+                preparation.returning.destination,
+                control,
+            )?;
         }
     }
     let prepared = consumer.take_prepared()?;

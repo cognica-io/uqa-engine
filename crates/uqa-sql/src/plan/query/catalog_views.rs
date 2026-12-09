@@ -26,7 +26,7 @@ impl crate::catalog::RecordFunctionView {
             self.routine.name
         );
         let mut binding = crate::ast::FunctionBinding::builtin_with_oid(
-            &name,
+            name.as_str(),
             Some(self.routine.nonzero_oid()),
             None,
         );

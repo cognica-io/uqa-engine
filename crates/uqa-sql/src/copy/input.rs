@@ -22,6 +22,12 @@ pub struct CopyDecoder<'a, 'c, R> {
     ending: Option<LineEnding>,
 }
 
+/// A decoded input row and its original byte length, including quoting and embedded line breaks.
+pub struct CopyInputRecord {
+    pub fields: Vec<CopyInputField>,
+    pub encoded_bytes: usize,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LineEnding {
     LF,
@@ -60,6 +66,11 @@ impl<'a, 'c, R: Read> CopyDecoder<'a, 'c, R> {
 
     /// Read and validate the next data row, consuming the header on the first call.
     pub fn read_row(&mut self) -> Result<Option<Vec<CopyInputField>>, SQLError> {
+        Ok(self.read_input_record()?.map(|record| record.fields))
+    }
+
+    /// The encoded length excludes the terminating line break and the optional header record.
+    pub fn read_input_record(&mut self) -> Result<Option<CopyInputRecord>, SQLError> {
         if self.line == 0 && self.options.header != CopyHeader::False {
             let has_header = self.read_record()?;
             if self.options.header == CopyHeader::Match {
@@ -90,7 +101,10 @@ impl<'a, 'c, R: Read> CopyDecoder<'a, 'c, R> {
                 self.line,
             ));
         }
-        Ok(Some(row))
+        Ok(Some(CopyInputRecord {
+            fields: row,
+            encoded_bytes: self.record.len(),
+        }))
     }
 
     fn fields(&self) -> Result<Vec<CopyInputField>, SQLError> {
