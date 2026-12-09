@@ -30,6 +30,13 @@ impl VacuumProgress<'_> {
         self.0
             .update(|report| report.parameters[Parameter::Phase as usize] = phase as i64);
     }
+
+    fn heap_reclaimed(&self) {
+        self.0.update(|report| {
+            report.parameters[Parameter::HeapBlocksVacuumed as usize] =
+                report.parameters[Parameter::HeapBlocksTotal as usize];
+        });
+    }
 }
 
 impl ScanProgress for VacuumProgress<'_> {
@@ -88,35 +95,42 @@ impl Engine {
         }
         .count_rows(&reads)
         .map_err(|error| StorageBackendError::backend("VACUUM heap scan", error))?;
-        if let Some(backend) = self
+        let backend = self
             .storage
             .backend
             .as_deref()
-            .filter(|_| table.persistence != RelationPersistence::Temporary)
-        {
+            .filter(|_| table.persistence != RelationPersistence::Temporary);
+        let namespace = table.document_id_namespace();
+        let heap_reclaimed = if let Some(backend) = backend {
             if let Some(progress) = &progress {
                 progress.phase(Phase::VacuumHeap);
             }
-            let namespace = table.document_id_namespace();
-            backend.reclaim_relation_versions(
-                name,
-                namespace,
-                uqa_storage::RelationVersionRange::Documents,
-                &reads,
-            )?;
-            if index_cleanup != IndexCleanup::Off {
-                let fields = backend.btree_index_fields(name)?;
-                if let Some(progress) = progress.as_ref().filter(|_| !fields.is_empty()) {
-                    progress.phase(Phase::CleanUpIndexes);
-                }
-                for field in &fields {
-                    backend.reclaim_relation_versions(
-                        name,
-                        namespace,
-                        uqa_storage::RelationVersionRange::BTreeEntries(field),
-                        &reads,
-                    )?;
-                }
+            backend
+                .reclaim_relation_versions(
+                    name,
+                    namespace,
+                    uqa_storage::RelationVersionRange::Documents,
+                    &reads,
+                )?
+                .is_some()
+        } else {
+            true
+        };
+        if let Some(progress) = progress.as_ref().filter(|_| heap_reclaimed) {
+            progress.heap_reclaimed();
+        }
+        if let Some(backend) = backend.filter(|_| index_cleanup != IndexCleanup::Off) {
+            let fields = backend.btree_index_fields(name)?;
+            if let Some(progress) = progress.as_ref().filter(|_| !fields.is_empty()) {
+                progress.phase(Phase::CleanUpIndexes);
+            }
+            for field in &fields {
+                backend.reclaim_relation_versions(
+                    name,
+                    namespace,
+                    uqa_storage::RelationVersionRange::BTreeEntries(field),
+                    &reads,
+                )?;
             }
         }
         if let Some(progress) = &progress {
