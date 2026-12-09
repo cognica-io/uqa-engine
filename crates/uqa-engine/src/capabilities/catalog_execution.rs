@@ -253,14 +253,22 @@ impl RelationCounts for Engine {
         &self,
         table: &str,
         identity: &[u8; 16],
+        attribute_names: &[String],
     ) -> Result<Vec<uqa_execution::catalog::services::CatalogColumnStatistic>, SQLError> {
         self.read_index_statistics(table, identity, |index| {
-            index
-                .columns
-                .iter()
-                .map(|(name, stats)| Self::project_column_statistics(name, stats, false))
-                .collect()
-        })
+            let mut projected = Vec::with_capacity(index.columns.len());
+            if index.columns.is_empty() {
+                return Ok(projected);
+            }
+            for (position, name) in attribute_names.iter().enumerate() {
+                let number = uqa_sql::catalog::relation_attributes::consecutive_number(position)?;
+                if let Some(stats) = index.attribute(number) {
+                    projected.push(Self::project_column_statistics(name, stats, false));
+                }
+            }
+            Ok(projected)
+        })?
+        .transpose()
         .map(Option::unwrap_or_default)
     }
 }

@@ -676,7 +676,7 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
                 IndexColumnStatistics {
                     rows: 0,
                     columns: [(
-                        "expr".into(),
+                        IndexColumnStatistics::attribute_key(2),
                         ColumnStats {
                             row_count: 0,
                             distribution_row_count: Some(3),
@@ -705,17 +705,30 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
     for result in [&ordinary, &controlled] {
         let index = result.index_statistics_for(&identity).unwrap();
         assert_eq!(index.rows, 0);
-        let stats = &index.columns["expr"];
+        let stats = index.attribute(2).unwrap();
         assert_eq!(stats.effective_distribution_row_count(), 3);
         assert_eq!(
             stats.histogram,
-            source.index_statistics_for(&identity).unwrap().columns["expr"].histogram
+            source
+                .index_statistics_for(&identity)
+                .unwrap()
+                .attribute(2)
+                .unwrap()
+                .histogram
         );
         assert_eq!(stats.avg_width, Some(4));
         assert_eq!(stats.pg_stadistinct, Some(-1.0));
     }
     drop(controlled);
     assert_eq!(budget.used(), 0);
+    for key in ["0", "-1", "02", "32768", "old_name"] {
+        let invalid = json.replace("\"2\":", &format!("\"{key}\":"));
+        assert!(restore_table_statistics(Default::default(), table, &invalid).is_err());
+        let mut reader = StoredColumnStatistics::new(&budget, &token, &token);
+        assert!(reader.apply_extensions(table, &invalid).is_err());
+        drop(reader);
+        assert_eq!(budget.used(), 0);
+    }
     assert!(
         restore_table_statistics(Default::default(), [20; 16], &json)
             .unwrap()

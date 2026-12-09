@@ -15,6 +15,17 @@ pub struct IndexColumnStatistics {
     pub columns: ColumnStatistics,
 }
 
+impl IndexColumnStatistics {
+    /// The shared statistics image and its JSON catalog use text keys. Index keys encode PostgreSQL's positive attribute number independently of the current display name.
+    pub fn attribute_key(number: i16) -> String {
+        number.to_string()
+    }
+
+    pub fn attribute(&self, number: i16) -> Option<&super::ColumnStats> {
+        self.columns.get(&Self::attribute_key(number))
+    }
+}
+
 pub(in crate::cardinality::stats) struct IndexPopulations {
     pub(super) entries: OwnedMap<[u8; 16], IndexColumnStatistics>,
     pub(super) bytes: usize,
@@ -41,6 +52,14 @@ impl IndexPopulations {
             return Err(SQLError::Internal(
                 "duplicate or nested ANALYZE index population".into(),
             ));
+        }
+        for (key, _) in statistics.columns.iter() {
+            control.check()?;
+            if !matches!(key.as_bytes().first(), Some(b'1'..=b'9')) || key.parse::<i16>().is_err() {
+                return Err(SQLError::Internal(
+                    "invalid index statistics attribute number".into(),
+                ));
+            }
         }
         let bytes = *statistics
             .columns

@@ -124,6 +124,7 @@ pub trait RelationCounts: Sync {
         &self,
         _table: &str,
         _identity: &[u8; 16],
+        _attribute_names: &[String],
     ) -> Result<Vec<CatalogColumnStatistic>, SQLError> {
         Ok(Vec::new())
     }

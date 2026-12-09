@@ -222,8 +222,12 @@ fn collect_table_statistics(
         let Some(binding) = &index.definition.catalog else {
             continue;
         };
-        let stats =
-            context.index_column_statistics(&index.table_name, &binding.identity.object_id)?;
+        let names = index.definition.attribute_names(&index.columns);
+        let stats = context.index_column_statistics(
+            &index.table_name,
+            &binding.identity.object_id,
+            &names,
+        )?;
         if stats.is_empty() {
             continue;
         }

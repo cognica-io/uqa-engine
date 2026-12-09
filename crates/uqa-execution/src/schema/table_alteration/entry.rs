@@ -92,6 +92,17 @@ fn execute_bound<S: Clone + 'static>(
     bound: BoundTableAlteration,
 ) -> Result<SQLResult, SQLError> {
     match bound {
+        BoundTableAlteration::IndexAttributeRename {
+            name,
+            from,
+            to,
+            recurse,
+        } => context.indexes.with_index_rename(Box::new(move |context| {
+            crate::schema::indexes::renaming::rename_index_attribute(
+                context, &name, &from, &to, recurse,
+            )?;
+            Ok(SQLResult::empty())
+        })),
         BoundTableAlteration::IndexRename { name, new_name } => {
             context.indexes.with_index_rename(Box::new(move |context| {
                 crate::schema::indexes::renaming::rename_bound_index(context, &name, &new_name)?;

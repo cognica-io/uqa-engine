@@ -78,7 +78,7 @@ pub enum IndexObservations {
     AllRows,
     MatchingRows(u64),
     Expressions {
-        names: Vec<String>,
+        attributes: Vec<i16>,
         types: Vec<Option<ColumnType>>,
         observed: Box<AnalyzeObservations>,
     },
@@ -181,8 +181,7 @@ impl AnalyzeIndex<'_> {
         collect_expressions: bool,
         accepts: impl Fn(&Value) -> bool,
     ) -> Result<IndexObservations, SQLError> {
-        let attributes = self.definition.attribute_names(self.keys);
-        let mut names = Vec::new();
+        let mut attributes = Vec::new();
         let mut types = Vec::new();
         for (position, _) in self
             .keys
@@ -193,11 +192,13 @@ impl AnalyzeIndex<'_> {
             let ty = self.definition.key_types.get(position).ok_or_else(|| {
                 SQLError::Internal("missing expression index attribute type".into())
             })?;
-            names.push(attributes[position].clone());
+            attributes.push(uqa_sql::catalog::relation_attributes::consecutive_number(
+                position,
+            )?);
             types.push(Some(ty.clone()));
         }
         let predicate = self.definition.predicate.as_deref();
-        if names.is_empty() {
+        if attributes.is_empty() {
             return if predicate.is_some() {
                 self.matching_rows(sample, expressions, reads)
                     .map(IndexObservations::MatchingRows)
@@ -205,8 +206,13 @@ impl AnalyzeIndex<'_> {
                 Ok(IndexObservations::AllRows)
             };
         }
-        let mut values =
-            ValueCollector::new(names.len(), &types, workspace, expressions.control, accepts)?;
+        let mut values = ValueCollector::new(
+            attributes.len(),
+            &types,
+            workspace,
+            expressions.control,
+            accepts,
+        )?;
         self.visit_matching(sample, expressions, reads, true, |document| {
             let keys = index_key_values(expressions, self.table, self.keys, document)?;
             values.record_row(
@@ -218,7 +224,7 @@ impl AnalyzeIndex<'_> {
         })?;
         let observed = values.finish(workspace, reads.cancellation())?;
         Ok(IndexObservations::Expressions {
-            names,
+            attributes,
             types,
             observed: Box::new(observed),
         })

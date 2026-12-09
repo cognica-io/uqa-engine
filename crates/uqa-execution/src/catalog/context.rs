@@ -95,8 +95,10 @@ impl CatalogContext<'_> {
         &self,
         table: &str,
         identity: &[u8; 16],
+        attribute_names: &[String],
     ) -> Result<Vec<super::services::CatalogColumnStatistic>, SQLError> {
-        self.counts.index_column_statistics(table, identity)
+        self.counts
+            .index_column_statistics(table, identity, attribute_names)
     }
     pub fn resolve_bound_relation_kind(&self, name: &str) -> Result<RelationResolution, SQLError> {
         let mut resolution = self.session.relation_name_resolution();

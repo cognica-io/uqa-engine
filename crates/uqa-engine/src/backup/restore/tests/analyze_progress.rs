@@ -128,33 +128,52 @@ fn restore_partial_index_statistics(#[case] provider: Provider) {
             db.sql(
                 "DROP INDEX times_three; ALTER INDEX times_two RENAME TO doubled;
                 UPDATE samples SET id=6 WHERE id=4; ANALYZE samples;
+                ALTER TABLE doubled RENAME COLUMN expr TO distance;
                 CREATE INDEX times_three ON samples ((id+9))",
                 &[],
             )
             .unwrap();
         },
         |db| {
-            let result = db.sql("SELECT tablename, histogram_bounds::text AS bounds FROM pg_catalog.pg_stats
+            let result = db.sql("SELECT tablename, attname, histogram_bounds::text AS bounds FROM pg_catalog.pg_stats
                 WHERE tablename IN ('times_two','times_three','doubled','complete_keys') ORDER BY tablename", &[]).unwrap();
             let bounds = result
                 .rows
                 .iter()
-                .map(|row| (row["tablename"].clone(), row["bounds"].clone()))
+                .map(|row| {
+                    (
+                        row["tablename"].clone(),
+                        row["attname"].clone(),
+                        row["bounds"].clone(),
+                    )
+                })
                 .collect::<Vec<_>>();
             let rows = db.sql("SELECT reltuples::bigint AS n FROM pg_catalog.pg_class WHERE oid='complete_keys'::regclass", &[]).unwrap().rows;
             (bounds, rows[0]["n"].clone())
         },
     );
-    let entry = |name: &str, bounds: &str| (Value::Str(name.into()), Value::Str(bounds.into()));
+    let entry = |name: &str, attribute: &str, bounds: &str| {
+        (
+            Value::Str(name.into()),
+            Value::Str(attribute.into()),
+            Value::Str(bounds.into()),
+        )
+    };
     assert_eq!(
         initial,
         (
             vec![
-                entry("times_three", "{3,9,12}"),
-                entry("times_two", "{2,6,8}")
+                entry("times_three", "expr", "{3,9,12}"),
+                entry("times_two", "expr", "{2,6,8}")
             ],
             Value::Int(4)
         )
     );
-    assert_eq!(changed, (vec![entry("doubled", "{2,6,12}")], Value::Int(4)));
+    assert_eq!(
+        changed,
+        (
+            vec![entry("doubled", "distance", "{2,6,12}")],
+            Value::Int(4)
+        )
+    );
 }

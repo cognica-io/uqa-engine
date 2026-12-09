@@ -81,14 +81,18 @@ impl Engine {
                     (projected_rows(accepted)?, preserved())
                 }
                 IndexObservations::Expressions {
-                    names,
+                    attributes,
                     types,
                     observed,
                 } => {
                     let rows = projected_rows(observed.row_count)?;
+                    let keys: Vec<_> = attributes
+                        .into_iter()
+                        .map(IndexColumnStatistics::attribute_key)
+                        .collect();
                     let columns = Self::compile_analyze_observations(
                         &observed,
-                        &names,
+                        &keys,
                         &types,
                         Some(rows),
                         control,

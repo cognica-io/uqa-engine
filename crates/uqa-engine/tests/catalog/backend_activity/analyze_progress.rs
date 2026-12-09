@@ -256,6 +256,10 @@ fn partial_index_statistics_use_the_local_sample(#[case] provider: usize) {
     assert_eq!(record[0]["distinctness"], Value::Int(-1));
     assert_eq!(estimate("measured_idx"), Value::Int(3));
     assert_eq!(bounds("measured_idx"), Value::Str("{2,6,8}".into()));
+    run("ALTER TABLE measured_idx RENAME COLUMN measured_key TO distance");
+    let stat_name = run("SELECT attname FROM pg_catalog.pg_stats WHERE tablename='measured_idx'");
+    assert_eq!(stat_name[0]["attname"], Value::Str("distance".into()));
+    assert_eq!(bounds("measured_idx"), Value::Str("{2,6,8}".into()));
     run("ALTER INDEX measured_idx RENAME TO renamed_idx; UPDATE measured SET id=6 WHERE id=4; ANALYZE measured(id)");
     assert_eq!(bounds("renamed_idx"), Value::Str("{2,6,8}".into()));
     run("ANALYZE measured");
@@ -297,8 +301,31 @@ fn index_statistics_follow_index_select_privilege(#[case] provider: usize) {
     assert_eq!(visible(), Value::Int(1));
     run("SET LOCAL ROLE analyzed_idx_reader");
     assert_eq!(visible(), Value::Int(0));
+    run("SAVEPOINT denied_rename");
+    let error = db
+        .sql(
+            "ALTER TABLE public.certify_expr_ix RENAME COLUMN expr TO amount",
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42501"), "{error}");
+    run("ROLLBACK TO denied_rename");
     run("RESET ROLE; GRANT pg_read_all_data TO analyzed_idx_reader; SET LOCAL ROLE analyzed_idx_reader");
     assert_eq!(visible(), Value::Int(1));
+    run(
+        "RESET ROLE; CREATE SCHEMA shadow; CREATE TABLE shadow.certify_expr_ix(expr integer);
+         SET LOCAL search_path TO shadow, public;
+         ALTER TABLE certify_expr_ix RENAME COLUMN expr TO local_value;
+         ALTER TABLE public.certify_expr_ix RENAME COLUMN expr TO indexed_value",
+    );
+    assert_eq!(
+        run("SELECT attname FROM pg_stats WHERE schemaname='public' AND tablename='certify_expr_ix'")[0]["attname"],
+        Value::Str("indexed_value".into())
+    );
+    assert_eq!(
+        run("SELECT attname FROM pg_attribute WHERE attrelid='certify_expr_ix'::regclass AND attnum=1")[0]["attname"],
+        Value::Str("local_value".into())
+    );
     run("ROLLBACK");
 }
 
@@ -332,4 +359,56 @@ fn partial_index_statistics_count_plain_and_expression_keys(#[case] provider: us
         Value::Int(0)
     );
     run("ROLLBACK");
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn partition_index_attribute_names_change_atomically(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(
+        provider,
+        &directory.path().join("partition-index-attributes"),
+    );
+    let run = |statement: &str| db.sql(statement, &[]).unwrap().rows;
+    run(
+        "CREATE TABLE ind_name_parent (id integer,p integer) PARTITION BY RANGE(id);
+         CREATE TABLE ind_name_a PARTITION OF ind_name_parent FOR VALUES FROM (0) TO (10);
+         CREATE TABLE ind_name_b PARTITION OF ind_name_parent FOR VALUES FROM (10) TO (20);
+         CREATE INDEX ind_root ON ind_name_parent (id, abs(p)) INCLUDE (p);
+         ALTER TABLE ind_root RENAME COLUMN abs TO amount",
+    );
+    let expressions = || {
+        run("SELECT a.attname FROM pg_class c JOIN pg_attribute a ON c.oid=a.attrelid
+             WHERE c.relname IN ('ind_root','ind_name_a_id_abs_p_idx','ind_name_b_id_abs_p_idx') AND a.attnum=2 ORDER BY c.relname")
+            .into_iter().map(|row| row["attname"].clone()).collect::<Vec<_>>()
+    };
+    let names = |values: [&str; 3]| values.map(|name| Value::Str(name.into()));
+    assert_eq!(expressions(), names(["amount", "amount", "amount"]));
+    for (statement, code) in [
+        (
+            "ALTER TABLE ONLY ind_root RENAME COLUMN id TO renamed",
+            "42P16",
+        ),
+        ("ALTER TABLE ind_root RENAME COLUMN amount TO p", "42701"),
+        (
+            "ALTER TABLE ind_root RENAME COLUMN absent TO renamed",
+            "42703",
+        ),
+    ] {
+        let error = db.sql(statement, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(code), "{error}");
+    }
+    run("BEGIN; ALTER TABLE ind_name_a_id_abs_p_idx RENAME COLUMN amount TO localname");
+    assert_eq!(expressions(), names(["localname", "amount", "amount"]));
+    run("ROLLBACK");
+    assert_eq!(expressions(), names(["amount", "amount", "amount"]));
+    run("ALTER TABLE ind_name_b_id_abs_p_idx RENAME COLUMN amount TO localname");
+    let error = db
+        .sql("ALTER TABLE ind_root RENAME COLUMN amount TO nextname", &[])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42703"), "{error}");
+    assert_eq!(expressions(), names(["amount", "localname", "amount"]));
 }
