@@ -15,6 +15,7 @@ use uqa_storage::StorageBackendError;
 pub mod analyze;
 mod context;
 pub mod diskann;
+pub mod scan;
 #[cfg(test)]
 mod tests;
 pub use context::*;

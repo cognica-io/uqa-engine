@@ -11,6 +11,7 @@ use super::definition::{
 };
 use super::units::ParameterUnit;
 
+pub const MAINTENANCE_WORK_MEM_SETTING: &str = "maintenance_work_mem";
 pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
 pub const EVENT_TRIGGERS_SETTING: &str = "event_triggers";
 pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
@@ -357,6 +358,15 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the maximum allowed duration of any wait for a lock.",
     ),
     define(
+        MAINTENANCE_WORK_MEM_SETTING,
+        ParameterKind::Integer { boot: 65_536, min: 64, max: i32::MAX, unit: Some(ParameterUnit::Kilobytes) },
+        ParameterContext::User,
+        "Resource Usage / Memory",
+        "Sets the maximum memory to be used for maintenance operations.",
+        Some("This includes operations such as VACUUM and CREATE INDEX."),
+        ParameterFlags::NONE,
+    ),
+    define(
         "md5_password_warnings", boolean(true), ParameterContext::User, AUTHENTICATION,
         "Enables deprecation warnings for MD5 passwords.", None, ParameterFlags::NONE,
     ),
@@ -614,7 +624,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
 /// The names that `PostgreSQL` still accepts for renamed parameters (`map_old_guc_names`).
 const OLD_NAMES: &[(&str, &str)] = &[
     ("sort_mem", "work_mem"),
-    ("vacuum_mem", "maintenance_work_mem"),
+    ("vacuum_mem", MAINTENANCE_WORK_MEM_SETTING),
     ("ssl_ecdh_curve", "ssl_groups"),
 ];
 

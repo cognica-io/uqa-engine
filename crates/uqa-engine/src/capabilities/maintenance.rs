@@ -300,12 +300,16 @@ impl RelationMaintenance for Engine {
             let Some(table) = selected else {
                 return Ok(false);
             };
-            if options.full() && !table.partitioned {
-                engine.prepare_storage_maintenance_writer()?;
-                uqa_execution::maintenance::rewrite_full_vacuum_table(
-                    &engine.vacuum_execution_context(),
-                    &table.name,
-                )?;
+            if !table.partitioned {
+                if options.full() {
+                    engine.prepare_storage_maintenance_writer()?;
+                    uqa_execution::maintenance::rewrite_full_vacuum_table(
+                        &engine.vacuum_execution_context(),
+                        &table.name,
+                    )?;
+                } else {
+                    engine.vacuum_heap(&table.name)?;
+                }
             }
             Ok(true)
         })

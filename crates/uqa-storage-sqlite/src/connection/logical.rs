@@ -316,6 +316,30 @@ impl ManagedConnection {
         self.session.write_cancellation.clone()
     }
 
+    pub(crate) fn reclaim_native_document_versions(
+        &self,
+        namespace: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        use crate::mvcc::native::{NativeRecordFamily, NativeRecordIdentity, NativeRecordOwner};
+        control.check()?;
+        let _gate = self.session.gate.read();
+        let Some(records) = self.session.logical.get() else {
+            return Ok(Some(0));
+        };
+        if records.native.is_none() {
+            return Err(SQLiteError::SessionMappingMismatch.into());
+        }
+        let owner = NativeRecordOwner::Object {
+            identity: namespace.object,
+            generation: namespace.generation,
+        };
+        let prefix = NativeRecordIdentity::new(NativeRecordFamily::Documents, owner)
+            .and_then(|identity| identity.encode_prefix(&[], control))
+            .map_err(VersionError::into_storage_error)?;
+        records.reclaim_version_prefix(&prefix, control)
+    }
+
     /// Transaction ownership selected for this connection and inherited by its independent sessions.
     pub fn transaction_model(&self) -> uqa_storage::StorageTransactionModel {
         let _gate = self.session.gate.read();

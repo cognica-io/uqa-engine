@@ -4,14 +4,14 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Plain VACUUM's progress record and its PostgreSQL catalog projection.
+//! Progress record and catalog projection for plain `VACUUM` in `PostgreSQL`.
 
 use super::{
     view::{Column, Output, View},
     ProgressCommand,
 };
 
-/// Slots in the backend progress record, in PostgreSQL's `commands/progress.h` order.
+/// Slots in the backend progress record, in the order declared by `PostgreSQL` in `commands/progress.h`.
 #[derive(Clone, Copy)]
 #[repr(usize)]
 pub enum Parameter {

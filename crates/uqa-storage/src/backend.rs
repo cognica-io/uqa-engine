@@ -801,6 +801,17 @@ pub trait PersistentStorageBackend: Send + Sync {
         Ok(())
     }
 
+    /// Collect obsolete document revisions of the locked relation generation without disturbing its readers. The count excludes the retained predecessor. A backend that exposes only database-wide collection returns `None`; an eager store has zero obsolete revisions.
+    fn reclaim_document_versions(
+        &self,
+        _name: &str,
+        _namespace: crate::document_store::identifiers::DocumentIdNamespace,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        control.check()?;
+        Ok((!self.transaction_model().is_versioned()).then_some(0))
+    }
+
     /// Reclaim obsolete logical records and history outside a transaction without rewriting the whole physical database. Versioned providers must implement this capability; stores that eagerly remove obsolete values may keep the default.
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         if self.transaction_model().is_versioned() {

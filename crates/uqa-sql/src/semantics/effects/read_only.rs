@@ -57,6 +57,10 @@ pub fn forbidden_command(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "read-only classification exhaustively covers every command variant"
+)]
 pub(super) fn forbidden_command_tag(
     context: &QueryEffectContext<'_>,
     command: &CommandPlan,

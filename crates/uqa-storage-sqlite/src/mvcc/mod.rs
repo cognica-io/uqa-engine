@@ -634,19 +634,21 @@ impl VersionedPersistence for SQLiteRecordStore {
         &self,
         prefix: &[u8],
         control: &StorageReadControl,
-    ) -> VersionResult<u64> {
-        self.snapshots.reclaim(control, |oldest| {
-            self.with_admission(control, |connection| {
-                reclamation::reclaim(
-                    connection,
-                    self.identity,
-                    self.native,
-                    oldest,
-                    uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
-                    control,
-                )
+    ) -> VersionResult<Option<u64>> {
+        self.snapshots
+            .reclaim(control, |oldest| {
+                self.with_admission(control, |connection| {
+                    reclamation::reclaim(
+                        connection,
+                        self.identity,
+                        self.native,
+                        oldest,
+                        uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
+                        control,
+                    )
+                })
             })
-        })
+            .map(Some)
     }
 
     fn reclaim_tombstones(

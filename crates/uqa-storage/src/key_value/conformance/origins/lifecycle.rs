@@ -381,7 +381,7 @@ impl VersionedPersistence for Faults {
         &self,
         prefix: &[u8],
         control: &StorageReadControl,
-    ) -> VersionResult<u64> {
+    ) -> VersionResult<Option<u64>> {
         self.inner.reclaim_version_prefix(prefix, control)
     }
 

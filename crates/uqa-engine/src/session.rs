@@ -37,6 +37,7 @@ pub(crate) use search_path::{
 pub(crate) use terminations::SessionTerminations;
 mod settings;
 pub(crate) use settings::restore_runtime_parameter;
+mod vacuum;
 mod views;
 
 use analyze_helpers::collect_analyze_values;

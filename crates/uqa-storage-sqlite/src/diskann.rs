@@ -140,6 +140,15 @@ impl KeyValueStore for Records {
     fn write_cancellation(&self) -> Option<CancellationToken> {
         self.inner.write_cancellation()
     }
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        self.inner
+            .reclaim_version_prefix(&self.mapping.prefix(prefix, control)?, control)
+    }
+
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         if self.inner.in_transaction() {
             return self.inner.reclaim_obsolete();

@@ -122,6 +122,14 @@ impl KeyValueStore for SQLiteKeyValueStore {
         self.conn.vacuum().map_err(Into::into)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        self.records.reclaim_version_prefix(prefix, control)
+    }
+
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         self.conn.reclaim_obsolete().map_err(Into::into)
     }

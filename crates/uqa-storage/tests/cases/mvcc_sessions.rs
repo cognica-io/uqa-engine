@@ -356,10 +356,10 @@ impl VersionedPersistence for Persistence {
         &self,
         prefix: &[u8],
         control: &StorageReadControl,
-    ) -> VersionResult<u64> {
+    ) -> VersionResult<Option<u64>> {
         self.store
             .reclaim_prefix(prefix, control)
-            .map(|count| count as u64)
+            .map(|count| Some(count as u64))
     }
 
     fn reclaim_tombstones(

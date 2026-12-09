@@ -132,10 +132,10 @@ impl VersionedPersistence for Database {
         &self,
         prefix: &[u8],
         control: &StorageReadControl,
-    ) -> VersionResult<u64> {
+    ) -> VersionResult<Option<u64>> {
         self.records
             .reclaim_prefix(prefix, control)
-            .map(|count| count as u64)
+            .map(|count| Some(count as u64))
     }
 
     fn commit(

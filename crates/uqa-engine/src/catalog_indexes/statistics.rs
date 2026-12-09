@@ -96,20 +96,8 @@ impl Engine {
                 .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
             {
                 Self::persist_statistics_extensions(catalog, name, state.object_id(), &statistics)?;
-                let mut maintenance = crate::statistics::MaintenanceState::load_for(
-                    catalog,
-                    name,
-                    state.object_id(),
-                )?;
-                maintenance.record_relation_rows(state.object_id(), table_rows);
-                maintenance.save(catalog, name)?;
-                *state.statistics_maintenance.write() = maintenance;
-            } else {
-                state
-                    .statistics_maintenance
-                    .write()
-                    .record_relation_rows(state.object_id(), table_rows);
             }
+            self.record_relation_population(name, &state, table_rows)?;
             *state.column_stats.write() = statistics;
         }
         Ok(())

@@ -419,15 +419,17 @@ impl VersionedPersistence for RedbRecordStore {
         &self,
         prefix: &[u8],
         control: &StorageReadControl,
-    ) -> VersionResult<u64> {
-        self.snapshots.reclaim(control, |oldest| {
-            reclamation::reclaim(
-                self,
-                oldest,
-                uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
-                control,
-            )
-        })
+    ) -> VersionResult<Option<u64>> {
+        self.snapshots
+            .reclaim(control, |oldest| {
+                reclamation::reclaim(
+                    self,
+                    oldest,
+                    uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
+                    control,
+                )
+            })
+            .map(Some)
     }
 
     fn capture_backup_snapshot(

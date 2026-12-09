@@ -409,6 +409,16 @@ pub trait KeyValueStore: Send + Sync {
         Ok(())
     }
 
+    /// Collect history in one physical key prefix. Versioned wrappers forward the operation and its cancellation. Eager stores have no predecessor history.
+    fn reclaim_version_prefix(
+        &self,
+        _prefix: &[u8],
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        control.check()?;
+        Ok((!self.transaction_model().is_versioned()).then_some(0))
+    }
+
     /// Reclaim obsolete records and compact physical storage where supported, outside this session's transaction.
     fn vacuum(&self) -> StorageBackendResult<()> {
         self.reclaim_obsolete()

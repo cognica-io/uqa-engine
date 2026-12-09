@@ -505,6 +505,17 @@ impl KeyValueStore for VersionedKeyValueStore {
             .map(|_| self as &dyn SerializableSession)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        let _active = self.admit_autonomous_write()?;
+        self.persistence
+            .reclaim_version_prefix(prefix, control)
+            .map_err(VersionError::into_storage_error)
+    }
+
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         let active = self.active.lock();
         if active.is_some() {

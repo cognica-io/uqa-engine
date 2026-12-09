@@ -66,7 +66,10 @@ pub fn verify_version_reclamation(store: &dyn VersionedPersistence) -> VersionRe
     assert!(old.get(b"retention-b", &control)?.is_none());
     drop(empty);
     drop(old);
-    assert_eq!(store.reclaim_version_prefix(b"retention-a", &control)?, 0);
+    assert_eq!(
+        store.reclaim_version_prefix(b"retention-a", &control)?,
+        Some(0)
+    );
     assert_eq!(
         &***clone
             .get(b"retention-a", &control)?
@@ -122,10 +125,16 @@ fn verify_selected_range(
         b"retention-ab",
         &[u8::MAX],
     ] {
-        assert_eq!(store.reclaim_version_prefix(other, control)?, 0);
+        assert_eq!(store.reclaim_version_prefix(other, control)?, Some(0));
     }
-    assert_eq!(store.reclaim_version_prefix(b"retention-a", control)?, 2);
-    assert_eq!(store.reclaim_version_prefix(b"retention-a", control)?, 0);
+    assert_eq!(
+        store.reclaim_version_prefix(b"retention-a", control)?,
+        Some(2)
+    );
+    assert_eq!(
+        store.reclaim_version_prefix(b"retention-a", control)?,
+        Some(0)
+    );
     Ok(())
 }
 

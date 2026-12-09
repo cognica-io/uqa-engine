@@ -323,11 +323,10 @@ pub trait VersionedPersistence: Send + Sync {
     fn reclaim_version_prefix(
         &self,
         _prefix: &[u8],
-        _control: &StorageReadControl,
-    ) -> VersionResult<u64> {
-        Err(VersionError::InvalidEncoding(
-            "scoped version reclamation is not implemented by this provider",
-        ))
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<u64>> {
+        control.cancellation().check()?;
+        Ok(None)
     }
 
     /// Physical encoding of shared vector-field coordination records. Native providers and wrappers must preserve the original layout selection.

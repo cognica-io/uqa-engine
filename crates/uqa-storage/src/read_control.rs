@@ -59,6 +59,14 @@ impl StorageReadControl {
         }
     }
 
+    /// Limit a maintenance consumer while retaining the owning session's allocation and cancellation controls.
+    pub fn with_memory_limit(&self, maximum_bytes: usize) -> Self {
+        Self {
+            memory: self.memory.child(maximum_bytes),
+            ..self.clone()
+        }
+    }
+
     /// Attach a new physical ciphertext allowance to temporary files created by controlled image validation. Clones share this allowance, memory and cancellation; already retained source files keep their existing owner. Without this option, the existing standalone validation has no temporary-file quota.
     pub fn with_temporary_limit(&self, maximum_bytes: u64) -> Self {
         self.with_file_budget(&crate::temporary_file::FileBudget::new(maximum_bytes))

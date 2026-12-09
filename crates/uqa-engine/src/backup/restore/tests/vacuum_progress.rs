@@ -7,6 +7,7 @@
 use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
+use uqa_planner::statement_planning::PlannerStatisticsCatalog;
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -29,17 +30,22 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
                 &[],
             )
             .unwrap();
+            db.sql("VACUUM backup_vacuum_rows", &[]).unwrap();
         },
         |db| {
             db.sql("REVOKE SELECT ON vacuum_work FROM progress_reader;
                 UPDATE backup_vacuum_rows SET id=3 WHERE id=2;
-                DELETE FROM backup_vacuum_rows WHERE id=1; INSERT INTO backup_vacuum_rows VALUES (4)", &[]).unwrap();
+                DELETE FROM backup_vacuum_rows WHERE id=1; INSERT INTO backup_vacuum_rows VALUES (4),(5)", &[]).unwrap();
+            db.sql("VACUUM backup_vacuum_rows", &[]).unwrap();
         },
         |db| {
-            db.sql("CALL collect_vacuum_statistics()", &[]).unwrap();
+            let measured = db.measured_relation_rows("backup_vacuum_rows").unwrap();
+            db.sql("BEGIN; CALL collect_vacuum_statistics()", &[])
+                .unwrap();
             let query = db.sql("SELECT has_table_privilege('progress_reader','vacuum_work','SELECT') AS granted,
                 (SELECT count(*) FROM vacuum_work) AS active, histogram_bounds::text AS bounds
                 FROM pg_catalog.pg_stats WHERE schemaname='public' AND tablename='backup_vacuum_rows' AND attname='id'", &[]).unwrap();
+            db.sql("ROLLBACK", &[]).unwrap();
             let [row] = &query.rows[..] else {
                 panic!("expected one distribution")
             };
@@ -47,19 +53,26 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
                 row["granted"].clone(),
                 row["active"].clone(),
                 row["bounds"].clone(),
+                measured,
             )
         },
     );
     assert_eq!(
         initial,
-        (Value::Bool(true), Value::Int(0), Value::Str("{1,2}".into()))
+        (
+            Value::Bool(true),
+            Value::Int(0),
+            Value::Str("{1,2}".into()),
+            Some(2)
+        )
     );
     assert_eq!(
         changed,
         (
             Value::Bool(false),
             Value::Int(0),
-            Value::Str("{3,4}".into())
+            Value::Str("{3,4,5}".into()),
+            Some(3)
         )
     );
 }
