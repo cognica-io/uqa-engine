@@ -37,6 +37,9 @@ fn fixture(count: usize) -> (Arc<dyn CatalogFacade>, RoleDefinitions, String) {
         });
         roles.insert(role.name.clone(), role).unwrap();
     }
+    let authority = DatabaseAuthority::bootstrap()
+        .successor(&authority)
+        .unwrap();
     let json = persistence::encode(&authority, &roles).unwrap();
     catalog
         .set_metadata(DATABASE_SECURITY_METADATA_KEY, &json)

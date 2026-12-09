@@ -77,8 +77,11 @@ pub(crate) fn send_result(
     })
 }
 
-pub(crate) fn send_notices(transport: &mut Transport, engine: &Engine) -> Result<(), ServerError> {
-    for notice in engine.take_sql_notices() {
+pub(crate) fn send_notices(
+    transport: &mut Transport,
+    notices: Vec<uqa_sql::SQLNotice>,
+) -> Result<(), ServerError> {
+    for notice in notices {
         let mut response = ErrorOrNotice::error(notice.sqlstate, notice.message);
         response.severity = match notice.level {
             NoticeLevel::Debug => NoticeSeverity::Debug,

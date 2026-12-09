@@ -48,6 +48,7 @@ impl Catalog {
     pub(in crate::catalog) fn text_point_with_control(
         &self,
         family: Family,
+        version: uqa_storage::key_value::RecordReadVersion,
         name: &str,
         limits: CatalogTextLimits,
         control: &StorageReadControl,
@@ -56,6 +57,11 @@ impl Catalog {
         limits.validate()?;
         control.check_value_size(name.len(), limits.maximum_key_bytes)?;
         let Some(snapshot) = self.conn.native_snapshot()? else {
+            if version == uqa_storage::key_value::RecordReadVersion::FirstSuccessor {
+                return Err(StorageBackendError::Other(
+                    "metadata history requires native records".into(),
+                ));
+            }
             return Ok(self.conn.with(|connection| {
                 read_snapshot(connection, |connection| {
                     read_serialized_text(connection, family, name, limits, control)
@@ -71,14 +77,20 @@ impl Catalog {
         control.check_value_size(key.len(), limits.maximum_key_bytes)?;
         let read = snapshot.record_read();
         let mut result = None;
-        read.visit_value_bounded(&key, limits.maximum_value_bytes, control, &mut |value| {
-            if let Some(value) = value {
-                let (_, row) = decode_record(&key, value, control)
-                    .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-                result = Some(retain_text(row[1], control)?);
-            }
-            Ok(())
-        })?;
+        version.visit_bounded(
+            &read,
+            &key,
+            limits.maximum_value_bytes,
+            control,
+            &mut |value| {
+                if let Some(value) = value {
+                    let (_, row) = decode_record(&key, value, control)
+                        .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+                    result = Some(retain_text(row[1], control)?);
+                }
+                Ok(())
+            },
+        )?;
         control.check()?;
         read.control().check()?;
         Ok(result)

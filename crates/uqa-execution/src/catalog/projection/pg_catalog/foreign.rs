@@ -7,7 +7,7 @@
 //! Foreign catalog projections use the retained object references and written option order.
 
 use super::super::helpers::{
-    acl::object_acl_items,
+    acl::object_acl_array,
     rows::{catalog_array, int_value, row, str_value},
 };
 use crate::catalog::CatalogReadView;
@@ -28,7 +28,6 @@ pub fn wrappers(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
             let acl = usage_acl_value(
                 catalog,
                 wrapper.catalog_usage_acl().as_deref(),
-                "foreign-data wrapper",
                 "pg_foreign_data_wrapper.fdwacl",
             )?;
             Ok(row([
@@ -95,7 +94,6 @@ pub fn servers(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
                     usage_acl_value(
                         catalog,
                         metadata.usage_acl.as_deref(),
-                        "foreign server",
                         "pg_foreign_server.srvacl",
                     )?,
                 ),
@@ -140,14 +138,15 @@ pub fn tables(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
 fn usage_acl_value(
     catalog: &CatalogReadView,
     acl: Option<&[uqa_sql::ast::ObjectACLEntry]>,
-    object: &str,
     column: &str,
 ) -> Result<Value, SQLError> {
     let Some(acl) = acl else {
         return Ok(Value::Null);
     };
-    catalog_array(
-        object_acl_items(&catalog.snapshot().definitions.roles, acl, 'U', object)?,
+    object_acl_array(
+        &catalog.snapshot().definitions.roles,
+        acl,
+        uqa_sql::catalog::security::rights::Privilege::Usage,
         column,
     )
 }

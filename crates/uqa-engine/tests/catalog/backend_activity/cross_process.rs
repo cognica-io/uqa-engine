@@ -193,7 +193,7 @@ fn observes_a_remote_backend_through_commit_disconnect_and_crash(
         Value::Str("remote scoped application".into())
     );
     if encrypted {
-        crate::native_storage::assert_no_plaintext(
+        uqa_storage::test_support::assert_no_plaintext(
             &database,
             &[
                 KEY,

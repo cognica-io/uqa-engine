@@ -54,6 +54,13 @@ impl ExpressionPseudoType {
         Self::ALL.into_iter().find(|ty| ty.name() == name)
     }
 
+    /// Match a decoded catalog identifier, including a quoted reference borrowed from a declaration.
+    pub(crate) fn from_identifier(name: uqa_core::RelationName<'_>) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|ty| uqa_core::RelationName::decoded(ty.name()) == name)
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Unknown => "unknown",

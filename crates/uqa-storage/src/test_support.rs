@@ -4,7 +4,10 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Scoped failures at the actual record publication boundary, without replacing providers.
+//! Test support for native record publication and inspection of encrypted storage.
+
+mod encrypted_files;
+pub use encrypted_files::assert_no_plaintext;
 
 use std::cell::Cell;
 

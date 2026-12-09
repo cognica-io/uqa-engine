@@ -35,7 +35,85 @@ pub fn verify_catalog_read_boundaries(
     for history in ["add", "rename", "drop", "equal_payload", "unrelated"] {
         verify_history(source, &peer, &cancellation, history)?;
     }
+    verify_first_successor(source, &peer)?;
     verify_read_controls(source)
+}
+
+fn verify_first_successor(
+    source: &PersistentStorageSession,
+    peer: &PersistentStorageSession,
+) -> StorageBackendResult<()> {
+    use crate::{catalog::input::CatalogInputLimits, read_control::StorageReadControl};
+
+    let control = StorageReadControl::with_limit(1 << 20);
+    let limits = CatalogInputLimits {
+        maximum_key_bytes: 1024,
+        maximum_value_bytes: 8192,
+    };
+    let replaced = "fixed-first-replacement";
+    let removed = "fixed-first-deletion";
+    let large = "fixed-first-large";
+    for key in [replaced, removed, large] {
+        source.catalog.set_metadata(key, "selected")?;
+    }
+    source.backend.begin_transaction()?;
+    let fixed = source
+        .backend
+        .open_retained_read_session(control.cancellation())?;
+    source.catalog.set_metadata(replaced, "private")?;
+    let private = source
+        .backend
+        .open_retained_read_session(control.cancellation())?;
+    source.backend.rollback_transaction()?;
+
+    let following = |view: &PersistentStorageSession, key: &str| {
+        view.catalog
+            .following_metadata_with_control(key, limits, &control)
+    };
+    expect(
+        following(&fixed, replaced)?.is_none(),
+        "no committed replacement",
+    )?;
+    peer.catalog.set_metadata(replaced, "first")?;
+    peer.catalog.delete_metadata(removed)?;
+    peer.catalog.set_metadata(large, &"x".repeat(4096))?;
+    peer.catalog.set_metadata(replaced, "second")?;
+    peer.catalog.set_metadata(removed, "recreated")?;
+    expect_eq(
+        &following(&fixed, replaced)?.as_deref().map(String::as_str),
+        &Some("first"),
+        "first committed replacement survives a second write",
+    )?;
+    expect(
+        following(&fixed, removed)?.is_none(),
+        "a tombstone precedes recreation",
+    )?;
+    expect(
+        following(&private, replaced)?.is_none(),
+        "a private version has no committed successor",
+    )?;
+    expect_eq(
+        &fixed.catalog.get_metadata(replaced)?.as_deref(),
+        &Some("selected"),
+        "ordinary fixed reads retain the selected value",
+    )?;
+    let small = CatalogInputLimits {
+        maximum_value_bytes: 256,
+        ..limits
+    };
+    expect(
+        fixed
+            .catalog
+            .following_metadata_with_control(large, small, &control)
+            .is_err(),
+        "successor read enforces the requested value bound",
+    )?;
+    drop((fixed, private));
+    expect_eq(
+        &control.memory().used(),
+        &0,
+        "successor reads release their borrowed and owned buffers",
+    )
 }
 
 fn verify_history(

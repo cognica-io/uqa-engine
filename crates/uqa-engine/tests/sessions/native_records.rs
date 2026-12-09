@@ -10,7 +10,7 @@ use super::{create_cross_store_table, scalar_int};
 use crate::notification_registry;
 use std::{path::Path, sync::Arc};
 use uqa_engine::{Engine, ScoringMode};
-use uqa_storage::{encryption_key::AuxiliaryFile, mvcc::VersionedSessionOptions};
+use uqa_storage::mvcc::VersionedSessionOptions;
 use uqa_storage_sqlite::{
     Catalog, ManagedConnection, SQLiteCompressionOptions, SQLiteStorageProvider,
 };
@@ -145,12 +145,7 @@ fn assert_notifications(engine: &Engine, observer: &Engine, path: &Path, mode: M
             .unwrap();
         assert_eq!(retained, PAYLOAD);
         drop(keyed);
-        let bytes = std::fs::read(AuxiliaryFile::Notifications.path(path)).unwrap();
-        for marker in [CHANNEL, PAYLOAD, KEY] {
-            assert!(!bytes
-                .windows(marker.len())
-                .any(|window| window == marker.as_bytes()));
-        }
+        uqa_storage::test_support::assert_no_plaintext(path, &[CHANNEL, PAYLOAD, KEY]);
     }
     observer.sql("COMMIT", &[]).unwrap();
     let notifications = observer.take_sql_notifications();

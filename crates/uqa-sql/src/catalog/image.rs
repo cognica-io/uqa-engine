@@ -74,6 +74,7 @@ const ROLES: [u8; 8] = *b"UQAROL01";
 const MEMBERSHIPS: [u8; 8] = *b"UQARMB01";
 const SCHEMAS: [u8; 8] = *b"UQASCH01";
 const DATABASE: [u8; 8] = *b"UQADBA01";
+const DATABASE_WITH_LOGIN_FLAG: [u8; 8] = *b"UQADBA02";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
@@ -395,7 +396,12 @@ impl CapturedDatabaseAuthority {
         &'a self,
         cancellation: &'a CancellationToken,
     ) -> Result<CatalogImageReader<'a>, SQLError> {
-        CatalogImageReader::new(Entries::Database(Some(self)), DATABASE, 1, cancellation)
+        let format = if self.login_event_flag.is_some() {
+            DATABASE_WITH_LOGIN_FLAG
+        } else {
+            DATABASE
+        };
+        CatalogImageReader::new(Entries::Database(Some(self)), format, 1, cancellation)
     }
     pub fn write_image(
         &self,

@@ -79,7 +79,7 @@ Memory transaction snapshot order is statement gate, table registry and per-tabl
 
 Runtime extension registrations are outside SQL catalog rollback by design. In-memory FDW row data is the exception with an explicit transaction snapshot because rows are mutable query-visible data.
 
-### DDL event trigger definitions
+### Database event triggers
 
 A query of `pg_event_trigger` reads the physical catalog rows visible to its statement. In a fixed-snapshot transaction, those rows include committed versions visible at the transaction snapshot and the transaction’s own visible writes. A cursor keeps the rows visible at declaration. Rolling back to a savepoint discards the subsequent private versions for the next query.
 
@@ -88,6 +88,8 @@ Creation assigns an OID and writes a physical tuple. Alteration and renaming rep
 For a DDL event, the executor takes the sequence of matching handler OIDs in trigger-name order at the start of that event. It applies each function to the transaction state produced by its predecessor. Induction on the sequence gives the specified firing order, with each handler seeing the preceding handlers’ effects. An empty sequence returns the incoming state. For a supported command, the start sequence, command body and end sequence compose in that order. A handler error aborts the statement through the transaction boundary. This preserves both the ordinary command result when no handler fires and the rollback of transactional effects when one fails.
 
 Persistent backups capture the name index, current tuple pointers and physical definitions at one committed snapshot. Incremental backups carry the insertions, replacements and deletions since the parent snapshot. Restore checks that each name and current pointer identify the same physical row. A memory backup restores the definition registry from its catalog segment, which may be shared with the parent backup. Both restore paths validate the owner identity and handler signature before the triggers can fire.
+
+The database catalog stores `dathasloginevt` with its owner and ACL. Creating or enabling a login handler sets the flag. After the last handler is disabled or dropped, an eligible login clears it if it obtains the database lock and confirms that no enabled login handler remains. An existing SQL snapshot observes this clear only on the database tuple it selected. A later replacement of that tuple, including a `GRANT` with an unchanged ACL, has its own flag. Full and incremental restores retain the captured flag and definitions. Restoring the database does not itself fire login handlers.
 
 ## Savepoints
 

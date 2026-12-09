@@ -6,10 +6,9 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
-use uqa_engine::Engine;
+use uqa_engine::ClientSessionSource;
 use uqa_pg_server::{Server, ServerConfig};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -32,8 +31,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let path =
         path.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--database is required"))?;
-    let engine = Arc::new(Engine::open(Path::new(&path))?);
-    let server = Server::start(config, engine)?;
+    let database = ClientSessionSource::open(Path::new(&path))?;
+    let server = Server::start(config, database)?;
     println!(
         "UQA PostgreSQL server listening on {} (database uqa)",
         server.local_addr()

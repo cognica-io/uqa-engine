@@ -44,7 +44,9 @@ pub(crate) async fn validate_trigger_function_with_work(
         .await?;
         return Err(SQLError::admit_routine_message("42P17", message, control)?);
     }
-    if function.language != "plpgsql" {
+    if crate::catalog::languages::language_oid(&function.language)
+        != Some(crate::catalog::languages::PLPGSQL_LANGUAGE)
+    {
         return Err(SQLError::Routine {
             sqlstate: "0A000".into(),
             message: "only LANGUAGE plpgsql trigger functions are executable".into(),

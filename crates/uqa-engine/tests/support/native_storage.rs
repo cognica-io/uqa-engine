@@ -55,30 +55,3 @@ pub(crate) fn remove_blob(path: &Path, table: &str, doc_id: i64, field: &str) {
     assert!(store.get(&key).unwrap().is_some());
     store.delete(&key).unwrap();
 }
-
-pub(crate) fn assert_no_plaintext(database: &Path, markers: &[&str]) {
-    let prefix = database.file_name().unwrap().to_str().unwrap();
-    let mut inspected = 0;
-    for entry in std::fs::read_dir(database.parent().unwrap()).unwrap() {
-        let entry = entry.unwrap();
-        if !entry.file_name().to_str().unwrap().starts_with(prefix) {
-            continue;
-        }
-        let bytes = match std::fs::read(entry.path()) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => panic!("read database file: {error}"),
-        };
-        inspected += 1;
-        for marker in markers {
-            assert!(
-                !bytes
-                    .windows(marker.len())
-                    .any(|window| window == marker.as_bytes()),
-                "plaintext marker found in {}",
-                entry.path().display()
-            );
-        }
-    }
-    assert!(inspected >= 2, "inspect the database and retained registry");
-}

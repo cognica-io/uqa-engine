@@ -26,6 +26,10 @@ impl Transport {
         }
     }
 
+    pub fn peer_addr(&self) -> io::Result<std::net::SocketAddr> {
+        self.socket.peer_addr()
+    }
+
     pub fn read<T>(
         &mut self,
         decode: impl Fn(&[u8]) -> DecodeOutcome<T>,

@@ -65,6 +65,31 @@ pub type KeyValueVersionedMutation<'a> = dyn FnMut(
     ) -> StorageBackendResult<()>
     + 'a;
 
+/// Select a record from a retained view or its first subsequent committed replacement.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RecordReadVersion {
+    Visible,
+    FirstSuccessor,
+}
+
+impl RecordReadVersion {
+    pub fn visit_bounded(
+        self,
+        read: &dyn KeyValueRead,
+        key: &[u8],
+        max_bytes: usize,
+        control: &StorageReadControl,
+        visit: &mut ValueReadVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        match self {
+            Self::Visible => read.visit_value_bounded(key, max_bytes, control, visit),
+            Self::FirstSuccessor => {
+                read.visit_following_value_bounded(key, max_bytes, control, visit)
+            }
+        }
+    }
+}
+
 /// A fixed read boundary supplied by the store. Borrowed visitors must not reenter persistence; compound reads make successive calls through this same reader.
 pub trait KeyValueRead {
     fn control(&self) -> &StorageReadControl;
@@ -164,6 +189,20 @@ pub trait KeyValueRead {
         control.check()?;
         Err(super::codec::other_error(
             "controlled compound value reads are not supported",
+        ))
+    }
+
+    /// Read the first committed replacement of a key after this retained boundary. A private key has no published successor.
+    fn visit_following_value_bounded(
+        &self,
+        _key: &[u8],
+        _max_bytes: usize,
+        control: &StorageReadControl,
+        _visit: &mut ValueReadVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        control.check()?;
+        Err(super::codec::other_error(
+            "record successor reads are unavailable",
         ))
     }
 

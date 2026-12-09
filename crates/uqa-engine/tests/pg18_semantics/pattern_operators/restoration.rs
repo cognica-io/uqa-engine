@@ -9,7 +9,7 @@
 use serde_json::{json, Value as Json};
 use std::sync::Arc;
 use uqa_engine::Engine;
-use uqa_storage::{CatalogFacade, PersistentStorageProvider};
+use uqa_storage::CatalogFacade;
 
 fn verify(engine: &Engine, setup: bool) {
     let mut reference: Json = serde_json::from_str(include_str!("restoration.json")).unwrap();
@@ -157,17 +157,6 @@ fn contains_predecessor(value: &Json) -> bool {
     }
 }
 
-fn provider(provider: usize, path: &std::path::Path) -> Arc<dyn PersistentStorageProvider> {
-    match provider {
-        1 => Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
-            uqa_storage_sqlite::ManagedConnection::open(path).unwrap(),
-        )),
-        2 => Arc::new(uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap()),
-        3 => Arc::new(uqa_storage_redb::RedbStorage::open(path).unwrap()),
-        _ => unreachable!(),
-    }
-}
-
 #[rstest::rstest]
 #[case::sqlite(1)]
 #[case::sqlite_key_value(2)]
@@ -175,7 +164,7 @@ fn provider(provider: usize, path: &std::path::Path) -> Arc<dyn PersistentStorag
 fn predecessor_patterns_restore_retained_definitions_once(#[case] storage: usize) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pattern-predecessor.db");
-    let factory = provider(storage, &path);
+    let factory = crate::persistent_test_provider(storage, &path);
     let engine = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
     verify(&engine, true);
     verify(&engine, false);
@@ -218,7 +207,8 @@ fn predecessor_patterns_restore_retained_definitions_once(#[case] storage: usize
 #[case::redb(3)]
 fn secondary_sessions_cannot_publish_pattern_migrations(#[case] storage: usize) {
     let directory = tempfile::tempdir().unwrap();
-    let factory = provider(storage, &directory.path().join("pattern-load-only.db"));
+    let factory =
+        crate::persistent_test_provider(storage, &directory.path().join("pattern-load-only.db"));
     let engine = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
     verify(&engine, true);
     let before = {

@@ -7,6 +7,19 @@
 use super::*;
 use crate::mvcc::{CommitErrorOutcome, CommitReceipt, CommitSequence, DatabaseId};
 
+#[test]
+#[should_panic(expected = "plaintext marker found in")]
+fn encrypted_database_inspection_reads_nested_auxiliary_files() {
+    let root = tempfile::tempdir().unwrap();
+    let database = root.path().join("example.db");
+    std::fs::write(&database, []).unwrap();
+    std::fs::write(root.path().join("example.db-wal"), []).unwrap();
+    let nested = root.path().join("example.db-state").join("worker");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(nested.join("record"), b"fixture marker").unwrap();
+    assert_no_plaintext(&database, &["fixture marker"]);
+}
+
 fn receipt() -> CommitReceipt {
     CommitReceipt {
         transaction: StorageTransactionId::new(DatabaseId::from_bytes([23; 16]), 7).unwrap(),

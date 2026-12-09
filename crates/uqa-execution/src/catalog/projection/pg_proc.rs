@@ -7,7 +7,7 @@
 //! Virtual `pg_catalog.pg_proc` relation builder.
 
 use super::builtin_routines::PG18_BUILTIN_ROUTINE_GROUPS;
-use super::helpers::acl::object_acl_items;
+use super::helpers::acl::object_acl_array;
 use super::helpers::oids::{
     current_user_oid, namespace_oid, schema_oid, split_schema_name, stable_object_oid, stable_oid,
 };
@@ -19,6 +19,7 @@ use super::regtypes::catalog_routine_type_oid;
 use crate::catalog::CatalogReadView;
 use uqa_core::Value;
 use uqa_sql::catalog::languages::language_oid;
+use uqa_sql::catalog::security::rights::Privilege;
 use uqa_sql::registry::registered_names;
 use uqa_sql::routines::{builtin_routine_support_oid, SQLUserFunction};
 use uqa_sql::{ResultRow, SQLError};
@@ -487,8 +488,10 @@ fn routine_acl_catalog_value(
     let Some(acl) = def.execute_acl.as_ref() else {
         return Ok(Value::Null);
     };
-    catalog_array(
-        object_acl_items(&catalog.snapshot().definitions.roles, acl, 'X', "routine")?,
+    object_acl_array(
+        &catalog.snapshot().definitions.roles,
+        acl,
+        Privilege::Execute,
         "pg_proc.proacl",
     )
 }
@@ -512,8 +515,10 @@ fn builtin_acl_value(catalog: &CatalogReadView, oid: u32) -> Result<Value, SQLEr
     ) else {
         return Ok(Value::Null);
     };
-    catalog_array(
-        object_acl_items(&definitions.roles, acl, 'X', "builtin routine")?,
+    object_acl_array(
+        &definitions.roles,
+        acl,
+        Privilege::Execute,
         "pg_proc.proacl",
     )
 }

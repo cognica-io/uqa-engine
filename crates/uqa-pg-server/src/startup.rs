@@ -4,7 +4,6 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use uqa_engine::Engine;
 use uqa_pg_wire::StartupMessage;
 use uqa_sql::SQLError;
 
@@ -19,20 +18,21 @@ pub(crate) fn reported_parameters() -> impl Iterator<Item = &'static str> {
         .map(|definition| definition.name)
 }
 
-pub(crate) fn configure(engine: &Engine, startup: &StartupMessage) -> Result<(), SQLError> {
+/// `PostgreSQL` processes command-line options first, followed by individual startup parameters in wire order.
+pub(crate) fn parameters(startup: &StartupMessage) -> Result<Vec<(String, String)>, SQLError> {
+    let mut settings = startup
+        .get("options")
+        .map(parse_options)
+        .transpose()?
+        .unwrap_or_default();
     for (name, value) in &startup.parameter_pairs {
         match name.as_str() {
-            "user" | "database" => {}
+            "user" | "database" | "options" => {}
             name if name.starts_with("_pq_.") => {}
-            "options" => {
-                for (name, value) in parse_options(value)? {
-                    engine.set_client_parameter(&name, &value)?;
-                }
-            }
-            _ => engine.set_client_parameter(name, value)?,
+            _ => settings.push((name.clone(), value.clone())),
         }
     }
-    Ok(())
+    Ok(settings)
 }
 
 fn parse_options(text: &str) -> Result<Vec<(String, String)>, SQLError> {

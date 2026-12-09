@@ -311,7 +311,11 @@ Do not issue concurrent statements through the same session while an explicit tr
 
 `Engine::new_session()` creates a new SQL session over the same persistent provider. Each session has independent transaction state, session variables, prepared statements, statement caches, and cancellation tokens. Durable rows, catalog objects, indexes, graph data, and runtime UDF registries are shared.
 
-`Engine::new_session_for_user(user)` opens an independent session for a role authenticated by the embedding host. It verifies that the role exists, has `LOGIN`, and has database `CONNECT`, then sets both `session_user` and `current_user` to that role. The host owns credential verification and connection limits. The [PostgreSQL TCP server](11-postgresql-server.md) uses this entry point after its configured authentication policy accepts a connection.
+`Engine::new_session_for_user(user)` opens an independent session for a role authenticated by the embedding host. It verifies that the role exists, has `LOGIN`, and has database `CONNECT`, then sets both `session_user` and `current_user` to that role. The host owns credential verification and connection limits. The session runs the database's enabled login handlers before returning to the host.
+
+A connection manager can open a `ClientSessionSource` for a database file or persistent provider. Starting the listener starts database services. Each incoming connection calls `prepare_login(user, database, connection, parameters)` after authenticating the client. The engine validates the requested database and role before reading the client parameters. The returned `ClientLogin` supplies the backend process ID, cancellation token and initial settings. Call `finish()` to run login handlers and obtain the engine. On rejection, `ClientLoginError` contains the SQL error and preceding notices.
+
+`Engine::from_persistent_provider_with_options(provider, resources, parameters)` applies startup parameters to the first session when opening an existing database. For example, passing `&[("event_triggers", "off")]` lets the bootstrap role open a database to repair a login handler.
 
 Session creation requires a persistent backend that can return an independent, transaction-affine catalog/data pair. Engine retains an explicit provider or adapts the backend's session factory when constructed through `from_persistent_backends`.
 

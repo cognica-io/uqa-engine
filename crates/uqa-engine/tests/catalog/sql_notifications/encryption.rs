@@ -28,7 +28,7 @@ pub(super) fn registry_path(database: &Path) -> std::path::PathBuf {
     AuxiliaryFile::Notifications.path(database)
 }
 
-pub(super) use crate::native_storage::assert_no_plaintext;
+pub(super) use uqa_storage::test_support::assert_no_plaintext;
 
 #[test]
 fn encrypted_notification_queue_and_listener_metadata_remain_encrypted() {

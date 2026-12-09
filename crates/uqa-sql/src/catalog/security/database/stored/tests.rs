@@ -13,7 +13,8 @@ const PROTOCOL: ScalarProtocol = ScalarProtocol {
 };
 fn fixture() -> String {
     serde_json::to_string(&StoredSecurity {
-        database_security_format: 1,
+        database_security_format: DATABASE_SECURITY_FORMAT,
+        has_login_event_triggers: Some(true),
         security: BoundDatabaseSecurity {
             role_owner: RoleIdentity::BOOTSTRAP,
             acl: Some(vec![BoundACLEntry {
@@ -47,6 +48,24 @@ fn equivalent(text: &str) {
             expected.database_security_format
         );
         assert_eq!(actual.security, expected.security);
+        let header = StoredSecurity::header_from_json(
+            text,
+            PROTOCOL,
+            &ProductionControl::new(&memory, &token, &token),
+        )
+        .unwrap();
+        assert_eq!(
+            header.database_security_format,
+            expected.database_security_format
+        );
+        assert_eq!(
+            header.has_login_event_triggers,
+            expected.has_login_event_triggers
+        );
+        assert_eq!(
+            actual.has_login_event_triggers,
+            expected.has_login_event_triggers
+        );
     }
     assert_eq!(memory.used(), 0);
 }

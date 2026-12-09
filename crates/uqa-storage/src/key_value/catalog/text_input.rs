@@ -47,6 +47,7 @@ impl KeyValueCatalog {
     pub(super) fn text_point_with_control(
         &self,
         tags: &[u8],
+        version: crate::key_value::RecordReadVersion,
         name: &str,
         limits: CatalogTextLimits,
         control: &StorageReadControl,
@@ -67,20 +68,26 @@ impl KeyValueCatalog {
         )?;
         crate::key_value::index_view::read_view(self.store.as_ref(), |read| {
             let mut result = None;
-            read.visit_value_bounded(&key, limits.maximum_value_bytes, control, &mut |value| {
-                if let Some(value) = value {
-                    let text = std::str::from_utf8(value).map_err(|error| {
-                        crate::key_value::codec::other_error(format!(
-                            "invalid utf-8 value: {error}"
-                        ))
-                    })?;
-                    let mut owned = BudgetedString::new(control.memory());
-                    owned.push_str(text)?;
-                    let (text, memory) = owned.into_parts();
-                    result = Some(Budgeted::new(text, memory));
-                }
-                Ok(())
-            })?;
+            version.visit_bounded(
+                read,
+                &key,
+                limits.maximum_value_bytes,
+                control,
+                &mut |value| {
+                    if let Some(value) = value {
+                        let text = std::str::from_utf8(value).map_err(|error| {
+                            crate::key_value::codec::other_error(format!(
+                                "invalid utf-8 value: {error}"
+                            ))
+                        })?;
+                        let mut owned = BudgetedString::new(control.memory());
+                        owned.push_str(text)?;
+                        let (text, memory) = owned.into_parts();
+                        result = Some(Budgeted::new(text, memory));
+                    }
+                    Ok(())
+                },
+            )?;
             control.check()?;
             read.control().check()?;
             Ok(result)

@@ -400,6 +400,18 @@ pub trait CatalogFacade: Send + Sync {
             "controlled metadata reads are not supported".into(),
         ))
     }
+    /// The first committed successor of this metadata row after the retained snapshot. A selected private row has no successor. Physical catalog fields updated in place use this to observe changes to their own tuple.
+    fn following_metadata_with_control(
+        &self,
+        _key: &str,
+        _limits: input::CatalogInputLimits,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
+        control.check()?;
+        Err(StorageBackendError::Other(
+            "catalog metadata successor reads are unavailable".into(),
+        ))
+    }
     /// Visit matching metadata records on one catalog snapshot without collecting their payloads. The prefix is literal, including NUL and wildcard characters. Providers retain their original read allowance and cancellation; an error stops the scan before the next record. The callback must not reenter persistence and owns any retained output. Unsupported providers must reject this operation instead of materializing all records.
     fn visit_metadata_with_prefix(
         &self,

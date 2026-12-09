@@ -46,7 +46,7 @@ fn stable_oid_bytes(kind: &str, name: impl Iterator<Item = u8>) -> i64 {
 
 pub fn schema_oid(schema: &str) -> i64 {
     match schema {
-        "pg_catalog" => 11,
+        super::PG_CATALOG_SCHEMA => 11,
         "public" => 2200,
         "information_schema" => 13_293,
         other => stable_oid("namespace", other),

@@ -88,3 +88,64 @@ fn restores_event_trigger_names_filters_modes_and_firing(#[case] provider: Provi
         }
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn login_event_full_and_incremental_restore_preserve_dormant_and_active_state(
+    #[case] provider: Provider,
+) {
+    let (active, dropped) = compare_source_restores(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            db.sql(
+                "CREATE TABLE login_archive_log(note text);
+                    CREATE FUNCTION log_login() RETURNS event_trigger LANGUAGE plpgsql AS $$
+                      BEGIN INSERT INTO login_archive_log VALUES (TG_EVENT); END $$;
+                    CREATE EVENT TRIGGER login_archive ON login EXECUTE FUNCTION log_login()",
+                &[],
+            )
+            .unwrap();
+            db
+        },
+        |db| {
+            db.sql(
+                "ALTER EVENT TRIGGER login_archive DISABLE; DROP EVENT TRIGGER login_archive",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let result = db
+                .sql(
+                    "SELECT dathasloginevt AS flag,
+                                    (SELECT count(*) FROM pg_event_trigger) AS handlers,
+                                    (SELECT count(*) FROM login_archive_log) AS calls
+                               FROM pg_database WHERE datname = current_database()",
+                    &[],
+                )
+                .unwrap();
+            let row = &result.rows[0];
+            if !matches!(provider, Provider::Memory) && row["handlers"] == Value::Int(1) {
+                let client = db.new_session().unwrap();
+                let logged = client
+                    .sql("SELECT note FROM login_archive_log", &[])
+                    .unwrap()
+                    .rows;
+                assert_eq!(logged.len(), 1);
+                assert_eq!(logged[0]["note"], Value::Str("login".into()));
+                client.sql("DELETE FROM login_archive_log", &[]).unwrap();
+            }
+            (
+                row["flag"].clone(),
+                row["handlers"].clone(),
+                row["calls"].clone(),
+            )
+        },
+    );
+    assert_eq!(active, (Value::Bool(true), Value::Int(1), Value::Int(0)));
+    assert_eq!(dropped, (Value::Bool(true), Value::Int(0), Value::Int(0)));
+}

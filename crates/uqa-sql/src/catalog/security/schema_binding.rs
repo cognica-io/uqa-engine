@@ -38,7 +38,11 @@ impl From<SchemaPrivilegeView<'_>> for BoundSchemaSecurity {
 }
 
 impl BoundSchemaSecurity {
-    pub const BUILTIN_NAMES: [&'static str; 3] = ["pg_catalog", "information_schema", "ag_catalog"];
+    pub const BUILTIN_NAMES: [&'static str; 3] = [
+        crate::catalog::PG_CATALOG_SCHEMA,
+        "information_schema",
+        crate::catalog::AG_CATALOG_SCHEMA,
+    ];
 
     /// The initial namespace authority shared by memory and durable catalogs.
     pub fn initial_catalog() -> super::schema_registry::SchemaRegistry {

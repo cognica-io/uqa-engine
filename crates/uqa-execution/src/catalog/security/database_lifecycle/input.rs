@@ -40,6 +40,25 @@ impl DatabaseCatalogInput {
         mutations: &MemoryBudget,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
+        Self::read(catalog, Some(roles), limits, mutations, control)
+    }
+
+    /// Historical catalog rows keep the OIDs of roles that may since have been dropped. The SQL projection resolves their display names at read time.
+    pub(super) fn historical_tuple(
+        catalog: Arc<dyn CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Self::read(catalog, None, limits, control.memory(), control)
+    }
+
+    fn read(
+        catalog: Arc<dyn CatalogFacade>,
+        restoration_roles: Option<RoleDefinitions>,
+        limits: CatalogInputLimits,
+        mutations: &MemoryBudget,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
         control.check()?;
         limits.validate()?;
         let retained = control.clone();
@@ -68,29 +87,22 @@ impl DatabaseCatalogInput {
                     return Err(migration());
                 }
                 work.checkpoint().await?;
-                let keys = marker::protocol::keys(&production)?;
                 let stored = StoredSecurity::from_stored_value_json(
                     &json,
-                    ScalarProtocol {
-                        number: keys.number,
-                        raw: keys.raw,
-                    },
+                    scalar_protocol(&production)?,
                     &production,
                 )
                 .map_err(decode_error)?
                 .into_budgeted()
                 .unwrap_or_else(|_| unreachable!("database authority input is admitted"));
-                if stored.database_security_format != 1 {
-                    return Err(StorageBackendError::Other(format!(
-                        "unsupported database security format {}",
-                        stored.database_security_format
-                    )));
+                super::persistence::require_version(stored.database_security_format)?;
+                if let Some(roles) = &restoration_roles {
+                    stored
+                        .security
+                        .validate_from_input(roles, &production, &mut work)
+                        .await
+                        .map_err(sql_error)?;
                 }
-                stored
-                    .security
-                    .validate_from_input(&roles, &production, &mut work)
-                    .await
-                    .map_err(sql_error)?;
                 let (stored, memory) = stored.into_parts();
                 let value = adopt(
                     Budgeted::new(stored.security, memory),
@@ -99,7 +111,7 @@ impl DatabaseCatalogInput {
                 )
                 .map_err(sql_error)?;
                 production.check()?;
-                Ok(value)
+                Ok(value.with_login_event_flag(stored.has_login_event_triggers))
             },
         )?;
         Ok(Self { input })
@@ -110,6 +122,16 @@ impl DatabaseCatalogInput {
             .advance(&mut std::io::empty(), ImageDecodeWindow { bytes: 1, steps })
     }
 }
+pub(super) fn scalar_protocol(
+    control: &ProductionControl<'_>,
+) -> StorageBackendResult<ScalarProtocol> {
+    let keys = marker::protocol::keys(control)?;
+    Ok(ScalarProtocol {
+        number: keys.number,
+        raw: keys.raw,
+    })
+}
+
 fn migration() -> StorageBackendError {
     StorageBackendError::Other("database security requires initial catalog migration".into())
 }

@@ -202,10 +202,7 @@ fn encrypted_and_compressed_predicates_never_enter_plaintext_auxiliary_files() {
         let connection = open(&path, mode);
         let store = SQLiteRecordStore::new(&connection).unwrap();
         let actor = admit_read(&store, SECRET);
-        for entry in std::fs::read_dir(directory.path()).unwrap() {
-            let bytes = std::fs::read(entry.unwrap().path()).unwrap();
-            assert!(!bytes.windows(SECRET.len()).any(|bytes| bytes == SECRET));
-        }
+        uqa_storage::test_support::assert_no_plaintext(&path, &[SECRET]);
         drop((store, connection));
         let reopened = open(&path, mode);
         SQLiteRecordStore::new(&reopened)

@@ -36,6 +36,8 @@ use uqa_storage::{CatalogFacade, StorageBackendResult};
 
 pub const DATABASE_SECURITY_METADATA_KEY: &str = "sql_database_security_json";
 pub mod input;
+mod projection;
+pub(in crate::catalog) use projection::database_row;
 mod persistence;
 pub(crate) use persistence::restore;
 pub type DatabaseAuthorityRead<'a> = Box<dyn Deref<Target = DatabaseAuthority> + 'a>;
@@ -72,12 +74,7 @@ pub fn grant_database_privileges(
     let RoleDependencyCandidate {
         roles,
         memberships,
-        value:
-            DatabasePrivilegeCandidate {
-                current,
-                next,
-                notice,
-            },
+        value: DatabasePrivilegeCandidate { next, notice },
         ..
     } = prepare_role_dependencies(
         &RoleLockContext {
@@ -87,9 +84,8 @@ pub fn grant_database_privileges(
         || context.publication.prepare_writer(),
         || prepare_privileges(context, statement, &mut command_roles),
     )?;
-    if next != current {
-        publish(context, next, &roles)?;
-    }
+    // GRANT and REVOKE replace the database tuple even when its resulting ACL is equal.
+    publish(context, next, &roles)?;
     drop(memberships);
     drop(roles);
     if let Some(notice) = notice {
@@ -138,6 +134,22 @@ pub(crate) fn reassign_owner(
     )
 }
 
+/// Change the flag on the database tuple while its definition writer and database object lock are held.
+pub fn set_login_event_flag(
+    context: &DatabasePrivilegeContext<'_>,
+    flag: bool,
+) -> Result<(), SQLError> {
+    let current = context.registry.security_read().clone();
+    if current.login_event_flag() == Some(flag) {
+        return Ok(());
+    }
+    publish(
+        context,
+        current.with_login_event_flag(Some(flag)),
+        &context.roles.role_definitions(),
+    )
+}
+
 fn publish(
     context: &DatabasePrivilegeContext<'_>,
     next: DatabaseAuthority,
@@ -152,7 +164,6 @@ fn publish(
 }
 
 struct DatabasePrivilegeCandidate {
-    current: DatabaseAuthority,
     next: DatabaseAuthority,
     notice: Option<uqa_sql::SQLNotice>,
 }
@@ -209,11 +220,7 @@ fn prepare_privileges<'a>(
     let next = BoundDatabaseSecurity::bind(&next, &roles).map_err(SQLError::Internal)?;
     let next = current.successor(&next)?;
     Ok(RoleDependencyCandidate {
-        value: DatabasePrivilegeCandidate {
-            current,
-            next,
-            notice,
-        },
+        value: DatabasePrivilegeCandidate { next, notice },
         memberships,
         roles,
         dependencies,

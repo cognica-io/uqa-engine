@@ -24,7 +24,7 @@ use crate::{
         roles::{RoleDefinition, RoleMembership, RoleMembershipKey},
         security::{
             builtin_routines::BuiltinRoutineSecurity,
-            database::{BoundDatabaseSecurity, DatabasePrivileges},
+            database::{BoundDatabaseSecurity, CapturedDatabaseAuthority, DatabasePrivileges},
             sequence_registry::SequenceAuthority,
             system_relations::{SystemACL, SystemRelationSecurity},
             table_binding::{BoundTableACLEntry, BoundTableSecurity, CapturedTableSecurity},
@@ -64,7 +64,7 @@ pub(super) enum Entries<'a> {
     Roles(CapturedDefinitionIter<'a, String, RoleDefinition>),
     Memberships(CapturedDefinitionIter<'a, RoleMembershipKey, RoleMembership>),
     Schemas(CapturedDefinitionIter<'a, String, BoundSchemaSecurity>),
-    Database(Option<&'a BoundDatabaseSecurity>),
+    Database(Option<&'a CapturedDatabaseAuthority>),
     BuiltinRoutines(CapturedDefinitionIter<'a, u32, BuiltinRoutineSecurity>),
     DefaultACLs(CapturedDefinitionIter<'a, DefaultACLKey, DefaultACLRow>),
     ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
@@ -326,8 +326,11 @@ impl<'a> CatalogImageReader<'a> {
         }
         Ok(false)
     }
-    fn database_security(&mut self, database: &'a BoundDatabaseSecurity) {
-        let BoundDatabaseSecurity { role_owner, acl } = database;
+    fn database_security(&mut self, database: &'a CapturedDatabaseAuthority) {
+        if let Some(flag) = database.login_event_flag {
+            self.fields.flag(flag);
+        }
+        let BoundDatabaseSecurity { role_owner, acl } = database.as_ref();
         self.fields.identity(*role_owner);
         self.fields.flag(acl.is_some());
         if let Some(acl) = acl {

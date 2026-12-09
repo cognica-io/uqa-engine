@@ -117,6 +117,13 @@ impl<T> RecordHistory<T> {
             .map(|position| &self.versions[position])
     }
 
+    pub(super) fn first_after(&self, snapshot: CommitSequence) -> Option<&RecordVersion<T>> {
+        self.versions.get(
+            self.versions
+                .partition_point(|version| version.sequence <= snapshot),
+        )
+    }
+
     pub fn append(&mut self, sequence: CommitSequence, value: Option<T>) -> VersionResult<()> {
         self.check_sequence(sequence)?;
         self.versions.push(RecordVersion { sequence, value })?;

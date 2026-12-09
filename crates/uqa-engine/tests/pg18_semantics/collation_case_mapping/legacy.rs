@@ -9,7 +9,7 @@
 use serde_json::Value as Json;
 use std::sync::Arc;
 use uqa_engine::Engine;
-use uqa_storage::{CatalogFacade, PersistentStorageProvider};
+use uqa_storage::CatalogFacade;
 
 /// The transcript cases that create the definitions (`setup`) or probe them after the upgrade.
 fn verify(engine: &Engine, setup: bool) {
@@ -119,24 +119,16 @@ fn derived_definitions(catalog: &dyn CatalogFacade) -> Vec<String> {
     definitions
 }
 
-fn provider(provider: usize, path: &std::path::Path) -> Arc<dyn PersistentStorageProvider> {
-    match provider {
-        1 => Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
-            uqa_storage_sqlite::ManagedConnection::open(path).unwrap(),
-        )),
-        2 => Arc::new(uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap()),
-        3 => Arc::new(uqa_storage_redb::RedbStorage::open(path).unwrap()),
-        _ => unreachable!(),
-    }
-}
-
 #[rstest::rstest]
 #[case::sqlite(1)]
 #[case::sqlite_key_value(2)]
 #[case::redb(3)]
 fn definitions_stored_without_input_collations_derive_them_once(#[case] storage: usize) {
     let directory = tempfile::tempdir().unwrap();
-    let factory = provider(storage, &directory.path().join("collation-predecessor.db"));
+    let factory = crate::persistent_test_provider(
+        storage,
+        &directory.path().join("collation-predecessor.db"),
+    );
     let engine = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
     verify(&engine, true);
     {

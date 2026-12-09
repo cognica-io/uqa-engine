@@ -12,29 +12,10 @@ use std::process::Command;
 const CHILD_PATH: &str = "UQA_NOTIFICATION_LOSS_DATABASE";
 
 fn assert_encrypted_files(path: &Path) {
-    let mut inspected = 0;
-    for entry in std::fs::read_dir(path.parent().unwrap()).unwrap() {
-        let entry = entry.unwrap();
-        if !entry.file_type().unwrap().is_file() {
-            continue;
-        }
-        let bytes = match std::fs::read(entry.path()) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => panic!("read encrypted recovery fixture: {error}"),
-        };
-        inspected += 1;
-        for marker in [KEY, "committed_items", "process original"] {
-            assert!(
-                !bytes
-                    .windows(marker.len())
-                    .any(|value| value == marker.as_bytes()),
-                "plaintext recovery state in {}",
-                entry.path().display()
-            );
-        }
-    }
-    assert!(inspected >= 2, "inspect both main and registry files");
+    uqa_storage::test_support::assert_no_plaintext(
+        path,
+        &[KEY, "committed_items", "process original"],
+    );
 }
 
 #[test]

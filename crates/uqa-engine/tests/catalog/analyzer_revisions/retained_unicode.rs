@@ -6,32 +6,19 @@
 
 //! Upgrade restoration retains old analysis for indexed documents and future writes.
 
-use super::{execute, fixture, hits, Arc, Engine, Path, RedbStorage, TempDir};
-use uqa_storage::PersistentStorageProvider;
-use uqa_storage_sqlite::{ManagedConnection, SQLiteKeyValueStorage, SQLiteStorageProvider};
+use super::{execute, fixture, hits, Engine, TempDir};
 
 const HISTORICAL: &str =
     include_str!("../../../../uqa-analysis/tests/fixtures/unicode-17/keyword.json");
 const CONFIG: &str = r#"{"tokenizer":{"type":"keyword"},"token_filters":[{"type":"lowercase"}]}"#;
 
-fn provider(kind: usize, path: &Path) -> Arc<dyn PersistentStorageProvider> {
-    match kind {
-        0 => Arc::new(SQLiteStorageProvider::new(
-            ManagedConnection::open(path).unwrap(),
-        )),
-        1 => Arc::new(SQLiteKeyValueStorage::open(path).unwrap()),
-        2 => Arc::new(RedbStorage::open(path).unwrap()),
-        _ => unreachable!(),
-    }
-}
-
 #[test]
 fn persisted_unicode_17_reopens_with_original_bindings_postings_and_new_writes() {
-    for kind in 0..3 {
+    for kind in 1..=3 {
         let directory = TempDir::new().unwrap();
         let path = directory.path().join("retained.db");
         {
-            let provider = provider(kind, &path);
+            let provider = crate::persistent_test_provider(kind, &path);
             let engine = Engine::from_persistent_provider(provider.clone()).unwrap();
             fixture(&engine);
             drop(engine);
@@ -52,7 +39,7 @@ fn persisted_unicode_17_reopens_with_original_bindings_postings_and_new_writes()
         }
         let binding;
         {
-            let provider = provider(kind, &path);
+            let provider = crate::persistent_test_provider(kind, &path);
             let engine = Engine::from_persistent_provider(provider.clone()).unwrap();
             engine
                 .set_table_field_analyzer("docs", "body", "historical", "both")
@@ -73,7 +60,7 @@ fn persisted_unicode_17_reopens_with_original_bindings_postings_and_new_writes()
                 .2
                 .contains("7e7596acb0d4ebb8c93d203d023325e944ede71b631041e9999c44ae1d77637c"));
         }
-        let provider = provider(kind, &path);
+        let provider = crate::persistent_test_provider(kind, &path);
         let engine = Engine::from_persistent_provider(provider.clone()).unwrap();
         assert_eq!(
             provider

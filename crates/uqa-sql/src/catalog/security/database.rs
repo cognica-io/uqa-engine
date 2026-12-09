@@ -102,22 +102,22 @@ fn materialize_acl(security: &mut DatabaseSecurity) {
     if security.acl.is_some() {
         return;
     }
-    let owner = security.role_owner.clone();
+    let owner = &security.role_owner;
     security.acl = Some(vec![
         DatabaseACLEntry {
-            role: owner.clone().into(),
-            grantor: Some(owner.clone()),
-            privileges: DatabasePrivileges::ALL,
-            grant_options: DatabasePrivileges::default(),
-        },
-        DatabaseACLEntry {
             role: ACLGrantee::Public,
-            grantor: Some(owner),
+            grantor: Some(owner.clone()),
             privileges: DatabasePrivileges {
                 connect: true,
                 create: false,
                 temporary: true,
             },
+            grant_options: DatabasePrivileges::default(),
+        },
+        DatabaseACLEntry {
+            role: owner.clone().into(),
+            grantor: Some(owner.clone()),
+            privileges: DatabasePrivileges::ALL,
             grant_options: DatabasePrivileges::default(),
         },
     ]);
@@ -346,6 +346,16 @@ pub struct DatabasePrivileges {
     pub temporary: bool,
 }
 
+impl From<DatabasePrivileges> for super::rights::ObjectRights {
+    fn from(value: DatabasePrivileges) -> Self {
+        use super::rights::Privilege;
+        Self::default()
+            .with(Privilege::Create, value.create)
+            .with(Privilege::Temporary, value.temporary)
+            .with(Privilege::Connect, value.connect)
+    }
+}
+
 impl DatabasePrivileges {
     pub const ALL: Self = Self {
         connect: true,
@@ -394,7 +404,7 @@ pub struct DatabaseSecurity {
 impl DatabaseSecurity {
     pub fn bootstrap() -> Self {
         Self {
-            role_owner: "uqa".into(),
+            role_owner: uqa_core::catalog_role::INITIAL_ROLE_NAME.into(),
             acl: None,
         }
     }

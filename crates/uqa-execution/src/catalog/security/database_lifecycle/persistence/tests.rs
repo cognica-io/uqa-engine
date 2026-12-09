@@ -94,7 +94,9 @@ fn legacy_database_acl_is_bound_once_during_initial_restore() {
 fn restoring_renamed_database_roles_does_not_rewrite_metadata_or_rebind_names() {
     let (catalog, mut roles, security) = fixture();
     let stored = encode(
-        &BoundDatabaseSecurity::bind(&security, &roles).unwrap(),
+        &DatabaseAuthority::bootstrap()
+            .successor(&BoundDatabaseSecurity::bind(&security, &roles).unwrap())
+            .unwrap(),
         &roles,
     )
     .unwrap();
@@ -153,7 +155,9 @@ fn restoring_renamed_database_roles_does_not_rewrite_metadata_or_rebind_names() 
 fn corrupt_database_security_never_falls_back_to_legacy_name_binding() {
     let (catalog, roles, security) = fixture();
     let encoded = encode(
-        &BoundDatabaseSecurity::bind(&security, &roles).unwrap(),
+        &DatabaseAuthority::bootstrap()
+            .successor(&BoundDatabaseSecurity::bind(&security, &roles).unwrap())
+            .unwrap(),
         &roles,
     )
     .unwrap();
