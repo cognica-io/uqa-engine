@@ -18,9 +18,11 @@ use pg_query::NodeEnum;
 use crate::SQLError;
 
 mod codec;
+mod input;
 mod output;
 
 pub use codec::{decode_copy_input, encode_copy_result, encode_copy_result_with_engine};
+pub use input::CopyDecoder;
 pub use output::{write_copy_result, CopyEncoder};
 
 /// COPY stream direction.
@@ -34,7 +36,7 @@ pub enum CopyDirection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyFormat {
     Text,
-    Csv,
+    CSV,
     Binary,
 }
 
@@ -226,7 +228,7 @@ fn compile_copy_options(nodes: &[pg_query::Node]) -> Result<CopyOptions, SQLErro
         Ok(CopyFormat::Text),
         |(_, value)| match value.to_ascii_lowercase().as_str() {
             "text" => Ok(CopyFormat::Text),
-            "csv" => Ok(CopyFormat::Csv),
+            "csv" => Ok(CopyFormat::CSV),
             "binary" => Ok(CopyFormat::Binary),
             other => Err(copy_option_error(format!(
                 "COPY format \"{other}\" not recognized"
@@ -235,12 +237,12 @@ fn compile_copy_options(nodes: &[pg_query::Node]) -> Result<CopyOptions, SQLErro
     )?;
     let mut options = CopyOptions {
         format,
-        delimiter: if format == CopyFormat::Csv {
+        delimiter: if format == CopyFormat::CSV {
             b','
         } else {
             b'\t'
         },
-        null: if format == CopyFormat::Csv {
+        null: if format == CopyFormat::CSV {
             String::new()
         } else {
             "\\N".into()
@@ -340,7 +342,7 @@ fn validate_copy_options(
     if options.format == CopyFormat::Text && options.delimiter == b'\\' {
         return Err(copy_option_error("COPY delimiter cannot be backslash"));
     }
-    if options.format != CopyFormat::Csv && (quote_explicit || escape_explicit) {
+    if options.format != CopyFormat::CSV && (quote_explicit || escape_explicit) {
         return Err(copy_option_error(
             "COPY quote or escape available only in CSV mode",
         ));
@@ -350,7 +352,7 @@ fn validate_copy_options(
             "COPY HEADER is not available in binary mode",
         ));
     }
-    if options.format == CopyFormat::Csv && options.delimiter == options.quote {
+    if options.format == CopyFormat::CSV && options.delimiter == options.quote {
         return Err(copy_option_error(
             "COPY delimiter and quote must be different",
         ));
@@ -360,7 +362,7 @@ fn validate_copy_options(
             "COPY delimiter character must not appear in the NULL specification",
         ));
     }
-    if options.format == CopyFormat::Csv && options.null.as_bytes().contains(&options.quote) {
+    if options.format == CopyFormat::CSV && options.null.as_bytes().contains(&options.quote) {
         return Err(copy_option_error(
             "CSV quote character must not appear in the NULL specification",
         ));
@@ -387,7 +389,7 @@ mod tests {
         .unwrap();
         assert_eq!(from.direction, CopyDirection::From);
         assert_eq!(from.endpoint, CopyEndpoint::Stdio);
-        assert_eq!(from.options.format, CopyFormat::Csv);
+        assert_eq!(from.options.format, CopyFormat::CSV);
         assert_eq!(from.options.header, CopyHeader::Match);
         assert_eq!(
             from.target,
