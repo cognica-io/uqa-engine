@@ -192,6 +192,39 @@ pub(crate) fn foreign_tables(
     }
     catalog.tables_snapshot()
 }
+pub(crate) fn btree_index(
+    name: &str,
+    key: u8,
+    keys: Vec<uqa_sql::ast::IndexKey>,
+    included: &[&str],
+) -> uqa_storage::CatalogIndexRow {
+    use uqa_core::RelationIdentity;
+    use uqa_sql::catalog::index::{IndexCatalogIdentity, IndexDefinition};
+    use uqa_storage::CatalogIndexRow;
+    CatalogIndexRow {
+        relation: RelationIdentity::new("public", name),
+        table_name: "public.t".into(),
+        index_type: uqa_sql::catalog::access_methods::BTREE.name.into(),
+        columns_json: serde_json::to_string(&keys).unwrap(),
+        parameters_json: "{}".into(),
+        definition_json: Some(
+            serde_json::to_string(&IndexDefinition {
+                catalog: Some(IndexCatalogIdentity {
+                    identity: uqa_core::catalog_identity::CatalogObjectIdentity {
+                        object_id: [key; 16],
+                        oid: 18000 + i64::from(key),
+                    },
+                    table_object_id: [1; 16],
+                    physical_key: format!("opaque:{key}"),
+                }),
+                included_columns: included.iter().map(|name| (*name).to_owned()).collect(),
+                ..IndexDefinition::default()
+            })
+            .unwrap(),
+        ),
+    }
+}
+
 pub(crate) fn index_rows(
     rows: impl IntoIterator<Item = uqa_storage::CatalogIndexRow>,
 ) -> crate::catalog::index::registry::CatalogIndexes {

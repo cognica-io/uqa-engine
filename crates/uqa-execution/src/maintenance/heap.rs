@@ -7,31 +7,38 @@
 //! Scan and prune the admitted heap and its indexes for an ordinary VACUUM.
 
 use super::scan::{RelationProgress, RelationScan, ScanProgress};
+use crate::catalog::index::physical::PhysicalIndexDefinitions;
 use std::sync::Arc;
-use uqa_sql::{catalog::backend_progress::vacuum::Phase, maintenance::IndexCleanup};
+use uqa_core::memory::BudgetedHashSet;
+use uqa_sql::{
+    ast::ColumnDef, catalog::backend_progress::vacuum::Phase, maintenance::IndexCleanup,
+};
 use uqa_storage::{
     document_store::identifiers::DocumentIdNamespace, read_control::StorageReadControl,
     DocumentStore, PersistentStorageBackend, RelationVersionRange, StorageBackendError,
-    StorageBackendResult,
+    StorageBackendResult, ValueIndexKey,
 };
 
 pub trait VacuumProgress: ScanProgress {
-    fn phase(&self, phase: Phase);
+    fn phase(&self, phase: Phase, indexes: i64);
+    fn index_cleaned(&self);
     fn heap_reclaimed(&self);
 }
 
 pub struct VacuumHeap<'a> {
     pub name: &'a str,
     pub namespace: DocumentIdNamespace,
-    pub documents: Arc<dyn DocumentStore>,
     pub backend: Option<&'a dyn PersistentStorageBackend>,
+    pub columns: &'a [ColumnDef],
 }
 
 impl VacuumHeap<'_> {
     /// Return the live row count for the final statistics publication.
     pub fn collect(
-        self,
+        &self,
+        documents: Arc<dyn DocumentStore>,
         cleanup: IndexCleanup,
+        indexes: impl FnOnce() -> StorageBackendResult<Arc<PhysicalIndexDefinitions>>,
         progress: Option<(&dyn VacuumProgress, i64)>,
         reads: &StorageReadControl,
     ) -> StorageBackendResult<u64> {
@@ -41,7 +48,7 @@ impl VacuumHeap<'_> {
             child: None,
         });
         let rows = RelationScan {
-            store: self.documents,
+            store: documents,
             sample,
         }
         .count_rows(reads)
@@ -65,12 +72,31 @@ impl VacuumHeap<'_> {
         if let Some(progress) = progress.filter(|_| heap_reclaimed) {
             progress.heap_reclaimed();
         }
-        if let Some(backend) = self.backend.filter(|_| cleanup != IndexCleanup::Off) {
-            let fields = backend.btree_index_fields(self.name)?;
-            if let Some(progress) = progress.filter(|_| !fields.is_empty()) {
-                progress.phase(Phase::CleanUpIndexes);
-            }
-            for field in &fields {
+        if cleanup != IndexCleanup::Off {
+            self.cleanup_indexes(indexes()?.as_ref(), progress, reads)?;
+        } else if let Some(progress) = progress {
+            progress.phase(Phase::FinalCleanup, 0);
+        }
+        Ok(rows)
+    }
+
+    fn cleanup_indexes(
+        &self,
+        definitions: &PhysicalIndexDefinitions,
+        progress: Option<&dyn VacuumProgress>,
+        reads: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        let indexes = definitions.local_indexes(self.name);
+        let mut fields = self
+            .backend
+            .map(|backend| backend.btree_index_fields(self.name))
+            .transpose()?
+            .unwrap_or_default();
+        fields.sort_unstable();
+        let mut cleaned = BudgetedHashSet::new(reads.memory());
+        let reclaim = |field: &ValueIndexKey| -> StorageBackendResult<()> {
+            reads.check()?;
+            if let Some(backend) = self.backend {
                 backend.reclaim_relation_versions(
                     self.name,
                     self.namespace,
@@ -78,11 +104,40 @@ impl VacuumHeap<'_> {
                     reads,
                 )?;
             }
+            Ok(())
+        };
+        if let Some(progress) = progress {
+            let count = i64::try_from(indexes.clone().count())
+                .map_err(|error| StorageBackendError::backend("VACUUM index count", error))?;
+            if count > 0 {
+                progress.phase(Phase::CleanUpIndexes, count);
+            }
+        }
+        for index in indexes {
+            reads.check()?;
+            if !fields.is_empty() {
+                for field in index.value_fields(self.columns) {
+                    if let Ok(slot) = fields.binary_search(&field) {
+                        if cleaned.insert(slot)? {
+                            reclaim(&fields[slot])?;
+                        }
+                    }
+                }
+            }
+            if let Some(progress) = progress {
+                progress.index_cleaned();
+            }
         }
         if let Some(progress) = progress {
-            progress.phase(Phase::FinalCleanup);
+            progress.phase(Phase::FinalCleanup, 0);
         }
-        Ok(rows)
+        // A provider can retain accelerators without a SQL index declaration.
+        for (slot, field) in fields.iter().enumerate() {
+            if !cleaned.contains(&slot) {
+                reclaim(field)?;
+            }
+        }
+        Ok(())
     }
 }
 

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::catalog::test_support::index_rows;
+use crate::catalog::test_support::{btree_index as btree, index_rows};
 use uqa_core::memory::RetainedValue;
 use uqa_core::RelationIdentity;
 use uqa_sql::{
@@ -202,31 +202,6 @@ fn legacy_partition_namespaces_are_scoped_to_their_physical_tables() {
         )
         .unwrap();
     assert_eq!(child[&key], Value::Row(vec![Value::Int(9)].into()));
-}
-
-fn btree(name: &str, key: u8, keys: Vec<IndexKey>, included: &[&str]) -> CatalogIndexRow {
-    CatalogIndexRow {
-        relation: RelationIdentity::new("public", name),
-        table_name: "public.t".into(),
-        index_type: "btree".into(),
-        columns_json: serde_json::to_string(&keys).unwrap(),
-        parameters_json: "{}".into(),
-        definition_json: Some(
-            serde_json::to_string(&IndexDefinition {
-                catalog: Some(IndexCatalogIdentity {
-                    identity: uqa_core::catalog_identity::CatalogObjectIdentity {
-                        object_id: [key; 16],
-                        oid: 18000 + i64::from(key),
-                    },
-                    table_object_id: [1; 16],
-                    physical_key: format!("opaque:{key}"),
-                }),
-                included_columns: included.iter().map(|name| (*name).to_owned()).collect(),
-                ..IndexDefinition::default()
-            })
-            .unwrap(),
-        ),
-    }
 }
 
 fn column(name: &str) -> ValueIndexKey {
