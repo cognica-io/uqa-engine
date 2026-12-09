@@ -13,6 +13,10 @@ use std::collections::BTreeSet;
 pub trait CopyRelation {
     fn columns(&self) -> Vec<ColumnDef>;
     fn is_partitioned(&self) -> bool;
+    /// SQL relation identity when the catalog assigns public OIDs.
+    fn relation_oid(&self) -> Option<u32> {
+        None
+    }
 }
 pub trait CopyCatalog {
     fn resolve_relation_kind(&self, name: &str)
@@ -31,6 +35,29 @@ pub fn relation_columns(
     requested: &[String],
     reject_partitioned_output: bool,
 ) -> Result<(String, Vec<String>), SQLError> {
+    let bound = bind_relation(
+        catalog,
+        relation,
+        display_name,
+        requested,
+        reject_partitioned_output,
+    )?;
+    Ok((bound.name, bound.columns))
+}
+
+pub struct BoundCopyRelation {
+    pub name: String,
+    pub oid: Option<u32>,
+    pub columns: Vec<String>,
+}
+
+pub fn bind_relation(
+    catalog: &dyn CopyCatalog,
+    relation: &str,
+    display_name: &str,
+    requested: &[String],
+    reject_partitioned_output: bool,
+) -> Result<BoundCopyRelation, SQLError> {
     let canonical = match catalog.resolve_relation_kind(relation)? {
         Some((canonical, RelationKind::Table)) => canonical,
         Some(_) | None => return Err(SQLError::UnknownTable(relation.to_string())),
@@ -84,7 +111,11 @@ pub fn relation_columns(
             hint: Some("Try the COPY (SELECT ...) TO variant.".into()),
         });
     }
-    Ok((canonical, columns))
+    Ok(BoundCopyRelation {
+        name: canonical,
+        oid: table.relation_oid(),
+        columns,
+    })
 }
 fn ensure_copy_direction(copy: &CopyStatement, expected: CopyDirection) -> Result<(), SQLError> {
     if copy.direction == expected {

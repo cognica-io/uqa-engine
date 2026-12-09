@@ -80,10 +80,36 @@ pub(super) fn expression_contains_volatile_with_control(
     conservative_subqueries: bool,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
+    contains_volatile_call(catalog, expression, conservative_subqueries, None, control)
+}
+
+/// A COPY default may advance a sequence while rows are buffered. Other volatile calls must see earlier inserts.
+pub fn copy_default_needs_visible_inserts(
+    catalog: &dyn VolatilityCatalog,
+    expression: &ScalarExpr,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    let sequence_next = crate::catalog::builtin_routines::NEXTVAL
+        .identity()
+        .nonzero_oid();
+    contains_volatile_call(catalog, expression, true, Some(sequence_next), control)
+}
+
+fn contains_volatile_call(
+    catalog: &dyn VolatilityCatalog,
+    expression: &ScalarExpr,
+    conservative_subqueries: bool,
+    permitted_volatile: Option<std::num::NonZeroU32>,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
     control.check()?;
     expression.try_any_node(|part| {
         control.check()?;
         Ok(match part {
+            ScalarExpr::Func {
+                binding: Some(binding),
+                ..
+            } if permitted_volatile.is_some_and(|oid| binding.builtin_oid == Some(oid)) => false,
             ScalarExpr::Func {
                 name,
                 binding,

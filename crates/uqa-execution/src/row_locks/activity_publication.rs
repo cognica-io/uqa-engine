@@ -7,7 +7,7 @@
 //! Publish a session's status through the database's protected coordination store.
 
 use super::cross_process::{row_claim, ClaimIdentity, FileLockCoordinator, RowByte};
-use crate::catalog::activity::BackendStatus;
+use crate::catalog::activity::{BackendStatus, CommandProgress};
 use parking_lot::Mutex;
 use std::sync::Arc;
 use uqa_sql::catalog::wait_events::BackendWait;
@@ -26,6 +26,7 @@ pub(super) enum StatusField {
     Application,
     Wait,
     Horizon,
+    Progress,
 }
 
 #[derive(Default)]
@@ -34,6 +35,7 @@ pub(super) struct PublishedStatus {
     pub(super) application: Arc<str>,
     pub(super) wait: Option<BackendWait>,
     pub(super) xmin: Option<u32>,
+    pub(super) progress: Option<CommandProgress>,
     ready: bool,
     error: Option<String>,
     retired: bool,
@@ -104,6 +106,7 @@ impl BackendActivityPublisher {
         self.write(StatusField::Command, |status| {
             status.command = Some(serde_json::to_vec(activity).map_err(|error| error.to_string())?);
             status.wait = wait;
+            status.progress = activity.command.progress.as_deref().copied();
             Ok(true)
         });
     }
@@ -111,6 +114,12 @@ impl BackendActivityPublisher {
     pub fn set_wait(&self, event: Option<BackendWait>) {
         self.write(StatusField::Wait, |status| {
             Ok(std::mem::replace(&mut status.wait, event) != event)
+        });
+    }
+
+    pub fn set_progress(&self, progress: Option<CommandProgress>) {
+        self.write(StatusField::Progress, |status| {
+            Ok(std::mem::replace(&mut status.progress, progress) != progress)
         });
     }
 

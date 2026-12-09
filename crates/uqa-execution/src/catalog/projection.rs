@@ -23,6 +23,7 @@ pub mod active_io;
 pub mod activity;
 mod identity_claims;
 mod locks;
+pub mod progress;
 pub mod shared_memory;
 pub(crate) mod wait_events;
 pub use identity_claims::{
@@ -225,6 +226,7 @@ fn select_relation_rows(
         VirtualRelation::PgStatActivity
         | VirtualRelation::PgStatSSL
         | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
+        VirtualRelation::PgStatProgressCopy => progress::copy_rows(context, catalog)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgBackendMemoryContexts => {
             super::backend_memory::catalog_rows(projection.session)?

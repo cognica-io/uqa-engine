@@ -21,7 +21,6 @@ pub(super) struct InsertQueryExecution<'a, S: Clone + 'static> {
     pub read_context: &'a MutationStatementContext<'a, S>,
     pub policies: &'a crate::mutation::policies::MutationPolicies<'a>,
     pub stmt: &'a InsertPlan,
-    pub source: &'a QueryPlan,
     pub params: &'a [SQLParam],
     pub scope: &'a CTEScope<S>,
     pub identity: InsertSelectIdentity,
@@ -30,15 +29,20 @@ pub(super) struct InsertQueryExecution<'a, S: Clone + 'static> {
     pub control: uqa_core::memory::ProductionControl<'a>,
 }
 
+pub(super) enum Source<'a, 'input> {
+    Query(&'a QueryPlan),
+    Copy(&'a mut crate::copy::CopyRows<'input>),
+}
+
 pub(super) fn run<S: Clone + Send + Sync + 'static>(
     request: InsertQueryExecution<'_, S>,
+    source: Source<'_, '_>,
 ) -> Result<MutationOutput, SQLError> {
     let InsertQueryExecution {
         context,
         read_context,
         policies,
         stmt,
-        source,
         params,
         scope,
         identity,
@@ -51,8 +55,6 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
     let mut snapshot_scope = scope.returning_statement_snapshot_scope_with_control(control)?;
     snapshot_scope.tuple_header_projection =
         policies.tuple_header_projection(crate::mutation::policies::Check::Insert);
-    let mut source_scope = snapshot_scope.copy_with_control(control)?;
-    source_scope.enable_command_progress_streaming();
     let consumer = Rc::new(InsertSelectConsumer::new(
         context.insert_source(),
         stmt,
@@ -63,20 +65,42 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
         control,
     )?);
     let overlay = MutationOverlayScope::new(mutation.state);
-    crate::query::statement::execute_query_plan_output(
-        &read_context.query,
-        source,
-        params,
-        &mut source_scope,
-        QueryOutputMode::RowConsumer(Rc::new(
-            crate::mutation::insert::source::binding::InsertSelectOutput {
-                binding: mutation.insert_consumers,
+    match source {
+        Source::Query(query) => {
+            let mut scope = consumer
+                .state
+                .borrow()
+                .snapshot_scope
+                .copy_with_control(control)?;
+            scope.enable_command_progress_streaming();
+            crate::query::statement::execute_query_plan_output(
+                &read_context.query,
+                query,
+                params,
+                &mut scope,
+                QueryOutputMode::RowConsumer(Rc::new(
+                    crate::mutation::insert::source::binding::InsertSelectOutput {
+                        binding: mutation.insert_consumers,
+                        policies,
+                        destination: preparation.returning.destination,
+                        consumer: Rc::clone(&consumer),
+                    },
+                )),
+            )?;
+        }
+        Source::Copy(rows) => {
+            let services = read_context.insert_source();
+            consumer.begin(services, rows.schema.columns(), &rows.schema)?;
+            super::super::copy::run(
+                read_context,
+                &mut consumer.state.borrow_mut(),
+                rows,
                 policies,
-                destination: preparation.returning.destination,
-                consumer: Rc::clone(&consumer),
-            },
-        )),
-    )?;
+                preparation.returning.destination,
+                control,
+            )?;
+        }
+    }
     let prepared = consumer.take_prepared()?;
     let published = overlay.finish();
     finish(request, prepared, published)

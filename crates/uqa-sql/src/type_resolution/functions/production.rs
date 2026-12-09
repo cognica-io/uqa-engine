@@ -519,6 +519,17 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             }
         }
     }
+    if let Some(sequence) =
+        crate::catalog::builtin_routines::SequenceFunction::for_call(original_name, binding)
+    {
+        if let Some(entry) = sequence.signature(args.len()) {
+            let oid = u32::try_from(entry.return_type).expect("sequence result type OID");
+            return copy(
+                crate::catalog::type_metadata::builtin_scalar_type(oid),
+                control,
+            );
+        }
+    }
     let ordered_argument = || ordered_argument_types.first().and_then(Option::as_ref);
     let first = || argument(0);
     let dispatch = match binding {
@@ -817,8 +828,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             resolver,
             control,
         ),
-        "count" | "row_number" | "rank" | "dense_rank" | "nextval" | "currval" | "lastval"
-        | "setval" => inline(ColumnType::BigInteger, control),
+        "count" | "row_number" | "rank" | "dense_rank" => inline(ColumnType::BigInteger, control),
         "percent_rank" | "cume_dist" => inline(ColumnType::DoublePrecision, control),
         "sum" => single_argument_aggregate_type(name, effective(0), aggregate_sum_type, control),
         "avg" => {

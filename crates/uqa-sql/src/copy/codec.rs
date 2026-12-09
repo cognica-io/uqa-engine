@@ -6,7 +6,7 @@
 
 //! `PostgreSQL` COPY text and CSV stream codecs.
 
-use super::{CopyFormat, CopyHeader, CopyInputField, CopyOptions};
+use super::{CopyFormat, CopyInputField, CopyOptions};
 use crate::{SQLError, SQLResult};
 
 /// Decode a complete text or CSV COPY stream into rows.
@@ -15,73 +15,44 @@ pub fn decode_copy_input(
     options: &CopyOptions,
     expected_columns: &[String],
 ) -> Result<Vec<Vec<CopyInputField>>, SQLError> {
-    if options.format == CopyFormat::Binary {
-        return Err(SQLError::Unsupported(
-            "binary COPY format is not implemented".into(),
-        ));
-    }
-    let input = copy_utf8(bytes)?;
-    let mut rows = match options.format {
-        CopyFormat::Text => decode_text_rows(input, options)?,
-        CopyFormat::Csv => decode_csv_rows(input, options)?,
-        CopyFormat::Binary => unreachable!(),
-    };
-    if options.header != CopyHeader::False {
-        if rows.is_empty() {
-            return Ok(Vec::new());
-        }
-        let header = rows.remove(0);
-        if options.header == CopyHeader::Match {
-            let actual = header
-                .into_iter()
-                .map(|field| field.unwrap_or_default())
-                .collect::<Vec<_>>();
-            if actual != expected_columns {
-                return Err(copy_data_error(
-                    "22P04",
-                    format!(
-                        "wrong number of fields in header line: expected {expected_columns:?}, got {actual:?}"
-                    ),
-                    1,
-                ));
-            }
-        }
-    }
-    let first_data_line = usize::from(options.header != CopyHeader::False) + 1;
-    for (index, row) in rows.iter().enumerate() {
-        if row.len() > expected_columns.len() {
-            return Err(copy_data_error(
-                "22P04",
-                "extra data after last expected column",
-                index + first_data_line,
-            ));
-        }
-        if row.len() < expected_columns.len() {
-            return Err(copy_data_error(
-                "22P04",
-                format!(
-                    "missing data for column \"{}\"",
-                    expected_columns[row.len()]
-                ),
-                index + first_data_line,
-            ));
-        }
+    let mut decoder = super::CopyDecoder::new(
+        bytes,
+        options,
+        expected_columns,
+        uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    let mut rows = Vec::new();
+    while let Some(row) = decoder.read_row()? {
+        rows.push(row);
     }
     Ok(rows)
 }
 
-fn decode_text_rows(
-    input: &str,
+pub(super) fn decode_record(
+    record: &[u8],
     options: &CopyOptions,
-) -> Result<Vec<Vec<CopyInputField>>, SQLError> {
-    let mut rows = Vec::new();
-    for (line_index, raw) in logical_text_lines(input).into_iter().enumerate() {
-        if raw == "\\." {
-            break;
-        }
-        rows.push(decode_text_row(raw, options, line_index + 1)?);
+    column_count: usize,
+    line: usize,
+) -> Result<Vec<CopyInputField>, SQLError> {
+    let raw = copy_utf8(record)?;
+    if column_count == 0 {
+        return if raw.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(copy_data_error(
+                "22P04",
+                "extra data after last expected column",
+                line,
+            ))
+        };
     }
-    Ok(rows)
+    match options.format {
+        CopyFormat::Text => decode_text_row(raw, options, line),
+        CopyFormat::CSV => decode_csv_row(raw, options, line),
+        CopyFormat::Binary => Err(SQLError::Unsupported(
+            "binary COPY format is not implemented".into(),
+        )),
+    }
 }
 
 fn decode_text_row(
@@ -110,11 +81,7 @@ fn decode_text_row(
         }
         index += 1;
         if index == bytes.len() {
-            return Err(copy_data_error(
-                "22P04",
-                "unterminated COPY data escape",
-                line,
-            ));
+            break;
         }
         match bytes[index] {
             b'x' => {
@@ -154,22 +121,6 @@ fn decode_text_input_field(
     }
 }
 
-fn logical_text_lines(input: &str) -> Vec<&str> {
-    if input.is_empty() {
-        return Vec::new();
-    }
-    let mut lines = input.split('\n').collect::<Vec<_>>();
-    if input.ends_with('\n') {
-        lines.pop();
-    }
-    for line in &mut lines {
-        if let Some(without_cr) = line.strip_suffix('\r') {
-            *line = without_cr;
-        }
-    }
-    lines
-}
-
 fn decode_text_field(raw: &str, line: usize) -> Result<String, SQLError> {
     let bytes = raw.as_bytes();
     let mut output = Vec::with_capacity(bytes.len());
@@ -182,11 +133,7 @@ fn decode_text_field(raw: &str, line: usize) -> Result<String, SQLError> {
         }
         index += 1;
         if index == bytes.len() {
-            return Err(copy_data_error(
-                "22P04",
-                "unterminated COPY data escape",
-                line,
-            ));
+            break;
         }
         match bytes[index] {
             b'b' => output.push(0x08),
@@ -245,86 +192,35 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-fn decode_csv_rows(
-    input: &str,
+fn decode_csv_row(
+    raw: &str,
     options: &CopyOptions,
-) -> Result<Vec<Vec<CopyInputField>>, SQLError> {
-    let bytes = input.as_bytes();
-    let mut rows = Vec::new();
-    let mut row = Vec::new();
+    line: usize,
+) -> Result<Vec<CopyInputField>, SQLError> {
+    let mut fields = Vec::new();
     let mut field = Vec::new();
     let mut quoted = false;
     let mut in_quotes = false;
-    let mut after_quote = false;
-    let mut index = 0usize;
-    let mut line = 1usize;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if in_quotes {
-            if byte == options.escape {
-                if index + 1 < bytes.len()
-                    && matches!(bytes[index + 1], next if next == options.quote || next == options.escape)
-                {
-                    field.push(bytes[index + 1]);
-                    index += 2;
-                    continue;
-                }
-                if options.escape != options.quote {
-                    field.push(byte);
-                    index += 1;
-                    continue;
-                }
-            }
-            if byte == options.quote {
-                in_quotes = false;
-                after_quote = true;
-                index += 1;
+    let mut input = raw.bytes().peekable();
+    while let Some(byte) = input.next() {
+        if in_quotes && byte == options.escape {
+            if let Some(escaped) =
+                input.next_if(|&next| next == options.quote || next == options.escape)
+            {
+                field.push(escaped);
                 continue;
             }
-            if byte == b'\n' {
-                line += 1;
-            }
-            field.push(byte);
-            index += 1;
-            continue;
         }
-        if after_quote && !matches!(byte, b'\n' | b'\r') && byte != options.delimiter {
-            field.push(byte);
-            index += 1;
-            continue;
-        }
-        if byte == options.delimiter {
-            row.push(csv_field(&field, quoted, options)?);
-            field.clear();
-            quoted = false;
-            after_quote = false;
-            index += 1;
-            continue;
-        }
-        if byte == b'\n' || byte == b'\r' {
-            if byte == b'\r' && index + 1 < bytes.len() && bytes[index + 1] == b'\n' {
-                index += 1;
-            }
-            row.push(csv_field(&field, quoted, options)?);
-            if row.len() == 1 && row[0].as_deref() == Some("\\.") && !quoted {
-                return Ok(rows);
-            }
-            rows.push(std::mem::take(&mut row));
-            field.clear();
-            quoted = false;
-            after_quote = false;
-            index += 1;
-            line += 1;
-            continue;
-        }
-        if byte == options.quote && field.is_empty() && !after_quote {
+        if byte == options.quote {
+            in_quotes = !in_quotes;
             quoted = true;
-            in_quotes = true;
-            index += 1;
-            continue;
+        } else if !in_quotes && byte == options.delimiter {
+            fields.push(csv_field(&field, quoted, options)?);
+            field.clear();
+            quoted = false;
+        } else {
+            field.push(byte);
         }
-        field.push(byte);
-        index += 1;
     }
     if in_quotes {
         return Err(copy_data_error(
@@ -333,13 +229,8 @@ fn decode_csv_rows(
             line,
         ));
     }
-    if !field.is_empty() || !row.is_empty() || quoted || after_quote {
-        row.push(csv_field(&field, quoted, options)?);
-        if !(row.len() == 1 && row[0].as_deref() == Some("\\.") && !quoted) {
-            rows.push(row);
-        }
-    }
-    Ok(rows)
+    fields.push(csv_field(&field, quoted, options)?);
+    Ok(fields)
 }
 
 fn csv_field(
@@ -355,14 +246,14 @@ fn csv_field(
     }
 }
 
-fn copy_data_error(sqlstate: &str, message: impl Into<String>, line: usize) -> SQLError {
+pub(super) fn copy_data_error(sqlstate: &str, message: impl Into<String>, line: usize) -> SQLError {
     SQLError::Routine {
         sqlstate: sqlstate.into(),
         message: format!("{}\nCONTEXT: COPY data, line {line}", message.into()),
     }
 }
 
-fn copy_utf8(bytes: &[u8]) -> Result<&str, SQLError> {
+pub(super) fn copy_utf8(bytes: &[u8]) -> Result<&str, SQLError> {
     if bytes.contains(&0) {
         return Err(copy_encoding_error(None));
     }

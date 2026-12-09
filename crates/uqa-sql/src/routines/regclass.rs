@@ -142,11 +142,10 @@ impl<'a, T: RoutineTypeCatalog + ?Sized, R: RoutineRegclassCatalog + ?Sized>
                 binding,
                 args,
                 ..
-            } if binding.as_ref().is_none_or(|binding| binding.builtin)
-                && matches!(
-                    name.strip_prefix("pg_catalog.").unwrap_or(name),
-                    "nextval" | "currval" | "setval"
-                ) =>
+            } if crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+                name,
+                binding.as_ref(),
+            ) =>
             {
                 if let Some(argument) = args.first_mut() {
                     self.literal(argument, control, work).await?;

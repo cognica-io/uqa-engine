@@ -48,6 +48,12 @@ mod fusion;
 #[path = "copy_io/rules.rs"]
 mod rules;
 
+#[path = "copy_io/streaming.rs"]
+mod streaming;
+
+#[path = "copy_io/progress.rs"]
+mod progress;
+
 #[rstest::rstest]
 #[case::memory(0)]
 #[case::sqlite(1)]

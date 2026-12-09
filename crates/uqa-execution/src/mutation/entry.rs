@@ -5,7 +5,7 @@
 //
 
 //! Resolve DML targets and enter one mutation command with its inherited CTE scope.
-use super::{dispatch, insert::table::InsertPlanning};
+use super::dispatch;
 use crate::mutation::output::MutationOutput;
 use crate::query::CTEScope;
 use uqa_sql::{
@@ -28,11 +28,7 @@ pub fn run_insert<S: Clone + Send + Sync + 'static>(
     context.transactions.with_command(Box::new(move |context| {
         dispatch::run_insert(
             &context.statement.with_destination(destination),
-            InsertPlanning {
-                inference: context.inference,
-                returning: context.returning,
-                prune_source_outputs: context.prune_source_outputs,
-            },
+            context.insert_planning(),
             &statement,
             params,
             ctes,

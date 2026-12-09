@@ -41,6 +41,21 @@ pub struct MutationAssignmentContext<'a, S: Clone + 'static> {
 impl<S: Clone + 'static> Copy for MutationAssignmentContext<'_, S> {}
 
 impl<'a, S: Clone + 'static> MutationAssignmentContext<'a, S> {
+    fn missing_insert_default(
+        self,
+        table: &str,
+        column: &uqa_sql::ast::ColumnDef,
+    ) -> Result<Option<Cow<'a, uqa_sql::ast::Expr>>, SQLError> {
+        if column
+            .auto_increment
+            .as_ref()
+            .is_some_and(uqa_sql::ast::AutoIncrement::is_identity)
+        {
+            return Ok(None);
+        }
+        self.column_default(table, &column.name, "INSERT defaults")
+    }
+
     fn column_default(
         self,
         table: &str,
@@ -465,22 +480,63 @@ pub fn apply_missing_column_defaults<S: Clone + 'static>(
         .map_err(|err| dml_storage_error("INSERT defaults", err))?
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
     for definition in columns {
-        let col = definition.name;
-        if document.contains_key(&col) {
+        if document.contains_key(&definition.name) {
             continue;
         }
-        if definition
-            .auto_increment
-            .as_ref()
-            .is_some_and(uqa_sql::ast::AutoIncrement::is_identity)
-        {
-            continue;
-        }
-        if let Some(default_expr) = services.column_default(table, &col, "INSERT defaults")? {
-            let value =
-                evaluate_column_default(services, table, &col, Some(&default_expr), params)?;
-            document.insert(col, value);
+        if let Some(default_expr) = services.missing_insert_default(table, &definition)? {
+            let value = evaluate_column_default(
+                services,
+                table,
+                &definition.name,
+                Some(&default_expr),
+                params,
+            )?;
+            document.insert(definition.name, value);
         }
     }
     Ok(())
+}
+
+pub(super) fn copy_defaults_need_visible_inserts<S: Clone + 'static>(
+    services: MutationAssignmentContext<'_, S>,
+    statement: &uqa_sql::plan::InsertPlan,
+    volatility: &dyn uqa_sql::semantics::volatility::VolatilityCatalog,
+    types: &dyn uqa_sql::FunctionTypeResolver,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    let table = &statement.table;
+    let definitions = services
+        .columns
+        .try_describe_table(table)
+        .map_err(|error| dml_storage_error("COPY defaults", error))?
+        .ok_or_else(|| SQLError::UnknownTable(table.clone()))?;
+    for column in definitions {
+        control.check()?;
+        if column.generated.is_some()
+            || statement
+                .columns
+                .iter()
+                .any(|target| target.column == column.name)
+        {
+            continue;
+        }
+        if let Some(default) = services.missing_insert_default(table, &column)? {
+            let lowered =
+                uqa_sql::plan::ExpressionPlan::lower_borrowed_for_rewrite(&default, control)?;
+            let (expression, _) = lowered.into_parts(control)?;
+            let bound = uqa_sql::type_resolution::bind_type_introspection_owned(
+                expression,
+                &RowSchema::empty_with_control(control)?,
+                &[],
+                Some(types),
+                control,
+            )?;
+            if uqa_sql::semantics::volatility::copy_default_needs_visible_inserts(
+                volatility, &bound, control,
+            )? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }

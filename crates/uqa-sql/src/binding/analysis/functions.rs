@@ -341,23 +341,23 @@ fn sequence_function_signature_matches(
     params: &[SQLParam],
     resolver: &dyn FunctionTypeResolver,
 ) -> Result<Option<bool>, SQLError> {
-    let parameter_types: &[&str] = match name {
-        "nextval" | "currval" => &["regclass"],
-        "lastval" => &[],
-        "setval" if args.len() == 2 => &["regclass", "int8"],
-        "setval" => &["regclass", "int8", "bool"],
-        _ => return Ok(None),
+    let Some(operation) = crate::catalog::builtin_routines::SequenceFunction::lookup(name) else {
+        return Ok(None);
+    };
+    let Some(signature) = operation.signature(args.len()) else {
+        return Ok(Some(false));
     };
     let (argument_names, argument_types, explicit_variadic) =
         crate::function_call_argument_signature(args, schema, params, Some(resolver))?;
     if explicit_variadic {
         return Ok(Some(false));
     }
-    let parameters = parameter_types
+    let parameters = signature
+        .argument_types
         .iter()
-        .map(|type_name| crate::FunctionParameterDescriptor {
+        .map(|&oid| crate::FunctionParameterDescriptor {
             name: None,
-            type_name: (*type_name).into(),
+            type_name: crate::catalog::type_metadata::catalog_type_name(oid).into(),
             has_default: false,
         })
         .collect::<Vec<_>>();

@@ -222,6 +222,45 @@ fn partial_and_interrupted_writes_preserve_bytes() {
 }
 
 #[test]
+fn reports_completed_records_and_rejects_impossible_sink_lengths() {
+    struct Sink {
+        writes_left: usize,
+    }
+    impl Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.writes_left == 0 {
+                return Ok(bytes.len() + 1);
+            }
+            self.writes_left -= 1;
+            Ok(bytes.len().min(1))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let budget = MemoryBudget::new(16 * 1024);
+    let cancellation = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &cancellation, &cancellation);
+    let options = compile_copy("COPY t TO STDOUT WITH (FORMAT CSV, HEADER)")
+        .unwrap()
+        .options;
+    // "n\n", "19\n", and one byte from a third record reach the sink.
+    let mut sink = Sink { writes_left: 6 };
+    let reports = std::cell::RefCell::new(Vec::new());
+    let report = |bytes, rows| reports.borrow_mut().push((bytes, rows));
+    let mut encoder = CopyEncoder::new(&options, &mut sink, None, control).unwrap();
+    encoder.report_to(&report);
+    encoder.write_header(&["n".to_owned()]).unwrap();
+    encoder.write_row([(Some(&Value::Int(19)), None)]).unwrap();
+    let error = encoder
+        .write_row([(Some(&Value::Int(23)), None)])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("58030"));
+    assert_eq!(*reports.borrow(), [(2, 0), (5, 1)]);
+}
+
+#[test]
 fn cancellation_after_sink_write_releases_formatted_scratch() {
     struct CancellingSink<'a> {
         token: &'a CancellationToken,

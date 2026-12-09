@@ -57,6 +57,43 @@ pub fn execute_plan<S: Clone + Send + Sync + 'static>(
         .execute(&plan)
 }
 
+/// COPY has already selected its table and input columns. Enter their single mutation command
+/// with the external row source so locks, row preparation, triggers and rollback span the stream.
+pub fn execute_copy_insert<S: Clone + Send + Sync + 'static>(
+    context: &CompiledStatementContext<'_, S>,
+    target: uqa_sql::ast::InsertStmt,
+    rows: &mut crate::copy::CopyRows<'_>,
+) -> Result<u64, SQLError> {
+    let _thread = super::context::statement_thread_scope(context.statements, context.cancellation);
+    let resources = context.planning.planning_control()?;
+    let plan = UnifiedPlan::lower_borrowed_for_rewrite(
+        &Statement::Insert(target),
+        context.aggregates,
+        &resources.control(),
+    )?;
+    let uqa_sql::plan::MutableExecutablePlan::Command(command) = plan else {
+        unreachable!("lowered INSERT command");
+    };
+    let CommandPlan::Insert(insert) = &*command else {
+        unreachable!("lowered INSERT target");
+    };
+    let execution = context.statements.statement_execution_context();
+    let mutations = execution.mutations.mutation_context();
+    mutations
+        .transactions
+        .with_command(Box::new(|command| {
+            crate::mutation::insert::table::run_table_insert_from(
+                &command.statement,
+                command.insert_planning(),
+                insert,
+                &[],
+                None,
+                Some(rows),
+            )
+        }))
+        .map(|output| output.affected_rows)
+}
+
 /// A prepared owner has already analyzed and selected this executable. Capture
 /// fresh execution inputs without binding or optimizing it a second time.
 pub fn execute_selected_plan<S: Clone + Send + Sync + 'static>(

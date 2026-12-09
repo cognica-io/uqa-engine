@@ -11,9 +11,7 @@ use super::{
     OwnedScalarExpr, ScalarExpr,
 };
 use crate::{
-    binding::view_dependencies::{is_regclass_cast, is_sequence_function},
-    plan::scalar::resources::input::Work,
-    SQLError,
+    binding::view_dependencies::is_regclass_cast, plan::scalar::resources::input::Work, SQLError,
 };
 use uqa_core::{
     image_io::AsyncImageInput,
@@ -41,8 +39,8 @@ where
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<OwnedScalarExpr, SQLError> {
-        if !matches!(&*expression, ScalarExpr::Func { name, args, .. }
-            if !args.is_empty() && is_sequence_function(name))
+        if !matches!(&*expression, ScalarExpr::Func { name, binding, args, .. }
+            if !args.is_empty() && crate::catalog::builtin_routines::SequenceFunction::references_sequence(name, binding.as_ref()))
         {
             return Ok(expression);
         }

@@ -49,6 +49,11 @@ impl uqa_execution::mutation::triggers::context::ForeignKeyCheckRunner for Engin
     }
 }
 impl TriggerCatalog for Engine {
+    fn insert_declares_transition_table(&self, table: &str) -> Result<bool, SQLError> {
+        self.event_lookup_context()
+            .insert_declares_transition_table(table)
+    }
+
     fn has_row_triggers(
         &self,
         table: &str,

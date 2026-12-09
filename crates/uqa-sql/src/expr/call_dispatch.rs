@@ -8,6 +8,7 @@
 
 use uqa_core::{ArrayValue, Value};
 
+use crate::catalog::builtin_routines::SequenceFunction;
 use crate::error::{Result, SQLError};
 
 use super::context::EvalContext;
@@ -41,7 +42,14 @@ pub fn eval_function_call(
     call_args: EvaluatedArguments,
     ctx: &EvalContext<'_>,
 ) -> Result<Value> {
-    eval_function_call_inner(name, call_args, ctx, true, default_collation())
+    eval_function_call_inner(
+        name,
+        call_args,
+        ctx,
+        true,
+        default_collation(),
+        SequenceFunction::lookup(name),
+    )
 }
 
 /// Execute a call whose stored binding selects a built-in routine. Dynamic
@@ -51,7 +59,14 @@ pub fn eval_builtin_function_call(
     call_args: EvaluatedArguments,
     ctx: &EvalContext<'_>,
 ) -> Result<Value> {
-    eval_function_call_inner(name, call_args, ctx, false, default_collation())
+    eval_function_call_inner(
+        name,
+        call_args,
+        ctx,
+        false,
+        default_collation(),
+        SequenceFunction::lookup(name),
+    )
 }
 
 fn default_collation() -> u32 {
@@ -68,6 +83,7 @@ fn eval_function_call_inner(
     ctx: &EvalContext<'_>,
     allow_dynamic_dispatch: bool,
     collation: u32,
+    sequence: Option<SequenceFunction>,
 ) -> Result<Value> {
     let identity = lowercase_function_name(name);
     let lower = native_routine_candidate(&identity);
@@ -277,8 +293,8 @@ fn eval_function_call_inner(
     }
 
     // Sequence functions use engine-owned session state and therefore precede pure built-in dispatch.
-    if matches!(lower, "nextval" | "currval" | "lastval" | "setval") {
-        return eval_sequence_function(lower, evaluated, ctx);
+    if let Some(operation) = sequence {
+        return eval_sequence_function(operation, evaluated, ctx);
     }
     if let Some(engine) = ctx
         .engine

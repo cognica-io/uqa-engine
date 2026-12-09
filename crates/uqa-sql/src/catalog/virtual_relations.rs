@@ -171,6 +171,7 @@ virtual_relations! {
     PgShmemAllocationsNUMA => ("pg_catalog", "pg_shmem_allocations_numa", View, 12138, 128, 2593; 12_140, 12_139, 0x0),
     PgBackendMemoryContexts => ("pg_catalog", "pg_backend_memory_contexts", View, 12142, 131, 2641; 12_144, 12_143, 0x0),
     PgAIOs => ("pg_catalog", "pg_aios", View, 12355, 132, 2657; 12_357, 12_356, 0x0),
+    PgStatProgressCopy => ("pg_catalog", "pg_stat_progress_copy", View, 12333, 133, 2673; 12_335, 12_334, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -363,7 +364,7 @@ impl VirtualRelation {
                 routine: fields.routine,
                 alias: fields.routine.name,
                 columns: fields.names,
-                activity: None,
+                projection: RecordProjection::Fields,
             });
         }
         match self {
@@ -371,26 +372,34 @@ impl VirtualRelation {
                 routine: super::backend_memory_contexts::ROUTINE,
                 alias: super::backend_memory_contexts::ROUTINE.name,
                 columns: super::backend_memory_contexts::NAMES,
-                activity: None,
+                projection: RecordProjection::Fields,
             }),
             Self::PgLocks => Some(RecordFunctionView {
                 routine: super::lock_status::ROUTINE,
                 alias: "l",
                 columns: super::lock_status::NAMES,
-                activity: None,
+                projection: RecordProjection::Fields,
             }),
             Self::PgWaitEvents => Some(RecordFunctionView {
                 routine: super::wait_events::ROUTINE,
                 alias: super::wait_events::ROUTINE.name,
                 columns: &super::wait_events::NAMES,
-                activity: None,
+                projection: RecordProjection::Fields,
+            }),
+            Self::PgStatProgressCopy => Some(RecordFunctionView {
+                routine: super::backend_progress::ROUTINE,
+                alias: "s",
+                columns: super::backend_progress::NAMES
+                    .split_at(super::backend_progress::ROUTINE.argument_types.len())
+                    .1,
+                projection: RecordProjection::CopyProgress,
             }),
             other => match other.activity_view() {
                 Some(activity) => Some(RecordFunctionView {
                     routine: super::backend_activity::ROUTINE,
                     alias: "s",
                     columns: super::backend_activity::ALL_NAMES.split_at(1).1,
-                    activity: Some(activity),
+                    projection: RecordProjection::Activity(activity),
                 }),
                 None => None,
             },
@@ -410,12 +419,19 @@ impl VirtualRelation {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum RecordProjection {
+    Fields,
+    Activity(super::backend_activity::ActivityView),
+    CopyProgress,
+}
+
 /// The retained range alias and OUT columns of a view over a set-returning function.
 pub struct RecordFunctionView {
     pub routine: super::security::builtin_routines::BuiltinRoutineIdentity,
     pub(crate) alias: &'static str,
     pub(crate) columns: &'static [&'static str],
-    pub(crate) activity: Option<super::backend_activity::ActivityView>,
+    pub(crate) projection: RecordProjection,
 }
 
 /// Resolve SQL spelling among virtual definitions. Catalog-aware consumers must also stop at earlier physical relations in the effective namespace.

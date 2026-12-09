@@ -325,6 +325,8 @@ mod records;
 mod regular_expressions;
 mod scalar;
 mod sequences;
+pub use sequences::SequenceFunction;
+pub(crate) use sequences::NEXTVAL;
 mod series;
 mod shells;
 mod sleep_bodies;

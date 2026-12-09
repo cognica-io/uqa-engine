@@ -13,7 +13,7 @@ use super::{
         push_prepared_insert_spill_row, PreparedInsertSpillRow,
     },
     known_new::KnownNewInserts,
-    rows::prepare_insert_row,
+    rows::{prepare_insert_input, stage_insert_input},
     source::{InsertSelectConsumer, InsertSelectIdentity, PreparedInsertSelect},
     supplied_identities::SuppliedIdentities,
     triggers::insert_statement_events,
@@ -58,13 +58,24 @@ pub struct InsertPlanning<'a> {
     pub prune_source_outputs: crate::mutation::views::commands::SourceOutputPruning,
 }
 
-#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
 pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     planning: InsertPlanning<'_>,
     stmt: &InsertPlan,
     params: &[SQLParam],
     inherited_ctes: Option<&CTEScope<S>>,
+) -> Result<MutationOutput, SQLError> {
+    run_table_insert_from(context, planning, stmt, params, inherited_ctes, None)
+}
+
+#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
+pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
+    context: &MutationStatementContext<'_, S>,
+    planning: InsertPlanning<'_>,
+    stmt: &InsertPlan,
+    params: &[SQLParam],
+    inherited_ctes: Option<&CTEScope<S>>,
+    mut copy_rows: Option<&mut crate::copy::CopyRows<'_>>,
 ) -> Result<MutationOutput, SQLError> {
     let mutation = &context.mutation;
     let preparation = mutation.preparation;
@@ -77,11 +88,20 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
         &stmt.table,
         crate::row_locks::RelationLockMode::RowExclusive,
     )?;
-    let insert_rules = mutation
-        .rules
-        .rules
-        .capture_rules(&stmt.table, uqa_sql::ast::RuleEvent::Insert)?;
-    let has_insert_rules = !insert_rules.is_empty()?;
+    // COPY fires INSERT triggers and checks constraints. Query rewrite rules apply to SQL INSERT.
+    let insert_rules = copy_rows
+        .is_none()
+        .then(|| {
+            mutation
+                .rules
+                .rules
+                .capture_rules(&stmt.table, uqa_sql::ast::RuleEvent::Insert)
+        })
+        .transpose()?;
+    let has_insert_rules = match &insert_rules {
+        Some(rules) => !rules.is_empty()?,
+        None => false,
+    };
     let has_view_insert_rules = !stmt.view_rule_relations.is_empty();
     let has_any_insert_rules = has_insert_rules || has_view_insert_rules;
     if stmt.on_conflict.is_some()
@@ -223,8 +243,12 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
         },
     )?;
     let insert_original_query = view_original_query
-        && !insert_rules
-            .any(|rule| rule.definition.instead && rule.definition.condition.is_none())?;
+        && match &insert_rules {
+            Some(rules) => {
+                !rules.any(|rule| rule.definition.instead && rule.definition.condition.is_none())?
+            }
+            None => true,
+        };
     if insert_original_query {
         if !stmt.view_rule_relations.is_empty() {
             super::identity_targets::validate_insert_identity_targets(
@@ -349,31 +373,34 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                 &control,
             )?;
             // INSERT ... SELECT: the query executor feeds each positional physical row directly into the INSERT sink. Ordinary source scans and scalar subqueries retain the statement snapshot, while a VOLATILE callback observes the logical mutations staged by preceding rows of this command.
-            if let Some(source) = stmt.source.as_deref().or_else(|| {
-                query_rules
+            let source = match copy_rows.as_deref_mut() {
+                Some(rows) => Some(query::Source::Copy(rows)),
+                None => query_rules
                     .as_ref()
                     .and_then(|queries| queries.original.as_deref())
-            }) {
-                let output = query::run(query::InsertQueryExecution {
-                    context,
-                    read_context,
-                    policies: &policies,
-                    stmt,
-                    source: query_rules
-                        .as_ref()
-                        .and_then(|queries| queries.original.as_deref())
-                        .unwrap_or(source),
-                    params,
-                    scope,
-                    identity: InsertSelectIdentity {
-                        auto_id_column: auto_id_col,
-                        id_column,
-                        identity_source,
+                    .or(stmt.source.as_deref())
+                    .map(query::Source::Query),
+            };
+            if let Some(source) = source {
+                let output = query::run(
+                    query::InsertQueryExecution {
+                        context,
+                        read_context,
+                        policies: &policies,
+                        stmt,
+                        params,
+                        scope,
+                        identity: InsertSelectIdentity {
+                            auto_id_column: auto_id_col,
+                            id_column,
+                            identity_source,
+                        },
+                        conflict_update_columns,
+                        statement_commands: &statement_commands,
+                        control,
                     },
-                    conflict_update_columns,
-                    statement_commands: &statement_commands,
-                    control,
-                })?;
+                    source,
+                )?;
                 if let Some(queries) = &query_rules {
                     crate::mutation::rules::run_insert_query_rules(
                         &mutation.rules.rules,
@@ -527,14 +554,13 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                         "prepare INSERT identity",
                     )?,
                 };
-                if let Some(staged) = prepare_insert_row(
+                if let Some(input) = prepare_insert_input(
                     &preparation,
                     stmt,
                     statement,
                     &policies,
                     params,
                     &snapshot_scope,
-                    conflict_update_columns.unwrap_or(&[]),
                     &id_column,
                     identity_source,
                     target_table,
@@ -543,6 +569,15 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
                     insert_identity,
                     &mut conflict_locks,
                 )? {
+                    let staged = stage_insert_input(
+                        &preparation,
+                        stmt,
+                        statement,
+                        params,
+                        &snapshot_scope,
+                        conflict_update_columns.unwrap_or(&[]),
+                        input,
+                    )?;
                     if let Some(returning) = staged.returning {
                         returning_rows.push_to(
                             returning,

@@ -842,9 +842,21 @@ impl FunctionBinding {
         name: &str,
         input_collation: Option<crate::catalog::collations::CollationSelection>,
     ) -> Self {
+        Self::builtin_with_oid(
+            name,
+            crate::catalog::builtin_routines::named_routine_oid(name),
+            input_collation,
+        )
+    }
+
+    pub(crate) fn builtin_with_oid(
+        name: impl Into<Box<str>>,
+        builtin_oid: Option<std::num::NonZeroU32>,
+        input_collation: Option<crate::catalog::collations::CollationSelection>,
+    ) -> Self {
         Self {
             object_id: None,
-            builtin_oid: crate::catalog::builtin_routines::named_routine_oid(name),
+            builtin_oid,
             name: name.into(),
             argument_types: Vec::new(),
             builtin: true,

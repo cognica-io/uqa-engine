@@ -8,7 +8,7 @@
 
 use super::{overrides_identity, ValuesInput};
 use crate::{
-    ast::{ColumnDef, Expr, FunctionOrderSyntax},
+    ast::{ColumnDef, Expr},
     plan::{
         copy::{copy_syntax_with_control, SyntaxProduction},
         CommandPlan, InsertPlan, MutableCommandPlan,
@@ -17,10 +17,7 @@ use crate::{
     semantics::rules::analysis::{rule_returning_columns_with_control, RuleAnalysisContext},
     ColumnType, SQLError, ScalarExpr,
 };
-use uqa_core::{
-    memory::{Produced, ProductionControl},
-    Value,
-};
+use uqa_core::memory::{Produced, ProductionControl};
 
 mod source;
 
@@ -179,19 +176,10 @@ pub(in crate::semantics::rules::binding::actions::query) fn default_expression(
                 sqlstate: "XX000".into(),
                 message: "no owned sequence found".into(),
             })?;
-        let output = SyntaxProduction::new(*control);
-        let mut arguments = output.vector(1)?;
-        arguments.push(Expr::Literal(Value::Str(output.text(sequence)?)))?;
-        let expression = Expr::Func {
-            name: output.text("nextval")?,
-            binding: None,
-            args: arguments.finish()?,
-            order_syntax: FunctionOrderSyntax::Ordinary,
-            distinct: false,
-            order_by: Vec::new(),
-            filter: None,
-        };
-        return Ok(Some(output.finish(expression)?));
+        return crate::schema::sequences::implicit::sequence_next_value_with_control(
+            sequence, control,
+        )
+        .map(Some);
     }
     if let Some(default) = &column.default {
         return Ok(Some(copy_syntax_with_control(default, control)?));

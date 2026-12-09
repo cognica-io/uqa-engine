@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::builtin_routines::SequenceFunction;
 use crate::expr::{EngineHook, EvalContext};
 use std::cell::Cell;
 
@@ -175,7 +176,7 @@ fn controlled_sequence_names_borrow_retained_text_and_admit_formatting_before_ef
     let occupied = budget.reserve(budget.available()).unwrap();
     assert_eq!(
         crate::expr::scalar_dispatch::eval_sequence_function_with_control(
-            "currval",
+            SequenceFunction::Current,
             &[Value::Int(123)],
             &context,
             &control
@@ -189,7 +190,7 @@ fn controlled_sequence_names_borrow_retained_text_and_admit_formatting_before_ef
     drop(occupied);
     assert_eq!(
         *crate::expr::scalar_dispatch::eval_sequence_function_with_control(
-            "currval",
+            SequenceFunction::Current,
             &[Value::Int(123)],
             &context,
             &control

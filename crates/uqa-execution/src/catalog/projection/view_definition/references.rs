@@ -290,41 +290,16 @@ fn reference_expression(expression: &ScalarExpr, scope: &Scope, references: &mut
             binding: uqa_sql::ast::CompositeRowBinding { ty, .. },
             ..
         } => references.types.push(ty.clone()),
-        ScalarExpr::Func {
-            name,
-            binding,
-            args,
-            ..
-        } => {
+        ScalarExpr::Func { binding, .. } => {
             references.routines.extend(binding.iter().cloned());
-            if let Some(sequence) = sequence_argument(name, args) {
+            if let Some(sequence) =
+                uqa_sql::binding::view_dependencies::sequence_function_reference(node)
+            {
                 references.relations.push(sequence.to_string());
             }
         }
         _ => {}
     });
-}
-
-/// The sequence a sequence function names by a constant, which analysis turns into a `regclass` constant.
-fn sequence_argument<'a>(name: &str, args: &'a [ScalarExpr]) -> Option<&'a str> {
-    let lower = name.to_ascii_lowercase();
-    let local = lower.strip_prefix("pg_catalog.").unwrap_or(&lower);
-    if !matches!(local, "nextval" | "currval" | "setval") {
-        return None;
-    }
-    let mut argument = args.first()?;
-    while let ScalarExpr::Cast { expr, ty, .. } = argument {
-        if !uqa_sql::ColumnType::from_sql_name(ty)
-            .is_ok_and(|ty| matches!(ty, uqa_sql::ColumnType::Regclass))
-        {
-            return None;
-        }
-        argument = expr;
-    }
-    match argument {
-        ScalarExpr::Literal(Value::Str(sequence)) => Some(sequence),
-        _ => None,
-    }
 }
 
 fn scope_column<'a>(scope: &'a Scope, qualifier: Option<&str>, name: &str) -> Option<&'a Column> {

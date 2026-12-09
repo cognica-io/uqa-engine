@@ -19,8 +19,9 @@ use crate::ScalarExpr;
 
 mod production;
 pub use production::{
-    builtin_function_volatility_with_control, expr_contains_volatile_function_with_control,
-    function_volatility_with_binding_and_control, plan_ref_contains_volatile_function_with_control,
+    builtin_function_volatility_with_control, copy_default_needs_visible_inserts,
+    expr_contains_volatile_function_with_control, function_volatility_with_binding_and_control,
+    plan_ref_contains_volatile_function_with_control,
     query_contains_volatile_function_with_control, scalar_calls_are_volatile_with_control,
     scalar_in_scope_contains_volatile_function_with_control,
     select_contains_volatile_function_with_control,
@@ -171,6 +172,13 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    if let Some(operation) =
+        crate::catalog::builtin_routines::SequenceFunction::for_call(identity, binding)
+    {
+        let entry = operation.signatures().next().expect("sequence procedure");
+        return FunctionVolatility::from_catalog_code(entry.volatility)
+            .expect("bootstrap procedure volatility");
+    }
     let backend = match binding {
         Some(binding) => match binding.dispatch {
             Some(crate::ast::FunctionDispatch::Backend(op)) => Some(op),
@@ -343,10 +351,6 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "pg_notify"
             | "pg_notification_queue_usage"
             | "array_sample"
-            | "nextval"
-            | "currval"
-            | "lastval"
-            | "setval"
             | "pg_collation_actual_version"
             | "pg_get_sequence_data"
             | "pg_sequence_last_value"

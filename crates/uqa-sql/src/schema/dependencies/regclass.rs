@@ -118,7 +118,10 @@ pub fn bind_legacy_sequence_regclass_constants(
         else {
             return Ok(());
         };
-        if !super::rewrites::is_sequence_function(name, Some(binding)) {
+        if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+            name,
+            Some(binding),
+        ) {
             return Ok(());
         }
         let Some(argument @ Expr::Literal(Value::Str(_))) = args.first_mut() else {

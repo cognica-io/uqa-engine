@@ -22,6 +22,9 @@ pub struct CopyEncoder<'a, 'c, W: Write + ?Sized> {
     output: &'a mut W,
     engine: Option<&'a dyn EngineHook>,
     control: ProductionControl<'c>,
+    bytes: u64,
+    rows: u64,
+    progress: Option<&'a dyn Fn(u64, u64)>,
 }
 
 impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
@@ -41,7 +44,15 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
             output,
             engine,
             control,
+            bytes: 0,
+            rows: 0,
+            progress: None,
         })
+    }
+
+    /// Report cumulative bytes and tuples after a complete output record reaches the sink.
+    pub fn report_to(&mut self, progress: &'a dyn Fn(u64, u64)) {
+        self.progress = Some(progress);
     }
 
     pub fn write_header(&mut self, columns: &[String]) -> Result<(), SQLError> {
@@ -55,7 +66,7 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
             }
             self.field(Some(column), columns.len() == 1)?;
         }
-        self.write(b"\n")
+        self.end_record(false)
     }
 
     /// Write one positional row, preserving separately valued duplicate column names and a missing value's SQL NULL semantics.
@@ -80,7 +91,29 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
             )?;
             first = false;
         }
-        self.write(b"\n")
+        self.end_record(true)
+    }
+
+    fn end_record(&mut self, tuple: bool) -> Result<(), SQLError> {
+        self.write(b"\n")?;
+        self.rows = self.rows.wrapping_add(u64::from(tuple));
+        if let Some(report) = self.progress {
+            report(self.bytes, self.rows);
+        }
+        Ok(())
+    }
+
+    pub fn write_result(mut self, result: &SQLResult) -> Result<(), SQLError> {
+        self.write_header(&result.columns)?;
+        for row in 0..result.rows.len() {
+            self.write_row(result.columns.iter().enumerate().map(|(column, _)| {
+                (
+                    result.value_at(row, column),
+                    result.column_types.get(column).and_then(Option::as_ref),
+                )
+            }))?;
+        }
+        self.finish()
     }
 
     /// Finish the sink while the producing statement can still fail and roll back.
@@ -107,7 +140,16 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
             let chunk = &bytes[..bytes.len().min(WRITE_BYTES)];
             match self.output.write(chunk) {
                 Ok(0) => return Err(write_error(std::io::Error::from(ErrorKind::WriteZero))),
-                Ok(count) => bytes = &bytes[count..],
+                Ok(count) if count <= chunk.len() => {
+                    bytes = &bytes[count..];
+                    self.bytes = self.bytes.wrapping_add(count as u64);
+                }
+                Ok(_) => {
+                    return Err(write_error(std::io::Error::new(
+                        ErrorKind::InvalidData,
+                        "COPY sink reported an invalid write length",
+                    )))
+                }
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 Err(error) => return Err(write_error(error)),
             }
@@ -121,7 +163,7 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
         };
         match self.options.format {
             CopyFormat::Text => self.text_field(field),
-            CopyFormat::Csv => self.csv_field(field, single_column),
+            CopyFormat::CSV => self.csv_field(field, single_column),
             CopyFormat::Binary => unreachable!("constructor rejects binary COPY"),
         }
     }
@@ -274,17 +316,7 @@ pub fn write_copy_result<W: Write + ?Sized>(
     engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    let mut encoder = CopyEncoder::new(options, output, engine, *control)?;
-    encoder.write_header(&result.columns)?;
-    for row in 0..result.rows.len() {
-        encoder.write_row(result.columns.iter().enumerate().map(|(column, _)| {
-            (
-                result.value_at(row, column),
-                result.column_types.get(column).and_then(Option::as_ref),
-            )
-        }))?;
-    }
-    encoder.finish()
+    CopyEncoder::new(options, output, engine, *control)?.write_result(result)
 }
 
 #[cfg(test)]

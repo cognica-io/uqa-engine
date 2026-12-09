@@ -21,7 +21,16 @@ pub fn read_prepared_oid_alias_constants_owned(
 ) -> Result<crate::plan::MutableExecutablePlan, SQLError> {
     plan.transform_scalar_nodes(control, &mut |_, expression| {
         let selected = match &*expression {
-            crate::ScalarExpr::Func { name, args, .. } if super::is_sequence_function(name) => {
+            crate::ScalarExpr::Func {
+                name,
+                binding,
+                args,
+                ..
+            } if crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+                name,
+                binding.as_ref(),
+            ) =>
+            {
                 if let Some(crate::ScalarExpr::Literal(Value::Str(text))) = args.first() {
                     Some(typed_input(
                         catalog,

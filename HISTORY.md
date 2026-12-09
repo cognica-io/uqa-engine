@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_progress_copy` and `pg_stat_get_progress_info(text)` to inspect active COPY operations, including the target relation, bytes transferred and rows processed.
+
 - Added database event trigger definitions in `pg_event_trigger` and PL/pgSQL handlers for client login and the start and end of DDL commands.
 
 - Added `pg_backend_memory_contexts` and `pg_get_backend_memory_contexts()` to inspect the current session's memory, including prepared plans, cursors and compiled regular expressions.

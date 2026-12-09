@@ -118,13 +118,50 @@ pub fn apply_implicit_sequence_metadata(
 /// The value a sequence-backed column draws: `nextval` of its sequence, the default `SERIAL` writes and the value of an identity column.
 #[must_use]
 pub fn sequence_next_value(sequence: &str) -> crate::ast::Expr {
-    crate::ast::Expr::Func {
+    sequence_next_value_with_control(
+        sequence,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .expect("catalog sequence default")
+    .into_uncontrolled()
+    .expect("ordinary sequence default has no reservation")
+}
+
+pub(crate) fn sequence_next_value_with_control(
+    sequence: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<crate::ast::Expr>, crate::SQLError> {
+    let routine = crate::catalog::builtin_routines::NEXTVAL;
+    let output = crate::plan::copy::SyntaxProduction::new(*control);
+    let name = control
+        .format(format_args!(
+            "{}.{}",
+            crate::catalog::PG_CATALOG_SCHEMA,
+            routine.name
+        ))?
+        .into_boxed_str(control)?;
+    let mut binding = crate::ast::FunctionBinding::builtin_with_oid(
+        output.take(name),
+        Some(routine.identity().nonzero_oid()),
+        None,
+    );
+    let mut argument_types = output.vector(routine.argument_types.len())?;
+    for &oid in routine.argument_types {
+        argument_types.push(output.text(crate::catalog::type_metadata::catalog_type_name(oid))?)?;
+    }
+    binding.argument_types = argument_types.finish()?;
+    let mut args = output.vector(1)?;
+    args.push(crate::ast::Expr::Literal(Value::Str(
+        output.text(sequence)?,
+    )))?;
+    let expression = crate::ast::Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: "nextval".into(),
-        binding: None,
-        args: vec![crate::ast::Expr::Literal(Value::Str(sequence.to_string()))],
+        name: output.text(routine.name)?,
+        binding: Some(binding),
+        args: args.finish()?,
         distinct: false,
         order_by: Vec::new(),
         filter: None,
-    }
+    };
+    output.finish(expression)
 }

@@ -12,6 +12,44 @@ mod call_signatures;
 mod range_subtype_distance;
 
 #[test]
+fn sequence_calls_keep_the_selected_procedure_identity() {
+    use super::{SequenceFunction, NEXTVAL};
+    use crate::ast::FunctionBinding;
+    let mut binding = FunctionBinding::builtin_with_oid(
+        "other.label",
+        Some(NEXTVAL.identity().nonzero_oid()),
+        None,
+    );
+    assert_eq!(
+        SequenceFunction::for_call("other.label", Some(&binding)),
+        Some(SequenceFunction::Next)
+    );
+    let lower = super::bootstrap_routines_named("lower").first().unwrap();
+    binding.builtin_oid = Some(lower.identity().nonzero_oid());
+    assert!(!SequenceFunction::references_sequence(
+        "nextval",
+        Some(&binding)
+    ));
+    binding.builtin_oid = None;
+    binding.name = "pg_catalog.nextval".into();
+    assert!(SequenceFunction::references_sequence(
+        "legacy_label",
+        Some(&binding)
+    ));
+    binding.builtin = false;
+    binding.object_id = Some([42; 16]);
+    assert!(!SequenceFunction::references_sequence(
+        "nextval",
+        Some(&binding)
+    ));
+    assert_eq!(
+        SequenceFunction::lookup("PG_CATALOG.SETVAL"),
+        Some(SequenceFunction::Set)
+    );
+    assert_eq!(SequenceFunction::lookup("user_schema.setval"), None);
+}
+
+#[test]
 fn type_io_catalog_identities_match_postgresql() {
     let reference: serde_json::Value =
         serde_json::from_str(include_str!("tests/type_io.json")).unwrap();

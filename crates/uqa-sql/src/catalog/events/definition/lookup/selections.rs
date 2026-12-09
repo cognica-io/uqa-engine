@@ -16,6 +16,25 @@ use super::EventLookupContext;
 use crate::catalog::events::{selection, ResolvedTrigger, StoredRule, StoredTrigger};
 
 impl EventLookupContext<'_> {
+    pub fn insert_declares_transition_table(&self, table: &str) -> Result<bool, SQLError> {
+        for row in [false, true] {
+            let definitions = self.trigger_definitions_for(
+                table,
+                TriggerTiming::After,
+                TriggerEvent::Insert,
+                row,
+                None,
+            )?;
+            if definitions
+                .iter()
+                .any(|trigger| trigger.definition.new_transition_table().is_some())
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn rule_definitions_for(
         &self,
         table: &str,

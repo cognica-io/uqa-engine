@@ -184,24 +184,23 @@ impl StoredExpressionScope {
 
 /// The first argument of `nextval`, `currval` or `setval` when it is an `unknown` literal: `coerce_type` reads it with `regclassin` for the `regclass` parameter, so the stored constant is the sequence's OID and prints as `'name'::regclass`.
 fn sequence_argument_mut(expression: &mut ScalarExpr) -> Option<&mut ScalarExpr> {
-    let ScalarExpr::Func { name, args, .. } = expression else {
+    let ScalarExpr::Func {
+        name,
+        binding,
+        args,
+        ..
+    } = expression
+    else {
         return None;
     };
-    if !is_sequence_function(name) {
+    if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+        name,
+        binding.as_ref(),
+    ) {
         return None;
     }
     args.first_mut()
         .filter(|argument| matches!(argument, ScalarExpr::Literal(Value::Str(_))))
-}
-
-fn is_sequence_function(name: &str) -> bool {
-    let local = name
-        .get(..11)
-        .filter(|prefix| prefix.eq_ignore_ascii_case("pg_catalog."))
-        .map_or(name, |_| &name[11..]);
-    ["nextval", "currval", "setval"]
-        .iter()
-        .any(|candidate| local.eq_ignore_ascii_case(candidate))
 }
 
 /// [`read_oid_alias_constants`] for one scalar node. The first failure is kept and stops further reads. With `keep_relations`, a `regclass` cast is checked and left as written.

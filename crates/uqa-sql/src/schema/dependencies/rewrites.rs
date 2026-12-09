@@ -61,7 +61,10 @@ pub fn rewrite_sequence_function_references(
         else {
             return Ok(());
         };
-        if !is_sequence_function(name, binding.as_ref()) {
+        if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+            name,
+            binding.as_ref(),
+        ) {
             return Ok(());
         }
         let Some(reference) = args.first_mut().and_then(regclass_literal_mut) else {
@@ -70,31 +73,6 @@ pub fn rewrite_sequence_function_references(
         };
         visit(reference)
     })
-}
-
-pub(super) fn is_sequence_function(
-    name: &str,
-    binding: Option<&crate::ast::FunctionBinding>,
-) -> bool {
-    let name = if let Some(binding) = binding {
-        if !binding.builtin
-            || binding.object_id.is_some()
-            || binding.dispatch.is_some()
-            || binding.resolution_error.is_some()
-        {
-            return false;
-        }
-        &binding.name
-    } else {
-        name
-    };
-    let local = name
-        .get(..11)
-        .filter(|prefix| prefix.eq_ignore_ascii_case("pg_catalog."))
-        .map_or(name, |_| &name[11..]);
-    ["nextval", "currval", "setval"]
-        .iter()
-        .any(|builtin| local.eq_ignore_ascii_case(builtin))
 }
 
 fn regclass_literal_mut(expression: &mut crate::ast::Expr) -> Option<&mut String> {

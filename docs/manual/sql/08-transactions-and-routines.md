@@ -87,6 +87,13 @@ Join `pg_catalog.pg_stat_ssl` or `pg_catalog.pg_stat_gssapi` on `pid` to inspect
 
 The first activity query in a transaction captures the session list, command text and state for subsequent reads. Wait events remain live. Call `pg_catalog.pg_stat_clear_snapshot()` to see new or disconnected sessions and updated commands within the same transaction. A new transaction reads a fresh snapshot.
 
+`pg_catalog.pg_stat_progress_copy` exposes one row per active COPY in the backend statistics snapshot. For `FROM STDIN` and `TO STDOUT`, the type is `PIPE` and the total byte count is zero because the stream length is unknown. `bytes_processed` counts received input bytes or bytes in completed output records. `tuples_processed` counts inserted or emitted rows. Ordinary COPY input updates it when a batch reaches 1,000 rows or 65,535 encoded record bytes, and when input ends. A row trigger that runs before insertion or a volatile default that needs earlier rows can make the count advance one row at a time. A table COPY reports the table OID in `relid`. A query COPY reports zero. The session's login role, roles that inherit its privileges, superusers and roles with `pg_read_all_stats` can see the details. Other roles can see the PID and database.
+
+```sql execute
+SELECT pid, datname, relid, command, bytes_processed, tuples_processed
+FROM pg_catalog.pg_stat_progress_copy;
+```
+
 `backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
 ### Inspecting session memory

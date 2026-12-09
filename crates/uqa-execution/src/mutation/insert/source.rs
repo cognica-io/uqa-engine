@@ -7,7 +7,7 @@
 //! Streaming INSERT SELECT row preparation, with scopes bound by the statement owner.
 use super::{
     codec::{prepared_insert_spill_schema, push_prepared_insert_spill_row, PreparedInsertSpillRow},
-    rows::prepare_insert_row,
+    rows::{prepare_insert_input, stage_insert_input},
 };
 use crate::mutation::{
     assignment::apply_missing_column_defaults,
@@ -193,8 +193,14 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
     }
 }
 
+pub(super) struct RoutedInsertInput {
+    pub target_table: String,
+    document: Document,
+    input_slot: crate::batch::TupleSlot,
+    identity: (uqa_core::DocId, bool),
+}
+
 impl<S: Clone + 'static> InsertSelectConsumer<S> {
-    #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
     pub fn consume(
         &self,
         services: InsertSourceContext<'_, S>,
@@ -202,38 +208,45 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         policies: &crate::mutation::policies::MutationPolicies<'_>,
         destination: Option<crate::mutation::returning::ReturningDestination<'_>>,
     ) -> Result<crate::query::consumer::QueryConsumerControl, SQLError> {
-        services.runtime.check_cancelled()?;
         let mut state = self.state.borrow_mut();
-        let InsertSelectConsumerState {
+        let routed = state.route(&services, source_row)?;
+        if let Some(input) = state.prepare(&services, routed, policies)? {
+            state.stage(&services, input, destination)?;
+        }
+        Ok(crate::query::consumer::QueryConsumerControl::Continue)
+    }
+}
+
+impl<S: Clone + 'static> InsertSelectConsumerState<S> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "coerces source slots and allocates identity before partition routing"
+    )]
+    pub(super) fn route(
+        &mut self,
+        services: &InsertSourceContext<'_, S>,
+        source_row: crate::OwnedPhysicalRow,
+    ) -> Result<RoutedInsertInput, SQLError> {
+        services.runtime.check_cancelled()?;
+        let Self {
             stmt,
             params,
             snapshot_scope,
             auto_id_column,
             id_column,
             identity_source,
-            conflict_update_columns,
             columns,
             tuple_input_columns,
             supplied_columns,
             statement_relation,
             discarded_identities,
             result_width,
-            prepared_schema,
-            prepared_buffer,
-            conflict_locks,
-            affected,
-            returning_rows,
-            events,
-            has_prepared_effect,
             has_prepared_auto_identity,
-            supplied_identities,
-        } = &mut *state;
-        let services = InsertSourceContext {
-            rows: services
-                .rows
-                .with_domain_defaults(stmt.prepared_domain_defaults.as_deref()),
-            ..services
-        };
+            ..
+        } = self;
+        let rows = services
+            .rows
+            .with_domain_defaults(stmt.prepared_domain_defaults.as_deref());
         let columns = columns
             .as_ref()
             .ok_or_else(|| {
@@ -261,7 +274,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
                 continue;
             }
             if uqa_sql::assignment::columns::generated_column_kind(
-                services.rows.referential.assignment.columns,
+                rows.referential.assignment.columns,
                 &stmt.table,
                 &column.column,
             )?
@@ -281,7 +294,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
                 .cloned()
                 .unwrap_or(uqa_core::Value::Null);
             let value = crate::mutation::assignment::coerce_mutation_assignment(
-                services.rows.referential.assignment,
+                rows.referential.assignment,
                 snapshot_scope,
                 crate::mutation::assignment::MutationAssignmentTarget {
                     table: &stmt.table,
@@ -301,7 +314,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             document.insert(column.column.clone(), value);
         }
         apply_missing_column_defaults(
-            services.rows.referential.assignment,
+            rows.referential.assignment,
             &stmt.table,
             &mut document,
             params,
@@ -318,14 +331,14 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         *has_prepared_auto_identity |= prepared_auto_identity.is_some();
         let statement = ConstraintStatement::new(statement_relation, supplied_columns);
         let target_table = partition_insert_target(
-            services.rows.referential.constraints,
+            rows.referential.constraints,
             statement,
             &stmt.table,
             &document,
             params,
             stmt.include_descendants,
         )?;
-        services.rows.referential.locking.session.lock_relation(
+        rows.referential.locking.session.lock_relation(
             &target_table,
             crate::row_locks::RelationLockMode::RowExclusive,
         )?;
@@ -341,38 +354,71 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
                 "prepare INSERT SELECT identity",
             )?,
         };
-        let locks = conflict_locks.as_mut().ok_or_else(|| {
-            SQLError::Internal("INSERT SELECT conflict locks are unavailable".into())
-        })?;
-        let Some(staged) = prepare_insert_row(
-            &services.rows,
-            stmt,
-            statement,
-            policies,
-            params,
-            snapshot_scope,
-            conflict_update_columns,
-            id_column,
-            *identity_source,
+        Ok(RoutedInsertInput {
             target_table,
             document,
-            &input_slot,
-            insert_identity,
+            input_slot,
+            identity: insert_identity,
+        })
+    }
+
+    pub(super) fn prepare(
+        &mut self,
+        services: &InsertSourceContext<'_, S>,
+        routed: RoutedInsertInput,
+        policies: &crate::mutation::policies::MutationPolicies<'_>,
+    ) -> Result<Option<PreparedInsertSpillRow>, SQLError> {
+        let locks = self.conflict_locks.as_mut().ok_or_else(|| {
+            SQLError::Internal("INSERT SELECT conflict locks are unavailable".into())
+        })?;
+        prepare_insert_input(
+            &services
+                .rows
+                .with_domain_defaults(self.stmt.prepared_domain_defaults.as_deref()),
+            &self.stmt,
+            ConstraintStatement::new(&self.statement_relation, &self.supplied_columns),
+            policies,
+            &self.params,
+            &self.snapshot_scope,
+            &self.id_column,
+            self.identity_source,
+            routed.target_table,
+            routed.document,
+            &routed.input_slot,
+            routed.identity,
             locks,
-        )?
-        else {
-            return Ok(crate::query::consumer::QueryConsumerControl::Continue);
-        };
+        )
+    }
+
+    pub(super) fn stage(
+        &mut self,
+        services: &InsertSourceContext<'_, S>,
+        input: PreparedInsertSpillRow,
+        destination: Option<crate::mutation::returning::ReturningDestination<'_>>,
+    ) -> Result<(), SQLError> {
+        let staged = stage_insert_input(
+            &services
+                .rows
+                .with_domain_defaults(self.stmt.prepared_domain_defaults.as_deref()),
+            &self.stmt,
+            ConstraintStatement::new(&self.statement_relation, &self.supplied_columns),
+            &self.params,
+            &self.snapshot_scope,
+            &self.conflict_update_columns,
+            input,
+        )?;
         if let Some(row) = staged.returning {
-            returning_rows.push_to(row, destination)?;
+            self.returning_rows.push_to(row, destination)?;
         }
-        events.append_after_rows(staged.after_row_events, &services.rows.referential.triggers)?;
-        supplied_identities.note(&staged.target_table, &staged.prepared);
+        self.events
+            .append_after_rows(staged.after_row_events, &services.rows.referential.triggers)?;
+        self.supplied_identities
+            .note(&staged.target_table, &staged.prepared);
         push_prepared_insert_spill_row(
-            prepared_buffer.as_mut().ok_or_else(|| {
+            self.prepared_buffer.as_mut().ok_or_else(|| {
                 SQLError::Internal("INSERT SELECT prepared buffer is unavailable".into())
             })?,
-            prepared_schema,
+            &self.prepared_schema,
             PreparedInsertSpillRow {
                 target_table: staged.target_table,
                 document: std::sync::Arc::unwrap_or_clone(staged.document),
@@ -380,10 +426,10 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             },
         )?;
         if staged.prepared_effect {
-            *affected += 1;
-            *has_prepared_effect = true;
+            self.affected += 1;
+            self.has_prepared_effect = true;
         }
-        Ok(crate::query::consumer::QueryConsumerControl::Continue)
+        Ok(())
     }
 }
 

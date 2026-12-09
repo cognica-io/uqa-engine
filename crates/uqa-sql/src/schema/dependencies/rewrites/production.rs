@@ -46,7 +46,10 @@ impl<'a> Node<'a> {
             }) => (name, binding, args.first().map(Self::Scalar)),
             _ => return Ok(None),
         };
-        if !super::is_sequence_function(name, binding.as_ref()) {
+        if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+            name,
+            binding.as_ref(),
+        ) {
             return Ok(None);
         }
         while let Some(value) = argument {

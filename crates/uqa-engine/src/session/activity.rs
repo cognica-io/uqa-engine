@@ -7,10 +7,67 @@
 //! Report the command that owns the session and read its login and transaction state.
 
 use crate::state::SessionContext;
+use std::sync::Arc;
+use uqa_execution::catalog::activity::CommandProgress;
 use uqa_execution::catalog::activity::{
     BackendActivity, BackendActivitySource, BackendConnection, BackendState, BackendStatus,
 };
 use uqa_sql::catalog::wait_events::BackendWait;
+
+struct SessionCopy<'a>(&'a SessionContext);
+
+impl SessionContext {
+    fn replace_progress(&self, value: Option<CommandProgress>) {
+        let mut command = self.command_activity.lock();
+        command.progress = value.map(Arc::new);
+        if let Some(publication) = self.state.activity_publisher() {
+            publication.set_progress(value);
+        }
+    }
+
+    pub(crate) fn begin_copy_progress(
+        &self,
+        direction: uqa_sql::copy::CopyDirection,
+        relation: Option<u32>,
+    ) -> Option<Box<dyn uqa_execution::copy::CopyProgress + '_>> {
+        if !self.track_activities() || self.activity_connection.read().is_none() {
+            return None;
+        }
+        self.replace_progress(Some(CommandProgress::copy(direction, relation)));
+        Some(Box::new(SessionCopy(self)))
+    }
+}
+
+impl SessionCopy<'_> {
+    fn update(&self, update: impl FnOnce(&mut CommandProgress)) {
+        let mut command = self.0.command_activity.lock();
+        if let Some(progress) = command.progress.as_mut() {
+            let progress = Arc::make_mut(progress);
+            update(progress);
+            if let Some(publication) = self.0.state.activity_publisher() {
+                publication.set_progress(Some(*progress));
+            }
+        }
+    }
+}
+
+impl uqa_execution::copy::CopyProgress for SessionCopy<'_> {
+    fn received(&self, bytes: usize) {
+        self.update(|progress| progress.received_copy_bytes(bytes));
+    }
+    fn inserted(&self, tuples: u64) {
+        self.update(|progress| progress.inserted_copy_rows(tuples));
+    }
+    fn sent(&self, bytes: u64, tuples: u64) {
+        self.update(|progress| progress.sent_copy_record(bytes, tuples));
+    }
+}
+
+impl Drop for SessionCopy<'_> {
+    fn drop(&mut self) {
+        self.0.replace_progress(None);
+    }
+}
 
 struct SessionWait<'a> {
     session: &'a SessionContext,
@@ -32,32 +89,33 @@ impl SessionContext {
         std::mem::replace(&mut *wait, event)
     }
 
-    fn backend_status(&self) -> Option<BackendStatus> {
+    fn with_backend_status<T>(&self, read: impl FnOnce(BackendStatus) -> T) -> Option<T> {
         if !self.closure.is_open() {
             return None;
         }
         let connection = self.activity_connection.read().clone()?;
-        let command = self.command_activity.lock().clone();
         let authenticated = match connection {
             BackendConnection::Client(_) => {
                 Some(self.state.read().authorization.authenticated().identity())
             }
             BackendConnection::AutomaticAnalyze => None,
         };
-        Some(BackendStatus {
+        // Keep the command snapshot ordered with progress updates until its publication finishes.
+        let command = self.command_activity.lock();
+        Some(read(BackendStatus {
             authenticated,
             backend_start: self.backend_started_at_micros,
-            command,
+            command: command.clone(),
             connection,
-        })
+        }))
     }
 
     pub(crate) fn publish_activity(&self) {
         let publication = self.state.activity_publisher();
         if let Some(publication) = publication {
-            if let Some(activity) = self.backend_status() {
+            self.with_backend_status(|activity| {
                 publication.report(&activity, *self.activity_wait.lock());
-            }
+            });
         }
     }
 
@@ -124,7 +182,7 @@ impl BackendActivitySource for SessionContext {
         snapshot_xmin: Option<u32>,
     ) -> Option<BackendActivity> {
         Some(BackendActivity {
-            status: self.backend_status()?,
+            status: self.with_backend_status(std::convert::identity)?,
             application_name: self.setting(application_parameter().name).into(),
             transaction_id,
             snapshot_xmin,

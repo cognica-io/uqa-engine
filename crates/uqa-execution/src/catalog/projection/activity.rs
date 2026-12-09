@@ -123,15 +123,23 @@ impl Status {
     }
 }
 
+pub(super) fn can_read_details<'a>(
+    context: &CatalogContext<'_>,
+    catalog: &'a CatalogReadView,
+) -> impl Fn(Option<uqa_core::catalog_role::RoleIdentity>) -> bool + 'a {
+    let definitions = &catalog.snapshot().definitions;
+    let current = context.current_role();
+    let inherits = move |role| role_inherits(&definitions.roles, definitions, &current, &role);
+    let all = inherits(PredefinedRole::READ_ALL_STATS.identity);
+    move |role| all || role.is_some_and(&inherits)
+}
+
 fn statuses(
     context: &CatalogContext<'_>,
     catalog: &CatalogReadView,
     pid: Option<i32>,
 ) -> Result<Vec<Status>, SQLError> {
-    let definitions = &catalog.snapshot().definitions;
-    let current = context.current_role();
-    let inherits = |role| role_inherits(&definitions.roles, definitions, &current, &role);
-    let all = inherits(PredefinedRole::READ_ALL_STATS.identity);
+    let can_read = can_read_details(context, catalog);
     let activity = context
         .locks
         .backend_activity(context.session.backend_session_id())?;
@@ -147,7 +155,7 @@ fn statuses(
         .filter(|record| pid.is_none_or(|pid| pid == record.pid))
         .map(|record| {
             let backend = &record.activity;
-            let details = all || backend.status.authenticated.is_some_and(inherits);
+            let details = can_read(backend.status.authenticated);
             let wait = if details {
                 record.wait_event(context.locks, waits.get(&record.pid).copied())?
             } else {

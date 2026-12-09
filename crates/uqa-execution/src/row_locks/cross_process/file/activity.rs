@@ -33,16 +33,25 @@ impl FileLockCoordinator {
         };
         let state = self.state.lock();
         let conn = state.relation_identities.connection();
+        let encode_progress = || {
+            status
+                .progress
+                .as_ref()
+                .map(serde_json::to_vec)
+                .transpose()
+                .map_err(status_error)
+        };
         // The publisher retires under its own mutex before the registration can be reused.
         let changed = match field {
             StatusField::Command => {
                 let wait = encode_wait()?;
+                let progress = encode_progress()?;
                 conn.prepare_cached(
-                    "INSERT INTO lock_backend_activity(backend_number,command,application,wait,xmin)
-                     SELECT backend_number,?1,?2,?3,?4 FROM lock_backends WHERE backend_number=?5 AND native_pid=?6 AND session=?7
-                     ON CONFLICT(backend_number) DO UPDATE SET command=excluded.command,application=excluded.application,wait=excluded.wait,xmin=excluded.xmin"
+                    "INSERT INTO lock_backend_activity(backend_number,command,application,wait,xmin,progress)
+                     SELECT backend_number,?1,?2,?3,?4,?8 FROM lock_backends WHERE backend_number=?5 AND native_pid=?6 AND session=?7
+                     ON CONFLICT(backend_number) DO UPDATE SET command=excluded.command,application=excluded.application,wait=excluded.wait,xmin=excluded.xmin,progress=excluded.progress"
                 ).and_then(|mut stmt| stmt.execute(params![status.command.as_deref(), status.application.as_ref(),
-                      wait, status.xmin,number,std::process::id(),session.cast_signed()]))
+                      wait, status.xmin,number,std::process::id(),session.cast_signed(), progress]))
             }
             StatusField::Application => conn.prepare_cached("UPDATE lock_backend_activity SET application=?2 WHERE backend_number=?1")
                 .and_then(|mut stmt|stmt.execute(params![number,status.application.as_ref()])),
@@ -53,6 +62,11 @@ impl FileLockCoordinator {
             }
             StatusField::Horizon => conn.prepare_cached("UPDATE lock_backend_activity SET xmin=?2 WHERE backend_number=?1")
                 .and_then(|mut stmt|stmt.execute(params![number,status.xmin])),
+            StatusField::Progress => {
+                let progress = encode_progress()?;
+                conn.prepare_cached("UPDATE lock_backend_activity SET progress=?2 WHERE backend_number=?1")
+                    .and_then(|mut stmt|stmt.execute(params![number,progress]))
+            }
         }.map_err(status_error)?;
         if changed == 0 {
             return Err("backend activity registration has ended".into());
@@ -66,7 +80,7 @@ impl FileLockCoordinator {
         let mut state = self.state.lock();
         let records = {
             let mut query = state.relation_identities.connection().prepare_cached(
-                "SELECT b.backend_number,b.owner_slot,b.owner_generation,b.session,b.pid,a.command,a.application,a.xmin,x.xid
+                "SELECT b.backend_number,b.owner_slot,b.owner_generation,b.session,b.pid,a.command,a.application,a.xmin,x.xid,a.progress
                  FROM lock_backends b JOIN lock_backend_activity a USING(backend_number)
                  LEFT JOIN lock_backend_xids x USING(backend_number) WHERE b.native_pid<>?1"
             ).map_err(status_error)?;
@@ -83,6 +97,7 @@ impl FileLockCoordinator {
                         row.get::<_, String>(6)?,
                         row.get::<_, Option<u32>>(7)?,
                         row.get::<_, Option<u32>>(8)?,
+                        row.get::<_, Option<Vec<u8>>>(9)?,
                     ))
                 })
                 .map_err(status_error)?;
@@ -90,12 +105,19 @@ impl FileLockCoordinator {
                 .map_err(status_error)?
         };
         let mut result = Vec::with_capacity(records.len());
-        for (key, pid, bytes, application, xmin, xid) in records {
+        for (key, pid, bytes, application, xmin, xid, progress) in records {
             let Some(backend) = self.published_backend_xid(&mut state.rows, key, xid)? else {
                 continue;
             };
+            let mut status: crate::catalog::activity::BackendStatus =
+                serde_json::from_slice(&bytes).map_err(status_error)?;
+            status.command.progress = progress
+                .as_deref()
+                .map(serde_json::from_slice)
+                .transpose()
+                .map_err(status_error)?;
             let activity = BackendActivity {
-                status: serde_json::from_slice(&bytes).map_err(status_error)?,
+                status,
                 application_name: application.into(),
                 transaction_id: backend.xid,
                 snapshot_xmin: xmin,
