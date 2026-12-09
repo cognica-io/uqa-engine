@@ -96,6 +96,7 @@ fn restoring_renamed_database_roles_does_not_rewrite_metadata_or_rebind_names() 
     let stored = encode(
         &BoundDatabaseSecurity::bind(&security, &roles).unwrap(),
         &roles,
+        None,
     )
     .unwrap();
     catalog
@@ -155,6 +156,7 @@ fn corrupt_database_security_never_falls_back_to_legacy_name_binding() {
     let encoded = encode(
         &BoundDatabaseSecurity::bind(&security, &roles).unwrap(),
         &roles,
+        None,
     )
     .unwrap();
     let original: serde_json::Value = serde_json::from_str(&encoded).unwrap();

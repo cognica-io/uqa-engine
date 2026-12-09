@@ -89,6 +89,13 @@ impl StoredEventTrigger {
 }
 
 impl EventTriggers {
+    /// A session's replication mode determines which handlers fire. The database flag covers every enabled mode.
+    pub fn has_enabled_login(&self) -> bool {
+        self.values().any(|row| {
+            row.selection.event == DatabaseEvent::Login && row.enabled != EventEnableMode::Disabled
+        })
+    }
+
     pub fn read_catalog_record(
         &mut self,
         name: &str,

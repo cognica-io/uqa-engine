@@ -14,6 +14,7 @@ const PROTOCOL: ScalarProtocol = ScalarProtocol {
 fn fixture() -> String {
     serde_json::to_string(&StoredSecurity {
         database_security_format: 1,
+        has_login_event_triggers: Some(true),
         security: BoundDatabaseSecurity {
             role_owner: RoleIdentity::BOOTSTRAP,
             acl: Some(vec![BoundACLEntry {
@@ -47,6 +48,10 @@ fn equivalent(text: &str) {
             expected.database_security_format
         );
         assert_eq!(actual.security, expected.security);
+        assert_eq!(
+            actual.has_login_event_triggers,
+            expected.has_login_event_triggers
+        );
     }
     assert_eq!(memory.used(), 0);
 }

@@ -154,6 +154,13 @@ impl CatalogReadView {
             .transpose()
     }
 
+    pub fn has_login_event_triggers(&self) -> bool {
+        let definitions = &self.snapshot.definitions;
+        definitions
+            .database_security
+            .login_event_flag()
+            .unwrap_or_else(|| definitions.event_triggers.has_enabled_login())
+    }
     pub fn database_security(&self) -> &crate::catalog::security::BoundDatabaseSecurity {
         &self.snapshot.definitions.database_security
     }

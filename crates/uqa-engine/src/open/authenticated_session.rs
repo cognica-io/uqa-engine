@@ -25,6 +25,16 @@ impl Engine {
         user: &str,
         connection: crate::ClientConnection,
     ) -> Result<Self, SQLError> {
+        self.new_session_for_connection_with_parameters(user, connection, &[])
+    }
+
+    /// Apply client startup parameters under the authenticated role before invoking login event handlers.
+    pub fn new_session_for_connection_with_parameters(
+        &self,
+        user: &str,
+        connection: crate::ClientConnection,
+        parameters: &[(&str, &str)],
+    ) -> Result<Self, SQLError> {
         let session = self
             .new_login_session()
             .map_err(|error| SQLError::Internal(format!("open authenticated session: {error}")))?;
@@ -48,12 +58,24 @@ impl Engine {
             state.authorization = SessionAuthorization::new(identity);
             state.sql_statement_cache.clear();
         }
-        session.complete_client_login(connection);
+        session.complete_client_login(connection, parameters)?;
         Ok(session)
     }
 
-    /// Publish the authenticated backend only after its login settings and identity are visible.
-    pub(super) fn complete_client_login(&self, connection: crate::ClientConnection) {
+    pub(super) fn complete_client_login(
+        &self,
+        connection: crate::ClientConnection,
+        parameters: &[(&str, &str)],
+    ) -> Result<(), SQLError> {
+        for &(name, value) in parameters {
+            self.set_client_parameter(name, value)?;
+        }
+        self.initialize_client_session(connection);
+        self.run_login_event()
+    }
+
+    /// A fresh memory database and a restore runtime publish their embedded session without executing stored functions.
+    pub(super) fn initialize_client_session(&self, connection: crate::ClientConnection) {
         self.apply_login_settings();
         *self.session.activity_wait.lock() =
             Some(uqa_sql::catalog::wait_events::BackendWait::ClientRead);
@@ -72,7 +94,14 @@ impl Engine {
         if settings.is_empty() {
             return;
         }
-        let role = Some(self.session.state.read().authorization.session().identity());
+        let role = Some(
+            self.session
+                .state
+                .read()
+                .authorization
+                .authenticated()
+                .identity(),
+        );
         let database = u32::try_from(uqa_sql::catalog::DATABASE_OID).expect("database OID");
         for (database, role, source) in [
             (database, role, StartupSource::DatabaseUser),

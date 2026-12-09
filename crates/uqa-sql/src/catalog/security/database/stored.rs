@@ -22,6 +22,8 @@ use uqa_core::{
 pub struct StoredSecurity<T> {
     pub database_security_format: u32,
     pub security: T,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_login_event_triggers: Option<bool>,
 }
 
 impl StoredSecurity<BoundDatabaseSecurity> {
@@ -40,16 +42,27 @@ impl StoredSecurity<BoundDatabaseSecurity> {
         };
         let mut parts = Parts::new(*control);
         let (mut version, mut security) = (0, None);
+        let mut has_login_event_triggers = None;
         input.fields(
             text.as_bytes(),
-            &["database_security_format", "security"],
+            &[
+                "database_security_format",
+                "security",
+                "has_login_event_triggers",
+            ],
             [3, 3],
             true,
             |field, bytes| {
-                if field == 0 {
-                    version = input.integer(bytes)?;
-                } else {
-                    security = Some(parts.take(input.database(bytes)?));
+                match field {
+                    0 => version = input.integer(bytes)?,
+                    1 => security = Some(parts.take(input.database(bytes)?)),
+                    _ => {
+                        has_login_event_triggers = if input.null(bytes)? {
+                            None
+                        } else {
+                            Some(input.boolean(bytes)?)
+                        };
+                    }
                 }
                 Ok(())
             },
@@ -57,6 +70,7 @@ impl StoredSecurity<BoundDatabaseSecurity> {
         Ok(parts.finish(Self {
             database_security_format: version,
             security: security.expect("required database authority"),
+            has_login_event_triggers,
         })?)
     }
 }

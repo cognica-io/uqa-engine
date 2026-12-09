@@ -8,6 +8,9 @@
 
 use uqa_engine::Engine;
 
+#[path = "event_definitions/login.rs"]
+mod login;
+
 #[rstest::rstest]
 #[case::memory(0)]
 #[case::sqlite_native(1)]

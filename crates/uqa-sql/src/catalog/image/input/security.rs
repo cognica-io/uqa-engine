@@ -113,14 +113,29 @@ impl DatabaseAuthority {
 
 impl Fields<'_> {
     async fn database(&mut self) -> Result<DatabaseAuthority, SQLError> {
-        if self.header(super::super::DATABASE).await? != 1 {
+        let format = self.binary.array::<8>().await?;
+        if !matches!(
+            format,
+            super::super::DATABASE | super::super::DATABASE_WITH_LOGIN_FLAG
+        ) {
+            return Err(invalid("version header"));
+        }
+        if self.binary.count().await? != 1 {
             return Err(invalid("database authority count"));
         }
+        let login_event_flag = if format == super::super::DATABASE_WITH_LOGIN_FLAG {
+            Some(self.flag().await?)
+        } else {
+            None
+        };
         let role_owner = self.identity().await?;
         let (acl, reservation) = self.acl::<DatabasePrivileges>().await?.into_parts();
         let value = Budgeted::new(BoundDatabaseSecurity { role_owner, acl }, reservation);
         self.binary.end().await?;
-        DatabaseAuthority::from_image_value(value, self.binary.cancellation)
+        Ok(
+            DatabaseAuthority::from_image_value(value, self.binary.cancellation)?
+                .with_login_event_flag(login_event_flag),
+        )
     }
 }
 

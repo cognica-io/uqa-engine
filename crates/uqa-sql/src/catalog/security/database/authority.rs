@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Immutable database authority retains one complete admitted ACL generation.
+//! The current database retains its owner, ACL and login-event flag in the same catalog generation.
 
 use super::BoundDatabaseSecurity;
 use crate::SQLError;
@@ -19,9 +19,20 @@ use uqa_core::{
 pub struct DatabaseAuthority {
     value: Arc<Produced<BoundDatabaseSecurity>>,
     memory: MemoryBudget,
+    login_event_flag: Option<bool>,
 }
 
 impl DatabaseAuthority {
+    /// Older databases with no stored flag determine it from their registered login handlers.
+    pub const fn login_event_flag(&self) -> Option<bool> {
+        self.login_event_flag
+    }
+
+    pub fn with_login_event_flag(mut self, flag: Option<bool>) -> Self {
+        self.login_event_flag = flag;
+        self
+    }
+
     pub fn budget(&self) -> &MemoryBudget {
         &self.memory
     }
@@ -45,6 +56,7 @@ impl DatabaseAuthority {
         Ok(Self {
             value,
             memory: memory.clone(),
+            login_event_flag: None,
         })
     }
 
@@ -56,7 +68,11 @@ impl DatabaseAuthority {
         let memory = value.budget().clone();
         let control = ProductionControl::new(&memory, cancellation, cancellation);
         let value = Produced::from(value).into_shared(&control)?;
-        Ok(Self { value, memory })
+        Ok(Self {
+            value,
+            memory,
+            login_event_flag: None,
+        })
     }
 
     pub(crate) fn into_mutation_budget(mut self, memory: &MemoryBudget) -> Self {
@@ -69,7 +85,7 @@ impl DatabaseAuthority {
         if self.as_ref() == value {
             return Ok(self.clone());
         }
-        Self::with_budget(value, &self.memory)
+        Ok(Self::with_budget(value, &self.memory)?.with_login_event_flag(self.login_event_flag))
     }
 
     /// Capture charges the cached complete footprint without copying or walking the ACL.
@@ -85,6 +101,7 @@ impl DatabaseAuthority {
         Ok(control.finish(
             CapturedDatabaseAuthority {
                 value: self.value.clone(),
+                login_event_flag: self.login_event_flag,
             },
             Some(lease),
         )?)
@@ -106,7 +123,7 @@ impl Deref for DatabaseAuthority {
 
 impl PartialEq for DatabaseAuthority {
     fn eq(&self, other: &Self) -> bool {
-        self.as_ref() == other.as_ref()
+        self.login_event_flag == other.login_event_flag && self.as_ref() == other.as_ref()
     }
 }
 impl Eq for DatabaseAuthority {}
@@ -120,6 +137,7 @@ impl Serialize for DatabaseAuthority {
 #[derive(Debug, PartialEq, Eq)]
 pub struct CapturedDatabaseAuthority {
     value: Arc<Produced<BoundDatabaseSecurity>>,
+    pub(crate) login_event_flag: Option<bool>,
 }
 
 impl AsRef<BoundDatabaseSecurity> for CapturedDatabaseAuthority {

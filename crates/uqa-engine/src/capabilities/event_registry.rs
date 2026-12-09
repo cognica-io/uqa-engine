@@ -7,7 +7,9 @@
 //! Retained event registries and pending constraint-event state for native lifecycle execution.
 use crate::Engine;
 use uqa_core::RelationIdentity;
+use uqa_execution::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
 use uqa_execution::schema::events::context::{ConstraintTriggerEvents, EventLifecycleContext};
+use uqa_sql::{ast::CommandTag, catalog::events::DatabaseEvent, SQLError};
 use uqa_sql::{
     ast::TableHierarchy,
     catalog::{
@@ -42,7 +44,28 @@ impl Engine {
         }
     }
 }
+fn login_event_database_lock() -> SharedCatalogLock<'static> {
+    SharedCatalogLock::Object {
+        class_id: uqa_sql::catalog::dependencies::DATABASE_CLASS,
+        oid: uqa_sql::catalog::databases::CURRENT.oid,
+    }
+}
+
 impl uqa_execution::catalog::event_triggers::EventTriggerPublication for Engine {
+    fn enable_database_login_events(&self) -> Result<(), SQLError> {
+        use uqa_execution::row_locks::shared_objects::SharedObjectLockSession;
+        let lock = self.acquire_shared_catalog(
+            login_event_database_lock(),
+            RelationLockMode::AccessExclusive,
+        )?;
+        uqa_execution::catalog::security::database_lifecycle::set_login_event_flag(
+            &self.database_privilege_context(),
+            true,
+        )?;
+        lock.retain();
+        Ok(())
+    }
+
     fn event_triggers(&self) -> uqa_sql::catalog::events::EventTriggers {
         self.durable.event_triggers.read().clone()
     }
@@ -66,21 +89,10 @@ impl uqa_execution::catalog::event_triggers::EventTriggerTransactions for Engine
         event: uqa_sql::catalog::events::DatabaseEvent,
         tag: uqa_sql::ast::CommandTag,
     ) -> Result<(), uqa_sql::SQLError> {
-        if self.durable.event_triggers.read().is_empty()
-            || self
-                .session
-                .setting(uqa_sql::semantics::parameters::catalog::EVENT_TRIGGERS_SETTING)
-                != "on"
-        {
+        if self.durable.event_triggers.read().is_empty() || !self.event_triggers_enabled() {
             return Ok(());
         }
-        uqa_execution::catalog::event_triggers::fire(
-            &self.catalog_execution(),
-            &self.routine_invocation_context(),
-            event,
-            tag,
-            self.session_replication_role_is_replica(),
-        )
+        self.invoke_database_event_handlers(event, tag).map(|_| ())
     }
 
     fn change_event_trigger(
@@ -94,6 +106,75 @@ impl uqa_execution::catalog::event_triggers::EventTriggerTransactions for Engine
 }
 
 impl Engine {
+    fn event_triggers_enabled(&self) -> bool {
+        uqa_sql::semantics::parameters::value::parse_bool(
+            &self
+                .session
+                .setting(uqa_sql::semantics::parameters::catalog::EVENT_TRIGGERS_SETTING),
+        )
+        .expect("validated boolean event_triggers setting")
+    }
+
+    fn invoke_database_event_handlers(
+        &self,
+        event: DatabaseEvent,
+        tag: CommandTag,
+    ) -> Result<bool, SQLError> {
+        uqa_execution::catalog::event_triggers::fire(
+            &self.catalog_execution(),
+            &self.routine_invocation_context(),
+            event,
+            tag,
+            self.session_replication_role_is_replica(),
+        )
+    }
+
+    pub(crate) fn run_login_event(&self) -> Result<(), SQLError> {
+        if !self.event_triggers_enabled()
+            || !self
+                .catalog_execution()
+                .catalog_read_view()
+                .has_login_event_triggers()
+        {
+            return Ok(());
+        }
+        self.transaction(|engine| {
+            let _snapshot = engine.prepare_explicit_statement_snapshot(true)?;
+            if engine.invoke_database_event_handlers(DatabaseEvent::Login, CommandTag::Login)?
+                || engine.durable.event_triggers.read().has_enabled_login()
+            {
+                return Ok(());
+            }
+            let Some(lock) = engine.acquire_catalog_lock(
+                login_event_database_lock(),
+                RelationLockMode::AccessExclusive,
+                false,
+            )?
+            else {
+                return Ok(());
+            };
+            if !engine
+                .try_prepare_storage_maintenance_writer()
+                .map_err(|error| {
+                    uqa_execution::storage_errors::storage_error(
+                        "retire database login event flag",
+                        &error,
+                    )
+                })?
+            {
+                return Ok(());
+            }
+            if !engine.durable.event_triggers.read().has_enabled_login() {
+                uqa_execution::catalog::security::database_lifecycle::set_login_event_flag(
+                    &engine.database_privilege_context(),
+                    false,
+                )?;
+                lock.retain();
+            }
+            Ok(())
+        })
+    }
+
     pub(crate) fn database_event_trigger_context(
         &self,
     ) -> uqa_execution::catalog::event_triggers::EventTriggerContext<'_> {

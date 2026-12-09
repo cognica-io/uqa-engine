@@ -13,6 +13,11 @@ use super::{
 };
 use uqa_storage::catalog::RelationCatalogPositions;
 
+pub(super) enum ClientStartup<'a> {
+    Connect(&'a [(&'a str, &'a str)]),
+    Restore,
+}
+
 struct BackendSessionProvider {
     backend: Arc<dyn PersistentStorageBackend>,
 }
@@ -123,7 +128,7 @@ impl Engine {
             query_transaction_overlay: None,
             query_transaction_origin: None,
         };
-        engine.complete_client_login(crate::ClientConnection::default());
+        engine.initialize_client_session(crate::ClientConnection::default());
         engine
     }
 
@@ -246,7 +251,9 @@ impl Engine {
     /// so every durable mutation commits atomically.
     pub fn new_session(&self) -> StorageBackendResult<Self> {
         let session = self.new_login_session()?;
-        session.complete_client_login(crate::ClientConnection::default());
+        session
+            .complete_client_login(crate::ClientConnection::default(), &[])
+            .map_err(|error| StorageBackendError::backend("client login", error))?;
         Ok(session)
     }
 
@@ -375,7 +382,7 @@ impl Engine {
     pub fn from_persistent_provider(
         provider: Arc<dyn PersistentStorageProvider>,
     ) -> StorageBackendResult<Self> {
-        Self::open_provider(provider, None)
+        Self::from_persistent_provider_with_options(provider, None, &[])
     }
 
     /// Open a persistent database with installed analyzer resources. Existing descriptors identify dictionaries by their exact digest. Sessions opened from this Engine share the supplied owner.
@@ -383,29 +390,40 @@ impl Engine {
         provider: Arc<dyn PersistentStorageProvider>,
         resources: uqa_analysis::AnalyzerResources,
     ) -> StorageBackendResult<Self> {
-        Self::open_provider(provider, Some(resources))
+        Self::from_persistent_provider_with_options(provider, Some(resources), &[])
     }
 
-    fn open_provider(
+    /// Open a database with the supplied analyzer resources and client startup parameters. The initial session applies the parameters before its login event.
+    pub fn from_persistent_provider_with_options(
         provider: Arc<dyn PersistentStorageProvider>,
         resources: Option<uqa_analysis::AnalyzerResources>,
+        parameters: &[(&str, &str)],
     ) -> StorageBackendResult<Self> {
         let session = provider.open_initial_session()?;
         let mut engine = Self::build_persistent_session(session, Some(provider), true, |engine| {
             engine.extensions.analyzer_resources = resources;
         })?;
-        engine.activate_persistent_provider()?;
+        engine.activate_persistent_provider(ClientStartup::Connect(parameters))?;
         Ok(engine)
     }
 
-    pub(crate) fn activate_persistent_provider(&mut self) -> StorageBackendResult<()> {
+    pub(super) fn activate_persistent_provider(
+        &mut self,
+        startup: ClientStartup<'_>,
+    ) -> StorageBackendResult<()> {
         let provider = self.storage.provider.as_ref().expect("persistent provider");
         let identity = provider.storage_identity()?;
         let row_locks = crate::row_locks::shared_provider_manager(identity.clone(), provider);
         let notification_hub =
             crate::notifications::shared_provider_notification_hub(identity, provider);
         self.install_database_services(row_locks, notification_hub)?;
-        self.complete_client_login(crate::ClientConnection::default());
+        let connection = crate::ClientConnection::default();
+        match startup {
+            ClientStartup::Connect(parameters) => self
+                .complete_client_login(connection, parameters)
+                .map_err(|error| StorageBackendError::backend("client login", error))?,
+            ClientStartup::Restore => self.initialize_client_session(connection),
+        }
         self.start_automatic_statistics();
         Ok(())
     }
@@ -427,7 +445,9 @@ impl Engine {
             Some(provider),
         )?;
         engine.install_database_services(row_locks, notification_hub)?;
-        engine.complete_client_login(crate::ClientConnection::default());
+        engine
+            .complete_client_login(crate::ClientConnection::default(), &[])
+            .map_err(|error| StorageBackendError::backend("client login", error))?;
         engine.start_automatic_statistics();
         Ok(engine)
     }

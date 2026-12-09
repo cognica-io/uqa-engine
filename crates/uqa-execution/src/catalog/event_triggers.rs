@@ -55,6 +55,7 @@ pub trait EventTriggerTransactions {
 
 pub trait EventTriggerPublication {
     fn event_triggers(&self) -> EventTriggers;
+    fn enable_database_login_events(&self) -> Result<(), SQLError>;
     fn event_trigger_storage(&self) -> Option<PersistentStorageSession>;
     fn publish_event_triggers(&self, definitions: EventTriggers);
 }
@@ -357,6 +358,9 @@ impl EventTriggerContext<'_> {
             .and_then(NonZeroU32::new)
             .ok_or_else(|| SQLError::Internal("invalid event trigger OID allocation".into()))?;
         let (selection, _reservation) = selection.into_parts();
+        if selection.event == uqa_sql::catalog::events::DatabaseEvent::Login {
+            self.publication.enable_database_login_events()?;
+        }
         self.publication.change(
             None,
             Some((
@@ -385,6 +389,11 @@ impl EventTriggerContext<'_> {
                 let (mut row, _allocation) = self.copy_for_alter(name)?.into_parts();
                 self.require_owner(name, &row)?;
                 row.enabled = *mode;
+                if row.selection.event == uqa_sql::catalog::events::DatabaseEvent::Login
+                    && *mode != EventEnableMode::Disabled
+                {
+                    self.publication.enable_database_login_events()?;
+                }
                 self.publication.change(Some(name), Some((name, row)))
             }
             EventTriggerStmt::Rename { name, new_name } => {

@@ -28,12 +28,14 @@ fn require_version(version: u32) -> StorageBackendResult<()> {
 pub(super) fn encode(
     security: &BoundDatabaseSecurity,
     roles: &RoleDefinitions,
+    login_event_flag: Option<bool>,
 ) -> StorageBackendResult<String> {
     security
         .validate(roles)
         .map_err(StorageBackendError::Other)?;
     Ok(serde_json::to_string(&StoredDatabaseSecurity {
         database_security_format: 1,
+        has_login_event_triggers: login_event_flag,
         security,
     })?)
 }
@@ -60,9 +62,12 @@ pub(crate) fn restore(
             .security
             .validate(roles)
             .map_err(StorageBackendError::Other)?;
-        return current.successor(&stored.security).map_err(|error| {
-            StorageBackendError::backend("database authority restoration", error)
-        });
+        return current
+            .successor(&stored.security)
+            .map(|authority| authority.with_login_event_flag(stored.has_login_event_triggers))
+            .map_err(|error| {
+                StorageBackendError::backend("database authority restoration", error)
+            });
     }
     if !allow_migration {
         return Err(StorageBackendError::Other(
@@ -78,7 +83,10 @@ pub(crate) fn restore(
     let next = current
         .successor(&bound)
         .map_err(|error| StorageBackendError::backend("database authority restoration", error))?;
-    catalog.set_metadata(DATABASE_SECURITY_METADATA_KEY, &encode(&next, roles)?)?;
+    catalog.set_metadata(
+        DATABASE_SECURITY_METADATA_KEY,
+        &encode(&next, roles, next.login_event_flag())?,
+    )?;
     Ok(next)
 }
 

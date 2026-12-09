@@ -428,7 +428,13 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                 ("datlocprovider", str_value("b")),
                 ("datistemplate", bool_value(database.is_template)),
                 ("datallowconn", bool_value(database.allows_connections)),
-                ("dathasloginevt", bool_value(false)),
+                (
+                    "dathasloginevt",
+                    bool_value(
+                        database.oid == uqa_sql::catalog::databases::CURRENT.oid
+                            && catalog.has_login_event_triggers(),
+                    ),
+                ),
                 ("datconnlimit", int_value(-1)),
                 ("datfrozenxid", int_value(0)),
                 ("datminmxid", int_value(0)),

@@ -99,7 +99,7 @@ impl DatabaseCatalogInput {
                 )
                 .map_err(sql_error)?;
                 production.check()?;
-                Ok(value)
+                Ok(value.with_login_event_flag(stored.has_login_event_triggers))
             },
         )?;
         Ok(Self { input })

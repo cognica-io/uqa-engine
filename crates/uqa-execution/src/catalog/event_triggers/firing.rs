@@ -19,7 +19,7 @@ pub fn fire(
     event: DatabaseEvent,
     tag: CommandTag,
     replica: bool,
-) -> Result<(), SQLError> {
+) -> Result<bool, SQLError> {
     let resources = catalog.session.catalog_row_resources()?;
     let control = resources.control();
     let mut selected = ProductionVec::new(control);
@@ -43,5 +43,5 @@ pub fn fire(
             .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for function {oid}")))?;
         execute_event_trigger_routine(routines, function, event, tag)?;
     }
-    Ok(())
+    Ok(!selected.is_empty())
 }

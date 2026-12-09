@@ -138,12 +138,28 @@ pub(crate) fn reassign_owner(
     )
 }
 
+/// Change the flag on the database tuple while its definition writer and database object lock are held.
+pub fn set_login_event_flag(
+    context: &DatabasePrivilegeContext<'_>,
+    flag: bool,
+) -> Result<(), SQLError> {
+    let current = context.registry.security_read().clone();
+    if current.login_event_flag() == Some(flag) {
+        return Ok(());
+    }
+    publish(
+        context,
+        current.with_login_event_flag(Some(flag)),
+        &context.roles.role_definitions(),
+    )
+}
+
 fn publish(
     context: &DatabasePrivilegeContext<'_>,
     next: DatabaseAuthority,
     roles: &uqa_sql::catalog::roles::RoleDefinitions,
 ) -> Result<(), SQLError> {
-    let json = persistence::encode(&next, roles)
+    let json = persistence::encode(&next, roles, next.login_event_flag())
         .map_err(|error| SQLError::Internal(format!("serialize database privileges: {error}")))?;
     context.publication.persist_security(&json)?;
     **context.registry.security_write() = next;
