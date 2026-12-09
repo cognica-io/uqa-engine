@@ -66,9 +66,9 @@ fn a_loaded_empty_header_keeps_its_identity_even_before_the_first_commit() {
     let path = directory.path().join("bound-empty.db");
     let options = encrypted_options();
     let original = ContainerFile::open(path.clone(), options.clone()).unwrap();
-    let mut file = File::create(&path).unwrap();
-    original.ensure_header(&mut file, true).unwrap();
-    file.sync_all().unwrap();
+    let file = ContainerDataFile::new(File::create(&path).unwrap(), &path);
+    original.ensure_header(&mut file.cursor(), true).unwrap();
+    file.cursor().sync_all().unwrap();
     drop(file);
     let mut reader = ContainerFile::open(path.clone(), options.clone()).unwrap();
     assert_eq!(reader.generation, 0);

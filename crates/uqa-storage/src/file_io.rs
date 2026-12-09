@@ -6,27 +6,78 @@
 
 //! A provider's physical database file and the byte range it actually transfers.
 
-use std::{io, path::Path, sync::Arc};
+use crate::{PersistentStorageIdentity, StorageBackendResult};
+use parking_lot::Mutex;
+use std::{
+    collections::HashMap,
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock, Weak},
+};
 pub use uqa_core::io_usage::active::FileOperation;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 #[cfg(test)]
 mod tests;
 use uqa_core::io_usage::{
-    active::{transfer_result, FileTransfer, FileTransferFlags},
+    active::{transfer_result, ActiveIORegistry, FileTransfer, FileTransferFlags},
     IOContext,
 };
 
-#[derive(Debug)]
+/// All open files and SQL sessions for one canonical database path share its handle slots.
+pub fn registry_for_canonical_path(path: &Path) -> Arc<ActiveIORegistry> {
+    static FILES: OnceLock<Mutex<HashMap<PathBuf, Weak<ActiveIORegistry>>>> = OnceLock::new();
+    let mut files = FILES.get_or_init(Default::default).lock();
+    if let Some(registry) = files.get(path).and_then(Weak::upgrade) {
+        return registry;
+    }
+    files.retain(|_, registry| registry.strong_count() != 0);
+    let registry = Arc::new(ActiveIORegistry::default());
+    files.insert(path.to_owned(), Arc::downgrade(&registry));
+    registry
+}
+
+#[derive(Clone)]
 pub struct DatabaseFileIO {
     path: Arc<Path>,
+    registry: Arc<ActiveIORegistry>,
+}
+
+impl fmt::Debug for DatabaseFileIO {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DatabaseFileIO")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
 }
 
 impl DatabaseFileIO {
-    pub fn new(path: &Path) -> Self {
-        Self {
-            path: Arc::from(path),
-        }
+    pub fn open(path: &Path) -> StorageBackendResult<Self> {
+        let path = Self::canonical_file(path)?;
+        let registry = registry_for_canonical_path(&path);
+        Ok(Self { path, registry })
+    }
+
+    fn canonical_file(path: &Path) -> StorageBackendResult<Arc<Path>> {
+        let PersistentStorageIdentity::File(path) =
+            PersistentStorageIdentity::for_database_path(path)?
+        else {
+            unreachable!("a database file has a file identity")
+        };
+        Ok(Arc::from(path))
+    }
+
+    /// A database can write a replacement file before atomically installing it at its ordinary pathname.
+    pub fn related_file(&self, path: &Path) -> StorageBackendResult<Self> {
+        Ok(Self {
+            path: Self::canonical_file(path)?,
+            registry: Arc::clone(&self.registry),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn transfer(
@@ -49,7 +100,8 @@ impl DatabaseFileIO {
         raw_result: impl FnOnce(&R) -> Option<i32>,
     ) -> R {
         IOContext::file_transfer(
-            || FileTransfer {
+            &self.registry,
+            FileTransfer {
                 path: Arc::clone(&self.path),
                 operation,
                 offset,

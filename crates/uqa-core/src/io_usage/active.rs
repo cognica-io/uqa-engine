@@ -55,7 +55,7 @@ pub enum FileIOState {
 
 #[derive(Clone, Debug)]
 pub struct ActiveFileIO {
-    pub pid: i32,
+    pub pid: Option<i32>,
     pub id: usize,
     pub generation: u64,
     pub state: FileIOState,
@@ -108,7 +108,7 @@ impl ActiveIORegistry {
         rows.finish()
     }
 
-    fn acquire(&self, pid: i32) -> FileHandle<'_> {
+    fn acquire(&self, pid: Option<i32>) -> FileHandle<'_> {
         let mut slots = self.slots.lock();
         let (id, generation) = match slots.first_idle {
             Some(id) => {
@@ -134,24 +134,15 @@ impl ActiveIORegistry {
         }
         FileHandle { registry: self, id }
     }
-}
-
-/// A SQL backend and its database's slot table travel together when a statement dispatches work.
-#[derive(Clone)]
-pub struct BackendIO {
-    registry: Arc<ActiveIORegistry>,
-    pid: i32,
-}
-
-impl BackendIO {
     pub(super) fn execute<R>(
         &self,
+        pid: Option<i32>,
         transfer: FileTransfer,
         operation: impl FnOnce() -> R,
         raw_result: impl FnOnce(&R) -> Option<i32>,
     ) -> R {
         let length = transfer.length;
-        let handle = self.registry.acquire(self.pid);
+        let handle = self.acquire(pid);
         handle.update(|row| {
             row.transfer = Some(transfer);
             row.state = FileIOState::Defined;
@@ -169,6 +160,19 @@ impl BackendIO {
             handle.update(|row| row.state = FileIOState::CompletedLocal(raw, status));
         }
         result
+    }
+}
+
+/// A SQL backend and its database's slot table travel together when a statement dispatches work.
+#[derive(Clone)]
+pub struct BackendIO {
+    registry: Arc<ActiveIORegistry>,
+    pid: i32,
+}
+
+impl BackendIO {
+    pub(super) fn pid_for(&self, registry: &ActiveIORegistry) -> Option<i32> {
+        std::ptr::eq(Arc::as_ptr(&self.registry), registry).then_some(self.pid)
     }
 }
 

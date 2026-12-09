@@ -16,7 +16,7 @@ use uqa_sql::{catalog::lock_observation::LockObservation, ResultRow, SQLError};
 
 fn values(io: ActiveFileIO) -> Result<[Value; 15], SQLError> {
     let mut fields = [const { Value::Null }; 15];
-    fields[0] = Value::Int(i64::from(io.pid));
+    fields[0] = io.pid.map_or(Value::Null, |pid| Value::Int(i64::from(pid)));
     fields[1] = Value::Int(i64::from(
         i32::try_from(io.id).map_err(|_| MemoryError::SizeOverflow)?,
     ));

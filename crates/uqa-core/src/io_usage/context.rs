@@ -7,7 +7,7 @@
 //! Dynamic execution bindings are captured explicitly when work changes threads or requests.
 
 use super::{
-    active::{BackendIO, FileTransfer},
+    active::{ActiveIORegistry, BackendIO, FileTransfer},
     BlockClass, BlockOperation, IOEvent, IOObservation,
 };
 use std::sync::atomic::Ordering;
@@ -81,17 +81,21 @@ impl IOContext {
         self.observation.as_ref()
     }
 
-    /// Bind the slot to the backend issuing the physical request before invoking the provider. Nested callbacks can enter another database or session on this thread.
+    /// The file owns the slot. Attribute a backend only while it is executing in that same database.
     pub fn file_transfer<R>(
-        request: impl FnOnce() -> FileTransfer,
+        registry: &ActiveIORegistry,
+        request: FileTransfer,
         operation: impl FnOnce() -> R,
         raw_result: impl FnOnce(&R) -> Option<i32>,
     ) -> R {
-        let backend = CURRENT.with(|current| current.borrow().context.backend.clone());
-        match backend {
-            Some(backend) => backend.execute(request(), operation, raw_result),
-            None => operation(),
-        }
+        let pid = CURRENT.with_borrow(|current| {
+            current
+                .context
+                .backend
+                .as_ref()
+                .and_then(|backend| backend.pid_for(registry))
+        });
+        registry.execute(pid, request, operation, raw_result)
     }
 
     #[must_use]

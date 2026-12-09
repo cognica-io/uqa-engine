@@ -11,12 +11,12 @@ use super::{
     commit_authentication_tag, compress_chunk, decompress_chunk, fill_random, fs, invalid_data,
     keys_from_key, parse_header, scan_committed_records, scan_committed_records_after,
     usize_to_u64, verify_header_authentication, Aead, AuthenticatedChunkRecord, BTreeMap,
-    ChunkCache, ChunkEntry, CommittedState, ContainerFile, File, Header, HeaderMetadata,
-    OpenOptions, OpenOptionsEntry, PathBuf, Payload, Read, ResumePoint,
-    SQLiteCompressedContainerAnchor, Seek, SeekFrom, Write, AEAD_TAG_LEN, AUTH_TAG_LEN,
-    CHUNK_AUTHENTICATED, CHUNK_COMMIT, CHUNK_COMPRESSED, CHUNK_ENCRYPTED, CLEAN_CHUNK_CACHE_BYTES,
-    COMMIT_CHUNK_ID, DIRTY_CHUNK_PUBLISH_BYTES, ENTRY_SIZE, FILE_ID_LEN, FLAG_ENCRYPTED,
-    HEADER_SIZE, NONCE_LEN, SALT_LEN,
+    ChunkCache, ChunkEntry, CommittedState, ContainerDataFile, ContainerFile, ContainerFileCursor,
+    File, Header, HeaderMetadata, OpenOptions, OpenOptionsEntry, PathBuf, Payload, Read,
+    ResumePoint, SQLiteCompressedContainerAnchor, Seek, SeekFrom, Write, AEAD_TAG_LEN,
+    AUTH_TAG_LEN, CHUNK_AUTHENTICATED, CHUNK_COMMIT, CHUNK_COMPRESSED, CHUNK_ENCRYPTED,
+    CLEAN_CHUNK_CACHE_BYTES, COMMIT_CHUNK_ID, DIRTY_CHUNK_PUBLISH_BYTES, ENTRY_SIZE, FILE_ID_LEN,
+    FLAG_ENCRYPTED, HEADER_SIZE, NONCE_LEN, SALT_LEN,
 };
 
 impl ContainerFile {
@@ -59,7 +59,8 @@ impl ContainerFile {
     }
 
     pub(super) fn load(path: PathBuf, key: Option<&str>) -> std::io::Result<Self> {
-        let mut file = File::open(&path)?;
+        let source = ContainerDataFile::new(File::open(&path)?, &path);
+        let mut file = source.cursor();
         let mut header_bytes = [0_u8; HEADER_SIZE];
         file.read_exact(&mut header_bytes)?;
         let header = parse_header(&header_bytes)?;
@@ -76,7 +77,7 @@ impl ContainerFile {
         let committed = scan_committed_records(&mut file, &header, keys.as_ref(), chunk_size)?;
         Ok(Self {
             path,
-            committed_file: Some(file),
+            committed_file: Some(source),
             live_anchor: None,
             logical_len: committed.logical_len,
             append_offset: committed.end_offset,
@@ -189,7 +190,8 @@ impl ContainerFile {
             *self = committed;
             return Ok(());
         }
-        let mut file = File::open(&self.path)?;
+        let source = ContainerDataFile::new(File::open(&self.path)?, &self.path);
+        let mut file = source.cursor();
         let mut header_bytes = [0_u8; HEADER_SIZE];
         file.read_exact(&mut header_bytes)?;
         let header = parse_header(&header_bytes)?;
@@ -233,7 +235,7 @@ impl ContainerFile {
             self.adopt_committed_state(committed, resumed)?;
         }
         self.committed_file_len = metadata.len();
-        self.committed_file = Some(file);
+        self.committed_file = Some(source);
         Ok(())
     }
 
@@ -243,7 +245,7 @@ impl ContainerFile {
     /// file: it is read from its beginning.
     fn read_committed_state(
         &self,
-        file: &mut File,
+        file: &mut ContainerFileCursor<'_>,
         header: &Header,
         chunk_size: usize,
     ) -> std::io::Result<(CommittedState, bool)> {
@@ -296,7 +298,7 @@ impl ContainerFile {
 
     /// Whether `file` holds this handle's last commit record, with its authentication tag,
     /// at the offset where this handle read or wrote it.
-    fn holds_own_commit(&self, file: &mut File) -> std::io::Result<bool> {
+    fn holds_own_commit(&self, file: &mut ContainerFileCursor<'_>) -> std::io::Result<bool> {
         if self.generation == 0 {
             return Ok(false);
         }
@@ -357,12 +359,14 @@ impl ContainerFile {
             .checked_add(1)
             .ok_or_else(|| invalid_data("container generation overflow"))?;
         let encrypted = self.keys.is_some();
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(&self.path)?;
+        let source = ContainerDataFile::new(file, &self.path);
+        let mut file = source.cursor();
         self.ensure_header(&mut file, encrypted)?;
         file.set_len(self.append_offset)?;
         file.seek(SeekFrom::Start(self.append_offset))?;
@@ -444,13 +448,17 @@ impl ContainerFile {
             .and_then(|()| file.flush())
             .and_then(|()| file.sync_all());
         // The committed chunk map has already been adopted; its source must follow it even when publishing the header reports an error.
-        self.committed_file = Some(file);
+        self.committed_file = Some(source);
         header_result?;
         self.compact_if_needed()?;
         Ok(())
     }
 
-    pub(super) fn ensure_header(&self, file: &mut File, encrypted: bool) -> std::io::Result<()> {
+    pub(super) fn ensure_header(
+        &self,
+        file: &mut ContainerFileCursor<'_>,
+        encrypted: bool,
+    ) -> std::io::Result<()> {
         let header_size = usize_to_u64(HEADER_SIZE, "container header size")?;
         if file.metadata()?.len() >= header_size {
             return Ok(());
@@ -478,7 +486,7 @@ impl ContainerFile {
         )?)
     }
 
-    fn write_current_header(&self, file: &mut File) -> std::io::Result<()> {
+    fn write_current_header(&self, file: &mut ContainerFileCursor<'_>) -> std::io::Result<()> {
         file.seek(SeekFrom::Start(0))?;
         file.write_all(&build_header(
             &self.header_metadata(
@@ -683,7 +691,8 @@ impl ContainerFile {
         let mut file = self
             .committed_file
             .as_ref()
-            .ok_or_else(|| invalid_data("committed chunk metadata has no retained source file"))?;
+            .ok_or_else(|| invalid_data("committed chunk metadata has no retained source file"))?
+            .cursor();
         file.seek(SeekFrom::Start(entry.offset))?;
         let mut payload = allocate_payload(entry.stored_len, "chunk stored payload")?;
         file.read_exact(&mut payload)?;

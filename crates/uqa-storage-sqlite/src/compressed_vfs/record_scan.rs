@@ -9,8 +9,8 @@
 use super::{
     chunk_count_for, invalid_data, parse_entry, usize_to_u64, validate_chunk_entry,
     validate_commit_entry, verify_commit_authentication, AuthenticatedChunkRecord, BTreeMap,
-    ChunkEntry, ContainerKeys, File, Header, Read, Seek, SeekFrom, AEAD_TAG_LEN, AUTH_TAG_LEN,
-    CHUNK_COMMIT, COMMIT_CHUNK_ID, ENTRY_SIZE, FLAG_ENCRYPTED, HEADER_SIZE,
+    ChunkEntry, ContainerFileCursor, ContainerKeys, Header, Read, Seek, SeekFrom, AEAD_TAG_LEN,
+    AUTH_TAG_LEN, CHUNK_COMMIT, COMMIT_CHUNK_ID, ENTRY_SIZE, FLAG_ENCRYPTED, HEADER_SIZE,
 };
 
 pub(super) struct CommittedState {
@@ -36,7 +36,7 @@ pub(super) struct ResumePoint {
 }
 
 pub(super) fn scan_committed_records(
-    file: &mut File,
+    file: &mut ContainerFileCursor<'_>,
     header: &Header,
     keys: Option<&ContainerKeys>,
     chunk_size: usize,
@@ -49,7 +49,7 @@ pub(super) fn scan_committed_records(
 /// stands for everything before the resume point, and the cost of observing another
 /// connection's commit follows the size of that commit instead of the size of the file.
 pub(super) fn scan_committed_records_after(
-    file: &mut File,
+    file: &mut ContainerFileCursor<'_>,
     header: &Header,
     keys: Option<&ContainerKeys>,
     chunk_size: usize,
@@ -58,8 +58,8 @@ pub(super) fn scan_committed_records_after(
     RecordScanner::new(file, header, keys, chunk_size, Some(resume))?.scan()
 }
 
-struct RecordScanner<'a> {
-    file: &'a mut File,
+struct RecordScanner<'a, 'file> {
+    file: &'a mut ContainerFileCursor<'file>,
     header: &'a Header,
     keys: Option<&'a ContainerKeys>,
     chunk_size: usize,
@@ -71,9 +71,9 @@ struct RecordScanner<'a> {
     pending_records: Vec<AuthenticatedChunkRecord>,
 }
 
-impl<'a> RecordScanner<'a> {
+impl<'a, 'file> RecordScanner<'a, 'file> {
     fn new(
-        file: &'a mut File,
+        file: &'a mut ContainerFileCursor<'file>,
         header: &'a Header,
         keys: Option<&'a ContainerKeys>,
         chunk_size: usize,

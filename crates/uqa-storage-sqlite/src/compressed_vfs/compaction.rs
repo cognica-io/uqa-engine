@@ -11,12 +11,13 @@ use std::borrow::Cow;
 use super::{
     build_commit_entry, build_entry, build_header, chunk_payload_tag, commit_authentication_tag,
     fs, invalid_data, sync_parent_directory, usize_to_u64, AuthenticatedChunkRecord, BTreeMap,
-    ChunkEntry, ContainerFile, File, OpenOptions, Path, PathBuf, Write, AEAD_TAG_LEN, AUTH_TAG_LEN,
-    ENTRY_SIZE, FLAG_ENCRYPTED, HEADER_SIZE, MIN_COMPACT_STALE_BYTES,
+    ChunkEntry, ContainerDataFile, ContainerFile, ContainerFileCursor, OpenOptions, Path, PathBuf,
+    Write, AEAD_TAG_LEN, AUTH_TAG_LEN, ENTRY_SIZE, FLAG_ENCRYPTED, HEADER_SIZE,
+    MIN_COMPACT_STALE_BYTES,
 };
 
 struct CompactedState {
-    file: File,
+    file: ContainerDataFile,
     append_offset: u64,
     chunks: BTreeMap<u64, ChunkEntry>,
     state_tag: [u8; AUTH_TAG_LEN],
@@ -81,7 +82,7 @@ impl ContainerFile {
             })
     }
 
-    fn compaction_path(&self) -> PathBuf {
+    pub(super) fn compaction_path(&self) -> PathBuf {
         self.path.with_extension(format!(
             "{}.compact.tmp",
             self.path
@@ -96,12 +97,14 @@ impl ContainerFile {
         path: &Path,
         generation: u64,
     ) -> std::io::Result<CompactedState> {
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(true)
             .open(path)?;
+        let replacement = ContainerDataFile::new(file, &self.path);
+        let mut file = replacement.replacement_cursor(path);
         self.write_compacted_header(&mut file, generation)?;
         let (commit_offset, chunks, records) =
             self.write_compacted_chunks(&mut file, generation)?;
@@ -110,14 +113,18 @@ impl ContainerFile {
         file.set_len(append_offset)?;
         file.sync_all()?;
         Ok(CompactedState {
-            file,
+            file: replacement,
             append_offset,
             chunks,
             state_tag,
         })
     }
 
-    fn write_compacted_header(&self, file: &mut File, generation: u64) -> std::io::Result<()> {
+    fn write_compacted_header(
+        &self,
+        file: &mut ContainerFileCursor<'_>,
+        generation: u64,
+    ) -> std::io::Result<()> {
         let flags = if self.keys.is_some() {
             FLAG_ENCRYPTED
         } else {
@@ -133,7 +140,7 @@ impl ContainerFile {
     /// without retaining it, so compaction holds one chunk at a time.
     fn write_compacted_chunks(
         &self,
-        file: &mut File,
+        file: &mut ContainerFileCursor<'_>,
         generation: u64,
     ) -> std::io::Result<(
         u64,
@@ -184,7 +191,7 @@ impl ContainerFile {
 
     fn write_compacted_commit(
         &self,
-        file: &mut File,
+        file: &mut ContainerFileCursor<'_>,
         generation: u64,
         commit_offset: u64,
         records: &[AuthenticatedChunkRecord],

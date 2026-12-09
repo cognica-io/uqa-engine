@@ -7,7 +7,11 @@
 //! Observe positioned database-file transfers at redb's public storage boundary. The native file backend owns locking, positioning and durability.
 
 use redb::{backends::FileBackend, Builder, Database, DatabaseError, StorageBackend};
-use std::{fs::OpenOptions, io, path::Path};
+use std::{
+    fs::OpenOptions,
+    io,
+    path::{Path, PathBuf},
+};
 use uqa_storage::file_io::{DatabaseFileIO, FileOperation};
 
 #[derive(Clone, Copy)]
@@ -20,7 +24,7 @@ pub(super) fn open(
     builder: &Builder,
     path: &Path,
     mode: OpenMode,
-) -> Result<Database, DatabaseError> {
+) -> Result<(Database, PathBuf), DatabaseError> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -32,10 +36,10 @@ pub(super) fn open(
     if matches!(mode, OpenMode::Existing) && file.len()? == 0 {
         return Err(io::Error::from(io::ErrorKind::InvalidData).into());
     }
-    builder.create_with_backend(DatabaseFile {
-        file,
-        io: DatabaseFileIO::new(path),
-    })
+    let io = DatabaseFileIO::open(path).map_err(io::Error::other)?;
+    let identity = io.path().to_owned();
+    let database = builder.create_with_backend(DatabaseFile { file, io })?;
+    Ok((database, identity))
 }
 
 #[derive(Debug)]

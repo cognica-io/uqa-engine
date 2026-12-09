@@ -46,6 +46,19 @@ pub(super) unsafe extern "C" fn open(
         // The outer allocation is at least as large as the parent's native file.
         return unsafe { open(native_vfs, name, file, flags, actual_flags) };
     }
+    let file_name = unsafe { CStr::from_ptr(name) };
+    #[cfg(unix)]
+    let path = Path::new(
+        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(file_name.to_bytes()),
+    );
+    #[cfg(not(unix))]
+    let path_text = file_name.to_string_lossy();
+    #[cfg(not(unix))]
+    let path = Path::new(path_text.as_ref());
+    let Ok(io) = DatabaseFileIO::open(path) else {
+        // Preserve the native open result if this VFS name cannot identify a database in the filesystem.
+        return unsafe { open(native_vfs, name, file, flags, actual_flags) };
+    };
     unsafe { (*file).pMethods = ptr::null() };
     let size = unsafe { (*native_vfs).szOsFile };
     let Ok(size) = usize::try_from(size) else {
@@ -75,18 +88,10 @@ pub(super) unsafe extern "C" fn open(
         return rc;
     }
     let method_table = unsafe { (*native).pMethods };
-    let path = unsafe { CStr::from_ptr(name) };
-    #[cfg(unix)]
-    let path =
-        Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(path.to_bytes()));
-    #[cfg(not(unix))]
-    let path_text = path.to_string_lossy();
-    #[cfg(not(unix))]
-    let path = Path::new(path_text.as_ref());
     let owner = Box::new(Owner {
         native,
         methods: unsafe { forwarded(method_table) },
-        io: DatabaseFileIO::new(path),
+        io,
     });
     let methods = &raw const owner.methods;
     unsafe {
