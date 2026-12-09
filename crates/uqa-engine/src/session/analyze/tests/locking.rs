@@ -33,8 +33,9 @@ fn wait_for_relation(
 #[case::sqlite_native(0)]
 #[case::sqlite_kv(1)]
 #[case::redb(2)]
-fn automatic_analyze_reports_the_inherited_sample_until_publication_or_cancellation(
+fn analyze_reports_multiple_sample_blocks_until_publication_or_cancellation(
     #[case] provider: usize,
+    #[values(false, true)] automatic: bool,
     #[values(false, true)] cancel: bool,
 ) {
     let (_directory, blocker, observer) = sessions(provider);
@@ -46,15 +47,47 @@ fn automatic_analyze_reports_the_inherited_sample_until_publication_or_cancellat
             &[],
         )
         .unwrap();
-    let storage = blocker.storage.provider.as_ref().unwrap();
-    let worker = Engine::from_maintenance_session(
-        storage.open_session().unwrap(),
-        Arc::clone(storage),
-        &blocker.extensions,
-        Arc::clone(&blocker.row_locks),
-        Arc::clone(&blocker.notification_hub),
-    )
-    .unwrap();
+    // Independent durable allocators start each session on a fresh block. For a
+    // serialized allocator, publish the end of the first block before inserting.
+    blocker
+        .with_storage_maintenance_scope(|engine| {
+            let parent = engine.try_table("public.sample_parent")?.unwrap();
+            if let Some(catalog) = engine.serialized_tuple_catalog(&parent) {
+                engine.prepare_storage_maintenance_writer()?;
+                parent.document_id_namespace().seed_serialized_tuple_end(
+                    catalog,
+                    uqa_storage::TupleLocation::new(0, uqa_storage::TupleLocation::MAX_OFFSET)
+                        .unwrap(),
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    observer
+        .sql("INSERT INTO sample_parent VALUES (3)", &[])
+        .unwrap();
+    let positions = observer
+        .sql(
+            "SELECT ctid::text AS position FROM ONLY sample_parent ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(positions.rows.len(), 2);
+    assert_eq!(positions.rows[0]["position"], Value::Str("(0,1)".into()));
+    assert_eq!(positions.rows[1]["position"], Value::Str("(1,1)".into()));
+    let worker = if automatic {
+        let storage = blocker.storage.provider.as_ref().unwrap();
+        Engine::from_maintenance_session(
+            storage.open_session().unwrap(),
+            Arc::clone(storage),
+            &blocker.extensions,
+            Arc::clone(&blocker.row_locks),
+            Arc::clone(&blocker.notification_hub),
+        )
+        .unwrap()
+    } else {
+        blocker.new_session().unwrap()
+    };
     let pid = worker.backend_process_id();
     let session = worker.session_id;
     let token = worker.cancellation_token();
@@ -67,7 +100,17 @@ fn automatic_analyze_reports_the_inherited_sample_until_publication_or_cancellat
             &[],
         )
         .unwrap();
-    let work = thread::spawn(move || worker.run_automatic_analyze("public.sample_parent"));
+    let work = thread::spawn(move || {
+        if automatic {
+            worker
+                .run_automatic_analyze("public.sample_parent")
+                .map_err(|error| {
+                    uqa_sql::catalog::errors::storage_error("automatic ANALYZE", &error)
+                })
+        } else {
+            worker.sql("ANALYZE ONLY sample_parent", &[]).map(|_| true)
+        }
+    });
     let waited = wait_for_relation(&blocker, session, relation, || work.is_finished());
     let query = format!(
         "SELECT a.backend_type,p.relid='sample_parent'::regclass AS target,
@@ -84,11 +127,7 @@ fn automatic_analyze_reports_the_inherited_sample_until_publication_or_cancellat
     let completed = work.join().unwrap();
     if cancel {
         blocker.sql("COMMIT", &[]).unwrap();
-        let error = completed.unwrap_err();
-        assert_eq!(
-            uqa_sql::catalog::errors::storage_error("automatic ANALYZE", &error).sqlstate(),
-            Some("57014")
-        );
+        assert_eq!(completed.unwrap_err().sqlstate(), Some("57014"));
     } else {
         assert!(completed.unwrap());
     }
@@ -97,15 +136,22 @@ fn automatic_analyze_reports_the_inherited_sample_until_publication_or_cancellat
     assert_eq!(rows.len(), 1);
     assert_eq!(
         rows[0]["backend_type"],
-        Value::Str("autovacuum worker".into())
+        Value::Str(
+            if automatic {
+                "autovacuum worker"
+            } else {
+                "client backend"
+            }
+            .into()
+        )
     );
     assert_eq!(rows[0]["target"], Value::Bool(true));
     assert_eq!(
         rows[0]["phase"],
         Value::Str("acquiring inherited sample rows".into())
     );
-    assert_eq!(rows[0]["sample_blks_total"], Value::Int(1));
-    assert_eq!(rows[0]["sample_blks_scanned"], Value::Int(1));
+    assert_eq!(rows[0]["sample_blks_total"], Value::Int(2));
+    assert_eq!(rows[0]["sample_blks_scanned"], Value::Int(2));
     assert!(observer.sql(&query, &[]).unwrap().rows.is_empty());
 }
 
