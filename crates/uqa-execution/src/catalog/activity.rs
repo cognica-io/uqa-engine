@@ -181,6 +181,23 @@ impl CommandProgress {
             parameters,
         }
     }
+
+    pub fn received_copy_bytes(&mut self, bytes: usize) {
+        use uqa_sql::catalog::backend_progress::copy::Parameter;
+        let count = &mut self.parameters[Parameter::BytesProcessed as usize];
+        *count = count.wrapping_add((bytes as u64).cast_signed());
+    }
+
+    pub fn inserted_copy_rows(&mut self, tuples: u64) {
+        use uqa_sql::catalog::backend_progress::copy::Parameter;
+        self.parameters[Parameter::TuplesProcessed as usize] = tuples.cast_signed();
+    }
+
+    pub fn sent_copy_record(&mut self, bytes: u64, tuples: u64) {
+        use uqa_sql::catalog::backend_progress::copy::Parameter;
+        self.parameters[Parameter::BytesProcessed as usize] = bytes.cast_signed();
+        self.inserted_copy_rows(tuples);
+    }
 }
 
 /// The backend registry borrows a live source for each session and drops the registration on disconnect.

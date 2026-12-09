@@ -59,6 +59,117 @@ impl Read for Input {
     }
 }
 
+struct Output {
+    bytes: Vec<u8>,
+    lines: usize,
+    observed_first_row: bool,
+    at_record: Sender<usize>,
+    resume: Receiver<io::Result<()>>,
+}
+
+impl Output {
+    fn observe(&self) -> io::Result<()> {
+        self.at_record
+            .send(self.bytes.len())
+            .map_err(io::Error::other)?;
+        self.resume
+            .recv_timeout(crate::waits::COMPLETION)
+            .map_err(io::Error::other)?
+    }
+}
+
+impl Write for Output {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.lines == 2 && !self.observed_first_row {
+            self.observe()?;
+            self.observed_first_row = true;
+        }
+        self.lines += bytes.iter().filter(|&&byte| byte == b'\n').count();
+        self.bytes.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.observe()
+    }
+}
+
+#[rstest::rstest]
+#[case::native_sqlite(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn output_counts_complete_records_until_success_or_failed_delivery(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = copy_engine(provider, &directory.path().join("output.db"));
+    exec(
+        &db,
+        "CREATE TABLE exported(n integer); INSERT INTO exported VALUES (31),(42)",
+    );
+    for (statement, named_table) in [
+        ("COPY exported TO STDOUT WITH (FORMAT CSV, HEADER)", true),
+        (
+            "COPY (DELETE FROM exported RETURNING n) TO STDOUT WITH (FORMAT CSV, HEADER)",
+            false,
+        ),
+    ] {
+        let peer = db.new_session().unwrap();
+        let pid = peer.backend_process_id();
+        let relid = if named_table {
+            db.sql("SELECT 'exported'::regclass::oid AS id", &[])
+                .unwrap()
+                .rows[0]["id"]
+                .clone()
+        } else {
+            Value::Int(0)
+        };
+        let (at_record, reported) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut sink = Output {
+                bytes: Vec::new(),
+                lines: 0,
+                observed_first_row: false,
+                at_record,
+                resume,
+            };
+            let result = peer.copy_to(statement, &mut sink);
+            (result, sink.bytes)
+        });
+        for completed in [1, 2] {
+            let bytes = reported.recv_timeout(crate::waits::COMPLETION).unwrap();
+            let row = report(&db, pid);
+            assert_eq!(row["command"], Value::Str("COPY TO".into()));
+            assert_eq!(row["type"], Value::Str("PIPE".into()));
+            assert_eq!(row["relid"], relid);
+            assert_eq!(
+                row["bytes_processed"],
+                Value::Int(i64::try_from(bytes).unwrap())
+            );
+            assert_eq!(row["tuples_processed"], Value::Int(completed));
+            let result = if completed == 2 && !named_table {
+                Err(io::Error::other("destination disconnected"))
+            } else {
+                Ok(())
+            };
+            release.send(result).unwrap();
+        }
+        let (result, bytes) = worker.join().unwrap();
+        assert!(
+            bytes == b"n\n31\n42\n" || bytes == b"n\n42\n31\n",
+            "{bytes:?}"
+        );
+        if named_table {
+            assert_eq!(result.unwrap(), 2);
+        } else {
+            assert_eq!(result.unwrap_err().sqlstate(), Some("58030"));
+        }
+        assert!(rows(&db, VIEW, pid).is_empty());
+    }
+    assert_eq!(
+        copy_to_string(&db, "COPY (SELECT n FROM exported ORDER BY n) TO STDOUT"),
+        "31\n42\n"
+    );
+}
+
 #[rstest::rstest]
 #[case::native_sqlite(1)]
 #[case::sqlite_kv(2)]

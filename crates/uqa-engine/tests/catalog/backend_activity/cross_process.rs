@@ -16,6 +16,8 @@ use uqa_sql::SQLParam;
 
 #[path = "cross_process/active_io.rs"]
 mod active_io;
+#[path = "cross_process/copy_progress.rs"]
+mod copy_progress;
 
 const DATABASE: &str = "UQA_TEST_ACTIVITY_DATABASE";
 const PROVIDER: &str = "UQA_TEST_ACTIVITY_PROVIDER";
@@ -59,6 +61,7 @@ fn activity_client_process() {
     while let Some(command) = next_command() {
         match command.as_str() {
             "read" => active_io::read_in_peer(&peer, &database),
+            "copy" => copy_progress::copy_in_peer(&peer, &database),
             "sleep" => {
                 let cancellation = peer.cancellation_token();
                 let controller = std::thread::spawn(move || {

@@ -20,7 +20,11 @@ impl crate::catalog::RecordFunctionView {
     pub fn query(&self) -> QueryPlan {
         use crate::plan::mutable::construction::{empty_projection_block, empty_projection_query};
         let mut block = empty_projection_block();
-        let name = format!("pg_catalog.{}", self.routine.name);
+        let name = format!(
+            "{}.{}",
+            crate::catalog::PG_CATALOG_SCHEMA,
+            self.routine.name
+        );
         let mut binding = crate::ast::FunctionBinding::builtin_with_oid(
             &name,
             Some(self.routine.nonzero_oid()),

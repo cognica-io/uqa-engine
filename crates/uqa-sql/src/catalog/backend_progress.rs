@@ -39,10 +39,12 @@ pub const ROUTINE: BuiltinRoutineIdentity = BuiltinRoutineIdentity {
 
 pub static OUTPUT_TYPES: std::sync::LazyLock<[ColumnType; 3 + PARAMETER_COUNT]> =
     std::sync::LazyLock::new(|| {
-        std::array::from_fn(|index| match index {
-            0 => ColumnType::Integer,
-            1 | 2 => ColumnType::Oid,
-            _ => ColumnType::BigInteger,
+        let output = &OIDS[ROUTINE.argument_types.len()..];
+        std::array::from_fn(|index| {
+            let oid = u32::try_from(output[index]).expect("bootstrap type OID");
+            super::type_metadata::builtin_scalar_type(oid)
+                .expect("backend progress output type")
+                .clone()
         })
     });
 
