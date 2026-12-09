@@ -7,14 +7,16 @@
 //! Bind COPY relation metadata, privileges, and nested statements to the active session.
 use crate::{Engine, TableState};
 use std::sync::Arc;
-use uqa_execution::copy::{CopyExecutionContext, CopyPrivileges, CopyStatements};
+use uqa_execution::copy::{
+    CopyExecutionContext, CopyPrivileges, CopyProgress, CopyRows, CopyStatements,
+};
 use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     assignment::columns::ColumnCatalogError,
-    ast::{ColumnDef, Statement},
+    ast::{ColumnDef, InsertStmt},
     catalog::security::table::TableACLPrivilege,
     copy::stream::{CopyCatalog, CopyRelation},
-    SQLError, SQLParam, SQLResult,
+    SQLError, SQLParam,
 };
 impl Engine {
     pub(crate) fn copy_execution_context(&self) -> CopyExecutionContext<'_> {
@@ -30,6 +32,9 @@ impl Engine {
 }
 struct CopyTable(Arc<TableState>);
 impl CopyRelation for CopyTable {
+    fn relation_oid(&self) -> Option<u32> {
+        Some(self.0.relation_oids().relation)
+    }
     fn columns(&self) -> Vec<ColumnDef> {
         self.0.columns.read().clone()
     }
@@ -64,15 +69,18 @@ impl CopyPrivileges for Engine {
     }
 }
 impl CopyStatements for Engine {
-    fn execute_statement(
+    fn begin_copy(
         &self,
-        statement: Statement,
-        params: &[SQLParam],
-    ) -> Result<SQLResult, SQLError> {
-        uqa_execution::statement::compiled::execute(
+        direction: uqa_sql::copy::CopyDirection,
+        relation: Option<u32>,
+    ) -> Option<Box<dyn CopyProgress + '_>> {
+        self.session.begin_copy_progress(direction, relation)
+    }
+    fn insert_from(&self, target: InsertStmt, rows: &mut CopyRows<'_>) -> Result<u64, SQLError> {
+        uqa_execution::statement::compiled::execute_copy_insert(
             &self.compiled_statement_context(),
-            statement,
-            params,
+            target,
+            rows,
         )
     }
     fn execute_text_with_output(

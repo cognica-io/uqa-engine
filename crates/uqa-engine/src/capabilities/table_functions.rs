@@ -77,6 +77,12 @@ impl TableFunctionSession for Engine {
     ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
         uqa_execution::catalog::projection::activity::stream(&self.catalog_execution(), pid)
     }
+    fn backend_progress_rows(
+        &self,
+        command: uqa_sql::catalog::backend_progress::ProgressCommand,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::progress::stream(&self.catalog_execution(), command)
+    }
     fn lookup_multi_xact(
         &self,
         id: std::num::NonZeroU32,

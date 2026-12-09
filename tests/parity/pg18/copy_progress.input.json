@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "view_shape",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_copy LIMIT 0"
+    },
+    {
+      "id": "record_shape",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_get_progress_info('copy') LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_progress_copy') ORDER BY c.oid"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON a.attrelid=c.oid WHERE c.relname IN ('pg_stat_progress_copy') AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "procedure",
+      "sql": "SELECT oid,pronargs,proretset,prorettype,provolatile,proparallel,proisstrict,procost,prorows,proargtypes::text,proallargtypes::text,proargnames::text,proargmodes::text FROM pg_proc WHERE proname='pg_stat_get_progress_info'"
+    },
+    {
+      "id": "view_definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_copy'::regclass,false) AS definition"
+    },
+    {
+      "id": "idle",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_copy WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "vacuum",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('VACUUM') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "analyze",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('analyze') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "cluster",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('ClUsTeR') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "index",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('CREATE INDEX') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "backup",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('BASEBACKUP') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "copy",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('cOpY') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "underscore",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('CREATE_INDEX') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "leading_space",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info(' COPY') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "null_command",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_get_progress_info(NULL::text)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA progress_shadow"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION progress_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET LOCAL search_path=progress_shadow,pg_catalog"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT pg_stat_get_progress_info('unknown') AS chosen"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('COPY') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "shadowed_view_definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_copy'::regclass,false) AS definition"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

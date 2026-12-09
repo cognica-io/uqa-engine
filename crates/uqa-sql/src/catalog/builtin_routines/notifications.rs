@@ -117,6 +117,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     LockObservation::Locks.entry(),
     LockObservation::MultiXactMembers.entry(),
     LockObservation::Activity.entry(),
+    LockObservation::Progress.entry(),
     CURRENT_PID,
     BLOCKING_PIDS,
     CLEAR_STATISTICS_SNAPSHOT,

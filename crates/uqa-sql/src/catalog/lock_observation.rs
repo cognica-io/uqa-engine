@@ -9,7 +9,7 @@
 pub mod fields;
 
 use super::{
-    backend_activity,
+    backend_activity, backend_progress,
     builtin_routines::{BuiltinRoutineCatalogEntry, BuiltinRoutineIdentity},
     lock_status,
     operators::OperandType,
@@ -31,6 +31,7 @@ pub enum LockObservation {
     SharedMemoryAllocationsNUMA,
     BackendMemoryContexts,
     ActiveIO,
+    Progress,
 }
 
 const MEMBERS_OIDS: &[i64] = &[
@@ -69,7 +70,7 @@ impl LockObservation {
         }
     }
 
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -78,11 +79,13 @@ impl LockObservation {
         Self::SharedMemoryAllocationsNUMA,
         Self::BackendMemoryContexts,
         Self::ActiveIO,
+        Self::Progress,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
         match self {
             Self::Activity => backend_activity::ROUTINE,
+            Self::Progress => backend_progress::ROUTINE,
             Self::ActiveIO => fields::ACTIVE_IO.routine,
             Self::Locks => lock_status::ROUTINE,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.routine,
@@ -101,6 +104,7 @@ impl LockObservation {
     pub const fn all_names(self) -> &'static [&'static str] {
         match self {
             Self::Activity => backend_activity::ALL_NAMES,
+            Self::Progress => backend_progress::NAMES,
             Self::ActiveIO => fields::ACTIVE_IO.names,
             Self::Locks => lock_status::NAMES,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.names,
@@ -114,6 +118,7 @@ impl LockObservation {
     pub const fn all_types(self) -> &'static [i64] {
         match self {
             Self::Activity => backend_activity::ALL_OIDS,
+            Self::Progress => backend_progress::OIDS,
             Self::ActiveIO => fields::ACTIVE_IO.oids,
             Self::Locks => lock_status::OIDS,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.oids,
@@ -127,6 +132,7 @@ impl LockObservation {
     pub const fn modes(self) -> &'static [&'static str] {
         match self {
             Self::Activity => backend_activity::MODES,
+            Self::Progress => backend_progress::MODES,
             Self::ActiveIO => fields::ACTIVE_IO.modes,
             Self::Locks => &["o"; lock_status::NAMES.len()],
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.modes,
@@ -146,6 +152,7 @@ impl LockObservation {
     pub fn output_types(self) -> &'static [ColumnType] {
         match self {
             Self::Activity => backend_activity::OUTPUT_TYPES,
+            Self::Progress => &*backend_progress::OUTPUT_TYPES,
             Self::ActiveIO => fields::ACTIVE_IO.types,
             Self::Locks => lock_status::TYPES,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.types,
@@ -163,14 +170,14 @@ impl LockObservation {
             name: identity.name,
             kind: "f",
             strict: !matches!(self, Self::Activity),
-            volatility: if matches!(self, Self::Activity) {
+            volatility: if matches!(self, Self::Activity | Self::Progress) {
                 "s"
             } else {
                 "v"
             },
             parallel: if matches!(
                 self,
-                Self::Activity | Self::BackendMemoryContexts | Self::ActiveIO
+                Self::Activity | Self::Progress | Self::BackendMemoryContexts | Self::ActiveIO
             ) {
                 "r"
             } else {
@@ -188,7 +195,7 @@ impl LockObservation {
 
     pub const fn rows(self) -> f64 {
         match self {
-            Self::Activity | Self::BackendMemoryContexts | Self::ActiveIO => 100.0,
+            Self::Activity | Self::Progress | Self::BackendMemoryContexts | Self::ActiveIO => 100.0,
             Self::Locks | Self::MultiXactMembers => 1000.0,
             Self::WaitEvents => 250.0,
             Self::SharedMemoryAllocations | Self::SharedMemoryAllocationsNUMA => 50.0,
@@ -199,6 +206,7 @@ impl LockObservation {
         match self {
             Self::WaitEvents => 10.0,
             Self::Activity
+            | Self::Progress
             | Self::BackendMemoryContexts
             | Self::ActiveIO
             | Self::Locks

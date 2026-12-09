@@ -7,7 +7,7 @@
 //! Bind database backend PIDs to the process attachments and sessions that own native lock claims.
 
 use super::{row_claims::Owner, CoordinatorState, FileLockCoordinator};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 fn registry_error(error: rusqlite::Error) -> String {
     format!("access backend lock identities: {error}")
@@ -17,7 +17,9 @@ pub(super) fn attach(
     connection: &Connection,
     (slot, generation): (u16, u32),
 ) -> Result<(), String> {
-    connection
+    let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
+        .map_err(registry_error)?;
+    transaction
         .execute_batch(
             "CREATE TABLE IF NOT EXISTS lock_backends (
             backend_number INTEGER PRIMARY KEY, pid INTEGER NOT NULL UNIQUE, native_pid INTEGER NOT NULL, session INTEGER NOT NULL,
@@ -35,7 +37,7 @@ pub(super) fn attach(
         );
         CREATE TABLE IF NOT EXISTS lock_backend_activity (
             backend_number INTEGER PRIMARY KEY, command BLOB NOT NULL, application TEXT NOT NULL,
-            wait TEXT, xmin INTEGER
+            wait TEXT, xmin INTEGER, progress BLOB
         );
         CREATE TRIGGER IF NOT EXISTS retire_backend_activity AFTER DELETE ON lock_backends
         BEGIN DELETE FROM lock_backend_activity WHERE backend_number=OLD.backend_number; END;
@@ -45,15 +47,29 @@ pub(super) fn attach(
         BEGIN DELETE FROM lock_subtransactions WHERE backend_number=OLD.backend_number; END",
         )
         .map_err(registry_error)?;
+    // A new process can attach while an older backend still owns this coordination database.
+    let progress_column: bool = transaction.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('lock_backend_activity') WHERE name='progress')",
+        [],
+        |row| row.get(0),
+    ).map_err(registry_error)?;
+    if !progress_column {
+        transaction
+            .execute(
+                "ALTER TABLE lock_backend_activity ADD COLUMN progress BLOB",
+                [],
+            )
+            .map_err(registry_error)?;
+    }
     // Both the native process ID and a liveness slot can be reused after a crash.
-    connection
+    transaction
         .execute(
             "DELETE FROM lock_backends WHERE (native_pid=?1 OR owner_slot=?2)
             AND (owner_slot<>?2 OR owner_generation<>?3)",
             params![std::process::id(), slot, generation],
         )
         .map_err(registry_error)?;
-    Ok(())
+    transaction.commit().map_err(registry_error)
 }
 
 struct Backend {

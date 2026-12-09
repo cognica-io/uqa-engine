@@ -32,6 +32,7 @@ pub use metadata_relations::{
 };
 pub mod backend_activity;
 pub mod backend_memory_contexts;
+pub mod backend_progress;
 pub mod builtin_routines;
 pub mod lock_observation;
 pub mod lock_status;
@@ -63,6 +64,7 @@ pub const PG_CATALOG_SCHEMA: &str = "pg_catalog";
 pub const AG_CATALOG_SCHEMA: &str = "ag_catalog";
 
 mod virtual_relations;
+pub(crate) use virtual_relations::RecordProjection;
 pub use virtual_relations::{
     catalog_descriptors, resolve_virtual_relation, RecordFunctionView, SystemCatalogDescriptor,
     VirtualRelation,
@@ -865,6 +867,11 @@ impl VirtualRelation {
             Self::PgStatActivity | Self::PgStatSSL | Self::PgStatGSSAPI => {
                 for &column in self.activity_view().expect("activity relation").columns() {
                     visit(column.name(), Inline(column.ty().clone()));
+                }
+            }
+            Self::PgStatProgressCopy => {
+                for (_, name, ty) in backend_progress::copy::COLUMNS {
+                    visit(name, Inline(ty.clone()));
                 }
             }
             Self::PgCursors => columns![

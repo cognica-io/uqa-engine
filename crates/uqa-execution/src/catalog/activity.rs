@@ -83,6 +83,9 @@ impl BackendState {
 /// One live session's command. Its SQL text belongs to the outermost client message, including when a routine runs nested SQL.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackendCommand {
+    /// The coordination store updates progress independently from the potentially long SQL text.
+    #[serde(skip)]
+    pub progress: Option<Arc<CommandProgress>>,
     pub state: BackendState,
     pub query: Arc<String>,
     pub query_start: Option<i64>,
@@ -93,6 +96,7 @@ pub struct BackendCommand {
 impl BackendCommand {
     pub fn connected(now: i64) -> Self {
         Self {
+            progress: None,
             state: BackendState::Idle,
             query: Arc::default(),
             query_start: None,
@@ -115,6 +119,7 @@ impl BackendCommand {
             _ => transaction_start,
         };
         if state == BackendState::Disabled {
+            self.progress = None;
             self.replace_query("");
             self.query_start = None;
             self.state_change = None;
@@ -151,6 +156,31 @@ pub struct BackendActivity {
     pub application_name: Arc<str>,
     pub transaction_id: Option<u32>,
     pub snapshot_xmin: Option<u32>,
+}
+
+/// One command's progress as captured with the backend status snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandProgress {
+    pub command: uqa_sql::catalog::backend_progress::ProgressCommand,
+    pub relation: u32,
+    pub parameters: [i64; uqa_sql::catalog::backend_progress::PARAMETER_COUNT],
+}
+
+impl CommandProgress {
+    pub fn copy(direction: uqa_sql::copy::CopyDirection, target: Option<u32>) -> Self {
+        use uqa_sql::catalog::backend_progress::{
+            copy::{Parameter, PIPE},
+            ProgressCommand, PARAMETER_COUNT,
+        };
+        let mut parameters = [0; PARAMETER_COUNT];
+        parameters[Parameter::Command as usize] = direction.progress_code();
+        parameters[Parameter::Type as usize] = PIPE;
+        Self {
+            command: ProgressCommand::Copy,
+            relation: target.unwrap_or_default(),
+            parameters,
+        }
+    }
 }
 
 /// The backend registry borrows a live source for each session and drops the registration on disconnect.

@@ -360,7 +360,12 @@ fn lock_observation_rows(
                 .backend_activity_rows((pid != -1).then_some(pid))
         }
         (LockObservation::WaitEvents, []) => Ok(crate::catalog::projection::wait_events::stream()),
-        (LockObservation::MultiXactMembers, [(_, Value::Null)]) => {
+        (LockObservation::Progress, [(_, Value::Str(command))]) => {
+            context.session.backend_progress_rows(
+                uqa_sql::catalog::backend_progress::ProgressCommand::parse(command)?,
+            )
+        }
+        (LockObservation::MultiXactMembers | LockObservation::Progress, [(_, Value::Null)]) => {
             Ok(crate::SQLRowStream::new(std::iter::empty()))
         }
         (LockObservation::MultiXactMembers, [(_, value)]) => {

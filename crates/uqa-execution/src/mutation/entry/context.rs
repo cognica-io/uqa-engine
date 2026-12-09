@@ -35,6 +35,15 @@ pub struct MutationCommandContext<'a, S: Clone + 'static> {
     pub returning: ReturningAnalysisContext<'a>,
     pub prune_source_outputs: SourceOutputPruning,
 }
+impl<'a, S: Clone + 'static> MutationCommandContext<'a, S> {
+    pub(crate) fn insert_planning(&self) -> crate::mutation::insert::table::InsertPlanning<'a> {
+        crate::mutation::insert::table::InsertPlanning {
+            inference: self.inference,
+            returning: self.returning,
+            prune_source_outputs: self.prune_source_outputs,
+        }
+    }
+}
 pub type MutationCommand<'a, S> =
     Box<dyn FnOnce(&MutationCommandContext<'_, S>) -> Result<MutationOutput, SQLError> + 'a>;
 pub trait MutationCommandBoundary<S: Clone + 'static> {

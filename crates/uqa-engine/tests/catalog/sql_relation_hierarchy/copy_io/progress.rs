@@ -1,0 +1,154 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::{copy_engine, copy_to_string, exec, Engine, Value};
+use std::io::{self, Read, Write};
+use std::sync::mpsc::{self, Receiver, Sender};
+use uqa_sql::{ResultRow, SQLParam};
+
+const VIEW: &str = "SELECT * FROM pg_catalog.pg_stat_progress_copy WHERE pid=$1::int";
+const RAW: &str = "SELECT * FROM pg_catalog.pg_stat_get_progress_info('cOpY') WHERE pid=$1::int";
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::native_sqlite(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn catalog_signature_and_query_copy_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = copy_engine(provider, &directory.path().join("progress.db"));
+    crate::pg18_oracle::verify(
+        &db,
+        include_str!("../../../../../../tests/parity/pg18/copy_progress.expected.json"),
+    );
+    let query = "COPY (SELECT command,type,relid::text,bytes_processed,tuples_processed FROM pg_catalog.pg_stat_progress_copy WHERE pid=pg_backend_pid()) TO STDOUT";
+    assert_eq!(copy_to_string(&db, query), "COPY TO\tPIPE\t0\t0\t0\n");
+    exec(&db, "SET track_activities = off");
+    assert_eq!(copy_to_string(&db, query), "");
+}
+
+fn rows(db: &Engine, sql: &str, pid: i32) -> Vec<ResultRow> {
+    db.sql(sql, &[SQLParam::Scalar(Value::Int(i64::from(pid)))])
+        .unwrap()
+        .rows
+}
+
+fn report(db: &Engine, pid: i32) -> ResultRow {
+    let mut result = rows(db, VIEW, pid);
+    assert_eq!(result.len(), 1);
+    result.remove(0)
+}
+
+struct Input {
+    reading: Sender<()>,
+    chunks: Receiver<Vec<u8>>,
+}
+
+impl Read for Input {
+    fn read(&mut self, mut output: &mut [u8]) -> io::Result<usize> {
+        self.reading.send(()).map_err(io::Error::other)?;
+        let bytes = self
+            .chunks
+            .recv_timeout(crate::waits::COMPLETION)
+            .map_err(io::Error::other)?;
+        output.write_all(&bytes)?;
+        Ok(bytes.len())
+    }
+}
+
+#[rstest::rstest]
+#[case::native_sqlite(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn input_counters_follow_accepted_rows_privileges_and_the_statistics_snapshot(
+    #[case] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let observer = copy_engine(provider, &directory.path().join("progress.db"));
+    exec(
+        &observer,
+        "CREATE ROLE monitor; CREATE ROLE reader; GRANT pg_read_all_stats TO monitor;
+        CREATE TABLE copied(n integer);
+        CREATE FUNCTION positive() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.n<=0 THEN RETURN NULL; END IF; RETURN NEW; END $$;
+        CREATE TRIGGER positive BEFORE INSERT ON copied FOR EACH ROW EXECUTE FUNCTION positive()",
+    );
+    let peer = observer.new_session().unwrap();
+    let pid = peer.backend_process_id();
+    let relid = observer
+        .sql("SELECT 'copied'::regclass::oid AS id", &[])
+        .unwrap()
+        .rows[0]["id"]
+        .clone();
+    exec(&observer, "BEGIN");
+    assert!(rows(&observer, VIEW, pid).is_empty());
+    let (reading, ready) = mpsc::channel();
+    let (feed, chunks) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        peer.copy_from("COPY copied FROM STDIN", Input { reading, chunks })
+    });
+
+    ready.recv_timeout(crate::waits::COMPLETION).unwrap();
+    assert!(rows(&observer, RAW, pid).is_empty());
+    exec(&observer, "SELECT pg_stat_clear_snapshot()");
+    let initial = report(&observer, pid);
+    assert_eq!(initial["relid"], relid);
+    assert_eq!(initial["type"], Value::Str("PIPE".into()));
+    assert_eq!(initial["command"], Value::Str("COPY FROM".into()));
+    for name in [
+        "bytes_processed",
+        "bytes_total",
+        "tuples_processed",
+        "tuples_excluded",
+        "tuples_skipped",
+    ] {
+        assert_eq!(initial[name], Value::Int(0), "{name}");
+    }
+    let data = b"3\n0\n14\n";
+    feed.send(data.to_vec()).unwrap();
+    ready.recv_timeout(crate::waits::COMPLETION).unwrap();
+    assert_eq!(report(&observer, pid), initial);
+    exec(&observer, "SELECT pg_stat_clear_snapshot()");
+    let active = report(&observer, pid);
+    assert_eq!(active["bytes_processed"], Value::Int(data.len() as i64));
+    assert_eq!(active["tuples_processed"], Value::Int(2));
+    let raw = &rows(&observer, RAW, pid)[0];
+    assert_eq!(raw["relid"], relid);
+    assert_eq!(raw["param1"], active["bytes_processed"]);
+    assert_eq!(raw["param3"], active["tuples_processed"]);
+    assert_eq!(raw["param5"], Value::Int(1));
+    assert_eq!(raw["param6"], Value::Int(3));
+    exec(&observer, "SET ROLE reader");
+    let masked = report(&observer, pid);
+    for name in ["pid", "datid", "datname"] {
+        assert_eq!(masked[name], active[name]);
+    }
+    for (name, value) in &masked {
+        if !["pid", "datid", "datname"].contains(&name.as_str()) {
+            assert_eq!(value, &Value::Null, "{name}");
+        }
+    }
+    for (name, value) in &rows(&observer, RAW, pid)[0] {
+        if name != "pid" && name != "datid" {
+            assert_eq!(value, &Value::Null, "{name}");
+        }
+    }
+    exec(&observer, "RESET ROLE; SET ROLE monitor");
+    assert_eq!(report(&observer, pid), active);
+    feed.send(Vec::new()).unwrap();
+    assert_eq!(worker.join().unwrap().unwrap(), 2);
+    assert_eq!(report(&observer, pid), active);
+    exec(&observer, "SELECT pg_stat_clear_snapshot()");
+    assert!(rows(&observer, RAW, pid).is_empty());
+    exec(&observer, "COMMIT; RESET ROLE");
+    assert_eq!(
+        copy_to_string(
+            &observer,
+            "COPY (SELECT n FROM copied ORDER BY n) TO STDOUT"
+        ),
+        "3\n14\n"
+    );
+}

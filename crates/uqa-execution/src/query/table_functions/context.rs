@@ -38,6 +38,10 @@ pub trait TableFunctionSession {
         &self,
         pid: Option<i32>,
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
+    fn backend_progress_rows(
+        &self,
+        command: uqa_sql::catalog::backend_progress::ProgressCommand,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn lookup_multi_xact(
         &self,
         id: std::num::NonZeroU32,

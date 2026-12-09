@@ -126,7 +126,8 @@ projected_enum!(LockObservation {
     SharedMemoryAllocations,
     SharedMemoryAllocationsNUMA,
     BackendMemoryContexts,
-    ActiveIO
+    ActiveIO,
+    Progress
 });
 
 projected_enum!(BackendFunction {

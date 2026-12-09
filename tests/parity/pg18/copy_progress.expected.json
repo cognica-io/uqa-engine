@@ -1,0 +1,792 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_copy LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "datname",
+            "relid",
+            "command",
+            "type",
+            "bytes_processed",
+            "bytes_total",
+            "tuples_processed",
+            "tuples_excluded",
+            "tuples_skipped"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            26,
+            25,
+            25,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "view_shape"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_get_progress_info('copy') LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "relid",
+            "param1",
+            "param2",
+            "param3",
+            "param4",
+            "param5",
+            "param6",
+            "param7",
+            "param8",
+            "param9",
+            "param10",
+            "param11",
+            "param12",
+            "param13",
+            "param14",
+            "param15",
+            "param16",
+            "param17",
+            "param18",
+            "param19",
+            "param20"
+          ],
+          "type_oids": [
+            23,
+            26,
+            26,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "record_shape"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_progress_copy') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relnatts"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21
+          ],
+          "rows": [
+            [
+              "12333",
+              "pg_stat_progress_copy",
+              "v",
+              "12335",
+              "12334",
+              "11"
+            ]
+          ]
+        }
+      ],
+      "id": "relation"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON a.attrelid=c.oid WHERE c.relname IN ('pg_stat_progress_copy') AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "atttypmod",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            21,
+            23,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_stat_progress_copy",
+              "1",
+              "pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "2",
+              "datid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "3",
+              "datname",
+              "19",
+              "64",
+              "-1",
+              "f",
+              "950"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "4",
+              "relid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "5",
+              "command",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "6",
+              "type",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "7",
+              "bytes_processed",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "8",
+              "bytes_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "9",
+              "tuples_processed",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "10",
+              "tuples_excluded",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_progress_copy",
+              "11",
+              "tuples_skipped",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT oid,pronargs,proretset,prorettype,provolatile,proparallel,proisstrict,procost,prorows,proargtypes::text,proallargtypes::text,proargnames::text,proargmodes::text FROM pg_proc WHERE proname='pg_stat_get_progress_info'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "pronargs",
+            "proretset",
+            "prorettype",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "procost",
+            "prorows",
+            "proargtypes",
+            "proallargtypes",
+            "proargnames",
+            "proargmodes"
+          ],
+          "type_oids": [
+            26,
+            21,
+            16,
+            26,
+            18,
+            18,
+            16,
+            700,
+            700,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "3318",
+              "1",
+              "t",
+              "2249",
+              "s",
+              "r",
+              "t",
+              "1",
+              "100",
+              "25",
+              "{25,23,26,26,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20}",
+              "{cmdtype,pid,datid,relid,param1,param2,param3,param4,param5,param6,param7,param8,param9,param10,param11,param12,param13,param14,param15,param16,param17,param18,param19,param20}",
+              "{i,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}"
+            ]
+          ]
+        }
+      ],
+      "id": "procedure"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_copy'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT s.pid,\n    s.datid,\n    d.datname,\n    s.relid,\n        CASE s.param5\n            WHEN 1 THEN 'COPY FROM'::text\n            WHEN 2 THEN 'COPY TO'::text\n            ELSE NULL::text\n        END AS command,\n        CASE s.param6\n            WHEN 1 THEN 'FILE'::text\n            WHEN 2 THEN 'PROGRAM'::text\n            WHEN 3 THEN 'PIPE'::text\n            WHEN 4 THEN 'CALLBACK'::text\n            ELSE NULL::text\n        END AS type,\n    s.param1 AS bytes_processed,\n    s.param2 AS bytes_total,\n    s.param3 AS tuples_processed,\n    s.param4 AS tuples_excluded,\n    s.param7 AS tuples_skipped\n   FROM (pg_stat_get_progress_info('COPY'::text) s(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20)\n     LEFT JOIN pg_database d ON ((s.datid = d.oid)));"
+            ]
+          ]
+        }
+      ],
+      "id": "view_definition"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_copy WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "idle"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('VACUUM') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "vacuum"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('analyze') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "analyze"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('ClUsTeR') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "cluster"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('CREATE INDEX') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "index"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('BASEBACKUP') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "backup"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('cOpY') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "copy"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('CREATE_INDEX') WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid command name: \"CREATE_INDEX\""
+      },
+      "results": [],
+      "id": "underscore"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info(' COPY') WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid command name: \" COPY\""
+      },
+      "results": [],
+      "id": "leading_space"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('') WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid command name: \"\""
+      },
+      "results": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_get_progress_info(NULL::text)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "relid",
+            "param1",
+            "param2",
+            "param3",
+            "param4",
+            "param5",
+            "param6",
+            "param7",
+            "param8",
+            "param9",
+            "param10",
+            "param11",
+            "param12",
+            "param13",
+            "param14",
+            "param15",
+            "param16",
+            "param17",
+            "param18",
+            "param19",
+            "param20"
+          ],
+          "type_oids": [
+            23,
+            26,
+            26,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "null_command"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "begin"
+    },
+    {
+      "sql": "CREATE SCHEMA progress_shadow",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION progress_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "shadow_routine"
+    },
+    {
+      "sql": "SET LOCAL search_path=progress_shadow,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "search_path"
+    },
+    {
+      "sql": "SELECT pg_stat_get_progress_info('unknown') AS chosen",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "chosen"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "shadow"
+            ]
+          ]
+        }
+      ],
+      "id": "unqualified"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('COPY') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_copy'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT s.pid,\n    s.datid,\n    d.datname,\n    s.relid,\n        CASE s.param5\n            WHEN 1 THEN 'COPY FROM'::text\n            WHEN 2 THEN 'COPY TO'::text\n            ELSE NULL::text\n        END AS command,\n        CASE s.param6\n            WHEN 1 THEN 'FILE'::text\n            WHEN 2 THEN 'PROGRAM'::text\n            WHEN 3 THEN 'PIPE'::text\n            WHEN 4 THEN 'CALLBACK'::text\n            ELSE NULL::text\n        END AS type,\n    s.param1 AS bytes_processed,\n    s.param2 AS bytes_total,\n    s.param3 AS tuples_processed,\n    s.param4 AS tuples_excluded,\n    s.param7 AS tuples_skipped\n   FROM (pg_catalog.pg_stat_get_progress_info('COPY'::text) s(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20)\n     LEFT JOIN pg_database d ON ((s.datid = d.oid)));"
+            ]
+          ]
+        }
+      ],
+      "id": "shadowed_view_definition"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rollback"
+    }
+  ]
+}

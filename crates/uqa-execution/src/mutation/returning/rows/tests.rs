@@ -65,9 +65,7 @@ fn returning_rows_spill_without_retaining_complete_output() {
         assert_eq!(
             crate::copy::write_statement_output(
                 crate::statement::plan_executor::StatementOutput::Mutation(result),
-                &options,
-                &mut sink,
-                None,
+                uqa_sql::copy::CopyEncoder::new(&options, &mut sink, None, control).unwrap(),
                 &control
             )
             .unwrap(),
