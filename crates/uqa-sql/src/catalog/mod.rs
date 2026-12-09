@@ -56,7 +56,7 @@ pub mod wait_events;
 pub(crate) use type_production::is_system_catalog_type_oid;
 pub use type_production::system_catalog_domain_with_control;
 
-/// Namespace of PostgreSQL's system catalogs and bootstrap types.
+/// Namespace of the `PostgreSQL` system catalogs and bootstrap types.
 pub const PG_CATALOG_SCHEMA: &str = "pg_catalog";
 
 /// Namespace of the Apache AGE catalog relations, types, and functions.
