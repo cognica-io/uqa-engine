@@ -75,7 +75,9 @@ impl DeletionPlan {
                         cascade: false,
                     })?;
                 }
-                CatalogObject::Collation(oid) => crate::catalog::collations::remove(context.collations, *oid)?,
+                CatalogObject::Collation(oid) => {
+                    crate::catalog::collations::remove(context.collations, *oid)?
+                }
                 CatalogObject::Policy { relation, oid } => {
                     crate::schema::table_alteration::row_security::remove_dependent(
                         &context.tables.sequences.dependencies.schema,

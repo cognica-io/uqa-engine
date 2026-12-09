@@ -302,7 +302,7 @@ impl Engine {
             characteristics,
             first_snapshot_set: false,
             fixed_snapshot: None,
-            fixed_catalog_records: None,
+            fixed_catalog_rows: None,
             fixed_catalog_baseline: None,
             xid_levels: vec![None],
             tuple_commands: None,

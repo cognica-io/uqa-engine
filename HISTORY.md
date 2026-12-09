@@ -74,6 +74,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `COMMENT ON` resolves supported catalog targets, including tables and event triggers. Dropping a column removes its description and preserves comments on the table and its other columns.
+
 - PL/pgSQL now identifies trigger handlers by their resolved return type. User-defined types named `trigger` or `event_trigger` work in ordinary functions, and direct handler calls follow PostgreSQL’s strict-argument and error behavior.
 
 - Corrected the catalog tuple locations of `pg_stat_activity` and `pg_stat_ssl`, which overlapped the indexes of `pg_policy`.

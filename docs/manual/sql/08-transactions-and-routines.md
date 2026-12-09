@@ -648,6 +648,8 @@ Use `ddl_command_start` to run before the command. Triggers for the same event r
 
 `ALTER EVENT TRIGGER` can rename a trigger, transfer it to a superuser or change its firing mode. `ENABLE` fires in origin and local sessions, `ENABLE REPLICA` fires in replica sessions, `ENABLE ALWAYS` fires in either mode and `DISABLE` suspends firing. `DROP EVENT TRIGGER` removes the definition. `pg_catalog.pg_event_trigger` exposes the owner, handler, firing mode and tag filter.
 
+In `REPEATABLE READ`, a query of `pg_event_trigger` sees the transaction’s original snapshot plus its own changes. DDL uses the current firing mode. For example, if another session disables a trigger and commits, it stops firing for subsequent DDL even while the query still shows it as enabled.
+
 ## Rewrite rules
 
 ### Syntax

@@ -69,6 +69,8 @@ pub struct CatalogReadView {
     prepared_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     /// Physical system-catalog rows at the query's committed boundary and private root. Current name/authority inquiries continue to use definitions.
     physical_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
+    /// Event trigger tuples visible to an explicit scan when the transaction's data snapshot predates the current DDL definitions.
+    event_trigger_rows: Option<RetainedValue<uqa_sql::catalog::events::EventTriggers>>,
     large_object_pages: Option<(
         large_objects::PageSource,
         uqa_storage::read_control::StorageReadControl,
@@ -274,6 +276,15 @@ impl CatalogReadView {
 
     pub fn has_physical_catalog(&self) -> bool {
         self.physical_catalog.is_some()
+    }
+
+    #[must_use]
+    pub fn with_event_trigger_rows(
+        mut self,
+        rows: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
+    ) -> Self {
+        self.event_trigger_rows = Some(rows);
+        self
     }
 
     #[must_use]

@@ -305,7 +305,10 @@ impl Engine {
             let boundary = backend.capture_committed_read_boundary().map_err(|error| {
                 Self::storage_tx_error("retain catalog record boundary", &error)
             })?;
-            stack[0].fixed_catalog_records = Some(boundary);
+            stack[0].fixed_catalog_rows = Some(crate::FixedCatalogRows {
+                records: boundary,
+                event_triggers: self.durable.event_triggers.snapshot(),
+            });
         }
         if backend.supports_concurrent_pinned_read_and_write() {
             let snapshot: std::sync::Arc<Engine> =

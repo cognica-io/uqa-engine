@@ -164,7 +164,11 @@ pub(super) fn database_event_triggers(
     use std::ops::Bound;
     use uqa_core::memory::ProductionVec;
 
-    let triggers = catalog.snapshot().definitions.event_triggers.clone();
+    let triggers = catalog
+        .event_trigger_rows
+        .as_ref()
+        .unwrap_or(&catalog.snapshot().definitions.event_triggers)
+        .clone();
     let resources = context.session.catalog_row_resources()?;
     let include_tags = request.includes("evttags");
     let mut previous = None;

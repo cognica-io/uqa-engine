@@ -36,6 +36,88 @@ fn database_event_triggers_match_postgresql(#[case] provider: usize) {
     );
 }
 
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn event_trigger_changes_follow_the_readers_transaction_snapshot(#[case] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("events"));
+    let reader = writer.new_session().unwrap();
+    let query = "SELECT oid, evtname::text AS name, evtenabled::text AS mode FROM pg_event_trigger ORDER BY evtname";
+    let observe = |db: &Engine| db.sql(query, &[]).unwrap().rows;
+    let log_count = || {
+        reader
+            .sql("SELECT count(*) AS n FROM iso_log", &[])
+            .unwrap()
+            .rows[0]["n"]
+            .clone()
+    };
+    writer.sql("CREATE TABLE iso_log(v int); CREATE FUNCTION iso_handler() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO iso_log VALUES (1); END $$", &[]).unwrap();
+    writer.sql("BEGIN; CREATE EVENT TRIGGER iso_start ON ddl_command_start WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION iso_handler()", &[]).unwrap();
+    let original = observe(&writer);
+    assert_eq!(original.len(), 1);
+    assert_eq!(original[0]["name"], Value::Str("iso_start".into()));
+    assert_eq!(original[0]["mode"], Value::Str("O".into()));
+    assert!(observe(&reader).is_empty());
+    let rename = "ALTER EVENT TRIGGER iso_start RENAME TO iso_changed; ALTER EVENT TRIGGER iso_changed DISABLE";
+    writer.sql("SAVEPOINT original", &[]).unwrap();
+    writer.sql(rename, &[]).unwrap();
+    let changed = observe(&writer);
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0]["name"], Value::Str("iso_changed".into()));
+    assert_eq!(changed[0]["mode"], Value::Str("D".into()));
+    assert_eq!(changed[0]["oid"], original[0]["oid"]);
+    assert!(observe(&reader).is_empty());
+    writer.sql("ROLLBACK TO original; COMMIT", &[]).unwrap();
+    reader
+        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+        .unwrap();
+    assert_eq!(observe(&reader), original);
+    writer.sql(rename, &[]).unwrap();
+    assert_eq!(observe(&writer), changed);
+    assert_eq!(observe(&reader), original);
+    reader.sql("CREATE TABLE iso_during(v int)", &[]).unwrap();
+    assert_eq!(log_count(), Value::Int(0));
+    reader.sql("SAVEPOINT own; CREATE EVENT TRIGGER iso_private ON ddl_command_start WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION iso_handler()", &[]).unwrap();
+    let with_private = observe(&reader);
+    assert_eq!(with_private.len(), 2);
+    assert_eq!(with_private[0]["name"], Value::Str("iso_private".into()));
+    assert_eq!(with_private[0]["mode"], Value::Str("O".into()));
+    assert_eq!(with_private[1], original[0]);
+    assert_eq!(observe(&writer), changed);
+    reader
+        .sql("CREATE TABLE iso_with_local(v int)", &[])
+        .unwrap();
+    assert_eq!(log_count(), Value::Int(1));
+    reader.sql("ROLLBACK TO own", &[]).unwrap();
+    assert_eq!(observe(&reader), original);
+    assert_eq!(log_count(), Value::Int(0));
+    reader.sql("COMMIT", &[]).unwrap();
+    assert_eq!(observe(&reader), changed);
+    writer
+        .sql("BEGIN; DROP EVENT TRIGGER iso_changed", &[])
+        .unwrap();
+    assert!(observe(&writer).is_empty());
+    assert_eq!(observe(&reader), changed);
+    writer.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(observe(&writer), changed);
+    reader
+        .sql(
+            &format!("BEGIN; DECLARE before_drop CURSOR FOR {query}"),
+            &[],
+        )
+        .unwrap();
+    writer.sql("DROP EVENT TRIGGER iso_changed", &[]).unwrap();
+    assert_eq!(
+        reader.sql("FETCH ALL FROM before_drop", &[]).unwrap().rows,
+        changed
+    );
+    assert!(observe(&reader).is_empty());
+    reader.sql("COMMIT", &[]).unwrap();
+}
+
 fn verify_event_definitions(engine: &Engine) {
     crate::pg18_oracle::verify(
         engine,
