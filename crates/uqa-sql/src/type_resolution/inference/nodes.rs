@@ -53,12 +53,15 @@ pub(super) fn cast_type_with_control(
         return match super::super::pseudo_cast::select(
             target,
             source.as_deref(),
-            matches!(expr.as_ref(), ScalarExpr::Literal(uqa_core::Value::Str(_))),
+            super::super::pseudo_cast::Input::expression(expr),
             control,
         )? {
             Some(super::super::pseudo_cast::Coercion::Preserve) => Ok(source),
             Some(super::super::pseudo_cast::Coercion::Unknown) => Ok(None),
-            Some(super::super::pseudo_cast::Coercion::Relabel(ty)) => copy_type(Some(ty), control),
+            Some(
+                super::super::pseudo_cast::Coercion::Relabel(ty)
+                | super::super::pseudo_cast::Coercion::InputFunction(ty),
+            ) => copy_type(Some(ty), control),
             None => unreachable!("pseudo-type cast target"),
         };
     }

@@ -1,0 +1,216 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA handler_types"
+    },
+    {
+      "id": "row_function",
+      "sql": "CREATE FUNCTION handler_types.row_hook() RETURNS pg_catalog.trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$"
+    },
+    {
+      "id": "ddl_function",
+      "sql": "CREATE FUNCTION handler_types.ddl_hook() RETURNS pg_catalog.event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION handler_types.ddl_hook(integer) RETURNS integer LANGUAGE sql AS 'SELECT $1'"
+    },
+    {
+      "id": "lazy_row",
+      "sql": "SELECT handler_types.row_hook() AS row_hook LIMIT 0"
+    },
+    {
+      "id": "lazy_ddl",
+      "sql": "SELECT handler_types.ddl_hook() AS ddl_hook LIMIT 0"
+    },
+    {
+      "id": "call_row",
+      "sql": "SELECT handler_types.row_hook()"
+    },
+    {
+      "id": "call_ddl",
+      "sql": "SELECT handler_types.ddl_hook()"
+    },
+    {
+      "id": "call_overload",
+      "sql": "SELECT handler_types.ddl_hook(17) AS result"
+    },
+    {
+      "id": "set_handler",
+      "sql": "CREATE FUNCTION handler_types.set_hook() RETURNS SETOF pg_catalog.event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "set_call",
+      "sql": "SELECT handler_types.set_hook()"
+    },
+    {
+      "id": "set_lazy",
+      "sql": "SELECT handler_types.set_hook() AS hook LIMIT 0"
+    },
+    {
+      "id": "prepare",
+      "sql": "PREPARE handler_return AS SELECT handler_types.ddl_hook()"
+    },
+    {
+      "id": "prepared_type",
+      "sql": "SELECT result_types::text AS types FROM pg_prepared_statements WHERE name = 'handler_return'"
+    },
+    {
+      "id": "execute",
+      "sql": "EXECUTE handler_return"
+    },
+    {
+      "id": "deallocate",
+      "sql": "DEALLOCATE handler_return"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT NULL::pg_catalog.event_trigger"
+    },
+    {
+      "id": "null_row",
+      "sql": "SELECT NULL::pg_catalog.trigger"
+    },
+    {
+      "id": "literal",
+      "sql": "SELECT 'unused'::event_trigger"
+    },
+    {
+      "id": "integer",
+      "sql": "SELECT 17::event_trigger"
+    },
+    {
+      "id": "prepare_text",
+      "sql": "PREPARE handler_input(text) AS SELECT $1::event_trigger"
+    },
+    {
+      "id": "text_result",
+      "sql": "SELECT result_types::text AS types FROM pg_prepared_statements WHERE name = 'handler_input'"
+    },
+    {
+      "id": "text_input",
+      "sql": "EXECUTE handler_input('unused')"
+    },
+    {
+      "id": "text_null",
+      "sql": "EXECUTE handler_input(NULL)"
+    },
+    {
+      "id": "deallocate_text",
+      "sql": "DEALLOCATE handler_input"
+    },
+    {
+      "id": "shadow_type",
+      "sql": "CREATE TYPE handler_types.event_trigger AS ENUM ('ordinary')"
+    },
+    {
+      "id": "qualified",
+      "sql": "CREATE FUNCTION handler_types.qualified_hook() RETURNS handler_types.event_trigger LANGUAGE sql AS $$ SELECT 'ordinary'::handler_types.event_trigger $$"
+    },
+    {
+      "id": "call_qualified",
+      "sql": "SELECT handler_types.qualified_hook()::text AS result"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path TO handler_types, pg_catalog"
+    },
+    {
+      "id": "row_shadow_type",
+      "sql": "CREATE TYPE handler_types.trigger AS ENUM ('row')"
+    },
+    {
+      "id": "row_shadow",
+      "sql": "CREATE FUNCTION row_shadow() RETURNS trigger LANGUAGE sql AS $$ SELECT 'row'::trigger $$"
+    },
+    {
+      "id": "call_row_shadow",
+      "sql": "SELECT row_shadow()::text AS result"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION shadow_hook() RETURNS event_trigger LANGUAGE sql AS $$ SELECT 'ordinary'::event_trigger $$"
+    },
+    {
+      "id": "call_shadow",
+      "sql": "SELECT shadow_hook()::text AS result"
+    },
+    {
+      "id": "procedural_shadow",
+      "sql": "CREATE FUNCTION procedural_shadow(v text) RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN v::handler_types.event_trigger; END $$"
+    },
+    {
+      "id": "call_procedural_shadow",
+      "sql": "SELECT procedural_shadow('ordinary')::text AS result"
+    },
+    {
+      "id": "procedural_row_shadow",
+      "sql": "CREATE FUNCTION procedural_row_shadow(v text) RETURNS handler_types.trigger LANGUAGE plpgsql AS $$ BEGIN RETURN v::handler_types.trigger; END $$"
+    },
+    {
+      "id": "call_procedural_row_shadow",
+      "sql": "SELECT procedural_row_shadow('row')::text AS result"
+    },
+    {
+      "id": "explicit_builtin",
+      "sql": "SELECT NULL::pg_catalog.event_trigger"
+    },
+    {
+      "id": "implicit_catalog",
+      "sql": "SET search_path TO handler_types"
+    },
+    {
+      "id": "implicit_handler",
+      "sql": "CREATE FUNCTION default_hook() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "implicit_type",
+      "sql": "SELECT default_hook() AS result LIMIT 0"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "deferred_body_check",
+      "sql": "SET check_function_bodies = off"
+    },
+    {
+      "id": "strict_row_handler",
+      "sql": "CREATE FUNCTION handler_types.strict_row(integer) RETURNS pg_catalog.trigger LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN NULL; END $$"
+    },
+    {
+      "id": "strict_event_handler",
+      "sql": "CREATE FUNCTION handler_types.strict_event(integer) RETURNS pg_catalog.event_trigger LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "strict_row_null",
+      "sql": "SELECT handler_types.strict_row(NULL::integer) IS NULL AS skipped"
+    },
+    {
+      "id": "strict_event_null",
+      "sql": "SELECT handler_types.strict_event(NULL::integer) IS NULL AS skipped"
+    },
+    {
+      "id": "strict_row_value",
+      "sql": "SELECT handler_types.strict_row(1)"
+    },
+    {
+      "id": "strict_event_value",
+      "sql": "SELECT handler_types.strict_event(1)"
+    },
+    {
+      "id": "reset_body_check",
+      "sql": "RESET check_function_bodies"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA handler_types CASCADE"
+    }
+  ]
+}

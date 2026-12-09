@@ -8,8 +8,8 @@
 
 use crate::{
     ast::{
-        AlterRoutineStmt, ColumnDef, ColumnType, CreateFunction, FunctionReturns,
-        RoutineColumnTypeReference,
+        AlterRoutineStmt, ColumnDef, ColumnType, CreateFunction, ExpressionPseudoType,
+        FunctionReturns, RoutineColumnTypeReference,
     },
     type_resolution::canonical_routine_type_name,
     SQLError,
@@ -43,21 +43,35 @@ pub(crate) async fn routine_returns_trigger_with_work(
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut (impl crate::catalog::work::Work + Send),
 ) -> Result<bool, SQLError> {
+    Ok(
+        trigger_handler_type_with_work(definition, control, work).await?
+            == Some(ExpressionPseudoType::Trigger),
+    )
+}
+
+/// The PL/pgSQL entry point selected by the catalog result type, before compiling a deferred body.
+pub fn trigger_handler_type(
+    definition: &CreateFunction,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<ExpressionPseudoType>, SQLError> {
+    crate::catalog::work::inline(trigger_handler_type_with_work(definition, control, &mut ()))
+}
+
+async fn trigger_handler_type_with_work(
+    definition: &CreateFunction,
+    control: &uqa_core::memory::ProductionControl<'_>,
+    work: &mut (impl crate::catalog::work::Work + Send),
+) -> Result<Option<ExpressionPseudoType>, SQLError> {
     let (FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name }) =
         &definition.returns
     else {
-        return Ok(false);
+        return Ok(None);
     };
     control.check()?;
-    if type_name.eq_ignore_ascii_case("trigger") {
-        return Ok(true);
-    }
-    Ok(
+    let canonical =
         crate::type_resolution::canonical_routine_type_name_with_work(type_name, control, work)
-            .await?
-            .as_str()
-            == "trigger",
-    )
+            .await?;
+    Ok(ExpressionPseudoType::from_name(&canonical).filter(|ty| ty.is_trigger_handler()))
 }
 
 pub trait RoutineTypeCatalog {
@@ -354,9 +368,9 @@ const ROUTINE_PARAMETER_PSEUDO_TYPES: &[&str] = &[
     "cstring",
     "any",
     "void",
-    "trigger",
+    ExpressionPseudoType::Trigger.name(),
     "internal",
-    "event_trigger",
+    ExpressionPseudoType::EventTrigger.name(),
     "anyelement",
     "anyarray",
     "anynonarray",
@@ -376,9 +390,9 @@ const ROUTINE_RESULT_PSEUDO_TYPES: &[&str] = &[
     "cstring",
     "any",
     "void",
-    "trigger",
+    ExpressionPseudoType::Trigger.name(),
     "internal",
-    "event_trigger",
+    ExpressionPseudoType::EventTrigger.name(),
     "anyelement",
     "anyarray",
     "anynonarray",
@@ -483,7 +497,13 @@ fn resolve_declared_routine_type(
             .ok_or_else(|| SQLError::UnknownColumn(reference.type_reference()))?
     } else {
         let canonical = canonical_routine_type_name(base);
-        if allowed_pseudo_types.contains(&canonical.as_str()) {
+        let selected = catalog.resolve_catalog_column_type(base);
+        if allowed_pseudo_types.contains(&canonical.as_str())
+            && selected.as_ref().is_none_or(|ty| {
+                crate::catalog::type_metadata::pg_type_oid(ty)
+                    == crate::catalog::type_metadata::routine_type_oid(&canonical)
+            })
+        {
             if array_dimensions != 0 {
                 return Err(SQLError::Routine {
                     sqlstate: "42704".into(),
@@ -492,11 +512,10 @@ fn resolve_declared_routine_type(
             }
             return Ok(DeclaredRoutineType::Pseudo(canonical));
         }
-        match missing {
-            Some(missing) if catalog.resolve_catalog_column_type(base).is_none() => {
-                return Err(missing.error(type_name));
-            }
-            _ => catalog.resolve_catalog_column_type_name(base)?,
+        match (selected, missing) {
+            (Some(ty), _) => ty,
+            (None, Some(missing)) => return Err(missing.error(type_name)),
+            (None, None) => catalog.resolve_catalog_column_type_name(base)?,
         }
     };
     let mut resolved = resolved;

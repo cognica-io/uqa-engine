@@ -27,7 +27,7 @@ pub fn parse_function(def: &CreateFunction) -> Result<PLpgSQLFunction> {
     Ok(bind_compilation(
         parse_plpgsql_text(&text)?,
         body,
-        scalar_result_oid(def),
+        Some(&def.returns),
     ))
 }
 
@@ -58,7 +58,7 @@ pub fn parse_function_with_catalog_mode(
             mode,
         )?,
         body,
-        scalar_result_oid(def),
+        Some(&def.returns),
     ))
 }
 
@@ -113,9 +113,7 @@ fn parse_anonymous_block(
             PLpgSQLCompileMode::Validate,
         )?,
         body,
-        Some(crate::catalog::type_metadata::pg_type_oid(
-            &crate::ColumnType::Void,
-        )),
+        None,
     ))
 }
 
@@ -282,22 +280,25 @@ pub(super) fn lower_function(
     })
 }
 
-fn scalar_result_oid(def: &CreateFunction) -> Option<i64> {
-    match &def.returns {
-        FunctionReturns::Scalar { type_name } => {
-            Some(crate::catalog::type_metadata::routine_type_oid(type_name))
-        }
-        _ => None,
-    }
-}
-
 /// Attach the resolved declaration and the body's compile options to the lowered syntax.
 fn bind_compilation(
     mut function: PLpgSQLFunction,
     body: &str,
-    scalar_result_oid: Option<i64>,
+    returns: Option<&FunctionReturns>,
 ) -> PLpgSQLFunction {
-    function.scalar_result_oid = scalar_result_oid;
+    match returns {
+        Some(FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name }) => {
+            let oid = crate::catalog::type_metadata::routine_type_oid(type_name);
+            function.scalar_result_oid =
+                matches!(returns, Some(FunctionReturns::Scalar { .. })).then_some(oid);
+        }
+        None => {
+            function.scalar_result_oid = Some(crate::catalog::type_metadata::pg_type_oid(
+                &crate::ColumnType::Void,
+            ));
+        }
+        Some(FunctionReturns::None | FunctionReturns::Table) => {}
+    }
     function.options = compile_options(body);
     function.variable_conflict = function.options.variable_conflict.unwrap_or_default();
     function

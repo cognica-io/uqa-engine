@@ -22,6 +22,8 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
         P::AnyCompatibleArray,
         P::AnyCompatibleNonArray,
         P::AnyCompatibleRange,
+        P::Trigger,
+        P::EventTrigger,
     ]
     .into_iter()
     .map(describe)

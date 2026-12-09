@@ -8,6 +8,42 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 #[test]
+fn trigger_input_functions_reject_null_and_text_when_invoked() {
+    let control = ProductionControl::uncontrolled();
+    for ty in [P::Trigger, P::EventTrigger] {
+        let target = ColumnType::Pseudo(ty);
+        let error = select(&target, None, Input::Null, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("0A000"));
+        assert_eq!(
+            select(&target, None, Input::Expression, &control).unwrap(),
+            Some(Coercion::Relabel(&target))
+        );
+        assert_eq!(
+            select(
+                &target,
+                Some(&ColumnType::Text),
+                Input::Expression,
+                &control
+            )
+            .unwrap(),
+            Some(Coercion::InputFunction(&target))
+        );
+        for value in [Value::Null, Value::Str("trigger input".into())] {
+            let error = cast_value(&target, Some(&ColumnType::Text), &value, &control).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("0A000"));
+        }
+        let error = select(
+            &target,
+            Some(&ColumnType::Integer),
+            Input::Expression,
+            &control,
+        )
+        .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42846"));
+    }
+}
+
+#[test]
 fn coercion_preserves_domain_identity_or_selects_its_base() {
     let control = ProductionControl::uncontrolled();
     let base = ColumnType::Array(Box::new(ColumnType::Integer));
@@ -21,18 +57,30 @@ fn coercion_preserves_domain_identity_or_selects_its_base() {
     };
     for target in [P::Any, P::AnyElement, P::AnyCompatible] {
         assert_eq!(
-            select(&ColumnType::Pseudo(target), Some(&domain), false, &control).unwrap(),
+            select(
+                &ColumnType::Pseudo(target),
+                Some(&domain),
+                Input::Expression,
+                &control
+            )
+            .unwrap(),
             Some(Coercion::Preserve)
         );
     }
     assert_eq!(
-        select(&ColumnType::AnyArray, Some(&domain), false, &control).unwrap(),
+        select(
+            &ColumnType::AnyArray,
+            Some(&domain),
+            Input::Expression,
+            &control
+        )
+        .unwrap(),
         Some(Coercion::Relabel(&base))
     );
     let error = select(
         &ColumnType::Pseudo(P::AnyNonArray),
         Some(&domain),
-        false,
+        Input::Expression,
         &control,
     )
     .unwrap_err();
@@ -44,19 +92,25 @@ fn unknown_constants_and_computed_values_use_distinct_coercions() {
     let control = ProductionControl::uncontrolled();
     let unknown = ColumnType::Pseudo(P::Unknown);
     assert_eq!(
-        select(&unknown, None, true, &control).unwrap(),
+        select(&unknown, None, Input::String, &control).unwrap(),
         Some(Coercion::Preserve)
     );
     assert_eq!(
-        select(&unknown, Some(&ColumnType::Text), false, &control).unwrap(),
+        select(
+            &unknown,
+            Some(&ColumnType::Text),
+            Input::Expression,
+            &control
+        )
+        .unwrap(),
         Some(Coercion::Unknown)
     );
     let target = ColumnType::Pseudo(P::AnyRange);
     assert_eq!(
-        select(&target, None, false, &control).unwrap(),
+        select(&target, None, Input::Expression, &control).unwrap(),
         Some(Coercion::Relabel(&target))
     );
-    let error = select(&target, None, true, &control).unwrap_err();
+    let error = select(&target, None, Input::String, &control).unwrap_err();
     assert_eq!(error.sqlstate(), Some("0A000"));
     assert_eq!(error.to_string(), "cannot accept a value of type anyrange");
 }
@@ -67,7 +121,13 @@ fn cancellation_precedes_polymorphic_selection() {
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     token.cancel();
-    let error = select(&ColumnType::Pseudo(P::AnyElement), None, false, &control).unwrap_err();
+    let error = select(
+        &ColumnType::Pseudo(P::AnyElement),
+        None,
+        Input::Expression,
+        &control,
+    )
+    .unwrap_err();
     assert_eq!(error.sqlstate(), Some("57014"));
 }
 

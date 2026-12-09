@@ -227,11 +227,15 @@ async fn validate_routine_output_types<W: Work>(
         let canonical = work.canonical(result_type, control).await?;
         let type_name = canonical.as_str();
         validate_result_signature(inputs, type_name)?;
+        let trigger_handler = crate::ast::ExpressionPseudoType::from_name(type_name)
+            .is_some_and(crate::ast::ExpressionPseudoType::is_trigger_handler)
+            && crate::catalog::languages::language_oid(&def.language)
+                == Some(crate::catalog::languages::PLPGSQL_LANGUAGE);
         unsupported_result = ROUTINE_RESULT_PSEUDO_TYPES.iter().copied().find(|&name| {
             name == type_name
                 && polymorphic_family(name).is_none()
                 && !matches!(name, "record" | "refcursor" | "void")
-                && !(matches!(name, "trigger" | "event_trigger") && def.language == "plpgsql")
+                && !trigger_handler
         });
     }
     for parameter in &def.params {

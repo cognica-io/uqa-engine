@@ -65,7 +65,7 @@ impl RoutinePolymorphicType {
                 P::AnyCompatibleNonArray => Self::AnyCompatibleNonArray,
                 P::AnyCompatibleRange => Self::AnyCompatibleRange,
                 P::AnyCompatibleMultiRange => Self::AnyCompatibleMultirange,
-                P::Unknown | P::CString | P::Any => return None,
+                P::Unknown | P::CString | P::Any | P::Trigger | P::EventTrigger => return None,
             },
             _ => return None,
         })

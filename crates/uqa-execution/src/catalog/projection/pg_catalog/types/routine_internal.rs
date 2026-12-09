@@ -12,8 +12,6 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
     let handlers = [
         (269, "table_am_handler", 267, 268),
         (325, "index_am_handler", 326, 327),
-        (2279, "trigger", 2300, 2301),
-        (3838, "event_trigger", 3594, 3595),
         (3115, "fdw_handler", 3116, 3117),
     ]
     .into_iter()

@@ -2,8 +2,10 @@
 
 This crate is an imported snapshot of the UQA Engine PostgreSQL 18 parser chain.
 
-- Wrapper: `https://github.com/jaepil/pg_query.rs` at `d234ee3656cae5d9197639c12c36f32b77381926`
-- C library: `https://github.com/jaepil/libpg_query` at `0ee87c8a6fd730eff4f5dbfdc1fe5a9a72ad1575`
+- Wrapper: `https://github.com/jaepil/pg_query.rs` at `05f0acfd725e0f827bb6525ecfdc8629e0bc3fb9`
+- C library: `https://github.com/jaepil/libpg_query` at `6cc383257d26a67f1b32f2f28d3f9360c45212b6`
+
+PL/pgSQL selects the handler context from the resolved return type OID in `pg_proc`. Ordinary functions can return a user-defined type named `trigger` or `event_trigger` in both validation and execution modes. [Native parser change](https://github.com/jaepil/libpg_query/pull/6) · [Rust wrapper change](https://github.com/jaepil/pg_query.rs/pull/11)
 
 The compiled PL/pgSQL tree includes declared record type OIDs, implicit function and exception datum numbers, and trigger promise operations. These identify the declaration selected even when a nested variable has the same name. [Native parser change](https://github.com/jaepil/libpg_query/pull/5) and [Rust wrapper coverage](https://github.com/jaepil/pg_query.rs/pull/10).
 

@@ -72,6 +72,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- PL/pgSQL now identifies trigger handlers by their resolved return type. User-defined types named `trigger` or `event_trigger` work in ordinary functions, and direct handler calls follow PostgreSQL’s strict-argument and error behavior.
+
 - Corrected the catalog tuple locations of `pg_stat_activity` and `pg_stat_ssl`, which overlapped the indexes of `pg_policy`.
 
 - `GREATEST`, `LEAST`, and `NULLIF` compare text with the input collation selected by the SQL expression. A simple `CASE` uses the comparison collation of its base and each reached `WHEN` operand. Equal inputs keep their original spelling in `GREATEST` and `LEAST`.
