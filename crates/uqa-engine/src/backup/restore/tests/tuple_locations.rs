@@ -238,6 +238,100 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pruning(
+    #[case] provider: Provider,
+) {
+    use std::cell::OnceCell;
+    use uqa_storage::mvcc::TupleVersionOrigin;
+
+    let originals = OnceCell::new();
+    let replacement = OnceCell::new();
+    let ((before, before_replacement), (after, after_replacement)) =
+        compare_full_and_incremental_restores(
+            provider,
+            |db| {
+                db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); CREATE INDEX located_n ON located(n); INSERT INTO located VALUES (10,7),(20,7),(30,7),(40,7)", &[]).unwrap();
+                originals
+                    .set([10, 20, 30, 40].map(|id| {
+                        let metadata = metadata(db, id).unwrap();
+                        (
+                            metadata.tuple_location().unwrap(),
+                            TupleVersionOrigin {
+                                document: id,
+                                xmin: metadata.tuple_xmin(),
+                            },
+                        )
+                    }))
+                    .unwrap();
+            },
+            |db| {
+                db.sql("BEGIN; UPDATE located SET n=8 WHERE id=10", &[])
+                    .unwrap();
+                let document = originals.get().unwrap()[0].1.document;
+                let header = metadata(db, document).unwrap();
+                replacement
+                    .set((
+                        header.tuple_location().unwrap(),
+                        TupleVersionOrigin {
+                            document,
+                            xmin: header.tuple_xmin(),
+                        },
+                    ))
+                    .unwrap();
+                db.sql(
+                    "UPDATE located SET n=11 WHERE id=10; ROLLBACK;
+                    BEGIN; SELECT id FROM located WHERE id=10 FOR UPDATE; COMMIT;
+                    UPDATE located SET n=9 WHERE id=20; DELETE FROM located WHERE id=30",
+                    &[],
+                )
+                .unwrap();
+                db.sql("VACUUM (INDEX_CLEANUP OFF) located", &[]).unwrap();
+            },
+            |db| {
+                let table = db.require_table("located").unwrap();
+                let directory = db.storage.tuple_mark_writer(&table.tuple_versions).unwrap();
+                let control = StorageReadControl::with_limit(4 << 20);
+                let read = |location| {
+                    directory
+                        .read_record(table.document_id_namespace(), location, &control)
+                        .unwrap()
+                        .and_then(|record| record.origin)
+                };
+                let rows = originals.get().unwrap().map(|(location, origin)| {
+                    let current =
+                        metadata(db, origin.document).and_then(DocumentMetadata::tuple_location);
+                    (read(location), current)
+                });
+                (
+                    rows,
+                    replacement.get().and_then(|&(location, _)| read(location)),
+                )
+            },
+        );
+    let originals = originals.into_inner().unwrap();
+    assert_eq!(
+        before,
+        originals.map(|(location, _)| (None, Some(location)))
+    );
+    for (entry, (_, origin)) in after[..3].iter().zip(&originals) {
+        assert_eq!(entry.0, Some(*origin));
+    }
+    assert_eq!(after[0].1, Some(originals[0].0));
+    assert!(after[1].1.is_some() && after[1].1 != Some(originals[1].0));
+    assert_eq!(after[2].1, None);
+    assert_eq!(after[3], before[3]);
+    let (address, origin) = replacement.into_inner().unwrap();
+    assert_ne!(address, originals[0].0);
+    assert_ne!(origin.xmin, originals[0].1.xmin);
+    assert_eq!(before_replacement, None);
+    assert_eq!(after_replacement, Some(origin));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
     #[case] provider: Provider,
 ) {

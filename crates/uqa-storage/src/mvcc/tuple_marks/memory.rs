@@ -7,8 +7,8 @@
 //! SQL snapshots share physical tuple allocation and marks. An online backup pins both at its own cut.
 
 use super::{
-    DocumentIdNamespace, StorageBackendResult, StorageReadControl, TupleLocation, TupleVersionMark,
-    TupleVersionMarks,
+    DocumentIdNamespace, StorageBackendResult, StorageReadControl, TupleLocation, TupleMarkWrite,
+    TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, TupleVersionRecord, VersionError,
 };
 use crate::document_store::{identifiers::DocumentIdAllocator, TupleLocationCursor};
 use crate::memory_capture::{CapturedMemoryValue, MemoryCaptureCell, MemoryCaptureSource};
@@ -18,7 +18,7 @@ use uqa_core::memory::{MemoryBudget, RetainedMap, RetainedMapSnapshot};
 type Address = (DocumentIdNamespace, TupleLocation);
 
 pub struct MemoryTupleVersions {
-    marks: RetainedMap<Address, TupleVersionMark>,
+    marks: RetainedMap<Address, TupleVersionRecord>,
     ends: RetainedMap<DocumentIdNamespace, TupleLocation>,
 }
 
@@ -74,7 +74,7 @@ impl MemoryTupleVersions {
         &mut self,
         table: DocumentIdNamespace,
         location: TupleLocation,
-        mark: TupleVersionMark,
+        mark: TupleVersionRecord,
     ) -> StorageBackendResult<()> {
         self.marks.insert((table, location), mark, 0)?;
         Ok(())
@@ -91,7 +91,7 @@ impl MemoryTupleVersions {
             control.memory(),
             control.cancellation(),
             move |mut reader| async move {
-                let mark = TupleVersionMark::read_image(&mut reader.input()).await?;
+                let mark = TupleVersionRecord::read_image(&mut reader.input()).await?;
                 if self.ends.get(&table).is_none_or(|end| location > *end) {
                     return Err(crate::StorageBackendError::Other(
                         "tuple mark outside the captured table allocation".into(),
@@ -110,7 +110,7 @@ impl MemoryTupleVersions {
 }
 
 pub struct CapturedTupleVersions {
-    marks: CapturedMemoryValue<RetainedMapSnapshot<Address, TupleVersionMark>>,
+    marks: CapturedMemoryValue<RetainedMapSnapshot<Address, TupleVersionRecord>>,
     ends: CapturedMemoryValue<RetainedMapSnapshot<DocumentIdNamespace, TupleLocation>>,
 }
 
@@ -127,6 +127,16 @@ impl CapturedTupleVersions {
         table: DocumentIdNamespace,
         after: Option<TupleLocation>,
     ) -> StorageBackendResult<Option<(TupleLocation, TupleVersionMark)>> {
+        Ok(self
+            .next_record(table, after)?
+            .map(|(address, record)| (address, record.mark)))
+    }
+
+    pub fn next_record(
+        &self,
+        table: DocumentIdNamespace,
+        after: Option<TupleLocation>,
+    ) -> StorageBackendResult<Option<(TupleLocation, TupleVersionRecord)>> {
         let first = (table, after.unwrap_or(TupleLocation::FIRST));
         let start = if after.is_some() {
             Excluded(&first)
@@ -161,6 +171,17 @@ impl TupleVersionMarks for MemoryCaptureCell<MemoryTupleVersions> {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<TupleVersionMark>> {
         Ok(self
+            .read_record(table, location, control)?
+            .map(|record| record.mark))
+    }
+
+    fn read_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionRecord>> {
+        Ok(self
             .read_with_control(control)?
             .marks
             .get(&(table, location))
@@ -175,11 +196,31 @@ impl TupleVersionMarks for MemoryCaptureCell<MemoryTupleVersions> {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
+        self.publish_mark(
+            table,
+            location,
+            TupleMarkWrite::unbound(expected, replacement),
+            None,
+            control,
+        )
+    }
+
+    fn publish_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        write: TupleMarkWrite,
+        _command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
         let mut marks = self.write_with_control(control)?;
         let previous = marks.marks.get(&(table, location)).copied();
-        if previous != expected {
+        let Some(replacement) = write
+            .apply(previous)
+            .map_err(VersionError::into_storage_error)?
+        else {
             return Ok(false);
-        }
+        };
         if previous != Some(replacement) {
             marks.insert(table, location, replacement)?;
         }

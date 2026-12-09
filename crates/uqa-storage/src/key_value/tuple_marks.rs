@@ -8,7 +8,9 @@
 
 use crate::{
     document_store::identifiers::DocumentIdNamespace,
-    mvcc::{TupleMarkRecordLayout, TupleVersionMark, VersionError, VersionResult},
+    mvcc::{
+        TupleMarkRecordLayout, TupleVersionMark, TupleVersionRecord, VersionError, VersionResult,
+    },
     read_control::StorageReadControl,
 };
 use uqa_core::{memory::BudgetedVec, TupleLocation};
@@ -102,5 +104,25 @@ impl TupleMarkRecordLayout for KeyValueTupleMarkRecords {
     ) -> VersionResult<TupleVersionMark> {
         control.check()?;
         TupleVersionMark::decode(value)
+    }
+
+    fn encode_record(
+        &self,
+        _table: DocumentIdNamespace,
+        _location: TupleLocation,
+        record: TupleVersionRecord,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        record.encode(control)
+    }
+
+    fn decode_record(
+        &self,
+        _key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<TupleVersionRecord> {
+        control.check()?;
+        TupleVersionRecord::decode(value)
     }
 }

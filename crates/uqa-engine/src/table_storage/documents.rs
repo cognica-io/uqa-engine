@@ -245,7 +245,9 @@ impl Engine {
         member: MultiXactMember,
         operation: TupleHeaderOperation<'_>,
     ) -> Result<uqa_execution::row_locks::tuple_headers::TupleTransition, SQLError> {
-        use uqa_execution::row_locks::tuple_headers::{MemberState, TupleHeaderTarget};
+        use uqa_execution::row_locks::tuple_headers::{
+            MemberState, TupleHeaderSource, TupleHeaderTarget,
+        };
         use uqa_execution::storage_errors::storage_error;
         let location = source.tuple_location().ok_or_else(|| {
             SQLError::Internal("selected row version has no physical location".into())
@@ -264,7 +266,7 @@ impl Engine {
             location,
         };
         target.apply(
-            source.tuple_xmax(),
+            TupleHeaderSource::from_row(doc_id, source),
             member,
             operation,
             &control,

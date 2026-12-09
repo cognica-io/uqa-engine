@@ -8,13 +8,13 @@
 
 use super::LockStrength;
 use crate::storage_errors::storage_error;
-use uqa_core::{memory::BudgetedVec, TupleLocation};
+use uqa_core::{memory::BudgetedVec, DocId, TupleLocation};
 use uqa_sql::SQLError;
 use uqa_storage::{
     document_store::identifiers::DocumentIdNamespace,
     mvcc::{
         MultiXactMember, MultiXactMembers, MultiXactStatus, MultiXactStore, TupleMarkChange,
-        TupleVersionMark, TupleVersionMarks, TupleXmax,
+        TupleMarkWrite, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin, TupleXmax,
     },
     read_control::StorageReadControl,
 };
@@ -49,6 +49,32 @@ pub struct TupleHeaderTarget<'a> {
     pub location: TupleLocation,
 }
 
+pub struct TupleHeaderSource {
+    initial: Option<TupleXmax>,
+    origin: Option<TupleVersionOrigin>,
+}
+
+impl TupleHeaderSource {
+    pub fn from_row(document: DocId, metadata: uqa_storage::DocumentMetadata) -> Self {
+        Self {
+            initial: metadata.tuple_xmax(),
+            origin: Some(TupleVersionOrigin {
+                document,
+                xmin: metadata.tuple_xmin(),
+            }),
+        }
+    }
+}
+
+impl From<Option<TupleXmax>> for TupleHeaderSource {
+    fn from(initial: Option<TupleXmax>) -> Self {
+        Self {
+            initial,
+            origin: None,
+        }
+    }
+}
+
 pub struct TupleTransition {
     pub mark: TupleVersionMark,
     pub inherited: Option<TupleXmax>,
@@ -66,51 +92,41 @@ pub enum TupleHeaderOperation<'a> {
 impl TupleHeaderTarget<'_> {
     pub fn apply(
         &self,
-        initial: Option<TupleXmax>,
+        source: impl Into<TupleHeaderSource>,
         incoming: MultiXactMember,
         operation: TupleHeaderOperation<'_>,
         control: &StorageReadControl,
         mut state: impl FnMut(MultiXactMember) -> Result<MemberState, SQLError>,
     ) -> Result<TupleTransition, SQLError> {
+        let source = source.into();
         loop {
             let previous = self
                 .marks
                 .read_mark(self.table, self.location, control)
                 .map_err(|error| storage_error("read tuple header", &error))?;
             let (xmax, inherited) = self.merge(
-                previous.map(|mark| mark.xmax).or(initial),
+                previous.map(|mark| mark.xmax).or(source.initial),
                 incoming,
                 control,
                 &mut state,
             )?;
-            let change = match operation {
-                TupleHeaderOperation::Retire { command, .. } => {
-                    TupleMarkChange::Retire { xmax, command }
-                }
-                TupleHeaderOperation::Lock => TupleMarkChange::Lock(xmax),
+            let (change, command) = match operation {
+                TupleHeaderOperation::Retire {
+                    command,
+                    retirements,
+                } => (TupleMarkChange::Retire { xmax, command }, retirements),
+                TupleHeaderOperation::Lock => (TupleMarkChange::Lock(xmax), None),
             };
             let mark = change.apply(previous);
-            let matched = match operation {
-                TupleHeaderOperation::Retire {
-                    retirements: Some(group),
-                    ..
-                } => self.marks.prepare_retirement(
-                    group,
-                    self.table,
-                    self.location,
-                    previous,
-                    mark,
-                    control,
-                ),
-                _ => self.marks.compare_exchange_mark(
-                    self.table,
-                    self.location,
-                    previous,
-                    mark,
-                    control,
-                ),
-            }
-            .map_err(|error| storage_error("publish tuple header", &error))?;
+            let write = TupleMarkWrite {
+                expected: previous,
+                replacement: mark,
+                origin: source.origin,
+            };
+            let matched = self
+                .marks
+                .publish_mark(self.table, self.location, write, command, control)
+                .map_err(|error| storage_error("publish tuple header", &error))?;
             if matched {
                 return Ok(TupleTransition { mark, inherited });
             }

@@ -237,7 +237,10 @@ impl TableCursor {
             object: self.table.object_id,
             generation: *self.table.storage_generation.get()?,
         };
-        let Some((location, mark)) = self.table.tuple_versions.next(table, self.tuple_location)?
+        let Some((location, mark)) = self
+            .table
+            .tuple_versions
+            .next_record(table, self.tuple_location)?
         else {
             self.stage = Stage::Complete;
             return Ok(NativeImageStep::Complete);

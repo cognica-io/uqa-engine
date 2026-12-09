@@ -10,7 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Added `SKIP_LOCKED` support to `VACUUM` and `ANALYZE`. Both commands continue with the other target tables when a selected relation is busy.
 - Added `pg_stat_progress_vacuum` to report the relation, phase, heap blocks scanned and vacuumed, and indexes processed during final index cleanup by an ordinary `VACUUM`. The view reports the running session’s `maintenance_work_mem` allowance in bytes. The planner receives the measured row count when final cleanup completes. Cancelling while that update is waiting preserves the previous count.
-- Ordinary `VACUUM` now honors `INDEX_CLEANUP OFF` and can reclaim obsolete B-tree entries for a selected table while preserving older readers.
+- Ordinary `VACUUM` now honors `INDEX_CLEANUP OFF` and can reclaim obsolete B-tree entries for a selected table while preserving older readers. Physical headers retain the document and inserting transaction of a locked or retired row version through heap pruning and backup restore.
 
 - Added `pg_stat_progress_analyze` to show which relation ANALYZE is sampling, how many table blocks it has scanned and which child it is processing. ANALYZE supports per-table column lists, multiple targets and `ONLY`. Maintenance checks permissions independently for each selected relation. Full-table ANALYZE now records expression-index distributions and partial-index row estimates. Renaming an index column preserves its statistics.
 

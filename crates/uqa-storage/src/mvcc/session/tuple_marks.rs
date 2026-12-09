@@ -10,21 +10,22 @@ use crate::{
     mvcc::{
         receipts::with_receipt_capacity, BorrowedRecord, CommitSequence, CommittedRecordSnapshot,
         PreparedRecordCommit, PreparedTupleRetirement, RecordWrite, TupleMarkRecordLayout,
-        TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, VersionResult,
+        TupleMarkWrite, TupleRetirementCommand, TupleVersionMark, TupleVersionMarks,
+        TupleVersionRecord, VersionResult,
     },
     KeyValueStore, StorageBackendError,
 };
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 
-fn decode_mark(
+fn decode_record(
     layout: &dyn TupleMarkRecordLayout,
     key: &[u8],
     record: Option<BorrowedRecord<'_>>,
     control: &StorageReadControl,
-) -> VersionResult<Option<TupleVersionMark>> {
+) -> VersionResult<Option<TupleVersionRecord>> {
     record
         .and_then(|record| record.value)
-        .map(|value| layout.decode(key, value, control))
+        .map(|value| layout.decode_record(key, value, control))
         .transpose()
 }
 
@@ -72,6 +73,17 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         location: TupleLocation,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<TupleVersionMark>> {
+        Ok(self
+            .read_record(table, location, control)?
+            .map(|record| record.mark))
+    }
+
+    fn read_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionRecord>> {
         let layout = self.persistence.tuple_mark_record_layout();
         let key = layout
             .key(table, location, control)
@@ -82,7 +94,7 @@ impl TupleVersionMarks for VersionedKeyValueStore {
             .snapshot(control)
             .and_then(|snapshot| {
                 snapshot.visit_value(&key, control, &mut |record| {
-                    mark = decode_mark(layout, &key, record, control)?;
+                    mark = decode_record(layout, &key, record, control)?;
                     Ok(())
                 })
             })
@@ -98,7 +110,13 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
-        self.compare_tuple_mark(None, table, location, expected, replacement, control)
+        self.publish_mark(
+            table,
+            location,
+            TupleMarkWrite::unbound(expected, replacement),
+            None,
+            control,
+        )
     }
 
     fn prepare_retirement(
@@ -110,16 +128,28 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
-        command.prepare_header(&self.persistence, || {
-            self.compare_tuple_mark(
-                Some(command),
-                table,
-                location,
-                expected,
-                replacement,
-                control,
-            )
-        })
+        self.publish_mark(
+            table,
+            location,
+            TupleMarkWrite::unbound(expected, replacement),
+            Some(command),
+            control,
+        )
+    }
+
+    fn publish_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        write: TupleMarkWrite,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        let publish = || self.compare_tuple_mark(command, table, location, write, control);
+        match command {
+            Some(command) => command.prepare_header(&self.persistence, publish),
+            None => publish(),
+        }
     }
 }
 
@@ -138,8 +168,7 @@ impl VersionedKeyValueStore {
         command: Option<&TupleRetirementCommand>,
         table: DocumentIdNamespace,
         location: TupleLocation,
-        expected: Option<TupleVersionMark>,
-        replacement: TupleVersionMark,
+        write: TupleMarkWrite,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
         let _admission = self.admit_autonomous_write()?;
@@ -150,12 +179,12 @@ impl VersionedKeyValueStore {
             .map_err(VersionError::into_storage_error)?;
         self.before_tuple_read(&key)?;
         let result = self.publish_tuple_metadata(&key, control, command, |record| {
-            let previous = decode_mark(layout, &key, record, control)?;
-            if previous != expected {
+            let previous = decode_record(layout, &key, record, control)?;
+            let Some(replacement) = write.apply(previous)? else {
                 return Ok((false, None));
-            }
+            };
             let value = (previous != Some(replacement))
-                .then(|| layout.encode(table, location, replacement, control))
+                .then(|| layout.encode_record(table, location, replacement, control))
                 .transpose()?;
             Ok((true, value))
         });

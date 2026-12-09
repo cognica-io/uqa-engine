@@ -12,6 +12,7 @@ use uqa_core::{memory::BudgetedVec, TupleLocation};
 use super::{MultiXactMember, MultiXactStatus, VersionError, VersionResult};
 mod memory;
 mod publication;
+mod record;
 use crate::{
     document_store::identifiers::DocumentIdNamespace, read_control::StorageReadControl,
     StorageBackendResult,
@@ -21,6 +22,7 @@ pub use publication::{
     PreparedTupleRetirement, TupleRetirementCommand, TupleRetirementEntries,
     TupleRetirementPublication,
 };
+pub use record::{TupleMarkWrite, TupleVersionOrigin, TupleVersionRecord};
 
 /// The raw xmax word names either a single writer/locker or a group of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,31 +92,19 @@ impl TupleVersionMark {
     pub async fn read_image(
         input: &mut uqa_core::image_io::AsyncImageInput<'_>,
     ) -> StorageBackendResult<Self> {
-        let mut bytes = [0; TupleXmax::ENCODED_LEN + size_of::<u32>()];
-        let mut used = 0;
-        while used < bytes.len() {
-            let count = input.read(&mut bytes[used..]).await?;
-            if count == 0 {
-                break;
-            }
-            used += count;
-        }
-        input.end().await?;
-        Self::decode(&bytes[..used]).map_err(VersionError::into_storage_error)
+        Ok(TupleVersionRecord::read_image(input).await?.mark)
     }
 
     /// The tag identifies the xmax namespace. A trailing command word exists only for a version that was retired.
     pub fn encode(self, control: &StorageReadControl) -> VersionResult<BudgetedVec<u8>> {
-        control.check()?;
-        let mut bytes = BudgetedVec::new(control.memory());
-        bytes.extend_from_slice(&self.xmax.to_le_bytes())?;
-        if let Some(command) = self.retiring_command {
-            bytes.extend_from_slice(&command.to_le_bytes())?;
-        }
-        Ok(bytes)
+        TupleVersionRecord::from(self).encode(control)
     }
 
     pub fn decode(bytes: &[u8]) -> VersionResult<Self> {
+        Ok(TupleVersionRecord::decode(bytes)?.mark)
+    }
+
+    fn decode_payload(bytes: &[u8]) -> VersionResult<Self> {
         let (xmax, command) = TupleXmax::split(bytes)?;
         let retiring_command = if command.is_empty() {
             None
@@ -177,6 +167,26 @@ pub trait TupleMarkRecordLayout: Send + Sync {
         value: &[u8],
         control: &StorageReadControl,
     ) -> VersionResult<TupleVersionMark>;
+
+    /// Mark-only layouts keep their existing payload. Layouts that persist row origins override this method and `decode_record` together.
+    fn encode_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        record: TupleVersionRecord,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        self.encode(table, location, record.mark, control)
+    }
+
+    fn decode_record(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<TupleVersionRecord> {
+        self.decode(key, value, control).map(Into::into)
+    }
 }
 
 /// Read or publish the physical header independently of the caller's logical data snapshot. Updating a mark never publishes the caller's private rows.
@@ -213,6 +223,39 @@ pub trait TupleVersionMarks: Send + Sync {
         location: TupleLocation,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<TupleVersionMark>>;
+
+    /// Read the physical header and its row identity when supplied by this provider.
+    fn read_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionRecord>> {
+        Ok(self.read_mark(table, location, control)?.map(Into::into))
+    }
+
+    /// Publish the transition for the actual selected row. Providers with mark-only storage retain their ordinary lock and retirement behavior.
+    fn publish_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        write: TupleMarkWrite,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        if let Some(command) = command {
+            self.prepare_retirement(
+                command,
+                table,
+                location,
+                write.expected,
+                write.replacement,
+                control,
+            )
+        } else {
+            self.compare_exchange_mark(table, location, write.expected, write.replacement, control)
+        }
+    }
 
     fn change_mark(
         &self,

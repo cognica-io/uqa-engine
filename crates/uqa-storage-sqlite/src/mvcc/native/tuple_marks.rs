@@ -14,7 +14,7 @@ use rusqlite::types::ValueRef;
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 use uqa_storage::{
     document_store::identifiers::DocumentIdNamespace,
-    mvcc::{TupleMarkRecordLayout, TupleVersionMark, VersionResult},
+    mvcc::{TupleMarkRecordLayout, TupleVersionMark, TupleVersionRecord, VersionResult},
     read_control::StorageReadControl,
 };
 
@@ -56,7 +56,17 @@ impl TupleMarkRecordLayout for NativeTupleMarkRecords {
         mark: TupleVersionMark,
         control: &StorageReadControl,
     ) -> VersionResult<BudgetedVec<u8>> {
-        let mark = mark.encode(control)?;
+        self.encode_record(table, location, mark.into(), control)
+    }
+
+    fn encode_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        record: TupleVersionRecord,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        let mark = record.encode(control)?;
         LAYOUT.encode_values(
             &[
                 ValueRef::Blob(&table.object),
@@ -74,6 +84,15 @@ impl TupleMarkRecordLayout for NativeTupleMarkRecords {
         value: &[u8],
         control: &StorageReadControl,
     ) -> VersionResult<TupleVersionMark> {
+        Ok(self.decode_record(key, value, control)?.mark)
+    }
+
+    fn decode_record(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<TupleVersionRecord> {
         let (identity, columns) = decode_record(key, value, control)?;
         if identity.family() != Family::TupleMarks {
             return Err(invalid("expected a native tuple mark"));
@@ -82,7 +101,7 @@ impl TupleMarkRecordLayout for NativeTupleMarkRecords {
     }
 }
 
-pub(super) fn decode_values(values: &[ValueRef<'_>]) -> VersionResult<TupleVersionMark> {
+pub(super) fn decode_values(values: &[ValueRef<'_>]) -> VersionResult<TupleVersionRecord> {
     let [_, _, ValueRef::Blob(location), ValueRef::Blob(mark)] = values else {
         return Err(invalid("invalid native tuple mark columns"));
     };
@@ -94,5 +113,5 @@ pub(super) fn decode_values(values: &[ValueRef<'_>]) -> VersionResult<TupleVersi
     {
         return Err(invalid("invalid native tuple mark location"));
     }
-    TupleVersionMark::decode(mark)
+    TupleVersionRecord::decode(mark)
 }
