@@ -153,6 +153,7 @@ virtual_relations! {
     PgSequences => ("pg_catalog", "pg_sequences", View, 12048, 83, 1809; 12_050, 12_049, 0x0),
     AgGraph => ("ag_catalog", "ag_graph", Table, super::oids::relation_oid("relation", "ag_catalog", "ag_graph"), 84, 1833),
     AgLabel => ("ag_catalog", "ag_label", Table, super::oids::relation_oid("relation", "ag_catalog", "ag_label"), 85, 1857),
+    PgEventTrigger => ("pg_catalog", "pg_event_trigger", Table, i64::from(dependencies::EVENT_TRIGGER_CLASS), 86, 1881; 10_039, 10_038, 0x3F),
     PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", Table, 2995, 87, 1897; 10_023, 10_022, 0x3),
     PgTsConfig => ("pg_catalog", "pg_ts_config", Table, i64::from(dependencies::TEXT_SEARCH_CONFIG_CLASS), 102, 2161; 10_064, 10_063, 0x1F),
     PgTsConfigMap => ("pg_catalog", "pg_ts_config_map", Table, 3603, 103, 2177; 10_066, 10_065, 0xF),
@@ -270,6 +271,7 @@ impl VirtualRelation {
             | Self::PgAttrdef
             | Self::PgConstraint
             | Self::PgTrigger
+            | Self::PgEventTrigger
             | Self::PgRewrite
             | Self::PgType
             | Self::PgCast

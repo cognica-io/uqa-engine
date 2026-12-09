@@ -152,6 +152,12 @@ pub enum EventEnableMode {
 }
 
 impl EventEnableMode {
+    pub fn from_catalog_code(code: &str) -> Option<Self> {
+        [Self::Origin, Self::Disabled, Self::Replica, Self::Always]
+            .into_iter()
+            .find(|mode| mode.catalog_code() == code)
+    }
+
     #[must_use]
     pub const fn catalog_code(self) -> &'static str {
         match self {
@@ -170,5 +176,14 @@ impl EventEnableMode {
     #[must_use]
     pub const fn fires_in_replica(self) -> bool {
         matches!(self, Self::Replica | Self::Always)
+    }
+
+    #[must_use]
+    pub const fn fires(self, replica: bool) -> bool {
+        if replica {
+            self.fires_in_replica()
+        } else {
+            self.fires_in_origin()
+        }
     }
 }

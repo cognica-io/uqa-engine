@@ -1,0 +1,392 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT pg_typeof(e.evtname)::text AS name_type,pg_typeof(e.evtenabled)::text AS mode_type,pg_typeof(e.evttags)::text AS tags_type FROM pg_catalog.pg_event_trigger AS e LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname::text,c.relkind,c.reltype,t.typrelid FROM pg_class AS c JOIN pg_type AS t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_event_trigger'::regclass"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT attnum,attname::text,atttypid,attnotnull FROM pg_attribute WHERE attrelid='pg_event_trigger'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT count(*) AS count FROM pg_event_trigger"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA ev327"
+    },
+    {
+      "id": "log",
+      "sql": "CREATE TABLE ev327.log (n integer GENERATED ALWAYS AS IDENTITY, handler text, event text, tag text)"
+    },
+    {
+      "id": "handler",
+      "sql": "CREATE FUNCTION ev327.record() RETURNS pg_catalog.event_trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO ev327.log(handler,event,tag) VALUES ('first',TG_EVENT,TG_TAG); END $$"
+    },
+    {
+      "id": "second_handler",
+      "sql": "CREATE FUNCTION ev327.other() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO ev327.log(handler,event,tag) VALUES ('second',TG_EVENT,TG_TAG); RETURN; END $$"
+    },
+    {
+      "id": "reject_arguments",
+      "sql": "CREATE FUNCTION ev327.invalid_arg(n integer) RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "reject_ordinary_call",
+      "sql": "SELECT ev327.record()"
+    },
+    {
+      "id": "sql_language",
+      "sql": "CREATE FUNCTION ev327.sql_handler() RETURNS event_trigger LANGUAGE sql AS 'SELECT NULL'"
+    },
+    {
+      "id": "ordinary_function",
+      "sql": "CREATE FUNCTION ev327.ordinary() RETURNS void LANGUAGE plpgsql AS $$ BEGIN NULL; END $$"
+    },
+    {
+      "id": "wrong_handler",
+      "sql": "CREATE EVENT TRIGGER ev327_wrong ON ddl_command_end EXECUTE FUNCTION ev327.ordinary()"
+    },
+    {
+      "id": "unknown_event",
+      "sql": "CREATE EVENT TRIGGER ev327_unknown ON unknown_event EXECUTE FUNCTION ev327.record()"
+    },
+    {
+      "id": "unknown_filter",
+      "sql": "CREATE EVENT TRIGGER ev327_bad_filter ON ddl_command_start WHEN other IN ('CREATE TABLE') EXECUTE FUNCTION ev327.record()"
+    },
+    {
+      "id": "unknown_tag",
+      "sql": "CREATE EVENT TRIGGER ev327_bad_tag ON ddl_command_start WHEN TAG IN ('UNKNOWN TAG') EXECUTE FUNCTION ev327.record()"
+    },
+    {
+      "id": "unsupported_tag",
+      "sql": "CREATE EVENT TRIGGER ev327_shared_tag ON ddl_command_start WHEN TAG IN ('CREATE ROLE') EXECUTE FUNCTION ev327.record()"
+    },
+    {
+      "id": "filtered",
+      "sql": "CREATE EVENT TRIGGER ev327_b ON ddl_command_end WHEN TAG IN ('create table','ALTER TABLE') EXECUTE FUNCTION ev327.other()"
+    },
+    {
+      "id": "unfiltered",
+      "sql": "CREATE EVENT TRIGGER ev327_a ON ddl_command_end EXECUTE FUNCTION ev327.record()"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT e.evtname::text,e.evtevent::text,pg_get_userbyid(e.evtowner)::text AS owner,p.proname::text AS handler,e.evtenabled,e.evttags FROM pg_catalog.pg_event_trigger e JOIN pg_proc p ON p.oid=e.evtfoid WHERE e.evtname LIKE 'ev327_%' ORDER BY e.evtname"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE EVENT TRIGGER ev327_a ON sql_drop EXECUTE FUNCTION ev327.other()"
+    },
+    {
+      "id": "fire",
+      "sql": "CREATE TABLE ev327.first_table (id integer)"
+    },
+    {
+      "id": "unmatched",
+      "sql": "CREATE VIEW ev327.filtered_view AS SELECT id FROM ev327.first_table"
+    },
+    {
+      "id": "ordered",
+      "sql": "SELECT handler,event,tag FROM ev327.log ORDER BY n"
+    },
+    {
+      "id": "disable",
+      "sql": "ALTER EVENT TRIGGER ev327_a DISABLE"
+    },
+    {
+      "id": "replica",
+      "sql": "ALTER EVENT TRIGGER ev327_b ENABLE REPLICA"
+    },
+    {
+      "id": "modes",
+      "sql": "SELECT evtname::text,evtenabled FROM pg_event_trigger ORDER BY evtname"
+    },
+    {
+      "id": "origin_ignored",
+      "sql": "CREATE TABLE ev327.origin_only (id integer)"
+    },
+    {
+      "id": "replica_mode",
+      "sql": "SET session_replication_role TO replica"
+    },
+    {
+      "id": "replica_fires",
+      "sql": "ALTER TABLE ev327.first_table ADD COLUMN note text"
+    },
+    {
+      "id": "always",
+      "sql": "ALTER EVENT TRIGGER ev327_a ENABLE ALWAYS"
+    },
+    {
+      "id": "replica_both",
+      "sql": "CREATE TABLE ev327.replica_both (id integer)"
+    },
+    {
+      "id": "origin_mode",
+      "sql": "RESET session_replication_role"
+    },
+    {
+      "id": "enable",
+      "sql": "ALTER EVENT TRIGGER ev327_b ENABLE"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER EVENT TRIGGER ev327_b RENAME TO ev327_c"
+    },
+    {
+      "id": "save",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "rollback_remove",
+      "sql": "DROP EVENT TRIGGER ev327_c"
+    },
+    {
+      "id": "rollback_mode",
+      "sql": "ALTER EVENT TRIGGER ev327_a DISABLE"
+    },
+    {
+      "id": "rollback_observation",
+      "sql": "SELECT evtname::text,evtenabled FROM pg_event_trigger ORDER BY evtname"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restored",
+      "sql": "SELECT evtname::text,evtenabled FROM pg_event_trigger ORDER BY evtname"
+    },
+    {
+      "id": "depends",
+      "sql": "DROP FUNCTION ev327.record() RESTRICT"
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE ev327_catalog_reader"
+    },
+    {
+      "id": "comment_role",
+      "sql": "COMMENT ON ROLE ev327_catalog_reader IS 'shared role'"
+    },
+    {
+      "id": "comment_event_trigger",
+      "sql": "COMMENT ON EVENT TRIGGER ev327_a IS 'database event trigger'"
+    },
+    {
+      "id": "grant_database",
+      "sql": "DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO ev327_catalog_reader',current_database()); END $$"
+    },
+    {
+      "id": "revoke_database",
+      "sql": "DO $$ BEGIN EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM ev327_catalog_reader',current_database()); END $$"
+    },
+    {
+      "id": "comment_local_table",
+      "sql": "COMMENT ON TABLE ev327.first_table IS 'local relation'"
+    },
+    {
+      "id": "event_trigger_comment",
+      "sql": "SELECT obj_description(oid,'pg_event_trigger') AS comment FROM pg_event_trigger WHERE evtname='ev327_a'"
+    },
+    {
+      "id": "read_as",
+      "sql": "SET ROLE ev327_catalog_reader"
+    },
+    {
+      "id": "ordinary_read",
+      "sql": "SELECT evtname::text,evtevent::text,evtenabled,evttags FROM pg_event_trigger ORDER BY evtname"
+    },
+    {
+      "id": "ordinary_create",
+      "sql": "CREATE EVENT TRIGGER ev327_no_priv ON ddl_command_end EXECUTE FUNCTION ev327.record()"
+    },
+    {
+      "id": "ordinary_alter",
+      "sql": "ALTER EVENT TRIGGER ev327_a DISABLE"
+    },
+    {
+      "id": "ordinary_drop",
+      "sql": "DROP EVENT TRIGGER ev327_a"
+    },
+    {
+      "id": "read_reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owner_role",
+      "sql": "CREATE ROLE ev327_owner SUPERUSER"
+    },
+    {
+      "id": "owner_role_successor",
+      "sql": "CREATE ROLE ev327_successor SUPERUSER"
+    },
+    {
+      "id": "owner_transfer",
+      "sql": "ALTER EVENT TRIGGER ev327_c OWNER TO ev327_owner"
+    },
+    {
+      "id": "owner_unchanged",
+      "sql": "ALTER EVENT TRIGGER ev327_c OWNER TO ev327_owner"
+    },
+    {
+      "id": "owner_dependency",
+      "sql": "SELECT pg_get_userbyid(e.evtowner) AS owner,d.deptype,d.refobjid=e.evtowner AS matches FROM pg_event_trigger e JOIN pg_shdepend d ON d.classid='pg_catalog.pg_event_trigger'::regclass AND d.objid=e.oid WHERE e.evtname='ev327_c'"
+    },
+    {
+      "id": "owner_blocks_drop",
+      "sql": "DROP ROLE ev327_owner"
+    },
+    {
+      "id": "reassign_nonsuper",
+      "sql": "REASSIGN OWNED BY ev327_owner TO ev327_catalog_reader"
+    },
+    {
+      "id": "reassign_owner",
+      "sql": "REASSIGN OWNED BY ev327_owner TO ev327_successor"
+    },
+    {
+      "id": "reassigned_dependency",
+      "sql": "SELECT pg_get_userbyid(e.evtowner) AS owner,d.deptype,d.refobjid=e.evtowner AS matches FROM pg_event_trigger e JOIN pg_shdepend d ON d.classid='pg_catalog.pg_event_trigger'::regclass AND d.objid=e.oid WHERE e.evtname='ev327_c'"
+    },
+    {
+      "id": "owner_cleanup",
+      "sql": "DROP ROLE ev327_owner"
+    },
+    {
+      "id": "drop_owned_create",
+      "sql": "CREATE EVENT TRIGGER ev327_owned ON sql_drop EXECUTE FUNCTION ev327.other()"
+    },
+    {
+      "id": "drop_owned_transfer",
+      "sql": "ALTER EVENT TRIGGER ev327_owned OWNER TO ev327_successor"
+    },
+    {
+      "id": "owner_return",
+      "sql": "ALTER EVENT TRIGGER ev327_c OWNER TO CURRENT_USER"
+    },
+    {
+      "id": "drop_owned",
+      "sql": "DROP OWNED BY ev327_successor"
+    },
+    {
+      "id": "owned_observation",
+      "sql": "SELECT evtname::text FROM pg_event_trigger ORDER BY evtname"
+    },
+    {
+      "id": "successor_cleanup",
+      "sql": "DROP ROLE ev327_successor"
+    },
+    {
+      "id": "owner_nonsuper",
+      "sql": "ALTER EVENT TRIGGER ev327_c OWNER TO ev327_catalog_reader"
+    },
+    {
+      "id": "remove",
+      "sql": "DROP EVENT TRIGGER ev327_c"
+    },
+    {
+      "id": "cascade",
+      "sql": "DROP FUNCTION ev327.record() CASCADE"
+    },
+    {
+      "id": "missing",
+      "sql": "DROP EVENT TRIGGER ev327_a"
+    },
+    {
+      "id": "missing_ok",
+      "sql": "DROP EVENT TRIGGER IF EXISTS ev327_a"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT count(*) AS count FROM pg_event_trigger"
+    },
+    {
+      "id": "dropped_event_comment",
+      "sql": "SELECT count(*) AS remaining FROM pg_description WHERE classoid='pg_catalog.pg_event_trigger'::regclass AND description='database event trigger'"
+    },
+    {
+      "id": "final_log",
+      "sql": "SELECT handler,event,tag FROM ev327.log ORDER BY n"
+    },
+    {
+      "id": "reader_cleanup",
+      "sql": "DROP ROLE ev327_catalog_reader"
+    },
+    {
+      "id": "failure_function",
+      "sql": "CREATE FUNCTION ev327.block() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO ev327.log(handler,event,tag) VALUES ('blocked',TG_EVENT,TG_TAG); RAISE EXCEPTION 'blocked %',TG_TAG USING ERRCODE='55000'; END $$"
+    },
+    {
+      "id": "failure_start",
+      "sql": "CREATE EVENT TRIGGER ev327_start ON ddl_command_start WHEN TAG IN ('CREATE VIEW') EXECUTE FUNCTION ev327.block()"
+    },
+    {
+      "id": "failure_call",
+      "sql": "CREATE VIEW ev327.not_created AS SELECT 1 AS n"
+    },
+    {
+      "id": "failure_start_observation",
+      "sql": "SELECT to_regclass('ev327.not_created') IS NULL AS absent,(SELECT count(*) FROM ev327.log WHERE handler='blocked') AS effects"
+    },
+    {
+      "id": "failure_remove_start",
+      "sql": "DROP EVENT TRIGGER ev327_start"
+    },
+    {
+      "id": "failure_end",
+      "sql": "CREATE EVENT TRIGGER ev327_end ON ddl_command_end WHEN TAG IN ('CREATE VIEW') EXECUTE FUNCTION ev327.block()"
+    },
+    {
+      "id": "failure_after_catalog_change",
+      "sql": "CREATE VIEW ev327.rolled_back AS SELECT 1 AS n"
+    },
+    {
+      "id": "failure_end_observation",
+      "sql": "SELECT to_regclass('ev327.rolled_back') IS NULL AS absent,(SELECT count(*) FROM ev327.log WHERE handler='blocked') AS effects"
+    },
+    {
+      "id": "disabled_event_setting",
+      "sql": "SET event_triggers = off"
+    },
+    {
+      "id": "disabled_handler_skip",
+      "sql": "CREATE VIEW ev327.allowed AS SELECT 1 AS n"
+    },
+    {
+      "id": "reset_event_setting",
+      "sql": "RESET event_triggers"
+    },
+    {
+      "id": "failure_remove_end",
+      "sql": "DROP EVENT TRIGGER ev327_end"
+    },
+    {
+      "id": "comment_kept_column",
+      "sql": "COMMENT ON COLUMN ev327.first_table.id IS 'retained column'"
+    },
+    {
+      "id": "comment_removed_column",
+      "sql": "COMMENT ON COLUMN ev327.first_table.note IS 'removed column'"
+    },
+    {
+      "id": "drop_column_comment",
+      "sql": "ALTER TABLE ev327.first_table DROP COLUMN note"
+    },
+    {
+      "id": "remaining_column_comments",
+      "sql": "SELECT objsubid,description FROM pg_description WHERE classoid='pg_catalog.pg_class'::regclass AND objoid='ev327.first_table'::regclass ORDER BY objsubid"
+    }
+  ]
+}

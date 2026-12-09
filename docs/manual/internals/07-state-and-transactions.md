@@ -79,6 +79,16 @@ Memory transaction snapshot order is statement gate, table registry and per-tabl
 
 Runtime extension registrations are outside SQL catalog rollback by design. In-memory FDW row data is the exception with an explicit transaction snapshot because rows are mutable query-visible data.
 
+### DDL event trigger definitions
+
+A query of `pg_event_trigger` reads the physical catalog rows visible to its statement. In a fixed-snapshot transaction, those rows include committed versions visible at the transaction snapshot and the transaction’s own visible writes. A cursor keeps the rows visible at declaration. Rolling back to a savepoint discards the subsequent private versions for the next query.
+
+Creation assigns an OID and writes a physical tuple. Alteration and renaming replace that tuple and preserve the OID. A fixed snapshot can therefore show two rows with the same name after a concurrent rename frees it for reuse, or two versions of one OID after successive alterations by different sessions. DDL resolves the current definition by its unique name and uses its current firing mode. The handler remains bound by OID across a rename.
+
+For a DDL event, the executor takes the sequence of matching handler OIDs in trigger-name order at the start of that event. It applies each function to the transaction state produced by its predecessor. Induction on the sequence gives the specified firing order, with each handler seeing the preceding handlers’ effects. An empty sequence returns the incoming state. For a supported command, the start sequence, command body and end sequence compose in that order. A handler error aborts the statement through the transaction boundary. This preserves both the ordinary command result when no handler fires and the rollback of transactional effects when one fails.
+
+Persistent backups capture the name index, current tuple pointers and physical definitions at one committed snapshot. Incremental backups carry the insertions, replacements and deletions since the parent snapshot. Restore checks that each name and current pointer identify the same physical row. A memory backup restores the definition registry from its catalog segment, which may be shared with the parent backup. Both restore paths validate the owner identity and handler signature before the triggers can fire.
+
 ## Savepoints
 
 A savepoint captures provider and transaction-owned in-memory state at an inner boundary. `ROLLBACK TO` restores that state while preserving the outer transaction. `RELEASE` discards the marker. Every new mutable subsystem participating in SQL must define how it snapshots or stages across savepoints. The row changes of a frame only grow between a savepoint and its release, so a savepoint records their length and `ROLLBACK TO` truncates them instead of copying them; the frame's index of changed rows for fixed-snapshot reads follows the same boundaries through the savepoints of its own record set, as [storage](03-storage.md) describes.

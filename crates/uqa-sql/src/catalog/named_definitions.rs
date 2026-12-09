@@ -253,7 +253,13 @@ impl<K: Ord, T> DefinitionRegistry<K, T> {
 
     /// Seek the next durable declaration without retaining temporary definitions or scanning its predecessors.
     pub fn first_durable_key_from(&self, bound: std::ops::Bound<&K>) -> Option<&K> {
-        self.durable.first_from(bound).map(|(key, _)| key)
+        self.first_durable_entry_from(bound).map(|(key, _)| key)
+    }
+
+    pub fn first_durable_entry_from(&self, bound: std::ops::Bound<&K>) -> Option<(&K, &T)> {
+        self.durable
+            .first_from(bound)
+            .map(|(key, definition)| (key, &**definition))
     }
 
     pub fn contains_key<Q: Ord + ?Sized>(&self, name: &Q) -> bool

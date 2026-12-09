@@ -625,6 +625,31 @@ Trigger definitions participate in table, referenced-table, column, exact zero-a
 
 Views with `TABLESAMPLE`, system columns other than `tableoid`, or whole-row columns, which cannot be defined yet, direct ALTER or DROP operations on generated partition clones, trigger privileges, exact PostgreSQL `pg_node_tree` serialization, dump and restore, and the complete upstream trigger regression schedule remain compatibility bugs.
 
+## Event triggers
+
+An event trigger belongs to the database. A superuser can register a zero-argument function returning `pg_catalog.event_trigger` to run before or after a supported DDL command. The handler can read `TG_EVENT` and `TG_TAG`. The following trigger records completed `CREATE TABLE` commands in the same transaction as the new table.
+
+```sql
+CREATE TABLE ddl_log (event text, command_tag text);
+
+CREATE FUNCTION record_table_ddl() RETURNS event_trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO ddl_log VALUES (TG_EVENT, TG_TAG);
+END
+$$;
+
+CREATE EVENT TRIGGER log_table_ddl
+    ON ddl_command_end
+    WHEN TAG IN ('CREATE TABLE')
+    EXECUTE FUNCTION record_table_ddl();
+```
+
+Use `ddl_command_start` to run before the command. Triggers for the same event run in name order. Omitting `WHEN TAG IN (...)` selects every supported command for that event. Shared objects such as roles and databases are outside the DDL event scope.
+
+`ALTER EVENT TRIGGER` can rename a trigger, transfer it to a superuser or change its firing mode. `ENABLE` fires in origin and local sessions, `ENABLE REPLICA` fires in replica sessions, `ENABLE ALWAYS` fires in either mode and `DISABLE` suspends firing. `DROP EVENT TRIGGER` removes the definition. `pg_catalog.pg_event_trigger` exposes the owner, handler, firing mode and tag filter.
+
+In `REPEATABLE READ`, a query of `pg_event_trigger` sees the transaction’s original snapshot plus its own changes. DDL uses the current firing mode. For example, if another session disables a trigger and commits, it stops firing for subsequent DDL even while the query still shows it as enabled. If another session renames a trigger and the reading transaction reuses its old name, the query shows both rows with that name and their distinct OIDs.
+
 ## Rewrite rules
 
 ### Syntax

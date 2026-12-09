@@ -70,6 +70,8 @@ impl<'a> Interpreter<'a> {
             services
                 .statements
                 .plpgsql_preparations(def, parsed, &planning.control())?;
+        let handler_type =
+            uqa_sql::routines::declaration::trigger_handler_type(def, &planning.control())?;
         let mut interpreter = Box::new(Self {
             planning,
             descriptions: None,
@@ -91,12 +93,12 @@ impl<'a> Interpreter<'a> {
             out_datums,
             found: parsed.found_datum,
             last_row_count: 0,
-            // The parser supplies NEW only for a DML trigger, whose activation returns one event row.
-            is_set: def.returns_set() && parsed.new_datum.is_none(),
-            returns_void: parsed.scalar_result_oid
-                == Some(uqa_sql::catalog::type_metadata::pg_type_oid(
-                    &ColumnType::Void,
-                )),
+            is_set: def.returns_set() && handler_type.is_none(),
+            returns_void: handler_type == Some(uqa_sql::ast::ExpressionPseudoType::EventTrigger)
+                || parsed.scalar_result_oid
+                    == Some(uqa_sql::catalog::type_metadata::pg_type_oid(
+                        &ColumnType::Void,
+                    )),
             variable_conflict: parsed.variable_conflict,
         });
         interpreter.bind_arguments(bound)?;
@@ -188,14 +190,8 @@ impl<'a> Interpreter<'a> {
                 self.record_descriptors.insert(index, descriptor.clone());
             }
         }
-        for (index, datum) in parsed.datums.iter().enumerate() {
-            let PLpgSQLDatum::Var(variable) = datum else {
-                continue;
-            };
-            let Some(promise) = variable.promise else {
-                continue;
-            };
-            self.values[index] = match promise {
+        self.bind_trigger_promises(parsed, |promise| {
+            Ok(match promise {
                 PLpgSQLPromise::TriggerName => Value::Str(context.name.clone()),
                 PLpgSQLPromise::Timing => Value::Str(context.when.clone()),
                 PLpgSQLPromise::Level => {
@@ -233,7 +229,36 @@ impl<'a> Interpreter<'a> {
                         "event trigger promise in a DML trigger".into(),
                     ));
                 }
-            };
+            })
+        })
+    }
+
+    pub(super) fn initialize_event_trigger_context(
+        &mut self,
+        parsed: &PLpgSQLFunction,
+        event: uqa_sql::catalog::events::DatabaseEvent,
+        tag: uqa_sql::ast::CommandTag,
+    ) -> Result<(), SQLError> {
+        self.bind_trigger_promises(parsed, |promise| match promise {
+            PLpgSQLPromise::Event => Ok(Value::Str(event.name().into())),
+            PLpgSQLPromise::CommandTag => Ok(Value::Str(tag.name().into())),
+            _ => Err(SQLError::Internal(
+                "DML trigger promise in an event trigger".into(),
+            )),
+        })
+    }
+
+    fn bind_trigger_promises(
+        &mut self,
+        parsed: &PLpgSQLFunction,
+        mut value: impl FnMut(PLpgSQLPromise) -> Result<Value, SQLError>,
+    ) -> Result<(), SQLError> {
+        for (index, datum) in parsed.datums.iter().enumerate() {
+            if let PLpgSQLDatum::Var(variable) = datum {
+                if let Some(promise) = variable.promise {
+                    self.values[index] = value(promise)?;
+                }
+            }
         }
         Ok(())
     }

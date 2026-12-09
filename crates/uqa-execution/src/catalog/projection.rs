@@ -188,6 +188,9 @@ fn select_relation_rows(
             project_information_schema_rows(projection, relation)?
         }
         VirtualRelation::PgTrigger => build_pg_trigger(context, catalog, resolution)?,
+        VirtualRelation::PgEventTrigger => {
+            return events::database_event_triggers(context, catalog, projection.request)
+        }
         VirtualRelation::PgRewrite => build_pg_rewrite(Some(&output), catalog, resolution)?,
         VirtualRelation::PgRules => build_pg_rules(Some(&output), catalog, resolution)?,
         VirtualRelation::PgTables => build_pg_tables(catalog, resolution)?,

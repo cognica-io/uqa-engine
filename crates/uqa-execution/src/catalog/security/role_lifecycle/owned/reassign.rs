@@ -63,6 +63,7 @@ pub struct ReassignOwnedContext<'a> {
     pub types: TypeLifecycleContext<'a>,
     pub collations: CollationContext<'a>,
     pub text_search: TextSearchContext<'a>,
+    pub event_triggers: crate::catalog::event_triggers::EventTriggerContext<'a>,
     pub foreign: ForeignCreationContext<'a>,
     pub database: DatabasePrivilegeContext<'a>,
 }
@@ -156,6 +157,9 @@ impl ReassignOwnedContext<'_> {
             }
             Some(CatalogObject::Type(oid)) => {
                 types::reassign_type_owner(&self.types, oid, recipient.identity())
+            }
+            Some(CatalogObject::EventTrigger { name, oid }) => {
+                self.event_triggers.reassign_owner(&name, oid, recipient)
             }
             Some(CatalogObject::Schema(name)) => {
                 namespaces::change_schema_owner(&self.schemas, &name, recipient)

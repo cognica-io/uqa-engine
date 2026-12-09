@@ -73,15 +73,6 @@ impl SystemRelation {
         control.check()?;
         let names: &[&str] = match self {
             Self::Projected(relation) => return relation.column_names_with_control(control),
-            Self::PgEventTrigger => &[
-                "oid",
-                "evtname",
-                "evtevent",
-                "evtowner",
-                "evtfoid",
-                "evtenabled",
-                "evttags",
-            ],
             Self::PgPublication => &[
                 "oid",
                 "pubname",

@@ -25,6 +25,16 @@ use crate::catalog::{
 use uqa_core::RelationIdentity;
 
 impl<'a> Fields<'a> {
+    pub fn table_revision(&mut self, column: &'a str, revision: [u8; 16]) {
+        self.text(column);
+        self.scalar(revision);
+    }
+
+    pub fn table_location(&mut self, column: &'a str, location: uqa_core::TupleLocation) {
+        self.text(column);
+        self.scalar(location.to_le_bytes());
+    }
+
     pub fn security_label(&mut self, key: &'a SecurityLabelKey, label: &'a SecurityLabel) {
         self.scalar(key.object.class_id.to_le_bytes());
         self.scalar(key.object.object_id.to_le_bytes());

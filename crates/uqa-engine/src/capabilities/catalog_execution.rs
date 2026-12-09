@@ -100,7 +100,7 @@ impl Engine {
             uqa_execution::storage_errors::storage_error("retain physical catalog rows", &error)
         })?;
         Ok(snapshot
-            .with_physical_catalog(source.catalog)
+            .with_retained_physical_catalog(source.catalog, control.clone())
             .with_large_object_pages(PageSource::Persistent(source.backend), control))
     }
 }

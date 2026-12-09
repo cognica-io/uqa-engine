@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added database event trigger definitions in `pg_event_trigger` and PL/pgSQL handlers for the start and end of DDL commands.
+
 - Added `pg_backend_memory_contexts` and `pg_get_backend_memory_contexts()` to inspect the current session's memory, including prepared plans, cursors and compiled regular expressions.
 - Added `pg_aios` and `pg_get_aios()` to inspect active storage file requests, their byte ranges and their completion status.
 
@@ -71,6 +73,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 
 ### Fixed
+
+- `COMMENT ON` resolves supported catalog targets, including tables and event triggers. Dropping a column removes its description and preserves comments on the table and its other columns.
 
 - PL/pgSQL now identifies trigger handlers by their resolved return type. User-defined types named `trigger` or `event_trigger` work in ordinary functions, and direct handler calls follow PostgreSQL’s strict-argument and error behavior.
 

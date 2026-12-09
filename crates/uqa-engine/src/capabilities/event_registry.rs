@@ -42,6 +42,78 @@ impl Engine {
         }
     }
 }
+impl uqa_execution::catalog::event_triggers::EventTriggerPublication for Engine {
+    fn event_triggers(&self) -> uqa_sql::catalog::events::EventTriggers {
+        self.durable.event_triggers.read().clone()
+    }
+
+    fn event_trigger_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
+        Some(uqa_storage::PersistentStorageSession::new(
+            self.storage.catalog.clone()?,
+            self.storage.backend.clone()?,
+        ))
+    }
+
+    fn publish_event_triggers(&self, definitions: uqa_sql::catalog::events::EventTriggers) {
+        *self.durable.event_triggers.write() = definitions;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl uqa_execution::catalog::event_triggers::EventTriggerTransactions for Engine {
+    fn fire_event_triggers(
+        &self,
+        event: uqa_sql::catalog::events::DatabaseEvent,
+        tag: uqa_sql::ast::CommandTag,
+    ) -> Result<(), uqa_sql::SQLError> {
+        if self.durable.event_triggers.read().is_empty()
+            || self
+                .session
+                .setting(uqa_sql::semantics::parameters::catalog::EVENT_TRIGGERS_SETTING)
+                != "on"
+        {
+            return Ok(());
+        }
+        uqa_execution::catalog::event_triggers::fire(
+            &self.catalog_execution(),
+            &self.routine_invocation_context(),
+            event,
+            tag,
+            self.session_replication_role_is_replica(),
+        )
+    }
+
+    fn change_event_trigger(
+        &self,
+        statement: &uqa_sql::ast::EventTriggerStmt,
+    ) -> Result<(), uqa_sql::SQLError> {
+        self.with_implicit_definition_transaction(|engine| {
+            engine.database_event_trigger_context().execute(statement)
+        })
+    }
+}
+
+impl Engine {
+    pub(crate) fn database_event_trigger_context(
+        &self,
+    ) -> uqa_execution::catalog::event_triggers::EventTriggerContext<'_> {
+        uqa_execution::catalog::event_triggers::EventTriggerContext {
+            catalog: self.catalog_execution(),
+            writer: self,
+            roles: uqa_execution::catalog::security::roles::locking::RoleLockContext {
+                roles: self,
+                session: self,
+            },
+            role_names: self,
+            routine_names: self,
+            authority: self,
+            deletion: self,
+            publication: self,
+            notices: &self.runtime.notices,
+        }
+    }
+}
+
 impl EventCatalogReads for Engine {
     fn read_rules(&self) -> RuleCatalogRead<'_> {
         Box::new(self.durable.rules.read())

@@ -31,6 +31,7 @@ pub(super) enum Tail<'a> {
     ),
     NativeTableLocations(BudgetedMapIter<'a, String, uqa_core::TupleLocation>),
     TextPairs(Iter<'a, (String, String)>),
+    EventTriggerTags(Iter<'a, crate::ast::CommandTag>),
     TextSearchMappings(Iter<'a, (i32, u32)>),
     Wrapper(Wrapper<'a>),
     FunctionBinding(Binding<'a>),
@@ -58,6 +59,12 @@ impl<'a> Tail<'a> {
         }
         match self {
             Self::None => {}
+            Self::EventTriggerTags(values) => {
+                if let Some(tag) = values.next() {
+                    fields.text(tag.name());
+                    return Ok(true);
+                }
+            }
             Self::TextSearchMappings(mappings) => {
                 if let Some(&(token, dictionary)) = mappings.next() {
                     fields.scalar(token.to_le_bytes());
@@ -74,27 +81,23 @@ impl<'a> Tail<'a> {
             }
             Self::NativeTableRevisions(revisions, _) => {
                 if let Some((column, revision)) = revisions.next() {
-                    fields.text(column);
-                    fields.scalar(*revision);
+                    fields.table_revision(column, *revision);
                     return Ok(true);
                 }
             }
             Self::NativeTableLocations(locations) => {
                 if let Some((column, location)) = locations.next() {
-                    fields.text(column);
-                    fields.scalar(location.to_le_bytes());
+                    fields.table_location(column, *location);
                     return Ok(true);
                 }
             }
             Self::TableRevisions(revisions, locations) => {
                 if let Some((column, revision)) = revisions.next() {
-                    fields.text(column);
-                    fields.scalar(*revision);
+                    fields.table_revision(column, *revision);
                     return Ok(true);
                 }
                 if let Some((column, location)) = locations.next() {
-                    fields.text(column);
-                    fields.scalar(location.to_le_bytes());
+                    fields.table_location(column, *location);
                     return Ok(true);
                 }
             }
@@ -152,6 +155,41 @@ impl<'a> Tail<'a> {
 }
 
 impl<'a> CatalogImageReader<'a> {
+    fn event_trigger(
+        &mut self,
+        name: &'a str,
+        row: &'a crate::catalog::events::StoredEventTrigger,
+    ) {
+        self.fields.text(name);
+        self.fields.scalar(row.oid.get().to_le_bytes());
+        self.fields.identity(row.owner);
+        self.fields.scalar(row.function_oid.get().to_le_bytes());
+        self.fields.text(row.enabled.catalog_code());
+        self.fields.text(row.selection.event.name());
+        self.fields.flag(row.selection.tags.is_some());
+        if let Some(tags) = &row.selection.tags {
+            self.fields.count(tags.len());
+            self.tail = Tail::EventTriggerTags(tags.iter());
+        }
+    }
+
+    fn foreign_server(
+        &mut self,
+        key: &'a str,
+        value: &'a crate::catalog::foreign_server::ForeignServerDefinition,
+    ) {
+        self.fields.foreign_server(key, value);
+        self.object_acl_entries(value.metadata.usage_acl.as_deref());
+        self.tail = Tail::Server {
+            options: value.options.iter(),
+            order: value
+                .metadata
+                .option_order
+                .as_ref()
+                .map(|order| order.iter()),
+        };
+    }
+
     fn optional_object_acl(&mut self, acl: Option<&'a [ObjectACLEntry]>) {
         self.fields.flag(acl.is_some());
         self.object_acl_entries(acl);
@@ -189,6 +227,10 @@ impl<'a> CatalogImageReader<'a> {
             Entries::CollationDefinitions(entries) => {
                 let (&oid, change) = entries.next()?;
                 self.fields.collation_definition(oid, change);
+            }
+            Entries::EventTriggers(entries) => {
+                let (name, row) = entries.next()?;
+                self.event_trigger(name, row);
             }
             Entries::Transforms(entries) => {
                 let (&key, row) = entries.next()?;
@@ -233,16 +275,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::ForeignServers(entries) => {
                 let (key, value) = entries.next()?;
-                self.fields.foreign_server(key, value);
-                self.object_acl_entries(value.metadata.usage_acl.as_deref());
-                self.tail = Tail::Server {
-                    options: value.options.iter(),
-                    order: value
-                        .metadata
-                        .option_order
-                        .as_ref()
-                        .map(|order| order.iter()),
-                };
+                self.foreign_server(key, value);
             }
             Entries::GraphOids(entries) => {
                 let (key, value) = entries.next()?;

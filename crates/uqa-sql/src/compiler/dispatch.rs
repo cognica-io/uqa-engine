@@ -160,6 +160,9 @@ fn compile_create_foreign_table_statement(
 
 /// `ALTER TYPE | DOMAIN ... RENAME` changes a type object; other `RENAME` forms change relations, columns, constraints and routines.
 fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    if statement.rename_type() == ObjectType::ObjectEventTrigger {
+        return super::event_triggers::rename(statement).map(Statement::EventTrigger);
+    }
     if statement.rename_type() == ObjectType::ObjectCollation {
         return super::collations::alter(
             statement.object.as_deref(),
@@ -192,6 +195,9 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectEventTrigger {
+        return super::event_triggers::owner(statement).map(Statement::EventTrigger);
+    }
     if statement.object_type() == ObjectType::ObjectCollation {
         return super::collations::owner(statement).map(Statement::Collation);
     }
@@ -223,6 +229,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::UpdateStmt(stmt) => compile_update(stmt).map(Statement::Update),
         NodeEnum::DeleteStmt(stmt) => compile_delete(stmt).map(Statement::Delete),
         NodeEnum::DropStmt(stmt) => compile_drop(stmt),
+        NodeEnum::CreateEventTrigStmt(stmt) => {
+            super::event_triggers::create(stmt).map(Statement::EventTrigger)
+        }
+        NodeEnum::AlterEventTrigStmt(stmt) => {
+            super::event_triggers::set_enabled(stmt).map(Statement::EventTrigger)
+        }
         NodeEnum::CreateTrigStmt(stmt) => {
             compile_create_trigger(stmt).map(Statement::CreateTrigger)
         }
@@ -241,18 +253,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::TruncateStmt(stmt) => compile_truncate(stmt),
         NodeEnum::LockStmt(stmt) => super::locking::compile_lock_table(stmt),
         NodeEnum::TransactionStmt(stmt) => compile_transaction(stmt),
-        NodeEnum::DeclareCursorStmt(stmt) => compile_declare_cursor(stmt),
-        NodeEnum::FetchStmt(stmt) => compile_fetch_cursor(stmt),
-        NodeEnum::ClosePortalStmt(stmt) => Ok(compile_close_cursor(stmt)),
         NodeEnum::CreateSeqStmt(stmt) => {
             compile_create_sequence(stmt).map(Statement::CreateSequence)
         }
         NodeEnum::AlterSeqStmt(stmt) => compile_alter_sequence(stmt).map(Statement::AlterSequence),
         NodeEnum::CreateTableAsStmt(stmt) => compile_create_table_as(stmt),
         NodeEnum::RefreshMatViewStmt(stmt) => compile_refresh_materialized_view(stmt),
-        NodeEnum::PrepareStmt(stmt) => compile_prepare(stmt),
-        NodeEnum::ExecuteStmt(stmt) => compile_execute(stmt),
-        NodeEnum::DeallocateStmt(stmt) => compile_deallocate(stmt),
         NodeEnum::CreateFdwStmt(stmt) => {
             super::foreign_wrappers::compile(stmt).map(Statement::CreateForeignWrapper)
         }
@@ -285,7 +291,6 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::CreateDomainStmt(_)
         | NodeEnum::AlterDomainStmt(_)
         | NodeEnum::DefineStmt(_)
-        | NodeEnum::CommentStmt(_)
         | NodeEnum::CreateEnumStmt(_)
         | NodeEnum::CreateRangeStmt(_)
         | NodeEnum::CompositeTypeStmt(_)
@@ -293,6 +298,10 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
         }
+        NodeEnum::CommentStmt(stmt) => match type_lifecycle::type_object_kind(stmt.objtype()) {
+            Some(kind) => type_lifecycle::compile_type_comment(stmt, kind),
+            None => super::security_labels::compile_comment(stmt).map(Statement::CommentObject),
+        },
         NodeEnum::SecLabelStmt(stmt) => {
             super::security_labels::compile(stmt).map(Statement::SecurityLabel)
         }
@@ -312,6 +321,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
 
 fn compile_role_or_session_statement(node: &NodeEnum) -> Result<Statement> {
     match node {
+        NodeEnum::DeclareCursorStmt(stmt) => compile_declare_cursor(stmt),
+        NodeEnum::FetchStmt(stmt) => compile_fetch_cursor(stmt),
+        NodeEnum::ClosePortalStmt(stmt) => Ok(compile_close_cursor(stmt)),
+        NodeEnum::PrepareStmt(stmt) => compile_prepare(stmt),
+        NodeEnum::ExecuteStmt(stmt) => compile_execute(stmt),
+        NodeEnum::DeallocateStmt(stmt) => compile_deallocate(stmt),
         NodeEnum::NotifyStmt(stmt) => Ok(Statement::Notify {
             channel: stmt.conditionname.clone(),
             payload: stmt.payload.clone(),

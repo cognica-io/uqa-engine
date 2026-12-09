@@ -121,6 +121,7 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)
         | CommandPlan::Collation(_)
+        | CommandPlan::EventTrigger(_)
         | CommandPlan::DropTransform(_)
         | CommandPlan::SecurityLabel(_)
         | CommandPlan::CommentObject(_)

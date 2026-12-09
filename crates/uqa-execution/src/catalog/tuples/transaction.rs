@@ -20,7 +20,7 @@ pub(super) fn require_active(session: &PersistentStorageSession) -> StorageBacke
     Ok(())
 }
 
-pub(super) fn atomic<T>(
+pub(crate) fn atomic<T>(
     session: &PersistentStorageSession,
     operation: impl FnOnce() -> StorageBackendResult<T>,
 ) -> StorageBackendResult<T> {

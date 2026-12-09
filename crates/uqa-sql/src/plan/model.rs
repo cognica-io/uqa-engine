@@ -911,6 +911,7 @@ pub enum CommandPlan {
     CommentObject(crate::ast::ObjectComment),
     TextSearch(crate::ast::TextSearchStmt),
     Collation(crate::ast::CollationStmt),
+    EventTrigger(crate::ast::EventTriggerStmt),
     ReassignOwned(crate::ast::ReassignOwnedStmt),
 }
 

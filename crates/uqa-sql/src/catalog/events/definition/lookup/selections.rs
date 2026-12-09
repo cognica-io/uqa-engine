@@ -66,13 +66,7 @@ impl EventLookupContext<'_> {
             .matching_triggers(&relation, timing, event, row, Some(updated_columns))?
             .into_iter()
             .map(|selected| selected.trigger)
-            .filter(|trigger| {
-                if replica {
-                    trigger.enabled.fires_in_replica()
-                } else {
-                    trigger.enabled.fires_in_origin()
-                }
-            })
+            .filter(|trigger| trigger.enabled.fires(replica))
             .collect())
     }
 
@@ -183,11 +177,8 @@ impl EventLookupContext<'_> {
         Ok(sources.iter().any(|source| {
             triggers.get(source).is_some_and(|entries| {
                 entries.values().any(|trigger| {
-                    (if replica {
-                        trigger.enabled.fires_in_replica()
-                    } else {
-                        trigger.enabled.fires_in_origin()
-                    }) && trigger.definition.row
+                    (trigger.enabled.fires(replica))
+                        && trigger.definition.row
                         && trigger.definition.events.contains(&event)
                 })
             })

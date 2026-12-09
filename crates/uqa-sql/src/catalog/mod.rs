@@ -464,6 +464,15 @@ impl VirtualRelation {
                 "tgoldtable" => Inline(ColumnType::Name),
                 "tgnewtable" => Inline(ColumnType::Name),
             ],
+            Self::PgEventTrigger => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "evtname" => Inline(ColumnType::Name),
+                "evtevent" => Inline(ColumnType::Name),
+                "evtowner" => Inline(ColumnType::Oid),
+                "evtfoid" => Inline(ColumnType::Oid),
+                "evtenabled" => Inline(ColumnType::InternalChar),
+                "evttags" => Array(ColumnType::Text),
+            ],
             Self::PgRewrite => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "rulename" => Inline(ColumnType::Name),

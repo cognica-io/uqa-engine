@@ -7,9 +7,11 @@
 //! `pg_trigger`, `pg_rewrite`, and their definition helpers.
 
 mod cache;
+mod database;
 pub(crate) use cache::catalog_triggers;
 pub(super) use cache::view_by_oid;
 pub(in crate::catalog) use cache::EventDefinitions;
+pub(super) use database::database_event_triggers;
 mod rules;
 #[cfg(test)]
 mod tests;

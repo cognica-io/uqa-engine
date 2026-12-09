@@ -294,6 +294,13 @@ impl Engine {
                 &snapshot.text_search_definitions,
             )?,
         );
+        snapshot.event_triggers = CatalogGeneration::new(
+            uqa_execution::catalog::event_triggers::persistence::merge_private(
+                catalog,
+                &current.event_triggers,
+                &snapshot.event_triggers,
+            )?,
+        );
         snapshot.collation_definitions =
             CatalogGeneration::new(uqa_execution::catalog::collations::merge_private(
                 catalog,

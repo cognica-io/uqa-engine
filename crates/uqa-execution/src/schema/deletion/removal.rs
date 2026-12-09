@@ -31,88 +31,14 @@ impl DeletionPlan {
         let mut tables_removed = false;
         let mut routines = routines.iter();
         for (position, object) in self.steps.iter().enumerate() {
-            match object {
-                CatalogObject::Relation { identity, kind, .. } => {
-                    tables_removed |= *kind == RelationKind::Table;
-                    remove_relation(context, identity, *kind)?;
-                }
-                CatalogObject::Column {
-                    relation,
-                    kind,
-                    name,
-                } => remove_column(context, relation, *kind, name)?,
-                CatalogObject::Type(oid) => {
-                    remove_types(&context.domains, &BTreeSet::from([*oid]))?;
-                }
-                CatalogObject::RelationConstraint {
-                    relation,
-                    kind,
-                    name,
+            remove_object(context, object, &mut routines)?;
+            tables_removed |= matches!(
+                object,
+                CatalogObject::Relation {
+                    kind: RelationKind::Table,
                     ..
-                } => remove_relation_constraint(context, relation, *kind, name)?,
-                CatalogObject::DomainConstraint { domain, name, .. } => {
-                    remove_domain_constraint(&context.domains, *domain, name)?;
                 }
-                CatalogObject::ColumnDefault {
-                    relation,
-                    kind,
-                    column,
-                } => remove_column_default(context, relation, *kind, column)?,
-                CatalogObject::Routine { .. } => remove_routine(context, routines.next())?,
-                CatalogObject::Rule { relation, name, .. } => {
-                    context.tables.events.drop_rule(&DropRule {
-                        name: name.clone(),
-                        table: relation.qualified_name(),
-                        if_exists: false,
-                        cascade: false,
-                    })?;
-                }
-                CatalogObject::Trigger { relation, name, .. } => {
-                    context.tables.events.drop_trigger(&DropTrigger {
-                        name: name.clone(),
-                        table: relation.qualified_name(),
-                        if_exists: false,
-                        cascade: false,
-                    })?;
-                }
-                CatalogObject::Collation(oid) => remove_collation(context, *oid)?,
-                CatalogObject::Policy { relation, oid } => {
-                    crate::schema::table_alteration::row_security::remove_dependent(
-                        &context.tables.sequences.dependencies.schema,
-                        relation,
-                        *oid,
-                    )?;
-                }
-                CatalogObject::TextSearch(address) => {
-                    crate::catalog::text_search::remove(context.text_search, *address)?;
-                }
-                CatalogObject::Transform(key) => {
-                    crate::catalog::transforms::remove(context.transforms, *key)?;
-                }
-                CatalogObject::LargeObject(oid) => {
-                    context
-                        .large_objects
-                        .remove_locked(*oid, &ProductionControl::uncontrolled())?;
-                }
-                CatalogObject::DefaultACL(key) => {
-                    crate::catalog::security::default_acl::remove(context.default_acls, *key)?;
-                }
-                CatalogObject::Schema(name) => remove_schema(context, name)?,
-                CatalogObject::ForeignServer { name, object_id } => {
-                    context.foreign_servers.remove(name, *object_id)?;
-                }
-                CatalogObject::UserMapping { key, object_id } => {
-                    context
-                        .foreign_servers
-                        .remove_user_mapping(*key, *object_id)?;
-                }
-                CatalogObject::ForeignWrapper { name, object_id } => {
-                    context.foreign_wrappers.remove(name, *object_id)?;
-                }
-                CatalogObject::ArrayType { .. }
-                | CatalogObject::RowType { .. }
-                | CatalogObject::RangeCast => {}
-            }
+            );
             if Some(position) == last_column {
                 publish_routine_rewrites(context, rewritten.take())?;
             }
@@ -143,6 +69,100 @@ impl DeletionPlan {
     }
 }
 
+fn remove_object(
+    context: &CatalogRemovalContext<'_>,
+    object: &CatalogObject,
+    routines: &mut std::slice::Iter<'_, RoutineDropTarget>,
+) -> Result<(), SQLError> {
+    match object {
+        CatalogObject::Relation { identity, kind, .. } => {
+            remove_relation(context, identity, *kind)?;
+        }
+        CatalogObject::Column {
+            relation,
+            kind,
+            name,
+        } => remove_column(context, relation, *kind, name)?,
+        CatalogObject::Type(oid) => {
+            remove_types(&context.domains, &BTreeSet::from([*oid]))?;
+        }
+        CatalogObject::RelationConstraint {
+            relation,
+            kind,
+            name,
+            ..
+        } => remove_relation_constraint(context, relation, *kind, name)?,
+        CatalogObject::DomainConstraint { domain, name, .. } => {
+            remove_domain_constraint(&context.domains, *domain, name)?;
+        }
+        CatalogObject::ColumnDefault {
+            relation,
+            kind,
+            column,
+        } => remove_column_default(context, relation, *kind, column)?,
+        CatalogObject::Routine { .. } => remove_routine(context, routines.next())?,
+        CatalogObject::Rule { relation, name, .. } => {
+            context.tables.events.drop_rule(&DropRule {
+                name: name.clone(),
+                table: relation.qualified_name(),
+                if_exists: false,
+                cascade: false,
+            })?;
+        }
+        CatalogObject::Trigger { relation, name, .. } => {
+            context.tables.events.drop_trigger(&DropTrigger {
+                name: name.clone(),
+                table: relation.qualified_name(),
+                if_exists: false,
+                cascade: false,
+            })?;
+        }
+        CatalogObject::Collation(oid) => {
+            crate::catalog::collations::remove(context.collations, *oid)?;
+        }
+        CatalogObject::Policy { relation, oid } => {
+            crate::schema::table_alteration::row_security::remove_dependent(
+                &context.tables.sequences.dependencies.schema,
+                relation,
+                *oid,
+            )?;
+        }
+        CatalogObject::TextSearch(address) => {
+            crate::catalog::text_search::remove(context.text_search, *address)?;
+        }
+        CatalogObject::Transform(key) => {
+            crate::catalog::transforms::remove(context.transforms, *key)?;
+        }
+        CatalogObject::EventTrigger { name, oid } => {
+            crate::catalog::event_triggers::remove(context.event_triggers, name, *oid)?;
+        }
+        CatalogObject::LargeObject(oid) => {
+            context
+                .large_objects
+                .remove_locked(*oid, &ProductionControl::uncontrolled())?;
+        }
+        CatalogObject::DefaultACL(key) => {
+            crate::catalog::security::default_acl::remove(context.default_acls, *key)?;
+        }
+        CatalogObject::Schema(name) => remove_schema(context, name)?,
+        CatalogObject::ForeignServer { name, object_id } => {
+            context.foreign_servers.remove(name, *object_id)?;
+        }
+        CatalogObject::UserMapping { key, object_id } => {
+            context
+                .foreign_servers
+                .remove_user_mapping(*key, *object_id)?;
+        }
+        CatalogObject::ForeignWrapper { name, object_id } => {
+            context.foreign_wrappers.remove(name, *object_id)?;
+        }
+        CatalogObject::ArrayType { .. }
+        | CatalogObject::RowType { .. }
+        | CatalogObject::RangeCast => {}
+    }
+    Ok(())
+}
+
 /// Publish the rewritten bodies of surviving routines once, and refresh the stored `MERGE` plans that name removed targets.
 fn publish_routine_rewrites(
     context: &CatalogRemovalContext<'_>,
@@ -168,16 +188,6 @@ fn remove_routine(
         &context.tables.routines,
         std::slice::from_ref(target),
     )
-}
-
-fn remove_collation(context: &CatalogRemovalContext<'_>, oid: u32) -> Result<(), SQLError> {
-    crate::catalog::collations::remove(context.collations, oid)?;
-    crate::catalog::comments::remove(
-        context.comments,
-        uqa_sql::catalog::dependencies::COLLATION_CLASS,
-        &BTreeSet::from([oid]),
-    )?;
-    Ok(())
 }
 
 fn remove_relation(

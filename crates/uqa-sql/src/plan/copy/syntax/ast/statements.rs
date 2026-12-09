@@ -371,6 +371,7 @@ syntax_enum!(observe crate::ast::Statement {
     CreateTransform(value0),
     TextSearch(value0),
     Collation(value0),
+    EventTrigger(value0),
     DropTransform(value0),
     SecurityLabel(value0),
     CommentObject(value0),

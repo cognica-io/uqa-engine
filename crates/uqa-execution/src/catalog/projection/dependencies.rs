@@ -84,6 +84,7 @@ impl CatalogDependencies {
         builder.record_indexes()?;
         builder.record_routines()?;
         builder.record_triggers()?;
+        builder.record_event_triggers();
         builder.record_rules()?;
         builder.record_shared()?;
         let DependencyBuilder {

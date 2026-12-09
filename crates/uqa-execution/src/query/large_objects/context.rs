@@ -170,7 +170,10 @@ impl LargeObjectContext<'_> {
         let storage = self.state.page_control(control)?;
         self.state.descriptors().lock().unlink(oid);
         self.state.change_pages(oid, PageChange::Clear, &storage)?;
-        comments::remove(self.comments, LARGE_OBJECT_CLASS, &[oid].into())?;
+        comments::remove(
+            self.comments,
+            [ObjectAddress::whole(LARGE_OBJECT_CLASS, oid)],
+        )?;
         if let Some(catalog) = self.catalog {
             persist(catalog, oid, None)?;
         }

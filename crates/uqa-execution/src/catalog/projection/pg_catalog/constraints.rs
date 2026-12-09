@@ -30,7 +30,7 @@ pub(crate) fn build_requested_pg_constraint(
     if let Some(source) = &catalog.physical_catalog {
         let mut rows = Vec::new();
         crate::catalog::tuples::visit(
-            source.as_ref(),
+            source.catalog.as_ref(),
             uqa_sql::schema::constraint_metadata::CatalogOidClass::Constraint,
             &mut |_, payload| {
                 if let Some(tuple) = ConstraintTuple::read_selected(

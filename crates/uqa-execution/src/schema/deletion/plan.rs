@@ -105,6 +105,7 @@ impl DeletionPlan {
                 | CatalogObject::Routine { .. }
                 | CatalogObject::Schema(_)
                 | CatalogObject::Transform(_)
+                | CatalogObject::EventTrigger { .. }
                 | CatalogObject::Collation(_)
                 | CatalogObject::TextSearch(_)
                 | CatalogObject::LargeObject(_)
@@ -290,6 +291,7 @@ fn removed_with_another_target(
         | CatalogObject::Routine { .. }
         | CatalogObject::Schema(_)
         | CatalogObject::Transform(_)
+        | CatalogObject::EventTrigger { .. }
         | CatalogObject::Collation(_)
         | CatalogObject::TextSearch(_)
         | CatalogObject::LargeObject(_)

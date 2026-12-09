@@ -17,6 +17,10 @@ use uqa_sql::catalog::dependencies::{
 /// A user object of the catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogObject {
+    EventTrigger {
+        name: String,
+        oid: u32,
+    },
     Relation {
         identity: RelationIdentity,
         kind: RelationKind,
@@ -192,7 +196,8 @@ impl CatalogObjects {
             | ATTRIBUTE_DEFAULT_CLASS
             | POLICY_CLASS
             | REWRITE_CLASS
-            | TRIGGER_CLASS => self.member_object(address),
+            | TRIGGER_CLASS
+            | uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS => self.member_object(address),
             _ => None,
         }
     }
@@ -271,6 +276,10 @@ impl CatalogObjects {
                 relation: owner, ..
             } => CatalogObject::Policy {
                 relation: self.relation(*owner)?.identity.clone(),
+                oid: address.object_id,
+            },
+            MemberObject::EventTrigger(name) => CatalogObject::EventTrigger {
+                name: name.clone(),
                 oid: address.object_id,
             },
             MemberObject::RangeCast { .. } => CatalogObject::RangeCast,

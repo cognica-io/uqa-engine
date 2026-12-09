@@ -23,7 +23,7 @@ use uqa_sql::catalog::{
     composite_type::StoredComposite,
     domain::StoredDomain,
     enum_type::StoredEnum,
-    events::{RuleCatalog, TriggerCatalog},
+    events::{CapturedEventTriggers, EventTriggers, RuleCatalog, TriggerCatalog},
     foreign_server::ForeignServers,
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::ForeignWrappers,
@@ -85,6 +85,7 @@ catalog_sources! {
     parameter_grants: ParameterGrants => CapturedParameterGrants, ParameterGrants::capture;
     security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
+    event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;
     collation_definitions: CollationDefinitions => CapturedCollationDefinitions, CollationDefinitions::capture;

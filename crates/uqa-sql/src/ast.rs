@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 mod acl_role_specification;
 mod array_access;
 mod assignment_target;
+mod command_tag;
 mod composites;
 mod constraints;
 mod cte;
@@ -21,6 +22,7 @@ mod definition_option;
 mod domains;
 mod enum_functions;
 mod enums;
+mod event_triggers;
 mod events;
 mod expressions;
 mod foreign_wrappers;
@@ -69,6 +71,7 @@ pub use assignment_target::{
     MultipleAssignmentTargets,
 };
 pub use collations::{AlterCollationAction, CollationOption, CollationStmt};
+pub use command_tag::CommandTag;
 pub use composites::*;
 pub use constraints::*;
 pub use cte::*;
@@ -76,6 +79,7 @@ pub use definition_option::{DefinitionOption, DefinitionOptionValue};
 pub use domains::*;
 pub use enum_functions::EnumFunctionOperation;
 pub use enums::*;
+pub use event_triggers::{EventTriggerFilter, EventTriggerStmt};
 pub use events::*;
 pub use expressions::*;
 pub use foreign_wrappers::*;
@@ -781,6 +785,7 @@ pub enum Statement {
     CommentObject(ObjectComment),
     TextSearch(TextSearchStmt),
     Collation(CollationStmt),
+    EventTrigger(EventTriggerStmt),
     ReassignOwned(ReassignOwnedStmt),
 }
 
@@ -898,10 +903,14 @@ pub enum UserMappingAction {
 
 impl UserMappingAction {
     pub(crate) fn command_tag(&self) -> &'static str {
+        self.resolved_tag().name()
+    }
+
+    pub(crate) const fn resolved_tag(&self) -> CommandTag {
         match self {
-            Self::Create { .. } => "CREATE USER MAPPING",
-            Self::Alter { .. } => "ALTER USER MAPPING",
-            Self::Drop { .. } => "DROP USER MAPPING",
+            Self::Create { .. } => CommandTag::CreateUserMapping,
+            Self::Alter { .. } => CommandTag::AlterUserMapping,
+            Self::Drop { .. } => CommandTag::DropUserMapping,
         }
     }
 }

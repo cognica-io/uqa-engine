@@ -96,6 +96,7 @@ pub(super) fn describe(
         | POLICY_CLASS
         | REWRITE_CLASS
         | TRIGGER_CLASS
+        | uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS
         | ROLE_MEMBERSHIP_CLASS => {
             member_description(context, objects, object.class_id, object.object_id)?
         }
@@ -215,6 +216,7 @@ fn member_description(
             name,
             relation: oid,
         } => relation(*oid)?.map(|relation| format!("policy {name} on {relation}")),
+        MemberObject::EventTrigger(name) => Some(format!("event trigger {name}")),
         MemberObject::RangeCast { .. } => None,
         MemberObject::Membership { member, role } => objects
             .role_name(*member)

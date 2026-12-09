@@ -41,6 +41,7 @@ impl Engine {
                 owners: self,
                 renames: self,
                 transforms: self,
+                event_triggers: self,
                 text_search: self,
                 collations: self,
                 inputs: self,

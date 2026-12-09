@@ -77,6 +77,7 @@ const DATABASE: [u8; 8] = *b"UQADBA01";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
+const EVENT_TRIGGERS: [u8; 8] = *b"UQAETG01";
 const TEXT_SEARCH_DEFINITIONS: [u8; 8] = *b"UQATSC01";
 const COLLATION_DEFINITIONS: [u8; 8] = *b"UQACLD01";
 const LARGE_OBJECTS: [u8; 8] = *b"UQALOM01";
@@ -287,6 +288,13 @@ catalog_image!(
     Transforms,
     TRANSFORMS,
     transforms
+);
+catalog_image!(
+    super::events::CapturedEventTriggers,
+    super::events::EventTriggers,
+    EventTriggers,
+    EVENT_TRIGGERS,
+    event_triggers
 );
 catalog_image!(
     super::security::large_objects::CapturedLargeObjects,

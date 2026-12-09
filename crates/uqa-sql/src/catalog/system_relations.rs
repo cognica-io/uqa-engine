@@ -88,7 +88,6 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgEventTrigger => ("pg_catalog", "pg_event_trigger", i64::from(super::dependencies::EVENT_TRIGGER_CLASS), Table, 86, 1881),
     PgPublication => ("pg_catalog", "pg_publication", i64::from(super::dependencies::PUBLICATION_CLASS), Table, 88, 1913),
     PgSubscription => ("pg_catalog", "pg_subscription", i64::from(super::dependencies::SUBSCRIPTION_CLASS), Table, 89, 1937),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, View, 90, 1969),
@@ -293,8 +292,8 @@ impl SystemRelation {
     const fn security_label_view_sources() -> &'static [Self] {
         use SystemRelation::Projected as P;
         use VirtualRelation::{
-            PgAttribute, PgAuthid, PgClass, PgDatabase, PgLanguage, PgNamespace, PgProc,
-            PgSecLabel, PgShSecLabel, PgTablespace, PgType,
+            PgAttribute, PgAuthid, PgClass, PgDatabase, PgEventTrigger, PgLanguage, PgNamespace,
+            PgProc, PgSecLabel, PgShSecLabel, PgTablespace, PgType,
         };
         &[
             P(PgSecLabel),
@@ -317,7 +316,7 @@ impl SystemRelation {
             P(PgSecLabel),
             P(PgNamespace),
             P(PgSecLabel),
-            Self::PgEventTrigger,
+            P(PgEventTrigger),
             P(PgSecLabel),
             Self::PgPublication,
             P(PgShSecLabel),

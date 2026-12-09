@@ -25,11 +25,17 @@ pub enum AlterRelationCommand {
 
 impl AlterRelationCommand {
     pub const fn command_tag(self) -> &'static str {
+        self.resolved_tag().name()
+    }
+
+    pub(crate) const fn resolved_tag(self) -> super::CommandTag {
         match self {
-            Self::Table => "ALTER TABLE",
-            Self::View(super::AlterViewKind::View) => "ALTER VIEW",
-            Self::View(super::AlterViewKind::MaterializedView) => "ALTER MATERIALIZED VIEW",
-            Self::ForeignTable => "ALTER FOREIGN TABLE",
+            Self::Table => super::CommandTag::AlterTable,
+            Self::View(super::AlterViewKind::View) => super::CommandTag::AlterView,
+            Self::View(super::AlterViewKind::MaterializedView) => {
+                super::CommandTag::AlterMaterializedView
+            }
+            Self::ForeignTable => super::CommandTag::AlterForeignTable,
         }
     }
 }

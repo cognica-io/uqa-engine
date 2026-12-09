@@ -17,6 +17,7 @@ pub mod comments;
 pub mod composite_type;
 pub mod domain;
 pub mod enum_type;
+pub mod event_triggers;
 pub mod foreign;
 pub mod hierarchy;
 pub mod identity;
@@ -67,7 +68,7 @@ pub struct CatalogReadView {
     /// The owning session's catalog records, read only inside its retained statement transaction.
     prepared_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     /// Physical system-catalog rows at the query's committed boundary and private root. Current name/authority inquiries continue to use definitions.
-    physical_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
+    physical_catalog: Option<Arc<PhysicalCatalogRows>>,
     large_object_pages: Option<(
         large_objects::PageSource,
         uqa_storage::read_control::StorageReadControl,
@@ -76,6 +77,11 @@ pub struct CatalogReadView {
     sequence_positions: Option<Arc<crate::row_locks::RowLockManager>>,
     /// The committed value records of sequences, which also move without a catalog change. A sequence's state is read from them when no position covers it.
     latest_sequence_values: Option<Arc<dyn sequence::latest_values::LatestSequenceValues>>,
+}
+
+struct PhysicalCatalogRows {
+    catalog: Arc<dyn uqa_storage::CatalogFacade>,
+    control: Option<uqa_storage::read_control::StorageReadControl>,
 }
 
 /// Immutable definitions and the descriptors derived only from those definitions share one lifetime.
@@ -196,6 +202,7 @@ pub struct CatalogDefinitionSnapshot {
     pub parameter_grants: RetainedValue<uqa_sql::catalog::security::parameters::ParameterGrants>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
+    pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,
@@ -266,7 +273,23 @@ impl CatalogReadView {
 
     #[must_use]
     pub fn with_physical_catalog(mut self, catalog: Arc<dyn uqa_storage::CatalogFacade>) -> Self {
-        self.physical_catalog = Some(catalog);
+        self.physical_catalog = Some(Arc::new(PhysicalCatalogRows {
+            catalog,
+            control: None,
+        }));
+        self
+    }
+
+    #[must_use]
+    pub fn with_retained_physical_catalog(
+        mut self,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        control: uqa_storage::read_control::StorageReadControl,
+    ) -> Self {
+        self.physical_catalog = Some(Arc::new(PhysicalCatalogRows {
+            catalog,
+            control: Some(control),
+        }));
         self
     }
 

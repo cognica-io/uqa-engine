@@ -24,7 +24,7 @@ pub fn reserve_catalog_oid(
         let oid = allocate()?;
         let public_oid = u32::try_from(oid)
             .ok()
-            .filter(|oid| *oid >= 16_384)
+            .filter(|oid| *oid >= uqa_sql::catalog::oids::FIRST_NORMAL_OBJECT_ID)
             .ok_or_else(|| SQLError::Internal(format!("invalid {kind} OID allocation")))?;
         if in_use(oid)? {
             continue;
