@@ -56,6 +56,9 @@ pub mod wait_events;
 pub(crate) use type_production::is_system_catalog_type_oid;
 pub use type_production::system_catalog_domain_with_control;
 
+/// Namespace of PostgreSQL's system catalogs and bootstrap types.
+pub const PG_CATALOG_SCHEMA: &str = "pg_catalog";
+
 /// Namespace of the Apache AGE catalog relations, types, and functions.
 pub const AG_CATALOG_SCHEMA: &str = "ag_catalog";
 
@@ -1206,7 +1209,10 @@ pub mod shell_type;
 /// Namespaces the engine implements without a durable schema row: the
 /// `PostgreSQL` system schemas and the Apache AGE catalog schema.
 pub fn is_virtual_system_schema(name: &str) -> bool {
-    matches!(name, "pg_catalog" | "information_schema" | "ag_catalog")
+    matches!(
+        name,
+        PG_CATALOG_SCHEMA | "information_schema" | AG_CATALOG_SCHEMA
+    )
 }
 
 pub mod view;

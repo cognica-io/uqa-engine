@@ -68,10 +68,17 @@ async fn trigger_handler_type_with_work(
         return Ok(None);
     };
     control.check()?;
-    let canonical =
-        crate::type_resolution::canonical_routine_type_name_with_work(type_name, control, work)
-            .await?;
-    Ok(ExpressionPseudoType::from_name(&canonical).filter(|ty| ty.is_trigger_handler()))
+    // Registration stores user-defined types by object identity and bootstrap pseudo-types by
+    // catalog name. Parsed declarations can still carry the qualified or quoted identifier.
+    let Some(result) = crate::catalog::work::reference(type_name, control, work).await? else {
+        return Ok(None);
+    };
+    if result.schema.is_some_and(|schema| {
+        schema != uqa_core::RelationName::decoded(crate::catalog::PG_CATALOG_SCHEMA)
+    }) {
+        return Ok(None);
+    }
+    Ok(ExpressionPseudoType::from_identifier(result.name).filter(|ty| ty.is_trigger_handler()))
 }
 
 pub trait RoutineTypeCatalog {

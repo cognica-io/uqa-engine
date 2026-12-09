@@ -296,6 +296,34 @@ fn trigger_definition(name: &str, identity: u8) -> CreateFunction {
 }
 
 #[test]
+fn trigger_result_catalog_identifiers_borrow_their_declaration() {
+    use crate::ast::{ExpressionPseudoType as P, FunctionReturns};
+    let mut routine = trigger_definition("public.handler", 1);
+    let memory = MemoryBudget::new(0);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    for (name, expected) in [
+        ("trigger", Some(P::Trigger)),
+        (r#""pg_catalog"."event_trigger""#, Some(P::EventTrigger)),
+        (r#"public."trigger""#, None),
+        (r#""PG_CATALOG".trigger"#, None),
+        (r#""TRIGGER""#, None),
+        ("trigger[]", None),
+    ] {
+        routine.returns = FunctionReturns::Scalar {
+            type_name: name.into(),
+        };
+        assert_eq!(
+            crate::routines::declaration::trigger_handler_type(&routine, &control).unwrap(),
+            expected,
+            "{name}"
+        );
+    }
+    token.cancel();
+    assert!(crate::routines::declaration::trigger_handler_type(&routine, &control).is_err());
+}
+
+#[test]
 fn native_legacy_trigger_names_preserve_quoted_identity_without_rebinding() {
     for (stored, requested) in [
         ("public.fire", r#""public"."fire""#),
