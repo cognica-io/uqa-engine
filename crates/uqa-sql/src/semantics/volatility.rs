@@ -172,6 +172,13 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    if let Some(operation) =
+        crate::catalog::builtin_routines::SequenceFunction::for_call(identity, binding)
+    {
+        let entry = operation.signatures().next().expect("sequence procedure");
+        return FunctionVolatility::from_catalog_code(entry.volatility)
+            .expect("bootstrap procedure volatility");
+    }
     let backend = match binding {
         Some(binding) => match binding.dispatch {
             Some(crate::ast::FunctionDispatch::Backend(op)) => Some(op),
@@ -344,10 +351,6 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "pg_notify"
             | "pg_notification_queue_usage"
             | "array_sample"
-            | "nextval"
-            | "currval"
-            | "lastval"
-            | "setval"
             | "pg_collation_actual_version"
             | "pg_get_sequence_data"
             | "pg_sequence_last_value"

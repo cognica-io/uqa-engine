@@ -39,31 +39,38 @@ pub fn canonical_virtual_relation_reference(reference: &str) -> Option<String> {
 }
 
 pub fn sequence_function_reference_mut(expression: &mut ScalarExpr) -> Option<&mut String> {
-    let ScalarExpr::Func { name, args, .. } = expression else {
+    let ScalarExpr::Func {
+        name,
+        binding,
+        args,
+        ..
+    } = expression
+    else {
         return None;
     };
-    if !is_sequence_function(name) {
+    if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+        name,
+        binding.as_ref(),
+    ) {
         return None;
     }
     regclass_literal_mut(args.first_mut()?)
 }
 
-pub(crate) fn is_sequence_function(name: &str) -> bool {
-    let local = match name.split_once('.') {
-        Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
-        None => name,
-        Some(_) => return false,
-    };
-    ["nextval", "currval", "setval"]
-        .iter()
-        .any(|name| local.eq_ignore_ascii_case(name))
-}
-
 pub fn sequence_function_reference(expression: &ScalarExpr) -> Option<&str> {
-    let ScalarExpr::Func { name, args, .. } = expression else {
+    let ScalarExpr::Func {
+        name,
+        binding,
+        args,
+        ..
+    } = expression
+    else {
         return None;
     };
-    if !is_sequence_function(name) {
+    if !crate::catalog::builtin_routines::SequenceFunction::references_sequence(
+        name,
+        binding.as_ref(),
+    ) {
         return None;
     }
     let mut expression = args.first()?;

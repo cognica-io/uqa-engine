@@ -344,13 +344,19 @@ fn function_may_mutate_engine(
         || context
             .catalog
             .registered_runtime_function_may_mutate_engine(&identity);
-    let temporary_sequence_call = matches!(dispatch_name.as_ref(), "nextval" | "setval")
-        && sequence_function_targets_temporary(context, args)?;
+    use crate::catalog::builtin_routines::SequenceFunction;
+    let sequence = SequenceFunction::for_call(name, binding);
+    let writes_sequence = matches!(
+        sequence,
+        Some(SequenceFunction::Next | SequenceFunction::Set)
+    );
+    let temporary_sequence_call =
+        writes_sequence && sequence_function_targets_temporary(context, args)?;
     let large_object = super::large_objects::LargeObjectFunction::named(&dispatch_name);
     let builtin_requires_mutating_execution = large_object
         .is_some_and(|function| function.touches_session_or_database())
         || matches!(dispatch_name.as_ref(), "random" | "setseed" | "pg_notify")
-        || (matches!(dispatch_name.as_ref(), "nextval" | "setval") && !temporary_sequence_call);
+        || (writes_sequence && !temporary_sequence_call);
     let sql_routine_mutates = classification.include_session_mutations
         && sql_routine_may_mutate_engine(
             context,
@@ -360,12 +366,8 @@ fn function_may_mutate_engine(
             visiting_routines,
             classification,
         )?;
-    let requires_transaction = classification.include_transaction_scopes
-        && (large_object.is_some()
-            || matches!(
-                dispatch_name.as_ref(),
-                "nextval" | "currval" | "lastval" | "setval"
-            ));
+    let requires_transaction =
+        classification.include_transaction_scopes && (large_object.is_some() || sequence.is_some());
     Ok(mutates_database_directly
         || requires_transaction
         || (classification.include_session_mutations

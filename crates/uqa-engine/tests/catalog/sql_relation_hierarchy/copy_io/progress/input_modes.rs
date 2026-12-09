@@ -16,6 +16,40 @@ struct InputCase {
 }
 
 #[rstest::rstest]
+fn a_stored_default_and_view_keep_the_selected_nextval_overload(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = copy_engine(provider, &directory.path().join("overloads.db"));
+    exec(&db, "CREATE SCHEMA copy_shadow;
+        CREATE FUNCTION copy_shadow.nextval(text) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT upper($1) $$;
+        SET search_path TO copy_shadow, pg_catalog, public;
+        CREATE SEQUENCE ticks;
+        CREATE TABLE base(id bigint DEFAULT pg_catalog.nextval('ticks'::regclass), label text DEFAULT nextval('no such sequence'::text));
+        CREATE VIEW labels AS SELECT nextval('not an object'::text) AS label;
+        ALTER FUNCTION nextval(text) RENAME TO tag;
+        INSERT INTO base DEFAULT VALUES");
+    assert_eq!(
+        db.copy_from("COPY base(id) FROM STDIN", &b"8\n"[..])
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        super::copy_to_string(
+            &db,
+            "COPY (SELECT id,label FROM base ORDER BY id) TO STDOUT"
+        ),
+        "1\tNO SUCH SEQUENCE\n8\tNO SUCH SEQUENCE\n"
+    );
+    assert_eq!(
+        super::copy_to_string(&db, "COPY (SELECT label FROM labels) TO STDOUT"),
+        "NOT AN OBJECT\n"
+    );
+    let dependency = db.sql("SELECT EXISTS (SELECT FROM pg_depend AS d JOIN pg_rewrite AS r ON r.oid=d.objid WHERE r.ev_class='labels'::regclass AND d.refclassid='pg_proc'::regclass AND d.refobjid='tag(text)'::regprocedure) AS present", &[]).unwrap();
+    assert_eq!(dependency.rows[0]["present"], Value::Bool(true));
+}
+
+#[rstest::rstest]
 fn conversion_and_unique_checks_follow_the_actual_insert_order(
     #[values(0, 1, 2, 3)] provider: usize,
     #[values(false, true)] immediate: bool,

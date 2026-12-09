@@ -104,6 +104,7 @@ fn evaluate(
             }
         }
     }
+    let sequence = crate::catalog::builtin_routines::SequenceFunction::for_call(name, binding);
     let name = binding.map_or(name, |binding| binding.name.as_ref());
     let metadata = binding.and_then(|binding| context.builtin_metadata(binding));
     let _interval_style = if evaluation == BuiltinEvaluation::Admitted {
@@ -133,8 +134,9 @@ fn evaluate(
             let arguments = arguments
                 .into_uncontrolled()
                 .expect("ordinary bound arguments");
-            let value =
-                super::eval_function_call_inner(name, arguments, context, false, collation)?;
+            let value = super::eval_function_call_inner(
+                name, arguments, context, false, collation, sequence,
+            )?;
             control.finish(value, None)?
         }
         BuiltinEvaluation::Admitted => {
@@ -146,10 +148,24 @@ fn evaluate(
                         name, &arguments,
                     ));
                 };
-                eval_scalar(&identity, &positional, control, context, collation)?
+                eval_scalar(
+                    &identity,
+                    &positional,
+                    control,
+                    context,
+                    collation,
+                    sequence,
+                )?
             } else {
                 let evaluated = MovedArguments::new(arguments, control)?;
-                eval_scalar(&identity, &evaluated.values, control, context, collation)?
+                eval_scalar(
+                    &identity,
+                    &evaluated.values,
+                    control,
+                    context,
+                    collation,
+                    sequence,
+                )?
             }
         }
     };
@@ -240,15 +256,16 @@ fn eval_scalar(
     control: &ProductionControl<'_>,
     context: &super::EvalContext<'_>,
     collation: u32,
+    sequence: Option<crate::catalog::builtin_routines::SequenceFunction>,
 ) -> Result<Produced<Value>> {
     let name = crate::semantics::native_routine_candidate(identity);
     if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
         let value = super::age_lifecycle_value(command, arguments, context)?;
         return Ok(control.finish(value, None)?);
     }
-    if matches!(name, "nextval" | "currval" | "lastval" | "setval") {
+    if let Some(operation) = sequence {
         return super::super::scalar_dispatch::eval_sequence_function_with_control(
-            name, arguments, context, control,
+            operation, arguments, context, control,
         );
     }
     super::super::scalar_dispatch::eval_generated_scalar_function_with_context(

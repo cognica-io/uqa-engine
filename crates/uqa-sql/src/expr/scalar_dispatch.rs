@@ -7,6 +7,7 @@
 //! Stateful sequence dispatch and built-in function-family routing.
 
 use super::{to_i64, value_to_string_with_control, EvalContext, Result, SQLError, Value};
+use crate::catalog::builtin_routines::SequenceFunction;
 
 use uqa_core::memory::{Produced, ProductionControl};
 
@@ -31,51 +32,55 @@ const FAMILIES: &[ScalarDispatcher] = &[
 /// Dispatch table for built-in scalar SQL functions. Function
 /// names are lower-cased before lookup.
 pub(super) fn eval_sequence_function(
-    name: &str,
+    operation: SequenceFunction,
     args: &[Value],
     ctx: &EvalContext<'_>,
 ) -> Result<Value> {
-    eval_sequence_function_with_control(name, args, ctx, &ProductionControl::uncontrolled())
+    eval_sequence_function_with_control(operation, args, ctx, &ProductionControl::uncontrolled())
         .map(|value| value.into_uncontrolled().expect("ordinary sequence result"))
 }
 
 pub(super) fn eval_sequence_function_with_control(
-    name: &str,
+    operation: SequenceFunction,
     args: &[Value],
     ctx: &EvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     control.check()?;
+    let name = operation
+        .signatures()
+        .next()
+        .expect("sequence procedure")
+        .name;
     let engine = ctx.engine.ok_or_else(|| {
         SQLError::Unsupported(format!(
             "sequence function `{name}` requires an engine hook on the EvalContext"
         ))
     })?;
-    let (valid_arity, expected) = match name {
-        "nextval" | "currval" => (args.len() == 1, "1"),
-        "lastval" => (args.is_empty(), "0"),
-        "setval" => (matches!(args.len(), 2 | 3), "2 or 3"),
-        other => {
-            return Err(SQLError::Unsupported(format!(
-                "unknown sequence function `{other}`"
-            )));
-        }
-    };
-    if !valid_arity {
+    if operation.signature(args.len()).is_none() {
+        let expected = operation
+            .signatures()
+            .map(|entry| entry.argument_types.len().to_string())
+            .collect::<Vec<_>>()
+            .join(" or ");
         return Err(SQLError::BadArity {
             name: name.to_string(),
-            expected: expected.into(),
+            expected,
             actual: args.len(),
         });
     }
     if args.iter().any(|argument| matches!(argument, Value::Null)) {
         return Ok(control.finish(Value::Null, control.empty_reservation())?);
     }
-    let value = match name {
-        "nextval" => with_sequence_name(&args[0], control, |name| engine.nextval(name)),
-        "currval" => with_sequence_name(&args[0], control, |name| engine.currval(name)),
-        "lastval" => engine.lastval(),
-        "setval" => with_sequence_name(&args[0], control, |seq_name| {
+    let value = match operation {
+        SequenceFunction::Next => {
+            with_sequence_name(&args[0], control, |name| engine.nextval(name))
+        }
+        SequenceFunction::Current => {
+            with_sequence_name(&args[0], control, |name| engine.currval(name))
+        }
+        SequenceFunction::Last => engine.lastval(),
+        SequenceFunction::Set => with_sequence_name(&args[0], control, |seq_name| {
             let n = to_i64(&args[1])?;
             let is_called = match args.get(2) {
                 None => true,
@@ -88,7 +93,6 @@ pub(super) fn eval_sequence_function_with_control(
             };
             engine.setval(seq_name, n, is_called)
         }),
-        _ => unreachable!("sequence function name was validated above"),
     }?;
     Ok(control.finish(Value::Int(value), control.empty_reservation())?)
 }

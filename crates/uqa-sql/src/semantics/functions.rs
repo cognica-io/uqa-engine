@@ -96,6 +96,9 @@ pub(crate) fn is_age_lifecycle_function(name: &str) -> bool {
 
 /// The built-in functions outside the scalar registry that a `pg_catalog`-qualified call names.
 fn is_pg_catalog_function(local: &str) -> bool {
+    if crate::catalog::builtin_routines::SequenceFunction::lookup(local).is_some() {
+        return true;
+    }
     matches!(
         local,
         "generate_series"
@@ -130,10 +133,6 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "reverse"
             | "random"
             | "setseed"
-            | "nextval"
-            | "currval"
-            | "lastval"
-            | "setval"
             | "current_schema"
             | "current_schemas"
             | "current_setting"
