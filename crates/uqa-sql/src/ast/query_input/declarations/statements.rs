@@ -375,6 +375,7 @@ stored_enum!(Statement {
     CreateTransform (value),
     TextSearch (value),
     Collation (value),
+    EventTrigger (value),
     DropTransform (value),
     SecurityLabel (value),
     CommentObject (value),

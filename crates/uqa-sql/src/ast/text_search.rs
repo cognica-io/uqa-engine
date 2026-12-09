@@ -49,12 +49,18 @@ pub enum TextSearchStmt {
 
 impl TextSearchStmt {
     pub const fn command_tag(&self) -> &'static str {
+        self.resolved_tag().name()
+    }
+
+    pub(crate) const fn resolved_tag(&self) -> super::CommandTag {
         match self {
-            Self::Create { .. } => "CREATE TEXT SEARCH CONFIGURATION",
-            Self::Map { .. } => "ALTER TEXT SEARCH CONFIGURATION",
+            Self::Create { .. } => super::CommandTag::CreateTextSearchConfiguration,
+            Self::Map { .. } => super::CommandTag::AlterTextSearchConfiguration,
             Self::Drop { kind, .. } => match kind {
-                TextSearchObjectKind::Configuration => "DROP TEXT SEARCH CONFIGURATION",
-                TextSearchObjectKind::Dictionary => "DROP TEXT SEARCH DICTIONARY",
+                TextSearchObjectKind::Configuration => {
+                    super::CommandTag::DropTextSearchConfiguration
+                }
+                TextSearchObjectKind::Dictionary => super::CommandTag::DropTextSearchDictionary,
             },
         }
     }

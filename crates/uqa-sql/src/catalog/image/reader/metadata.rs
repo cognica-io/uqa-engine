@@ -31,6 +31,7 @@ pub(super) enum Tail<'a> {
     ),
     NativeTableLocations(BudgetedMapIter<'a, String, uqa_core::TupleLocation>),
     TextPairs(Iter<'a, (String, String)>),
+    EventTriggerTags(Iter<'a, crate::ast::CommandTag>),
     TextSearchMappings(Iter<'a, (i32, u32)>),
     Wrapper(Wrapper<'a>),
     FunctionBinding(Binding<'a>),
@@ -58,6 +59,12 @@ impl<'a> Tail<'a> {
         }
         match self {
             Self::None => {}
+            Self::EventTriggerTags(values) => {
+                if let Some(tag) = values.next() {
+                    fields.text(tag.name());
+                    return Ok(true);
+                }
+            }
             Self::TextSearchMappings(mappings) => {
                 if let Some(&(token, dictionary)) = mappings.next() {
                     fields.scalar(token.to_le_bytes());
@@ -189,6 +196,20 @@ impl<'a> CatalogImageReader<'a> {
             Entries::CollationDefinitions(entries) => {
                 let (&oid, change) = entries.next()?;
                 self.fields.collation_definition(oid, change);
+            }
+            Entries::EventTriggers(entries) => {
+                let (name, row) = entries.next()?;
+                self.fields.text(name);
+                self.fields.scalar(row.oid.get().to_le_bytes());
+                self.fields.identity(row.owner);
+                self.fields.scalar(row.function_oid.get().to_le_bytes());
+                self.fields.text(row.enabled.catalog_code());
+                self.fields.text(row.selection.event.name());
+                self.fields.flag(row.selection.tags.is_some());
+                if let Some(tags) = &row.selection.tags {
+                    self.fields.count(tags.len());
+                    self.tail = Tail::EventTriggerTags(tags.iter());
+                }
             }
             Entries::Transforms(entries) => {
                 let (&key, row) = entries.next()?;

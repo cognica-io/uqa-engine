@@ -141,12 +141,7 @@ impl<'a> RuleIter<'a> {
                 return None;
             };
             let selected = self.selection.is_none_or(|(event, replica)| {
-                rule.definition.event == event
-                    && if replica {
-                        rule.enabled.fires_in_replica()
-                    } else {
-                        rule.enabled.fires_in_origin()
-                    }
+                rule.definition.event == event && rule.enabled.fires(replica)
             });
             if selected {
                 return Some(Ok(rule));

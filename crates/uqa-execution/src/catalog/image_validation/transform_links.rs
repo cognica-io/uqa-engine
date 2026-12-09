@@ -6,11 +6,7 @@
 
 //! Validate stored transforms against the types, languages and support routines of the same catalog.
 
-use crate::{
-    catalog::{projection, selection_work::inline, CatalogReadView},
-    routines::targets::RoutineTarget,
-};
-use std::sync::Arc;
+use crate::catalog::{projection, selection_work::inline, CatalogReadView};
 use uqa_core::{
     memory::{BudgetedMap, MemoryBudget, ProductionControl},
     CancellationToken,
@@ -104,22 +100,7 @@ pub(super) async fn validate_support(
             functions.insert(procedure, None)?;
         }
     }
-    for routines in d.sql_user_functions.values() {
-        work.checkpoint().await?;
-        for routine in routines {
-            control.check()?;
-            work.checkpoint().await?;
-            let oid = u32::try_from(projection::user_routine_catalog_oid(routine)?)
-                .map_err(|_| SQLError::Internal("invalid stored routine OID".into()))?;
-            if let Some(selected) = functions.get_mut(&oid) {
-                if selected.replace(routine).is_some() {
-                    return Err(SQLError::Internal(format!(
-                        "duplicate transform support routine OID {oid}"
-                    )));
-                }
-            }
-        }
-    }
+    super::routine_links::bind(&d.sql_user_functions, &mut functions, &control, work).await?;
     for (key, row) in d.transforms.iter() {
         let (from, to) = row.routines.oids();
         for (oid, direction) in [
@@ -131,17 +112,12 @@ pub(super) async fn validate_support(
             if oid == 0 {
                 continue;
             }
-            let target = match functions.get(&oid).copied().flatten() {
-                Some(routine) => RoutineTarget::User(Arc::clone(routine)),
-                None => projection::builtin_routine_identity(oid)
-                    .map(RoutineTarget::Builtin)
-                    .ok_or_else(|| {
-                        SQLError::Internal(format!(
-                            "stored transform {} references missing support function {oid}",
-                            row.oid
-                        ))
-                    })?,
-            };
+            let target = super::routine_links::target(&functions, oid).ok_or_else(|| {
+                SQLError::Internal(format!(
+                    "stored transform {} references missing support function {oid}",
+                    row.oid
+                ))
+            })?;
             target
                 .validate_transform(catalog, direction, key.type_oid, &control, work)
                 .await?;

@@ -231,27 +231,56 @@ pub fn execute_trigger_routine_with_tuple(
     function: &SQLUserFunction,
     trigger: &TriggerRoutineContext,
 ) -> Result<crate::routines::TriggerResult, SQLError> {
+    with_trigger_interpreter(
+        context,
+        function,
+        Some(i64::from(trigger.row_descriptor.relation_oid)),
+        |mut interpreter, parsed| {
+            interpreter.initialize_trigger_context(parsed, trigger)?;
+            let inputs =
+                crate::routines::trigger_tuple::TriggerInputs::capture(&interpreter, parsed);
+            interpreter.run(&parsed.action)?;
+            let outcome = interpreter.into_outcome();
+            let tuple = inputs.returned(&outcome.value, &context.runtime)?;
+            let value = crate::routines::shape_trigger_outcome(outcome, trigger, context.types)?;
+            Ok(crate::routines::TriggerResult { value, tuple })
+        },
+    )
+}
+
+pub fn execute_event_trigger_routine(
+    context: &RoutineInvocationContext<'_>,
+    function: &SQLUserFunction,
+    event: uqa_sql::catalog::events::DatabaseEvent,
+    tag: uqa_sql::ast::CommandTag,
+) -> Result<(), SQLError> {
+    with_trigger_interpreter(context, function, None, |mut interpreter, parsed| {
+        interpreter.initialize_event_trigger_context(parsed, event, tag)?;
+        interpreter.run(&parsed.action)
+    })
+}
+
+fn with_trigger_interpreter<T>(
+    context: &RoutineInvocationContext<'_>,
+    function: &SQLUserFunction,
+    relation_oid: Option<i64>,
+    run: impl FnOnce(Box<Interpreter<'_>>, &uqa_sql::plpgsql::PLpgSQLFunction) -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
     let _guard = DepthGuard::enter(context.session)?;
     let _transaction_context = RoutineTransactionGuard::enter(context.runtime.session, false);
     super::scopes::with_routine_context(context.session, &function.def, || {
-        let body = context.session.plpgsql_body(
-            function,
-            &function.def,
-            Some(i64::from(trigger.row_descriptor.relation_oid)),
-        )?;
+        let body = context
+            .session
+            .plpgsql_body(function, &function.def, relation_oid)?;
         let CompiledFunctionBody::PLpgSQL(parsed) = &**body else {
             return Err(SQLError::Unsupported(
                 "only LANGUAGE plpgsql trigger functions are executable".into(),
             ));
         };
-        let mut interpreter = Interpreter::new(context.runtime, &function.def, parsed, Vec::new())?;
-        interpreter.initialize_trigger_context(parsed, trigger)?;
-        let inputs = crate::routines::trigger_tuple::TriggerInputs::capture(&interpreter, parsed);
-        interpreter.run(&parsed.action)?;
-        let outcome = interpreter.into_outcome();
-        let tuple = inputs.returned(&outcome.value, &context.runtime)?;
-        let value = crate::routines::shape_trigger_outcome(outcome, trigger, context.types)?;
-        Ok(crate::routines::TriggerResult { value, tuple })
+        run(
+            Interpreter::new(context.runtime, &function.def, parsed, Vec::new())?,
+            parsed,
+        )
     })
 }
 

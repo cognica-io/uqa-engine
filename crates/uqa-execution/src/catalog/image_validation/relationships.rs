@@ -58,6 +58,7 @@ enum Scheduled {
     Foreign,
     Types,
     Transforms,
+    DatabaseEventTriggers,
     TextSearchDefinitions,
     CollationDefinitions,
     PlanRelations,
@@ -76,6 +77,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Foreign),
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
+    Predicate::Scheduled(Scheduled::DatabaseEventTriggers),
     Predicate::Scheduled(Scheduled::TextSearchDefinitions),
     Predicate::Scheduled(Scheduled::CollationDefinitions),
     Predicate::Scheduled(Scheduled::PlanRelations),
@@ -323,6 +325,7 @@ impl Scheduled {
             Self::Namespaces | Self::Names | Self::Authority | Self::Types => true,
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
+            Self::DatabaseEventTriggers => !snapshot.definitions.event_triggers.is_empty(),
             Self::TextSearchDefinitions => !snapshot.definitions.text_search_definitions.is_empty(),
             Self::CollationDefinitions => !snapshot.definitions.collation_definitions.is_empty(),
             Self::PlanRelations => {
@@ -399,6 +402,9 @@ impl Scheduled {
             Self::Transforms => {
                 reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
             }
+            Self::DatabaseEventTriggers => {
+                reader!(input => super::database_event_triggers::with_work(&catalog, input.memory, &original, input))
+            }
             Self::TextSearchDefinitions => {
                 reader!(input => super::text_search::with_work(&catalog, &catalog.snapshot().definitions.text_search_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
             }
@@ -460,6 +466,9 @@ impl Scheduled {
             Self::Transforms => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
             ),
+            Self::DatabaseEventTriggers => {
+                super::database_event_triggers::validate(catalog, memory, cancellation)
+            }
             Self::TextSearchDefinitions => super::text_search::validate(
                 catalog,
                 &catalog.snapshot().definitions.text_search_definitions,

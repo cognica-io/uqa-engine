@@ -60,10 +60,14 @@ pub enum RowPolicyAction<P = Expr> {
 impl<P> RowPolicyAction<P> {
     #[must_use]
     pub const fn command_tag(&self) -> &'static str {
+        self.resolved_tag().name()
+    }
+
+    pub(crate) const fn resolved_tag(&self) -> super::CommandTag {
         match self {
-            Self::Create { .. } => "CREATE POLICY",
-            Self::Alter(_) | Self::Rename(_) => "ALTER POLICY",
-            Self::Drop { .. } => "DROP POLICY",
+            Self::Create { .. } => super::CommandTag::CreatePolicy,
+            Self::Alter(_) | Self::Rename(_) => super::CommandTag::AlterPolicy,
+            Self::Drop { .. } => super::CommandTag::DropPolicy,
         }
     }
 

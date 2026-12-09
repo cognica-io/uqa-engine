@@ -30,6 +30,7 @@ use uqa_sql::{SQLError, SQLNotice};
 pub struct CatalogRemovalContext<'a> {
     pub large_objects: crate::query::large_objects::LargeObjectContext<'a>,
     pub transforms: &'a dyn crate::catalog::transforms::TransformPublication,
+    pub event_triggers: &'a dyn crate::catalog::event_triggers::EventTriggerPublication,
     pub text_search: &'a dyn crate::catalog::text_search::TextSearchPublication,
     pub collations: &'a dyn crate::catalog::collations::CollationPublication,
     pub default_acls: &'a dyn crate::catalog::security::default_acl::DefaultACLPublication,
@@ -94,25 +95,35 @@ pub fn remove_namespace_members(
     })
 }
 
-fn delete_objects(
+/// Named objects already locked by their DDL owner keep the same addresses through dependency-lock retries.
+pub(crate) fn delete_locked_objects(
     context: &CatalogRemovalContext<'_>,
-    originals: impl Fn(&CatalogDependencies) -> Result<Vec<ObjectAddress>, SQLError>,
+    originals: &[ObjectAddress],
+    cascade: bool,
+) -> Result<(), SQLError> {
+    delete_objects(context, |_| Ok(originals), cascade, false)
+}
+
+fn delete_objects<T: AsRef<[ObjectAddress]>>(
+    context: &CatalogRemovalContext<'_>,
+    originals: impl Fn(&CatalogDependencies) -> Result<T, SQLError>,
     cascade: bool,
     quiet: bool,
 ) -> Result<(), SQLError> {
     let mut locks = CatalogChangeLocks::default();
     loop {
         let dependencies = catalog_dependencies(&context.catalog)?;
-        let originals = originals(&dependencies)?;
+        let selected = originals(&dependencies)?;
+        let originals = selected.as_ref();
         if originals.is_empty() {
             return Ok(());
         }
-        let original = match originals.as_slice() {
+        let original = match originals {
             [original] => Some(*original),
             _ => None,
         };
         let describe = |object| dependencies.describe(&context.catalog, object);
-        let targets = DeletionTargets::collect(dependencies.graph(), &originals, &describe)?;
+        let targets = DeletionTargets::collect(dependencies.graph(), originals, &describe)?;
         if locks.lock_objects(
             context,
             targets.targets().iter().map(|target| target.object),

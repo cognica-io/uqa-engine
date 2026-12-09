@@ -6,6 +6,15 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
+syntax_struct!(observe crate::ast::EventTriggerFilter { variable, values });
+syntax_enum!(observe crate::ast::EventTriggerStmt {
+    Create { name, event, filters, function },
+    SetEnabled { name, mode },
+    Rename { name, new_name },
+    Owner { name, owner },
+    Drop { names, if_exists, cascade }
+});
+
 syntax_struct!(observe crate::ast::CreateRule {
     name,
     table,

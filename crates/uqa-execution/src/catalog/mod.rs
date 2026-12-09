@@ -17,6 +17,7 @@ pub mod comments;
 pub mod composite_type;
 pub mod domain;
 pub mod enum_type;
+pub mod event_triggers;
 pub mod foreign;
 pub mod hierarchy;
 pub mod identity;
@@ -196,6 +197,7 @@ pub struct CatalogDefinitionSnapshot {
     pub parameter_grants: RetainedValue<uqa_sql::catalog::security::parameters::ParameterGrants>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
+    pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,

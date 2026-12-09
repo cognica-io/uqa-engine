@@ -9,6 +9,7 @@ use crate::ast::events::{
     CreateRule, CreateTrigger, DropRule, DropTrigger, EventEnableMode, RuleEvent,
     TriggerDeferrability, TriggerEvent, TriggerTiming, TriggerTransitionRelation,
 };
+use crate::ast::{EventTriggerFilter, EventTriggerStmt};
 
 stored_struct!(CreateRule {
     name: required,
@@ -49,6 +50,18 @@ stored_struct!(DropTrigger {
     table: required,
     if_exists: required,
     cascade: required,
+});
+
+stored_struct!(EventTriggerFilter {
+    variable: required,
+    values: required,
+});
+stored_enum!(EventTriggerStmt {
+    Create { name: required, event: required, filters: required, function: required, },
+    SetEnabled { name: required, mode: required, },
+    Rename { name: required, new_name: required, },
+    Owner { name: required, owner: required, },
+    Drop { names: required, if_exists: required, cascade: required, },
 });
 
 stored_enum!(EventEnableMode {

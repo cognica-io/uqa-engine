@@ -12,6 +12,7 @@ use super::definition::{
 use super::units::ParameterUnit;
 
 pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
+pub const EVENT_TRIGGERS_SETTING: &str = "event_triggers";
 pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
 pub const ROW_SECURITY_SETTING: &str = "row_security";
 pub const ROW_SECURITY_DEFAULT: bool = true;
@@ -288,6 +289,15 @@ static PARAMETERS: &[ParameterDefinition] = &[
         PREVIOUS_VERSIONS,
         "Warn about backslash escapes in ordinary string literals.",
         None,
+        ParameterFlags::NONE,
+    ),
+    define(
+        EVENT_TRIGGERS_SETTING,
+        boolean(true),
+        ParameterContext::Superuser,
+        STATEMENT_BEHAVIOR,
+        "Enables event triggers.",
+        Some("When enabled, event triggers will fire for all applicable statements."),
         ParameterFlags::NONE,
     ),
     timeout(

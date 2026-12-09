@@ -30,6 +30,7 @@ mod dml;
 mod domains;
 mod drop_alter;
 mod enums;
+mod event_triggers;
 mod events;
 mod foreign_servers;
 mod foreign_tables;

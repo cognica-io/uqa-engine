@@ -12,6 +12,7 @@ use uqa_execution::catalog::large_objects::LargeObjectCatalogInput;
 use uqa_execution::{
     catalog::{
         collations::CollationCatalogInput, domain::DomainRestoreState,
+        event_triggers::persistence::EventTriggerCatalogInput,
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultACLInput,
@@ -62,6 +63,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     Transforms {
         input: TransformCatalogInput,
+        domains: DomainRestoreState,
+    },
+    EventTriggers {
+        input: EventTriggerCatalogInput,
         domains: DomainRestoreState,
     },
     TextSearchDefinitions {
@@ -234,6 +239,31 @@ impl PersistentAuthorityInput {
             .write()
             .replace_durable(transforms);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = EventTriggerCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.event_triggers.read().budget(),
+            control,
+        )?;
+        Ok(Self::EventTriggers { input, domains })
+    }
+
+    fn read_event_triggers(
+        mut input: EventTriggerCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(triggers) = input.advance(1)? else {
+            return Ok(Self::EventTriggers { input, domains });
+        };
+        engine
+            .durable
+            .event_triggers
+            .write()
+            .replace_durable(triggers);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let input = TextSearchCatalogInput::new(
             Arc::clone(catalog),
             limits,
@@ -387,6 +417,9 @@ impl PersistentAuthorityInput {
             }
             Self::Transforms { input, domains } => {
                 Self::read_transforms(input, domains, engine, limits, control)?
+            }
+            Self::EventTriggers { input, domains } => {
+                Self::read_event_triggers(input, domains, engine, limits, control)?
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?

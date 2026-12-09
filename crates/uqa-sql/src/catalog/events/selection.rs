@@ -40,13 +40,7 @@ pub fn active_rules(
     replica: bool,
 ) -> Vec<StoredRule> {
     matching_rules(catalog, relation, event)
-        .filter(|rule| {
-            if replica {
-                rule.enabled.fires_in_replica()
-            } else {
-                rule.enabled.fires_in_origin()
-            }
-        })
+        .filter(|rule| rule.enabled.fires(replica))
         .cloned()
         .collect()
 }
@@ -111,11 +105,7 @@ pub fn visit_active_rules_with_control(
         .flat_map(|entries| entries.values());
     let mut selected = |rule: &StoredRule| {
         control.check()?;
-        let enabled = if replica {
-            rule.enabled.fires_in_replica()
-        } else {
-            rule.enabled.fires_in_origin()
-        };
+        let enabled = rule.enabled.fires(replica);
         if rule.definition.event == event && enabled {
             visit(rule)?;
         }

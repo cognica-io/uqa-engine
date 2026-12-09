@@ -7,7 +7,7 @@
 //! Command completion owned by the plan that executed, including delegated EXECUTE.
 
 use crate::ast::{
-    AlterRelationCommand, AlterRoutineKind, AlterTableAction, DiscardTarget, DropKind,
+    AlterRelationCommand, AlterRoutineKind, AlterTableAction, CommandTag, DiscardTarget, DropKind,
     TransactionStmt,
 };
 use crate::plan::{CommandPlan, UnifiedPlan};
@@ -66,203 +66,228 @@ fn command_completion(
 }
 
 /// The tag of a command without its row count, as `CreateCommandName` names a command in diagnostics such as the read-only transaction error.
-#[expect(clippy::too_many_lines, reason = "exhaustive SQL command tag mapping")]
 pub fn command_tag_name(command: &CommandPlan) -> &'static str {
-    match command {
-        CommandPlan::Empty => "",
-        CommandPlan::Insert(_) => "INSERT",
-        CommandPlan::Update(_) => "UPDATE",
-        CommandPlan::Delete(_) => "DELETE",
-        CommandPlan::Merge(_) => "MERGE",
+    command_tag(command).map_or("", CommandTag::name)
+}
+
+/// Select the event trigger tag for a database-local utility command.
+pub fn event_trigger_tag(command: &CommandPlan) -> Option<CommandTag> {
+    let supported = match command {
+        CommandPlan::GrantDatabase(_) => false,
+        CommandPlan::CommentObject(comment) => comment.target.supports_event_triggers(),
+        CommandPlan::SecurityLabel(label) => label.target.supports_event_triggers(),
+        _ => true,
+    };
+    command_tag(command).filter(|tag| supported && tag.supports_event_triggers())
+}
+
+/// The bound SQL command identity used by completion and event trigger selection.
+#[expect(clippy::too_many_lines, reason = "exhaustive SQL command tag mapping")]
+pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
+    Some(match command {
+        CommandPlan::Empty => return None,
+        CommandPlan::Insert(_) => CommandTag::Insert,
+        CommandPlan::Update(_) => CommandTag::Update,
+        CommandPlan::Delete(_) => CommandTag::Delete,
+        CommandPlan::Merge(_) => CommandTag::Merge,
         CommandPlan::FetchCursor(fetch) => {
             if fetch.move_only {
-                "MOVE"
+                CommandTag::Move
             } else {
-                "FETCH"
+                CommandTag::Fetch
             }
         }
         CommandPlan::CreateTableAs {
             select_into: true, ..
-        } => "SELECT INTO",
-        CommandPlan::CreateTableAs { .. } => "CREATE TABLE AS",
-        CommandPlan::CreateMaterializedView { .. } => "CREATE MATERIALIZED VIEW",
-        CommandPlan::Execute { .. } => "EXECUTE",
-        CommandPlan::Transaction(statement) => transaction_completion(statement, false),
-        CommandPlan::CreateTable(_) | CommandPlan::CreateTableIfNotExists(_) => "CREATE TABLE",
-        CommandPlan::CreateIndex(_) => "CREATE INDEX",
-        CommandPlan::RenameIndex(_) => "ALTER INDEX",
+        } => CommandTag::SelectInto,
+        CommandPlan::CreateTableAs { .. } => CommandTag::CreateTableAs,
+        CommandPlan::CreateMaterializedView { .. } => CommandTag::CreateMaterializedView,
+        CommandPlan::Execute { .. } => CommandTag::Execute,
+        CommandPlan::Transaction(statement) => transaction_tag(statement, false),
+        CommandPlan::CreateTable(_) | CommandPlan::CreateTableIfNotExists(_) => {
+            CommandTag::CreateTable
+        }
+        CommandPlan::CreateIndex(_) => CommandTag::CreateIndex,
+        CommandPlan::RenameIndex(_) => CommandTag::AlterIndex,
         CommandPlan::Drop(statement) => match statement.kind {
-            DropKind::Table => "DROP TABLE",
-            DropKind::ForeignTable => "DROP FOREIGN TABLE",
-            DropKind::ForeignServer => "DROP SERVER",
-            DropKind::ForeignWrapper => "DROP FOREIGN DATA WRAPPER",
-            DropKind::Index => "DROP INDEX",
-            DropKind::View => "DROP VIEW",
-            DropKind::MaterializedView => "DROP MATERIALIZED VIEW",
-            DropKind::Schema => "DROP SCHEMA",
-            DropKind::Sequence => "DROP SEQUENCE",
-            DropKind::Domain => "DROP DOMAIN",
-            DropKind::Type => "DROP TYPE",
+            DropKind::Table => CommandTag::DropTable,
+            DropKind::ForeignTable => CommandTag::DropForeignTable,
+            DropKind::ForeignServer => CommandTag::DropServer,
+            DropKind::ForeignWrapper => CommandTag::DropForeignDataWrapper,
+            DropKind::Index => CommandTag::DropIndex,
+            DropKind::View => CommandTag::DropView,
+            DropKind::MaterializedView => CommandTag::DropMaterializedView,
+            DropKind::Schema => CommandTag::DropSchema,
+            DropKind::Sequence => CommandTag::DropSequence,
+            DropKind::Domain => CommandTag::DropDomain,
+            DropKind::Type => CommandTag::DropType,
         },
         CommandPlan::AlterTable(statement) => match statement.actions.as_slice() {
-            [AlterTableAction::RenameTrigger { .. }] => "ALTER TRIGGER",
-            [AlterTableAction::RenameRule { .. }] => "ALTER RULE",
-            [AlterTableAction::RenameColumn { command, .. }] => command.command_tag(),
-            _ => AlterRelationCommand::Table.command_tag(),
+            [AlterTableAction::RenameTrigger { .. }] => CommandTag::AlterTrigger,
+            [AlterTableAction::RenameRule { .. }] => CommandTag::AlterRule,
+            [AlterTableAction::RenameColumn { command, .. }] => command.resolved_tag(),
+            _ => AlterRelationCommand::Table.resolved_tag(),
         },
-        CommandPlan::AlterForeignTable(_) => AlterRelationCommand::ForeignTable.command_tag(),
+        CommandPlan::AlterForeignTable(_) => AlterRelationCommand::ForeignTable.resolved_tag(),
         CommandPlan::AlterView(statement) => {
-            AlterRelationCommand::View(statement.kind).command_tag()
+            AlterRelationCommand::View(statement.kind).resolved_tag()
         }
-        CommandPlan::CreateView { .. } => "CREATE VIEW",
-        CommandPlan::RefreshMaterializedView { .. } => "REFRESH MATERIALIZED VIEW",
-        CommandPlan::CreateSchema { .. } => "CREATE SCHEMA",
-        CommandPlan::AlterSchemaOwner { .. } | CommandPlan::RenameSchema { .. } => "ALTER SCHEMA",
-        CommandPlan::Notify { .. } => "NOTIFY",
-        CommandPlan::Listen { .. } => "LISTEN",
-        CommandPlan::Unlisten { .. } => "UNLISTEN",
-        CommandPlan::SetVariable { .. } => "SET",
-        CommandPlan::ResetVariable { .. } | CommandPlan::ResetAllVariables => "RESET",
-        CommandPlan::SetConstraints { .. } => "SET CONSTRAINTS",
-        CommandPlan::ShowVariable { .. } => "SHOW",
+        CommandPlan::CreateView { .. } => CommandTag::CreateView,
+        CommandPlan::RefreshMaterializedView { .. } => CommandTag::RefreshMaterializedView,
+        CommandPlan::CreateSchema { .. } => CommandTag::CreateSchema,
+        CommandPlan::AlterSchemaOwner { .. } | CommandPlan::RenameSchema { .. } => {
+            CommandTag::AlterSchema
+        }
+        CommandPlan::Notify { .. } => CommandTag::Notify,
+        CommandPlan::Listen { .. } => CommandTag::Listen,
+        CommandPlan::Unlisten { .. } => CommandTag::Unlisten,
+        CommandPlan::SetVariable { .. } => CommandTag::Set,
+        CommandPlan::ResetVariable { .. } | CommandPlan::ResetAllVariables => CommandTag::Reset,
+        CommandPlan::SetConstraints { .. } => CommandTag::SetConstraints,
+        CommandPlan::ShowVariable { .. } => CommandTag::Show,
         CommandPlan::Discard { target } => match target {
-            DiscardTarget::All => "DISCARD ALL",
-            DiscardTarget::Plans => "DISCARD PLANS",
-            DiscardTarget::Sequences => "DISCARD SEQUENCES",
-            DiscardTarget::Temp => "DISCARD TEMP",
+            DiscardTarget::All => CommandTag::DiscardAll,
+            DiscardTarget::Plans => CommandTag::DiscardPlans,
+            DiscardTarget::Sequences => CommandTag::DiscardSequences,
+            DiscardTarget::Temp => CommandTag::DiscardTemp,
         },
-        CommandPlan::Load { .. } => "LOAD",
-        CommandPlan::Explain { .. } => "EXPLAIN",
-        CommandPlan::Analyze { .. } => "ANALYZE",
-        CommandPlan::LockTable(_) => "LOCK TABLE",
-        CommandPlan::Vacuum(_) => "VACUUM",
-        CommandPlan::Truncate { .. } => "TRUNCATE TABLE",
-        CommandPlan::DeclareCursor { .. } => "DECLARE CURSOR",
+        CommandPlan::Load { .. } => CommandTag::Load,
+        CommandPlan::Explain { .. } => CommandTag::Explain,
+        CommandPlan::Analyze { .. } => CommandTag::Analyze,
+        CommandPlan::LockTable(_) => CommandTag::LockTable,
+        CommandPlan::Vacuum(_) => CommandTag::Vacuum,
+        CommandPlan::Truncate { .. } => CommandTag::TruncateTable,
+        CommandPlan::DeclareCursor { .. } => CommandTag::DeclareCursor,
         CommandPlan::CloseCursor { name } => {
             if name.is_some() {
-                "CLOSE CURSOR"
+                CommandTag::CloseCursor
             } else {
-                "CLOSE CURSOR ALL"
+                CommandTag::CloseCursorAll
             }
         }
-        CommandPlan::CreateSequence(_) => "CREATE SEQUENCE",
-        CommandPlan::CreateTransform(_) => "CREATE TRANSFORM",
-        CommandPlan::DropTransform(_) => "DROP TRANSFORM",
-        CommandPlan::TextSearch(stmt) => stmt.command_tag(),
-        CommandPlan::Collation(stmt) => stmt.command_tag(),
-        CommandPlan::SecurityLabel(_) => "SECURITY LABEL",
-        CommandPlan::CreateDomain(_) => "CREATE DOMAIN",
-        CommandPlan::AlterDomain(_) => "ALTER DOMAIN",
-        CommandPlan::CommentType(_) | CommandPlan::CommentObject(_) => "COMMENT",
+        CommandPlan::CreateSequence(_) => CommandTag::CreateSequence,
+        CommandPlan::CreateTransform(_) => CommandTag::CreateTransform,
+        CommandPlan::DropTransform(_) => CommandTag::DropTransform,
+        CommandPlan::TextSearch(stmt) => stmt.resolved_tag(),
+        CommandPlan::Collation(stmt) => stmt.resolved_tag(),
+        CommandPlan::EventTrigger(stmt) => stmt.command_tag(),
+        CommandPlan::SecurityLabel(_) => CommandTag::SecurityLabel,
+        CommandPlan::CreateDomain(_) => CommandTag::CreateDomain,
+        CommandPlan::AlterDomain(_) => CommandTag::AlterDomain,
+        CommandPlan::CommentType(_) | CommandPlan::CommentObject(_) => CommandTag::Comment,
         CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
         | CommandPlan::CreateRange(_)
-        | CommandPlan::CreateCompositeType(_) => "CREATE TYPE",
-        CommandPlan::AlterEnum(_) => "ALTER TYPE",
+        | CommandPlan::CreateCompositeType(_) => CommandTag::CreateType,
+        CommandPlan::AlterEnum(_) => CommandTag::AlterType,
         CommandPlan::AlterTypeObject(statement) => match statement.kind {
-            crate::ast::TypeObjectKind::Type => "ALTER TYPE",
-            crate::ast::TypeObjectKind::Domain => "ALTER DOMAIN",
+            crate::ast::TypeObjectKind::Type => CommandTag::AlterType,
+            crate::ast::TypeObjectKind::Domain => CommandTag::AlterDomain,
         },
-        CommandPlan::GrantType(statement) => grant_completion(statement.is_grant),
-        CommandPlan::AlterSequence(_) => "ALTER SEQUENCE",
-        CommandPlan::Prepare { .. } => "PREPARE",
+        CommandPlan::GrantType(statement) => grant_tag(statement.is_grant),
+        CommandPlan::AlterSequence(_) => CommandTag::AlterSequence,
+        CommandPlan::Prepare { .. } => CommandTag::Prepare,
         CommandPlan::Deallocate { name } => {
             if name.is_some() {
-                "DEALLOCATE"
+                CommandTag::Deallocate
             } else {
-                "DEALLOCATE ALL"
+                CommandTag::DeallocateAll
             }
         }
-        CommandPlan::CreateForeignWrapper(_) => "CREATE FOREIGN DATA WRAPPER",
-        CommandPlan::CreateForeignServer(_) => "CREATE SERVER",
-        CommandPlan::AlterForeignServer(_) => "ALTER SERVER",
-        CommandPlan::UserMapping(mapping) => mapping.action.command_tag(),
-        CommandPlan::GrantForeignUsage(grant) => grant_completion(grant.is_grant),
+        CommandPlan::CreateForeignWrapper(_) => CommandTag::CreateForeignDataWrapper,
+        CommandPlan::CreateForeignServer(_) => CommandTag::CreateServer,
+        CommandPlan::AlterForeignServer(_) => CommandTag::AlterServer,
+        CommandPlan::UserMapping(mapping) => mapping.action.resolved_tag(),
+        CommandPlan::GrantForeignUsage(grant) => grant_tag(grant.is_grant),
         CommandPlan::CreateForeignTable(_) | CommandPlan::CreateForeignTableDefinition(_) => {
-            "CREATE FOREIGN TABLE"
+            CommandTag::CreateForeignTable
         }
         CommandPlan::CreateFunction(statement) => {
             if statement.is_procedure {
-                "CREATE PROCEDURE"
+                CommandTag::CreateProcedure
             } else {
-                "CREATE FUNCTION"
+                CommandTag::CreateFunction
             }
         }
         CommandPlan::DropFunction(statement) => {
             if statement.is_procedure {
-                "DROP PROCEDURE"
+                CommandTag::DropProcedure
             } else {
-                "DROP FUNCTION"
+                CommandTag::DropFunction
             }
         }
-        CommandPlan::AlterRoutine(statement) => alter_routine_completion(statement.kind),
-        CommandPlan::AlterRoutineOwner(statement) => alter_routine_completion(statement.kind),
-        CommandPlan::RenameRoutine(statement) => alter_routine_completion(statement.kind),
-        CommandPlan::GrantRoutine(statement) => grant_completion(statement.is_grant),
-        CommandPlan::GrantTable(statement) => grant_completion(statement.is_grant),
-        CommandPlan::GrantSequence(statement) => grant_completion(statement.is_grant),
-        CommandPlan::GrantDatabase(statement) => grant_completion(statement.is_grant),
-        CommandPlan::GrantSchema(statement) => grant_completion(statement.is_grant),
+        CommandPlan::AlterRoutine(statement) => alter_routine_tag(statement.kind),
+        CommandPlan::AlterRoutineOwner(statement) => alter_routine_tag(statement.kind),
+        CommandPlan::RenameRoutine(statement) => alter_routine_tag(statement.kind),
+        CommandPlan::GrantRoutine(statement) => grant_tag(statement.is_grant),
+        CommandPlan::GrantTable(statement) => grant_tag(statement.is_grant),
+        CommandPlan::GrantSequence(statement) => grant_tag(statement.is_grant),
+        CommandPlan::GrantDatabase(statement) => grant_tag(statement.is_grant),
+        CommandPlan::GrantSchema(statement) => grant_tag(statement.is_grant),
         CommandPlan::GrantRole(statement) => {
             if statement.is_grant {
-                "GRANT ROLE"
+                CommandTag::GrantRole
             } else {
-                "REVOKE ROLE"
+                CommandTag::RevokeRole
             }
         }
-        CommandPlan::CreateRole(_) => "CREATE ROLE",
-        CommandPlan::AlterRole(_) | CommandPlan::RenameRole(_) => "ALTER ROLE",
+        CommandPlan::CreateRole(_) => CommandTag::CreateRole,
+        CommandPlan::AlterRole(_) | CommandPlan::RenameRole(_) => CommandTag::AlterRole,
         CommandPlan::AlterRoleSetting(statement) => match &statement.target {
-            crate::ast::RoleSettingTarget::Role { .. } => "ALTER ROLE",
-            crate::ast::RoleSettingTarget::Database(_) => "ALTER DATABASE",
+            crate::ast::RoleSettingTarget::Role { .. } => CommandTag::AlterRole,
+            crate::ast::RoleSettingTarget::Database(_) => CommandTag::AlterDatabase,
         },
-        CommandPlan::DropRole(_) => "DROP ROLE",
-        CommandPlan::AlterDefaultPrivileges(_) => "ALTER DEFAULT PRIVILEGES",
-        CommandPlan::DropOwned(_) => "DROP OWNED",
-        CommandPlan::ReassignOwned(_) => "REASSIGN OWNED",
-        CommandPlan::CreateTrigger(_) => "CREATE TRIGGER",
-        CommandPlan::DropTrigger(_) => "DROP TRIGGER",
-        CommandPlan::CreateRule(_) => "CREATE RULE",
-        CommandPlan::RowPolicy(stmt) => stmt.action.command_tag(),
-        CommandPlan::DropRule(_) => "DROP RULE",
-        CommandPlan::DoBlock { .. } => "DO",
-        CommandPlan::Call { .. } => "CALL",
-    }
+        CommandPlan::DropRole(_) => CommandTag::DropRole,
+        CommandPlan::AlterDefaultPrivileges(_) => CommandTag::AlterDefaultPrivileges,
+        CommandPlan::DropOwned(_) => CommandTag::DropOwned,
+        CommandPlan::ReassignOwned(_) => CommandTag::ReassignOwned,
+        CommandPlan::CreateTrigger(_) => CommandTag::CreateTrigger,
+        CommandPlan::DropTrigger(_) => CommandTag::DropTrigger,
+        CommandPlan::CreateRule(_) => CommandTag::CreateRule,
+        CommandPlan::RowPolicy(stmt) => stmt.action.resolved_tag(),
+        CommandPlan::DropRule(_) => CommandTag::DropRule,
+        CommandPlan::DoBlock { .. } => CommandTag::Do,
+        CommandPlan::Call { .. } => CommandTag::Call,
+    })
 }
 
 pub const fn transaction_completion(statement: &TransactionStmt, failed: bool) -> &'static str {
+    transaction_tag(statement, failed).name()
+}
+
+const fn transaction_tag(statement: &TransactionStmt, failed: bool) -> CommandTag {
     match statement {
-        TransactionStmt::Begin | TransactionStmt::BeginWithCharacteristics(_) => "BEGIN",
+        TransactionStmt::Begin | TransactionStmt::BeginWithCharacteristics(_) => CommandTag::Begin,
         TransactionStmt::Commit | TransactionStmt::CommitAndChain => {
             if failed {
-                "ROLLBACK"
+                CommandTag::Rollback
             } else {
-                "COMMIT"
+                CommandTag::Commit
             }
         }
         TransactionStmt::Rollback
         | TransactionStmt::RollbackAndChain
-        | TransactionStmt::RollbackToSavepoint(_) => "ROLLBACK",
-        TransactionStmt::Savepoint(_) => "SAVEPOINT",
-        TransactionStmt::ReleaseSavepoint(_) => "RELEASE",
+        | TransactionStmt::RollbackToSavepoint(_) => CommandTag::Rollback,
+        TransactionStmt::Savepoint(_) => CommandTag::Savepoint,
+        TransactionStmt::ReleaseSavepoint(_) => CommandTag::Release,
         TransactionStmt::SetCharacteristics(_)
         | TransactionStmt::SetSessionCharacteristics(_)
-        | TransactionStmt::SetSnapshot(_) => "SET",
+        | TransactionStmt::SetSnapshot(_) => CommandTag::Set,
     }
 }
 
-const fn alter_routine_completion(kind: AlterRoutineKind) -> &'static str {
+const fn alter_routine_tag(kind: AlterRoutineKind) -> CommandTag {
     match kind {
-        AlterRoutineKind::Function => "ALTER FUNCTION",
-        AlterRoutineKind::Procedure => "ALTER PROCEDURE",
-        AlterRoutineKind::Routine => "ALTER ROUTINE",
+        AlterRoutineKind::Function => CommandTag::AlterFunction,
+        AlterRoutineKind::Procedure => CommandTag::AlterProcedure,
+        AlterRoutineKind::Routine => CommandTag::AlterRoutine,
     }
 }
 
-const fn grant_completion(is_grant: bool) -> &'static str {
+const fn grant_tag(is_grant: bool) -> CommandTag {
     if is_grant {
-        "GRANT"
+        CommandTag::Grant
     } else {
-        "REVOKE"
+        CommandTag::Revoke
     }
 }

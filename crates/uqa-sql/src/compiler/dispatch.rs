@@ -160,6 +160,9 @@ fn compile_create_foreign_table_statement(
 
 /// `ALTER TYPE | DOMAIN ... RENAME` changes a type object; other `RENAME` forms change relations, columns, constraints and routines.
 fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    if statement.rename_type() == ObjectType::ObjectEventTrigger {
+        return super::event_triggers::rename(statement).map(Statement::EventTrigger);
+    }
     if statement.rename_type() == ObjectType::ObjectCollation {
         return super::collations::alter(
             statement.object.as_deref(),
@@ -192,6 +195,9 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectEventTrigger {
+        return super::event_triggers::owner(statement).map(Statement::EventTrigger);
+    }
     if statement.object_type() == ObjectType::ObjectCollation {
         return super::collations::owner(statement).map(Statement::Collation);
     }
@@ -223,6 +229,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::UpdateStmt(stmt) => compile_update(stmt).map(Statement::Update),
         NodeEnum::DeleteStmt(stmt) => compile_delete(stmt).map(Statement::Delete),
         NodeEnum::DropStmt(stmt) => compile_drop(stmt),
+        NodeEnum::CreateEventTrigStmt(stmt) => {
+            super::event_triggers::create(stmt).map(Statement::EventTrigger)
+        }
+        NodeEnum::AlterEventTrigStmt(stmt) => {
+            super::event_triggers::set_enabled(stmt).map(Statement::EventTrigger)
+        }
         NodeEnum::CreateTrigStmt(stmt) => {
             compile_create_trigger(stmt).map(Statement::CreateTrigger)
         }

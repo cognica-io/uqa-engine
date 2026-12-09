@@ -42,6 +42,16 @@ pub enum CatalogObjectTarget {
     Collation(Vec<String>),
 }
 
+impl CatalogObjectTarget {
+    /// PostgreSQL excludes shared objects and event triggers themselves from database event triggers.
+    pub(crate) const fn supports_event_triggers(&self) -> bool {
+        !matches!(
+            self,
+            Self::Database(_) | Self::Tablespace(_) | Self::Role(_) | Self::EventTrigger(_)
+        )
+    }
+}
+
 pub use CatalogObjectTarget as SecurityLabelTarget;
 
 /// A comment belongs to the resolved object address and follows the object through renames.

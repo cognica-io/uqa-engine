@@ -88,11 +88,9 @@ pub(super) fn resolve(
 
 /// Whether `trigger` fires in the session's replication role as it stands now. `PostgreSQL` reads the role at each firing (`TriggerEnabled`), so a trigger that changes it decides for every trigger after it, of its own row as well.
 pub(super) fn fires(context: &TriggerContext<'_>, trigger: &StoredTrigger) -> bool {
-    if context.referrers.session_replication_role_is_replica() {
-        trigger.enabled.fires_in_replica()
-    } else {
-        trigger.enabled.fires_in_origin()
-    }
+    trigger
+        .enabled
+        .fires(context.referrers.session_replication_role_is_replica())
 }
 
 /// Check each partition clone that returns a replacement tuple before firing the next trigger.

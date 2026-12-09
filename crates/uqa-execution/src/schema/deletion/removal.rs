@@ -89,6 +89,9 @@ impl DeletionPlan {
                 CatalogObject::Transform(key) => {
                     crate::catalog::transforms::remove(context.transforms, *key)?;
                 }
+                CatalogObject::EventTrigger { name, oid } => {
+                    crate::catalog::event_triggers::remove(context.event_triggers, name, *oid)?;
+                }
                 CatalogObject::LargeObject(oid) => {
                     context
                         .large_objects

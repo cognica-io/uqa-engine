@@ -61,6 +61,7 @@ pub(super) enum ConstraintOwner {
 /// An object that `getObjectDescription` names through the relation or roles it belongs to.
 #[derive(Debug, Clone)]
 pub(super) enum MemberObject {
+    EventTrigger(String),
     RangeCast {
         source: u32,
         target: u32,

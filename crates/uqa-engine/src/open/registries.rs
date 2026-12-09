@@ -108,6 +108,15 @@ impl Engine {
             self.durable.transforms.read().budget(),
         )?;
         self.durable.transforms.write().replace_durable(transforms);
+        let event_triggers = uqa_execution::catalog::event_triggers::persistence::restore(
+            catalog,
+            self.durable.event_triggers.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .event_triggers
+            .write()
+            .replace_durable(event_triggers);
         let configurations = uqa_execution::catalog::text_search::persistence::restore(
             catalog,
             self.durable.text_search_definitions.read().budget(),
@@ -205,6 +214,13 @@ impl Engine {
                 uqa_execution::catalog::image_validation::validate_transforms(
                     &restored,
                     restored.snapshot().definitions.transforms.budget(),
+                    &self.runtime.cancellation,
+                )
+            })
+            .and_then(|()| {
+                uqa_execution::catalog::image_validation::validate_database_event_triggers(
+                    &restored,
+                    restored.snapshot().definitions.event_triggers.budget(),
                     &self.runtime.cancellation,
                 )
             })

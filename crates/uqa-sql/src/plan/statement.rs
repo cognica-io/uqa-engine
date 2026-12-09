@@ -381,6 +381,9 @@ impl UnifiedPlan {
             }
             Statement::TextSearch(value) => Self::Command(Box::new(CommandPlan::TextSearch(value))),
             Statement::Collation(value) => Self::Command(Box::new(CommandPlan::Collation(value))),
+            Statement::EventTrigger(value) => {
+                Self::Command(Box::new(CommandPlan::EventTrigger(value)))
+            }
             Statement::CreateTransform(value) => {
                 Self::Command(Box::new(CommandPlan::CreateTransform(value)))
             }
@@ -645,6 +648,7 @@ impl CommandPlan {
             Self::CreateTransform(_) => "CreateTransform",
             Self::TextSearch(_) => "TextSearch",
             Self::Collation(_) => "Collation",
+            Self::EventTrigger(_) => "EventTrigger",
             Self::DropTransform(_) => "DropTransform",
             Self::SecurityLabel(_) => "SecurityLabel",
             Self::CommentObject(_) => "CommentObject",

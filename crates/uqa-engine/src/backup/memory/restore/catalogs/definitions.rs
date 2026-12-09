@@ -18,6 +18,7 @@ use uqa_execution::catalog::{
 };
 use uqa_sql::catalog::{
     collations::registry::CollationDefinitions,
+    events::EventTriggers,
     events::{RuleCatalog, TriggerCatalog},
     foreign_server::ForeignServers,
     foreign_user_mapping::UserMappings,
@@ -60,6 +61,7 @@ pub(super) enum DefinitionInput {
     ParameterGrants(CatalogImageInput<ParameterGrants>),
     SecurityLabels(CatalogImageInput<SecurityLabels>),
     Transforms(CatalogImageInput<Transforms>),
+    EventTriggers(CatalogImageInput<EventTriggers>),
     TextSearchDefinitions(CatalogImageInput<TextSearchDefinitions>),
     CollationDefinitions(CatalogImageInput<CollationDefinitions>),
     LargeObjects(CatalogImageInput<LargeObjects>),
@@ -139,6 +141,7 @@ impl DefinitionInput {
             }
             MemoryCatalogSlot::DefaultPrivileges => input!(DefaultACLs, DefaultACLs),
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
+            MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::TextSearchDefinitions => {
                 input!(TextSearchDefinitions, TextSearchDefinitions)
             }
@@ -217,6 +220,7 @@ impl DefinitionInput {
             Self::ParameterGrants(input) => publish!(input, parameter_grants, ParameterGrants),
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
+            Self::EventTriggers(input) => publish!(input, event_triggers, EventTriggers),
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {
                 publish!(input, collation_definitions, CollationDefinitions);

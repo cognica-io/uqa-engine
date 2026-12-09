@@ -359,6 +359,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)
         | CommandPlan::Collation(_)
+        | CommandPlan::EventTrigger(_)
         | CommandPlan::DropTransform(_)
         | CommandPlan::SecurityLabel(_)
         | CommandPlan::CommentObject(_)

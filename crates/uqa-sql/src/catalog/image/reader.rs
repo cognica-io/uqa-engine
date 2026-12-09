@@ -70,6 +70,7 @@ pub(super) enum Entries<'a> {
     ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
+    EventTriggers(CapturedDefinitionIter<'a, String, crate::catalog::events::StoredEventTrigger>),
     CollationDefinitions(CapturedDefinitionIter<'a, u32, CollationChange>),
     TextSearchDefinitions(
         CapturedDefinitionIter<
@@ -478,6 +479,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::RoleSettings(_)
             | Entries::SecurityLabels(_)
             | Entries::Transforms(_)
+            | Entries::EventTriggers(_)
             | Entries::CollationDefinitions(_)
             | Entries::TextSearchDefinitions(_)
             | Entries::Composites(_)

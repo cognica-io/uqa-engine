@@ -43,10 +43,14 @@ pub enum CollationStmt {
 
 impl CollationStmt {
     pub const fn command_tag(&self) -> &'static str {
+        self.resolved_tag().name()
+    }
+
+    pub(crate) const fn resolved_tag(&self) -> super::CommandTag {
         match self {
-            Self::Create { .. } => "CREATE COLLATION",
-            Self::Alter { .. } => "ALTER COLLATION",
-            Self::Drop { .. } => "DROP COLLATION",
+            Self::Create { .. } => super::CommandTag::CreateCollation,
+            Self::Alter { .. } => super::CommandTag::AlterCollation,
+            Self::Drop { .. } => super::CommandTag::DropCollation,
         }
     }
 }

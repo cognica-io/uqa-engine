@@ -372,12 +372,24 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         Ok(())
     }
 
+    fn execute_command(&self, command: &CommandPlan) -> Result<SQLResult, SQLError> {
+        self.validate_command_target(command)?;
+        let Some(tag) = uqa_sql::result::completion::event_trigger_tag(command) else {
+            return self.execute_command_body(command);
+        };
+        use uqa_sql::catalog::events::DatabaseEvent;
+        let events = self.context.schemas.event_triggers;
+        events.fire_event_triggers(DatabaseEvent::DDLCommandStart, tag)?;
+        let result = self.execute_command_body(command)?;
+        events.fire_event_triggers(DatabaseEvent::DDLCommandEnd, tag)?;
+        Ok(result)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "preserves SELECT schema and row identity"
     )]
-    fn execute_command(&self, command: &CommandPlan) -> Result<SQLResult, SQLError> {
-        self.validate_command_target(command)?;
+    fn execute_command_body(&self, command: &CommandPlan) -> Result<SQLResult, SQLError> {
         match command {
             CommandPlan::Empty => Ok(SQLResult::empty()),
             CommandPlan::Collation(statement) => {
@@ -554,6 +566,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             }
             CommandPlan::DropTrigger(statement) => {
                 self.context.events.drop_trigger_sql(statement)?;
+                Ok(SQLResult::empty())
+            }
+            CommandPlan::EventTrigger(statement) => {
+                self.context
+                    .schemas
+                    .event_triggers
+                    .change_event_trigger(statement)?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::CreateRule(statement) => {

@@ -97,6 +97,7 @@ pub(super) fn image(
         MemoryCatalogSlot::ScoringParameters => native!(&source.resources.scoring_params),
         MemoryCatalogSlot::DefaultPrivileges => sql_catalog!(&source.catalogs.default_acls),
         MemoryCatalogSlot::Transforms => sql_catalog!(&source.catalogs.transforms),
+        MemoryCatalogSlot::EventTriggers => sql_catalog!(&source.catalogs.event_triggers),
         MemoryCatalogSlot::RoleSettings => sql_catalog!(&source.catalogs.role_settings),
         MemoryCatalogSlot::UserMappings => sql_catalog!(&source.catalogs.user_mappings),
         MemoryCatalogSlot::SecurityLabels => sql_catalog!(&source.catalogs.security_labels),

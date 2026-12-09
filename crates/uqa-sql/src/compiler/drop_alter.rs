@@ -96,6 +96,9 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectCollation => {
             return super::collations::drop_objects(stmt).map(Statement::Collation)
         }
+        ObjectType::ObjectEventTrigger => {
+            return super::event_triggers::drop_objects(stmt).map(Statement::EventTrigger)
+        }
         ObjectType::ObjectTsconfiguration => return text_search(Configuration),
         ObjectType::ObjectTsdictionary => return text_search(Dictionary),
         ObjectType::ObjectTransform => {

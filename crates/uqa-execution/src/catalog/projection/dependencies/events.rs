@@ -18,6 +18,22 @@ use uqa_sql::catalog::dependencies::{
 use uqa_sql::SQLError;
 
 impl DependencyBuilder<'_> {
+    pub(super) fn record_event_triggers(&mut self) {
+        use uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS;
+        for (name, trigger) in self.catalog.snapshot().definitions.event_triggers.iter() {
+            self.objects.add_member(
+                EVENT_TRIGGER_CLASS,
+                trigger.oid.get(),
+                MemberObject::EventTrigger(name.clone()),
+            );
+            self.recorder.record(
+                ObjectAddress::whole(EVENT_TRIGGER_CLASS, trigger.oid.get()),
+                ObjectAddress::whole(PROCEDURE_CLASS, trigger.function_oid.get()),
+                DependencyKind::Normal,
+            );
+        }
+    }
+
     /// A trigger depends normally on its function; an ordinary trigger goes with its table and, for a constraint trigger, the referenced table, and its constraint is part of it; a partition's clone belongs to its parent's trigger and to the partition; `UPDATE OF` columns and what `WHEN` uses are normal dependencies.
     pub(super) fn record_triggers(&mut self) -> Result<(), SQLError> {
         for (trigger, parent) in catalog_triggers(self.catalog, self.resolution)? {

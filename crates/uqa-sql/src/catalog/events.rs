@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use uqa_core::memory::OwnedSet;
 
+mod database;
 mod registry;
+pub use database::{
+    CapturedEventTriggers, DatabaseEvent, EventTriggerSelection, EventTriggers, StoredEventTrigger,
+};
 mod runtime_calls;
 pub(crate) use registry::EventIter;
 pub use registry::{CapturedEventCatalog, EventCatalog, EventDefinitions, EventValues};

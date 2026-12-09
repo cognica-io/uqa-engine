@@ -27,6 +27,7 @@ use uqa_core::{
 mod authorities;
 pub(super) mod byte_windows;
 mod continuation;
+mod event_triggers;
 mod functions;
 mod metadata;
 mod native;

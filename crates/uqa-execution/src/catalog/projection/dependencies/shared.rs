@@ -223,6 +223,19 @@ impl DependencyBuilder<'_> {
             );
         }
         self.record_shared_types(database);
+        for trigger in snapshot.definitions.event_triggers.values() {
+            self.record_owned(
+                (
+                    database,
+                    ObjectAddress::whole(
+                        uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS,
+                        trigger.oid.get(),
+                    ),
+                ),
+                trigger.owner,
+                [],
+            );
+        }
         for (oid, security) in snapshot.definitions.builtin_routine_security.iter() {
             self.record_owned(
                 (database, ObjectAddress::whole(PROCEDURE_CLASS, *oid)),
