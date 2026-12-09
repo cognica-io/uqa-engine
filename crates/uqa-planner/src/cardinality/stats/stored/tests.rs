@@ -667,6 +667,7 @@ fn extensions_escaped_key_decoding_is_charged_to_production_control() {
 #[test]
 fn index_extensions_restore_without_heap_columns_under_both_readers() {
     use crate::cardinality::IndexColumnStatistics;
+    use std::collections::BTreeMap;
     let identity = [203; 16];
     let table = [19; 16];
     let source = ColumnStatistics::default()
@@ -701,7 +702,7 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
     let mut reader = StoredColumnStatistics::new(&budget, &token, &token);
     reader.apply_extensions(table, &json).unwrap();
     let controlled = reader.finish().unwrap();
-    let ordinary = restore_table_statistics(Default::default(), table, &json).unwrap();
+    let ordinary = restore_table_statistics(BTreeMap::new(), table, &json).unwrap();
     for result in [&ordinary, &controlled] {
         let index = result.index_statistics_for(&identity).unwrap();
         assert_eq!(index.rows, 0);
@@ -723,14 +724,14 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
     assert_eq!(budget.used(), 0);
     for key in ["0", "-1", "02", "32768", "old_name"] {
         let invalid = json.replace("\"2\":", &format!("\"{key}\":"));
-        assert!(restore_table_statistics(Default::default(), table, &invalid).is_err());
+        assert!(restore_table_statistics(BTreeMap::new(), table, &invalid).is_err());
         let mut reader = StoredColumnStatistics::new(&budget, &token, &token);
         assert!(reader.apply_extensions(table, &invalid).is_err());
         drop(reader);
         assert_eq!(budget.used(), 0);
     }
     assert!(
-        restore_table_statistics(Default::default(), [20; 16], &json)
+        restore_table_statistics(BTreeMap::new(), [20; 16], &json)
             .unwrap()
             .index_statistics_for(&identity)
             .is_none()
