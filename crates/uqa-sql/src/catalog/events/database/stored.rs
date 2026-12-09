@@ -15,7 +15,10 @@ use crate::{
     SQLError,
 };
 use std::num::NonZeroU32;
-use uqa_core::{json::JsonToken, memory::ProductionControl};
+use uqa_core::{
+    json::JsonToken,
+    memory::{Produced, ProductionControl},
+};
 
 impl StoredEventTrigger {
     pub fn to_catalog_record(&self) -> Result<String, SQLError> {
@@ -29,16 +32,13 @@ impl StoredEventTrigger {
         ))
         .map_err(|err| SQLError::Internal(format!("serialize event trigger: {err}")))
     }
-}
-
-impl EventTriggers {
-    pub fn read_catalog_record(
-        &mut self,
+    /// Decode one stored row independently of a name index. A fixed SQL snapshot can expose multiple physical rows with the same name or OID.
+    pub fn from_catalog_record(
         name: &str,
         text: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<NonZeroU32, SQLError> {
-        if !StoredEventTrigger::valid_name(name) || self.contains_key(name) {
+    ) -> Result<Produced<Self>, SQLError> {
+        if !Self::valid_name(name) {
             return Err(invalid().into());
         }
         let mut input = Input::new(text, *control);
@@ -78,19 +78,35 @@ impl EventTriggers {
             return Err(invalid().into());
         }
         input.end()?;
-        let stored = StoredEventTrigger {
+        Ok(parts.finish(Self {
             oid,
             owner,
             function_oid,
             enabled,
             selection: EventTriggerSelection { event, tags },
-        };
-        let row = parts.finish(stored)?.into_budgeted().map_err(|_| {
-            SQLError::Internal("stored event trigger requires a memory budget".into())
-        })?;
+        })?)
+    }
+}
+
+impl EventTriggers {
+    pub fn read_catalog_record(
+        &mut self,
+        name: &str,
+        text: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<NonZeroU32, SQLError> {
+        if self.contains_key(name) {
+            return Err(invalid().into());
+        }
+        let row = StoredEventTrigger::from_catalog_record(name, text, control)?
+            .into_budgeted()
+            .map_err(|_| {
+                SQLError::Internal("stored event trigger requires a memory budget".into())
+            })?;
         let name = control.copy_text(name)?.into_budgeted().map_err(|_| {
             SQLError::Internal("stored event trigger name requires a memory budget".into())
         })?;
+        let oid = row.oid;
         self.insert_image_entry(name, row)?;
         Ok(oid)
     }

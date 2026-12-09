@@ -357,7 +357,7 @@ struct TransactionFrame {
     characteristics: TransactionCharacteristicsState,
     first_snapshot_set: bool,
     fixed_snapshot: Option<FixedTransactionSnapshot>,
-    fixed_catalog_rows: Option<FixedCatalogRows>,
+    fixed_catalog_records: Option<Arc<uqa_storage::mvcc::CommittedReadBoundary>>,
     /// Last committed table catalog installed while a fixed row snapshot is active. Immutable fingerprints distinguish this transaction's own DDL overlay from definitions refreshed from sibling commits.
     fixed_catalog_baseline: Option<FixedTransactionCatalogBaseline>,
     /// `PostgreSQL` transaction/subtransaction IDs along the active frame path. The first slot belongs to this frame and each following slot to the correspondingly indexed SQL savepoint.
@@ -392,13 +392,6 @@ struct TransactionFrame {
     constraint_modes: ConstraintModeState,
     /// Values allocated by `nextval` or installed by `setval` are not rolled back in `PostgreSQL`, except that allocations made against a transactionally changed sequence definition roll back with that definition. Every active frame records values by definition generation so transaction, savepoint, and PL/pgSQL exception rollback can reapply exactly the generation owned by the rollback target while preserving the latest session `currval` and `lastval` effects.
     nontransactional_sequence_values: NontransactionalSequenceSource,
-}
-
-/// The committed record boundary and immutable registry roots selected for explicit catalog scans at the transaction's first snapshot.
-#[derive(Clone)]
-struct FixedCatalogRows {
-    records: Arc<uqa_storage::mvcc::CommittedReadBoundary>,
-    event_triggers: crate::state::CatalogGeneration<uqa_sql::catalog::events::EventTriggers>,
 }
 
 enum FixedTransactionSnapshot {

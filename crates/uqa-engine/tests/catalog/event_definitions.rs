@@ -36,6 +36,12 @@ fn database_event_triggers_match_postgresql(#[case] provider: usize) {
     );
 }
 
+const OBSERVE_EVENTS: &str = "SELECT oid, evtname::text AS name, evtenabled::text AS mode FROM pg_event_trigger ORDER BY evtname";
+
+fn observe(db: &Engine) -> Vec<uqa_sql::ResultRow> {
+    db.sql(OBSERVE_EVENTS, &[]).unwrap().rows
+}
+
 #[rstest::rstest]
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
@@ -45,8 +51,6 @@ fn event_trigger_changes_follow_the_readers_transaction_snapshot(#[case] provide
     let directory = tempfile::tempdir().unwrap();
     let writer = crate::open_test_provider(provider, &directory.path().join("events"));
     let reader = writer.new_session().unwrap();
-    let query = "SELECT oid, evtname::text AS name, evtenabled::text AS mode FROM pg_event_trigger ORDER BY evtname";
-    let observe = |db: &Engine| db.sql(query, &[]).unwrap().rows;
     let log_count = || {
         reader
             .sql("SELECT count(*) AS n FROM iso_log", &[])
@@ -105,7 +109,7 @@ fn event_trigger_changes_follow_the_readers_transaction_snapshot(#[case] provide
     assert_eq!(observe(&writer), changed);
     reader
         .sql(
-            &format!("BEGIN; DECLARE before_drop CURSOR FOR {query}"),
+            &format!("BEGIN; DECLARE before_drop CURSOR FOR {OBSERVE_EVENTS}"),
             &[],
         )
         .unwrap();
@@ -116,6 +120,56 @@ fn event_trigger_changes_follow_the_readers_transaction_snapshot(#[case] provide
     );
     assert!(observe(&reader).is_empty());
     reader.sql("COMMIT", &[]).unwrap();
+
+    check_reused_name_and_concurrent_updates(&writer, &reader);
+}
+
+fn check_reused_name_and_concurrent_updates(writer: &Engine, reader: &Engine) {
+    use uqa_core::Value;
+    writer
+        .sql(
+            "CREATE EVENT TRIGGER reuse_name ON ddl_command_end EXECUTE FUNCTION iso_handler()",
+            &[],
+        )
+        .unwrap();
+    reader
+        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+        .unwrap();
+    let first = observe(reader);
+    writer
+        .sql("ALTER EVENT TRIGGER reuse_name RENAME TO moved_name", &[])
+        .unwrap();
+    reader
+        .sql(
+            "CREATE EVENT TRIGGER reuse_name ON ddl_command_end EXECUTE FUNCTION iso_handler()",
+            &[],
+        )
+        .unwrap();
+    let duplicates = observe(reader);
+    assert_eq!(duplicates.len(), 2);
+    assert!(duplicates.contains(&first[0]));
+    assert!(duplicates.iter().all(|row| row["name"] == first[0]["name"]));
+    assert_ne!(duplicates[0]["oid"], duplicates[1]["oid"]);
+    reader.sql("ROLLBACK", &[]).unwrap();
+
+    reader
+        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+        .unwrap();
+    let before = observe(reader);
+    writer
+        .sql("ALTER EVENT TRIGGER moved_name DISABLE", &[])
+        .unwrap();
+    reader
+        .sql("ALTER EVENT TRIGGER moved_name ENABLE ALWAYS", &[])
+        .unwrap();
+    let versions = observe(reader);
+    assert_eq!(versions.len(), 2);
+    assert!(versions.contains(&before[0]));
+    assert!(versions.iter().all(|row| row["oid"] == before[0]["oid"]));
+    assert!(versions
+        .iter()
+        .any(|row| row["mode"] == Value::Str("A".into())));
+    reader.sql("ROLLBACK", &[]).unwrap();
 }
 
 fn verify_event_definitions(engine: &Engine) {

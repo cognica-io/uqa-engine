@@ -174,7 +174,7 @@ pub struct StoredEventTrigger {
 }
 
 impl StoredEventTrigger {
-    pub(crate) fn valid_name(name: &str) -> bool {
+    pub fn valid_name(name: &str) -> bool {
         !name.is_empty() && name.len() <= crate::catalog::name::MAX_BYTES && !name.contains('\0')
     }
 }

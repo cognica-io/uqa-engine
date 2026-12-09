@@ -68,9 +68,7 @@ pub struct CatalogReadView {
     /// The owning session's catalog records, read only inside its retained statement transaction.
     prepared_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     /// Physical system-catalog rows at the query's committed boundary and private root. Current name/authority inquiries continue to use definitions.
-    physical_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
-    /// Event trigger tuples visible to an explicit scan when the transaction's data snapshot predates the current DDL definitions.
-    event_trigger_rows: Option<RetainedValue<uqa_sql::catalog::events::EventTriggers>>,
+    physical_catalog: Option<PhysicalCatalogRows>,
     large_object_pages: Option<(
         large_objects::PageSource,
         uqa_storage::read_control::StorageReadControl,
@@ -79,6 +77,18 @@ pub struct CatalogReadView {
     sequence_positions: Option<Arc<crate::row_locks::RowLockManager>>,
     /// The committed value records of sequences, which also move without a catalog change. A sequence's state is read from them when no position covers it.
     latest_sequence_values: Option<Arc<dyn sequence::latest_values::LatestSequenceValues>>,
+}
+
+#[derive(Clone)]
+struct PhysicalCatalogRows {
+    catalog: Arc<dyn uqa_storage::CatalogFacade>,
+    control: Option<uqa_storage::read_control::StorageReadControl>,
+}
+
+impl AsRef<dyn uqa_storage::CatalogFacade> for PhysicalCatalogRows {
+    fn as_ref(&self) -> &(dyn uqa_storage::CatalogFacade + 'static) {
+        self.catalog.as_ref()
+    }
 }
 
 /// Immutable definitions and the descriptors derived only from those definitions share one lifetime.
@@ -270,21 +280,28 @@ impl CatalogReadView {
 
     #[must_use]
     pub fn with_physical_catalog(mut self, catalog: Arc<dyn uqa_storage::CatalogFacade>) -> Self {
-        self.physical_catalog = Some(catalog);
+        self.physical_catalog = Some(PhysicalCatalogRows {
+            catalog,
+            control: None,
+        });
+        self
+    }
+
+    #[must_use]
+    pub fn with_retained_physical_catalog(
+        mut self,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        control: uqa_storage::read_control::StorageReadControl,
+    ) -> Self {
+        self.physical_catalog = Some(PhysicalCatalogRows {
+            catalog,
+            control: Some(control),
+        });
         self
     }
 
     pub fn has_physical_catalog(&self) -> bool {
         self.physical_catalog.is_some()
-    }
-
-    #[must_use]
-    pub fn with_event_trigger_rows(
-        mut self,
-        rows: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
-    ) -> Self {
-        self.event_trigger_rows = Some(rows);
-        self
     }
 
     #[must_use]

@@ -55,7 +55,6 @@ impl CatalogReadView {
             graph_reads: None,
             prepared_catalog: None,
             physical_catalog: None,
-            event_trigger_rows: None,
             large_object_pages: None,
             sequence_positions: None,
             latest_sequence_values: None,

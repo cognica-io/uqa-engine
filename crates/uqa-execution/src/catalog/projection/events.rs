@@ -7,9 +7,11 @@
 //! `pg_trigger`, `pg_rewrite`, and their definition helpers.
 
 mod cache;
+mod database;
 pub(crate) use cache::catalog_triggers;
 pub(super) use cache::view_by_oid;
 pub(in crate::catalog) use cache::EventDefinitions;
+pub(super) use database::database_event_triggers;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -154,67 +156,6 @@ pub fn legacy_rule_catalog_oid(rule: &StoredRule) -> i64 {
         "rule",
         &format!("{}.{}", rule.definition.table, rule.definition.name),
     )
-}
-
-pub(super) fn database_event_triggers(
-    context: &CatalogContext<'_>,
-    catalog: &CatalogReadView,
-    request: &super::CatalogRequest,
-) -> Result<super::CatalogRows, SQLError> {
-    use std::ops::Bound;
-    use uqa_core::memory::ProductionVec;
-
-    let triggers = catalog
-        .event_trigger_rows
-        .as_ref()
-        .unwrap_or(&catalog.snapshot().definitions.event_triggers)
-        .clone();
-    let resources = context.session.catalog_row_resources()?;
-    let include_tags = request.includes("evttags");
-    let mut previous = None;
-    // Hold the tag allocation while the consumer admits or copies this row.
-    let mut tag_memory = None;
-    Ok(super::CatalogRows::Stream(Box::new(std::iter::from_fn(
-        move || {
-            drop(tag_memory.take());
-            let bound = previous.as_ref().map_or(Bound::Unbounded, Bound::Excluded);
-            let (name, trigger) = triggers.first_durable_entry_from(bound)?;
-            previous = Some(name.clone());
-            let control = resources.control();
-            let mut next = || -> Result<ResultRow, SQLError> {
-                control.check()?;
-                let tags = match trigger.selection.tags.as_ref().filter(|_| include_tags) {
-                    Some(tags) => {
-                        let mut values = ProductionVec::new(control);
-                        values.reserve(tags.len())?;
-                        for tag in tags {
-                            let (text, memory) = control.copy_text(tag.name())?.into_parts();
-                            values.push_produced(control.finish(Value::Str(text), memory)?)?;
-                        }
-                        let array =
-                            uqa_core::ArrayValue::try_new_with_control(values.finish()?, &control)?
-                                .ok_or_else(|| {
-                                    SQLError::Internal("invalid event trigger tag array".into())
-                                })?;
-                        let (array, memory) = array.into_parts();
-                        tag_memory = memory;
-                        Value::Array(array)
-                    }
-                    None => Value::Null,
-                };
-                Ok(row([
-                    ("oid", int_value(i64::from(trigger.oid.get()))),
-                    ("evtname", str_value(name)),
-                    ("evtevent", str_value(trigger.selection.event.name())),
-                    ("evtowner", int_value(trigger.owner.oid)),
-                    ("evtfoid", int_value(i64::from(trigger.function_oid.get()))),
-                    ("evtenabled", str_value(trigger.enabled.catalog_code())),
-                    ("evttags", tags),
-                ]))
-            };
-            Some(next())
-        },
-    ))))
 }
 
 pub fn build_pg_trigger(

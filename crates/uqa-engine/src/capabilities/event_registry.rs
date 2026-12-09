@@ -47,8 +47,11 @@ impl uqa_execution::catalog::event_triggers::EventTriggerPublication for Engine 
         self.durable.event_triggers.read().clone()
     }
 
-    fn event_trigger_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
-        self.storage.catalog.as_deref()
+    fn event_trigger_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
+        Some(uqa_storage::PersistentStorageSession::new(
+            self.storage.catalog.clone()?,
+            self.storage.backend.clone()?,
+        ))
     }
 
     fn publish_event_triggers(&self, definitions: uqa_sql::catalog::events::EventTriggers) {

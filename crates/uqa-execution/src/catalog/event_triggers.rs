@@ -42,7 +42,7 @@ use uqa_sql::{
     },
     SQLError, SQLNotice,
 };
-use uqa_storage::CatalogFacade;
+use uqa_storage::PersistentStorageSession;
 
 pub trait EventTriggerTransactions {
     fn change_event_trigger(&self, statement: &EventTriggerStmt) -> Result<(), SQLError>;
@@ -55,8 +55,32 @@ pub trait EventTriggerTransactions {
 
 pub trait EventTriggerPublication {
     fn event_triggers(&self) -> EventTriggers;
-    fn event_trigger_catalog(&self) -> Option<&dyn CatalogFacade>;
+    fn event_trigger_storage(&self) -> Option<PersistentStorageSession>;
     fn publish_event_triggers(&self, definitions: EventTriggers);
+}
+
+impl dyn EventTriggerPublication + '_ {
+    fn change(
+        &self,
+        previous: Option<&str>,
+        replacement: Option<(&str, StoredEventTrigger)>,
+    ) -> Result<(), SQLError> {
+        let mut next = self.event_triggers();
+        let name = replacement.as_ref().map(|(name, _)| *name);
+        if let Some(previous) = previous.filter(|previous| Some(*previous) != name) {
+            next.remove(previous)?;
+        }
+        if let Some((name, row)) = replacement {
+            next.insert(name.to_owned(), row)?;
+        }
+        if let Some(session) = self.event_trigger_storage() {
+            let replacement =
+                name.map(|name| (name, next.get(name).expect("inserted event trigger")));
+            persistence::write(&session, previous, replacement)?;
+        }
+        self.publish_event_triggers(next);
+        Ok(())
+    }
 }
 
 pub struct EventTriggerContext<'a> {
@@ -235,27 +259,7 @@ impl EventTriggerContext<'_> {
         let resources = self.catalog.session.catalog_row_resources()?;
         let (mut row, _allocation) = row.copy_definition(&resources.control())?.into_parts();
         row.owner = owner.identity();
-        let mut next = self.definitions();
-        self.store(&mut next, name, Some(row))?;
-        self.publication.publish_event_triggers(next);
-        Ok(())
-    }
-
-    fn store(
-        &self,
-        next: &mut EventTriggers,
-        name: &str,
-        row: Option<StoredEventTrigger>,
-    ) -> Result<(), SQLError> {
-        if let Some(catalog) = self.publication.event_trigger_catalog() {
-            persistence::write(catalog, name, row.as_ref())?;
-        }
-        if let Some(row) = row {
-            next.insert(name.into(), row)?;
-        } else {
-            next.remove(name)?;
-        }
-        Ok(())
+        self.publication.change(Some(name), Some((name, row)))
     }
 
     fn handler(&self, name: &str) -> Result<NonZeroU32, SQLError> {
@@ -337,36 +341,35 @@ impl EventTriggerContext<'_> {
         let function_oid = self.handler(function)?;
         let owner = self.roles.bind(&self.role_names.current_role())?;
         self.roles.lock(&owner, RelationLockMode::AccessShare)?;
-        let oid = reserve_new_catalog_oid(
-            self.roles.session,
-            EVENT_TRIGGER_CLASS,
-            "event trigger",
-            |oid| {
-                Ok(self
-                    .definitions()
-                    .values()
-                    .any(|row| i64::from(row.oid.get()) == oid))
-            },
-        )?;
+        let class = uqa_sql::schema::constraint_metadata::CatalogOidClass::EventTrigger;
+        let resolution = self.catalog.session.relation_name_resolution();
+        let oid =
+            reserve_new_catalog_oid(self.roles.session, class.class_id(), class.label(), |oid| {
+                projection::catalog_oid_in_use(
+                    &self.catalog.catalog_read_view(),
+                    &resolution,
+                    class,
+                    oid,
+                )
+            })?;
         let oid = u32::try_from(oid)
             .ok()
             .and_then(NonZeroU32::new)
             .ok_or_else(|| SQLError::Internal("invalid event trigger OID allocation".into()))?;
         let (selection, _reservation) = selection.into_parts();
-        let mut definitions = self.definitions();
-        self.store(
-            &mut definitions,
-            name,
-            Some(StoredEventTrigger {
-                oid,
-                owner: owner.identity(),
-                function_oid,
-                enabled: EventEnableMode::default(),
-                selection,
-            }),
-        )?;
-        self.publication.publish_event_triggers(definitions);
-        Ok(())
+        self.publication.change(
+            None,
+            Some((
+                name,
+                StoredEventTrigger {
+                    oid,
+                    owner: owner.identity(),
+                    function_oid,
+                    enabled: EventEnableMode::default(),
+                    selection,
+                },
+            )),
+        )
     }
 
     pub fn execute(&self, statement: &EventTriggerStmt) -> Result<(), SQLError> {
@@ -382,23 +385,16 @@ impl EventTriggerContext<'_> {
                 let (mut row, _allocation) = self.copy_for_alter(name)?.into_parts();
                 self.require_owner(name, &row)?;
                 row.enabled = *mode;
-                let mut next = self.definitions();
-                self.store(&mut next, name, Some(row))?;
-                self.publication.publish_event_triggers(next);
-                Ok(())
+                self.publication.change(Some(name), Some((name, row)))
             }
             EventTriggerStmt::Rename { name, new_name } => {
                 let (row, _allocation) = self.copy_for_alter(name)?.into_parts();
                 self.require_owner(name, &row)?;
                 self.lock_name(new_name)?;
-                let mut next = self.definitions();
-                if next.contains_key(new_name) {
+                if self.definitions().contains_key(new_name) {
                     return Err(duplicate(new_name));
                 }
-                self.store(&mut next, name, None)?;
-                self.store(&mut next, new_name, Some(row))?;
-                self.publication.publish_event_triggers(next);
-                Ok(())
+                self.publication.change(Some(name), Some((new_name, row)))
             }
             EventTriggerStmt::Owner { name, owner } => {
                 let owner = self
@@ -451,14 +447,12 @@ pub(crate) fn remove(
     name: &str,
     oid: u32,
 ) -> Result<(), SQLError> {
-    let mut next = publication.event_triggers();
-    if next.get(name).is_none_or(|row| row.oid.get() != oid) {
+    if publication
+        .event_triggers()
+        .get(name)
+        .is_none_or(|row| row.oid.get() != oid)
+    {
         return Ok(());
     }
-    next.remove(name)?;
-    if let Some(catalog) = publication.event_trigger_catalog() {
-        persistence::write(catalog, name, None)?;
-    }
-    publication.publish_event_triggers(next);
-    Ok(())
+    publication.change(Some(name), None)
 }

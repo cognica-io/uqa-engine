@@ -11,42 +11,11 @@ use crate::Engine;
 use uqa_execution::catalog::{
     context::CatalogContext,
     services::{CatalogNamespace, CatalogSession, RelationCounts},
-    CatalogReadView, RelationNameResolution,
+    RelationNameResolution,
 };
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::catalog::session::{CursorMetadata, PreparedStatementMetadata};
 use uqa_sql::SQLError;
-use uqa_storage::{PersistentStorageBackend, PersistentStorageSession, StorageBackendResult};
-
-impl crate::FixedCatalogRows {
-    fn retain(
-        self,
-        backend: &dyn PersistentStorageBackend,
-        view: CatalogReadView,
-        cancellation: &uqa_core::CancellationToken,
-    ) -> StorageBackendResult<(CatalogReadView, PersistentStorageSession)> {
-        use crate::state::CatalogGeneration;
-        let source = backend.open_read_session_with_private_changes(&self.records, cancellation)?;
-        let current = &view.snapshot().definitions.event_triggers;
-        let visible = if CatalogGeneration::ptr_eq(current, &self.event_triggers)
-            || source
-                .backend
-                .read_view_revision()?
-                .is_some_and(|revision| !revision.has_private_changes())
-        {
-            self.event_triggers
-        } else {
-            CatalogGeneration::new(
-                uqa_execution::catalog::event_triggers::persistence::merge_private(
-                    Some(source.catalog.as_ref()),
-                    current,
-                    &self.event_triggers,
-                )?,
-            )
-        };
-        Ok((view.with_event_trigger_rows(visible), source))
-    }
-}
 
 impl SessionExecutionView<'_> {
     fn relation_name_resolution_with_control(
@@ -116,23 +85,22 @@ impl Engine {
                 None => snapshot,
             });
         }
-        let fixed = self
+        let boundary = self
             .session
             .transactions
             .lock()
             .first()
-            .and_then(|frame| frame.fixed_catalog_rows.clone());
-        let (snapshot, source) = match fixed {
-            Some(fixed) => fixed.retain(backend.as_ref(), snapshot, &self.runtime.cancellation),
-            None => backend
-                .open_retained_read_session(&self.runtime.cancellation)
-                .map(|source| (snapshot, source)),
+            .and_then(|frame| frame.fixed_catalog_records.clone());
+        let source = match boundary {
+            Some(boundary) => backend
+                .open_read_session_with_private_changes(&boundary, &self.runtime.cancellation),
+            None => backend.open_retained_read_session(&self.runtime.cancellation),
         }
         .map_err(|error| {
             uqa_execution::storage_errors::storage_error("retain physical catalog rows", &error)
         })?;
         Ok(snapshot
-            .with_physical_catalog(source.catalog)
+            .with_retained_physical_catalog(source.catalog, control.clone())
             .with_large_object_pages(PageSource::Persistent(source.backend), control))
     }
 }

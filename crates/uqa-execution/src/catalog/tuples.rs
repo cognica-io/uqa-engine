@@ -18,6 +18,7 @@ use uqa_storage::{
 pub mod constraint;
 pub mod publication;
 mod transaction;
+pub(crate) use transaction::atomic;
 
 const FORMAT: u32 = 1;
 const TUPLE_PREFIX: &str = "uqa.sql.catalog.tuple.v1:";
@@ -43,7 +44,7 @@ impl PhysicalTuple {
         self.generation
     }
 
-    fn validate(self, class: CatalogOidClass) -> StorageBackendResult<()> {
+    pub(crate) fn validate(self, class: CatalogOidClass) -> StorageBackendResult<()> {
         if self.class_oid != class.class_id() || !self.object.is_valid() || self.version == [0; 16]
         {
             return Err(corrupt("invalid physical catalog tuple identity"));
@@ -77,6 +78,23 @@ fn head_key(class: CatalogOidClass, object: CatalogObjectIdentity) -> String {
     )
 }
 
+pub(crate) fn head_prefix(class: CatalogOidClass) -> String {
+    format!("{HEAD_PREFIX}{:08x}:", class.class_id())
+}
+
+pub(crate) fn read_head(
+    key: &str,
+    json: &str,
+    class: CatalogOidClass,
+) -> StorageBackendResult<PhysicalTuple> {
+    let tuple: PhysicalTuple = decode(json)?;
+    tuple.validate(class)?;
+    if key != head_key(class, tuple.object) {
+        return Err(corrupt("catalog tuple head names another logical object"));
+    }
+    Ok(tuple)
+}
+
 /// Select the current physical predecessor inside one active paired transaction. The caller serializes access to its private writes; head and body reads must not observe separate autocommit boundaries. This is a definition lookup, distinct from visiting rows through a fixed committed/private catalog view.
 pub fn current(
     session: &PersistentStorageSession,
@@ -95,11 +113,11 @@ fn current_in_transaction(
     if !object.is_valid() {
         return Err(corrupt("invalid logical catalog identity"));
     }
-    let Some(json) = catalog.get_metadata(&head_key(class, object))? else {
+    let key = head_key(class, object);
+    let Some(json) = catalog.get_metadata(&key)? else {
         return Ok(None);
     };
-    let tuple: PhysicalTuple = decode(&json)?;
-    tuple.validate(class)?;
+    let tuple = read_head(&key, &json, class)?;
     if tuple.object != object {
         return Err(corrupt("catalog tuple head names another logical object"));
     }
@@ -126,11 +144,24 @@ pub fn visit(
     class: CatalogOidClass,
     visitor: &mut dyn FnMut(PhysicalTuple, &RawValue) -> StorageBackendResult<()>,
 ) -> StorageBackendResult<()> {
-    let prefix = format!("{TUPLE_PREFIX}{:08x}:", class.class_id());
+    let prefix = row_prefix(class);
     catalog.visit_metadata_with_key_length(&prefix, prefix.len() + 32, &mut |key, json| {
         let row = record(json, key, class)?;
         visitor(row.tuple, row.payload)
     })
+}
+
+pub(crate) fn row_prefix(class: CatalogOidClass) -> String {
+    format!("{TUPLE_PREFIX}{:08x}:", class.class_id())
+}
+
+pub(crate) fn read_row<'a>(
+    key: &str,
+    json: &'a str,
+    class: CatalogOidClass,
+) -> StorageBackendResult<(PhysicalTuple, &'a RawValue)> {
+    let row = record(json, key, class)?;
+    Ok((row.tuple, row.payload))
 }
 
 /// Insert a new physical row inside an already active paired definition transaction. A conflicting current object is rejected; unrelated rows remain untouched.

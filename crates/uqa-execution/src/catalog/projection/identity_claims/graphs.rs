@@ -71,6 +71,7 @@ fn class_oids(
         CatalogOidClass::Cast
         | CatalogOidClass::EnumLabel
         | CatalogOidClass::Policy
+        | CatalogOidClass::EventTrigger
         | CatalogOidClass::Rewrite
         | CatalogOidClass::Procedure => Box::new(std::iter::empty()),
     }
