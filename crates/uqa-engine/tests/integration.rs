@@ -45,14 +45,24 @@ fn open_test_provider(provider: usize, path: &std::path::Path) -> Engine {
     match provider {
         0 => Engine::new(),
         1 => Engine::open(path).unwrap(),
-        2 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        3 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_redb::RedbStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
+        2 | 3 => {
+            Engine::from_persistent_provider(persistent_test_provider(provider, path)).unwrap()
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn persistent_test_provider(
+    provider: usize,
+    path: &std::path::Path,
+) -> std::sync::Arc<dyn uqa_storage::PersistentStorageProvider> {
+    use std::sync::Arc;
+    match provider {
+        1 => Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
+            uqa_storage_sqlite::ManagedConnection::open(path).unwrap(),
+        )),
+        2 => Arc::new(uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap()),
+        3 => Arc::new(uqa_storage_redb::RedbStorage::open(path).unwrap()),
         _ => unreachable!(),
     }
 }

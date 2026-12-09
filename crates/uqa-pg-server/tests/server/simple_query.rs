@@ -189,6 +189,121 @@ fn empty_descriptors_differ_from_command_only_results() {
 }
 
 #[test]
+fn login_triggers_run_after_the_backend_key_and_before_ready() {
+    let fixture = Fixture::new();
+    fixture.engine.sql(
+        "CREATE ROLE wire_reader LOGIN;
+         ALTER ROLE wire_reader SET application_name = 'saved';
+         CREATE FUNCTION report_login() RETURNS event_trigger LANGUAGE plpgsql AS $$
+           BEGIN
+             RAISE NOTICE 'seen %/%/%', session_user, current_user, current_setting('application_name');
+             IF current_setting('application_name') = 'denied' THEN RAISE EXCEPTION 'login rejected'; END IF;
+           END $$;
+         CREATE EVENT TRIGGER report_login ON login EXECUTE FUNCTION report_login()",
+        &[],
+    ).unwrap();
+    let address = fixture.server.local_addr();
+    for (user, database, extra, expected, state, message) in [
+        (
+            "wire_reader",
+            "uqa",
+            ("options", "-c application_name=option"),
+            "RKNZ",
+            "",
+            "seen wire_reader/wire_reader/wire-test",
+        ),
+        (
+            "wire_reader",
+            "uqa",
+            ("application_name", "denied"),
+            "RKNE",
+            "P0001",
+            "login rejected",
+        ),
+        (
+            "uqa",
+            "uqa",
+            ("options", "-c event_triggers=off"),
+            "RKZ",
+            "",
+            "",
+        ),
+        (
+            "wire_reader",
+            "uqa",
+            ("options", "-c event_triggers=off"),
+            "RE",
+            "42501",
+            "permission denied to set parameter \"event_triggers\"",
+        ),
+        (
+            "wire_reader",
+            "uqa",
+            ("options", "-c bad_setting=1"),
+            "RE",
+            "42704",
+            "unrecognized configuration parameter \"bad_setting\"",
+        ),
+        (
+            "absent",
+            "uqa",
+            ("options", "-Q"),
+            "RE",
+            "28000",
+            "role \"absent\" does not exist",
+        ),
+        (
+            "wire_reader",
+            "missing",
+            ("options", "-Q"),
+            "RE",
+            "3D000",
+            "database \"missing\" does not exist",
+        ),
+    ] {
+        let (mut client, startup) =
+            Client::connect_with(address, user, database, 196_608, &[extra]);
+        let mut messages = startup.iter();
+        assert_eq!(messages.next().unwrap().0, b'R');
+        let mut tags = String::from("R");
+        let mut parameters = 0;
+        for (tag, _) in messages {
+            if *tag == b'S' {
+                assert_eq!(tags, "R", "ParameterStatus must precede the backend key");
+                parameters += 1;
+            } else {
+                tags.push(char::from(*tag));
+            }
+        }
+        assert_eq!(tags, expected, "{user} {database} {extra:?}");
+        assert_eq!(parameters != 0, expected.contains('K'));
+        if expected.contains('N') {
+            let notice = fields(&startup.iter().find(|(tag, _)| *tag == b'N').unwrap().1);
+            assert_eq!(notice[&b'S'], "NOTICE");
+            assert_eq!(notice[&b'C'], "00000");
+            let wanted = if state.is_empty() {
+                message
+            } else {
+                "seen wire_reader/wire_reader/denied"
+            };
+            assert_eq!(notice[&b'M'], wanted);
+        }
+        if !state.is_empty() {
+            let error = fields(&startup.last().unwrap().1);
+            assert_eq!(error[&b'S'], "FATAL");
+            assert_eq!(error[&b'C'], state);
+            assert_eq!(error[&b'M'], message);
+        } else {
+            let port = client.socket.local_addr().unwrap().port().to_string();
+            let response =
+                client.query("SELECT client_port FROM pg_stat_activity WHERE pid=pg_backend_pid()");
+            assert!(response.iter().all(|(tag, _)| *tag != b'N'));
+            assert_eq!(evidence(&response)["results"][0]["rows"], json!([[port]]));
+        }
+    }
+}
+
+#[test]
 fn startup_validates_database_and_login_role() {
     let fixture = Fixture::new();
     fixture

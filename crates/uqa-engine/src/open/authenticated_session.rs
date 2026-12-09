@@ -13,6 +13,78 @@ use uqa_sql::SQLError;
 use crate::Engine;
 use uqa_sql::catalog::security::database::DatabaseACLPrivilege;
 
+/// Owns the database services used to accept authenticated clients. Opening the source itself creates no client connection.
+#[derive(Clone)]
+pub struct ClientSessionSource(pub(super) std::sync::Arc<Engine>);
+
+impl From<std::sync::Arc<Engine>> for ClientSessionSource {
+    fn from(database: std::sync::Arc<Engine>) -> Self {
+        Self(database)
+    }
+}
+
+impl ClientSessionSource {
+    /// Apply the authenticated role, database CONNECT check and startup settings before handing the connection manager its protocol startup state.
+    pub fn prepare_login<I, N, V>(
+        &self,
+        user: &str,
+        database: &str,
+        connection: crate::ClientConnection,
+        parameters: impl FnOnce() -> Result<I, SQLError>,
+    ) -> Result<ClientLogin, SQLError>
+    where
+        I: IntoIterator<Item = (N, V)>,
+        N: AsRef<str>,
+        V: AsRef<str>,
+    {
+        self.0
+            .prepare_client_login(user, database, connection, parameters)
+    }
+}
+
+/// An authenticated connection with its startup settings installed. Completing it runs the database's login handlers and yields the SQL session.
+pub struct ClientLogin {
+    engine: Engine,
+}
+
+/// Diagnostics from a rejected login, in the order the session produced them.
+#[derive(Debug, thiserror::Error)]
+#[error("{error}")]
+pub struct ClientLoginError {
+    #[source]
+    pub error: SQLError,
+    pub notices: Vec<uqa_sql::SQLNotice>,
+}
+
+impl ClientLogin {
+    pub fn backend_process_id(&self) -> i32 {
+        self.engine.backend_process_id()
+    }
+
+    pub fn cancellation_token(&self) -> uqa_core::CancellationToken {
+        self.engine.cancellation_token()
+    }
+
+    pub fn show_variable(&self, name: &str) -> Result<String, SQLError> {
+        self.engine.show_variable(name)
+    }
+
+    pub fn take_sql_notices(&self) -> Vec<uqa_sql::SQLNotice> {
+        self.engine.take_sql_notices()
+    }
+
+    /// Run login handlers in one transaction. A rejected session releases its resources and returns any notices emitted before the error.
+    pub fn finish(self) -> Result<Engine, ClientLoginError> {
+        match self.engine.run_login_event() {
+            Ok(()) => Ok(self.engine),
+            Err(error) => Err(ClientLoginError {
+                notices: self.engine.take_sql_notices(),
+                error,
+            }),
+        }
+    }
+}
+
 impl Engine {
     /// Open an independent session for a role authenticated by the embedding host. This checks role existence, LOGIN, and database CONNECT privileges; credential verification and connection limits belong to the host's connection manager.
     pub fn new_session_for_user(&self, user: &str) -> Result<Self, SQLError> {
@@ -25,16 +97,26 @@ impl Engine {
         user: &str,
         connection: crate::ClientConnection,
     ) -> Result<Self, SQLError> {
-        self.new_session_for_connection_with_parameters(user, connection, &[])
+        self.prepare_client_login(user, uqa_sql::catalog::DATABASE_NAME, connection, || {
+            Ok(std::iter::empty::<(&str, &str)>())
+        })?
+        .finish()
+        .map_err(|failure| failure.error)
     }
 
-    /// Apply client startup parameters under the authenticated role before invoking login event handlers.
-    pub fn new_session_for_connection_with_parameters(
+    /// Select the database for a host-authenticated client, then read its startup parameters after role and CONNECT checks. An invalid parameter rejects the connection before a login handler can run.
+    fn prepare_client_login<I, N, V>(
         &self,
         user: &str,
+        database: &str,
         connection: crate::ClientConnection,
-        parameters: &[(&str, &str)],
-    ) -> Result<Self, SQLError> {
+        parameters: impl FnOnce() -> Result<I, SQLError>,
+    ) -> Result<ClientLogin, SQLError>
+    where
+        I: IntoIterator<Item = (N, V)>,
+        N: AsRef<str>,
+        V: AsRef<str>,
+    {
         let session = self
             .new_login_session()
             .map_err(|error| SQLError::Internal(format!("open authenticated session: {error}")))?;
@@ -52,26 +134,41 @@ impl Engine {
             }
             RoleBinding::from_definition(role)?
         };
+        if database != uqa_sql::catalog::DATABASE_NAME {
+            return Err(SQLError::Routine {
+                sqlstate: "3D000".into(),
+                message: format!("database \"{database}\" does not exist"),
+            });
+        }
         session.ensure_database_privilege(&identity, DatabaseACLPrivilege::Connect)?;
         {
             let mut state = session.session.state.write();
             state.authorization = SessionAuthorization::new(identity);
             state.sql_statement_cache.clear();
         }
-        session.complete_client_login(connection, parameters)?;
-        Ok(session)
+        session.configure_client_login(connection, parameters()?)?;
+        Ok(ClientLogin { engine: session })
     }
 
-    pub(super) fn complete_client_login(
+    pub(super) fn complete_client_login<N: AsRef<str>, V: AsRef<str>>(
         &self,
         connection: crate::ClientConnection,
-        parameters: &[(&str, &str)],
+        parameters: impl IntoIterator<Item = (N, V)>,
     ) -> Result<(), SQLError> {
-        for &(name, value) in parameters {
-            self.set_client_parameter(name, value)?;
+        self.configure_client_login(connection, parameters)?;
+        self.run_login_event()
+    }
+
+    fn configure_client_login<N: AsRef<str>, V: AsRef<str>>(
+        &self,
+        connection: crate::ClientConnection,
+        parameters: impl IntoIterator<Item = (N, V)>,
+    ) -> Result<(), SQLError> {
+        for (name, value) in parameters {
+            self.set_client_parameter(name.as_ref(), value.as_ref())?;
         }
         self.initialize_client_session(connection);
-        self.run_login_event()
+        Ok(())
     }
 
     /// A fresh memory database and a restore runtime publish their embedded session without executing stored functions.

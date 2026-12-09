@@ -129,6 +129,16 @@ fn login_event_full_and_incremental_restore_preserve_dormant_and_active_state(
                 )
                 .unwrap();
             let row = &result.rows[0];
+            if !matches!(provider, Provider::Memory) && row["handlers"] == Value::Int(1) {
+                let client = db.new_session().unwrap();
+                let logged = client
+                    .sql("SELECT note FROM login_archive_log", &[])
+                    .unwrap()
+                    .rows;
+                assert_eq!(logged.len(), 1);
+                assert_eq!(logged[0]["note"], Value::Str("login".into()));
+                client.sql("DELETE FROM login_archive_log", &[]).unwrap();
+            }
             (
                 row["flag"].clone(),
                 row["handlers"].clone(),

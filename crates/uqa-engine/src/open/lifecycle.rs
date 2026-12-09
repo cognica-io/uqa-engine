@@ -15,7 +15,26 @@ use uqa_storage::catalog::RelationCatalogPositions;
 
 pub(super) enum ClientStartup<'a> {
     Connect(&'a [(&'a str, &'a str)]),
+    SessionSource,
+    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
     Restore,
+}
+
+impl super::ClientSessionSource {
+    /// Open a native SQLite database for incoming clients.
+    pub fn open(path: &Path) -> Result<Self, SQLiteError> {
+        let provider = Arc::new(SQLiteStorageProvider::new(ManagedConnection::open(path)?));
+        Self::from_persistent_provider(provider, None).map_err(Engine::sqlite_open_error)
+    }
+
+    /// Start database services for a connection manager. Each incoming client runs its own authenticated login.
+    pub fn from_persistent_provider(
+        provider: Arc<dyn PersistentStorageProvider>,
+        resources: Option<uqa_analysis::AnalyzerResources>,
+    ) -> StorageBackendResult<Self> {
+        Engine::open_provider(provider, resources, ClientStartup::SessionSource)
+            .map(|engine| Self(Arc::new(engine)))
+    }
 }
 
 struct BackendSessionProvider {
@@ -252,7 +271,10 @@ impl Engine {
     pub fn new_session(&self) -> StorageBackendResult<Self> {
         let session = self.new_login_session()?;
         session
-            .complete_client_login(crate::ClientConnection::default(), &[])
+            .complete_client_login(
+                crate::ClientConnection::default(),
+                std::iter::empty::<(&str, &str)>(),
+            )
             .map_err(|error| StorageBackendError::backend("client login", error))?;
         Ok(session)
     }
@@ -399,11 +421,19 @@ impl Engine {
         resources: Option<uqa_analysis::AnalyzerResources>,
         parameters: &[(&str, &str)],
     ) -> StorageBackendResult<Self> {
+        Self::open_provider(provider, resources, ClientStartup::Connect(parameters))
+    }
+
+    fn open_provider(
+        provider: Arc<dyn PersistentStorageProvider>,
+        resources: Option<uqa_analysis::AnalyzerResources>,
+        startup: ClientStartup<'_>,
+    ) -> StorageBackendResult<Self> {
         let session = provider.open_initial_session()?;
         let mut engine = Self::build_persistent_session(session, Some(provider), true, |engine| {
             engine.extensions.analyzer_resources = resources;
         })?;
-        engine.activate_persistent_provider(ClientStartup::Connect(parameters))?;
+        engine.activate_persistent_provider(startup)?;
         Ok(engine)
     }
 
@@ -419,9 +449,11 @@ impl Engine {
         self.install_database_services(row_locks, notification_hub)?;
         let connection = crate::ClientConnection::default();
         match startup {
+            ClientStartup::SessionSource => {}
             ClientStartup::Connect(parameters) => self
-                .complete_client_login(connection, parameters)
+                .complete_client_login(connection, parameters.iter().copied())
                 .map_err(|error| StorageBackendError::backend("client login", error))?,
+            #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
             ClientStartup::Restore => self.initialize_client_session(connection),
         }
         self.start_automatic_statistics();
@@ -446,7 +478,10 @@ impl Engine {
         )?;
         engine.install_database_services(row_locks, notification_hub)?;
         engine
-            .complete_client_login(crate::ClientConnection::default(), &[])
+            .complete_client_login(
+                crate::ClientConnection::default(),
+                std::iter::empty::<(&str, &str)>(),
+            )
             .map_err(|error| StorageBackendError::backend("client login", error))?;
         engine.start_automatic_statistics();
         Ok(engine)

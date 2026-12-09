@@ -101,6 +101,7 @@ mod hook;
 mod models;
 mod notifications;
 mod open;
+pub use open::{ClientLogin, ClientLoginError, ClientSessionSource};
 mod parameters;
 mod prepared;
 pub use prepared::{PreparedStatement, PreparedStatementDescription};

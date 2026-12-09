@@ -9,7 +9,7 @@ use std::io;
 use std::net::TcpStream;
 use std::sync::atomic::Ordering;
 
-use uqa_engine::Engine;
+use uqa_engine::{ClientSessionSource, Engine};
 use uqa_pg_wire::{
     decode_frontend_with_max, decode_startup_with_max, Authentication, BackendKeyData,
     BackendMessage, CancelKey, ErrorOrNotice, FrontendMessage, NoticeSeverity,
@@ -24,23 +24,59 @@ use crate::transport::Transport;
 use crate::ServerError;
 
 struct Session<'a> {
+    registration: ClientRegistration<'a>,
     engine: Engine,
-    shared: &'a Shared,
-    process_id: i32,
     reported: BTreeMap<String, String>,
 }
 
-impl Drop for Session<'_> {
+struct ClientRegistration<'a> {
+    shared: &'a Shared,
+    process_id: i32,
+}
+
+impl<'a> ClientRegistration<'a> {
+    fn new(shared: &'a Shared, process_id: i32, client: Client) -> Self {
+        shared.clients.lock().insert(process_id, client);
+        Self { shared, process_id }
+    }
+
+    fn begin_execution(&self) -> io::Result<()> {
+        let mut clients = self.shared.clients.lock();
+        if self.shared.stopping.load(Ordering::Acquire) {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "server is stopping",
+            ));
+        }
+        let client = clients
+            .get_mut(&self.process_id)
+            .expect("registered session");
+        client.cancellation.reset();
+        client.executing = true;
+        Ok(())
+    }
+
+    fn end_execution(&self) {
+        let mut clients = self.shared.clients.lock();
+        let client = clients
+            .get_mut(&self.process_id)
+            .expect("registered session");
+        client.executing = false;
+        client.cancellation.reset();
+    }
+}
+
+impl Drop for ClientRegistration<'_> {
     fn drop(&mut self) {
-        self.shared.clients.lock().remove(&self.process_id);
-        self.engine.reset_cancellation();
-        let _ = self.engine.close();
+        if let Some(client) = self.shared.clients.lock().remove(&self.process_id) {
+            client.cancellation.reset();
+        }
     }
 }
 
 pub(crate) fn serve(
     socket: TcpStream,
-    database: &Engine,
+    database: &ClientSessionSource,
     config: &ServerConfig,
     shared: &Shared,
 ) -> Result<(), ServerError> {
@@ -56,7 +92,7 @@ pub(crate) fn serve(
 
 fn run_connection(
     transport: &mut Transport,
-    database: &Engine,
+    database: &ClientSessionSource,
     config: &ServerConfig,
     shared: &Shared,
 ) -> Result<(), ServerError> {
@@ -113,7 +149,7 @@ fn run_connection(
 
 fn startup<'a>(
     transport: &mut Transport,
-    database: &Engine,
+    database: &ClientSessionSource,
     config: &ServerConfig,
     shared: &'a Shared,
 ) -> Result<Option<Session<'a>>, ServerError> {
@@ -159,27 +195,27 @@ fn startup<'a>(
                     );
                 }
                 transport.send(&BackendMessage::Authentication(Authentication::Ok))?;
-                let engine = match database.new_session_for_user(user) {
-                    Ok(engine) => engine,
-                    Err(error) => return fatal(transport, sql_error(&error)),
-                };
                 let database_name = startup
                     .database()
                     .filter(|name| !name.is_empty())
                     .unwrap_or(user);
-                if database_name != "uqa" {
-                    return fatal(
-                        transport,
-                        ErrorOrNotice::error(
-                            "3D000",
-                            format!("database \"{database_name}\" does not exist"),
-                        ),
-                    );
-                }
-                if let Err(error) = startup::configure(&engine, &startup) {
-                    return fatal(transport, sql_error(&error));
-                }
-                let process_id = engine.backend_process_id();
+                let connection = uqa_engine::ClientConnection {
+                    peer: uqa_engine::ClientPeer::TCP {
+                        peer: transport.peer_addr()?,
+                        hostname: None,
+                    },
+                    ..Default::default()
+                };
+                let login = match database.prepare_login(user, database_name, connection, || {
+                    startup::parameters(&startup)
+                }) {
+                    Ok(login) => login,
+                    Err(error) => return fatal(transport, sql_error(&error)),
+                };
+                send_notices(transport, login.take_sql_notices())?;
+                let mut reported = BTreeMap::new();
+                send_parameters(transport, &mut reported, |name| login.show_variable(name))?;
+                let process_id = login.backend_process_id();
                 let mut secret = vec![
                     0;
                     if transport.version >= ProtocolVersion::V3_2 {
@@ -191,27 +227,37 @@ fn startup<'a>(
                 getrandom::fill(&mut secret)
                     .map_err(|error| io::Error::other(error.to_string()))?;
                 let secret = CancelKey::new(secret)?;
-                shared.clients.lock().insert(
+                let registration = ClientRegistration::new(
+                    shared,
                     process_id,
                     Client {
                         secret: secret.clone(),
-                        cancellation: engine.cancellation_token(),
+                        cancellation: login.cancellation_token(),
                         executing: false,
                     },
                 );
-                let mut session = Session {
-                    engine,
-                    shared,
-                    process_id,
-                    reported: BTreeMap::new(),
-                };
-                send_parameters(transport, &mut session)?;
+                registration.begin_execution()?;
                 transport.send(&BackendMessage::BackendKeyData(BackendKeyData {
                     process_id,
                     secret_key: secret,
                 }))?;
-                ready(transport, &session.engine)?;
-                return Ok(Some(session));
+                let outcome = login.finish();
+                registration.end_execution();
+                let engine = match outcome {
+                    Ok(engine) => engine,
+                    Err(failure) => {
+                        send_notices(transport, failure.notices)?;
+                        return fatal(transport, sql_error(&failure.error));
+                    }
+                };
+                send_notices(transport, engine.take_sql_notices())?;
+                send_parameters(transport, &mut reported, |name| engine.show_variable(name))?;
+                ready(transport, &engine)?;
+                return Ok(Some(Session {
+                    registration,
+                    engine,
+                    reported,
+                }));
             }
         }
     }
@@ -236,20 +282,10 @@ fn execute_query(
     session: &mut Session<'_>,
     query: &str,
 ) -> Result<(), ServerError> {
-    {
-        let mut clients = session.shared.clients.lock();
-        if session.shared.stopping.load(Ordering::Acquire) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "server is stopping").into());
-        }
-        let client = clients
-            .get_mut(&session.process_id)
-            .expect("registered session");
-        client.cancellation.reset();
-        client.executing = true;
-    }
+    session.registration.begin_execution()?;
     let mut delivery_error = None;
     let result = session.engine.sql_simple_query(query, &[], |result| {
-        let delivery = send_notices(transport, &session.engine)
+        let delivery = send_notices(transport, session.engine.take_sql_notices())
             .and_then(|()| send_result(transport, &session.engine, result));
         match delivery {
             Ok(()) => Ok(()),
@@ -261,43 +297,39 @@ fn execute_query(
             }
         }
     });
-    session
-        .shared
-        .clients
-        .lock()
-        .get_mut(&session.process_id)
-        .expect("registered session")
-        .executing = false;
-    session.engine.reset_cancellation();
+    session.registration.end_execution();
     let result = match delivery_error {
         Some(ServerError::SQL(error)) => Err(error),
         Some(error) => return Err(error),
         None => result,
     };
-    send_notices(transport, &session.engine)?;
+    send_notices(transport, session.engine.take_sql_notices())?;
     if session.engine.session_termination().is_some() {
         return Ok(());
     }
     if let Err(error) = result {
         transport.send(&BackendMessage::ErrorResponse(sql_error(&error)))?;
     }
-    send_parameters(transport, session)?;
+    send_parameters(transport, &mut session.reported, |name| {
+        session.engine.show_variable(name)
+    })?;
     send_notifications(transport, &session.engine)?;
     ready(transport, &session.engine)
 }
 
 fn send_parameters(
     transport: &mut Transport,
-    session: &mut Session<'_>,
+    reported: &mut BTreeMap<String, String>,
+    show: impl Fn(&str) -> Result<String, SQLError>,
 ) -> Result<(), ServerError> {
     for name in reported_parameters() {
-        let value = session.engine.show_variable(name)?;
-        if session.reported.get(name) != Some(&value) {
+        let value = show(name)?;
+        if reported.get(name) != Some(&value) {
             transport.send(&BackendMessage::ParameterStatus {
                 name: name.into(),
                 value: value.clone(),
             })?;
-            session.reported.insert(name.into(), value);
+            reported.insert(name.into(), value);
         }
     }
     Ok(())

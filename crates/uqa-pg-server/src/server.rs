@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use uqa_core::CancellationToken;
-use uqa_engine::Engine;
+use uqa_engine::ClientSessionSource;
 use uqa_pg_wire::{CancelKey, ProtocolVersion};
 
 use crate::connection;
@@ -83,7 +83,10 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(config: ServerConfig, database: Arc<Engine>) -> io::Result<Self> {
+    pub fn start(
+        config: ServerConfig,
+        database: impl Into<ClientSessionSource>,
+    ) -> io::Result<Self> {
         if !config.trust_authentication {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -99,6 +102,7 @@ impl Server {
         listener.set_nonblocking(true)?;
         let shared = Arc::new(Shared::default());
         let context = Arc::clone(&shared);
+        let database = database.into();
         let worker = thread::Builder::new()
             .name("uqa-pg-listener".into())
             .spawn(move || accept_connections(&listener, &config, &database, &context))?;
@@ -133,7 +137,7 @@ impl Drop for Server {
 fn accept_connections(
     listener: &TcpListener,
     config: &ServerConfig,
-    database: &Arc<Engine>,
+    database: &ClientSessionSource,
     shared: &Arc<Shared>,
 ) -> io::Result<()> {
     let mut workers = Vec::new();
@@ -154,7 +158,7 @@ fn accept_connections(
                         sockets.insert(socket_id, socket.try_clone()?);
                     }
                     let context = Arc::clone(shared);
-                    let engine = Arc::clone(database);
+                    let database = database.clone();
                     let policy = config.clone();
                     workers.push(thread::Builder::new().name("uqa-pg-session".into()).spawn(
                         move || {
@@ -162,7 +166,7 @@ fn accept_connections(
                                 shared: &context,
                                 id: socket_id,
                             };
-                            connection::serve(socket, &engine, &policy, &context)
+                            connection::serve(socket, &database, &policy, &context)
                         },
                     )?);
                     let mut pending = Vec::new();

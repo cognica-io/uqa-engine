@@ -14,6 +14,7 @@ use super::{
 };
 
 mod authenticated_session;
+pub use authenticated_session::{ClientLogin, ClientLoginError, ClientSessionSource};
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod authority_input;
 mod cache_refresh;
