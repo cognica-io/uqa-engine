@@ -261,6 +261,7 @@ mod tests {
             table: "public.items".into(),
             doc_id: 11,
             document: target_document(),
+            index_values: Some(Document::from([("physical".into(), Value::Int(18))])),
             metadata: uqa_storage::DocumentMetadata::with_tuple_xmin(41)
                 .with_tuple_location(uqa_core::TupleLocation::new(7, 13).unwrap())
                 .with_tuple_command_id(23),

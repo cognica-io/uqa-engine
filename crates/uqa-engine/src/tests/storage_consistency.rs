@@ -804,7 +804,7 @@ fn prepared_document_presence_failure_does_not_publish_a_write() {
         engine.add_prepared_stored_document_impl(
             "presence_failure",
             id,
-            replacement,
+            replacement.into(),
             identity,
             false,
         ),

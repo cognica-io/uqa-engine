@@ -158,6 +158,7 @@ pub fn attach_prepared_insert_identity(
             doc_id,
             supplied,
             metadata: tuples.allocate_tuple_version(storage_table)?,
+            index_values: None,
         },
         resolved => resolved,
     })
@@ -173,17 +174,19 @@ pub(crate) fn stage_heap_insert<S: Clone + 'static>(
     staging: &MutationStagingContext<'_>,
     check: ViewCheckContext<'_, S>,
     shared: Option<&Arc<Document>>,
-) -> Result<(), SQLError> {
+) -> Result<Option<Document>, SQLError> {
     let table = check.storage_table;
     let id = check.doc_id;
     let metadata = check.metadata;
     let document = check.document;
-    staging.install_indexed_tuple(table, id, document, metadata, None)?;
-    validate_view_checks(check)?;
     let fields = shared.map_or_else(|| Arc::new(document.clone()), Arc::clone);
+    let row = staging.install_indexed_tuple(table, id, fields, metadata, None)?;
+    validate_view_checks(check)?;
+    let values = row.capture_index_values();
     staging
         .commands
-        .update_command_overlay(table, id, Some((fields, metadata)))
+        .update_command_overlay(table, id, Some(row))?;
+    Ok(values)
 }
 
 pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
@@ -221,9 +224,12 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
     let services = services.borrow();
     let (images, after_row_events) = match prepared {
         PreparedInsertConflict::Insert {
-            doc_id, metadata, ..
+            doc_id,
+            metadata,
+            index_values,
+            ..
         } => {
-            stage_heap_insert(
+            *index_values = stage_heap_insert(
                 &services.staging,
                 ViewCheckContext {
                     services: services.referential.assignment,

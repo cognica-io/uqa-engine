@@ -19,6 +19,7 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
+        prepared: Option<&Document>,
     ) -> Result<(), SQLError> {
         if self.session.command_mutation_overlays.lock().is_empty() {
             return Ok(());
@@ -45,7 +46,7 @@ impl Engine {
             });
         let document = document
             .map(|(fields, metadata)| {
-                self.command_indexed_document(&table, fields, metadata, &control)
+                self.command_indexed_document(&table, fields, metadata, prepared, &control)
             })
             .transpose()?;
         CommandMutationOverlay::published_evaluated(
@@ -136,15 +137,10 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<(Arc<Document>, DocumentMetadata)>,
+        document: Option<CommandStoredDocument>,
     ) -> Result<(), SQLError> {
         let table = self.command_overlay_table_name(table)?;
         let control = self.query_retention_control()?;
-        let document = document
-            .map(|(fields, metadata)| {
-                self.command_indexed_document(&table, fields, metadata, &control)
-            })
-            .transpose()?;
         let mut overlays = self.session.command_mutation_overlays.lock();
         let overlay = overlays.last_mut().ok_or_else(|| {
             SQLError::Internal("stage document without an active command overlay".into())
@@ -152,22 +148,24 @@ impl Engine {
         overlay.stage_evaluated(&table, doc_id, document, &control)
     }
 
-    fn command_indexed_document(
+    pub(crate) fn command_indexed_document(
         &self,
         table: &str,
         fields: Arc<Document>,
         metadata: DocumentMetadata,
+        prepared: Option<&Document>,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> Result<CommandStoredDocument, SQLError> {
         let indexes = self
             .physical_index_definitions()
             .map_err(|error| storage_error("command index definitions", &error))?;
-        CommandStoredDocument::indexed(
+        CommandStoredDocument::indexed_with_prepared_keys(
             fields,
             metadata,
             table,
             &indexes,
             self.constraint_execution_context().index_expressions(),
+            prepared,
             control,
         )
     }

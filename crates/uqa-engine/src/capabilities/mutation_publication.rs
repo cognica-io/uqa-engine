@@ -99,7 +99,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         vectors: DocumentVectors,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
@@ -111,7 +111,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         vectors: DocumentVectors,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
@@ -123,7 +123,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
     ) -> Result<(), SQLError> {
         self.rewrite_prepared_document(table, doc_id, document, true)
     }
@@ -131,7 +131,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
     ) -> Result<(), SQLError> {
         self.rewrite_prepared_document(table, doc_id, document, false)
     }
@@ -221,11 +221,27 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         )
     }
 
+    fn index_command_row(
+        &self,
+        table: &str,
+        fields: std::sync::Arc<Document>,
+        metadata: uqa_storage::DocumentMetadata,
+    ) -> Result<uqa_execution::mutation::overlay::CommandStoredDocument, SQLError> {
+        let table = self.command_overlay_table_name(table)?;
+        self.command_indexed_document(
+            &table,
+            fields,
+            metadata,
+            None,
+            &self.query_retention_control()?,
+        )
+    }
+
     fn update_command_overlay(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<(std::sync::Arc<Document>, uqa_storage::DocumentMetadata)>,
+        document: Option<uqa_execution::mutation::overlay::CommandStoredDocument>,
     ) -> Result<(), SQLError> {
         Engine::update_command_overlay(self, table, doc_id, document)
     }

@@ -517,6 +517,79 @@ fn memory_restores_both_physical_versions_of_a_rejected_update(
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn index_evaluation_precedes_view_checks_and_survives_restore(
+    #[case] provider: Provider,
+    #[values(false, true)] partial: bool,
+) {
+    let calls = |db: &Engine| {
+        db.sql("SELECT last_value FROM calls", &[]).unwrap().rows[0]["last_value"].clone()
+    };
+    let ((_, before), (_, after)) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            // ANALYZE samples index expressions in a separate session. Count the writing session's invocations.
+            db.sql("SET application_name='index writer'; CREATE SEQUENCE calls;
+                CREATE FUNCTION retained_key(n integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$BEGIN
+                    IF current_setting('application_name')='index writer' THEN PERFORM nextval('calls'); END IF;
+                    RETURN 100/n; END$$;
+                CREATE TABLE located(id integer PRIMARY KEY, n integer)", &[]).unwrap();
+            let index = if partial {
+                "CREATE INDEX keyed ON located(id) WHERE retained_key(n)>0"
+            } else {
+                "CREATE INDEX keyed ON located(retained_key(n))"
+            };
+            db.sql(index, &[]).unwrap();
+            db.sql("CREATE VIEW positive AS SELECT * FROM located WHERE n>0 WITH CHECK OPTION;
+                CREATE VIEW unseen AS SELECT * FROM located t WHERE NOT EXISTS (SELECT FROM located old WHERE old.id=t.id) WITH CHECK OPTION;
+                INSERT INTO positive VALUES(1,1)", &[]).unwrap();
+            assert_eq!(calls(db), Value::Int(1));
+        },
+        |db| {
+            db.sql("UPDATE positive SET n=2 WHERE id=1", &[]).unwrap();
+            assert_eq!(calls(db), Value::Int(2));
+            for (sql, state, expected_calls) in [
+                ("INSERT INTO positive VALUES(2,0)", "22012", 3),
+                ("UPDATE positive SET n=0 WHERE id=1", "22012", 4),
+                ("INSERT INTO positive VALUES(2,-1)", "44000", 5),
+            ] {
+                assert_eq!(
+                    db.sql(sql, &[]).unwrap_err().sqlstate(),
+                    Some(state),
+                    "{sql}"
+                );
+                assert_eq!(calls(db), Value::Int(expected_calls), "{sql}");
+            }
+            db.sql("INSERT INTO unseen VALUES(3,3)", &[]).unwrap();
+            assert_eq!(calls(db), Value::Int(6));
+        },
+        |db| {
+            let rows = db
+                .sql("SELECT id,n FROM located ORDER BY id", &[])
+                .unwrap()
+                .rows;
+            let boundary = db
+                .sql("SELECT last_value + log_cnt AS logged FROM calls", &[])
+                .unwrap();
+            (boundary.rows[0]["logged"].clone(), rows)
+        },
+    );
+    assert_eq!(before.len(), 1);
+    assert_eq!(after.len(), 2);
+    assert_eq!(
+        (&after[0]["id"], &after[0]["n"]),
+        (&Value::Int(1), &Value::Int(2))
+    );
+    assert_eq!(
+        (&after[1]["id"], &after[1]["n"]),
+        (&Value::Int(3), &Value::Int(3))
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn rejected_unique_update_retains_the_source_header_through_restore(#[case] provider: Provider) {
     let ((before, original), (after, retired)) = compare_full_and_incremental_restores(
         provider,

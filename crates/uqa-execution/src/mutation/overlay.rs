@@ -36,7 +36,7 @@ pub(crate) use staged::{StagedCursor, StagedRowsView};
 pub struct CommandStoredDocument {
     pub fields: RetainedDocumentFields,
     pub metadata: DocumentMetadata,
-    /// Evaluated UNIQUE expression keys, separate from user-visible fields.
+    /// Evaluated B-tree keys by physical index identity, separate from user-visible fields.
     index_values: Option<RetainedDocumentFields>,
     /// A nested command already published this version to transaction storage.
     published: bool,
@@ -53,6 +53,11 @@ impl uqa_core::memory::ObserveAllocations for CommandStoredDocument {
 }
 
 impl CommandStoredDocument {
+    /// Capture the evaluated keys with the corresponding spillable mutation action.
+    pub(super) fn capture_index_values(&self) -> Option<Document> {
+        self.index_values.as_deref().cloned()
+    }
+
     pub fn new(
         fields: Arc<Document>,
         metadata: DocumentMetadata,

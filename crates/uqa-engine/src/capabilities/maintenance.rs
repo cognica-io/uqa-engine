@@ -271,7 +271,7 @@ impl VacuumRows for Engine {
         self.add_prepared_stored_document_with_vector_values_inner(
             table,
             id,
-            document,
+            document.into(),
             vectors,
             uqa_execution::mutation::publication::InsertedIdentity::Vacant,
             true,

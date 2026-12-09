@@ -738,7 +738,7 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         index_fts: bool,
     ) -> Result<(), SQLError> {
         let table_name = self
@@ -749,7 +749,7 @@ impl Engine {
             .try_table(&table_name)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
-        let mut vectors = Self::document_vector_values(&table_state, document.fields())?;
+        let mut vectors = Self::document_vector_values(&table_state, document.row.fields())?;
         // The SQL row and its tuple metadata are still rewritten. Retain an
         // index only when its actual canonical values match the replacement;
         // comparing document fields alone would miss direct index API writes.
@@ -861,7 +861,7 @@ impl Engine {
         self.mark_row_write(&table_name, &t, super::DocumentCountChange::Unchanged)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         self.note_row_changed(&table_name, doc_id)?;
-        self.publish_command_document(&table_name, doc_id)?;
+        self.publish_command_document(&table_name, doc_id, None)?;
         Ok(())
     }
 
@@ -976,7 +976,7 @@ impl Engine {
             self.note_row_deleted(&table_name, doc_id)?;
         }
         // A caller can have staged this row without publishing it yet.
-        self.publish_command_document(&table_name, doc_id)?;
+        self.publish_command_document(&table_name, doc_id, None)?;
         Ok(())
     }
 }

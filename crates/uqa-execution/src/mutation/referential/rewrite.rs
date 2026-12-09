@@ -88,6 +88,7 @@ pub fn prepare_document_rewrite<S: Clone + 'static>(
         old_document,
         new_document,
         new_metadata,
+        index_values: None,
         capture_partition_move_update_transition: true,
         referential_action: None,
     })
@@ -327,6 +328,7 @@ pub fn prepare_routed_document_rewrite<S: Clone + 'static>(
                 old_document,
                 new_document: attempted_document,
                 new_metadata: uqa_storage::DocumentMetadata::default(),
+                index_values: None,
                 capture_partition_move_update_transition: true,
                 referential_action: None,
             })

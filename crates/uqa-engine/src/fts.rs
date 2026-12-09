@@ -11,6 +11,29 @@ use super::{
 use uqa_storage::inverted_index::DocumentTextSource;
 use uqa_storage::{InvertedIndex, StorageBackendResult};
 
+enum DocumentWrite<'a> {
+    Fields(Document),
+    Indexed(uqa_execution::mutation::prepared::IndexedDocument<'a>),
+}
+
+impl<'a> DocumentWrite<'a> {
+    fn into_parts(
+        self,
+    ) -> (
+        Document,
+        Option<uqa_storage::DocumentMetadata>,
+        Option<&'a Document>,
+    ) {
+        match self {
+            Self::Fields(fields) => (fields, None, None),
+            Self::Indexed(prepared) => {
+                let (fields, header) = prepared.row.into_parts();
+                (fields, Some(header), prepared.index_values)
+            }
+        }
+    }
+}
+
 impl Engine {
     pub(crate) fn fts_fields_for_table(&self, name: &str) -> Result<Vec<FieldName>, SQLError> {
         Ok(self
@@ -220,7 +243,13 @@ impl Engine {
         document: Document,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
-        self.add_prepared_document_impl_with_fts(table, doc_id, document, inserted, true, None)
+        self.add_prepared_document_impl_with_fts(
+            table,
+            doc_id,
+            DocumentWrite::Fields(document),
+            inserted,
+            true,
+        )
     }
 
     #[cfg(test)]
@@ -231,25 +260,29 @@ impl Engine {
         document: Document,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
-        self.add_prepared_document_impl_with_fts(table, doc_id, document, inserted, false, None)
+        self.add_prepared_document_impl_with_fts(
+            table,
+            doc_id,
+            DocumentWrite::Fields(document),
+            inserted,
+            false,
+        )
     }
 
     pub(crate) fn add_prepared_stored_document_impl(
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
         index_fts: bool,
     ) -> Result<(), SQLError> {
-        let (fields, metadata) = document.into_parts();
         self.add_prepared_document_impl_with_fts(
             table,
             doc_id,
-            fields,
+            DocumentWrite::Indexed(document),
             inserted,
             index_fts,
-            Some(metadata),
         )
     }
 
@@ -323,11 +356,11 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        mut document: Document,
+        write: DocumentWrite<'_>,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
         index_fts: bool,
-        metadata: Option<uqa_storage::DocumentMetadata>,
     ) -> Result<(), SQLError> {
+        let (mut document, metadata, index_values) = write.into_parts();
         let known_new = inserted.is_vacant();
         let table_name = self
             .try_resolve_table_name(table)
@@ -358,13 +391,13 @@ impl Engine {
             (old, fields)
         };
         let persistent_indexed =
-            self.persistent_value_index_document_values(&table_name, &document)?;
+            self.persistent_value_index_document_values(&table_name, &document, index_values)?;
         let new_indexed = indexed_fields
             .map(|fields| {
                 if let Some(values) = &persistent_indexed {
                     return Ok(values.clone());
                 }
-                self.value_index_document_values(&table_name, &fields, &document)
+                self.value_index_document_values(&table_name, &fields, &document, index_values)
             })
             .transpose()?;
         self.observe_value_index_write(
@@ -434,6 +467,6 @@ impl Engine {
         } else {
             self.note_row_inserted(&table_name, doc_id)?;
         }
-        self.publish_command_document(&table_name, doc_id)
+        self.publish_command_document(&table_name, doc_id, index_values)
     }
 }

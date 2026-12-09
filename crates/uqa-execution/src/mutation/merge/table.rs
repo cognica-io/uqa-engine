@@ -713,7 +713,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             .rows
                             .tuples
                             .allocate_tuple_version(&storage_table)?;
-                        crate::mutation::insert::rows::stage_heap_insert(
+                        let index_values = crate::mutation::insert::rows::stage_heap_insert(
                             &preparation.staging,
                             ViewCheckContext {
                                 services: assignment,
@@ -794,6 +794,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             &mut prepared_actions,
                             &action_schema,
                             PreparedMutationAction::Insert(PreparedDocumentInsert {
+                                index_values,
                                 table: storage_table,
                                 doc_id,
                                 document,

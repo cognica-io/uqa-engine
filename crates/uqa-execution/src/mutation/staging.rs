@@ -5,6 +5,7 @@
 //
 
 //! Stage candidate row images and capture trigger events before durable publication.
+use super::overlay::CommandStoredDocument;
 use super::triggers::events::AfterRowEventSink;
 use super::{
     constraints::{
@@ -48,12 +49,20 @@ pub trait MutationCommandRows {
         metadata: DocumentMetadata,
     ) -> Result<(), SQLError>;
 
-    /// Publish the indexed command row for subsequent input rows. During uniqueness checks the previous row with the same document identity must still be visible.
+    /// Form the index entries while subqueries can still observe the command's previous rows.
+    fn index_command_row(
+        &self,
+        table: &str,
+        fields: std::sync::Arc<Document>,
+        metadata: DocumentMetadata,
+    ) -> Result<CommandStoredDocument, SQLError>;
+
+    /// Expose the prepared row to subsequent inputs after its index and view checks succeed.
     fn update_command_overlay(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<(std::sync::Arc<Document>, DocumentMetadata)>,
+        document: Option<CommandStoredDocument>,
     ) -> Result<(), SQLError>;
 
     fn stage_shared_command_document(
@@ -62,9 +71,12 @@ pub trait MutationCommandRows {
         doc_id: DocId,
         document: Option<(std::sync::Arc<Document>, DocumentMetadata)>,
     ) -> Result<(), SQLError> {
-        if let Some((_, metadata)) = &document {
-            self.install_tuple(table, doc_id, *metadata)?;
-        }
+        let document = document
+            .map(|(fields, metadata)| {
+                self.install_tuple(table, doc_id, metadata)?;
+                self.index_command_row(table, fields, metadata)
+            })
+            .transpose()?;
         self.update_command_overlay(table, doc_id, document)
     }
     fn stage_command_document(
@@ -94,18 +106,19 @@ impl MutationStagingContext<'_> {
         &self,
         table: &str,
         id: DocId,
-        fields: &Document,
+        fields: std::sync::Arc<Document>,
         metadata: DocumentMetadata,
         previous: Option<(DocId, &Document)>,
-    ) -> Result<(), SQLError> {
+    ) -> Result<CommandStoredDocument, SQLError> {
         self.commands.install_tuple(table, id, metadata)?;
         validate_key_constraints_with_previous(
             self.constraints,
             table,
-            fields,
+            &fields,
             previous.map(|(id, _)| id),
             previous.map(|(_, row)| row),
-        )
+        )?;
+        self.commands.index_command_row(table, fields, metadata)
     }
 }
 
@@ -219,27 +232,23 @@ pub(crate) fn stage_rewrite_with_header(
         operation,
         context.retirements,
     )?;
-    context.install_indexed_tuple(
+    let row = context.install_indexed_tuple(
         destination_table,
         rewritten_doc_id,
-        &prepared.new_document,
+        std::sync::Arc::new(prepared.new_document.clone()),
         prepared.new_metadata,
         same_table.then_some((prepared.doc_id, &prepared.old_document)),
     )?;
     check_view(prepared, destination_table, rewritten_doc_id)?;
+    prepared.index_values = row.capture_index_values();
     if !same_table || rewritten_doc_id != prepared.doc_id {
         context
             .commands
             .stage_command_document(&prepared.table, prepared.doc_id, None)?;
     }
-    context.commands.update_command_overlay(
-        destination_table,
-        rewritten_doc_id,
-        Some((
-            std::sync::Arc::new(prepared.new_document.clone()),
-            prepared.new_metadata,
-        )),
-    )?;
+    context
+        .commands
+        .update_command_overlay(destination_table, rewritten_doc_id, Some(row))?;
     if let Some((destination_table, _)) = prepared.destination.as_ref() {
         if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
             &context.triggers,

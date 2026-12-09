@@ -177,16 +177,18 @@ impl Engine {
         table: &str,
         fields: &[ValueIndexKey],
         document: &BTreeMap<String, Value>,
+        prepared: Option<&BTreeMap<String, Value>>,
     ) -> Result<BTreeMap<ValueIndexKey, Value>, SQLError> {
         self.physical_index_definitions()
             .map_err(|error| uqa_sql::catalog::errors::storage_error("index definitions", &error))?
-            .document_values(
+            .document_values_with_prepared_keys(
                 self.constraint_execution_context()
                     .index_expressions()
                     .with_control(self.query_retention_control()?.production_control()),
                 table,
                 fields,
                 document,
+                prepared,
             )
     }
 
@@ -260,6 +262,7 @@ impl Engine {
         &self,
         table: &str,
         document: &BTreeMap<String, Value>,
+        prepared: Option<&BTreeMap<String, Value>>,
     ) -> Result<Option<BTreeMap<ValueIndexKey, Value>>, SQLError> {
         if !self
             .storage
@@ -279,7 +282,7 @@ impl Engine {
         let fields = self
             .value_indexable_fields(&table_name)
             .map_err(|error| SQLError::Internal(error.to_string()))?;
-        self.value_index_document_values(&table_name, &fields, document)
+        self.value_index_document_values(&table_name, &fields, document, prepared)
             .map(Some)
     }
 }
