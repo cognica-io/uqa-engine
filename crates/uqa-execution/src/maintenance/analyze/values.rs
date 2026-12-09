@@ -20,6 +20,8 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
+pub(super) const ROW_BATCH: usize = 128;
+
 #[derive(Default)]
 pub struct ColumnObservationCounts {
     pub nulls: u64,
@@ -280,7 +282,7 @@ pub fn collect_relations<'a>(
     let mut collector = ValueCollector::new(columns.len(), column_types, bytes, control, accepts)?;
     for source in sources {
         let source = source.map_err(storage)?;
-        source.visit_id_batches(128, cancellation, control, |ids| {
+        source.visit_id_batches(ROW_BATCH, cancellation, control, |ids| {
             let mut failure = None;
             let result = source
                 .store

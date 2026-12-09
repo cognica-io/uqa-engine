@@ -8,7 +8,7 @@
 
 use super::{
     reservoir::ReservoirSample,
-    values::{AnalyzeObservations, AnalyzeSource, ValueCollector},
+    values::{AnalyzeObservations, AnalyzeSource, ValueCollector, ROW_BATCH},
 };
 use crate::mutation::constraints::index_keys::{
     index_key_values, index_predicate_accepts, IndexExpressionContext,
@@ -52,7 +52,7 @@ impl LocalSample<'_> {
                     sample: None,
                 };
                 source.visit_id_batches(
-                    128,
+                    ROW_BATCH,
                     reads.cancellation(),
                     reads.production_control(),
                     |ids| {
