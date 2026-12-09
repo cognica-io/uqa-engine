@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_progress_analyze` to show which relation ANALYZE is sampling, how many table blocks it has scanned and which child it is processing.
+
 - Added `pg_stat_progress_copy` and `pg_stat_get_progress_info(text)` to inspect active COPY operations, including the target relation, bytes transferred and rows processed.
 
 - Added database event trigger definitions in `pg_event_trigger` and PL/pgSQL handlers for client login and the start and end of DDL commands.

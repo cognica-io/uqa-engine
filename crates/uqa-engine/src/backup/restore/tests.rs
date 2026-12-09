@@ -390,6 +390,7 @@ fn memory_restore_job_admission_preserves_authority_and_transaction_failures() {
 }
 
 mod active_io;
+mod analyze_progress;
 mod analyzer_resources;
 mod anonymous_records;
 mod application_priority;

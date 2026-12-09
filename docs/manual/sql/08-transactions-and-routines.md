@@ -94,6 +94,14 @@ SELECT pid, datname, relid, command, bytes_processed, tuples_processed
 FROM pg_catalog.pg_stat_progress_copy;
 ```
 
+`pg_catalog.pg_stat_progress_analyze` shows the table and phase of a running `ANALYZE`. A row appears after the command locks its target and disappears when the command finishes or is cancelled. An ordinary inheritance parent is sampled first on its own. While the command waits for a child, it reports `acquiring inherited sample rows` and retains the block counts from the local sample. A partitioned parent proceeds directly to the inherited sample. The block counters describe the relation being sampled, and the child counters cover the tables that have storage. The same session privileges and statistics snapshot rules as for COPY apply.
+
+```sql execute
+SELECT pid, relid, phase, sample_blks_scanned, sample_blks_total,
+       child_tables_done, child_tables_total, current_child_table_relid
+FROM pg_catalog.pg_stat_progress_analyze;
+```
+
 `backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
 ### Inspecting session memory
