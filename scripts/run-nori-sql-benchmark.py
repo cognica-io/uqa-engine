@@ -34,7 +34,7 @@ SCHEDULING_SUPPORT = ROOT / "crates/uqa/benches/nori_sql/foreground.swift"
 CATALOGS = SEED_SUPPORT.parent / "catalogs"
 CATALOG_MANIFEST = CATALOGS / "manifest.json"
 CATALOG_FILES = tuple(CATALOGS / f"{provider}-empty.db" for provider in ("sqlite", "redb"))
-SUPPORTING = (SUPPORT, SEED_SUPPORT, CATALOG_MANIFEST, *CATALOG_FILES)
+SUPPORTING = (SUPPORT, SEED_SUPPORT, ROOT / "benchmarks/nori/seed_tree.rs", CATALOG_MANIFEST, *CATALOG_FILES)
 OWNERS = ("uqa", "uqa-engine", "uqa-core", "uqa-analysis", "uqa-nori-data", "uqa-storage",
           "uqa-storage-sqlite", "uqa-sql", "uqa-pg-query", "uqa-planner", "uqa-execution",
           "uqa-operators", "uqa-scoring", "uqa-fusion", "uqa-graph", "uqa-joins", "uqa-ml", "uqa-fdw")

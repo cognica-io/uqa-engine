@@ -6,6 +6,9 @@
 
 //! Public SQL fixtures and closed-file database setup for application measurements.
 
+#[path = "../../../../benchmarks/nori/seed_tree.rs"]
+mod seed_tree;
+
 use std::path::Path;
 
 use serde_json::{json, Value as JSONValue};
@@ -151,11 +154,7 @@ impl Database {
     pub fn copy_seed(provider: Provider, seed: &Path) -> Self {
         assert!(provider != Provider::Memory);
         let directory = tempfile::tempdir().unwrap();
-        for file in std::fs::read_dir(seed).unwrap() {
-            let file = file.unwrap();
-            assert!(file.file_type().unwrap().is_file());
-            std::fs::copy(file.path(), directory.path().join(file.file_name())).unwrap();
-        }
+        seed_tree::copy(seed, directory.path()).unwrap();
         let engine = provider.open(&directory.path().join("nori.db"));
         Self {
             engine,
