@@ -111,4 +111,6 @@ impl PreparedStatementPlan {
     }
 }
 
+mod memory;
 mod reuse;
+pub use memory::PreparedPlanAllocations;

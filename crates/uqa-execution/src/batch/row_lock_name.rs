@@ -12,7 +12,7 @@ use std::{
     ops::Deref,
     sync::Arc,
 };
-use uqa_core::memory::{Produced, ProductionControl};
+use uqa_core::memory::{AllocationObserver, ObserveAllocations, Produced, ProductionControl};
 use uqa_sql::SQLError;
 
 #[derive(Clone)]
@@ -22,6 +22,18 @@ pub struct RowLockName(Name);
 enum Name {
     Ordinary(Arc<str>),
     Admitted(Arc<Produced<String>>),
+}
+
+impl ObserveAllocations for RowLockName {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match &self.0 {
+            Name::Ordinary(name) => observer.child(name),
+            Name::Admitted(name) => observer.child(name),
+        }
+    }
 }
 
 impl RowLockName {

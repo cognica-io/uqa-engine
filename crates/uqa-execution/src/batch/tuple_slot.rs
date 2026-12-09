@@ -7,6 +7,10 @@
 //! Physical tuple representation retained when a query supplies a row to a write.
 
 use std::sync::Arc;
+use uqa_core::{
+    memory::{AllocationObserver, ObserveAllocations},
+    ValueRetentionError,
+};
 use uqa_storage::DocumentMetadata;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -21,6 +25,30 @@ pub(crate) struct PhysicalSlot {
     width: usize,
     /// A minimal tuple has a descriptor but no stored heap header.
     pub(crate) heap: Option<DocumentMetadata>,
+}
+
+impl ObserveAllocations for TupleSlot {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        match self {
+            Self::Virtual => Ok(()),
+            Self::Physical(slot) => observer.child(slot),
+        }
+    }
+}
+
+impl ObserveAllocations for PhysicalSlot {
+    fn observe_allocations<'a>(
+        &'a self,
+        _: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Self { width, heap } = self;
+        // The descriptor and its optional heap header live inline in the same allocation.
+        let _ = (*width, *heap);
+        Ok(())
+    }
 }
 
 impl TupleSlot {

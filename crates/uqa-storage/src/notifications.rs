@@ -81,6 +81,16 @@ pub struct PendingNotification {
     pub payload: String,
 }
 
+impl uqa_core::memory::ObserveAllocations for PendingNotification {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.channel)?;
+        observer.child(&self.payload)
+    }
+}
+
 pub fn notification_end_position(position: u64, notification: &PendingNotification) -> u64 {
     notification_parts_end_position(position, &notification.channel, &notification.payload)
 }

@@ -19,6 +19,10 @@ use uqa_sql::{
 use uqa_storage::FtsIndexStat;
 
 pub trait TableFunctionSession {
+    fn backend_memory_rows(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn active_io_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

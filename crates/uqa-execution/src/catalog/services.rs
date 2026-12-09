@@ -69,6 +69,13 @@ pub trait CatalogSession: Sync {
     }
     fn prepared_statements(&self) -> Vec<PreparedStatementMetadata>;
     fn cursors(&self) -> Vec<CursorMetadata>;
+    /// A reader with no attached backend owns no private memory contexts.
+    fn backend_memory_contexts(
+        &self,
+        _control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<super::backend_memory::BackendMemorySnapshot>, SQLError> {
+        Ok(None)
+    }
 }
 pub trait CatalogExpressionEvaluation: Sync {
     fn evaluate(&self, expression: &Expr) -> Result<Value, SQLError>;

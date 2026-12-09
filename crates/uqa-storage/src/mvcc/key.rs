@@ -16,6 +16,15 @@ use super::VersionResult;
 #[derive(Debug, Clone)]
 pub(super) struct RecordKey(Arc<BudgetedVec<u8>>);
 
+impl uqa_core::memory::ObserveAllocations for RecordKey {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
 impl RecordKey {
     pub(super) fn from_budgeted(bytes: BudgetedVec<u8>) -> Self {
         Self(Arc::new(bytes))

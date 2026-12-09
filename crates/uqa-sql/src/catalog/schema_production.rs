@@ -14,10 +14,16 @@ pub(super) enum CatalogColumnType {
     Inline(ColumnType),
     Array(ColumnType),
     Domain(u32),
+    Builtin(i64),
 }
 impl CatalogColumnType {
     fn produce(self, control: &ProductionControl<'_>) -> Result<Produced<ColumnType>, SQLError> {
         Ok(match self {
+            Self::Builtin(oid) => super::type_metadata::builtin_routine_type_with_control(
+                u32::try_from(oid).expect("bootstrap type OID"),
+                control,
+            )?
+            .expect("declared catalog field type"),
             Self::Inline(ty) => control.finish(ty, control.empty_reservation())?,
             Self::Array(element) => ColumnType::array_with_control(
                 control.finish(element, control.empty_reservation())?,

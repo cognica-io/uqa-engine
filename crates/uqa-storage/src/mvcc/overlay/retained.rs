@@ -15,9 +15,25 @@ use crate::read_control::StorageReadControl;
 use std::sync::Arc;
 use uqa_core::memory::{BudgetedSharedMap, BudgetedSharedMapSnapshot};
 
-type Source = Option<Arc<dyn KeyValueRead + Send + Sync>>;
-pub(super) type Sources = BudgetedSharedMap<RecordKey, Source>;
-pub(super) type RetainedSources = BudgetedSharedMapSnapshot<RecordKey, Source>;
+#[derive(Clone)]
+pub(super) struct Source(Arc<dyn KeyValueRead + Send + Sync>);
+
+impl uqa_core::memory::ObserveAllocations for Source {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        // The native provider owns its database pages. The selecting write retains the read handle.
+        let handle = self.0.as_ref();
+        if observer.shared_owner(handle)? {
+            observer.allocation(size_of_val(handle), size_of_val(handle))?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) type Sources = BudgetedSharedMap<RecordKey, Option<Source>>;
+pub(super) type RetainedSources = BudgetedSharedMapSnapshot<RecordKey, Option<Source>>;
 
 impl PrivateRecordChanges {
     pub(in crate::mvcc) fn apply_with_retained_source(
@@ -57,7 +73,7 @@ impl PrivateRecordChanges {
             .records
             .with_insert(key.clone(), Change::new(write, identity))?;
         let mut sources = state.source_writes();
-        sources.try_insert(key, Some(source))?;
+        sources.try_insert(key, Some(Source(source)))?;
         control.check()?;
         state.records = records;
         state.sources = sources.snapshot();
@@ -117,7 +133,11 @@ impl PrivateRecordSnapshot {
         control: &StorageReadControl,
     ) -> VersionResult<Option<Arc<dyn KeyValueRead + Send + Sync>>> {
         control.check()?;
-        let source = self.sources.get(key).and_then(Option::as_ref).cloned();
+        let source = self
+            .sources
+            .get(key)
+            .and_then(Option::as_ref)
+            .map(|source| Arc::clone(&source.0));
         if let Some(source) = &source {
             source.control().check()?;
         }

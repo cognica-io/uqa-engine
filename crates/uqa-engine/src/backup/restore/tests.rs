@@ -394,6 +394,7 @@ mod analyzer_resources;
 mod anonymous_records;
 mod application_priority;
 mod backend_activity;
+mod backend_memory;
 mod casts;
 mod catalog_tuple_positions;
 mod collation_catalog;

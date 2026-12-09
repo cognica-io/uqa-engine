@@ -17,6 +17,15 @@ use uqa_core::{
 #[derive(Clone, Debug)]
 pub struct RetainedDocumentFields(Arc<Budgeted<Arc<Document>>>);
 
+impl uqa_core::memory::ObserveAllocations for RetainedDocumentFields {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
 impl RetainedDocumentFields {
     /// The admitted bytes kept by this shared field owner, including its wrappers. Cloned handles observe the same reservation.
     pub fn reserved_bytes(&self) -> usize {

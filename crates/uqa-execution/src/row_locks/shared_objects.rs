@@ -213,6 +213,21 @@ impl CatalogTupleKey {
     }
 }
 
+impl uqa_core::memory::ObserveAllocations for CatalogTupleKey {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self {
+            Self::Oid {
+                class_id: _,
+                oid: _,
+            } => Ok(()),
+            Self::Named { class_id: _, name } => observer.child(name),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum SharedCatalogLock<'a> {
     Object {

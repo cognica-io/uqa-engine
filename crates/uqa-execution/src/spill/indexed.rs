@@ -42,6 +42,17 @@ pub struct IndexedSpill {
     encoded_bytes: u64,
 }
 
+impl uqa_core::memory::ObserveAllocations for IndexedSpill {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.schema)?;
+        observer.child(&self.data)?;
+        observer.child(&self.offsets)
+    }
+}
+
 impl IndexedSpill {
     pub fn new(input_schema: RowSchema) -> ExecResult<Self> {
         Ok(Self {

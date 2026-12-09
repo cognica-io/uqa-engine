@@ -6,18 +6,18 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::DeferredSQLError {
+syntax_struct!(observe crate::ast::DeferredSQLError {
     sqlstate,
     message,
     detail,
     hint
 });
 
-syntax_struct!(crate::ast::IdentitySequenceDeclaration {
+syntax_struct!(observe crate::ast::IdentitySequenceDeclaration {
     name,
     persistence,
     sequence,
     error
 });
 
-syntax_struct!(crate::ast::IdentitySequenceName { schema, name });
+syntax_struct!(observe crate::ast::IdentitySequenceName { schema, name });

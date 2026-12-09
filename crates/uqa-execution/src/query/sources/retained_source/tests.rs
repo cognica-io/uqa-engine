@@ -75,6 +75,38 @@ fn retained_rows_stream_repeatable_spilled_inputs_with_bounded_memory() {
 }
 
 #[test]
+fn executor_memory_tracks_resident_and_spilled_rows_until_their_scope_ends() {
+    use uqa_core::memory::{AllocationUsage, ProductionControl};
+
+    let control = ProductionControl::uncontrolled();
+    let current = || AllocationUsage::measure(&RetainedRowContext::current(), &control).unwrap();
+    let baseline = current();
+    let (relation, resident) = rows(1, 1024);
+    assert!(!resident.has_spilled());
+    let scope = RetainedRowScope::enter(relation, resident).unwrap();
+    let observed = current();
+    assert!(observed.used_bytes >= baseline.used_bytes + 1024);
+    let (first, second) = (RetainedRowContext::current(), RetainedRowContext::current());
+    let [retained, duplicate] =
+        AllocationUsage::measure_parts([&first, &second], &control).unwrap();
+    assert_eq!(retained.0, observed);
+    assert_eq!(duplicate, (AllocationUsage::default(), 0));
+    drop((first, second, scope));
+    assert_eq!(current(), baseline);
+
+    let count = 16;
+    let payload = 16 * 1024;
+    let (relation, spilled) = rows(count, payload);
+    assert!(spilled.has_spilled());
+    let scope = RetainedRowScope::enter(relation, spilled).unwrap();
+    let observed = current();
+    assert!(observed.used_bytes > baseline.used_bytes);
+    assert!(observed.allocated_bytes < count * payload);
+    drop(scope);
+    assert_eq!(current(), baseline);
+}
+
+#[test]
 fn retained_row_scopes_preserve_nested_owners_and_remove_failed_actions() {
     let (outer_id, outer_rows) = rows(1, 32);
     let outer = RetainedRowScope::enter(outer_id, outer_rows.clone()).unwrap();

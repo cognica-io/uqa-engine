@@ -50,6 +50,16 @@ struct RunBlock {
     end: u64,
 }
 
+impl uqa_core::memory::ObserveAllocations for RunBlock {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.first)?;
+        observer.child(&self.last)
+    }
+}
+
 /// An immutable, key-ordered run of private changes in two encrypted temporary files: the entries, whose blocks a bounded in-memory index locates, and their values, which a read loads only when it needs them. A key filter answers most lookups of keys the run lacks without reading it. The files are removed with the last handle to the run.
 pub(in crate::mvcc) struct SpilledRun {
     entries: TemporaryFile,
@@ -66,6 +76,25 @@ pub(in crate::mvcc) struct SpilledRun {
     kinds: u16,
     cache: Arc<RunCache>,
     retained_bytes: Option<usize>,
+}
+
+impl uqa_core::memory::ObserveAllocations for SpilledRun {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.entries)?;
+        observer.child(&self.values)?;
+        observer.child(&self.blocks)?;
+        observer.child(&self.filter)?;
+        observer.child(&self.prefix_filter)?;
+        observer.child(&self.last)?;
+        // Retaining a run keeps the cache object. Its decoded buffers belong to active readers.
+        if observer.shared_owner(self.cache.as_ref())? {
+            observer.allocation(size_of::<RunCache>(), size_of::<RunCache>())?;
+        }
+        Ok(())
+    }
 }
 
 impl SpilledRun {

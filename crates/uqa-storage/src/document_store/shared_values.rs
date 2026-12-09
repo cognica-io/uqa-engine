@@ -8,7 +8,10 @@
 
 use std::{ops::Deref, sync::Arc};
 
-use uqa_core::{memory::Budgeted, Value};
+use uqa_core::{
+    memory::{AllocationObserver, Budgeted, ObserveAllocations},
+    Value, ValueRetentionError,
+};
 
 /// A native positional row and, when decoded under an allowance, the lease of its original allocations. Both variants expose the same values and remain immutable while shared.
 #[derive(Debug, Clone)]
@@ -45,6 +48,18 @@ impl Deref for SharedDocumentValues {
     }
 }
 
+impl ObserveAllocations for SharedDocumentValues {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        match self {
+            Self::Ordinary(values) => observer.child(values),
+            Self::Retained(values) => observer.child(values),
+        }
+    }
+}
+
 impl PartialEq for SharedDocumentValues {
     fn eq(&self, other: &Self) -> bool {
         **self == **other
@@ -54,6 +69,15 @@ impl PartialEq for SharedDocumentValues {
 /// A thin shared projection handle. Native fragments keep their inline footprint, while legacy readers share the exact original slot allocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedDocumentProjection(Arc<Arc<[usize]>>);
+
+impl ObserveAllocations for SharedDocumentProjection {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
 
 impl SharedDocumentProjection {
     pub fn new(slots: impl Into<Arc<[usize]>>) -> Self {

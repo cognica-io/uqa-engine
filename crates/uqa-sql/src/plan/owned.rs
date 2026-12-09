@@ -295,6 +295,27 @@ impl AsRef<UnifiedPlan> for SharedExecutablePlan {
     }
 }
 
+impl uqa_core::memory::ObserveAllocations for OwnedExecutablePlan {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.plan)
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for SharedExecutablePlan {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match &self.0 {
+            SharedStorage::Ordinary(plan) => observer.child(plan),
+            SharedStorage::Admitted(plan) => observer.child(plan),
+        }
+    }
+}
+
 impl std::ops::Deref for SharedExecutablePlan {
     type Target = UnifiedPlan;
 

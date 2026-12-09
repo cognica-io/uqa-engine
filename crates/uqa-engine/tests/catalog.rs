@@ -14,6 +14,8 @@ mod alter_column_diagnostics;
 mod analyzer_revisions;
 #[path = "catalog/backend_activity.rs"]
 mod backend_activity;
+#[path = "catalog/backend_memory.rs"]
+mod backend_memory;
 #[path = "catalog/capability_boundaries.rs"]
 mod capability_boundaries;
 #[path = "catalog/catalog_dependencies.rs"]

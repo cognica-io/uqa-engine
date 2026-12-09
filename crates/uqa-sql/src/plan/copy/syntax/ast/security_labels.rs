@@ -6,17 +6,17 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::ObjectComment {
+syntax_struct!(observe crate::ast::ObjectComment {
     target,
     description
 });
 
-syntax_struct!(crate::ast::SecurityLabelStmt {
+syntax_struct!(observe crate::ast::SecurityLabelStmt {
     provider,
     target,
     label
 });
-syntax_enum!(crate::ast::SecurityLabelTarget {
+syntax_enum!(observe crate::ast::CatalogObjectTarget {
     Table(value0), Column { relation, column }, View(value0),
     MaterializedView(value0), ForeignTable(value0), Sequence(value0), Type(value0), Domain(value0),
     Function(value0), Procedure(value0), Routine(value0), Aggregate(value0), Language(value0),

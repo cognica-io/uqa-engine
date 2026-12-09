@@ -36,7 +36,8 @@ inline!(
     RangeSubtype,
     DroppedCompositeAttribute,
     LockWait,
-    InternalRelationId
+    InternalRelationId,
+    crate::ast::InternalColumnRef
 );
 
 impl ObserveAllocations for RangeTypeReference {

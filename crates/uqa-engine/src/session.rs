@@ -20,6 +20,7 @@ type AnalyzeNullCounts = BTreeMap<String, u64>;
 mod activity;
 mod analyze;
 mod analyze_helpers;
+mod backend_memory;
 mod clocks;
 mod portals;
 pub(crate) use portals::{RetainedCatalogSnapshot, RetainedStatementTables, StatementReadSnapshot};

@@ -20,6 +20,16 @@ pub struct EffectiveSearchPath {
     pub creation_namespace: Option<String>,
 }
 
+impl uqa_core::memory::ObserveAllocations for EffectiveSearchPath {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.schemas)?;
+        observer.child(&self.creation_namespace)
+    }
+}
+
 /// Immutable session inputs used to resolve unqualified relation names during one statement.
 #[derive(Clone)]
 pub struct RelationNameResolution {

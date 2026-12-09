@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-native_enum!(recursive, crate::ast::FromClause {
+native_enum!(observe recursive, crate::ast::FromClause {
     RetainedRows(value0),
     Table { name, qualifier, alias, column_aliases, bound_columns, include_descendants },
     Join { comma, left, right, kind, on, using, natural, alias, column_aliases, lateral },
@@ -16,7 +16,7 @@ native_enum!(recursive, crate::ast::FromClause {
     Subquery { lateral, body, alias, column_aliases }
 });
 
-syntax_enum!(crate::ast::JoinKind {
+syntax_enum!(observe crate::ast::JoinKind {
     Inner,
     Left,
     Right,
@@ -28,7 +28,7 @@ syntax_struct!(crate::ast::JoinUsing { columns, alias });
 
 syntax_struct!(crate::ast::OperatorJoinRelations { left, right });
 
-native_struct!(crate::ast::TableFunction {
+native_struct!(observe crate::ast::TableFunction {
     name,
     binding,
     output_name,

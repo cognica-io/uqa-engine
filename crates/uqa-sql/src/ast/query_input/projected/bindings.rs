@@ -125,6 +125,7 @@ projected_enum!(LockObservation {
     Activity,
     SharedMemoryAllocations,
     SharedMemoryAllocationsNUMA,
+    BackendMemoryContexts,
     ActiveIO
 });
 

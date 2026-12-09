@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::ReferencedPartitionConstraint {
+syntax_struct!(observe crate::ast::ReferencedPartitionConstraint {
     partition,
     parent,
     name,

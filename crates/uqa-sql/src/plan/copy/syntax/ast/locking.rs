@@ -13,13 +13,13 @@ syntax_enum!(crate::ast::LockStrength {
     ForUpdate
 });
 
-syntax_struct!(crate::ast::LockTableStmt {
+syntax_struct!(observe crate::ast::LockTableStmt {
     targets,
     mode,
     nowait
 });
 
-syntax_struct!(crate::ast::LockTableTarget {
+syntax_struct!(observe crate::ast::LockTableTarget {
     name,
     include_descendants
 });
@@ -36,7 +36,7 @@ syntax_struct!(crate::ast::LockingClause {
     relations
 });
 
-syntax_enum!(crate::ast::TableLockMode {
+syntax_enum!(observe crate::ast::TableLockMode {
     AccessShare,
     RowShare,
     RowExclusive,

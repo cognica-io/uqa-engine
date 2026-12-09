@@ -600,6 +600,35 @@ pub struct SharedSpill {
     inner: Arc<SharedSpillInner>,
 }
 
+impl uqa_core::memory::ObserveAllocations for SharedSpill {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.inner)
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for SharedSpillInner {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        let Self {
+            storage,
+            schema,
+            rows: _,
+            max_record_bytes: _,
+            range: _,
+        } = self;
+        observer.child(schema)?;
+        match storage {
+            SharedSpillStorage::Memory(batches) => observer.child(batches),
+            SharedSpillStorage::Disk(file) => observer.child(file),
+        }
+    }
+}
+
 impl SharedSpill {
     pub fn schema(&self) -> &[String] {
         self.inner.schema.columns()

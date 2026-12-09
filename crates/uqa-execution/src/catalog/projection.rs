@@ -223,6 +223,9 @@ fn select_relation_rows(
         | VirtualRelation::PgStatSSL
         | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
+        VirtualRelation::PgBackendMemoryContexts => {
+            super::backend_memory::catalog_rows(projection.session)?
+        }
         VirtualRelation::PgAIOs => active_io::rows(context)?,
         VirtualRelation::PgShmemAllocations | VirtualRelation::PgShmemAllocationsNUMA => {
             shared_memory::rows(

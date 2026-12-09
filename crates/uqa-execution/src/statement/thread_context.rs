@@ -11,6 +11,7 @@ use super::thread_scope::StatementThreadScope;
 /// The temporal input, cancellation and retained regex cache a statement's expressions use. A statement enters the context it runs under for its analysis, planning and execution; work dispatched to another thread captures the dispatching thread's context and enters it on that thread.
 #[derive(Clone)]
 pub struct StatementThreadContext {
+    pub portal: super::portal::ActivePortal,
     /// SQL-invisible immutable row sources owned by this invocation, also shared by its workers.
     pub retained_rows: crate::query::sources::retained_source::RetainedRowContext,
     /// Physical I/O belongs to the invocation executing this work, including explicit absence for unrelated sessions.
@@ -27,6 +28,7 @@ impl StatementThreadContext {
     #[must_use]
     pub fn current() -> Self {
         Self {
+            portal: super::portal::ActivePortal::current(),
             retained_rows: crate::query::sources::retained_source::RetainedRowContext::current(),
             io: uqa_core::io_usage::IOContext::current(),
             regex_cache: uqa_sql::expr::current_regex_cache(),

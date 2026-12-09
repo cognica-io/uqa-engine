@@ -13,6 +13,15 @@ pub struct RoutineBodyOrigin {
     escaped_characters: Vec<u32>,
 }
 
+impl uqa_core::memory::ObserveAllocations for RoutineBodyOrigin {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.escaped_characters)
+    }
+}
+
 impl RoutineBodyOrigin {
     /// Copy diagnostic source positions without reinterpreting the original SQL message.
     pub(crate) fn clone_with_control(

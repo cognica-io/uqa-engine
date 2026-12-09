@@ -528,15 +528,14 @@ struct SessionPortalState {
     /// A PL/pgSQL row loop pins its portal while user statements run so the loop body cannot close the executor that owns its current tuple batch.
     pin_count: usize,
     /// Retain live catalog visibility while the executor is temporarily outside the session map.
-    _registration: uqa_execution::statement::portal::PortalRegistration,
+    registration: uqa_execution::statement::portal::PortalRegistration,
 }
 
 use uqa_execution::statement::portal::{SessionPortalCommandDeclaration, SessionPortalDeclaration};
 
 enum SessionPortalData {
     Pending {
-        query: uqa_planner::QueryPlan,
-        params: Vec<SQLParam>,
+        query: Arc<uqa_execution::statement::portal::PortalQuery>,
         table_snapshots: SessionPortalTableSnapshots,
         view_snapshots: SessionPortalViewSnapshots,
         sql_function_snapshots: SessionPortalSQLFunctionSnapshots,
@@ -562,8 +561,7 @@ enum SessionPortalData {
 }
 
 struct SessionPortalRestart {
-    query: uqa_planner::QueryPlan,
-    params: Vec<SQLParam>,
+    query: Arc<uqa_execution::statement::portal::PortalQuery>,
     table_snapshots: SessionPortalTableSnapshots,
     view_snapshots: SessionPortalViewSnapshots,
     sql_function_snapshots: SessionPortalSQLFunctionSnapshots,

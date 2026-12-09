@@ -28,7 +28,48 @@ macro_rules! syntax_field {
     };
 }
 
+// Copying and observation describe the same owned fields. Observation borrows the live graph and uses the allocation observer's iterative work stack.
+macro_rules! observe_syntax {
+    (struct $ty:ty { $($field:ident $(= $stored:expr)?),* $(,)? }) => {
+        impl uqa_core::memory::ObserveAllocations for $ty {
+            fn observe_allocations<'a>(&'a self, observer: &mut uqa_core::memory::AllocationObserver<'a, '_>) -> std::result::Result<(), uqa_core::ValueRetentionError> {
+                let Self { $($field),* } = self;
+                $(observer.child($field)?;)*
+                Ok(())
+            }
+        }
+    };
+    (enum $ty:ty { $($variant:ident $(($($item:ident),+))? $({$($field:ident $(= $stored:expr)?),*})?),* $(,)? }) => {
+        impl uqa_core::memory::ObserveAllocations for $ty {
+            fn observe_allocations<'a>(&'a self, _observer: &mut uqa_core::memory::AllocationObserver<'a, '_>) -> std::result::Result<(), uqa_core::ValueRetentionError> {
+                match self {
+                    $(Self::$variant $(($($item),+))? $({$($field),*})? => {
+                        $($(_observer.child($item)?;)+)?
+                        $($(_observer.child($field)?;)*)?
+                    }),*
+                }
+                Ok(())
+            }
+        }
+    };
+}
+
+macro_rules! observe_inline {
+    ($($ty:ty),+ $(,)?) => {$(
+        impl uqa_core::memory::ObserveAllocations for $ty where $ty: Copy {
+            fn observe_allocations<'a>(&'a self, _: &mut uqa_core::memory::AllocationObserver<'a, '_>) -> std::result::Result<(), uqa_core::ValueRetentionError> { Ok(()) }
+        }
+    )+};
+}
+
 macro_rules! syntax_struct {
+    (observe [$($ty:ty),+] $fields:tt) => {
+        $(syntax_struct!(observe $ty $fields);)+
+    };
+    (observe $ty:ty { $($fields:tt)* }) => {
+        syntax_struct!($ty { $($fields)* });
+        observe_syntax!(struct $ty { $($fields)* });
+    };
     ([$($ty:ty),+] $fields:tt) => {
         $(syntax_struct!($ty $fields);)+
     };
@@ -43,6 +84,10 @@ macro_rules! syntax_struct {
 }
 
 macro_rules! syntax_enum {
+    (observe $ty:ty { $($variants:tt)* }) => {
+        syntax_enum!($ty { $($variants)* });
+        observe_syntax!(enum $ty { $($variants)* });
+    };
     ($ty:ty { $($variant:ident $(($($item:ident),+))? $({$($field:ident $(= $stored:expr)?),*})?),* $(,)? }) => {
         impl SyntaxCopy for $ty {
             fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
@@ -67,6 +112,14 @@ macro_rules! fields_fit {
 
 /// The native field list is shared with the synchronous syntax projection, including allocation and diagnostic order.
 macro_rules! native_struct {
+    (observe $ty:ty { $($fields:tt)* }) => {
+        native_struct!($ty { $($fields)* });
+        observe_syntax!(struct $ty { $($fields)* });
+    };
+    (observe $mode:ident, $ty:ty { $($fields:tt)* } $(observe $visit:ident)?) => {
+        native_struct!($mode, $ty { $($fields)* } $(observe $visit)?);
+        observe_syntax!(struct $ty { $($fields)* });
+    };
     ($ty:ty { $($field:ident),* $(,)? }) => {
         native_struct!(inline, $ty { $($field),* });
     };
@@ -80,6 +133,14 @@ macro_rules! native_struct {
 }
 
 macro_rules! native_enum {
+    (observe $ty:ty { $($variants:tt)* }) => {
+        native_enum!($ty { $($variants)* });
+        observe_syntax!(enum $ty { $($variants)* });
+    };
+    (observe $mode:ident, $ty:ty { $($variants:tt)* }) => {
+        native_enum!($mode, $ty { $($variants)* });
+        observe_syntax!(enum $ty { $($variants)* });
+    };
     ($ty:ty { $($variants:tt)* }) => {
         native_enum!(inline, $ty { $($variants)* });
     };
@@ -293,7 +354,16 @@ impl SyntaxCopy for crate::ast::RetainedInputLiteral {
     }
 }
 
-syntax_enum!(crate::SQLParam {
+impl uqa_core::memory::ObserveAllocations for crate::ast::RetainedInputLiteral {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> std::result::Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
+syntax_enum!(observe crate::SQLParam {
     Scalar(value), TypedScalar { value, ty }, DeferredError { ty, error },
     Vector(values), Tensor(values), TypedTensor(tensor)
 });
@@ -308,12 +378,15 @@ mod catalog_types;
 mod catalog_views;
 mod command;
 
-syntax_struct!(crate::ast::ObjectACLEntry {
+observe_syntax!(struct crate::ast::DefinitionOption {name, value});
+observe_syntax!(enum crate::ast::DefinitionOptionValue { Boolean(value), Integer(value), Float(value), String(value) });
+
+syntax_struct!(observe crate::ast::ObjectACLEntry {
     role,
     grantor,
     grant_option
 });
 native_struct!(crate::expr::composites::CompositeConstantSource { value, descriptors });
-syntax_struct!(crate::explain::ExplainOptions { options });
+syntax_struct!(observe crate::explain::ExplainOptions { options });
 syntax_struct!(crate::explain::ExplainOption { name, value });
 syntax_enum!(crate::explain::ExplainOptionValue { Boolean(value), Integer(value), Float(value), String(value) });

@@ -6,18 +6,18 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::AutoIncrement {
+syntax_struct!(observe crate::ast::AutoIncrement {
     kind,
     sequence,
     owner,
     declaration
 });
 
-syntax_enum!(crate::ast::AutoIncrementKind {
+syntax_enum!(observe crate::ast::AutoIncrementKind {
     Serial,
     IdentityAlways,
     IdentityByDefault,
     Legacy
 });
 
-syntax_struct!(crate::ast::AutoIncrementOwner { table, column });
+syntax_struct!(observe crate::ast::AutoIncrementOwner { table, column });

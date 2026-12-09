@@ -6,12 +6,12 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::IndexKey {
+syntax_enum!(observe crate::ast::IndexKey {
     Column(value0),
     Expression(value0)
 });
 
-syntax_struct!(crate::ast::RenameIndexStmt {
+syntax_struct!(observe crate::ast::RenameIndexStmt {
     name,
     new_name,
     if_exists

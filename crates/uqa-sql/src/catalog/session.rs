@@ -17,6 +17,16 @@ pub struct CursorMetadata {
     pub created_at_micros: i64,
 }
 
+impl uqa_core::memory::ObserveAllocations for CursorMetadata {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.name)?;
+        observer.child(&self.source_sql)
+    }
+}
+
 /// Session catalog data without executable plans or planner ownership.
 pub struct PreparedStatementMetadata {
     pub name: String,

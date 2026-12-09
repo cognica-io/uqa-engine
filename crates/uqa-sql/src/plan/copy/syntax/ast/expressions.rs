@@ -14,7 +14,9 @@ use uqa_core::{memory::ProductionControl, Value};
 
 type StoredExpression = construction::Output<Result<Nested<Expr>>>;
 
-syntax_enum!(crate::ast::Quantifier { Any, All });
+observe_inline!(crate::ast::BinaryOp, crate::ast::FunctionCallSyntax);
+
+syntax_enum!(observe crate::ast::Quantifier { Any, All });
 
 impl SyntaxCopy for crate::ast::BinaryOp {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
@@ -95,6 +97,7 @@ impl Field for Expr {
 
 macro_rules! syntax_expression {
     ($($variant:ident $(($($item:ident),+))? $({$($member:ident),*})?),* $(,)?) => {
+        observe_syntax!(enum crate::ast::Expr { $($variant $(($($item),+))? $({$($member),*})?),* });
         impl SyntaxCopy for crate::ast::Expr {
             fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
                 copying.check()?;
@@ -162,7 +165,7 @@ syntax_expression! {
     RetainedLiteral(value0)
 }
 
-native_enum!(crate::ast::FrameBound {
+native_enum!(observe crate::ast::FrameBound {
     UnboundedPreceding,
     UnboundedFollowing,
     CurrentRow,
@@ -170,30 +173,30 @@ native_enum!(crate::ast::FrameBound {
     Following(value0)
 });
 
-syntax_enum!(crate::ast::FrameExclusion {
+syntax_enum!(observe crate::ast::FrameExclusion {
     NoOthers,
     CurrentRow,
     Group,
     Ties
 });
 
-syntax_enum!(crate::ast::FrameMode {
+syntax_enum!(observe crate::ast::FrameMode {
     Rows,
     Range,
     Groups
 });
 
-syntax_enum!(crate::ast::NullsOrder { First, Last });
+syntax_enum!(observe crate::ast::NullsOrder { First, Last });
 
-native_struct!(crate::ast::OrderBy {
+native_struct!(observe crate::ast::OrderBy {
     expr,
     descending,
     nulls
 });
 
-native_struct!(crate::ast::Projection { expr, alias });
+native_struct!(observe crate::ast::Projection { expr, alias });
 
-syntax_struct!(crate::ast::WindowCallModifiers {
+syntax_struct!(observe crate::ast::WindowCallModifiers {
     distinct,
     ordered,
     within_group
@@ -205,7 +208,7 @@ native_struct!(crate::ast::WindowDefinition {
     spec
 });
 
-native_struct!(crate::ast::WindowFrame {
+native_struct!(observe crate::ast::WindowFrame {
     mode,
     start,
     end,
@@ -213,9 +216,9 @@ native_struct!(crate::ast::WindowFrame {
     exclusion
 });
 
-native_struct!(crate::ast::WindowReference { name, kind });
+native_struct!(observe crate::ast::WindowReference { name, kind });
 
-syntax_enum!(crate::ast::WindowReferenceKind { Direct, Copy });
+syntax_enum!(observe crate::ast::WindowReferenceKind { Direct, Copy });
 
 impl SyntaxCopy for crate::ast::WindowSpec {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
@@ -240,3 +243,7 @@ impl SyntaxCopy for crate::ast::WindowSpec {
         })
     }
 }
+
+observe_syntax!(struct crate::ast::WindowSpec {
+    raw_definition, definition, reference, partition_by, order_by, frame
+});

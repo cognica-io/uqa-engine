@@ -12,6 +12,10 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
+use uqa_core::{
+    memory::{AllocationObserver, ObserveAllocations},
+    ValueRetentionError,
+};
 
 use uqa_sql::ast::{InternalRelationId, RetainedRowSource};
 use uqa_sql::SQLError;
@@ -33,6 +37,24 @@ thread_local! {
 /// Immutable owners captured for a statement's workers. Capturing and entering a context share the spill owners without copying rows or their metadata maps.
 #[derive(Clone, Default)]
 pub struct RetainedRowContext(Arc<BTreeMap<InternalRelationId, RetainedRows>>);
+
+impl ObserveAllocations for RetainedRowContext {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
+impl ObserveAllocations for RetainedRows {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.rows)
+    }
+}
 
 impl RetainedRowContext {
     #[must_use]

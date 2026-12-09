@@ -156,7 +156,8 @@ impl SystemRelation {
         let read_entry = BoundTableACLEntry {
             role: match self {
                 Self::Projected(
-                    VirtualRelation::PgShmemAllocations
+                    VirtualRelation::PgBackendMemoryContexts
+                    | VirtualRelation::PgShmemAllocations
                     | VirtualRelation::PgShmemAllocationsNUMA
                     | VirtualRelation::PgAIOs,
                 ) => Some(uqa_core::catalog_role::PredefinedRole::READ_ALL_STATS.identity),

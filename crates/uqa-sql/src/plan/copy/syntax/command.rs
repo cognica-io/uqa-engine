@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::plan::CommandPlan {
+syntax_enum!(observe crate::plan::CommandPlan {
     CreateTable(value0),
     CreateTableIfNotExists(value0),
     CreateIndex(value0),

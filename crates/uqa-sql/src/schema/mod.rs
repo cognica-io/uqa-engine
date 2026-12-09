@@ -228,6 +228,7 @@ pub mod join_output;
 
 mod declarations;
 pub mod expressions;
+mod observation;
 pub use declarations::{SchemaBindingContext, SchemaExpressionCatalog};
 pub mod generated;
 pub mod indexes;

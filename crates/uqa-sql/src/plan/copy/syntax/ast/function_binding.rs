@@ -124,6 +124,7 @@ syntax_enum!(crate::catalog::lock_observation::LockObservation {
     Activity,
     SharedMemoryAllocations,
     SharedMemoryAllocationsNUMA,
+    BackendMemoryContexts,
     ActiveIO
 });
 

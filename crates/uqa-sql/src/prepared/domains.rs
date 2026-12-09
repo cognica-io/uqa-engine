@@ -26,6 +26,24 @@ struct DomainBinding {
 #[derive(Clone, Debug, Default)]
 pub struct GenericDomainInputs(Option<SharedPreparedInput<Vec<DomainBinding>>>);
 
+impl uqa_core::memory::ObserveAllocations for DomainBinding {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.name)
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for GenericDomainInputs {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.0)
+    }
+}
+
 impl GenericDomainInputs {
     /// Bind written cast targets before optimizing. A domain chain that still had a check keeps its runtime coercion when a check is removed.
     pub fn capture(

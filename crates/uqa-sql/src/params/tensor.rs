@@ -14,6 +14,15 @@ pub struct SQLTensor {
     dimensions: u32,
 }
 
+impl uqa_core::memory::ObserveAllocations for SQLTensor {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.buffer::<f32>(self.values.len(), self.values.capacity())
+    }
+}
+
 impl SQLTensor {
     pub fn dimensions(&self) -> u32 {
         self.dimensions

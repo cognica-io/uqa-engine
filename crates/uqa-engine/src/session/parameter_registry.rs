@@ -6,7 +6,8 @@
 
 //! The configuration state of a session that transactions do not restore.
 
-use std::collections::{BTreeMap, BTreeSet};
+use uqa_core::memory::{AllocationObserver, ObserveAllocations, OwnedMap, OwnedSet};
+use uqa_core::ValueRetentionError;
 use uqa_sql::semantics::names::lowercase_name_with_control;
 
 /// Source reported in `pg_settings` for a setting installed at login.
@@ -35,10 +36,35 @@ impl StartupSource {
 #[derive(Default)]
 pub(crate) struct SessionParameterRegistry {
     /// Lowercase name to the name as the session first spelled it.
-    placeholders: BTreeMap<String, String>,
-    libraries: BTreeSet<&'static str>,
+    placeholders: OwnedMap<String, String>,
+    libraries: OwnedSet<&'static str>,
     /// Effective login settings under lowercase parameter names.
-    startup_settings: BTreeMap<String, (String, StartupSource)>,
+    startup_settings: OwnedMap<String, (String, StartupSource)>,
+}
+
+impl ObserveAllocations for StartupSource {
+    fn observe_allocations<'a>(
+        &'a self,
+        _: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        Ok(())
+    }
+}
+
+impl ObserveAllocations for SessionParameterRegistry {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        let Self {
+            placeholders,
+            libraries,
+            startup_settings,
+        } = self;
+        observer.child(placeholders)?;
+        observer.child(libraries)?;
+        observer.child(startup_settings)
+    }
 }
 
 impl SessionParameterRegistry {
@@ -59,9 +85,10 @@ impl SessionParameterRegistry {
     }
 
     pub(crate) fn add_placeholder(&mut self, name: &str) {
-        self.placeholders
-            .entry(name.to_ascii_lowercase())
-            .or_insert_with(|| name.to_string());
+        let key = name.to_ascii_lowercase();
+        if !self.placeholders.contains_key(&key) {
+            self.placeholders.insert(key, name.to_owned());
+        }
     }
 
     pub(crate) fn remove_placeholder(&mut self, name: &str) {

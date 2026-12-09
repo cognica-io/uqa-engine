@@ -16,7 +16,7 @@ use uqa_sql::{
         enum_type::StoredEnum,
         range_type::{StoredMultirange, StoredRange},
         relation_oids::RelationCatalogOids,
-        roles::{RoleDefinition, RoleDefinitions, RoleIdentity},
+        roles::{RoleDefinition, RoleIdentity},
         security::BoundSchemaSecurity,
         stored_view::{StoredView, StoredViewDefinition},
     },
@@ -49,9 +49,9 @@ pub(crate) fn catalog() -> CatalogReadView {
     reader.oid = 42;
     reader.object_id = [42; 16];
     reader.attributes.clear();
-    let mut roles = RoleDefinitions::initial_catalog();
-    roles.insert(reader.name.clone(), reader).unwrap();
-    snapshot.definitions.roles = RetainedValue::new(roles);
+    RetainedValue::make_mut(&mut snapshot.definitions.roles)
+        .insert(reader.name.clone(), reader)
+        .unwrap();
     let mut schemas = BoundSchemaSecurity::initial_catalog();
     for name in ["other", "pg_temp_1", "private"] {
         schemas

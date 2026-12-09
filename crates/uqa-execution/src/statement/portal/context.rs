@@ -46,6 +46,22 @@ pub struct SessionPortalDeclaration {
     pub schema: uqa_sql::RowSchema,
 }
 
+/// Immutable query and parameters shared by a cursor worker and any rewind of the same declaration.
+pub struct PortalQuery {
+    pub plan: uqa_sql::plan::QueryPlan,
+    pub params: Vec<SQLParam>,
+}
+
+impl uqa_core::memory::ObserveAllocations for PortalQuery {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.plan)?;
+        observer.child(&self.params)
+    }
+}
+
 pub struct SessionPortalCommandDeclaration {
     pub metadata: uqa_sql::catalog::session::CursorMetadata,
     pub command: Box<uqa_sql::plan::CommandPlan>,

@@ -20,6 +20,15 @@ pub(super) struct KeyFilter {
     bits: u64,
 }
 
+impl uqa_core::memory::ObserveAllocations for KeyFilter {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.words)
+    }
+}
+
 impl KeyFilter {
     pub(super) fn retained_bytes(&self) -> Option<usize> {
         self.words.capacity().checked_mul(size_of::<u64>())

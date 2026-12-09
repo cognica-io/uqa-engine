@@ -67,14 +67,6 @@ impl NamedWindows {
     }
 }
 
-/// Match `PostgreSQL`'s raw `WindowDef` comparison before lowering erases explicit sort spellings.
-pub(super) fn raw_definition(definition: &pg_query::protobuf::WindowDef) -> WindowDefinitionSyntax {
-    let mut key = definition.clone();
-    key.name.clear();
-    key.strip_locations();
-    WindowDefinitionSyntax(std::sync::Arc::new(key))
-}
-
 pub(in crate::compiler) fn compile_named_windows(nodes: &[Node]) -> Result<NamedWindows> {
     let mut windows = NamedWindows::default();
     for node in nodes {
