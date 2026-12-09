@@ -72,15 +72,30 @@ pub(super) fn allocate_batch(
     managed: bool,
     requested: u64,
     control: &StorageReadControl,
-    mut retain: impl FnMut(StorageTransactionId) -> VersionResult<()>,
+    retain: impl FnMut(StorageTransactionId) -> VersionResult<()>,
 ) -> PhysicalResult<(StorageTransactionId, u64)> {
     let _permit = admission::permit(connection, control)?;
     let transaction = admission::begin(connection, control)?;
     native::check_mapping(&transaction, native)?;
     let current = codec::header(&transaction, identity)?;
+    let allocations =
+        stage_allocations(&transaction, identity, &current, managed, requested, retain)?;
+    control.cancellation().check().map_err(VersionError::from)?;
+    admission::commit(transaction, control)?;
+    Ok(allocations)
+}
+
+fn stage_allocations(
+    transaction: &rusqlite::Transaction<'_>,
+    identity: DatabaseId,
+    current: &codec::Header,
+    managed: bool,
+    requested: u64,
+    mut retain: impl FnMut(StorageTransactionId) -> VersionResult<()>,
+) -> PhysicalResult<(StorageTransactionId, u64)> {
     let requested = requested.min((current.receipt_limit / 4).max(1));
     let count =
-        available_receipts(&transaction, &current, requested)?.min(u64::MAX - current.allocated);
+        available_receipts(transaction, current, requested)?.min(u64::MAX - current.allocated);
     if count == 0 {
         if current.allocated == u64::MAX {
             return Err(VersionError::TransactionIdsExhausted.into());
@@ -106,8 +121,6 @@ pub(super) fn allocate_batch(
             ])?;
         }
     }
-    control.cancellation().check().map_err(VersionError::from)?;
-    admission::commit(transaction, control)?;
     Ok((first, count))
 }
 
@@ -144,9 +157,15 @@ fn available_receipts(
     Ok(requested.min(current.receipt_limit.saturating_sub(retained)))
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum CommitOwner {
+    Issued(StorageTransactionId),
+    Autonomous(DatabaseId),
+}
+
 pub(super) fn commit(
     connection: &Connection,
-    id: StorageTransactionId,
+    owner: CommitOwner,
     prepared: &PreparedRecordCommit,
     native: Option<native::NativeRecordNamespace>,
     sequence_publication: bool,
@@ -166,11 +185,26 @@ pub(super) fn commit(
     };
     let transaction = admission::begin(connection, control).map_err(rejected)?;
     native::check_mapping(&transaction, native).map_err(rejected)?;
-    let current = codec::header(&transaction, id.database()).map_err(rejected)?;
-    let status = codec::status(&transaction, id).map_err(rejected)?;
-    if let Some(receipt) = resolve_prepared_receipt(status, id, prepared.fingerprint())? {
-        return Ok(receipt);
-    }
+    let database = match owner {
+        CommitOwner::Issued(id) => id.database(),
+        CommitOwner::Autonomous(database) => database,
+    };
+    let current = codec::header(&transaction, database).map_err(rejected)?;
+    let id = match owner {
+        CommitOwner::Issued(id) => {
+            let status = codec::status(&transaction, id).map_err(rejected)?;
+            if let Some(receipt) = resolve_prepared_receipt(status, id, prepared.fingerprint())? {
+                return Ok(receipt);
+            }
+            id
+        }
+        CommitOwner::Autonomous(_) => {
+            // The caller observes only the committed sequence. The allocation and its terminal receipt share the record write's native transaction.
+            stage_allocations(&transaction, database, &current, true, 1, |_| Ok(()))
+                .map_err(rejected)?
+                .0
+        }
+    };
     prepared.validate_snapshot(current.sequence)?;
     super::tombstones::validate(&transaction, prepared, control).map_err(rejected)?;
     prepared.validate(control, |key| {
