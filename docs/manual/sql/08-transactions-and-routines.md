@@ -564,7 +564,7 @@ This is a deliberate subset. Validate every routine body during migration instea
 
 ## Triggers
 
-PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call raises `0A000` when the query evaluates it. A function returning a user-defined type with either name follows the ordinary function calling rules.
+PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call that invokes either handler raises `0A000`. A `STRICT` function returns `NULL` without invoking its handler when any input argument is `NULL`. A function returning a user-defined type with either name follows the ordinary function calling rules.
 
 ### Syntax
 

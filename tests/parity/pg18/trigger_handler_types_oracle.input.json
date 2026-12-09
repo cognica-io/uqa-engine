@@ -177,6 +177,38 @@
       "sql": "RESET search_path"
     },
     {
+      "id": "deferred_body_check",
+      "sql": "SET check_function_bodies = off"
+    },
+    {
+      "id": "strict_row_handler",
+      "sql": "CREATE FUNCTION handler_types.strict_row(integer) RETURNS pg_catalog.trigger LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN NULL; END $$"
+    },
+    {
+      "id": "strict_event_handler",
+      "sql": "CREATE FUNCTION handler_types.strict_event(integer) RETURNS pg_catalog.event_trigger LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "strict_row_null",
+      "sql": "SELECT handler_types.strict_row(NULL::integer) IS NULL AS skipped"
+    },
+    {
+      "id": "strict_event_null",
+      "sql": "SELECT handler_types.strict_event(NULL::integer) IS NULL AS skipped"
+    },
+    {
+      "id": "strict_row_value",
+      "sql": "SELECT handler_types.strict_row(1)"
+    },
+    {
+      "id": "strict_event_value",
+      "sql": "SELECT handler_types.strict_event(1)"
+    },
+    {
+      "id": "reset_body_check",
+      "sql": "RESET check_function_bodies"
+    },
+    {
       "id": "cleanup",
       "sql": "DROP SCHEMA handler_types CASCADE"
     }

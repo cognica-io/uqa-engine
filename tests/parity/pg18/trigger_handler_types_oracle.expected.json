@@ -717,6 +717,136 @@
       "id": "reset"
     },
     {
+      "sql": "SET check_function_bodies = off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deferred_body_check"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.strict_row(integer) RETURNS pg_catalog.trigger LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN NULL; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "strict_row_handler"
+    },
+    {
+      "sql": "CREATE FUNCTION handler_types.strict_event(integer) RETURNS pg_catalog.event_trigger LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "strict_event_handler"
+    },
+    {
+      "sql": "SELECT handler_types.strict_row(NULL::integer) IS NULL AS skipped",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "skipped"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "strict_row_null"
+    },
+    {
+      "sql": "SELECT handler_types.strict_event(NULL::integer) IS NULL AS skipped",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "skipped"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "strict_event_null"
+    },
+    {
+      "sql": "SELECT handler_types.strict_row(1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "trigger functions can only be called as triggers",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "strict_row_value"
+    },
+    {
+      "sql": "SELECT handler_types.strict_event(1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "trigger functions can only be called as triggers",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "strict_event_value"
+    },
+    {
+      "sql": "RESET check_function_bodies",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_body_check"
+    },
+    {
       "sql": "DROP SCHEMA handler_types CASCADE",
       "command_tags": [
         "DROP SCHEMA"
