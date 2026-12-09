@@ -206,50 +206,46 @@ pub fn set(
 /// Drop descriptions in the same transaction that removes their owning objects.
 pub fn remove(
     publication: &dyn CommentPublication,
-    class: u32,
-    targets: &BTreeSet<u32>,
+    targets: impl IntoIterator<Item = ObjectAddress>,
 ) -> Result<bool, SQLError> {
     let mut comments = publication.comments_write();
-    let addresses = targets
-        .iter()
-        .flat_map(|&object_id| {
-            let first = CommentAddress {
-                object_id,
-                sub_id: 0,
-                class_id: 0,
-            };
-            let last = CommentAddress {
-                object_id,
-                sub_id: i32::MAX,
-                class_id: u32::MAX,
-            };
-            comments
-                .range(first..=last)
-                .filter_map(move |(object, _)| (object.class_id == class).then_some(*object))
-        })
-        .map(|object| (object, comments.is_temporary(&object)))
-        .collect::<Vec<_>>();
-    if addresses.is_empty() {
+    if comments.is_empty() {
         return Ok(false);
     }
-    let mut registry = comments.clone();
-    for (object, _) in &addresses {
-        registry.remove(object)?;
-    }
-    for (object, temporary) in addresses {
-        if temporary {
-            continue;
+    let mut candidate = comments.clone();
+    let mut changed = false;
+    for target in targets {
+        let address = CommentAddress::from(target);
+        let last_sub_id = if address.sub_id == 0 {
+            i32::MAX
+        } else {
+            address.sub_id
+        };
+        let last = CommentAddress {
+            sub_id: last_sub_id,
+            class_id: u32::MAX,
+            ..address
+        };
+        for (stored, _) in comments.range(address..=last) {
+            if stored.class_id != target.class_id || !candidate.remove(stored)? {
+                continue;
+            }
+            changed = true;
+            if !comments.is_temporary(stored) {
+                if let Some(catalog) = publication.comment_catalog() {
+                    catalog.delete_metadata(&key(*stored)).map_err(|error| {
+                        uqa_sql::catalog::errors::storage_error("remove catalog comment", &error)
+                    })?;
+                }
+            }
         }
-        if let Some(catalog) = publication.comment_catalog() {
-            catalog.delete_metadata(&key(object)).map_err(|error| {
-                uqa_sql::catalog::errors::storage_error("remove catalog comment", &error)
-            })?;
-        }
     }
-    **comments = registry;
-    drop(comments);
-    publication.comments_changed();
-    Ok(true)
+    if changed {
+        **comments = candidate;
+        drop(comments);
+        publication.comments_changed();
+    }
+    Ok(changed)
 }
 
 pub(crate) fn remove_role(
@@ -266,7 +262,7 @@ pub(crate) fn remove_role(
         locks
             .acquire_shared_catalog(tuple.lock(), RelationLockMode::AccessExclusive)?
             .retain();
-        remove(publication, ROLE_CLASS, &BTreeSet::from([oid]))?;
+        remove(publication, [object])?;
     }
     Ok(())
 }
@@ -295,6 +291,39 @@ mod tests {
             Some(&self.catalog)
         }
         fn comments_changed(&self) {}
+    }
+
+    #[test]
+    fn removing_a_column_or_relation_preserves_descriptions_at_other_addresses() {
+        use uqa_sql::catalog::dependencies::{RELATION_CLASS, TYPE_CLASS};
+        let publication = Publication {
+            catalog: KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new())),
+            comments: RefCell::default(),
+            persistence_calls: Cell::new(0),
+        };
+        let relation = ObjectAddress::whole(RELATION_CLASS, 20_000);
+        let first = ObjectAddress::column(relation.object_id, 1);
+        let second = ObjectAddress::column(relation.object_id, 2);
+        let ty = ObjectAddress::whole(TYPE_CLASS, relation.object_id);
+        for address in [relation, first, second, ty] {
+            set(
+                &publication,
+                address,
+                RelationPersistence::Permanent,
+                Some("description"),
+            )
+            .unwrap();
+        }
+        assert!(remove(&publication, [first]).unwrap());
+        let rows = restore(&publication.catalog, &CommentRegistry::new()).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.get(&first.into()).is_none());
+        assert!(rows.get(&second.into()).is_some());
+        assert!(remove(&publication, [relation, second]).unwrap());
+        let rows = restore(&publication.catalog, &CommentRegistry::new()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows.get(&ty.into()).is_some());
+        assert!(!remove(&publication, [relation]).unwrap());
     }
 
     #[test]
@@ -356,12 +385,7 @@ mod tests {
         let fresh = restore(&publication.catalog, &CommentRegistry::new()).unwrap();
         assert_eq!(fresh.len(), 1);
         assert_eq!(fresh[&temporary.into()], "now durable");
-        remove(
-            &publication,
-            1247,
-            &BTreeSet::from([durable.object_id, temporary.object_id]),
-        )
-        .unwrap();
+        remove(&publication, [durable, temporary]).unwrap();
         assert!(publication.comments.borrow().is_empty());
         assert!(publication
             .catalog

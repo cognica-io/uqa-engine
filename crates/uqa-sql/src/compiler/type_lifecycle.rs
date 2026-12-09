@@ -38,22 +38,6 @@ pub(super) fn compile_type_statement(node: &NodeEnum) -> Result<Statement> {
         {
             qualified_name(&stmt.defnames).map(Statement::CreateShellType)
         }
-        NodeEnum::CommentStmt(stmt)
-            if matches!(
-                stmt.objtype(),
-                ObjectType::ObjectRole
-                    | ObjectType::ObjectCollation
-                    | ObjectType::ObjectLargeobject
-                    | ObjectType::ObjectDatabase
-                    | ObjectType::ObjectTablespace
-                    | ObjectType::ObjectSubscription
-            ) =>
-        {
-            super::security_labels::compile_comment(stmt).map(Statement::CommentObject)
-        }
-        NodeEnum::CommentStmt(stmt) if type_object_kind(stmt.objtype()).is_some() => {
-            compile_type_comment(stmt)
-        }
         NodeEnum::CreateRangeStmt(stmt) => {
             super::ranges::compile_create_range(stmt).map(Statement::CreateRange)
         }
@@ -71,9 +55,10 @@ pub(super) fn compile_type_statement(node: &NodeEnum) -> Result<Statement> {
     }
 }
 
-fn compile_type_comment(stmt: &pg_query::protobuf::CommentStmt) -> Result<Statement> {
-    let kind = type_object_kind(stmt.objtype())
-        .ok_or_else(|| SQLError::Internal("type comment has another object kind".into()))?;
+pub(super) fn compile_type_comment(
+    stmt: &pg_query::protobuf::CommentStmt,
+    kind: TypeObjectKind,
+) -> Result<Statement> {
     let Some(NodeEnum::TypeName(name)) = stmt.object.as_deref().and_then(|node| node.node.as_ref())
     else {
         return Err(SQLError::Internal("type comment has no type name".into()));

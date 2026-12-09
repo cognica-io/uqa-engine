@@ -131,19 +131,9 @@ fn delete_objects(
             targets.targets().iter().map(|target| target.object),
         )?;
         plan.execute(context)?;
-        // Implicit arrays and relation row types are deletion targets even when their owners remove the physical definitions.
-        let described_types = targets
-            .targets()
-            .iter()
-            .filter_map(|target| {
-                (target.object.class_id == uqa_sql::catalog::dependencies::TYPE_CLASS)
-                    .then_some(target.object.object_id)
-            })
-            .collect();
         if crate::catalog::comments::remove(
             context.comments,
-            uqa_sql::catalog::dependencies::TYPE_CLASS,
-            &described_types,
+            targets.targets().iter().map(|target| target.object),
         )? {
             context.domains.changes.catalog_registry_changed();
         }

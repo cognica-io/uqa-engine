@@ -285,7 +285,6 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::CreateDomainStmt(_)
         | NodeEnum::AlterDomainStmt(_)
         | NodeEnum::DefineStmt(_)
-        | NodeEnum::CommentStmt(_)
         | NodeEnum::CreateEnumStmt(_)
         | NodeEnum::CreateRangeStmt(_)
         | NodeEnum::CompositeTypeStmt(_)
@@ -293,6 +292,10 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
         }
+        NodeEnum::CommentStmt(stmt) => match type_lifecycle::type_object_kind(stmt.objtype()) {
+            Some(kind) => type_lifecycle::compile_type_comment(stmt, kind),
+            None => super::security_labels::compile_comment(stmt).map(Statement::CommentObject),
+        },
         NodeEnum::SecLabelStmt(stmt) => {
             super::security_labels::compile(stmt).map(Statement::SecurityLabel)
         }

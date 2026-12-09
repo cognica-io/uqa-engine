@@ -75,7 +75,7 @@ impl DeletionPlan {
                         cascade: false,
                     })?;
                 }
-                CatalogObject::Collation(oid) => remove_collation(context, *oid)?,
+                CatalogObject::Collation(oid) => crate::catalog::collations::remove(context.collations, *oid)?,
                 CatalogObject::Policy { relation, oid } => {
                     crate::schema::table_alteration::row_security::remove_dependent(
                         &context.tables.sequences.dependencies.schema,
@@ -168,16 +168,6 @@ fn remove_routine(
         &context.tables.routines,
         std::slice::from_ref(target),
     )
-}
-
-fn remove_collation(context: &CatalogRemovalContext<'_>, oid: u32) -> Result<(), SQLError> {
-    crate::catalog::collations::remove(context.collations, oid)?;
-    crate::catalog::comments::remove(
-        context.comments,
-        uqa_sql::catalog::dependencies::COLLATION_CLASS,
-        &BTreeSet::from([oid]),
-    )?;
-    Ok(())
 }
 
 fn remove_relation(
