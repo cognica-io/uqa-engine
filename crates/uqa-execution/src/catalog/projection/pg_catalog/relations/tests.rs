@@ -6,6 +6,7 @@
 
 use super::build_pg_database;
 use crate::catalog::{test_support::empty_catalog, CatalogReadView};
+use std::sync::Arc;
 use uqa_sql::catalog::roles::RoleDefinitions;
 
 #[test]
@@ -74,7 +75,15 @@ fn database_catalog_snapshots_keep_owner_oids_and_project_current_acl_names() {
         roles.insert(name.into(), replacement).unwrap();
     }
     snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(roles);
-    let renamed = CatalogReadView::new(snapshot);
+    let renamed = CatalogReadView::new(snapshot.clone());
+    let live_rows = Arc::new(uqa_storage::KeyValueCatalog::new(Arc::new(
+        uqa_storage::MemoryKeyValueStore::new(),
+    )));
+    let unretained = CatalogReadView::new(snapshot).with_physical_catalog(live_rows);
+    assert_eq!(
+        build_pg_database(&unretained).unwrap(),
+        build_pg_database(&renamed).unwrap()
+    );
     assert_eq!(original.database_security(), renamed.database_security());
     for (catalog, expected) in [
         (&original, ["reader=C*/uqa", "=c/uqa"]),

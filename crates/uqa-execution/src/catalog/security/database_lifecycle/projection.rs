@@ -4,44 +4,34 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! SQL scans select a database tuple from the data snapshot. PostgreSQL can clear the login flag in place on that tuple; every other database write replaces it.
+//! SQL scans select a database tuple from the data snapshot. `PostgreSQL` clears a dormant login flag in place. Other database writes replace the tuple.
 
 use super::{input::DatabaseCatalogInput, DatabaseAuthority, DATABASE_SECURITY_METADATA_KEY};
-use crate::catalog::{event_triggers, CatalogReadView};
+use crate::catalog::{event_triggers, CatalogReadView, PhysicalCatalogRows};
 use uqa_sql::{catalog::security::database::stored::StoredSecurity, SQLError};
 use uqa_storage::{catalog::input::CatalogInputLimits, StorageBackendError};
 
 pub(in crate::catalog) fn database_row(
     view: &CatalogReadView,
 ) -> Result<(DatabaseAuthority, bool), SQLError> {
-    let definitions = &view.snapshot().definitions;
-    let Some(physical) = &view.physical_catalog else {
+    let Some(PhysicalCatalogRows {
+        catalog,
+        control: Some(control),
+    }) = view.physical_catalog.as_deref()
+    else {
+        // Without a retained storage transaction the selected row belongs to the captured catalog generation.
         return Ok((
-            (*definitions.database_security).clone(),
+            (*view.snapshot().definitions.database_security).clone(),
             view.has_login_event_triggers(),
         ));
-    };
-    let Some(control) = &physical.control else {
-        let row = super::persistence::restore(
-            physical.catalog.as_ref(),
-            &definitions.roles,
-            false,
-            &definitions.database_security,
-        )
-        .map_err(read_error)?;
-        let enabled = row
-            .login_event_flag()
-            .unwrap_or_else(|| definitions.event_triggers.has_enabled_login());
-        return Ok((row, enabled));
     };
     let limit = control.memory().limit();
     let limits = CatalogInputLimits {
         maximum_key_bytes: limit,
         maximum_value_bytes: limit,
     };
-    let mut input =
-        DatabaseCatalogInput::historical_tuple(physical.catalog.clone(), limits, control)
-            .map_err(read_error)?;
+    let mut input = DatabaseCatalogInput::historical_tuple(catalog.clone(), limits, control)
+        .map_err(read_error)?;
     let row = loop {
         if let Some(row) = input.advance(usize::MAX).map_err(read_error)? {
             break row;
@@ -50,7 +40,7 @@ pub(in crate::catalog) fn database_row(
     let enabled = match row.login_event_flag() {
         Some(flag) => flag,
         None => event_triggers::persistence::restore(
-            physical.catalog.as_ref(),
+            catalog.as_ref(),
             control.memory(),
             control.cancellation(),
         )
@@ -62,8 +52,7 @@ pub(in crate::catalog) fn database_row(
     }
     // Only login cleanup can change true to false, and it commits by itself.
     // A different first successor is an ordinary replacement: any later clear belongs to that successor.
-    let successor = physical
-        .catalog
+    let successor = catalog
         .following_metadata_with_control(DATABASE_SECURITY_METADATA_KEY, limits, control)
         .map_err(read_error)?;
     if let Some(json) = successor {

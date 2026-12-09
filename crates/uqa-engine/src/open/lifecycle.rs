@@ -21,7 +21,7 @@ pub(super) enum ClientStartup<'a> {
 }
 
 impl super::ClientSessionSource {
-    /// Open a native SQLite database for incoming clients.
+    /// Open a native `SQLite` database for incoming clients.
     pub fn open(path: &Path) -> Result<Self, SQLiteError> {
         let provider = Arc::new(SQLiteStorageProvider::new(ManagedConnection::open(path)?));
         Self::from_persistent_provider(provider, None).map_err(Engine::sqlite_open_error)

@@ -18,7 +18,7 @@ pub(crate) fn reported_parameters() -> impl Iterator<Item = &'static str> {
         .map(|definition| definition.name)
 }
 
-/// PostgreSQL processes the command-line options first, followed by the startup packet's individual GUCs in wire order.
+/// `PostgreSQL` processes command-line options first, followed by individual startup parameters in wire order.
 pub(crate) fn parameters(startup: &StartupMessage) -> Result<Vec<(String, String)>, SQLError> {
     let mut settings = startup
         .get("options")
