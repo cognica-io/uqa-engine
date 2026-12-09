@@ -5,8 +5,12 @@
 //
 
 //! Execute VACUUM target locking, physical rewrites, compaction and statistics refresh.
-use std::collections::BTreeSet;
-use uqa_sql::{ast::VacuumStmt, maintenance::ResolvedVacuumTarget, SQLError, SQLResult};
+use analyze::SelectedAnalyzeTarget;
+use uqa_sql::{
+    ast::{VacuumStmt, VacuumTarget},
+    maintenance::MaintenanceCommand,
+    SQLError, SQLResult,
+};
 use uqa_storage::StorageBackendError;
 pub mod analyze;
 mod context;
@@ -14,45 +18,72 @@ pub mod diskann;
 #[cfg(test)]
 mod tests;
 pub use context::*;
+
+struct MaintenanceTarget<'a> {
+    relation: SelectedAnalyzeTarget,
+    columns: &'a [String],
+}
+
+fn select_targets<'a>(
+    context: &VacuumContext<'_>,
+    requested: &'a [VacuumTarget],
+    command: MaintenanceCommand,
+) -> Result<Vec<MaintenanceTarget<'a>>, SQLError> {
+    if requested.is_empty() {
+        return Ok(context
+            .maintenance
+            .select_targets(None, false, command)?
+            .into_iter()
+            .map(|relation| MaintenanceTarget {
+                relation,
+                columns: &[],
+            })
+            .collect());
+    }
+    let mut selected = Vec::new();
+    for request in requested {
+        let name = uqa_sql::maintenance::resolve_maintenance_target(context.catalog, request)?;
+        let relations = context.maintenance.select_targets(
+            Some(&name),
+            request.include_descendants,
+            command,
+        )?;
+        selected.extend(relations.into_iter().map(|relation| MaintenanceTarget {
+            relation,
+            columns: &request.columns,
+        }));
+    }
+    Ok(selected)
+}
+
+fn analyze_relations(
+    context: &VacuumContext<'_>,
+    targets: Vec<MaintenanceTarget<'_>>,
+    command: MaintenanceCommand,
+) -> Result<(), SQLError> {
+    for target in targets {
+        context
+            .maintenance
+            .analyze_target(target.relation, target.columns, command)
+            .map_err(|error| uqa_sql::catalog::errors::storage_error("ANALYZE", &error))?;
+    }
+    Ok(())
+}
+
+pub fn run_analyze(
+    context: &VacuumContext<'_>,
+    requested: &[VacuumTarget],
+) -> Result<SQLResult, SQLError> {
+    let targets = select_targets(context, requested, MaintenanceCommand::Analyze)?;
+    analyze_relations(context, targets, MaintenanceCommand::Analyze)?;
+    Ok(SQLResult::empty())
+}
+
 fn vacuum_storage_error(context: &str, error: impl std::fmt::Display) -> StorageBackendError {
     StorageBackendError::Other(format!("{context}: {error}"))
 }
 
-fn rewrite_full_vacuum_targets(
-    context: &VacuumContext<'_>,
-    targets: &[ResolvedVacuumTarget],
-) -> Result<(), SQLError> {
-    let mut tables = BTreeSet::new();
-    for target in targets {
-        tables.extend(
-            context
-                .relations
-                .scan_tables(&target.table, target.include_descendants)?,
-        );
-    }
-    for table in &tables {
-        if let Err(error) = context.locks.lock_exclusive(table) {
-            context.locks.release_session();
-            return Err(SQLError::Internal(format!(
-                "VACUUM FULL failed: lock relation: {error}"
-            )));
-        }
-    }
-    let result = context
-        .transactions
-        .with_maintenance_write(Box::new(|context| {
-            for table in &tables {
-                rewrite_full_vacuum_table(context, table)?;
-            }
-            Ok(())
-        }))
-        .and_then(|()| context.storage.vacuum())
-        .map_err(|error| crate::storage_errors::storage_error("VACUUM FULL", &error));
-    context.locks.release_session();
-    result
-}
-
-fn rewrite_full_vacuum_table(
+pub fn rewrite_full_vacuum_table(
     context: &VacuumContext<'_>,
     table_name: &str,
 ) -> Result<(), StorageBackendError> {
@@ -121,50 +152,32 @@ pub fn run_vacuum(
         });
     }
 
-    let resolved_targets =
-        uqa_sql::maintenance::bind_vacuum_targets(context.catalog, context.privileges, statement)?;
-
     if execution.only_database_stats() {
         return Ok(SQLResult::empty());
     }
-
+    let selected = select_targets(context, &statement.targets, MaintenanceCommand::Vacuum)?;
+    let empty_database = selected.is_empty() && statement.targets.is_empty();
+    let mut vacuumed = Vec::with_capacity(selected.len());
+    for target in selected {
+        if context
+            .maintenance
+            .vacuum_target(&target.relation, execution.full())
+            .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?
+        {
+            vacuumed.push(target);
+        }
+    }
+    if vacuumed.is_empty() && !empty_database {
+        return Ok(SQLResult::empty());
+    }
     if execution.full() {
-        if resolved_targets.is_empty() {
-            context
-                .storage
-                .vacuum()
-                .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?;
-        } else {
-            rewrite_full_vacuum_targets(context, &resolved_targets)?;
-        }
+        context.storage.vacuum()
     } else {
-        context
-            .storage
-            .reclaim_obsolete()
-            .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?;
+        context.storage.reclaim_obsolete()
     }
-
+    .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?;
     if execution.analyze() {
-        if resolved_targets.is_empty() {
-            for table in context.statistics.table_names("vacuum")? {
-                context
-                    .statistics
-                    .analyze_target(&table, &[], true)
-                    .map_err(|error| {
-                        uqa_sql::catalog::errors::storage_error("VACUUM ANALYZE", &error)
-                    })?;
-            }
-        } else {
-            for target in &resolved_targets {
-                context
-                    .statistics
-                    .analyze_target(&target.table, &target.columns, target.include_descendants)
-                    .map_err(|error| {
-                        uqa_sql::catalog::errors::storage_error("VACUUM ANALYZE", &error)
-                    })?;
-            }
-        }
+        analyze_relations(context, vacuumed, MaintenanceCommand::Vacuum)?;
     }
-
     Ok(SQLResult::empty())
 }

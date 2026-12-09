@@ -291,6 +291,7 @@ stored_enum!(Statement {
     Analyze {
         table: optional,
     },
+    AnalyzeTargets (value),
     Vacuum (value),
     LockTable (value),
     Truncate {

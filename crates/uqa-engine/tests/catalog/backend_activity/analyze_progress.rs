@@ -25,6 +25,7 @@ fn observations(db: &Engine, pid: i32, table: &str) -> Result<Vec<ResultRow>, SQ
 #[derive(Clone, Copy, Debug)]
 enum Hierarchy {
     Partitioned,
+    Nested,
     Inherited,
 }
 
@@ -35,6 +36,14 @@ impl Hierarchy {
                 "CREATE TABLE parent(id integer) PARTITION BY RANGE(id);
                 CREATE TABLE child PARTITION OF parent FOR VALUES FROM (0) TO (10);
                 INSERT INTO parent VALUES (1),(2)"
+            }
+            Self::Nested => {
+                "CREATE TABLE parent(id integer) PARTITION BY RANGE(id);
+                 CREATE TABLE branch PARTITION OF parent FOR VALUES FROM (0) TO (10)
+                   PARTITION BY RANGE(id);
+                 CREATE TABLE child PARTITION OF branch FOR VALUES FROM (0) TO (5);
+                 CREATE TABLE sibling PARTITION OF branch FOR VALUES FROM (5) TO (10);
+                 INSERT INTO parent VALUES (1),(6)"
             }
             Self::Inherited => {
                 "CREATE TABLE parent(id integer);
@@ -58,13 +67,16 @@ enum Wait {
 #[case::redb(3)]
 fn analyze_reports_progress_at_the_relation_wait(
     #[case] provider: usize,
-    #[values(Hierarchy::Partitioned, Hierarchy::Inherited)] hierarchy: Hierarchy,
+    #[values(Hierarchy::Partitioned, Hierarchy::Nested, Hierarchy::Inherited)] hierarchy: Hierarchy,
     #[values(Wait::Parent, Wait::Child)] wait: Wait,
     #[values(false, true)] cancel: bool,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let db = crate::open_test_provider(provider, &directory.path().join("analyze"));
     hierarchy.create(&db);
+    // Collect the fixture's statistics before taking the blocker. A due automatic ANALYZE
+    // could otherwise take the parent lock first and become the foreground worker's blocker.
+    db.sql("ANALYZE parent", &[]).unwrap();
     let blocker = db.new_session().unwrap();
     let worker = db.new_session().unwrap();
     let limited = db.new_session().unwrap();
@@ -81,11 +93,17 @@ fn analyze_reports_progress_at_the_relation_wait(
         .unwrap();
     let pid = worker.backend_process_id();
     let token = worker.cancellation_token();
-    let handle = std::thread::spawn(move || worker.sql("ANALYZE ONLY parent", &[]));
+    limited
+        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+        .unwrap();
+    assert!(observations(&limited, pid, "parent").unwrap().is_empty());
+    let handle = std::thread::spawn(move || worker.sql("ANALYZE ONLY parent(id)", &[]));
     let blocked = crate::waits::blocked_by(&db, pid, blocker.backend_process_id(), || {
         handle.is_finished()
     });
     let owner = observations(&db, pid, "parent");
+    let cached_idle = observations(&limited, pid, "parent");
+    limited.sql("SELECT pg_stat_clear_snapshot()", &[]).unwrap();
     let reader = observations(&limited, pid, "parent");
     if cancel {
         token.cancel();
@@ -105,6 +123,11 @@ fn analyze_reports_progress_at_the_relation_wait(
     assert!(observations(&db, pid, "parent").unwrap().is_empty());
     let owner = owner.unwrap();
     let reader = reader.unwrap();
+    assert!(cached_idle.unwrap().is_empty());
+    assert_eq!(observations(&limited, pid, "parent").unwrap(), reader);
+    limited.sql("SELECT pg_stat_clear_snapshot()", &[]).unwrap();
+    assert!(observations(&limited, pid, "parent").unwrap().is_empty());
+    limited.sql("COMMIT", &[]).unwrap();
     if matches!(wait, Wait::Parent) {
         assert!(owner.is_empty());
         assert!(reader.is_empty());
@@ -120,7 +143,7 @@ fn analyze_reports_progress_at_the_relation_wait(
         Value::Str("acquiring inherited sample rows".into())
     );
     let blocks = match hierarchy {
-        Hierarchy::Partitioned => 0,
+        Hierarchy::Partitioned | Hierarchy::Nested => 0,
         Hierarchy::Inherited => 1,
     };
     assert_eq!(owner["sample_blks_total"], Value::Int(blocks));

@@ -74,6 +74,7 @@ pub(super) fn forbidden_command_tag(
         // VACUUM's transaction-block prohibition has precedence over read-only validation and is enforced by its executor.
         CommandPlan::Empty
         | CommandPlan::Analyze { .. }
+        | CommandPlan::AnalyzeTargets(_)
         | CommandPlan::LockTable(_)
         | CommandPlan::Vacuum(_)
         | CommandPlan::SetVariable { .. }

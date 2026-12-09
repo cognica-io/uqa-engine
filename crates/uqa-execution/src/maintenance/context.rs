@@ -10,7 +10,7 @@ use std::ops::{Deref, DerefMut};
 use uqa_core::DocId;
 use uqa_sql::{
     ast::RelationPersistence,
-    maintenance::{VacuumCatalog, VacuumPrivileges},
+    maintenance::{MaintenanceCommand, VacuumCatalog},
     SQLError,
 };
 use uqa_storage::{document_store::Document, DocumentStore, StorageBackendResult, StoredDocument};
@@ -38,11 +38,6 @@ pub trait VacuumTable {
 }
 pub trait VacuumRelations {
     fn require_table(&self, name: &str) -> Result<Box<dyn VacuumTable + '_>, SQLError>;
-    fn scan_tables(&self, name: &str, descendants: bool) -> Result<Vec<String>, SQLError>;
-}
-pub trait VacuumLocks {
-    fn lock_exclusive(&self, table: &str) -> Result<(), SQLError>;
-    fn release_session(&self);
 }
 pub trait VacuumStorage {
     fn reclaim_obsolete(&self) -> StorageBackendResult<()>;
@@ -60,27 +55,33 @@ pub trait VacuumRows {
     fn refresh_indexes(&self, table: &str) -> StorageBackendResult<()>;
     fn note_table_data_changed(&self);
 }
-pub trait VacuumStatisticsRefresh {
-    fn table_names(&self, operation: &str) -> Result<Vec<String>, SQLError>;
+pub trait RelationMaintenance {
+    fn vacuum_target(
+        &self,
+        target: &super::analyze::SelectedAnalyzeTarget,
+        full: bool,
+    ) -> StorageBackendResult<bool>;
+    fn select_targets(
+        &self,
+        name: Option<&str>,
+        descendants: bool,
+        command: MaintenanceCommand,
+    ) -> Result<Vec<super::analyze::SelectedAnalyzeTarget>, SQLError>;
     fn analyze_target(
         &self,
-        table: &str,
+        table: super::analyze::SelectedAnalyzeTarget,
         columns: &[String],
-        descendants: bool,
+        command: MaintenanceCommand,
     ) -> StorageBackendResult<()>;
 }
-pub type VacuumWrite<'a> = Box<dyn FnOnce(&VacuumContext<'_>) -> StorageBackendResult<()> + 'a>;
 pub trait VacuumTransactions {
     fn depth(&self) -> usize;
-    fn with_maintenance_write(&self, write: VacuumWrite<'_>) -> StorageBackendResult<()>;
 }
 pub struct VacuumContext<'a> {
     pub catalog: &'a dyn VacuumCatalog,
-    pub privileges: &'a dyn VacuumPrivileges,
     pub relations: &'a dyn VacuumRelations,
-    pub locks: &'a dyn VacuumLocks,
     pub storage: &'a dyn VacuumStorage,
     pub rows: &'a dyn VacuumRows,
-    pub statistics: &'a dyn VacuumStatisticsRefresh,
+    pub maintenance: &'a dyn RelationMaintenance,
     pub transactions: &'a dyn VacuumTransactions,
 }

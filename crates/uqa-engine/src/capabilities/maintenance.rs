@@ -6,24 +6,23 @@
 
 //! Bind maintenance to retained table generations, session locks and provider transactions.
 use crate::{Engine, TableState};
-use std::{collections::BTreeSet, sync::Arc};
+use std::sync::Arc;
 use uqa_core::DocId;
 use uqa_execution::{
     maintenance::analyze::{
-        AnalyzeCatalog, AnalyzeContext, AnalyzeLocks, AnalyzeNotices, AnalyzeTarget,
+        admit_target, select_named_targets, AnalyzeCatalog, AnalyzeContext, AnalyzeLocks,
+        AnalyzeNotices, AnalyzeTarget, SelectedAnalyzeTarget,
     },
     maintenance::{
-        VacuumContext, VacuumDocuments, VacuumLocks, VacuumRelations, VacuumRows, VacuumStatistics,
-        VacuumStatisticsRefresh, VacuumStorage, VacuumTable, VacuumTransactions,
-        VacuumVectorIndexes, VacuumWrite,
+        RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations, VacuumRows,
+        VacuumStatistics, VacuumStorage, VacuumTable, VacuumTransactions, VacuumVectorIndexes,
     },
     mutation::publication::DocumentVectors,
 };
 use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::RelationPersistence,
-    catalog::security::table::TableACLPrivilege,
-    maintenance::{VacuumCatalog, VacuumPrivileges, VacuumRelation},
+    maintenance::{MaintenanceCommand, VacuumCatalog, VacuumPrivileges},
     SQLError,
 };
 use uqa_storage::{document_store::Document, StorageBackendResult, StoredDocument};
@@ -40,13 +39,21 @@ impl Engine {
     pub(crate) fn vacuum_execution_context(&self) -> VacuumContext<'_> {
         VacuumContext {
             catalog: self,
-            privileges: self,
             relations: self,
-            locks: self,
             storage: self,
             rows: self,
-            statistics: self,
+            maintenance: self,
             transactions: self,
+        }
+    }
+}
+
+impl TableState {
+    fn maintenance_target(&self, name: String) -> AnalyzeTarget {
+        AnalyzeTarget {
+            name,
+            object_id: self.object_id(),
+            partitioned: self.hierarchy.read().partition_spec.is_some(),
         }
     }
 }
@@ -60,12 +67,7 @@ impl AnalyzeCatalog for Engine {
             return Ok(None);
         };
         self.try_table(&name)
-            .map(|table| {
-                table.map(|table| AnalyzeTarget {
-                    name,
-                    object_id: table.object_id(),
-                })
-            })
+            .map(|table| table.map(|table| table.maintenance_target(name)))
             .map_err(|error| uqa_sql::catalog::errors::storage_error("read ANALYZE target", &error))
     }
 
@@ -74,24 +76,37 @@ impl AnalyzeCatalog for Engine {
             .tables
             .read()
             .iter()
-            .map(|(name, table)| AnalyzeTarget {
-                name: name.qualified_name(),
-                object_id: table.object_id(),
-            })
+            .map(|(name, table)| table.maintenance_target(name.qualified_name()))
             .collect()
     }
 
     fn current_target(&self, object_id: [u8; 16]) -> Option<AnalyzeTarget> {
         self.storage.tables.read().iter().find_map(|(name, table)| {
-            (table.object_id() == object_id).then(|| AnalyzeTarget {
-                name: name.qualified_name(),
-                object_id,
-            })
+            (table.object_id() == object_id)
+                .then(|| table.maintenance_target(name.qualified_name()))
         })
     }
 
-    fn descendants(&self, name: &str) -> Result<Vec<String>, SQLError> {
-        self.hierarchy_scan_tables(name, true)
+    fn descendants(&self, name: &str) -> Result<Vec<AnalyzeTarget>, SQLError> {
+        let root =
+            uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
+        let tables = self.storage.tables.read();
+        let mut targets = Vec::new();
+        uqa_execution::catalog::hierarchy::visit_hierarchy_entries(
+            &root,
+            true,
+            || tables.iter(),
+            |table, parent| table.inherits_from(parent),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+            |identity| {
+                let state = tables
+                    .get(identity)
+                    .ok_or_else(|| SQLError::UnknownTable(identity.qualified_name()))?;
+                targets.push(state.maintenance_target(identity.qualified_name()));
+                Ok(())
+            },
+        )?;
+        Ok(targets)
     }
 }
 
@@ -119,17 +134,6 @@ impl AnalyzeNotices for Engine {
         self.push_sql_notice(notice);
     }
 }
-struct VacuumMetadata(Arc<TableState>);
-impl VacuumRelation for VacuumMetadata {
-    fn column_names(&self) -> BTreeSet<String> {
-        self.0
-            .columns
-            .read()
-            .iter()
-            .map(|column| column.name.clone())
-            .collect()
-    }
-}
 impl VacuumCatalog for Engine {
     fn resolve_relation_kind(
         &self,
@@ -137,14 +141,15 @@ impl VacuumCatalog for Engine {
     ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.try_resolve_visible_relation_kind(name)
     }
-    fn require_table(&self, name: &str) -> Result<Box<dyn VacuumRelation + '_>, SQLError> {
-        Engine::require_table(self, name)
-            .map(|state| Box::new(VacuumMetadata(state)) as Box<dyn VacuumRelation>)
-    }
 }
 impl VacuumPrivileges for Engine {
-    fn ensure_maintain(&self, table: &str) -> Result<(), SQLError> {
-        self.ensure_table_privilege(table, TableACLPrivilege::Maintain)
+    fn permits_maintenance(
+        &self,
+        table: &str,
+        command: MaintenanceCommand,
+    ) -> Result<bool, SQLError> {
+        self.table_maintenance_context()
+            .permits_maintenance(table, command)
     }
 }
 struct VacuumTableBinding<'a> {
@@ -197,9 +202,6 @@ impl VacuumRelations for Engine {
             }) as Box<dyn VacuumTable>
         })
     }
-    fn scan_tables(&self, name: &str, descendants: bool) -> Result<Vec<String>, SQLError> {
-        self.hierarchy_scan_tables(name, descendants)
-    }
 }
 impl VacuumTable for VacuumTableBinding<'_> {
     fn statistics(&self) -> Box<dyn VacuumStatistics + '_> {
@@ -238,14 +240,6 @@ impl VacuumTable for VacuumTableBinding<'_> {
     }
     fn mark_doc_count_dirty(&self) {
         self.table.discard_document_count();
-    }
-}
-impl VacuumLocks for Engine {
-    fn lock_exclusive(&self, table: &str) -> Result<(), SQLError> {
-        self.lock_relation(table, crate::row_locks::RelationLockMode::AccessExclusive)
-    }
-    fn release_session(&self) {
-        self.row_locks.release_session(self.session_id);
     }
 }
 impl VacuumStorage for Engine {
@@ -293,26 +287,85 @@ impl VacuumRows for Engine {
         Engine::note_table_data_changed(self);
     }
 }
-impl VacuumStatisticsRefresh for Engine {
-    fn table_names(&self, operation: &str) -> Result<Vec<String>, SQLError> {
-        self.maintenance_table_names(operation)
+impl RelationMaintenance for Engine {
+    fn vacuum_target(
+        &self,
+        target: &SelectedAnalyzeTarget,
+        full: bool,
+    ) -> StorageBackendResult<bool> {
+        use crate::row_locks::RelationLockMode;
+        let mode = if full {
+            RelationLockMode::AccessExclusive
+        } else {
+            RelationLockMode::ShareUpdateExclusive
+        };
+        self.with_storage_maintenance_scope(|engine| {
+            let selected = admit_target(
+                &engine.analyze_execution_context(true),
+                target.clone(),
+                MaintenanceCommand::Vacuum,
+                mode,
+            )
+            .map_err(|error| uqa_storage::StorageBackendError::backend("VACUUM locking", error))?;
+            let Some(table) = selected else {
+                return Ok(false);
+            };
+            if full && !table.partitioned {
+                engine.prepare_storage_maintenance_writer()?;
+                uqa_execution::maintenance::rewrite_full_vacuum_table(
+                    &engine.vacuum_execution_context(),
+                    &table.name,
+                )?;
+            }
+            Ok(true)
+        })
+    }
+
+    fn select_targets(
+        &self,
+        name: Option<&str>,
+        descendants: bool,
+        command: MaintenanceCommand,
+    ) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
+        if let Some(name) = name {
+            return self
+                .with_storage_maintenance_scope(|engine| {
+                    select_named_targets(
+                        &engine.analyze_execution_context(true),
+                        name,
+                        descendants,
+                        command,
+                    )
+                    .map_err(|error| {
+                        uqa_storage::StorageBackendError::backend(
+                            "select maintenance targets",
+                            error,
+                        )
+                    })
+                })
+                .map_err(|error| {
+                    uqa_sql::catalog::errors::storage_error("select maintenance targets", &error)
+                });
+        }
+        self.synchronize_table_catalog().map_err(|error| {
+            uqa_execution::storage_errors::storage_error("select maintenance tables", &error)
+        })?;
+        Ok(AnalyzeCatalog::all_tables(self)
+            .into_iter()
+            .map(SelectedAnalyzeTarget::Discovered)
+            .collect())
     }
     fn analyze_target(
         &self,
-        table: &str,
+        table: SelectedAnalyzeTarget,
         columns: &[String],
-        descendants: bool,
+        command: MaintenanceCommand,
     ) -> StorageBackendResult<()> {
-        self.run_analyze_target(table, columns, descendants)
+        self.run_analyze_target(table, columns, command)
     }
 }
 impl VacuumTransactions for Engine {
     fn depth(&self) -> usize {
         self.transaction_depth()
-    }
-    fn with_maintenance_write(&self, write: VacuumWrite<'_>) -> StorageBackendResult<()> {
-        self.with_read_only_compatible_storage_transaction(|engine| {
-            write(&engine.vacuum_execution_context())
-        })
     }
 }

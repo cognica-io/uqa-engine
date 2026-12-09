@@ -14,7 +14,7 @@ use super::{AnalyzeCommand, AnalyzeScan, Phase};
 pub(super) use sampling::collect_sample;
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
 
-use uqa_sql::ast::{ColumnDef, ColumnType, GeneratedColumnKind};
+use uqa_sql::ast::{ColumnDef, ColumnType};
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 use crate::statistics::{now_ms, MaintenanceState};
@@ -111,11 +111,7 @@ impl Engine {
         let columns = definitions
             .iter()
             .filter(|column| {
-                automatic_column(&column.ty)
-                    && !column
-                        .generated
-                        .as_ref()
-                        .is_some_and(|generated| generated.kind == GeneratedColumnKind::Virtual)
+                automatic_column(&column.ty) && uqa_sql::maintenance::analyze_stored_column(column)
             })
             .map(|column| column.name.clone())
             .collect::<Vec<_>>();

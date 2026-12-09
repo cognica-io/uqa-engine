@@ -40,7 +40,7 @@ fn compile_vacuum_option_value(node: &NodeEnum) -> Result<crate::ast::VacuumOpti
     }
 }
 
-fn compile_vacuum(stmt: &pg_query::protobuf::VacuumStmt) -> Result<Statement> {
+fn compile_maintenance(stmt: &pg_query::protobuf::VacuumStmt) -> Result<crate::ast::VacuumStmt> {
     use crate::ast::{VacuumOption, VacuumStmt, VacuumTarget};
 
     let mut options = Vec::with_capacity(stmt.options.len());
@@ -99,7 +99,7 @@ fn compile_vacuum(stmt: &pg_query::protobuf::VacuumStmt) -> Result<Statement> {
         });
     }
 
-    Ok(Statement::Vacuum(VacuumStmt { options, targets }))
+    Ok(VacuumStmt { options, targets })
 }
 
 fn transaction_characteristics(
@@ -190,52 +190,29 @@ pub(super) fn discard_target(mode: i32) -> Result<crate::ast::DiscardTarget> {
 }
 
 pub(super) fn compile_analyze(stmt: &pg_query::protobuf::VacuumStmt) -> Result<Statement> {
+    let statement = compile_maintenance(stmt)?;
     if stmt.is_vacuumcmd {
-        return compile_vacuum(stmt);
+        return Ok(Statement::Vacuum(statement));
     }
-
-    if !stmt.options.is_empty() {
+    if !statement.options.is_empty() {
         return Err(SQLError::Unsupported(
             "ANALYZE options are not implemented".into(),
         ));
     }
-
-    let table = match stmt.rels.as_slice() {
-        [] => None,
-        [node] => {
-            let Some(NodeEnum::VacuumRelation(relation)) = node.node.as_ref() else {
-                return Err(SQLError::Internal(
-                    "ANALYZE contains a malformed relation".into(),
-                ));
-            };
-            if relation.oid != 0 {
-                return Err(SQLError::Unsupported(
-                    "OID-targeted ANALYZE is not implemented".into(),
-                ));
-            }
-            if !relation.va_cols.is_empty() {
-                return Err(SQLError::Unsupported(
-                    "ANALYZE column lists are not implemented".into(),
-                ));
-            }
-            let range = relation.relation.as_ref().ok_or_else(|| {
-                SQLError::Internal("ANALYZE relation is missing its table name".into())
-            })?;
-            if range.relname.is_empty() {
-                return Err(SQLError::Internal(
-                    "ANALYZE relation has an empty table name".into(),
-                ));
-            }
-            Some(range_var_name(range)?)
+    // Preserve the public syntax for the database-wide and single-table forms.
+    match statement.targets.as_slice() {
+        [] => Ok(Statement::Analyze { table: None }),
+        [target]
+            if target.catalog.is_none()
+                && target.include_descendants
+                && target.columns.is_empty() =>
+        {
+            Ok(Statement::Analyze {
+                table: Some(target.table.clone()),
+            })
         }
-        _ => {
-            return Err(SQLError::Unsupported(
-                "ANALYZE of multiple tables is not implemented".into(),
-            ));
-        }
-    };
-
-    Ok(Statement::Analyze { table })
+        _ => Ok(Statement::AnalyzeTargets(statement.targets)),
+    }
 }
 
 #[expect(

@@ -787,6 +787,8 @@ pub enum Statement {
     Collation(CollationStmt),
     EventTrigger(EventTriggerStmt),
     ReassignOwned(ReassignOwnedStmt),
+    /// Explicit relation, inheritance and column selections for one ANALYZE command.
+    AnalyzeTargets(Vec<VacuumTarget>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

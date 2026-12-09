@@ -132,48 +132,44 @@ impl Engine {
     /// frequency), and stores the result on the per-table state so the
     /// cardinality estimator can read it on subsequent queries.
     pub fn run_analyze(&self, table: Option<&str>) -> StorageBackendResult<()> {
-        self.analyze_targets(table, None, true, false)
-    }
-
-    pub(crate) fn run_analyze_target(
-        &self,
-        table: &str,
-        columns: &[String],
-        include_descendants: bool,
-    ) -> StorageBackendResult<()> {
-        self.analyze_targets(
-            Some(table),
-            (!columns.is_empty()).then_some(columns),
-            include_descendants,
-            true,
-        )
-    }
-
-    fn analyze_targets(
-        &self,
-        table: Option<&str>,
-        columns: Option<&[String]>,
-        include_descendants: bool,
-        check_privileges: bool,
-    ) -> StorageBackendResult<()> {
         self.with_storage_maintenance_scope(|engine| {
             use uqa_execution::maintenance::analyze::{
                 prepare_requested_target, prepare_targets, run_locked_targets,
             };
-            let context = engine.analyze_execution_context(check_privileges);
+            let context = engine.analyze_execution_context(false);
             let locking = |error| StorageBackendError::backend("ANALYZE locking", error);
             if let Some(name) = table {
                 if let Some(target) = prepare_requested_target(&context, name).map_err(locking)? {
-                    engine.analyze_locked_table(&target.name, columns, include_descendants)?;
+                    engine.analyze_locked_table(&target.name, None)?;
                 }
                 return Ok(());
             }
             // The Rust database-wide operation publishes in one transaction. Acquire all logical
             // locks before its first table can become the serialized provider's writer.
-            let targets = prepare_targets(&context, None, include_descendants).map_err(locking)?;
-            run_locked_targets(&targets, |name| {
-                engine.analyze_locked_table(name, columns, include_descendants)
-            })
+            let targets = prepare_targets(&context, None).map_err(locking)?;
+            run_locked_targets(&targets, |name| engine.analyze_locked_table(name, None))
+        })
+    }
+
+    pub(crate) fn run_analyze_target(
+        &self,
+        target: uqa_execution::maintenance::analyze::SelectedAnalyzeTarget,
+        columns: &[String],
+        command: uqa_sql::maintenance::MaintenanceCommand,
+    ) -> StorageBackendResult<()> {
+        self.with_storage_maintenance_scope(|engine| {
+            let selected = uqa_execution::maintenance::analyze::admit_target(
+                &engine.analyze_execution_context(true),
+                target,
+                command,
+                crate::row_locks::RelationLockMode::ShareUpdateExclusive,
+            )
+            .map_err(|error| StorageBackendError::backend("ANALYZE locking", error))?;
+            if let Some(target) = selected {
+                engine
+                    .analyze_locked_table(&target.name, (!columns.is_empty()).then_some(columns))?;
+            }
+            Ok(())
         })
     }
 
@@ -181,12 +177,11 @@ impl Engine {
         &self,
         name: &str,
         columns: Option<&[String]>,
-        include_descendants: bool,
     ) -> StorageBackendResult<()> {
         let table = self.try_table(name)?.ok_or_else(|| {
             StorageBackendError::Other(format!("locked ANALYZE target `{name}` does not exist"))
         })?;
-        self.analyze_table(name, &table, true, columns, include_descendants)?;
+        self.analyze_table(name, &table, true, columns)?;
         self.note_table_data_changed();
         Ok(())
     }
@@ -255,59 +250,12 @@ impl Engine {
         Ok(())
     }
 
-    fn resolve_analyze_columns<'a>(
-        canonical_table_name: &str,
-        t: &TableState,
-        requested_columns: Option<&[String]>,
-        control: ProductionControl<'a>,
-    ) -> StorageBackendResult<ProductionVec<'a, String>> {
-        let available = t.columns.snapshot();
-        let visible = |column: &&uqa_sql::ast::ColumnDef| {
-            !column.generated.as_ref().is_some_and(|generated| {
-                generated.kind == uqa_sql::ast::GeneratedColumnKind::Virtual
-            })
-        };
-        let mut columns = ProductionVec::new(control);
-        let names: &mut dyn Iterator<Item = &String> = if let Some(requested) = requested_columns {
-            &mut requested.iter()
-        } else {
-            &mut available.iter().filter(visible).map(|column| &column.name)
-        };
-        for name in names {
-            columns
-                .push_produced(control.copy_text(name).map_err(|error| {
-                    StorageBackendError::backend(
-                        "ANALYZE column name",
-                        uqa_sql::SQLError::from(error),
-                    )
-                })?)
-                .map_err(|error| {
-                    StorageBackendError::backend(
-                        "ANALYZE column selection",
-                        uqa_sql::SQLError::from(error),
-                    )
-                })?;
-        }
-        if let Some(column) = columns.iter().find(|name| {
-            !available
-                .iter()
-                .filter(visible)
-                .any(|column| &column.name == *name)
-        }) {
-            return Err(StorageBackendError::Other(format!(
-                "column `{column}` of relation `{canonical_table_name}` does not exist"
-            )));
-        }
-        Ok(columns)
-    }
-
     fn analyze_table(
         &self,
         canonical_table_name: &str,
         t: &Arc<TableState>,
         persist: bool,
         requested_columns: Option<&[String]>,
-        include_descendants: bool,
     ) -> StorageBackendResult<()> {
         let retained = self
             .query_retention_control()
@@ -318,17 +266,19 @@ impl Engine {
             retained.cancellation(),
             &self.runtime.cancellation,
         );
-        let columns =
-            Self::resolve_analyze_columns(canonical_table_name, t, requested_columns, control)?;
+        let columns = uqa_sql::maintenance::select_analyze_columns(
+            canonical_table_name,
+            &t.columns.snapshot(),
+            requested_columns,
+            control,
+        )
+        .map_err(|error| StorageBackendError::backend("ANALYZE column selection", error))?;
         let all_members = self
             .hierarchy_scan_tables(canonical_table_name, true)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        let is_partitioned = t.hierarchy.read().partition_spec.is_some();
-        let has_children = all_members.len() > 1;
-        let scans_descendants = is_partitioned || has_children || include_descendants;
         let sampled_generations =
             if persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary {
-                self.sampled_data_generations(canonical_table_name, scans_descendants)?
+                self.sampled_data_generations(canonical_table_name, true)?
             } else {
                 None
             };
@@ -748,7 +698,7 @@ impl Engine {
                     }
                 };
                 if due {
-                    self.analyze_table(&canonical_name, &t, false, None, true)?;
+                    self.analyze_table(&canonical_name, &t, false, None)?;
                 }
                 return Ok(t.column_stats.read().clone());
             }

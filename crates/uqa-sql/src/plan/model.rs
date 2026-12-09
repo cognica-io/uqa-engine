@@ -913,6 +913,8 @@ pub enum CommandPlan {
     Collation(crate::ast::CollationStmt),
     EventTrigger(crate::ast::EventTriggerStmt),
     ReassignOwned(crate::ast::ReassignOwnedStmt),
+    /// Explicit relation, inheritance and column selections for one ANALYZE command.
+    AnalyzeTargets(Vec<crate::ast::VacuumTarget>),
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

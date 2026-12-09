@@ -336,17 +336,6 @@ impl Engine {
         })
     }
 
-    /// Run storage maintenance that `PostgreSQL` permits in a read-only transaction. The transaction remains logically read-only, while its physical backend is allowed to persist maintenance metadata such as ANALYZE statistics.
-    pub(crate) fn with_read_only_compatible_storage_transaction<R>(
-        &self,
-        f: impl FnOnce(&Self) -> StorageBackendResult<R>,
-    ) -> StorageBackendResult<R> {
-        self.with_storage_maintenance_scope(|engine| {
-            engine.prepare_storage_maintenance_writer()?;
-            f(engine)
-        })
-    }
-
     /// Establish the maintenance transaction before execution acquires logical locks or samples rows. Physical write admission is deferred until the caller has finished every required logical wait.
     pub(crate) fn with_storage_maintenance_scope<R>(
         &self,

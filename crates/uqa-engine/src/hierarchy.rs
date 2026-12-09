@@ -55,14 +55,20 @@ impl Engine {
             .try_resolve_table_name(table)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        if !include_descendants {
-            return Ok(vec![root]);
-        }
-        let mut output = Vec::new();
-        let mut visiting = BTreeSet::new();
-        let mut visited = BTreeSet::new();
-        self.collect_hierarchy_descendants(&root, &mut visiting, &mut visited, &mut output)?;
-        Ok(output)
+        let identity = RelationIdentity::from_legacy_name(&root).map_err(SQLError::Internal)?;
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let tables = self.storage.tables.read();
+        Ok(
+            uqa_execution::catalog::hierarchy::hierarchy_scan_entries_with_control(
+                &identity,
+                include_descendants,
+                || tables.iter(),
+                |table, parent| table.inherits_from(parent),
+                &control,
+            )?
+            .into_uncontrolled()
+            .expect("unlimited hierarchy names"),
+        )
     }
 
     /// Resolve a SELECT hierarchy through the relation metadata captured for a cursor snapshot. DDL performed after DECLARE may rename a table or change its inheritance edges, but `PostgreSQL` keeps the cursor's already-bound relation identities and descendant set.
@@ -109,14 +115,7 @@ impl Engine {
                 root,
                 include_descendants,
                 || tables.iter(),
-                |state, parent| {
-                    state
-                        .hierarchy
-                        .read()
-                        .parents
-                        .iter()
-                        .any(|candidate| candidate == parent)
-                },
+                |state, parent| state.inherits_from(parent),
                 control,
             )
         };
@@ -124,45 +123,6 @@ impl Engine {
             Some(tables) => scan(tables),
             None => scan(&self.storage.tables.read()),
         }
-    }
-
-    fn collect_hierarchy_descendants(
-        &self,
-        parent: &str,
-        visiting: &mut BTreeSet<String>,
-        visited: &mut BTreeSet<String>,
-        output: &mut Vec<String>,
-    ) -> Result<(), SQLError> {
-        if visiting.contains(parent) {
-            return Err(SQLError::Internal(format!(
-                "table inheritance cycle reaches `{parent}`"
-            )));
-        }
-        if !visited.insert(parent.to_string()) {
-            return Ok(());
-        }
-        visiting.insert(parent.to_string());
-        output.push(parent.to_string());
-        let tables = self.storage.tables.read();
-        let children = tables
-            .iter()
-            .filter(|(_, state)| {
-                state
-                    .hierarchy
-                    .read()
-                    .parents
-                    .iter()
-                    .any(|candidate| candidate == parent)
-            })
-            .map(|(identity, _)| identity.qualified_name())
-            .collect::<Vec<_>>();
-        drop(tables);
-        for child in children {
-            self.collect_hierarchy_descendants(&child, visiting, visited, output)?;
-        }
-        visiting.remove(parent);
-        visited.insert(parent.to_string());
-        Ok(())
     }
 
     pub(crate) fn direct_hierarchy_children(&self, parent: &str) -> Result<Vec<String>, SQLError> {
@@ -173,14 +133,7 @@ impl Engine {
         let tables = self.storage.tables.read();
         Ok(tables
             .iter()
-            .filter(|(_, state)| {
-                state
-                    .hierarchy
-                    .read()
-                    .parents
-                    .iter()
-                    .any(|candidate| candidate == &parent)
-            })
+            .filter(|(_, state)| state.inherits_from(&parent))
             .map(|(identity, _)| identity.qualified_name())
             .collect())
     }
@@ -211,5 +164,15 @@ impl Engine {
             pending.extend(hierarchy.parents);
         }
         Ok(output)
+    }
+}
+
+impl crate::TableState {
+    pub(crate) fn inherits_from(&self, parent: &str) -> bool {
+        self.hierarchy
+            .read()
+            .parents
+            .iter()
+            .any(|candidate| candidate == parent)
     }
 }

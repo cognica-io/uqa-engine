@@ -145,12 +145,11 @@ impl Engine {
         ViewAuthorizationContext { roles: self }
             .ensure_any_view_column_privilege_for(name, view, subject, privilege)
     }
-    pub(crate) fn maintenance_table_names(&self, operation: &str) -> Result<Vec<String>, SQLError> {
+    pub(crate) fn table_maintenance_context(&self) -> TableMaintenanceContext<'_> {
         TableMaintenanceContext {
             authorization: self.table_authorization_context(),
             notices: self,
         }
-        .maintenance_table_names(operation)
     }
     pub(crate) fn ensure_foreign_table_owner(&self, name: &str) -> Result<String, SQLError> {
         self.foreign_authorization_context()

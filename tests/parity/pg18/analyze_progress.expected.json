@@ -22,6 +22,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "version"
     },
     {
@@ -65,6 +66,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "qualified"
     },
     {
@@ -108,6 +110,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "unqualified"
     },
     {
@@ -146,6 +149,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "relation"
     },
     {
@@ -295,6 +299,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "attributes"
     },
     {
@@ -318,6 +323,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "definition"
     },
     {
@@ -347,6 +353,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "owner"
     },
     {
@@ -370,6 +377,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "idle"
     },
     {
@@ -393,6 +401,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "idle_record"
     },
     {
@@ -408,6 +417,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "begin"
     },
     {
@@ -423,6 +433,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "shadow_schema"
     },
     {
@@ -438,6 +449,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "shadow"
     },
     {
@@ -453,6 +465,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "shadow_routine"
     },
     {
@@ -468,6 +481,7 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "search_path"
     },
     {
@@ -491,6 +505,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "short_name"
     },
     {
@@ -514,6 +529,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "shadowed"
     },
     {
@@ -537,6 +553,7 @@
           ]
         }
       ],
+      "notices": [],
       "id": "resolved_view"
     },
     {
@@ -552,7 +569,1183 @@
           "rows": []
         }
       ],
+      "notices": [],
       "id": "rollback"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "columns_begin"
+    },
+    {
+      "sql": "CREATE TABLE analysis_columns(id integer, stored integer GENERATED ALWAYS AS (id+1) STORED, virtual_value integer GENERATED ALWAYS AS (id+2) VIRTUAL, \"I\" integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "generated_table"
+    },
+    {
+      "sql": "INSERT INTO analysis_columns(id,\"I\") VALUES (1,3),(2,4)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "generated_rows"
+    },
+    {
+      "sql": "SAVEPOINT selecting",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "column_errors"
+    },
+    {
+      "sql": "ANALYZE analysis_columns(id,id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"id\" of relation \"analysis_columns\" appears more than once"
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate_column"
+    },
+    {
+      "sql": "ROLLBACK TO selecting",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_duplicate"
+    },
+    {
+      "sql": "ANALYZE analysis_columns(missing)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"missing\" of relation \"analysis_columns\" does not exist"
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_column"
+    },
+    {
+      "sql": "ROLLBACK TO selecting",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_missing"
+    },
+    {
+      "sql": "ANALYZE analysis_columns(virtual_value)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "virtual"
+    },
+    {
+      "sql": "ANALYZE analysis_columns(stored)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored"
+    },
+    {
+      "sql": "ANALYZE uqa.public.analysis_columns(\"I\",id)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quoted"
+    },
+    {
+      "sql": "SELECT attname,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats WHERE tablename='analysis_columns' ORDER BY attname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "bounds"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "I",
+              "{3,4}"
+            ],
+            [
+              "id",
+              "{1,2}"
+            ],
+            [
+              "stored",
+              "{2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected_statistics"
+    },
+    {
+      "sql": "CREATE TABLE analysis_part(id integer) PARTITION BY RANGE(id)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_parent"
+    },
+    {
+      "sql": "CREATE TABLE analysis_branch PARTITION OF analysis_part FOR VALUES FROM (0) TO (10) PARTITION BY RANGE(id)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_branch"
+    },
+    {
+      "sql": "CREATE TABLE analysis_low PARTITION OF analysis_branch FOR VALUES FROM (0) TO (5)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_low"
+    },
+    {
+      "sql": "CREATE TABLE analysis_high PARTITION OF analysis_branch FOR VALUES FROM (5) TO (10)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_high"
+    },
+    {
+      "sql": "INSERT INTO analysis_part VALUES (1),(2),(6),(7)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part_rows"
+    },
+    {
+      "sql": "CREATE TABLE analysis_base(id integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_parent"
+    },
+    {
+      "sql": "CREATE TABLE analysis_child() INHERITS (analysis_base)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_child"
+    },
+    {
+      "sql": "INSERT INTO analysis_base VALUES (1),(2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_rows"
+    },
+    {
+      "sql": "INSERT INTO analysis_child VALUES (6),(7)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child_rows"
+    },
+    {
+      "sql": "ANALYZE ONLY analysis_part(id), ONLY analysis_base(id)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "only_targets"
+    },
+    {
+      "sql": "SELECT tablename,inherited,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats WHERE tablename IN ('analysis_part','analysis_branch','analysis_low','analysis_high','analysis_base','analysis_child') ORDER BY tablename,inherited",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tablename",
+            "inherited",
+            "bounds"
+          ],
+          "type_oids": [
+            19,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "analysis_base",
+              "f",
+              "{1,2}"
+            ],
+            [
+              "analysis_base",
+              "t",
+              "{1,2,6,7}"
+            ],
+            [
+              "analysis_part",
+              "t",
+              "{1,2,6,7}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "only_statistics"
+    },
+    {
+      "sql": "ANALYZE analysis_part(id), analysis_base(id)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "all_descendants"
+    },
+    {
+      "sql": "SELECT tablename,inherited,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats WHERE tablename IN ('analysis_part','analysis_branch','analysis_low','analysis_high','analysis_base','analysis_child') ORDER BY tablename,inherited",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tablename",
+            "inherited",
+            "bounds"
+          ],
+          "type_oids": [
+            19,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "analysis_base",
+              "f",
+              "{1,2}"
+            ],
+            [
+              "analysis_base",
+              "t",
+              "{1,2,6,7}"
+            ],
+            [
+              "analysis_branch",
+              "t",
+              "{1,2,6,7}"
+            ],
+            [
+              "analysis_child",
+              "f",
+              "{6,7}"
+            ],
+            [
+              "analysis_high",
+              "f",
+              "{6,7}"
+            ],
+            [
+              "analysis_low",
+              "f",
+              "{1,2}"
+            ],
+            [
+              "analysis_part",
+              "t",
+              "{1,2,6,7}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "descendant_statistics"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "discard_columns"
+    },
+    {
+      "sql": "CREATE ROLE analysis_worker",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_worker"
+    },
+    {
+      "sql": "CREATE ROLE analysis_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_table_owner"
+    },
+    {
+      "sql": "GRANT CREATE ON SCHEMA public TO analysis_owner",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_owner_rights"
+    },
+    {
+      "sql": "SET ROLE analysis_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "assume_owner"
+    },
+    {
+      "sql": "CREATE TABLE analysis_acl_root(id integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_parent"
+    },
+    {
+      "sql": "CREATE TABLE analysis_acl_partition(id integer) PARTITION BY RANGE(id)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_owner"
+    },
+    {
+      "sql": "CREATE TABLE analysis_acl_child() INHERITS (analysis_acl_root)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_child"
+    },
+    {
+      "sql": "INSERT INTO analysis_acl_child VALUES (3),(5)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_rows"
+    },
+    {
+      "sql": "GRANT MAINTAIN ON analysis_acl_child TO analysis_worker",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_child"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "assume_bootstrap"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "private_changes"
+    },
+    {
+      "sql": "INSERT INTO analysis_acl_child VALUES (7)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "private_row"
+    },
+    {
+      "sql": "SET ROLE analysis_worker",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "assume_worker"
+    },
+    {
+      "sql": "ANALYZE analysis_acl_root(id)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "permission denied to analyze \"analysis_acl_root\", skipping it",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "denied_parent"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "see_child"
+    },
+    {
+      "sql": "SELECT histogram_bounds::text AS bounds FROM pg_stats WHERE tablename='analysis_acl_child' AND attname='id'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bounds"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{3,5,7}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "child_statistics"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish_private_changes"
+    },
+    {
+      "sql": "SET ROLE analysis_worker",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_worker"
+    },
+    {
+      "sql": "VACUUM (FULL, ANALYZE) analysis_acl_root(id)",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "permission denied to vacuum \"analysis_acl_root\", skipping it",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "vacuum_denied_parent"
+    },
+    {
+      "sql": "VACUUM ONLY analysis_acl_partition",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "permission denied to vacuum \"analysis_acl_partition\", skipping it",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "VACUUM ONLY of partitioned table \"analysis_acl_partition\" has no effect",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "denied_partition_only"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "worker_ends"
+    },
+    {
+      "sql": "REVOKE MAINTAIN ON analysis_acl_child FROM analysis_worker",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "swap_privileges"
+    },
+    {
+      "sql": "GRANT MAINTAIN ON analysis_acl_root TO analysis_worker",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_parent"
+    },
+    {
+      "sql": "SET ROLE analysis_worker",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "worker_parent"
+    },
+    {
+      "sql": "ANALYZE analysis_acl_root(id)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "permission denied to analyze \"analysis_acl_child\", skipping it",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "denied_child"
+    },
+    {
+      "sql": "VACUUM (FULL, ANALYZE) analysis_acl_root(id)",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "permission denied to vacuum \"analysis_acl_child\", skipping it",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "vacuum_denied_child"
+    },
+    {
+      "sql": "VACUUM (ANALYZE) ONLY analysis_acl_root(id)",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "only_parent"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end_worker"
+    },
+    {
+      "sql": "GRANT uqa TO analysis_worker WITH INHERIT TRUE, SET FALSE",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_membership"
+    },
+    {
+      "sql": "SET ROLE analysis_worker",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit_database_owner"
+    },
+    {
+      "sql": "SELECT pg_has_role(current_user,'pg_database_owner','USAGE') AS database_owner, has_table_privilege(current_user,'analysis_acl_child','MAINTAIN') AS table_maintain",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "database_owner",
+            "table_maintain"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check_database_owner"
+    },
+    {
+      "sql": "ANALYZE ONLY analysis_acl_child(id)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_analyze_child"
+    },
+    {
+      "sql": "VACUUM (ANALYZE) ONLY analysis_acl_child(id)",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_vacuum_child"
+    },
+    {
+      "sql": "VACUUM (ANALYZE) ONLY analysis_acl_partition",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "VACUUM ONLY of partitioned table \"analysis_acl_partition\" has no effect",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "owner_partition_only"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_worker"
+    },
+    {
+      "sql": "DROP TABLE analysis_acl_child, analysis_acl_root, analysis_acl_partition",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_tables"
+    },
+    {
+      "sql": "REVOKE CREATE ON SCHEMA public FROM analysis_owner",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_schema_grant"
+    },
+    {
+      "sql": "DROP ROLE analysis_worker, analysis_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_roles"
     }
   ]
 }

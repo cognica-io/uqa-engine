@@ -17,8 +17,8 @@ use std::{
 struct Fixture {
     tables: RefCell<Vec<AnalyzeTarget>>,
     changes: RefCell<VecDeque<Option<Vec<AnalyzeTarget>>>>,
-    children: RefCell<Vec<String>>,
-    descendant_changes: RefCell<VecDeque<Vec<String>>>,
+    children: RefCell<Vec<AnalyzeTarget>>,
+    descendant_changes: RefCell<VecDeque<Vec<AnalyzeTarget>>>,
     acquired: RefCell<Vec<(String, RelationLockMode)>>,
     notices: RefCell<Vec<uqa_sql::SQLNotice>>,
     authorized: RefCell<Vec<String>>,
@@ -30,6 +30,7 @@ fn target(name: &str, object: u8) -> AnalyzeTarget {
     AnalyzeTarget {
         name: name.into(),
         object_id: [object; 16],
+        partitioned: false,
     }
 }
 
@@ -63,7 +64,7 @@ impl AnalyzeCatalog for Fixture {
             .find(|table| table.object_id == object_id)
             .cloned()
     }
-    fn descendants(&self, _name: &str) -> Result<Vec<String>, SQLError> {
+    fn descendants(&self, _name: &str) -> Result<Vec<AnalyzeTarget>, SQLError> {
         if let Some(next) = self.descendant_changes.borrow_mut().pop_front() {
             *self.children.borrow_mut() = next;
         }
@@ -103,15 +104,17 @@ impl AnalyzeNotices for Fixture {
 }
 
 impl VacuumPrivileges for Fixture {
-    fn ensure_maintain(&self, table: &str) -> Result<(), SQLError> {
+    fn permits_maintenance(
+        &self,
+        table: &str,
+        command: MaintenanceCommand,
+    ) -> Result<bool, SQLError> {
         if self.denied.get() {
-            return Err(SQLError::Routine {
-                sqlstate: "42501".into(),
-                message: "permission denied".into(),
-            });
+            self.notice(command.permission_warning(table));
+            return Ok(false);
         }
         self.authorized.borrow_mut().push(table.into());
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -123,7 +126,7 @@ fn initial_name_binding_follows_replacement_before_the_object_is_selected() {
         .changes
         .borrow_mut()
         .push_back(Some(vec![target("t", 2)]));
-    let selected = prepare_targets(&fixture.context(), Some("t"), false).unwrap();
+    let selected = prepare_targets(&fixture.context(), Some("t")).unwrap();
     assert_eq!(selected, vec![target("t", 2)]);
     assert_eq!(
         *fixture.acquired.borrow(),
@@ -144,7 +147,7 @@ fn an_object_renamed_after_binding_is_locked_again_under_its_current_name() {
         .changes
         .borrow_mut()
         .extend([None, Some(vec![target("new", 1)])]);
-    let selected = prepare_targets(&fixture.context(), Some("old"), false).unwrap();
+    let selected = prepare_targets(&fixture.context(), Some("old")).unwrap();
     assert_eq!(selected, vec![target("new", 1)]);
     assert_eq!(
         fixture.acquired.borrow().last().unwrap(),
@@ -168,7 +171,7 @@ fn replacement_after_binding_is_skipped_instead_of_analyzing_the_new_object() {
         .changes
         .borrow_mut()
         .extend([None, Some(vec![target("t", 2)])]);
-    let selected = prepare_targets(&fixture.context(), Some("t"), false).unwrap();
+    let selected = prepare_targets(&fixture.context(), Some("t")).unwrap();
     assert_eq!(selected.len(), 0);
     run_locked_targets(&selected, |_| panic!("a replacement must not be analyzed")).unwrap();
     assert_eq!(
@@ -184,11 +187,11 @@ fn replacement_after_binding_is_skipped_instead_of_analyzing_the_new_object() {
 #[test]
 fn hierarchy_sources_take_access_share_while_only_the_statistics_target_takes_exclusive_analysis() {
     let fixture = Fixture {
-        children: RefCell::new(vec!["parent".into(), "child".into()]),
+        children: RefCell::new(vec![target("parent", 1), target("child", 2)]),
         ..Fixture::default()
     };
     *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child", 2)];
-    let selected = prepare_targets(&fixture.context(), Some("parent"), true).unwrap();
+    let selected = prepare_targets(&fixture.context(), Some("parent")).unwrap();
     assert_eq!(selected, vec![target("parent", 1)]);
     assert_eq!(
         *fixture.acquired.borrow(),
@@ -202,33 +205,31 @@ fn hierarchy_sources_take_access_share_while_only_the_statistics_target_takes_ex
 
 #[test]
 fn renamed_descendant_between_enumeration_and_lookup_is_locked_under_current_name() {
-    for include_descendants in [true, false] {
-        let fixture = Fixture::default();
-        // `child_old` was already renamed to `child_new` before `resolve("child_old")` runs.
-        *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child_new", 2)];
-        fixture.descendant_changes.borrow_mut().extend([
-            vec!["parent".into(), "child_old".into()],
-            vec!["parent".into(), "child_new".into()],
-        ]);
-        let selected =
-            prepare_targets(&fixture.context(), Some("parent"), include_descendants).unwrap();
-        assert_eq!(selected, vec![target("parent", 1)]);
-        assert_eq!(
-            *fixture.acquired.borrow(),
-            vec![
-                ("parent".into(), RelationLockMode::AccessShare),
-                ("parent".into(), RelationLockMode::ShareUpdateExclusive),
-                ("child_new".into(), RelationLockMode::AccessShare),
-            ]
-        );
-    }
+    let fixture = Fixture::default();
+    // The same object has a new name when the first child lock is acquired.
+    *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child_new", 2)];
+    fixture.descendant_changes.borrow_mut().extend([
+        vec![target("parent", 1), target("child_old", 2)],
+        vec![target("parent", 1), target("child_new", 2)],
+    ]);
+    let selected = prepare_targets(&fixture.context(), Some("parent")).unwrap();
+    assert_eq!(selected, vec![target("parent", 1)]);
+    assert_eq!(
+        *fixture.acquired.borrow(),
+        vec![
+            ("parent".into(), RelationLockMode::AccessShare),
+            ("parent".into(), RelationLockMode::ShareUpdateExclusive),
+            ("child_old".into(), RelationLockMode::AccessShare),
+            ("child_new".into(), RelationLockMode::AccessShare),
+        ]
+    );
 }
 
 #[test]
-fn missing_targets_and_post_wait_privileges_preserve_their_sql_errors() {
+fn missing_targets_error_and_revoked_maintenance_privileges_warn_after_the_wait() {
     let fixture = Fixture::default();
     assert_eq!(
-        prepare_targets(&fixture.context(), Some("t"), false)
+        prepare_targets(&fixture.context(), Some("t"))
             .unwrap_err()
             .sqlstate(),
         Some("42P01")
@@ -238,14 +239,48 @@ fn missing_targets_and_post_wait_privileges_preserve_their_sql_errors() {
         .is_none());
     *fixture.tables.borrow_mut() = vec![target("t", 1)];
     fixture.denied.set(true);
+    assert!(prepare_targets(&fixture.context(), Some("t"))
+        .unwrap()
+        .is_empty());
     assert_eq!(
-        prepare_targets(&fixture.context(), Some("t"), false)
-            .unwrap_err()
-            .sqlstate(),
-        Some("42501")
+        *fixture.notices.borrow(),
+        [uqa_sql::SQLNotice::warning(
+            "permission denied to analyze \"t\", skipping it"
+        )]
     );
     assert_eq!(
         fixture.acquired.borrow().last().unwrap().1,
         RelationLockMode::ShareUpdateExclusive
     );
+}
+
+#[test]
+fn a_denied_root_keeps_its_descendants_and_a_replaced_descendant_is_skipped_silently() {
+    let fixture = Fixture::default();
+    *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child", 2)];
+    *fixture.children.borrow_mut() = vec![target("parent", 1), target("child", 2)];
+    fixture.denied.set(true);
+    let mut selected = select_named_targets(
+        &fixture.context(),
+        "parent",
+        true,
+        MaintenanceCommand::Analyze,
+    )
+    .unwrap();
+    assert_eq!(
+        selected,
+        [SelectedAnalyzeTarget::Discovered(target("child", 2))]
+    );
+    assert_eq!(fixture.notices.borrow().len(), 1);
+    fixture.denied.set(false);
+    *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child", 3)];
+    assert!(admit_target(
+        &fixture.context(),
+        selected.pop().unwrap(),
+        MaintenanceCommand::Analyze,
+        RelationLockMode::ShareUpdateExclusive
+    )
+    .unwrap()
+    .is_none());
+    assert_eq!(fixture.notices.borrow().len(), 1);
 }

@@ -9,7 +9,10 @@
 pub mod reservoir;
 pub mod values;
 
-use uqa_sql::{maintenance::VacuumPrivileges, SQLError};
+use uqa_sql::{
+    maintenance::{MaintenanceCommand, VacuumPrivileges},
+    SQLError,
+};
 use uqa_storage::StorageBackendResult;
 
 use crate::row_locks::{RelationLockMode, ScopedRelationLock};
@@ -18,13 +21,20 @@ use crate::row_locks::{RelationLockMode, ScopedRelationLock};
 pub struct AnalyzeTarget {
     pub name: String,
     pub object_id: [u8; 16],
+    pub partitioned: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SelectedAnalyzeTarget {
+    Named(AnalyzeTarget),
+    Discovered(AnalyzeTarget),
 }
 
 pub trait AnalyzeCatalog {
     fn resolve(&self, name: &str) -> Result<Option<AnalyzeTarget>, SQLError>;
     fn all_tables(&self) -> Vec<AnalyzeTarget>;
     fn current_target(&self, object_id: [u8; 16]) -> Option<AnalyzeTarget>;
-    fn descendants(&self, name: &str) -> Result<Vec<String>, SQLError>;
+    fn descendants(&self, name: &str) -> Result<Vec<AnalyzeTarget>, SQLError>;
 }
 
 pub trait AnalyzeLocks {
@@ -44,7 +54,11 @@ pub struct AnalyzeContext<'a> {
     pub privileges: Option<&'a dyn VacuumPrivileges>,
 }
 
-fn bind_requested(context: &AnalyzeContext<'_>, name: &str) -> Result<AnalyzeTarget, SQLError> {
+fn with_requested<R>(
+    context: &AnalyzeContext<'_>,
+    name: &str,
+    select: impl FnOnce(AnalyzeTarget) -> Result<R, SQLError>,
+) -> Result<R, SQLError> {
     loop {
         let initial = context
             .catalog
@@ -57,9 +71,50 @@ fn bind_requested(context: &AnalyzeContext<'_>, name: &str) -> Result<AnalyzeTar
             .resolve(name)?
             .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
         if initial == current {
-            return Ok(current);
+            return select(current);
         }
     }
+}
+
+/// Freeze every requested object's identity before analysis starts. Each relation takes its
+/// own maintenance lock when it is processed. ONLY limits the list of statistics targets.
+pub fn select_named_targets(
+    context: &AnalyzeContext<'_>,
+    name: &str,
+    descendants: bool,
+    command: MaintenanceCommand,
+) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
+    with_requested(context, name, |root| {
+        let mut selected = Vec::new();
+        let allowed = match context.privileges {
+            Some(privileges) => privileges.permits_maintenance(&root.name, command)?,
+            None => true,
+        };
+        if matches!(command, MaintenanceCommand::Vacuum) && root.partitioned && !descendants {
+            let identity = uqa_core::RelationIdentity::from_legacy_name(&root.name)
+                .map_err(SQLError::Internal)?;
+            context.notices.notice(uqa_sql::SQLNotice::warning(format!(
+                "VACUUM ONLY of partitioned table \"{}\" has no effect",
+                identity.name
+            )));
+        }
+        let children = if descendants {
+            context.catalog.descendants(&root.name)?
+        } else {
+            Vec::new()
+        };
+        let root_id = root.object_id;
+        if allowed {
+            selected.push(SelectedAnalyzeTarget::Named(root));
+        }
+        selected.extend(
+            children
+                .into_iter()
+                .filter(|child| child.object_id != root_id)
+                .map(SelectedAnalyzeTarget::Discovered),
+        );
+        Ok(selected)
+    })
 }
 
 /// Lock the selected object, following a rename but never adopting a replacement with the same name. Transaction and savepoint adapters retain the acquisitions.
@@ -67,17 +122,20 @@ fn lock_identity(
     context: &AnalyzeContext<'_>,
     mut target: AnalyzeTarget,
     mode: RelationLockMode,
-    warn_missing: bool,
+    warn_missing: Option<MaintenanceCommand>,
 ) -> Result<Option<AnalyzeTarget>, SQLError> {
     loop {
         context.locks.acquire(&target.name, mode)?;
         context.locks.refresh_after_wait()?;
         let Some(current) = context.catalog.current_target(target.object_id) else {
-            if warn_missing {
+            if let Some(command) = warn_missing {
+                let relation = uqa_core::RelationIdentity::from_legacy_name(&target.name)
+                    .map_err(SQLError::Internal)?;
                 context.notices.notice(
                     uqa_sql::SQLNotice::warning(format!(
-                        "skipping analyze of \"{}\" --- relation no longer exists",
-                        target.name
+                        "skipping {} of \"{}\" --- relation no longer exists",
+                        command.name(),
+                        relation.name
                     ))
                     .with_sqlstate("42P01"),
                 );
@@ -103,21 +161,16 @@ pub fn lock_descendants(
         let mut settled = true;
         let members = context.catalog.descendants(parent_name)?;
         for member in &members {
-            if member == parent_name {
+            if member.name == parent_name {
                 continue;
             }
-            let Some(child) = context.catalog.resolve(member)? else {
-                context.locks.refresh_after_wait()?;
-                settled = false;
-                break;
-            };
-            let key = (child.name.clone(), child.object_id);
+            let key = (member.name.clone(), member.object_id);
             if locked.contains(&key) {
                 continue;
             }
-            match lock_identity(context, child, RelationLockMode::AccessShare, true)? {
+            match lock_identity(context, member.clone(), RelationLockMode::AccessShare, None)? {
                 Some(current) => {
-                    let renamed = &current.name != member;
+                    let renamed = current.name != member.name;
                     locked.insert((current.name, current.object_id));
                     if renamed {
                         settled = false;
@@ -131,23 +184,26 @@ pub fn lock_descendants(
             }
         }
         if settled {
-            return Ok(members);
+            return Ok(members.into_iter().map(|member| member.name).collect());
         }
     }
 }
 
-fn admit_target(
+pub fn admit_target(
     context: &AnalyzeContext<'_>,
-    target: AnalyzeTarget,
+    selection: SelectedAnalyzeTarget,
+    command: MaintenanceCommand,
+    mode: RelationLockMode,
 ) -> Result<Option<AnalyzeTarget>, SQLError> {
-    let target = lock_identity(
-        context,
-        target,
-        RelationLockMode::ShareUpdateExclusive,
-        true,
-    )?;
+    let (target, named) = match selection {
+        SelectedAnalyzeTarget::Named(target) => (target, true),
+        SelectedAnalyzeTarget::Discovered(target) => (target, false),
+    };
+    let target = lock_identity(context, target, mode, named.then_some(command))?;
     if let (Some(target), Some(privileges)) = (&target, context.privileges) {
-        privileges.ensure_maintain(&target.name)?;
+        if !privileges.permits_maintenance(&target.name, command)? {
+            return Ok(None);
+        }
     }
     Ok(target)
 }
@@ -157,26 +213,43 @@ pub fn prepare_requested_target(
     context: &AnalyzeContext<'_>,
     name: &str,
 ) -> Result<Option<AnalyzeTarget>, SQLError> {
-    admit_target(context, bind_requested(context, name)?)
+    let selected = with_requested(context, name, Ok)?;
+    admit_target(
+        context,
+        SelectedAnalyzeTarget::Named(selected),
+        MaintenanceCommand::Analyze,
+        RelationLockMode::ShareUpdateExclusive,
+    )
 }
 
 pub fn prepare_targets(
     context: &AnalyzeContext<'_>,
     requested: Option<&str>,
-    include_descendants: bool,
 ) -> Result<Vec<AnalyzeTarget>, SQLError> {
     let selected = match requested {
-        Some(name) => vec![bind_requested(context, name)?],
-        None => context.catalog.all_tables(),
+        Some(name) => vec![SelectedAnalyzeTarget::Named(with_requested(
+            context, name, Ok,
+        )?)],
+        None => context
+            .catalog
+            .all_tables()
+            .into_iter()
+            .map(SelectedAnalyzeTarget::Discovered)
+            .collect(),
     };
     let mut targets = Vec::with_capacity(selected.len());
     for target in selected {
-        let Some(target) = admit_target(context, target)? else {
+        let Some(target) = admit_target(
+            context,
+            target,
+            MaintenanceCommand::Analyze,
+            RelationLockMode::ShareUpdateExclusive,
+        )?
+        else {
             continue;
         };
         // PostgreSQL collects inherited statistics for a parent table even under ANALYZE ONLY,
         // so every descendant source takes ACCESS SHARE under its settled identity.
-        let _ = include_descendants;
         lock_descendants(context, &target.name)?;
         targets.push(target);
     }
@@ -195,7 +268,7 @@ pub fn prepare_optional_target(
         context,
         target,
         RelationLockMode::ShareUpdateExclusive,
-        false,
+        None,
     )
 }
 

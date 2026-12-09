@@ -23,11 +23,11 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
                    SELECT relid,phase,sample_blks_total,child_tables_done
                      FROM pg_catalog.pg_stat_progress_analyze WHERE pid=pg_backend_pid();
                  GRANT SELECT ON sample_progress TO initial_reader;
-                 CREATE TABLE population(id integer);
+                 CREATE TABLE population(id integer, amount integer);
                  CREATE TABLE subpopulation() INHERITS (population);
-                 INSERT INTO population VALUES (1),(2);
-                 INSERT INTO subpopulation VALUES (10),(20);
-                 ANALYZE ONLY population",
+                 INSERT INTO population VALUES (1,100),(2,200);
+                 INSERT INTO subpopulation VALUES (10,300),(20,400);
+                 ANALYZE population",
                 &[],
             )
             .unwrap();
@@ -36,10 +36,10 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
             db.sql(
                 "REVOKE SELECT ON sample_progress FROM initial_reader;
                  GRANT SELECT ON sample_progress TO later_reader;
-                 UPDATE ONLY population SET id=3 WHERE id=2;
+                 UPDATE ONLY population SET id=3, amount=900 WHERE id=2;
                  DELETE FROM subpopulation WHERE id=10;
-                 INSERT INTO subpopulation VALUES (30);
-                 ANALYZE ONLY population",
+                 INSERT INTO subpopulation VALUES (30,500);
+                 ANALYZE ONLY population(id), subpopulation",
                 &[],
             )
             .unwrap();
@@ -55,18 +55,15 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
                         has_table_privilege('later_reader','sample_progress','SELECT') AS second_role",
                 &[],
             ).unwrap().rows;
-            let distributions = db
-                .sql(
-                    "SELECT inherited, histogram_bounds::text AS bounds FROM pg_catalog.pg_stats
-                  WHERE schemaname='public' AND tablename='population' AND attname='id'
-                  ORDER BY inherited",
-                    &[],
-                )
-                .unwrap()
-                .rows;
+            let distributions = db.sql(
+                "SELECT tablename,attname,inherited,histogram_bounds::text AS bounds FROM pg_catalog.pg_stats
+                 WHERE schemaname='public' AND tablename IN ('population','subpopulation')
+                 ORDER BY tablename,attname,inherited",
+                &[],
+            ).unwrap().rows;
             let bounds = distributions
-                .iter()
-                .map(|row| (row["inherited"].clone(), row["bounds"].clone()))
+                .into_iter()
+                .map(|row| row["bounds"].clone())
                 .collect::<Vec<_>>();
             (
                 privileges[0]["first_role"].clone(),
@@ -81,8 +78,12 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
             Value::Bool(true),
             Value::Bool(false),
             vec![
-                (Value::Bool(false), Value::Str("{1,2}".into())),
-                (Value::Bool(true), Value::Str("{1,2,10,20}".into())),
+                Value::Str("{100,200}".into()),
+                Value::Str("{100,200,300,400}".into()),
+                Value::Str("{1,2}".into()),
+                Value::Str("{1,2,10,20}".into()),
+                Value::Str("{300,400}".into()),
+                Value::Str("{10,20}".into()),
             ]
         )
     );
@@ -92,8 +93,12 @@ fn restore_analyze_view_grants_and_inherited_statistics(#[case] provider: Provid
             Value::Bool(false),
             Value::Bool(true),
             vec![
-                (Value::Bool(false), Value::Str("{1,3}".into())),
-                (Value::Bool(true), Value::Str("{1,3,20,30}".into())),
+                Value::Str("{100,200}".into()),
+                Value::Str("{100,200,300,400}".into()),
+                Value::Str("{1,3}".into()),
+                Value::Str("{1,3,20,30}".into()),
+                Value::Str("{400,500}".into()),
+                Value::Str("{20,30}".into()),
             ]
         )
     );

@@ -71,6 +71,7 @@ impl CommandPlan {
             | Self::Discard { .. }
             | Self::Load { .. }
             | Self::Analyze { .. }
+            | Self::AnalyzeTargets(_)
             | Self::Vacuum(_)
             | Self::LockTable(_)
             | Self::Truncate { .. }
