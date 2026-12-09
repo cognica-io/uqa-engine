@@ -75,8 +75,16 @@ impl RelationScan<'_> {
                     crate::storage_errors::storage_error("scan maintenance relation", &error)
                 })?;
             let Some(last) = ids.last() else { break };
+            let first_batch = after.is_none();
             after = Some(*last);
             visit(&ids)?;
+            if let Some(sample) = self
+                .sample
+                .as_ref()
+                .filter(|sample| first_batch && sample.blocks == 1)
+            {
+                sample.observer.visited_blocks(1);
+            }
             if let Some(sample) = self.sample.as_ref().filter(|sample| sample.blocks > 1) {
                 let previous = visited.len();
                 for id in ids {
@@ -105,6 +113,8 @@ impl RelationScan<'_> {
                 }
             }
         }
+        cancellation.check()?;
+        control.check()?;
         if let Some(sample) = &self.sample {
             sample.observer.end_relation(sample.child, sample.blocks);
         }
