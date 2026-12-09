@@ -389,6 +389,14 @@ impl VersionedPersistence for Faults {
         self.inner.vector_field_guard_layout()
     }
 
+    fn visit_index_cleanup_prefixes(
+        &self,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+    ) -> VersionResult<()> {
+        self.inner.visit_index_cleanup_prefixes(control, visit)
+    }
+
     fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {
         self.inner.reclaim_diskann_tombstones(control)
     }

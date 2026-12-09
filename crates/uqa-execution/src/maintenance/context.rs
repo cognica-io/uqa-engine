@@ -41,6 +41,12 @@ pub trait VacuumRelations {
 }
 pub trait VacuumStorage {
     fn reclaim_obsolete(&self) -> StorageBackendResult<()>;
+    fn finish_reclamation(
+        &self,
+        _scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
+        self.reclaim_obsolete()
+    }
     fn vacuum(&self) -> StorageBackendResult<()>;
     fn clear_btree_indexes(&self, table: &str) -> StorageBackendResult<()>;
 }

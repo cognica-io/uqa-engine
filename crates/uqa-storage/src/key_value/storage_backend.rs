@@ -63,6 +63,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.reclaim_obsolete()
     }
 
+    fn finish_reclamation(&self, scope: crate::StorageReclamation) -> StorageBackendResult<()> {
+        self.store.finish_reclamation(scope)
+    }
+
     fn vacuum(&self) -> StorageBackendResult<()> {
         self.store.vacuum()
     }

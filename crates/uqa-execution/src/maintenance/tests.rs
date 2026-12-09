@@ -41,6 +41,15 @@ impl VacuumStorage for Fixture {
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         self.operation("reclaim")
     }
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
+        match scope {
+            uqa_storage::StorageReclamation::Database => self.reclaim_obsolete(),
+            uqa_storage::StorageReclamation::IndexMaintenance => self.operation("index cleanup"),
+        }
+    }
     fn vacuum(&self) -> StorageBackendResult<()> {
         self.operation("compact")
     }
@@ -133,8 +142,8 @@ fn statement(options: &[&str], target: Option<&str>) -> VacuumStmt {
 fn vacuum_routes_reclamation_before_analysis_and_keeps_database_stats_separate() {
     for (options, target, expected) in [
         (vec![], None, vec!["reclaim"]),
-        (vec![], Some("t"), vec!["reclaim"]),
-        (vec!["analyze"], Some("t"), vec!["reclaim", "analyze"]),
+        (vec![], Some("t"), vec!["index cleanup"]),
+        (vec!["analyze"], Some("t"), vec!["index cleanup", "analyze"]),
         (vec!["full"], None, vec!["compact"]),
         (vec!["only_database_stats"], None, vec![]),
     ] {

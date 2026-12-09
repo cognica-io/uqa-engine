@@ -234,8 +234,15 @@ impl VacuumTable for VacuumTableBinding<'_> {
 }
 impl VacuumStorage for Engine {
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
+        self.finish_reclamation(uqa_storage::StorageReclamation::Database)
+    }
+
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
         if let Some(backend) = self.storage.backend.as_ref() {
-            backend.reclaim_obsolete()?;
+            backend.finish_reclamation(scope)?;
         }
         Ok(())
     }

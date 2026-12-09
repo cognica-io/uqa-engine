@@ -106,12 +106,20 @@ impl VersionedKeyValueStore {
 
     /// Reclaim committed history without changing an active transaction or its retained readers. The persistence owner supplies atomic snapshot admission and physical deletion.
     pub fn reclaim_versions(&self) -> StorageBackendResult<u64> {
+        self.reclaim_history(crate::StorageReclamation::Database)
+    }
+
+    /// Collect committed predecessors in the selected namespaces and retire unreachable index metadata.
+    pub fn reclaim_history(&self, scope: crate::StorageReclamation) -> StorageBackendResult<u64> {
         let control = self.write_control();
         VectorFieldGuardMaintenance::run(self, &control)?;
-        let removed = self
-            .persistence
-            .reclaim_versions(&control)
-            .map_err(VersionError::into_storage_error)?;
+        let removed = match scope {
+            crate::StorageReclamation::Database => self.persistence.reclaim_versions(&control),
+            crate::StorageReclamation::IndexMaintenance => {
+                super::tombstones::reclaim_index_versions(&*self.persistence, &control)
+            }
+        }
+        .map_err(VersionError::into_storage_error)?;
         self.persistence
             .reclaim_diskann_tombstones(&control)
             .map_err(VersionError::into_storage_error)?;
@@ -517,6 +525,10 @@ impl KeyValueStore for VersionedKeyValueStore {
     }
 
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
+        self.finish_reclamation(crate::StorageReclamation::Database)
+    }
+
+    fn finish_reclamation(&self, scope: crate::StorageReclamation) -> StorageBackendResult<()> {
         let active = self.active.lock();
         if active.is_some() {
             return Err(StorageBackendError::Other(
@@ -527,7 +539,7 @@ impl KeyValueStore for VersionedKeyValueStore {
         let source: Arc<dyn KeyValueStore> =
             Arc::new(self.new_session_with_cancellation(control.cancellation()));
         crate::key_value::KeyValueDiskANNMaintenance::run(&source, &control)?;
-        self.reclaim_versions().map(|_| ())
+        self.reclaim_history(scope).map(|_| ())
     }
 
     fn write_cancellation(&self) -> Option<uqa_core::CancellationToken> {

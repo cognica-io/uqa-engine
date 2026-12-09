@@ -118,9 +118,10 @@ pub use session::{
 };
 pub use tombstones::{
     reclaim_key_value_diskann_tombstones, reclaim_tombstone_prefix, reclamation_domain_prefix,
-    verify_tombstone_reclamation, verify_tombstone_reclamation_pages, TombstoneReclamationPage,
-    TombstoneReclamationRequest, TombstoneReclamationStep, RECLAMATION_DOMAIN_PREFIX,
-    RECLAMATION_EPOCH_NAMESPACE, TOMBSTONE_RECLAMATION_PAGE,
+    verify_tombstone_reclamation, verify_tombstone_reclamation_pages,
+    visit_key_value_index_cleanup_prefixes, TombstoneReclamationPage, TombstoneReclamationRequest,
+    TombstoneReclamationStep, RECLAMATION_DOMAIN_PREFIX, RECLAMATION_EPOCH_NAMESPACE,
+    TOMBSTONE_RECLAMATION_PAGE,
 };
 mod metadata;
 pub use metadata::{

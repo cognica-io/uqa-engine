@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Added `SKIP_LOCKED` support to `VACUUM` and `ANALYZE`. Both commands continue with the other target tables when a selected relation is busy.
+- Added `pg_stat_progress_vacuum` to report the relation, phase and scanned heap blocks of an ordinary `VACUUM`. Its heap scan also updates the row count used by the planner.
 
 - Added `pg_stat_progress_analyze` to show which relation ANALYZE is sampling, how many table blocks it has scanned and which child it is processing. ANALYZE supports per-table column lists, multiple targets and `ONLY`. Maintenance checks permissions independently for each selected relation. Full-table ANALYZE now records expression-index distributions and partial-index row estimates. Renaming an index column preserves its statistics.
 

@@ -134,6 +134,13 @@ impl KeyValueStore for SQLiteKeyValueStore {
         self.conn.reclaim_obsolete().map_err(Into::into)
     }
 
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
+        self.conn.finish_reclamation(scope).map_err(Into::into)
+    }
+
     fn write_cancellation(&self) -> Option<uqa_core::CancellationToken> {
         self.records.write_cancellation()
     }

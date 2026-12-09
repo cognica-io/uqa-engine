@@ -104,6 +104,13 @@ SELECT pid, relid, phase, sample_blks_scanned, sample_blks_total,
 FROM pg_catalog.pg_stat_progress_analyze;
 ```
 
+`pg_catalog.pg_stat_progress_vacuum` shows the relation being processed by an ordinary `VACUUM`. During the heap scan, `heap_blks_scanned` counts visited blocks and `heap_blks_total` gives the size of the relation in blocks. The row disappears when the operation finishes or is cancelled. Other sessions can see the backend and database. The same privileges that expose COPY progress also expose the relation, phase and counters.
+
+```sql execute
+SELECT pid, relid, phase, heap_blks_scanned, heap_blks_total
+FROM pg_catalog.pg_stat_progress_vacuum;
+```
+
 `backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
 ### Inspecting session memory

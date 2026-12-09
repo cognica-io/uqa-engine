@@ -374,6 +374,15 @@ pub trait PersistentStorageProvider: Send + Sync {
     }
 }
 
+/// Remaining physical work once SQL has visited the relations it admitted for VACUUM.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StorageReclamation {
+    /// A database-wide pass also collects record and backup metadata history.
+    Database,
+    /// The selected heaps have been collected. Retire abandoned index data and its physical history.
+    IndexMaintenance,
+}
+
 /// Factory plus transaction surface for persistent table/index storage.
 pub trait PersistentStorageBackend: Send + Sync {
     /// Retain the durability obligation of a persistent sequence value until this session completes. Capable wrappers must forward this together with `open_sequence_value_session`; unsupported providers publish sequence values synchronously.
@@ -820,6 +829,11 @@ pub trait PersistentStorageBackend: Send + Sync {
             ));
         }
         Ok(())
+    }
+
+    /// Finish collection outside the relation transactions. Providers with only a database-wide collector retain their existing behavior.
+    fn finish_reclamation(&self, _scope: StorageReclamation) -> StorageBackendResult<()> {
+        self.reclaim_obsolete()
     }
 
     /// Reclaim backend-owned storage and compact the physical database outside a transaction. Backends whose logical stores eagerly remove obsolete values may keep the no-op default; durable backends with file-level compaction should override it.

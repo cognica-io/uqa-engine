@@ -419,6 +419,11 @@ pub trait KeyValueStore: Send + Sync {
         Ok((!self.transaction_model().is_versioned()).then_some(0))
     }
 
+    /// Complete the admitted physical maintenance under this session's affinity.
+    fn finish_reclamation(&self, _scope: crate::StorageReclamation) -> StorageBackendResult<()> {
+        self.reclaim_obsolete()
+    }
+
     /// Reclaim obsolete records and compact physical storage where supported, outside this session's transaction.
     fn vacuum(&self) -> StorageBackendResult<()> {
         self.reclaim_obsolete()

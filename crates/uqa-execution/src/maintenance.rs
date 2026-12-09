@@ -166,6 +166,7 @@ pub fn run_vacuum(
     }
     let selected = select_targets(context, &statement.targets, execution.request())?;
     let empty_database = selected.is_empty() && statement.targets.is_empty();
+    let selected_count = selected.len();
     let mut vacuumed = Vec::with_capacity(selected.len());
     for target in selected {
         if context
@@ -182,7 +183,12 @@ pub fn run_vacuum(
     if execution.full() {
         context.storage.vacuum()
     } else {
-        context.storage.reclaim_obsolete()
+        let scope = if statement.targets.is_empty() && vacuumed.len() == selected_count {
+            uqa_storage::StorageReclamation::Database
+        } else {
+            uqa_storage::StorageReclamation::IndexMaintenance
+        };
+        context.storage.finish_reclamation(scope)
     }
     .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?;
     if execution.analyze() {

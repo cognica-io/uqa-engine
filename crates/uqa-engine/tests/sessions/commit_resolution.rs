@@ -241,6 +241,14 @@ impl VersionedPersistence for FaultPersistence {
         self.inner.reclaim_version_prefix(prefix, control)
     }
 
+    fn visit_index_cleanup_prefixes(
+        &self,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+    ) -> VersionResult<()> {
+        self.inner.visit_index_cleanup_prefixes(control, visit)
+    }
+
     fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {
         self.inner.reclaim_diskann_tombstones(control)
     }

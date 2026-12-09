@@ -150,14 +150,21 @@ impl KeyValueStore for Records {
     }
 
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
+        self.finish_reclamation(uqa_storage::StorageReclamation::Database)
+    }
+
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
         if self.inner.in_transaction() {
-            return self.inner.reclaim_obsolete();
+            return self.inner.finish_reclamation(scope);
         }
         let cancellation = self.inner.write_cancellation().unwrap_or_default();
         let control = StorageReadControl::new(self.control.memory(), &cancellation);
         let source = self.wrap(self.inner.open_session_with_cancellation(&cancellation)?)?;
         uqa_storage::key_value::KeyValueDiskANNMaintenance::run(&source, &control)?;
-        self.inner.reclaim_obsolete()
+        self.inner.finish_reclamation(scope)
     }
 
     fn open_session(&self) -> StorageBackendResult<Arc<dyn KeyValueStore>> {

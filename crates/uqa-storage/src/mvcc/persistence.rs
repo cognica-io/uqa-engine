@@ -334,9 +334,20 @@ pub trait VersionedPersistence: Send + Sync {
         &crate::key_value::KeyValueVectorFieldGuards
     }
 
-    /// Retire physical `DiskANN` identities after ordinary history collection. The default owns the common Key/Value generation, canonical-origin, change-journal and field-guard namespaces; providers with another layout must override it. Wrappers must forward the original control and physical layout selection.
+    /// Visit the physical namespaces for index generation cleanup in this layout. Native layouts and wrappers supporting scoped reclamation must expose their own prefixes.
+    fn visit_index_cleanup_prefixes(
+        &self,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+    ) -> VersionResult<()> {
+        super::visit_key_value_index_cleanup_prefixes(control, visit)
+    }
+
+    /// Retire physical `DiskANN` identities after ordinary history collection.
     fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {
-        super::reclaim_key_value_diskann_tombstones(self, control)
+        self.visit_index_cleanup_prefixes(control, &mut |prefix| {
+            super::reclaim_tombstone_prefix(self, prefix, control)
+        })
     }
 
     /// Retire one bounded page of deleted record identities in an explicitly selected prefix. Requires no live record snapshots under shared admission, and atomically publishes a reclamation epoch with deletion. Commits touching an enrolled prefix must validate their original snapshot epoch after receipt resolution. Generic history reclamation keeps its existing tombstone contract. Wrappers must forward this capability and the original controls.

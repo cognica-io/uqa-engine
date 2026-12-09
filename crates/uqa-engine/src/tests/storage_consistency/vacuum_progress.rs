@@ -32,6 +32,71 @@ fn observations(reader: &Engine, pid: i32) -> Vec<ResultRow> {
 }
 
 #[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn named_vacuum_collects_only_the_selected_document_history(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open_with_retention(&directory.path().join("db"), 32 << 20);
+    db.sql(
+        "CREATE TABLE selected_heap(id integer PRIMARY KEY, n integer);
+        CREATE TABLE other_heap(id integer PRIMARY KEY, n integer);
+        INSERT INTO selected_heap VALUES (1,1); INSERT INTO other_heap VALUES (1,1)",
+        &[],
+    )
+    .unwrap();
+    let reader = db.new_session().unwrap();
+    let population = || {
+        reader
+            .sql(
+                "SELECT s.n AS s,o.n AS o FROM selected_heap s,other_heap o",
+                &[],
+            )
+            .unwrap()
+            .rows
+    };
+    reader
+        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+        .unwrap();
+    let original = population();
+    assert_eq!(
+        (original[0]["s"].clone(), original[0]["o"].clone()),
+        (Value::Int(1), Value::Int(1))
+    );
+    for n in [2, 3] {
+        db.sql(
+            &format!("UPDATE selected_heap SET n={n}; UPDATE other_heap SET n={n}"),
+            &[],
+        )
+        .unwrap();
+    }
+    db.sql("VACUUM selected_heap", &[]).unwrap();
+    assert_eq!(population(), original);
+    reader.sql("COMMIT", &[]).unwrap();
+    db.sql("VACUUM selected_heap", &[]).unwrap();
+    let remaining = |name| {
+        let name = db.lookup_visible_table_reference(name).unwrap().unwrap();
+        let table = db.require_table(&name).unwrap();
+        db.storage
+            .backend
+            .as_ref()
+            .unwrap()
+            .reclaim_document_versions(
+                &name,
+                table.document_id_namespace(),
+                &db.query_retention_control().unwrap(),
+            )
+            .unwrap()
+            .expect("provider collects a document range")
+    };
+    assert_eq!(remaining("selected_heap"), 0);
+    assert!(
+        remaining("other_heap") > 0,
+        "named VACUUM consumed the other table's history"
+    );
+}
+
+#[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
@@ -43,15 +108,12 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     let directory = tempfile::tempdir().unwrap();
     let worker = Arc::new(provider.open(&directory.path().join("db")));
     worker.sql("CREATE TABLE vacuumed(id integer); INSERT INTO vacuumed VALUES (1),(2); ANALYZE vacuumed", &[]).unwrap();
-    let clients = match provider {
-        Provider::Memory => None,
-        _ => {
-            let owner = worker.new_session().unwrap();
-            let limited = worker.new_session().unwrap();
-            limited.sql("SET ROLE pg_read_all_data", &[]).unwrap();
-            Some((owner, limited))
-        }
-    };
+    let clients = (!matches!(provider, Provider::Memory)).then(|| {
+        let owner = worker.new_session().unwrap();
+        let limited = worker.new_session().unwrap();
+        limited.sql("SET ROLE pg_read_all_data", &[]).unwrap();
+        (owner, limited)
+    });
     let table = worker.table("vacuumed").unwrap().unwrap();
     let oid = table.relation_oids().relation;
     let mut probe = PortalSnapshotProbeStore::from_table(&worker, "vacuumed");

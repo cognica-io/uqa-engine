@@ -705,6 +705,13 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         self.conn.reclaim_obsolete().map_err(Into::into)
     }
 
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
+        self.conn.finish_reclamation(scope).map_err(Into::into)
+    }
+
     fn begin_transaction(&self) -> StorageBackendResult<()> {
         self.conn.begin_transaction()?;
         Ok(())

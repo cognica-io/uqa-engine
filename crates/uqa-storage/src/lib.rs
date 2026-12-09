@@ -63,8 +63,8 @@ pub mod test_support;
 pub use backend::{
     CommittedDataRevision, PersistentStorageBackend, PersistentStorageIdentity,
     PersistentStorageProvider, PersistentStorageSession, StorageBackendError, StorageBackendResult,
-    StorageHandle, StorageName, StorageSavepointId, StorageSessionAffinity, StorageSessionMismatch,
-    StorageTransactionModel,
+    StorageHandle, StorageName, StorageReclamation, StorageSavepointId, StorageSessionAffinity,
+    StorageSessionMismatch, StorageTransactionModel,
 };
 pub use block_max_index::{BlockMaxIndex, BlockMaxScorer, DEFAULT_BLOCK_SIZE};
 pub use btree_index::BTreeIndex;
