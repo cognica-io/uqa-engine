@@ -111,7 +111,7 @@ mod tests {
                         oid: NonZeroU32::new(28_001).unwrap(),
                         owner,
                         function_oid: NonZeroU32::new(handler).unwrap(),
-                        enabled: Default::default(),
+                        enabled: uqa_sql::ast::EventEnableMode::default(),
                         selection: EventTriggerSelection {
                             event: DatabaseEvent::DDLCommandEnd,
                             tags: None,

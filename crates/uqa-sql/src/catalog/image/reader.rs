@@ -395,6 +395,10 @@ impl<'a> CatalogImageReader<'a> {
         if self.next_child()? {
             return Ok(true);
         }
+        self.next_entry()
+    }
+
+    fn next_entry(&mut self) -> Result<bool, SQLError> {
         match &mut self.entries {
             Entries::NativeTableSecurity(entry) => {
                 let Some(value) = entry.take() else {

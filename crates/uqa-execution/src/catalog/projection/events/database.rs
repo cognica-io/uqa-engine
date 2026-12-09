@@ -152,7 +152,7 @@ pub(in crate::catalog::projection) fn database_event_triggers(
     let control = resources.control();
     let mut rows = ProductionVec::new(control);
     tuples::visit(
-        physical.as_ref(),
+        physical.catalog.as_ref(),
         persistence::CLASS,
         &mut |tuple, payload| {
             let row = output

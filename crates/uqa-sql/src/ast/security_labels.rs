@@ -43,7 +43,7 @@ pub enum CatalogObjectTarget {
 }
 
 impl CatalogObjectTarget {
-    /// PostgreSQL excludes shared objects and event triggers themselves from database event triggers.
+    /// Shared objects and event trigger definitions are outside the database DDL event scope.
     pub(crate) const fn supports_event_triggers(&self) -> bool {
         !matches!(
             self,

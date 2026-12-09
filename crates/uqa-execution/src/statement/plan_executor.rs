@@ -373,11 +373,11 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
     }
 
     fn execute_command(&self, command: &CommandPlan) -> Result<SQLResult, SQLError> {
+        use uqa_sql::catalog::events::DatabaseEvent;
         self.validate_command_target(command)?;
         let Some(tag) = uqa_sql::result::completion::event_trigger_tag(command) else {
             return self.execute_command_body(command);
         };
-        use uqa_sql::catalog::events::DatabaseEvent;
         let events = self.context.schemas.event_triggers;
         events.fire_event_triggers(DatabaseEvent::DDLCommandStart, tag)?;
         let result = self.execute_command_body(command)?;

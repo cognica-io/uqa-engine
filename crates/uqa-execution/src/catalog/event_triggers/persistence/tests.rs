@@ -11,7 +11,7 @@ use uqa_sql::{
     ast::EventEnableMode,
     catalog::events::{DatabaseEvent, EventTriggerSelection},
 };
-use uqa_storage::{KeyValueCatalog, KeyValueStorageBackend, MemoryKeyValueStore};
+use uqa_storage_sqlite::SQLiteKeyValueStorage;
 
 fn restore_in_windows(
     catalog: Arc<dyn CatalogFacade>,
@@ -36,11 +36,9 @@ fn restore_in_windows(
 
 #[test]
 fn restoring_event_triggers_checks_names_heads_and_physical_rows_together() {
-    let store = Arc::new(MemoryKeyValueStore::new());
-    let session = PersistentStorageSession::new(
-        Arc::new(KeyValueCatalog::new(store.clone())),
-        Arc::new(KeyValueStorageBackend::new(store)),
-    );
+    let store = SQLiteKeyValueStorage::open_in_memory().unwrap();
+    let session =
+        PersistentStorageSession::new(Arc::new(store.catalog()), Arc::new(store.backend()));
     let trigger = StoredEventTrigger {
         oid: NonZeroU32::new(28_001).unwrap(),
         owner: RoleIdentity::BOOTSTRAP,
@@ -66,9 +64,7 @@ fn restoring_event_triggers_checks_names_heads_and_physical_rows_together() {
             if valid {
                 assert_eq!(rows.unwrap().get(name), Some(&trigger));
             } else {
-                let err = rows
-                    .err()
-                    .expect("incomplete physical catalog was accepted");
+                let err = rows.expect_err("incomplete physical catalog was accepted");
                 assert_eq!(
                     crate::storage_errors::storage_error("restore", &err).sqlstate(),
                     Some("XX001"),

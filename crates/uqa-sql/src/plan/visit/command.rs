@@ -33,20 +33,20 @@ impl CommandPlan {
     ) -> Result<(), E> {
         match self {
             Self::Insert(_) | Self::Update(_) | Self::Delete(_) | Self::Merge(_) => {
-                self.try_visit_dml_expressions(visit)?;
+                self.try_visit_dml_expressions(visit)
             }
             Self::CreateView { query, .. }
             | Self::CreateMaterializedView { query, .. }
             | Self::CreateTableAs { query, .. }
-            | Self::DeclareCursor { query, .. } => query.try_visit_scalar_expressions(visit)?,
+            | Self::DeclareCursor { query, .. } => query.try_visit_scalar_expressions(visit),
             Self::Explain { body, .. } | Self::Prepare { body, .. } => {
-                body.try_visit_scalar_expressions(visit)?;
+                body.try_visit_scalar_expressions(visit)
             }
             Self::Execute { params, .. } | Self::Call { args: params, .. } => {
-                for expression in params {
+                params.iter().try_for_each(|expression| {
                     visit(&expression.scalar)?;
-                    subqueries(&expression.subqueries, visit)?;
-                }
+                    subqueries(&expression.subqueries, visit)
+                })
             }
             Self::CreateTable(_)
             | Self::CreateTableIfNotExists(_)
@@ -129,9 +129,8 @@ impl CommandPlan {
             | Self::RowPolicy(_)
             | Self::DropRule(_)
             | Self::DoBlock { .. }
-            | Self::Empty => {}
+            | Self::Empty => Ok(()),
         }
-        Ok(())
     }
 
     fn try_visit_dml_expressions<'a, E>(

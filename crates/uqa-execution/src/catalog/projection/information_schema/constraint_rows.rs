@@ -60,7 +60,7 @@ pub(super) fn stored(
     };
     let mut rows = Vec::new();
     crate::catalog::tuples::visit(
-        source.as_ref(),
+        source.catalog.as_ref(),
         uqa_sql::schema::constraint_metadata::CatalogOidClass::Constraint,
         &mut |physical, payload| {
             if let Some(tuple) =

@@ -253,18 +253,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::TruncateStmt(stmt) => compile_truncate(stmt),
         NodeEnum::LockStmt(stmt) => super::locking::compile_lock_table(stmt),
         NodeEnum::TransactionStmt(stmt) => compile_transaction(stmt),
-        NodeEnum::DeclareCursorStmt(stmt) => compile_declare_cursor(stmt),
-        NodeEnum::FetchStmt(stmt) => compile_fetch_cursor(stmt),
-        NodeEnum::ClosePortalStmt(stmt) => Ok(compile_close_cursor(stmt)),
         NodeEnum::CreateSeqStmt(stmt) => {
             compile_create_sequence(stmt).map(Statement::CreateSequence)
         }
         NodeEnum::AlterSeqStmt(stmt) => compile_alter_sequence(stmt).map(Statement::AlterSequence),
         NodeEnum::CreateTableAsStmt(stmt) => compile_create_table_as(stmt),
         NodeEnum::RefreshMatViewStmt(stmt) => compile_refresh_materialized_view(stmt),
-        NodeEnum::PrepareStmt(stmt) => compile_prepare(stmt),
-        NodeEnum::ExecuteStmt(stmt) => compile_execute(stmt),
-        NodeEnum::DeallocateStmt(stmt) => compile_deallocate(stmt),
         NodeEnum::CreateFdwStmt(stmt) => {
             super::foreign_wrappers::compile(stmt).map(Statement::CreateForeignWrapper)
         }
@@ -327,6 +321,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
 
 fn compile_role_or_session_statement(node: &NodeEnum) -> Result<Statement> {
     match node {
+        NodeEnum::DeclareCursorStmt(stmt) => compile_declare_cursor(stmt),
+        NodeEnum::FetchStmt(stmt) => compile_fetch_cursor(stmt),
+        NodeEnum::ClosePortalStmt(stmt) => Ok(compile_close_cursor(stmt)),
+        NodeEnum::PrepareStmt(stmt) => compile_prepare(stmt),
+        NodeEnum::ExecuteStmt(stmt) => compile_execute(stmt),
+        NodeEnum::DeallocateStmt(stmt) => compile_deallocate(stmt),
         NodeEnum::NotifyStmt(stmt) => Ok(Statement::Notify {
             channel: stmt.conditionname.clone(),
             payload: stmt.payload.clone(),

@@ -81,27 +81,23 @@ impl<'a> Tail<'a> {
             }
             Self::NativeTableRevisions(revisions, _) => {
                 if let Some((column, revision)) = revisions.next() {
-                    fields.text(column);
-                    fields.scalar(*revision);
+                    fields.table_revision(column, *revision);
                     return Ok(true);
                 }
             }
             Self::NativeTableLocations(locations) => {
                 if let Some((column, location)) = locations.next() {
-                    fields.text(column);
-                    fields.scalar(location.to_le_bytes());
+                    fields.table_location(column, *location);
                     return Ok(true);
                 }
             }
             Self::TableRevisions(revisions, locations) => {
                 if let Some((column, revision)) = revisions.next() {
-                    fields.text(column);
-                    fields.scalar(*revision);
+                    fields.table_revision(column, *revision);
                     return Ok(true);
                 }
                 if let Some((column, location)) = locations.next() {
-                    fields.text(column);
-                    fields.scalar(location.to_le_bytes());
+                    fields.table_location(column, *location);
                     return Ok(true);
                 }
             }
@@ -159,6 +155,41 @@ impl<'a> Tail<'a> {
 }
 
 impl<'a> CatalogImageReader<'a> {
+    fn event_trigger(
+        &mut self,
+        name: &'a str,
+        row: &'a crate::catalog::events::StoredEventTrigger,
+    ) {
+        self.fields.text(name);
+        self.fields.scalar(row.oid.get().to_le_bytes());
+        self.fields.identity(row.owner);
+        self.fields.scalar(row.function_oid.get().to_le_bytes());
+        self.fields.text(row.enabled.catalog_code());
+        self.fields.text(row.selection.event.name());
+        self.fields.flag(row.selection.tags.is_some());
+        if let Some(tags) = &row.selection.tags {
+            self.fields.count(tags.len());
+            self.tail = Tail::EventTriggerTags(tags.iter());
+        }
+    }
+
+    fn foreign_server(
+        &mut self,
+        key: &'a str,
+        value: &'a crate::catalog::foreign_server::ForeignServerDefinition,
+    ) {
+        self.fields.foreign_server(key, value);
+        self.object_acl_entries(value.metadata.usage_acl.as_deref());
+        self.tail = Tail::Server {
+            options: value.options.iter(),
+            order: value
+                .metadata
+                .option_order
+                .as_ref()
+                .map(|order| order.iter()),
+        };
+    }
+
     fn optional_object_acl(&mut self, acl: Option<&'a [ObjectACLEntry]>) {
         self.fields.flag(acl.is_some());
         self.object_acl_entries(acl);
@@ -199,17 +230,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::EventTriggers(entries) => {
                 let (name, row) = entries.next()?;
-                self.fields.text(name);
-                self.fields.scalar(row.oid.get().to_le_bytes());
-                self.fields.identity(row.owner);
-                self.fields.scalar(row.function_oid.get().to_le_bytes());
-                self.fields.text(row.enabled.catalog_code());
-                self.fields.text(row.selection.event.name());
-                self.fields.flag(row.selection.tags.is_some());
-                if let Some(tags) = &row.selection.tags {
-                    self.fields.count(tags.len());
-                    self.tail = Tail::EventTriggerTags(tags.iter());
-                }
+                self.event_trigger(name, row);
             }
             Entries::Transforms(entries) => {
                 let (&key, row) = entries.next()?;
@@ -254,16 +275,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::ForeignServers(entries) => {
                 let (key, value) = entries.next()?;
-                self.fields.foreign_server(key, value);
-                self.object_acl_entries(value.metadata.usage_acl.as_deref());
-                self.tail = Tail::Server {
-                    options: value.options.iter(),
-                    order: value
-                        .metadata
-                        .option_order
-                        .as_ref()
-                        .map(|order| order.iter()),
-                };
+                self.foreign_server(key, value);
             }
             Entries::GraphOids(entries) => {
                 let (key, value) = entries.next()?;
