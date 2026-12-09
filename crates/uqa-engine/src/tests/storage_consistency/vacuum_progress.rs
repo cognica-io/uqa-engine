@@ -12,6 +12,7 @@ use std::{
 };
 use uqa_core::Value;
 use uqa_execution::catalog::activity::{BackendActivitySource, CommandProgress};
+use uqa_planner::statement_planning::PlannerStatisticsCatalog;
 use uqa_sql::{
     catalog::backend_progress::{
         vacuum::{Parameter, Phase},
@@ -225,11 +226,12 @@ fn index_cleanup_reclaims_selected_column_and_expression_histories(#[case] provi
 #[case::redb(Provider::Redb)]
 fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     #[case] provider: Provider,
-    #[values(false, true)] cancel: bool,
+    #[values(None, Some(Phase::ScanHeap), Some(Phase::FinalCleanup))] cancel_at: Option<Phase>,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let worker = Arc::new(provider.open(&directory.path().join("db")));
-    worker.sql("CREATE TABLE vacuumed(id integer); INSERT INTO vacuumed VALUES (1),(2); ANALYZE vacuumed", &[]).unwrap();
+    worker.sql("CREATE TABLE vacuumed(id integer); INSERT INTO vacuumed VALUES (1),(2); ANALYZE vacuumed; INSERT INTO vacuumed VALUES (3)", &[]).unwrap();
+    assert_eq!(worker.measured_relation_rows("vacuumed").unwrap(), Some(2));
     let clients = (!matches!(provider, Provider::Memory)).then(|| {
         let owner = worker.new_session().unwrap();
         let limited = worker.new_session().unwrap();
@@ -263,7 +265,12 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     };
     assert!(progress().is_none());
     let running = Arc::clone(&worker);
-    let work = std::thread::spawn(move || running.sql("VACUUM vacuumed", &[]));
+    let (completed, completion) = mpsc::channel();
+    let work = std::thread::spawn(move || {
+        let result = running.sql("VACUUM vacuumed", &[]);
+        completed.send(()).unwrap();
+        result
+    });
     paused
         .recv_timeout(Duration::from_secs(30))
         .expect("VACUUM to read its second page of document IDs");
@@ -271,22 +278,35 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     let rows = clients
         .as_ref()
         .map(|(owner, limited)| (observations(owner, pid), observations(limited, pid)));
-    if cancel {
+    if cancel_at == Some(Phase::ScanHeap) {
         token.cancel();
     }
     // Keep the final phase observable while VACUUM publishes the table's population.
-    let publication = (!cancel).then(|| table.statistics_maintenance.read());
+    let publication =
+        (cancel_at != Some(Phase::ScanHeap)).then(|| table.statistics_maintenance.read());
     release.send(()).unwrap();
+    let mut returned_while_locked = true;
     if let Some(guard) = publication {
         let counts = final_heap_counts(progress);
+        if cancel_at == Some(Phase::FinalCleanup) {
+            token.cancel();
+            returned_while_locked = completion.recv_timeout(Duration::from_secs(10)).is_ok();
+        }
         drop(guard);
         assert_eq!(counts, [1, 1, 1]);
     }
     let result = work.join().unwrap();
-    if cancel {
+    assert!(
+        returned_while_locked,
+        "cancelled VACUUM waited for the statistics reader"
+    );
+    if cancel_at.is_some() {
         assert_eq!(result.unwrap_err().sqlstate(), Some("57014"));
+        worker.reset_cancellation();
+        assert_eq!(worker.measured_relation_rows("vacuumed").unwrap(), Some(2));
     } else {
         result.unwrap();
+        assert_eq!(worker.measured_relation_rows("vacuumed").unwrap(), Some(3));
     }
     assert_eq!(
         (active.command, active.relation),

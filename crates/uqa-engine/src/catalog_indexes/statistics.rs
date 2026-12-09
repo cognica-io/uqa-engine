@@ -97,7 +97,7 @@ impl Engine {
             {
                 Self::persist_statistics_extensions(catalog, name, state.object_id(), &statistics)?;
             }
-            self.record_relation_population(name, &state, table_rows)?;
+            self.record_relation_population(name, &state, table_rows, &reads)?;
             *state.column_stats.write() = statistics;
         }
         Ok(())

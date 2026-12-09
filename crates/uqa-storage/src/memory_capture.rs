@@ -13,7 +13,10 @@ use std::{
     time::Duration,
 };
 
-use parking_lot::{MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use parking_lot::{
+    MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockUpgradableReadGuard,
+    RwLockWriteGuard,
+};
 use uqa_core::memory::{Budgeted, MemoryReservation, OwnedMap};
 
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
@@ -521,6 +524,15 @@ impl<T: MemoryCaptureSource> MemoryCaptureCell<T> {
     /// Preserve every applicable cut before exposing mutable state. A source freeze failure invalidates that cut and releases its archive; the caller can still perform the ordinary write. No caller-side snapshot preparation is needed.
     pub fn write(&self) -> MemoryCaptureWriteGuard<'_, T> {
         self.admit_write(self.value().write())
+    }
+
+    /// Inspect the current value alongside other readers. Upgrade the same lock and preserve the backup cut only when the mutation is needed.
+    pub fn write_if(
+        &self,
+        needs_write: impl FnOnce(&T) -> bool,
+    ) -> Option<MemoryCaptureWriteGuard<'_, T>> {
+        let current = self.value().upgradable_read();
+        needs_write(&current).then(|| self.admit_write(RwLockUpgradableReadGuard::upgrade(current)))
     }
 
     /// Try the same mutation boundary without waiting for the source lock. A failed admission neither visits nor freezes any cut.

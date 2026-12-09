@@ -112,6 +112,7 @@ impl Engine {
         name: &str,
         state: &TableState,
         rows: u64,
+        control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<()> {
         let object = state.object_id();
         if let Some(catalog) = self
@@ -123,11 +124,11 @@ impl Engine {
             let mut maintenance = MaintenanceState::load_for(catalog, name, object)?;
             maintenance.record_relation_rows(object, rows);
             maintenance.save(catalog, name)?;
-            *state.statistics_maintenance.write() = maintenance;
+            *state.statistics_maintenance.write_with_control(control)? = maintenance;
         } else {
             state
                 .statistics_maintenance
-                .write()
+                .write_with_control(control)?
                 .record_relation_rows(object, rows);
         }
         Ok(())

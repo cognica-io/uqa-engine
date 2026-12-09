@@ -102,7 +102,7 @@ impl Engine {
             &reads,
         )?;
         self.prepare_storage_maintenance_writer()?;
-        self.record_relation_population(name, &table, rows)
+        self.record_relation_population(name, &table, rows, &reads)
     }
 
     fn collect_vacuum_heap(
