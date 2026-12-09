@@ -6,6 +6,9 @@
 
 //! Shared measurement protocol for provider-owned benchmark entrypoints.
 
+#[path = "seed_tree.rs"]
+mod seed_tree;
+
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::path::Path;
@@ -98,19 +101,16 @@ fn seed<S: Session>(path: &Path, count: u64, texts: &[String], revision: &Arc<Co
     // Drop every database handle before cloning the quiescent seed files.
 }
 
-fn copy_seed(seed: &Path, target: &Path) {
-    for file in std::fs::read_dir(seed).unwrap() {
-        let file = file.unwrap();
-        assert!(file.file_type().unwrap().is_file());
-        std::fs::copy(file.path(), target.join(file.file_name())).unwrap();
-    }
-}
-
 fn file_bytes(directory: &Path) -> u64 {
-    std::fs::read_dir(directory)
-        .unwrap()
-        .map(|entry| entry.unwrap().metadata().unwrap().len())
-        .sum()
+    let mut total = 0;
+    seed_tree::visit(directory, |_, entry, kind| {
+        if kind.is_file() {
+            total += entry.metadata()?.len();
+        }
+        Ok(())
+    })
+    .unwrap();
+    total
 }
 
 #[derive(Clone, Copy)]
@@ -144,7 +144,7 @@ fn probe<S: Session>(
 
     let setup = || {
         let directory = tempfile::tempdir().unwrap();
-        copy_seed(seed_dir.path(), directory.path());
+        seed_tree::copy(seed_dir.path(), directory.path()).unwrap();
         let mut session = S::open(&directory.path().join("index.db"));
         bind(session.index(), revision);
         assert_eq!(session.retained_transaction_bytes().unwrap_or(0), 0);

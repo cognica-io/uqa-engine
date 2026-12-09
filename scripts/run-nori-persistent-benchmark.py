@@ -23,6 +23,7 @@ index = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(index)
 common = index.common
 SUPPORT = ROOT / "benchmarks/nori/persistent.rs"
+SUPPORTING = (SUPPORT, SUPPORT.with_name("seed_tree.rs"))
 LIMITS = ROOT / "benchmarks/nori/persistent-limits.json"
 EXPECTED = {"commit_batch_256/0": 256, "commit_batch_16/256": 272,
             "commit_batch_16/2048": 2064, "rollback_batch_16/2048": 2048}
@@ -106,13 +107,13 @@ def main() -> int:
         parser.error("--baseline requires reviewed gates")
     if args.allocation_only and args.baseline:
         parser.error("--allocation-only cannot compare timing baselines")
-    protected = [args.limits, common.CORPUS, SUPPORT] + ([args.baseline] if args.baseline else [])
+    protected = [args.limits, common.CORPUS, *SUPPORTING] + ([args.baseline] if args.baseline else [])
     if args.output.resolve() in [path.resolve() for path in protected]:
         parser.error("output must not overwrite reviewed limits, corpus, benchmark source, or baseline")
     owner = f"uqa-storage-{args.provider}"
     owners = (owner, *index.OWNERS) + (("uqa-graph", "uqa-operators", "uqa-scoring", "uqa-fusion") if args.provider == "sqlite" else ())
     report = json.loads(args.report.read_text()) if args.report else common.execute_benchmark(
-        args.target, owner, "nori_persistent", "uqa-analysis/nori", owners, (SUPPORT,),
+        args.target, owner, "nori_persistent", "uqa-analysis/nori", owners, SUPPORTING,
         arguments=("--allocation-only",) if args.allocation_only else ())
     measurements(report, args.provider)
     if args.allocation_only and report["protocol"] != index.ALLOCATION_PROTOCOL:
