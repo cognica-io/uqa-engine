@@ -207,7 +207,8 @@ fn predecessor_patterns_restore_retained_definitions_once(#[case] storage: usize
 #[case::redb(3)]
 fn secondary_sessions_cannot_publish_pattern_migrations(#[case] storage: usize) {
     let directory = tempfile::tempdir().unwrap();
-    let factory = provider(storage, &directory.path().join("pattern-load-only.db"));
+    let factory =
+        crate::persistent_test_provider(storage, &directory.path().join("pattern-load-only.db"));
     let engine = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
     verify(&engine, true);
     let before = {
