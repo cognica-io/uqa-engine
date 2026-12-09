@@ -12,6 +12,7 @@ use std::{
 };
 use uqa_core::Value;
 use uqa_storage::file_io::{test_support::during_next_transfer, FileOperation};
+use uqa_storage_sqlite::SQLiteCompressionOptions;
 
 fn inspect_submitted_read<T: Send>(
     path: &Path,
@@ -51,8 +52,11 @@ fn open_redb_with_small_cache(path: &Path) -> crate::Engine {
 }
 
 fn open_compressed_sqlite_kv(path: &Path) -> crate::Engine {
-    let connection =
-        uqa_storage_sqlite::ManagedConnection::open_compressed(path, Default::default()).unwrap();
+    let connection = uqa_storage_sqlite::ManagedConnection::open_compressed(
+        path,
+        SQLiteCompressionOptions::default(),
+    )
+    .unwrap();
     let storage = uqa_storage_sqlite::SQLiteKeyValueStorage::from_connection(connection).unwrap();
     crate::Engine::from_persistent_provider(Arc::new(storage)).unwrap()
 }
@@ -61,7 +65,7 @@ fn open_compressed_sqlite_kv(path: &Path) -> crate::Engine {
 #[case::sqlite_native(|path: &Path| Provider::SQLiteNative.open(path))]
 #[case::sqlite_kv(|path: &Path| Provider::SQLiteKeyValue.open(path))]
 #[case::redb(open_redb_with_small_cache)]
-#[case::compressed_sqlite_native(|path: &Path| crate::Engine::open_compressed(path, Default::default()).unwrap())]
+#[case::compressed_sqlite_native(|path: &Path| crate::Engine::open_compressed(path, SQLiteCompressionOptions::default()).unwrap())]
 #[case::compressed_sqlite_kv(open_compressed_sqlite_kv)]
 fn active_io_reports_a_peer_physical_read_and_releases_its_slot(
     #[case] open: fn(&Path) -> crate::Engine,
