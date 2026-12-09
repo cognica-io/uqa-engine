@@ -43,16 +43,35 @@ pub(crate) async fn routine_returns_trigger_with_work(
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut (impl crate::catalog::work::Work + Send),
 ) -> Result<bool, SQLError> {
+    Ok(
+        trigger_handler_type_with_work(definition, control, work).await?
+            == Some(ExpressionPseudoType::Trigger),
+    )
+}
+
+/// The PL/pgSQL entry point selected by the catalog result type, before compiling a deferred body.
+pub fn trigger_handler_type(
+    definition: &CreateFunction,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<ExpressionPseudoType>, SQLError> {
+    crate::catalog::work::inline(trigger_handler_type_with_work(definition, control, &mut ()))
+}
+
+async fn trigger_handler_type_with_work(
+    definition: &CreateFunction,
+    control: &uqa_core::memory::ProductionControl<'_>,
+    work: &mut (impl crate::catalog::work::Work + Send),
+) -> Result<Option<ExpressionPseudoType>, SQLError> {
     let (FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name }) =
         &definition.returns
     else {
-        return Ok(false);
+        return Ok(None);
     };
     control.check()?;
     let canonical =
         crate::type_resolution::canonical_routine_type_name_with_work(type_name, control, work)
             .await?;
-    Ok(ExpressionPseudoType::from_name(&canonical) == Some(ExpressionPseudoType::Trigger))
+    Ok(ExpressionPseudoType::from_name(&canonical).filter(|ty| ty.is_trigger_handler()))
 }
 
 pub trait RoutineTypeCatalog {

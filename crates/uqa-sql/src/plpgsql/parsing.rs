@@ -270,7 +270,6 @@ pub(super) fn lower_function(
     Ok(PLpgSQLFunction {
         compilation: PLpgSQLCompilationIdentity::default(),
         scalar_result_oid: None,
-        trigger_result: None,
         datums,
         action,
         new_datum,
@@ -292,10 +291,6 @@ fn bind_compilation(
             let oid = crate::catalog::type_metadata::routine_type_oid(type_name);
             function.scalar_result_oid =
                 matches!(returns, Some(FunctionReturns::Scalar { .. })).then_some(oid);
-            function.trigger_result = u32::try_from(oid)
-                .ok()
-                .and_then(crate::ast::ExpressionPseudoType::from_oid)
-                .filter(|ty| ty.is_trigger_handler());
         }
         None => {
             function.scalar_result_oid = Some(crate::catalog::type_metadata::pg_type_oid(

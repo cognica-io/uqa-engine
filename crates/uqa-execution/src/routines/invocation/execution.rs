@@ -155,6 +155,18 @@ fn execute_entry(
             });
         }
         let body = if definition.language == "plpgsql" {
+            let control = context
+                .runtime
+                .planning
+                .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
+            if uqa_sql::routines::declaration::trigger_handler_type(&function.def, &control)?
+                .is_some()
+            {
+                return Err(SQLError::Routine {
+                    sqlstate: "0A000".into(),
+                    message: "trigger functions can only be called as triggers".into(),
+                });
+            }
             context.session.plpgsql_body(function, definition, None)?
         } else {
             context.lookup.routine_body(function).map_err(|error| {
@@ -251,12 +263,6 @@ fn execute_plpgsql_language(
     record_target: Option<&[uqa_sql::routines::result_check::SQLFunctionResultColumn]>,
     descriptions: Option<crate::routines::descriptions::RoutineBodyDescriptions<'_>>,
 ) -> Result<RoutineOutcome, SQLError> {
-    if parsed.trigger_result.is_some() {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "trigger functions can only be called as triggers".into(),
-        });
-    }
     let mut interpreter = Interpreter::new(context.runtime, definition, parsed, bound)?;
     interpreter.set_descriptions(parsed, descriptions)?;
     interpreter.set_record_target(context.types, record_target);
