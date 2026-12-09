@@ -6,8 +6,46 @@
 
 use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
+use crate::Engine;
 use uqa_core::Value;
 use uqa_planner::statement_planning::PlannerStatisticsCatalog;
+
+/// Verify the restored procedure still skips a busy table. Once this transaction owns the lock,
+/// its second invocation must analyze the table even when automatic statistics are due.
+fn call_restored_procedure(db: &Engine, provider: Provider) {
+    let blocker = (!matches!(provider, Provider::Memory)).then(|| db.new_session().unwrap());
+    db.sql("BEGIN", &[]).unwrap();
+    db.take_sql_notices();
+    if let Some(blocker) = blocker {
+        blocker
+            .sql(
+                "BEGIN; LOCK TABLE backup_vacuum_rows IN SHARE UPDATE EXCLUSIVE MODE",
+                &[],
+            )
+            .unwrap();
+        let distributions = || {
+            db.sql("SELECT histogram_bounds::text FROM pg_catalog.pg_stats WHERE schemaname='public' AND tablename='backup_vacuum_rows' AND attname='id'", &[]).unwrap().rows
+        };
+        let before = distributions();
+        db.sql(
+            "SET LOCAL lock_timeout='2s'; CALL collect_vacuum_statistics()",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            db.take_sql_notices(),
+            [uqa_sql::SQLNotice::warning(
+                "skipping analyze of \"backup_vacuum_rows\" --- lock not available",
+            )
+            .with_sqlstate("55P03")]
+        );
+        assert_eq!(distributions(), before);
+        blocker.sql("ROLLBACK", &[]).unwrap();
+        db.sql("SET LOCAL lock_timeout TO DEFAULT", &[]).unwrap();
+    }
+    db.sql("LOCK TABLE backup_vacuum_rows IN SHARE UPDATE EXCLUSIVE MODE; CALL collect_vacuum_statistics()", &[]).unwrap();
+    assert!(db.take_sql_notices().is_empty());
+}
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -40,8 +78,7 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
         },
         |db| {
             let measured = db.measured_relation_rows("backup_vacuum_rows").unwrap();
-            db.sql("BEGIN; CALL collect_vacuum_statistics()", &[])
-                .unwrap();
+            call_restored_procedure(db, provider);
             let query = db.sql("SELECT has_table_privilege('progress_reader','vacuum_work','SELECT') AS granted,
                 (SELECT count(*) FROM vacuum_work) AS active, histogram_bounds::text AS bounds
                 FROM pg_catalog.pg_stats WHERE schemaname='public' AND tablename='backup_vacuum_rows' AND attname='id'", &[]).unwrap();
