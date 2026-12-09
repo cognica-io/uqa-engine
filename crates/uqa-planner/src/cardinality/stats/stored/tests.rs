@@ -730,10 +730,8 @@ fn index_extensions_restore_without_heap_columns_under_both_readers() {
         drop(reader);
         assert_eq!(budget.used(), 0);
     }
-    assert!(
-        restore_table_statistics(BTreeMap::new(), [20; 16], &json)
-            .unwrap()
-            .index_statistics_for(&identity)
-            .is_none()
-    );
+    assert!(restore_table_statistics(BTreeMap::new(), [20; 16], &json)
+        .unwrap()
+        .index_statistics_for(&identity)
+        .is_none());
 }
