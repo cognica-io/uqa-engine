@@ -53,7 +53,7 @@ impl<F: Fn()> VacuumProgress for ObservedCleanup<'_, F> {
 #[case::redb(Provider::Redb)]
 fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
     #[case] provider: Provider,
-    #[values(false, true)] cancel: bool,
+    #[values(None, Some(2), Some(5))] cancel_after: Option<i64>,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let worker = provider.open(&directory.path().join("db"));
@@ -119,7 +119,7 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
             assert_eq!(row["index_vacuum_count"], Value::Int(cycles));
         }
         events.borrow_mut().push((phase, total, done));
-        if cancel && done == 2 {
+        if cancel_after == Some(done) {
             reads.cancellation().cancel();
         }
     };
@@ -138,10 +138,10 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
         worker.collect_vacuum_heap(&name, &table, IndexCleanup::On, Some(&observer), &reads);
     drop(observer);
     assert!(current().is_none());
-    let mut expected: Vec<_> = (0..=if cancel { 2 } else { 5 })
+    let mut expected: Vec<_> = (0..=cancel_after.unwrap_or(5))
         .map(|done| (Phase::CleanUpIndexes as i64, 5, done))
         .collect();
-    if cancel {
+    if cancel_after.is_some() {
         assert!(
             matches!(result, Err(StorageBackendError::Cancelled(_))),
             "{result:?}"

@@ -74,7 +74,9 @@ impl VacuumHeap<'_> {
         }
         if cleanup != IndexCleanup::Off {
             self.cleanup_indexes(indexes()?.as_ref(), progress, reads)?;
-        } else if let Some(progress) = progress {
+        }
+        reads.check()?;
+        if let Some(progress) = progress {
             progress.phase(Phase::FinalCleanup, 0);
         }
         Ok(rows)
@@ -127,9 +129,6 @@ impl VacuumHeap<'_> {
             if let Some(progress) = progress {
                 progress.index_cleaned();
             }
-        }
-        if let Some(progress) = progress {
-            progress.phase(Phase::FinalCleanup, 0);
         }
         // A provider can retain accelerators without a SQL index declaration.
         for (slot, field) in fields.iter().enumerate() {
