@@ -30,7 +30,11 @@ fn restores_trigger_handler_and_shadowing_return_type_identities(#[case] provide
                  CREATE FUNCTION handlers.row_handler() RETURNS pg_catalog.trigger
                    LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
                  CREATE FUNCTION handlers.removed() RETURNS pg_catalog.event_trigger
-                   LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$",
+                   LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;
+                 SET check_function_bodies = off;
+                 CREATE FUNCTION handlers.strict_handler(integer) RETURNS pg_catalog.event_trigger
+                   LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN; END $$;
+                 RESET check_function_bodies",
                 &[],
             )
             .unwrap();
@@ -66,14 +70,41 @@ fn restores_trigger_handler_and_shadowing_return_type_identities(#[case] provide
                     .sqlstate(),
                 Some("0A000")
             );
+            assert_eq!(
+                db.sql(
+                    "SELECT handlers.strict_handler(NULL::integer) IS NULL AS skipped",
+                    &[]
+                )
+                .unwrap()
+                .rows[0]["skipped"],
+                Value::Bool(true)
+            );
+            assert_eq!(
+                db.sql("SELECT handlers.strict_handler(1)", &[])
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("0A000")
+            );
             (definitions, values.rows[0]["changed"].clone())
         },
     );
     assert_eq!(before.1, Value::Str("before".into()));
     assert_eq!(after.1, Value::Str("after".into()));
     for (definitions, expected) in [
-        (before.0, ["changed", "kept", "removed", "row_handler"]),
-        (after.0, ["added", "changed", "kept", "row_handler"]),
+        (
+            before.0,
+            [
+                "changed",
+                "kept",
+                "removed",
+                "row_handler",
+                "strict_handler",
+            ],
+        ),
+        (
+            after.0,
+            ["added", "changed", "kept", "row_handler", "strict_handler"],
+        ),
     ] {
         assert_eq!(definitions.len(), expected.len());
         for (row, name) in definitions.iter().zip(expected) {
