@@ -7,7 +7,10 @@
 //! Extensible per-table column statistics metadata stored under `_metadata`, decoupled from `_column_stats`.
 
 use super::{Decoder, Result, StoredColumnStats, StoredColumnStatsError};
-use crate::cardinality::stats::{columns::Builder, ColumnStatistics, ColumnStats};
+use crate::cardinality::stats::{
+    columns::{Builder, IndexPopulations},
+    ColumnStatistics, ColumnStats, IndexColumnStatistics,
+};
 use std::collections::BTreeMap;
 use uqa_core::{
     memory::{MemoryReservation, Produced},
@@ -40,6 +43,8 @@ struct LocalPayload<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sd: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    dr: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     min: Option<&'a Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max: Option<&'a Value>,
@@ -66,6 +71,32 @@ struct ColumnExtensionPayload<'a> {
 struct TableExtensionsPayload<'a> {
     object_id: [u8; 16],
     columns: BTreeMap<&'a str, ColumnExtensionPayload<'a>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    indexes: BTreeMap<u128, IndexPayload<'a>>,
+}
+
+#[derive(serde::Serialize)]
+struct IndexPayload<'a> {
+    rows: u64,
+    columns: BTreeMap<&'a str, LocalPayload<'a>>,
+}
+
+impl<'a> From<&'a ColumnStats> for LocalPayload<'a> {
+    fn from(stats: &'a ColumnStats) -> Self {
+        Self {
+            d: stats.distinct_count,
+            n: stats.null_count,
+            r: stats.row_count,
+            w: stats.avg_width,
+            sd: stats.pg_stadistinct,
+            dr: stats.distribution_row_count,
+            min: stats.min_value.as_ref(),
+            max: stats.max_value.as_ref(),
+            h: &stats.histogram,
+            mv: &stats.mcv_values,
+            mf: &stats.mcv_frequencies,
+        }
+    }
 }
 
 fn has_extensions(stats: &ColumnStats) -> bool {
@@ -87,18 +118,7 @@ pub fn encode_table_extensions(
         if !has_extensions(cs) {
             continue;
         }
-        let local = cs.local_stats.as_deref().map(|local| LocalPayload {
-            d: local.distinct_count,
-            n: local.null_count,
-            r: local.row_count,
-            w: local.avg_width,
-            sd: local.pg_stadistinct,
-            min: local.min_value.as_ref(),
-            max: local.max_value.as_ref(),
-            h: &local.histogram,
-            mv: &local.mcv_values,
-            mf: &local.mcv_frequencies,
-        });
+        let local = cs.local_stats.as_deref().map(LocalPayload::from);
         columns.insert(
             name.as_str(),
             ColumnExtensionPayload {
@@ -110,10 +130,32 @@ pub fn encode_table_extensions(
             },
         );
     }
-    if columns.is_empty() {
+    let indexes = stats
+        .index_statistics()
+        .map(|(id, statistics)| {
+            let columns = statistics
+                .columns
+                .iter()
+                .map(|(name, stats)| (name.as_str(), LocalPayload::from(stats)))
+                .collect();
+            (
+                u128::from_be_bytes(*id),
+                IndexPayload {
+                    rows: statistics.rows,
+                    columns,
+                },
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    if columns.is_empty() && indexes.is_empty() {
         return Ok(None);
     }
-    serde_json::to_string(&TableExtensionsPayload { object_id, columns }).map(Some)
+    serde_json::to_string(&TableExtensionsPayload {
+        object_id,
+        columns,
+        indexes,
+    })
+    .map(Some)
 }
 
 /// Apply stored per-table extended statistics onto a decoded map of core `_column_stats`.
@@ -124,9 +166,17 @@ pub fn apply_table_extensions_ordinary(
     json: &str,
 ) -> Result<()> {
     let decoder = Decoder::Ordinary;
-    let Some(columns_json) = extract_matching_columns(json, object_id, decoder)? else {
+    let Some(columns_json) = matching_fields(json, object_id, decoder)?.columns else {
         return Ok(());
     };
+    apply_ordinary_columns(stats, columns_json, decoder)
+}
+
+fn apply_ordinary_columns(
+    stats: &mut BTreeMap<String, ColumnStats>,
+    columns_json: &str,
+    decoder: Decoder<'_>,
+) -> Result<()> {
     decoder.object_fields(columns_json, |column_name, ext_json| {
         let Some(target) = stats.get_mut(column_name) else {
             return Ok(());
@@ -136,44 +186,108 @@ pub fn apply_table_extensions_ordinary(
     })
 }
 
+/// Restore both heap and index populations from the metadata of this table generation.
+pub fn restore_table_statistics(
+    mut stats: BTreeMap<String, ColumnStats>,
+    object_id: [u8; 16],
+    json: &str,
+) -> Result<ColumnStatistics> {
+    let decoder = Decoder::Ordinary;
+    let fields = matching_fields(json, object_id, decoder)?;
+    if let Some(columns) = fields.columns {
+        apply_ordinary_columns(&mut stats, columns, decoder)?;
+    }
+    let mut statistics = ColumnStatistics::from(stats);
+    statistics.set_index_populations(read_indexes(fields.indexes, decoder)?, decoder.control())?;
+    Ok(statistics)
+}
+
 pub(super) fn apply_table_extensions_controlled(
     columns: &mut Builder,
     object_id: [u8; 16],
     json: &str,
     decoder: Decoder<'_>,
-) -> Result<()> {
-    let Some(columns_json) = extract_matching_columns(json, object_id, decoder)? else {
-        return Ok(());
-    };
-    decoder.object_fields(columns_json, |column_name, ext_json| {
-        columns.update_if_present(column_name, |target, memory| {
-            apply_column_extension(column_name, ext_json, target, memory, decoder)
-        })
-    })
+) -> Result<IndexPopulations> {
+    let fields = matching_fields(json, object_id, decoder)?;
+    if let Some(columns_json) = fields.columns {
+        decoder.object_fields(columns_json, |column_name, ext_json| {
+            columns.update_if_present(column_name, |target, memory| {
+                apply_column_extension(column_name, ext_json, target, memory, decoder)
+            })
+        })?;
+    }
+    read_indexes(fields.indexes, decoder)
 }
 
-fn extract_matching_columns<'raw>(
+#[derive(Default)]
+struct ExtensionFields<'a> {
+    columns: Option<&'a str>,
+    indexes: Option<&'a str>,
+}
+
+fn matching_fields<'raw>(
     json: &'raw str,
     object_id: [u8; 16],
     decoder: Decoder<'_>,
-) -> Result<Option<&'raw str>> {
+) -> Result<ExtensionFields<'raw>> {
     decoder.control().check()?;
     let mut stored_object_id: Option<[u8; 16]> = None;
-    let mut columns_json: Option<&'raw str> = None;
+    let mut fields = ExtensionFields::default();
     decoder.object_fields(json, |key, value| {
         match key {
             "object_id" if value != "null" => {
                 stored_object_id = Some(serde_json::from_str::<[u8; 16]>(value)?);
             }
-            "columns" if value != "null" => columns_json = Some(value),
+            "columns" if value != "null" => fields.columns = Some(value),
+            "indexes" if value != "null" => fields.indexes = Some(value),
             _ => {}
         }
         Ok(())
     })?;
     if stored_object_id.is_some_and(|stored| stored != object_id) {
-        return Ok(None);
+        return Ok(ExtensionFields::default());
     }
-    Ok(columns_json)
+    Ok(fields)
+}
+
+fn read_indexes(raw: Option<&str>, decoder: Decoder<'_>) -> Result<IndexPopulations> {
+    let mut indexes = IndexPopulations::default();
+    if let Some(raw) = raw {
+        decoder.object_fields(raw, |key, record| {
+            let id = key.parse::<u128>().map_err(|_| {
+                StoredColumnStatsError::Invalid("invalid statistics index identity".into())
+            })?;
+            let mut row_count = None;
+            let mut attributes = None;
+            decoder.object_fields(record, |field, value| {
+                match field {
+                    "rows" => row_count = Some(serde_json::from_str(value)?),
+                    "columns" => attributes = Some(value),
+                    _ => {}
+                }
+                Ok(())
+            })?;
+            let (Some(rows), Some(attributes)) = (row_count, attributes) else {
+                return Err(StoredColumnStatsError::Invalid(
+                    "incomplete index statistics".into(),
+                ));
+            };
+            let mut columns = Builder::stored(decoder.control());
+            decoder.object_fields(attributes, |name, value| {
+                Ok(columns.insert(name, read_local_object(name, value, decoder)?)?)
+            })?;
+            indexes.insert(
+                id.to_be_bytes(),
+                IndexColumnStatistics {
+                    rows,
+                    columns: columns.finish()?,
+                },
+                decoder.control(),
+            )?;
+            Ok(())
+        })?;
+    }
+    Ok(indexes)
 }
 
 fn apply_column_extension(
@@ -239,6 +353,7 @@ fn read_local_object(
     let mut rows = None;
     let mut width: Option<i32> = None;
     let mut pg_stadistinct: Option<f32> = None;
+    let mut distribution_row_count = None;
     let mut min: Option<&str> = None;
     let mut max: Option<&str> = None;
     let mut histogram: Option<&str> = None;
@@ -249,6 +364,7 @@ fn read_local_object(
             "d" => distinct = Some(serde_json::from_str::<i64>(value)?),
             "n" => nulls = Some(serde_json::from_str::<i64>(value)?),
             "r" => rows = Some(serde_json::from_str::<i64>(value)?),
+            "dr" if value != "null" => distribution_row_count = Some(serde_json::from_str(value)?),
             "w" if value != "null" => width = Some(serde_json::from_str::<i32>(value)?),
             "sd" if value != "null" => pg_stadistinct = Some(serde_json::from_str::<f32>(value)?),
             "min" if value != "null" => min = Some(value),
@@ -286,6 +402,7 @@ fn read_local_object(
     let (mut stats, memory) = local_row.read(decoder)?.into_parts();
     stats.avg_width = width;
     stats.inherited = Some(false);
+    stats.distribution_row_count = distribution_row_count;
     stats.pg_stadistinct = pg_stadistinct;
     stats.local_stats = None;
     Ok(decoder.control().finish(stats, memory)?)
@@ -349,7 +466,7 @@ pub fn remove_column_in_extensions(
     if columns.remove(column).is_none() {
         return Ok(ExtensionsEdit::Unchanged);
     }
-    if columns.is_empty() {
+    if columns.is_empty() && !root.contains_key("indexes") {
         return Ok(ExtensionsEdit::Delete);
     }
     Ok(ExtensionsEdit::Updated(serde_json::to_string(&root)?))

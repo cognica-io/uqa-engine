@@ -663,3 +663,63 @@ fn extensions_escaped_key_decoding_is_charged_to_production_control() {
     );
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn index_extensions_restore_without_heap_columns_under_both_readers() {
+    use crate::cardinality::IndexColumnStatistics;
+    let identity = [203; 16];
+    let table = [19; 16];
+    let source = ColumnStatistics::default()
+        .with_index_statistics(
+            [Ok((
+                identity,
+                IndexColumnStatistics {
+                    rows: 0,
+                    columns: [(
+                        "expr".into(),
+                        ColumnStats {
+                            row_count: 0,
+                            distribution_row_count: Some(3),
+                            distinct_count: 3,
+                            avg_width: Some(4),
+                            pg_stadistinct: Some(-1.0),
+                            inherited: Some(false),
+                            histogram: vec![Value::Int(2), Value::Int(6), Value::Int(8)],
+                            ..Default::default()
+                        },
+                    )]
+                    .into_iter()
+                    .collect(),
+                },
+            ))],
+            ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+    let json = encode_table_extensions(table, &source).unwrap().unwrap();
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let mut reader = StoredColumnStatistics::new(&budget, &token, &token);
+    reader.apply_extensions(table, &json).unwrap();
+    let controlled = reader.finish().unwrap();
+    let ordinary = restore_table_statistics(Default::default(), table, &json).unwrap();
+    for result in [&ordinary, &controlled] {
+        let index = result.index_statistics_for(&identity).unwrap();
+        assert_eq!(index.rows, 0);
+        let stats = &index.columns["expr"];
+        assert_eq!(stats.effective_distribution_row_count(), 3);
+        assert_eq!(
+            stats.histogram,
+            source.index_statistics_for(&identity).unwrap().columns["expr"].histogram
+        );
+        assert_eq!(stats.avg_width, Some(4));
+        assert_eq!(stats.pg_stadistinct, Some(-1.0));
+    }
+    drop(controlled);
+    assert_eq!(budget.used(), 0);
+    assert!(
+        restore_table_statistics(Default::default(), [20; 16], &json)
+            .unwrap()
+            .index_statistics_for(&identity)
+            .is_none()
+    );
+}

@@ -6,7 +6,7 @@
 
 //! Extensible native statistics images retain the exact distributions consulted by the planner.
 
-use super::{ColumnStatistics, ColumnStats, SQLError};
+use super::{ColumnStatistics, ColumnStats, IndexColumnStatistics, SQLError};
 use std::io::Write;
 use uqa_core::{
     image_io::{tagged::TaggedBuf, ImageDecoder, ImageOutput},
@@ -20,6 +20,7 @@ mod input;
 mod tests;
 
 const MAGIC: [u8; 8] = *b"UQACST01";
+const INDEX_MAGIC: [u8; 8] = *b"UQACST02";
 
 const TAG_DISTINCT_COUNT: u16 = 1;
 const TAG_NULL_COUNT: u16 = 2;
@@ -124,6 +125,8 @@ impl<'a> ValueReader<'a> {
 /// Borrowed native distributions in a tagged wire representation with admitted active value traversal. Reads emit at most 16 KiB and check cancellation between at most 4 KiB copies; no column or value corpus is copied. Numeric values retain Core's controlled formatting contract.
 pub struct ColumnStatisticsImageReader<'a, I> {
     entries: I,
+    column_entries: fn(&'a ColumnStatistics) -> I,
+    indexes: Option<uqa_core::memory::BudgetedMapIter<'a, [u8; 16], IndexColumnStatistics>>,
     buf: TaggedBuf<64>,
     buf_offset: usize,
     name: &'a [u8],
@@ -147,10 +150,20 @@ impl ColumnStatistics {
     > {
         cancellation.check()?;
         let mut buf = TaggedBuf::<64>::new();
-        buf.put_raw(&MAGIC);
+        let indexes = self.2.as_ref().map(|indexes| indexes.entries.iter());
+        buf.put_raw(if indexes.is_some() {
+            &INDEX_MAGIC
+        } else {
+            &MAGIC
+        });
         buf.put_count(self.len() as u64);
+        if let Some(indexes) = &indexes {
+            buf.put_count(indexes.len() as u64);
+        }
         Ok(ColumnStatisticsImageReader {
             entries: self.iter(),
+            column_entries: ColumnStatistics::iter,
+            indexes,
             buf,
             buf_offset: 0,
             name: &[],
@@ -321,12 +334,19 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                 }
                 continue;
             }
-            let Some((name, stats)) = self.entries.next() else {
+            if let Some((name, stats)) = self.entries.next() {
+                self.buf.put_count(name.len() as u64);
+                self.name = name.as_bytes();
+                self.distribution = Some(Distribution::new(stats, false));
+                return Ok(true);
+            }
+            let Some((identity, index)) = self.indexes.as_mut().and_then(Iterator::next) else {
                 return Ok(false);
             };
-            self.buf.put_count(name.len() as u64);
-            self.name = name.as_bytes();
-            self.distribution = Some(Distribution::new(stats, false));
+            self.buf.put_raw(identity);
+            self.buf.put_raw(&index.rows.to_le_bytes());
+            self.buf.put_count(index.columns.len() as u64);
+            self.entries = (self.column_entries)(&index.columns);
             return Ok(true);
         }
     }

@@ -61,7 +61,9 @@ impl Builder {
     /// Stored rows have a bounded encoded size; account each completed row while it is current so final publication never revisits the accumulated population.
     pub(crate) fn stored(control: ProductionControl<'_>) -> Self {
         let mut builder = Self::new(control);
-        builder.retained_bytes = Some(size_of::<Produced<AdmittedColumns>>());
+        builder.retained_bytes = control
+            .budget()
+            .map(|_| size_of::<Produced<AdmittedColumns>>());
         builder
     }
 
@@ -193,6 +195,7 @@ impl Builder {
                             .into_shared(&control)?,
                     ),
                     Ok(bytes),
+                    None,
                 )
             }
         })

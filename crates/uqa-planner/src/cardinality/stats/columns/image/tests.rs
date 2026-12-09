@@ -428,3 +428,60 @@ fn native_column_statistics_tagged_images_preserve_width_inheritance_and_local_s
 }
 
 mod windows;
+
+#[test]
+fn index_images_preserve_object_identity_empty_populations_and_distribution_values() {
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let stored = fixture()
+        .with_index_statistics(
+            [
+                Ok((
+                    [9; 16],
+                    IndexColumnStatistics {
+                        rows: 0,
+                        columns: fixture(),
+                    },
+                )),
+                Ok((
+                    [3; 16],
+                    IndexColumnStatistics {
+                        rows: 19,
+                        columns: ColumnStatistics::default(),
+                    },
+                )),
+            ],
+            control,
+        )
+        .unwrap();
+    let bytes = encode(&stored, 1);
+    assert_eq!(encode(&stored, 29), bytes);
+    assert_eq!(&bytes[..8], &INDEX_MAGIC);
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(1 << 20);
+    let copy = ColumnStatistics::read_image(&mut bytes.as_slice(), &budget, &token).unwrap();
+    assert_eq!(copy.index_statistics().count(), 2);
+    assert_eq!(copy.index_statistics_for(&[3; 16]).unwrap().rows, 19);
+    let index = copy.index_statistics_for(&[9; 16]).unwrap();
+    assert_eq!(index.rows, 0);
+    assert_eq!(index.columns["x"].histogram, fixture()["x"].histogram);
+    let restricted = copy
+        .with_replacements(&ColumnStatistics::default(), control)
+        .unwrap();
+    assert_eq!(encode(&restricted, 7), bytes);
+    let retired = restricted.without_index(&[9; 16], control).unwrap();
+    assert_eq!(retired.index_statistics().count(), 1);
+    assert!(retired.index_statistics_for(&[9; 16]).is_none());
+    assert_eq!(
+        encode(&retired.without_index(&[3; 16], control).unwrap(), 13),
+        encode(&fixture(), 13)
+    );
+    drop((retired, restricted, copy));
+    assert_eq!(budget.used(), 0);
+    for tail in [1, 24, 25] {
+        assert!(
+            ColumnStatistics::read_image(&mut &bytes[..bytes.len() - tail], &budget, &token)
+                .is_err()
+        );
+        assert_eq!(budget.used(), 0);
+    }
+}
