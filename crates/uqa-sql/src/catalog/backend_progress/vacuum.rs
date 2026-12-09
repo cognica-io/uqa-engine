@@ -28,7 +28,7 @@ pub enum Parameter {
     DelayTime,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i64)]
 pub enum Phase {
     Initializing,

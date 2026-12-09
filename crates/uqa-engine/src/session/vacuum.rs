@@ -10,7 +10,10 @@ use super::activity::SessionProgress;
 use crate::Engine;
 use uqa_execution::{
     catalog::activity::CommandProgress,
-    maintenance::scan::{RelationProgress, RelationScan, ScanProgress},
+    maintenance::{
+        heap::{VacuumHeap, VacuumProgress},
+        scan::ScanProgress,
+    },
 };
 use uqa_sql::{
     ast::RelationPersistence,
@@ -23,9 +26,9 @@ use uqa_sql::{
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
-struct VacuumProgress<'a>(SessionProgress<'a>);
+struct SessionVacuumProgress<'a>(SessionProgress<'a>);
 
-impl VacuumProgress<'_> {
+impl VacuumProgress for SessionVacuumProgress<'_> {
     fn phase(&self, phase: Phase) {
         self.0
             .update(|report| report.parameters[Parameter::Phase as usize] = phase as i64);
@@ -39,7 +42,7 @@ impl VacuumProgress<'_> {
     }
 }
 
-impl ScanProgress for VacuumProgress<'_> {
+impl ScanProgress for SessionVacuumProgress<'_> {
     fn begin_relation(&self, _child: Option<u32>, blocks: i64) {
         self.0.update(|report| {
             report.parameters[Parameter::Phase as usize] = Phase::ScanHeap as i64;
@@ -80,62 +83,26 @@ impl Engine {
                 ProgressCommand::Vacuum,
                 table.relation_oids().relation,
             ))
-            .map(VacuumProgress);
-        let sample = match &progress {
-            Some(observer) => Some(RelationProgress {
-                observer,
-                child: None,
-                blocks: self.table_heap_blocks(&table, &reads)?,
-            }),
+            .map(SessionVacuumProgress);
+        let observation = match progress.as_ref() {
+            Some(observer) => Some((
+                observer as &dyn VacuumProgress,
+                self.table_heap_blocks(&table, &reads)?,
+            )),
             None => None,
         };
-        let rows = RelationScan {
-            store: table.document_store.read().snapshot()?,
-            sample,
+        let documents = table.document_store.read().snapshot()?;
+        let rows = VacuumHeap {
+            name,
+            namespace: table.document_id_namespace(),
+            documents,
+            backend: self
+                .storage
+                .backend
+                .as_deref()
+                .filter(|_| table.persistence != RelationPersistence::Temporary),
         }
-        .count_rows(&reads)
-        .map_err(|error| StorageBackendError::backend("VACUUM heap scan", error))?;
-        let backend = self
-            .storage
-            .backend
-            .as_deref()
-            .filter(|_| table.persistence != RelationPersistence::Temporary);
-        let namespace = table.document_id_namespace();
-        let heap_reclaimed = if let Some(backend) = backend {
-            if let Some(progress) = &progress {
-                progress.phase(Phase::VacuumHeap);
-            }
-            backend
-                .reclaim_relation_versions(
-                    name,
-                    namespace,
-                    uqa_storage::RelationVersionRange::Documents,
-                    &reads,
-                )?
-                .is_some()
-        } else {
-            true
-        };
-        if let Some(progress) = progress.as_ref().filter(|_| heap_reclaimed) {
-            progress.heap_reclaimed();
-        }
-        if let Some(backend) = backend.filter(|_| index_cleanup != IndexCleanup::Off) {
-            let fields = backend.btree_index_fields(name)?;
-            if let Some(progress) = progress.as_ref().filter(|_| !fields.is_empty()) {
-                progress.phase(Phase::CleanUpIndexes);
-            }
-            for field in &fields {
-                backend.reclaim_relation_versions(
-                    name,
-                    namespace,
-                    uqa_storage::RelationVersionRange::BTreeEntries(field),
-                    &reads,
-                )?;
-            }
-        }
-        if let Some(progress) = &progress {
-            progress.phase(Phase::FinalCleanup);
-        }
+        .collect(index_cleanup, observation, &reads)?;
         self.prepare_storage_maintenance_writer()?;
         self.record_relation_population(name, &table, rows)
     }
