@@ -14,10 +14,12 @@ use uqa_storage::{CatalogFacade, StorageBackendError, StorageBackendResult};
 
 use super::DATABASE_SECURITY_METADATA_KEY;
 
-use uqa_sql::catalog::security::database::stored::StoredSecurity as StoredDatabaseSecurity;
+use uqa_sql::catalog::security::database::stored::{
+    StoredSecurity as StoredDatabaseSecurity, DATABASE_SECURITY_FORMAT,
+};
 
-fn require_version(version: u32) -> StorageBackendResult<()> {
-    if version == 1 {
+pub(super) fn require_version(version: u32) -> StorageBackendResult<()> {
+    if version == DATABASE_SECURITY_FORMAT {
         return Ok(());
     }
     Err(StorageBackendError::Other(format!(
@@ -26,16 +28,16 @@ fn require_version(version: u32) -> StorageBackendResult<()> {
 }
 
 pub(super) fn encode(
-    security: &BoundDatabaseSecurity,
+    authority: &DatabaseAuthority,
     roles: &RoleDefinitions,
-    login_event_flag: Option<bool>,
 ) -> StorageBackendResult<String> {
+    let security = authority.as_ref();
     security
         .validate(roles)
         .map_err(StorageBackendError::Other)?;
     Ok(serde_json::to_string(&StoredDatabaseSecurity {
-        database_security_format: 1,
-        has_login_event_triggers: login_event_flag,
+        database_security_format: DATABASE_SECURITY_FORMAT,
+        has_login_event_triggers: authority.login_event_flag(),
         security,
     })?)
 }
@@ -83,10 +85,7 @@ pub(crate) fn restore(
     let next = current
         .successor(&bound)
         .map_err(|error| StorageBackendError::backend("database authority restoration", error))?;
-    catalog.set_metadata(
-        DATABASE_SECURITY_METADATA_KEY,
-        &encode(&next, roles, next.login_event_flag())?,
-    )?;
+    catalog.set_metadata(DATABASE_SECURITY_METADATA_KEY, &encode(&next, roles)?)?;
     Ok(next)
 }
 

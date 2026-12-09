@@ -227,6 +227,7 @@ impl CatalogFacade for KeyValueCatalog {
     ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
         self.text_point_with_control(
             &[super::TAG_PATH_INDEX_DATA, path_index_data::OWNER_STATE],
+            crate::key_value::RecordReadVersion::Visible,
             index,
             limits,
             control,
@@ -372,7 +373,28 @@ impl CatalogFacade for KeyValueCatalog {
         limits: crate::catalog::input::CatalogInputLimits,
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
-        self.text_point_with_control(&[TAG_METADATA], key, limits, control)
+        self.text_point_with_control(
+            &[TAG_METADATA],
+            crate::key_value::RecordReadVersion::Visible,
+            key,
+            limits,
+            control,
+        )
+    }
+
+    fn following_metadata_with_control(
+        &self,
+        key: &str,
+        limits: crate::catalog::input::CatalogInputLimits,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
+        self.text_point_with_control(
+            &[TAG_METADATA],
+            crate::key_value::RecordReadVersion::FirstSuccessor,
+            key,
+            limits,
+            control,
+        )
     }
 
     fn metadata_has_private_changes(&self, key: &str) -> StorageBackendResult<bool> {

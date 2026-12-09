@@ -284,6 +284,30 @@ impl CommittedRecordSnapshot for MemoryRecordSnapshot {
         Ok(Self::get(self, key))
     }
 
+    fn visit_following_value_bounded(
+        &self,
+        key: &[u8],
+        max_bytes: usize,
+        control: &StorageReadControl,
+        visit: &mut super::RecordValueVisitor<'_>,
+    ) -> VersionResult<()> {
+        control.check()?;
+        let state = self.database.state.lock();
+        let following = state
+            .records
+            .get(key)
+            .and_then(|entry| entry.history.first_after(self.sequence));
+        let record = following.map(|version| super::BorrowedRecord {
+            revision: Some(version.sequence()),
+            value: version.value().map(|value| &***value),
+        });
+        if let Some(value) = record.and_then(|record| record.value) {
+            control.check_value_size(value.len(), max_bytes)?;
+        }
+        visit(record)?;
+        Ok(control.check()?)
+    }
+
     fn visit_value_bounded(
         &self,
         key: &[u8],

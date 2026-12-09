@@ -94,6 +94,21 @@ pub trait RecordMetadataRequests {
 pub trait CommittedRecordSnapshot: Send + Sync {
     fn sequence(&self) -> CommitSequence;
 
+    /// Visit the first committed replacement of this key strictly after this retained boundary, if one exists when read. Its lease protects the intervening history. Catalog fields updated in place can consult that first replacement without following a later physical tuple. Ordinary snapshot reads and backups use the visible version.
+    fn visit_following_value_bounded(
+        &self,
+        _key: &[u8],
+        _max_bytes: usize,
+        control: &StorageReadControl,
+        _visit: &mut RecordValueVisitor<'_>,
+    ) -> VersionResult<()> {
+        control.check()?;
+        Err(
+            crate::StorageBackendError::Other("record successor reads are unavailable".into())
+                .into(),
+        )
+    }
+
     /// The provider's tombstone-reclamation epoch captured under the same admission as this snapshot. `None` means this provider does not supply reclamation-aware observations. Wrappers must forward the original value, never refresh it from current storage.
     fn reclamation_epoch(&self) -> Option<u64> {
         None
@@ -340,6 +355,16 @@ impl<T: CommittedRecordSnapshot> CommittedRecordSnapshot for RetainedSnapshot<T>
     }
     fn adopt_commit_monitor(&self, monitor: u64) -> bool {
         self.snapshot.adopt_commit_monitor(monitor)
+    }
+    fn visit_following_value_bounded(
+        &self,
+        key: &[u8],
+        max_bytes: usize,
+        control: &StorageReadControl,
+        visit: &mut RecordValueVisitor<'_>,
+    ) -> VersionResult<()> {
+        self.snapshot
+            .visit_following_value_bounded(key, max_bytes, control, visit)
     }
     fn visit_last_key(
         &self,
@@ -660,6 +685,22 @@ impl MergedRecordSnapshot {
         visit: &mut RecordPointVisitor<'_>,
     ) -> VersionResult<()> {
         self.selected(control).visit_values(keys, control, visit)
+    }
+
+    /// A private tuple cannot have been changed in place by a committed peer.
+    pub fn visit_following_value_bounded(
+        &self,
+        key: &[u8],
+        max_bytes: usize,
+        control: &StorageReadControl,
+        visit: &mut RecordValueVisitor<'_>,
+    ) -> VersionResult<()> {
+        control.check()?;
+        if self.private.revision_metadata(key, control)?.is_some() {
+            return visit(None);
+        }
+        self.committed
+            .visit_following_value_bounded(key, max_bytes, control, visit)
     }
 
     /// Preserve private replacement/tombstone precedence while enforcing the physical source's encoded-value cap.

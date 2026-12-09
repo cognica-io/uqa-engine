@@ -36,6 +36,8 @@ use uqa_storage::{CatalogFacade, StorageBackendResult};
 
 pub const DATABASE_SECURITY_METADATA_KEY: &str = "sql_database_security_json";
 pub mod input;
+mod projection;
+pub(in crate::catalog) use projection::database_row;
 mod persistence;
 pub(crate) use persistence::restore;
 pub type DatabaseAuthorityRead<'a> = Box<dyn Deref<Target = DatabaseAuthority> + 'a>;
@@ -72,12 +74,7 @@ pub fn grant_database_privileges(
     let RoleDependencyCandidate {
         roles,
         memberships,
-        value:
-            DatabasePrivilegeCandidate {
-                current,
-                next,
-                notice,
-            },
+        value: DatabasePrivilegeCandidate { next, notice },
         ..
     } = prepare_role_dependencies(
         &RoleLockContext {
@@ -87,9 +84,8 @@ pub fn grant_database_privileges(
         || context.publication.prepare_writer(),
         || prepare_privileges(context, statement, &mut command_roles),
     )?;
-    if next != current {
-        publish(context, next, &roles)?;
-    }
+    // GRANT and REVOKE replace the database tuple even when its resulting ACL is equal.
+    publish(context, next, &roles)?;
     drop(memberships);
     drop(roles);
     if let Some(notice) = notice {
@@ -159,7 +155,7 @@ fn publish(
     next: DatabaseAuthority,
     roles: &uqa_sql::catalog::roles::RoleDefinitions,
 ) -> Result<(), SQLError> {
-    let json = persistence::encode(&next, roles, next.login_event_flag())
+    let json = persistence::encode(&next, roles)
         .map_err(|error| SQLError::Internal(format!("serialize database privileges: {error}")))?;
     context.publication.persist_security(&json)?;
     **context.registry.security_write() = next;
@@ -168,7 +164,6 @@ fn publish(
 }
 
 struct DatabasePrivilegeCandidate {
-    current: DatabaseAuthority,
     next: DatabaseAuthority,
     notice: Option<uqa_sql::SQLNotice>,
 }
@@ -225,11 +220,7 @@ fn prepare_privileges<'a>(
     let next = BoundDatabaseSecurity::bind(&next, &roles).map_err(SQLError::Internal)?;
     let next = current.successor(&next)?;
     Ok(RoleDependencyCandidate {
-        value: DatabasePrivilegeCandidate {
-            current,
-            next,
-            notice,
-        },
+        value: DatabasePrivilegeCandidate { next, notice },
         memberships,
         roles,
         dependencies,

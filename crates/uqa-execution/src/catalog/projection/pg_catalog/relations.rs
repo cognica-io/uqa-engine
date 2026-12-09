@@ -408,6 +408,8 @@ pub(in crate::catalog::projection) fn build_pg_tablespace() -> Vec<ResultRow> {
 }
 
 pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    let (current, has_login_event_triggers) =
+        crate::catalog::security::database_lifecycle::database_row(catalog)?;
     let template = crate::catalog::security::BoundDatabaseSecurity::template();
     uqa_sql::catalog::databases::BOOTSTRAP_DATABASES
         .iter()
@@ -415,7 +417,7 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
             let bound = if database.is_template {
                 &template
             } else {
-                catalog.database_security()
+                current.as_ref()
             };
             let security = bound
                 .resolve(&catalog.snapshot().definitions.roles)
@@ -432,7 +434,7 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                     "dathasloginevt",
                     bool_value(
                         database.oid == uqa_sql::catalog::databases::CURRENT.oid
-                            && catalog.has_login_event_triggers(),
+                            && has_login_event_triggers,
                     ),
                 ),
                 ("datconnlimit", int_value(-1)),

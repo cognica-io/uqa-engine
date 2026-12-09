@@ -56,6 +56,47 @@ impl CommittedRecordSnapshot for Snapshot {
         self.lease.sequence()
     }
 
+    fn visit_following_value_bounded(
+        &self,
+        key: &[u8],
+        max_bytes: usize,
+        control: &StorageReadControl,
+        visit: &mut uqa_storage::mvcc::RecordValueVisitor<'_>,
+    ) -> VersionResult<()> {
+        control.check()?;
+        let transaction = self.begin_read()?;
+        let heads = transaction.open_table(HEADS).map_err(redb_error)?;
+        let Some(head) = heads.get(key).map_err(redb_error)? else {
+            return visit(None);
+        };
+        let head = RecordHead::decode(head.value())?;
+        let boundary = self.sequence().as_u64();
+        if head.revision <= boundary {
+            return visit(None);
+        }
+        // Historical versions live in the ordered table. The current head may be inline.
+        let table = transaction.open_table(VERSIONS).map_err(redb_error)?;
+        let first = table
+            .range((key, boundary + 1)..=(key, head.revision))
+            .map_err(redb_error)?
+            .next()
+            .transpose()
+            .map_err(redb_error)?
+            .map_or(head.revision, |(key, _)| key.value().1);
+        Versions::new(&transaction).visit(
+            key,
+            &head,
+            CommitSequence::from_u64(first),
+            &mut |record| {
+                if let Some(value) = record.and_then(|record| record.value) {
+                    control.check_value_size(value.len(), max_bytes)?;
+                }
+                visit(record)
+            },
+        )?;
+        Ok(control.check()?)
+    }
+
     fn visit_value(
         &self,
         key: &[u8],

@@ -180,6 +180,39 @@ impl CommittedRecordSnapshot for Snapshot {
         Ok(page)
     }
 
+    fn visit_following_value_bounded(
+        &self,
+        key: &[u8],
+        max_bytes: usize,
+        control: &StorageReadControl,
+        visit: &mut RecordValueVisitor<'_>,
+    ) -> VersionResult<()> {
+        control.check()?;
+        self.read(control, |connection| {
+            let _binding = reserve_bindings(control, &[key])?;
+            let mut query = connection.prepare_cached(
+                "SELECT sequence FROM _uqa_mvcc_version_metadata
+                 WHERE key = ?1 AND sequence > ?2 ORDER BY sequence LIMIT 1",
+            )?;
+            let boundary = self.sequence.as_u64().to_be_bytes();
+            let point = query
+                .query_row(params![key, boundary.as_slice()], |row| {
+                    row.get::<_, [u8; 8]>(0)
+                })
+                .optional()?
+                .map(|value| CommitSequence::from_u64(u64::from_be_bytes(value)));
+            let run = runs::info(connection, key)?
+                .map(|(revision, _)| revision)
+                .filter(|revision| *revision > self.sequence);
+            if let Some(revision) = point.into_iter().chain(run).min() {
+                value_bounded(connection, key, revision, max_bytes, control, visit)
+            } else {
+                visit(None)?;
+                Ok(control.check().map_err(VersionError::from)?)
+            }
+        })
+    }
+
     fn visit_value(
         &self,
         key: &[u8],

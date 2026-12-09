@@ -140,7 +140,13 @@ impl CatalogFacade for Catalog {
         limits: uqa_storage::catalog::input::CatalogInputLimits,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
-        self.text_point_with_control(Family::GraphPathIndexState, index, limits, control)
+        self.text_point_with_control(
+            Family::GraphPathIndexState,
+            uqa_storage::key_value::RecordReadVersion::Visible,
+            index,
+            limits,
+            control,
+        )
     }
 
     fn drop_graph_path_indexes(&self, graph: &str) -> StorageBackendResult<()> {
@@ -293,7 +299,28 @@ impl CatalogFacade for Catalog {
         limits: uqa_storage::catalog::input::CatalogInputLimits,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
-        self.text_point_with_control(Family::Metadata, key, limits, control)
+        self.text_point_with_control(
+            Family::Metadata,
+            uqa_storage::key_value::RecordReadVersion::Visible,
+            key,
+            limits,
+            control,
+        )
+    }
+
+    fn following_metadata_with_control(
+        &self,
+        key: &str,
+        limits: uqa_storage::catalog::input::CatalogInputLimits,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_core::memory::Budgeted<String>>> {
+        self.text_point_with_control(
+            Family::Metadata,
+            uqa_storage::key_value::RecordReadVersion::FirstSuccessor,
+            key,
+            limits,
+            control,
+        )
     }
 
     fn metadata_has_private_changes(&self, key: &str) -> StorageBackendResult<bool> {

@@ -68,24 +68,15 @@ impl DatabaseCatalogInput {
                     return Err(migration());
                 }
                 work.checkpoint().await?;
-                let keys = marker::protocol::keys(&production)?;
                 let stored = StoredSecurity::from_stored_value_json(
                     &json,
-                    ScalarProtocol {
-                        number: keys.number,
-                        raw: keys.raw,
-                    },
+                    scalar_protocol(&production)?,
                     &production,
                 )
                 .map_err(decode_error)?
                 .into_budgeted()
                 .unwrap_or_else(|_| unreachable!("database authority input is admitted"));
-                if stored.database_security_format != 1 {
-                    return Err(StorageBackendError::Other(format!(
-                        "unsupported database security format {}",
-                        stored.database_security_format
-                    )));
-                }
+                super::persistence::require_version(stored.database_security_format)?;
                 stored
                     .security
                     .validate_from_input(&roles, &production, &mut work)
@@ -110,6 +101,16 @@ impl DatabaseCatalogInput {
             .advance(&mut std::io::empty(), ImageDecodeWindow { bytes: 1, steps })
     }
 }
+pub(super) fn scalar_protocol(
+    control: &ProductionControl<'_>,
+) -> StorageBackendResult<ScalarProtocol> {
+    let keys = marker::protocol::keys(control)?;
+    Ok(ScalarProtocol {
+        number: keys.number,
+        raw: keys.raw,
+    })
+}
+
 fn migration() -> StorageBackendError {
     StorageBackendError::Other("database security requires initial catalog migration".into())
 }
