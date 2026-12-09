@@ -169,6 +169,7 @@ virtual_relations! {
     PgShmemAllocations => ("pg_catalog", "pg_shmem_allocations", View, 12134, 127, 2577; 12_136, 12_135, 0x0),
     PgShmemAllocationsNUMA => ("pg_catalog", "pg_shmem_allocations_numa", View, 12138, 128, 2593; 12_140, 12_139, 0x0),
     PgBackendMemoryContexts => ("pg_catalog", "pg_backend_memory_contexts", View, 12142, 131, 2641; 12_144, 12_143, 0x0),
+    PgAIOs => ("pg_catalog", "pg_aios", View, 12355, 132, 2657; 12_357, 12_356, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -355,8 +356,7 @@ impl VirtualRelation {
 
     /// Bootstrap views that project the OUT parameters of one built-in function.
     pub const fn record_function_view(self) -> Option<RecordFunctionView> {
-        if let Some(view) = self.shared_memory_view() {
-            let fields = view.fields();
+        if let Some(fields) = self.observation_fields() {
             return Some(RecordFunctionView {
                 routine: fields.routine,
                 alias: fields.routine.name,
@@ -392,6 +392,18 @@ impl VirtualRelation {
                 }),
                 None => None,
             },
+        }
+    }
+
+    pub(super) const fn observation_fields(
+        self,
+    ) -> Option<&'static super::lock_observation::fields::Fields> {
+        if let Some(view) = self.shared_memory_view() {
+            return Some(view.fields());
+        }
+        match self {
+            Self::PgAIOs => Some(&super::lock_observation::fields::ACTIVE_IO),
+            _ => None,
         }
     }
 }

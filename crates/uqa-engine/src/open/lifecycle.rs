@@ -95,11 +95,14 @@ impl Engine {
             .register_backend_activity(session.backend_process_id(), &session)
             .expect("new in-memory lock manager");
         let client_level = session.state.client_level();
-        let runtime = super::QueryRuntime::new(
+        let mut runtime = super::QueryRuntime::new(
             super::SQL_FUNCTION_DEPTH_LIMIT,
             client_level,
             session.state.io_timing(),
         );
+        runtime
+            .diagnostics
+            .attach_io_backend(row_locks.active_io().backend(session.backend_process_id()));
         session.state.attach_cancellation(&runtime.cancellation);
         let engine = Self {
             storage,
@@ -453,6 +456,9 @@ impl Engine {
         if let Some(process_id) = process_id {
             self.session.install_database_backend_process_id(process_id);
         }
+        self.runtime
+            .diagnostics
+            .attach_io_backend(locks.active_io().backend(self.backend_process_id()));
         self.statistics = crate::statistics::shared_statistics(&locks);
         self.row_locks = locks;
         self.notification_hub = notification_hub;
@@ -537,12 +543,15 @@ impl Engine {
             .register_backend_activity(session.backend_process_id(), &session)
             .expect("new in-memory lock manager");
         let client_level = session.state.client_level();
-        let runtime = super::QueryRuntime::with_cancellation(
+        let mut runtime = super::QueryRuntime::with_cancellation(
             super::SQL_FUNCTION_DEPTH_LIMIT,
             cancellation,
             client_level,
             session.state.io_timing(),
         );
+        runtime
+            .diagnostics
+            .attach_io_backend(row_locks.active_io().backend(session.backend_process_id()));
         session.state.attach_cancellation(&runtime.cancellation);
         Self {
             storage: super::StorageContext::persistent(catalog, backend, provider),

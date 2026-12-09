@@ -113,6 +113,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     LockObservation::SharedMemoryAllocations.entry(),
     LockObservation::SharedMemoryAllocationsNUMA.entry(),
     LockObservation::BackendMemoryContexts.entry(),
+    LockObservation::ActiveIO.entry(),
     LockObservation::Locks.entry(),
     LockObservation::MultiXactMembers.entry(),
     LockObservation::Activity.entry(),

@@ -40,6 +40,41 @@ fn pattern(chunk: usize, round: u8) -> Vec<u8> {
     bytes
 }
 
+#[rstest::rstest]
+#[case::plain(None)]
+#[case::encrypted(Some("container I/O test"))]
+fn a_chunk_read_reports_the_physical_compressed_payload(#[case] key: Option<&str>) {
+    use std::{cell::Cell, rc::Rc};
+    use uqa_storage::file_io::{test_support::during_next_transfer, FileOperation};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().canonicalize().unwrap().join("chunks.db");
+    let mut writer = ContainerFile::open(path.clone(), small_chunks(key)).unwrap();
+    let expected = pattern(1, 42);
+    writer.write_at(SMALL_CHUNK, &expected).unwrap();
+    writer.flush().unwrap();
+    drop(writer);
+
+    let reader = ContainerFile::open(path.clone(), small_chunks(key)).unwrap();
+    let entry = &reader.chunks[&1];
+    assert_ne!(entry.flags & CHUNK_COMPRESSED, 0);
+    assert!(entry.stored_len < expected.len());
+    assert_ne!(entry.offset, SMALL_CHUNK as u64);
+    let captured = Rc::new(Cell::new(None));
+    let observed = Rc::clone(&captured);
+    let decoded = during_next_transfer(
+        &path,
+        FileOperation::Read,
+        move |offset, length| {
+            observed.set(Some((offset, length)));
+        },
+        || reader.read_chunk_from_disk(1),
+    )
+    .unwrap();
+    assert_eq!(decoded, expected);
+    assert_eq!(captured.get(), Some((entry.offset, entry.stored_len)));
+}
+
 fn random_bytes(len: usize) -> Vec<u8> {
     let mut bytes = vec![0_u8; len];
     fill_random(&mut bytes).unwrap();
@@ -142,19 +177,54 @@ fn changes_beyond_the_dirty_budget_are_published_before_the_final_flush() {
 
 #[test]
 fn compaction_keeps_the_clean_budget_and_the_live_contents() {
+    use uqa_core::{io_usage::active::FileIOState, memory::ProductionControl};
+    use uqa_storage::file_io::{
+        registry_for_canonical_path, test_support::during_next_transfer, FileOperation,
+    };
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("bounded-compaction.uqac.sqlite3");
+    let path = dir
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("bounded-compaction.uqac.sqlite3");
     let mut container = ContainerFile::open(path.clone(), small_chunks(None)).unwrap();
     container.set_memory_limits(8 * SMALL_CHUNK, 64 * SMALL_CHUNK);
-    for round in 1..=3_u8 {
-        for chunk in 0..256 {
-            container
-                .write_at(chunk * SMALL_CHUNK, &pattern(chunk, round))
-                .unwrap();
-        }
-        container.flush().unwrap();
-        assert!(container.cache.clean_bytes() <= 8 * SMALL_CHUNK);
-    }
+    let replacement = container.compaction_path();
+    let database = registry_for_canonical_path(&path);
+    let (record, captured) = std::sync::mpsc::channel();
+    during_next_transfer(
+        &replacement,
+        FileOperation::Write,
+        move |_, _| {
+            let rows = database
+                .snapshot(&ProductionControl::uncontrolled())
+                .unwrap()
+                .into_parts()
+                .0;
+            record.send(rows).unwrap();
+        },
+        || {
+            for round in 1..=3_u8 {
+                for chunk in 0..256 {
+                    container
+                        .write_at(chunk * SMALL_CHUNK, &pattern(chunk, round))
+                        .unwrap();
+                }
+                container.flush().unwrap();
+                assert!(container.cache.clean_bytes() <= 8 * SMALL_CHUNK);
+            }
+        },
+    );
+    let rows = captured
+        .try_recv()
+        .expect("compaction submitted a replacement-file write");
+    let [row] = rows.as_slice() else {
+        panic!("one active replacement-file write: {rows:?}")
+    };
+    assert_eq!(row.state, FileIOState::Submitted);
+    let transfer = row.transfer.as_ref().unwrap();
+    assert_eq!(transfer.path.as_ref(), replacement);
+    assert_eq!((transfer.offset, transfer.length), (0, HEADER_SIZE));
     assert!(scan_chunk_record_generations(&path).len() < 3 * 256);
     assert!(!container.needs_compaction().unwrap());
     drop(container);

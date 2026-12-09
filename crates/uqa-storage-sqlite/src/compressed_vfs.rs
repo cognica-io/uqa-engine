@@ -25,7 +25,7 @@ use std::os::raw::{c_char, c_int, c_void};
 use std::path::{Component, Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use argon2::{Argon2, Block};
@@ -64,6 +64,7 @@ mod chunk_cache;
 mod codec;
 mod compaction;
 mod container;
+mod data_file;
 mod directory_sync;
 mod file;
 mod format;
@@ -82,6 +83,7 @@ pub use registration::{register_database, register_database_with_anchor};
 use chunk_cache::ChunkCache;
 use codec::{compress_chunk, decompress_chunk, keys_from_key};
 use container::{build_commit_entry, chunk_count_for};
+use data_file::{ContainerDataFile, ContainerFileCursor};
 use directory_sync::sync_parent_directory;
 use format::{
     allocate_payload, build_entry, build_header, chunk_aad, chunk_payload_tag,
@@ -182,7 +184,7 @@ struct OpenOptionsEntry {
     key: Option<String>,
     trusted_anchor: Option<SQLiteCompressedContainerAnchor>,
     // Physical connections share authenticated local commits; registration still checks the external anchor.
-    live_anchor: Arc<Mutex<Option<SQLiteCompressedContainerAnchor>>>,
+    live_anchor: Arc<RwLock<Option<SQLiteCompressedContainerAnchor>>>,
 }
 
 #[derive(Debug)]
@@ -242,9 +244,9 @@ struct AuthenticatedChunkRecord {
 
 #[derive(Debug)]
 struct ContainerFile {
-    path: PathBuf,
-    committed_file: Option<File>,
-    live_anchor: Option<Arc<Mutex<Option<SQLiteCompressedContainerAnchor>>>>,
+    path: data_file::DataFilePath,
+    committed_file: Option<ContainerDataFile>,
+    live_anchor: Option<Arc<RwLock<Option<SQLiteCompressedContainerAnchor>>>>,
     logical_len: usize,
     append_offset: u64,
     chunks: BTreeMap<u64, ChunkEntry>,
@@ -282,8 +284,8 @@ enum VfsFile {
 
 #[derive(Debug)]
 struct PlainFile {
-    path: PathBuf,
-    file: File,
+    path: data_file::DataFilePath,
+    file: ContainerDataFile,
 }
 
 static REGISTRY: OnceLock<Mutex<BTreeMap<String, OpenOptionsEntry>>> = OnceLock::new();

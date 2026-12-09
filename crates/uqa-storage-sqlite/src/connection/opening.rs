@@ -85,7 +85,10 @@ impl ConnectionSpec {
         }
         match self {
             Self::File { path, key } | Self::Auxiliary { path, key } => {
-                let conn = Connection::open_with_flags(path, flags)?;
+                let conn = match self {
+                    Self::File { .. } => crate::observed_vfs::open(path, flags)?,
+                    _ => Connection::open_with_flags(path, flags)?,
+                };
                 if let Some(key) = key {
                     key.apply(&conn)?;
                 }

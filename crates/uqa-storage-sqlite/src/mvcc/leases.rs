@@ -10,10 +10,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs::{File, OpenOptions},
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, OnceLock,
-    },
+    sync::{Arc, OnceLock},
 };
 
 use parking_lot::Mutex;
@@ -24,7 +21,10 @@ use uqa_storage::{
     read_control::StorageReadControl,
 };
 
-const ADMISSION: u64 = 0;
+mod admission;
+use admission::LocalAdmission;
+pub(crate) use admission::NativeLeaseAdmission;
+
 const HEADER: u64 = 8;
 const HEADER_SIZE: usize = 32;
 const SLOT_BASE: u64 = 64;
@@ -51,7 +51,8 @@ struct State {
     path: PathBuf,
     file: File,
     namespace: LeaseNamespace,
-    admitted: AtomicBool,
+    admitted: Mutex<LocalAdmission>,
+    publication: Mutex<()>,
     occupied: Mutex<BTreeMap<u32, u64>>,
 }
 
@@ -95,14 +96,6 @@ impl Drop for FileHandle {
 /// The registry retains one native descriptor until its last transport and lease are gone. Closing a second descriptor for the same file would release POSIX process locks, including locks owned by another live adapter.
 #[derive(Clone)]
 pub(crate) struct NativeLeaseFile(FileHandle);
-
-pub(crate) struct NativeLeaseAdmission(NativeLeaseFile);
-
-impl Drop for NativeLeaseAdmission {
-    fn drop(&mut self) {
-        self.0.release_admission();
-    }
-}
 
 pub(crate) struct NativeLease<T> {
     state: FileHandle,
@@ -152,83 +145,12 @@ impl NativeLeaseFile {
             path: path.clone(),
             file,
             namespace,
-            admitted: AtomicBool::new(false),
+            admitted: Mutex::default(),
+            publication: Mutex::default(),
             occupied: Mutex::new(BTreeMap::new()),
         });
         files.insert(path, Arc::clone(&state));
         Ok(Self(FileHandle(Some(state))))
-    }
-
-    pub(crate) fn admit(
-        &self,
-        control: &StorageReadControl,
-    ) -> VersionResult<NativeLeaseAdmission> {
-        self.acquire_admission(control)?;
-        Ok(NativeLeaseAdmission(self.clone()))
-    }
-
-    /// Split admission is used by the common snapshot transport's own scope guard.
-    pub(super) fn acquire_admission(&self, control: &StorageReadControl) -> VersionResult<()> {
-        while !self.try_acquire_admission(control)? {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        Ok(())
-    }
-
-    /// Optional maintenance must yield to another admission, including one already held by restoration.
-    pub(crate) fn try_admit(
-        &self,
-        control: &StorageReadControl,
-    ) -> VersionResult<Option<NativeLeaseAdmission>> {
-        Ok(self
-            .try_acquire_admission(control)?
-            .then(|| NativeLeaseAdmission(self.clone())))
-    }
-
-    fn try_acquire_admission(&self, control: &StorageReadControl) -> VersionResult<bool> {
-        control.cancellation().check()?;
-        if self
-            .0
-            .admitted
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            return Ok(false);
-        }
-        if let Err(error) = try_lock_byte(&self.0.file, ADMISSION, true) {
-            self.0.admitted.store(false, Ordering::Release);
-            return if lock_would_block(&error) {
-                Ok(false)
-            } else {
-                Err(io_error(error))
-            };
-        }
-        let result = (|| {
-            let (namespace, count) = self.0.header()?;
-            if namespace != self.0.namespace {
-                let mut live = false;
-                self.0.visit(count, control, &mut |_| {
-                    live = true;
-                    Ok(())
-                })?;
-                if live {
-                    return Err(VersionError::WrongDatabase);
-                }
-                self.0.publish_header(0)?;
-            } else if self.0.file.metadata().map_err(io_error)?.len() == 0 {
-                self.0.publish_header(0)?;
-            }
-            Ok(true)
-        })();
-        if result.is_err() {
-            self.release_admission();
-        }
-        result
-    }
-
-    pub(super) fn release_admission(&self) {
-        let _ = unlock_byte(&self.0.file, ADMISSION);
-        self.0.admitted.store(false, Ordering::Release);
     }
 
     /// Retain a tag while admitted. Reusing a free slot never makes its previous tag live again.

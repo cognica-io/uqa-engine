@@ -23,6 +23,16 @@ struct Peer {
 }
 
 impl Peer {
+    fn finish_capture(&mut self, killed: bool) {
+        if killed {
+            self.child.kill().unwrap();
+            assert!(!self.child.wait().unwrap().success());
+        } else {
+            self.command("publish", "capture-published");
+            self.command("release", "lease-released");
+        }
+    }
+
     fn start(path: &Path, mode: usize) -> Self {
         let (_, test) = concat!(
             module_path!(),
@@ -91,8 +101,23 @@ fn child(path: &Path, mode: usize) {
     let control = control();
     let mut snapshot = Some(store.snapshot(&control).unwrap());
     event("lease-ready");
-    for line in std::io::stdin().lock().lines() {
+    let input = std::io::stdin();
+    let mut commands = input.lock().lines();
+    while let Some(line) = commands.next() {
         match line.unwrap().as_str() {
+            "capture" => {
+                let retained = snapshot.as_ref().unwrap().sequence();
+                let lease = store
+                    .snapshots
+                    .capture(&super::control(), || {
+                        event("capture-reading");
+                        assert_eq!(commands.next().unwrap().unwrap(), "publish");
+                        Ok(retained)
+                    })
+                    .unwrap();
+                assert_eq!(lease.sequence(), retained);
+                event("capture-published");
+            }
             "check" => {
                 assert_eq!(
                     &***snapshot
@@ -174,12 +199,21 @@ fn live_and_dead_processes_define_the_retention_horizon() {
             ));
             assert_eq!(store.reclaim_versions(&control).unwrap(), 0);
             peer.command("check", "old-visible");
-            if killed {
-                peer.child.kill().unwrap();
-                assert!(!peer.child.wait().unwrap().success());
-            } else {
-                peer.command("release", "lease-released");
-            }
+            // Both processes can read a boundary at once and publish independently. Until the last capture exits, a collector or restore in either process must wait.
+            let file = crate::mvcc::retention::lease_file(&path, store.identity).unwrap();
+            let own = store
+                .snapshots
+                .capture(&control, || {
+                    assert!(file.try_admit(&control)?.is_none());
+                    peer.command("capture", "capture-reading");
+                    Ok(deleted.sequence)
+                })
+                .unwrap();
+            assert_eq!(own.sequence(), store.snapshot(&control).unwrap().sequence());
+            assert!(file.try_admit(&control).unwrap().is_none());
+            drop(own);
+            peer.finish_capture(killed);
+            assert!(file.try_admit(&control).unwrap().is_some());
             assert_eq!(store.reclaim_versions(&control).unwrap(), 1);
             assert!(matches!(
                 store.reclaim_tombstones(&request, &control).unwrap(),

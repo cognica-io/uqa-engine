@@ -73,6 +73,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage
 
 [dev-dependencies]
 allocation-counter = "=0.8.1"
+uqa-storage = { workspace = true, features = ["test-support"] }
 regex = { workspace = true }
 rstest = { workspace = true }
 uqa-storage-redb = { workspace = true, features = ["test-support"] }

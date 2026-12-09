@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Shared bytes of a local coordination file, accessed only under its external lock.
+//! Shared bytes of a local coordination file, with locked copies or aligned atomic words.
 
 use std::{fs::File, io, os::fd::AsRawFd, ptr::NonNull};
 
@@ -28,6 +28,13 @@ impl SharedFileMapping {
     /// The existing file bytes and length are preserved, as is its seek position.
     /// Unsupported filesystems or allocation failures should use positioned I/O.
     pub fn new(file: &File, length: usize) -> io::Result<Self> {
+        let mapping = Self::map_reserved(file, length)?;
+        allocation::reserve(file, length)?;
+        Ok(mapping)
+    }
+
+    /// Attach to a prefix whose owner already reserved its backing blocks. This does not write to the file or change its seek position.
+    pub(crate) fn map_reserved(file: &File, length: usize) -> io::Result<Self> {
         let metadata = file.metadata()?;
         if !metadata.is_file()
             || length == 0
@@ -40,7 +47,6 @@ impl SharedFileMapping {
             ));
         }
         require_local_filesystem(file)?;
-        allocation::reserve(file, length)?;
         // SAFETY: mmap borrows an open read/write file, with a checked nonzero
         // existing extent; it creates a new mapping without replacing any address.
         let address = unsafe {
@@ -80,6 +86,28 @@ impl SharedFileMapping {
     fn start(&self, offset: u64, length: usize) -> Option<usize> {
         let start = usize::try_from(offset).ok()?;
         (start.checked_add(length)? <= self.length).then_some(start)
+    }
+
+    /// Borrow a single aligned word in the shared mapping.
+    ///
+    /// # Safety
+    /// The file must cover the reserved extent for the lifetime of the reference. Every concurrent access to these bytes must use an atomic word of the same width.
+    #[cfg(target_has_atomic = "64")]
+    pub(crate) unsafe fn atomic_word(
+        &self,
+        offset: usize,
+    ) -> Option<&std::sync::atomic::AtomicU64> {
+        use std::sync::atomic::AtomicU64;
+        let start = self.start(u64::try_from(offset).ok()?, size_of::<AtomicU64>())?;
+        // SAFETY: start is within the live mapped extent. Check alignment before forming an atomic reference.
+        let pointer = unsafe { self.address.as_ptr().add(start) };
+        if pointer.align_offset(align_of::<AtomicU64>()) != 0 {
+            return None;
+        }
+        // SAFETY: the caller provides word-sized atomic access and a stable extent.
+        #[allow(clippy::cast_ptr_alignment)]
+        // The actual mapped address and offset passed the alignment check.
+        Some(unsafe { AtomicU64::from_ptr(pointer.cast()) })
     }
 
     /// Copy a mapped range, returning false if it is outside this mapping.

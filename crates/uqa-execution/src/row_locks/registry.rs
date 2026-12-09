@@ -12,6 +12,7 @@ use super::{
     RwLock, SQLError, Weak,
 };
 
+use uqa_core::io_usage::active::ActiveIORegistry;
 use uqa_storage::catalog::RelationCatalogPositions;
 
 static DATABASE_MANAGERS: OnceLock<Mutex<HashMap<ManagerIdentity, Weak<RowLockManager>>>> =
@@ -25,26 +26,12 @@ impl Default for RowLockManager {
 
 impl RowLockManager {
     pub fn new() -> Self {
-        Self::with_cross_attachment(None)
-    }
-
-    fn with_cross_attachment(cross: Option<CrossAttachment>) -> Self {
-        Self::with_catalog_state(
-            cross,
-            crate::catalog::identity::CatalogOidCounter::default(),
-            None,
-            RelationCatalogPositions::default(),
-        )
+        Self::with_catalog_oids(crate::catalog::identity::CatalogOidCounter::default())
     }
 
     /// Construct an independent memory database's concurrency state around its admitted catalog counter. Sessions, transaction history, locks and change tracking all start fresh.
     pub fn with_catalog_oids(catalog_oids: crate::catalog::identity::CatalogOidCounter) -> Self {
-        Self::with_catalog_state(
-            None,
-            catalog_oids,
-            None,
-            RelationCatalogPositions::default(),
-        )
+        Self::with_catalog_positions(catalog_oids, None)
     }
 
     /// Restore memory allocation floors into a fresh lock manager.
@@ -52,12 +39,7 @@ impl RowLockManager {
         oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
     ) -> Self {
-        Self::with_catalog_state(
-            None,
-            oids,
-            namespace_end,
-            RelationCatalogPositions::default(),
-        )
+        Self::with_relation_positions(oids, namespace_end, RelationCatalogPositions::default())
     }
 
     pub fn with_relation_positions(
@@ -65,7 +47,7 @@ impl RowLockManager {
         namespace_end: Option<uqa_storage::TupleLocation>,
         relation_ends: RelationCatalogPositions,
     ) -> Self {
-        Self::with_catalog_state(None, oids, namespace_end, relation_ends)
+        Self::with_catalog_state(None, Arc::default(), oids, namespace_end, relation_ends)
     }
 
     pub const fn relation_heaps(
@@ -78,8 +60,13 @@ impl RowLockManager {
         &self.namespace_heap
     }
 
+    pub fn active_io(&self) -> &Arc<ActiveIORegistry> {
+        &self.active_io
+    }
+
     fn with_catalog_state(
         cross: Option<CrossAttachment>,
+        active_io: Arc<ActiveIORegistry>,
         catalog_oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
         relation_ends: RelationCatalogPositions,
@@ -117,6 +104,7 @@ impl RowLockManager {
                 change_epoch: 0,
                 active_change_observers: 0,
             }),
+            active_io,
             wake: Condvar::new(),
             cross,
         }
@@ -138,10 +126,17 @@ impl RowLockManager {
             let _ = (path, key);
             None
         };
-        Self::with_cross_attachment(coordinator.map(|opened| match opened {
+        let cross = coordinator.map(|opened| match opened {
             Ok(coordinator) => CrossAttachment::Active(Arc::new(coordinator)),
             Err(reason) => CrossAttachment::Unavailable(reason),
-        }))
+        });
+        Self::with_catalog_state(
+            cross,
+            uqa_storage::file_io::registry_for_canonical_path(path),
+            crate::catalog::identity::CatalogOidCounter::default(),
+            None,
+            RelationCatalogPositions::default(),
+        )
     }
 
     pub fn allocate_session(&self) -> u64 {

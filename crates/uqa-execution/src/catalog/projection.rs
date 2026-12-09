@@ -19,6 +19,7 @@ use uqa_sql::catalog::constraints::ConstraintIdentity;
 
 pub use uqa_sql::catalog::domain::domain_object_oid;
 
+pub mod active_io;
 pub mod activity;
 mod identity_claims;
 mod locks;
@@ -225,6 +226,7 @@ fn select_relation_rows(
         VirtualRelation::PgBackendMemoryContexts => {
             super::backend_memory::catalog_rows(projection.session)?
         }
+        VirtualRelation::PgAIOs => return active_io::rows(context).map(CatalogRows::Stream),
         VirtualRelation::PgShmemAllocations | VirtualRelation::PgShmemAllocationsNUMA => {
             shared_memory::rows(
                 context,

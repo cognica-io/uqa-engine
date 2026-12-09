@@ -74,6 +74,7 @@ impl Drop for RequestScope {
 #[derive(Default)]
 pub struct QueryDiagnostics {
     identity: Arc<SessionIdentity>,
+    backend: Option<uqa_core::io_usage::active::BackendIO>,
     inherited: Option<CapturedDiagnostics>,
     retained_control: Option<StorageReadControl>,
     inherited_io: IOContext,
@@ -87,6 +88,7 @@ impl QueryDiagnostics {
                 io_timing,
                 next_instance: std::sync::atomic::AtomicU64::new(0),
             }),
+            backend: None,
             inherited: None,
             retained_control: None,
             inherited_io: IOContext::default(),
@@ -99,8 +101,17 @@ impl QueryDiagnostics {
             .load(std::sync::atomic::Ordering::Acquire)
     }
 
+    pub fn attach_io_backend(&mut self, backend: uqa_core::io_usage::active::BackendIO) {
+        self.backend = Some(backend);
+    }
+
     /// Select this session's active operation, including an explicit worker request. A different session on the same thread never inherits its I/O counters.
     pub fn io_context(&self) -> IOContext {
+        self.observation_context()
+            .with_backend(self.backend.clone())
+    }
+
+    fn observation_context(&self) -> IOContext {
         let collector = self.capture();
         let Some(root) = collector
             .as_ref()
@@ -226,6 +237,7 @@ impl QueryDiagnostics {
     pub fn fork(&self) -> Self {
         Self {
             identity: Arc::clone(&self.identity),
+            backend: self.backend.clone(),
             inherited: self.capture(),
             retained_control: self.retained_control.clone(),
             inherited_io: self.io_context(),
@@ -236,6 +248,7 @@ impl QueryDiagnostics {
     pub fn fork_with_control(&self, control: StorageReadControl) -> Self {
         Self {
             identity: Arc::clone(&self.identity),
+            backend: self.backend.clone(),
             inherited: self.capture(),
             retained_control: Some(control),
             inherited_io: self.io_context(),

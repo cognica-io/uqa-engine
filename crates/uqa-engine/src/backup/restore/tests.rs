@@ -389,6 +389,7 @@ fn memory_restore_job_admission_preserves_authority_and_transaction_failures() {
     assert_eq!(denied.memory().used(), 0);
 }
 
+mod active_io;
 mod analyzer_resources;
 mod anonymous_records;
 mod application_priority;

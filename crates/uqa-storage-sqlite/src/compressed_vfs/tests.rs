@@ -208,16 +208,7 @@ fn failed_exclusive_upgrade_preserves_the_existing_shared_lock() {
             .open(&lock_path)
             .unwrap()
     };
-    let data = || PlainFile {
-        path: data_path.clone(),
-        file: OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&data_path)
-            .unwrap(),
-    };
+    let data = || PlainFile::open(data_path.clone().into(), false, true).unwrap();
     let mut first_handle = Box::new(FileHandle {
         file: VfsFile::Plain(data()),
         locks: FileLocks::open(&data_path, false).unwrap(),
@@ -548,7 +539,7 @@ fn compaction_state_survives_parent_directory_sync_failure(#[case] key: Option<&
         .unwrap();
     container.flush().unwrap();
     if key.is_some() {
-        *options.live_anchor.lock().unwrap() = Some(container.authenticated_anchor());
+        *options.live_anchor.write().unwrap() = Some(container.authenticated_anchor());
         container.live_anchor = Some(options.live_anchor.clone());
     }
     super::directory_sync::FAIL_NEXT_PARENT_SYNC.with(|flag| flag.set(true));
@@ -570,7 +561,7 @@ fn compaction_state_survives_parent_directory_sync_failure(#[case] key: Option<&
         }
         if key.is_some() {
             assert_eq!(
-                *options.live_anchor.lock().unwrap(),
+                *options.live_anchor.read().unwrap(),
                 Some(container.authenticated_anchor())
             );
         }

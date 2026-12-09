@@ -14,6 +14,9 @@ use uqa_core::Value;
 use uqa_engine::Engine;
 use uqa_sql::SQLParam;
 
+#[path = "cross_process/active_io.rs"]
+mod active_io;
+
 const DATABASE: &str = "UQA_TEST_ACTIVITY_DATABASE";
 const PROVIDER: &str = "UQA_TEST_ACTIVITY_PROVIDER";
 const ENCRYPTED: &str = "UQA_TEST_ACTIVITY_ENCRYPTED";
@@ -55,6 +58,7 @@ fn activity_client_process() {
     std::fs::rename(started, ready).unwrap();
     while let Some(command) = next_command() {
         match command.as_str() {
+            "read" => active_io::read_in_peer(&peer, &database),
             "sleep" => {
                 let cancellation = peer.cancellation_token();
                 let controller = std::thread::spawn(move || {
@@ -96,6 +100,7 @@ impl Client {
                 .args([
                     "--ignored",
                     "--exact",
+                    "--nocapture",
                     &format!("{module}::activity_client_process"),
                 ])
                 .env(DATABASE, database)

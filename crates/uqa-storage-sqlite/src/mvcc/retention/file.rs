@@ -16,8 +16,8 @@ use std::{
 };
 use uqa_storage::{
     mvcc::{
-        CommitSequence, DatabaseId, MetadataEpoch, SnapshotBoundary, SnapshotLeaseTransport,
-        SnapshotRegistry, VersionError, VersionResult,
+        CommitSequence, DatabaseId, MetadataEpoch, SnapshotBoundary, SnapshotCaptureAdmission,
+        SnapshotLeaseTransport, SnapshotRegistry, VersionError, VersionResult,
     },
     read_control::StorageReadControl,
 };
@@ -120,6 +120,16 @@ struct Transport<B> {
     boundary: PhantomData<B>,
 }
 
+impl<B: NativeBoundary> SnapshotCaptureAdmission for Transport<B> {
+    fn acquire_capture(&self, control: &StorageReadControl) -> VersionResult<()> {
+        self.file.acquire_capture(control)
+    }
+
+    fn release_capture(&self) {
+        self.file.release_admission();
+    }
+}
+
 impl<B: NativeBoundary> SnapshotLeaseTransport<B> for Transport<B> {
     fn acquire_admission(&self, control: &StorageReadControl) -> VersionResult<()> {
         self.file.acquire_admission(control)
@@ -127,12 +137,15 @@ impl<B: NativeBoundary> SnapshotLeaseTransport<B> for Transport<B> {
     fn release_admission(&self) {
         self.file.release_admission();
     }
+    fn shared_capture(&self) -> Option<&dyn SnapshotCaptureAdmission> {
+        Some(self)
+    }
     fn retain(
         &self,
         sequence: B,
         control: &StorageReadControl,
     ) -> VersionResult<Box<dyn Send + Sync>> {
-        self.file.retain(sequence.encode(), control)
+        self.file.retain_snapshot(sequence.encode(), control)
     }
     fn oldest(&self, control: &StorageReadControl) -> VersionResult<Option<B>> {
         let mut oldest = None;

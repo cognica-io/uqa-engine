@@ -25,6 +25,7 @@ pub mod clustered_postings;
 pub mod diskann_index;
 pub mod document_store;
 pub mod encryption_key;
+pub mod file_io;
 pub use encryption_key::StorageEncryptionKey;
 pub mod hnsw_index;
 pub mod image_io;

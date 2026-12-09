@@ -158,7 +158,8 @@ impl SystemRelation {
                 Self::Projected(
                     VirtualRelation::PgBackendMemoryContexts
                     | VirtualRelation::PgShmemAllocations
-                    | VirtualRelation::PgShmemAllocationsNUMA,
+                    | VirtualRelation::PgShmemAllocationsNUMA
+                    | VirtualRelation::PgAIOs,
                 ) => Some(uqa_core::catalog_role::PredefinedRole::READ_ALL_STATS.identity),
                 _ => None,
             },

@@ -63,7 +63,7 @@ fn register_database_options(
     {
         let mut live = entry
             .live_anchor
-            .lock()
+            .write()
             .map_err(|_| "compressed container anchor poisoned")?;
         let admitted = merge_anchors(*live, entry.trusted_anchor)?;
         if trusted_anchor.is_some() && trusted_anchor != admitted {
@@ -168,14 +168,8 @@ fn ensure_registered() -> std::result::Result<(), c_int> {
                     xGetSystemCall: None,
                     xNextSystemCall: None,
                 });
-                let leaked = Box::leak(vfs);
-                // SAFETY: `leaked` points to a process-lifetime sqlite3_vfs
-                // value whose callback function pointers and name also have
-                // process lifetime.
-                let rc = unsafe { ffi::sqlite3_vfs_register(leaked, 0) };
-                if rc != ffi::SQLITE_OK {
-                    return Err(rc);
-                }
+                // SAFETY: the table's callbacks and name have process lifetime.
+                unsafe { crate::vfs_registration::register(vfs) }?;
             }
             Ok(())
         })
@@ -212,13 +206,6 @@ pub(super) fn options_for_path(path: &Path) -> std::io::Result<OpenOptionsEntry>
         .map_err(|_| invalid_data("vfs registry poisoned"))?;
     if let Some(options) = registry.get(&normalized) {
         return Ok(options.clone());
-    }
-    for suffix in ["-journal", "-wal", "-shm"] {
-        if let Some(base) = normalized.strip_suffix(suffix) {
-            if let Some(options) = registry.get(base) {
-                return Ok(options.clone());
-            }
-        }
     }
     Ok(OpenOptionsEntry {
         compression: SQLiteCompressionOptions::default(),

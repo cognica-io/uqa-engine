@@ -39,32 +39,42 @@ unsafe fn open_file(
     out_flags: *mut c_int,
     scope: OpenScope,
 ) -> c_int {
-    let path = if name.is_null() {
-        match temp_path() {
+    // SQLite retains its xOpen filename while the file is open. An unnamed temporary file has no owner.
+    let filename = (!name.is_null()).then(|| unsafe { CStr::from_ptr(name) });
+    let path = match filename {
+        None => match temp_path() {
             Ok(path) => path,
             Err(_) => return ffi::SQLITE_CANTOPEN,
-        }
-    } else {
-        match unsafe { CStr::from_ptr(name) }.to_str() {
+        },
+        Some(name) => match name.to_str() {
             Ok(path) => PathBuf::from(path),
             Err(_) => return ffi::SQLITE_CANTOPEN,
-        }
+        },
     };
     let normalized = match normalize_path(&path) {
         Ok(path) => PathBuf::from(path),
         Err(_) => return ffi::SQLITE_CANTOPEN,
     };
-    let Ok(options) = options_for_path(&normalized) else {
+    let owner = filename
+        .and_then(|name| unsafe { crate::vfs_filename::DatabaseFilename::from_open(name, flags) });
+    let Ok(options) = options_for_path(
+        owner
+            .as_ref()
+            .map_or(normalized.as_path(), |owner| owner.database),
+    ) else {
         return ffi::SQLITE_CANTOPEN;
     };
     let read_only = flags & ffi::SQLITE_OPEN_READONLY != 0;
-    let delete_on_close = flags & ffi::SQLITE_OPEN_DELETEONCLOSE != 0 || name.is_null();
+    let delete_on_close = flags & ffi::SQLITE_OPEN_DELETEONCLOSE != 0 || filename.is_none();
     if flags & ffi::SQLITE_OPEN_CREATE == 0 && !normalized.exists() {
         return ffi::SQLITE_CANTOPEN;
     }
     let open_result = FileLocks::open(&normalized, read_only).and_then(|locks| {
-        VfsFile::open(normalized, options, flags, read_only, scope)
-            .map(|container| (container, locks))
+        let path = super::data_file::DataFilePath::new(
+            normalized,
+            owner.and_then(|owner| owner.requests()),
+        );
+        VfsFile::open(path, options, flags, read_only, scope).map(|container| (container, locks))
     });
     let compressed = file.cast::<CompressedSQLiteFile>();
     unsafe {

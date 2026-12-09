@@ -32,6 +32,13 @@ impl TableFunctionSession for Engine {
     ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
         uqa_execution::catalog::backend_memory::stream(self, control)
     }
+
+    fn active_io_rows(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::active_io::stream(&self.catalog_execution(), control)
+    }
     fn shared_memory_rows(
         &self,
         view: uqa_sql::catalog::shared_memory::SharedMemoryView,

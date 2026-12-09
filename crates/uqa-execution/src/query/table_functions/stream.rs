@@ -328,6 +328,7 @@ fn lock_observation_rows(
         (LockObservation::BackendMemoryContexts, []) => {
             context.session.backend_memory_rows(control)
         }
+        (LockObservation::ActiveIO, []) => context.session.active_io_rows(control),
         (LockObservation::SharedMemoryAllocations, []) => context.session.shared_memory_rows(
             uqa_sql::catalog::shared_memory::SharedMemoryView::Allocations,
             control,

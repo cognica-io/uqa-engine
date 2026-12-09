@@ -14,6 +14,7 @@
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod backup_target;
 mod error;
+mod file;
 mod mvcc;
 
 use std::path::{Path, PathBuf};
@@ -23,7 +24,7 @@ use redb::Database;
 use uqa_storage::{
     CatalogFacade, KeyValueCatalog, KeyValueStorageBackend, KeyValueStore,
     PersistentStorageBackend, PersistentStorageIdentity, PersistentStorageProvider,
-    PersistentStorageSession, StorageBackendError, StorageBackendResult,
+    PersistentStorageSession, StorageBackendResult,
 };
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
@@ -73,10 +74,11 @@ impl RedbStorage {
         options: VersionedSessionOptions,
         builder: &redb::Builder,
     ) -> StorageBackendResult<Self> {
-        let database = Arc::new(builder.create(path).map_err(redb_error)?);
-        let records = RedbRecordStore::new(database)
+        let (database, identity) =
+            file::open(builder, path, file::OpenMode::Create).map_err(redb_error)?;
+        let records = RedbRecordStore::new(Arc::new(database))
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-        Self::from_records(path, records, options)
+        Self::from_records(identity, records, options)
     }
 
     /// Open a closed, consistent backup as a new database history. Every prior provider, session, snapshot and serializable participant for `path` must be closed; redb's exclusive file ownership enforces this before any restore mutation.
@@ -90,26 +92,21 @@ impl RedbStorage {
     ) -> StorageBackendResult<Self> {
         control.check()?;
         let path = path.as_ref();
-        let database = Database::open(path).map_err(redb_error)?;
+        let (database, identity) =
+            file::open(&Database::builder(), path, file::OpenMode::Existing).map_err(redb_error)?;
         let records = mvcc::restore::open(database, request, control)
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-        Self::from_records(path, records, options)
+        Self::from_records(identity, records, options)
     }
 
     fn from_records(
-        path: &Path,
+        identity: PathBuf,
         records: RedbRecordStore,
         options: VersionedSessionOptions,
     ) -> StorageBackendResult<Self> {
         records
             .migrate_key_value()
             .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
-        let identity = std::fs::canonicalize(path).map_err(|error| {
-            StorageBackendError::Other(format!(
-                "canonicalize redb database `{}`: {error}",
-                path.display()
-            ))
-        })?;
         Ok(Self {
             records: Arc::new(records),
             identity,

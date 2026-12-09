@@ -15,6 +15,11 @@ use uqa_sql::{
 };
 
 pub trait CatalogSession: Sync {
+    /// Retain the invoking query's allowance and cancellation while a live catalog scans native resources.
+    fn catalog_row_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        self.check_interrupt()?;
+        Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
+    }
     fn check_interrupt(&self) -> Result<(), uqa_core::QueryCancelled> {
         Ok(())
     }
