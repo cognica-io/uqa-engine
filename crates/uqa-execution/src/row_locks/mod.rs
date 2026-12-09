@@ -116,6 +116,7 @@ pub struct RowLockManager {
     change_gate: RwLock<()>,
     change_preparation: RwLock<()>,
     state: Mutex<LockTable>,
+    active_io: Arc<uqa_core::io_usage::active::ActiveIORegistry>,
     temporary_roles: Mutex<HashMap<u64, std::collections::BTreeSet<u32>>>,
     /// Held while one sequence's position is read and advanced; it also holds the positions of a database without a lock sidecar.
     sequence_positions: Mutex<sequence_positions::LocalSequencePositions>,

@@ -123,7 +123,8 @@ syntax_enum!(crate::catalog::lock_observation::LockObservation {
     MultiXactMembers,
     Activity,
     SharedMemoryAllocations,
-    SharedMemoryAllocationsNUMA
+    SharedMemoryAllocationsNUMA,
+    ActiveIO
 });
 
 syntax_enum!(crate::catalog::builtin_routines::BackendFunction {

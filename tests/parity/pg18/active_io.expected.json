@@ -1,0 +1,1072 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_aios'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relacl"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "12355",
+              "pg_aios",
+              "v",
+              "12357",
+              "12356",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "aio_definition"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_aios'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 15"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "pid",
+              "23",
+              "f"
+            ],
+            [
+              "2",
+              "io_id",
+              "23",
+              "f"
+            ],
+            [
+              "3",
+              "io_generation",
+              "20",
+              "f"
+            ],
+            [
+              "4",
+              "state",
+              "25",
+              "f"
+            ],
+            [
+              "5",
+              "operation",
+              "25",
+              "f"
+            ],
+            [
+              "6",
+              "off",
+              "20",
+              "f"
+            ],
+            [
+              "7",
+              "length",
+              "20",
+              "f"
+            ],
+            [
+              "8",
+              "target",
+              "25",
+              "f"
+            ],
+            [
+              "9",
+              "handle_data_len",
+              "21",
+              "f"
+            ],
+            [
+              "10",
+              "raw_result",
+              "23",
+              "f"
+            ],
+            [
+              "11",
+              "result",
+              "25",
+              "f"
+            ],
+            [
+              "12",
+              "target_desc",
+              "25",
+              "f"
+            ],
+            [
+              "13",
+              "f_sync",
+              "16",
+              "f"
+            ],
+            [
+              "14",
+              "f_localmem",
+              "16",
+              "f"
+            ],
+            [
+              "15",
+              "f_buffered",
+              "16",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "aio_fields"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proretset,provolatile,proparallel,proisstrict,proacl::text,proargmodes::text,proallargtypes::text,proargnames::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_aios()'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proretset",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "proacl",
+            "proargmodes",
+            "proallargtypes",
+            "proargnames"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            18,
+            18,
+            16,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "6399",
+              "pg_get_aios",
+              "2249",
+              "t",
+              "v",
+              "r",
+              "t",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}",
+              "{o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}",
+              "{23,23,20,25,25,20,20,25,21,23,25,25,16,16,16}",
+              "{pid,io_id,io_generation,state,operation,off,length,target,handle_data_len,raw_result,result,target_desc,f_sync,f_localmem,f_buffered}"
+            ]
+          ]
+        }
+      ],
+      "id": "aio_function"
+    },
+    {
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_class'::regclass AND objoid='pg_catalog.pg_aios'::regclass) OR (classoid='pg_catalog.pg_proc'::regclass AND objoid='pg_catalog.pg_get_aios()'::regprocedure) ORDER BY classoid,objoid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "classoid",
+            "objoid",
+            "initprivs"
+          ],
+          "type_oids": [
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1255",
+              "6399",
+              "{uqa=X/uqa,pg_read_all_stats=X/uqa}"
+            ],
+            [
+              "1259",
+              "12355",
+              "{uqa=arwdDxtm/uqa,pg_read_all_stats=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "id": "aio_initial"
+    },
+    {
+      "sql": "SELECT * FROM pg_aios LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "view_descriptor"
+    },
+    {
+      "sql": "SELECT * FROM pg_get_aios() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "function_descriptor"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "idle_view"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "idle_function"
+    },
+    {
+      "sql": "CREATE VIEW public.saved_io_handles AS SELECT pid,io_id,state,operation,off,length,target FROM pg_catalog.pg_aios",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "stored"
+    },
+    {
+      "sql": "SELECT * FROM public.saved_io_handles WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target"
+          ],
+          "type_oids": [
+            23,
+            23,
+            25,
+            25,
+            20,
+            20,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "id": "stored_idle"
+    },
+    {
+      "sql": "CREATE ROLE aio_observer",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "role_create"
+    },
+    {
+      "sql": "SET ROLE aio_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "initial_user"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "view_read",
+            "fn_execute"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "initial_acl"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_aios",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "initial_view"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_aios",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "initial_function"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_initial"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_aios TO aio_observer",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "grant_view"
+    },
+    {
+      "sql": "SET ROLE aio_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_view"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "view_read",
+            "fn_execute"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "view_only_acl"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_aios",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "view_only_read"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_aios",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "view_only_function"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_view"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_aios FROM aio_observer",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "revoke_view"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_aios() TO aio_observer",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "grant_function"
+    },
+    {
+      "sql": "SET ROLE aio_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_function"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "view_read",
+            "fn_execute"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "function_only_acl"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_aios",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "function_only_read"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "function_only_direct"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_function"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_aios() FROM aio_observer",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "revoke_function"
+    },
+    {
+      "sql": "GRANT pg_read_all_stats TO aio_observer",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "grant_stats"
+    },
+    {
+      "sql": "SET ROLE aio_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_stats"
+    },
+    {
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "view_read",
+            "fn_execute"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "stats_acl"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "stats_view"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "io_id",
+            "io_generation",
+            "state",
+            "operation",
+            "off",
+            "length",
+            "target",
+            "handle_data_len",
+            "raw_result",
+            "result",
+            "target_desc",
+            "f_sync",
+            "f_localmem",
+            "f_buffered"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20,
+            25,
+            25,
+            20,
+            20,
+            25,
+            21,
+            23,
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "id": "stats_function"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_stats"
+    },
+    {
+      "sql": "REVOKE pg_read_all_stats FROM aio_observer",
+      "command_tags": [
+        "REVOKE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "revoke_stats"
+    },
+    {
+      "sql": "DROP ROLE aio_observer",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "role_drop"
+    },
+    {
+      "sql": "DROP VIEW public.saved_io_handles",
+      "command_tags": [
+        "DROP VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "stored_drop"
+    }
+  ],
+  "provenance": {
+    "reference": "PostgreSQL 18.4 on Linux ARM64",
+    "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
+    "input_sha256": "9fe1db75e1e849c5d5808db80dacde3232302b2ce65905770ae8477d25315065",
+    "options": [
+      "--rows",
+      "--details"
+    ]
+  }
+}

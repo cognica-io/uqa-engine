@@ -6,6 +6,7 @@
 
 //! Catalog publication, guards, and durable Engine state.
 
+mod active_io;
 mod alteration_authority;
 mod analyzers;
 mod domains;

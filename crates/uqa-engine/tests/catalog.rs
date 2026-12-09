@@ -6,6 +6,8 @@
 
 //! Consolidated catalog, DDL, and mutation integration tests.
 
+#[path = "catalog/active_io.rs"]
+mod active_io;
 #[path = "catalog/alter_column_diagnostics.rs"]
 mod alter_column_diagnostics;
 #[path = "catalog/analyzer_revisions.rs"]

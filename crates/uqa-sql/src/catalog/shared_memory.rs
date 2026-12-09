@@ -6,8 +6,8 @@
 
 //! The shared memory views project the OUT parameters of their `PostgreSQL` catalog functions.
 
-use super::{operators::OperandType, security::builtin_routines::BuiltinRoutineIdentity};
-use crate::ColumnType;
+use super::lock_observation::fields::record;
+pub use super::lock_observation::fields::Fields;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedMemoryView {
@@ -22,27 +22,6 @@ impl SharedMemoryView {
             Self::NUMA => &NUMA,
         }
     }
-}
-
-pub struct Fields {
-    pub routine: BuiltinRoutineIdentity,
-    pub names: &'static [&'static str],
-    pub types: &'static [ColumnType],
-    pub oids: &'static [i64],
-    pub modes: &'static [&'static str],
-}
-
-macro_rules! record {
-    ($oid:literal, $function:literal; $($name:literal => $ty:ident($operand:ident)),+ $(,)?) => {{
-        const NAMES: &[&str] = &[$($name),+];
-        Fields {
-            routine: BuiltinRoutineIdentity { oid: $oid, name: $function, kind: 'f', argument_types: &[] },
-            names: NAMES,
-            types: &[$(ColumnType::$ty),+],
-            oids: &[$(OperandType::$operand as i64),+],
-            modes: &["o"; NAMES.len()],
-        }
-    }};
 }
 
 pub const ALLOCATIONS: Fields = record!(5052, "pg_get_shmem_allocations";

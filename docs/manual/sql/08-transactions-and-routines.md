@@ -81,6 +81,8 @@ WHERE pid = pg_backend_pid();
 
 A role can inspect its own sessions and sessions whose login role it inherits. Superusers and roles that inherit `pg_read_all_stats` can see all sessions. Other readers see the login and application name, a null state and the query text `<insufficient privilege>`.
 
+`pg_catalog.pg_aios` shows file reads and writes while they are in progress. Use `pid` to identify the session and `io_id` with `io_generation` to distinguish successive requests that use the same slot. The `off` and `length` columns give the byte offset and requested byte count. A database with no active file requests returns no rows. Members who inherit `pg_read_all_stats` have access by default. Reading the view requires `SELECT` on the view and `EXECUTE` on `pg_catalog.pg_get_aios()`.
+
 Join `pg_catalog.pg_stat_ssl` or `pg_catalog.pg_stat_gssapi` on `pid` to inspect the security properties supplied by the connection manager. For a local connection, `client_port` is `-1`, `client_addr` is null, and the SSL and GSS encryption flags are false.
 
 The first activity query in a transaction captures the session list, command text and state for subsequent reads. Wait events remain live. Call `pg_catalog.pg_stat_clear_snapshot()` to see new or disconnected sessions and updated commands within the same transaction. A new transaction reads a fresh snapshot.

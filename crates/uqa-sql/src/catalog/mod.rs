@@ -830,11 +830,8 @@ impl VirtualRelation {
                     visit(name, Inline(ty.clone()));
                 }
             }
-            Self::PgShmemAllocations | Self::PgShmemAllocationsNUMA => {
-                let descriptor = self
-                    .shared_memory_view()
-                    .expect("shared memory relation")
-                    .fields();
+            Self::PgShmemAllocations | Self::PgShmemAllocationsNUMA | Self::PgAIOs => {
+                let descriptor = self.observation_fields().expect("observation view");
                 for (&name, ty) in descriptor.names.iter().zip(descriptor.types) {
                     visit(name, Inline(ty.clone()));
                 }

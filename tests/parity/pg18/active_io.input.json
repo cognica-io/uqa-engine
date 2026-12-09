@@ -1,0 +1,164 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "aio_definition",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relacl::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_aios'::regclass"
+    },
+    {
+      "id": "aio_fields",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_aios'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "aio_function",
+      "sql": "SELECT oid,proname,prorettype,proretset,provolatile,proparallel,proisstrict,proacl::text,proargmodes::text,proallargtypes::text,proargnames::text FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_get_aios()'::regprocedure"
+    },
+    {
+      "id": "aio_initial",
+      "sql": "SELECT classoid,objoid,initprivs::text FROM pg_catalog.pg_init_privs WHERE (classoid='pg_catalog.pg_class'::regclass AND objoid='pg_catalog.pg_aios'::regclass) OR (classoid='pg_catalog.pg_proc'::regclass AND objoid='pg_catalog.pg_get_aios()'::regprocedure) ORDER BY classoid,objoid"
+    },
+    {
+      "id": "view_descriptor",
+      "sql": "SELECT * FROM pg_aios LIMIT 0"
+    },
+    {
+      "id": "function_descriptor",
+      "sql": "SELECT * FROM pg_get_aios() LIMIT 0"
+    },
+    {
+      "id": "idle_view",
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "idle_function",
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "stored",
+      "sql": "CREATE VIEW public.saved_io_handles AS SELECT pid,io_id,state,operation,off,length,target FROM pg_catalog.pg_aios"
+    },
+    {
+      "id": "stored_idle",
+      "sql": "SELECT * FROM public.saved_io_handles WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "role_create",
+      "sql": "CREATE ROLE aio_observer"
+    },
+    {
+      "id": "initial_user",
+      "sql": "SET ROLE aio_observer"
+    },
+    {
+      "id": "initial_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute"
+    },
+    {
+      "id": "initial_view",
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "initial_function",
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "reset_initial",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_view",
+      "sql": "GRANT SELECT ON pg_catalog.pg_aios TO aio_observer"
+    },
+    {
+      "id": "set_view",
+      "sql": "SET ROLE aio_observer"
+    },
+    {
+      "id": "view_only_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute"
+    },
+    {
+      "id": "view_only_read",
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "view_only_function",
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "reset_view",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_view",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_aios FROM aio_observer"
+    },
+    {
+      "id": "grant_function",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_aios() TO aio_observer"
+    },
+    {
+      "id": "set_function",
+      "sql": "SET ROLE aio_observer"
+    },
+    {
+      "id": "function_only_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute"
+    },
+    {
+      "id": "function_only_read",
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "function_only_direct",
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "reset_function",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_function",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_aios() FROM aio_observer"
+    },
+    {
+      "id": "grant_stats",
+      "sql": "GRANT pg_read_all_stats TO aio_observer"
+    },
+    {
+      "id": "set_stats",
+      "sql": "SET ROLE aio_observer"
+    },
+    {
+      "id": "stats_acl",
+      "sql": "SELECT has_table_privilege('pg_catalog.pg_aios','SELECT') AS view_read,has_function_privilege('pg_catalog.pg_get_aios()','EXECUTE') AS fn_execute"
+    },
+    {
+      "id": "stats_view",
+      "sql": "SELECT * FROM pg_catalog.pg_aios WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "stats_function",
+      "sql": "SELECT * FROM pg_catalog.pg_get_aios() WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "reset_stats",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_stats",
+      "sql": "REVOKE pg_read_all_stats FROM aio_observer"
+    },
+    {
+      "id": "role_drop",
+      "sql": "DROP ROLE aio_observer"
+    },
+    {
+      "id": "stored_drop",
+      "sql": "DROP VIEW public.saved_io_handles"
+    }
+  ]
+}

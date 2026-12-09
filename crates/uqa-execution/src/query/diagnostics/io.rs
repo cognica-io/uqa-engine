@@ -22,11 +22,11 @@ impl Operation {
         parent: &IOContext,
         budget: &MemoryBudget,
     ) -> Result<Option<Self>, SQLError> {
-        let Some(parent) = parent.observation() else {
+        let Some(collector) = parent.observation() else {
             return Ok(None);
         };
-        let observation = parent.child(budget)?;
-        let scope = IOContext::new(Some(observation.clone())).enter();
+        let observation = collector.child(budget)?;
+        let scope = parent.with_observation(observation.clone()).enter();
         Ok(Some(Self {
             observation,
             _scope: scope,

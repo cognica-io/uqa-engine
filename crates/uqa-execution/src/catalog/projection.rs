@@ -19,6 +19,7 @@ use uqa_sql::catalog::constraints::ConstraintIdentity;
 
 pub use uqa_sql::catalog::domain::domain_object_oid;
 
+pub mod active_io;
 pub mod activity;
 mod identity_claims;
 mod locks;
@@ -222,6 +223,7 @@ fn select_relation_rows(
         | VirtualRelation::PgStatSSL
         | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
+        VirtualRelation::PgAIOs => active_io::rows(context)?,
         VirtualRelation::PgShmemAllocations | VirtualRelation::PgShmemAllocationsNUMA => {
             shared_memory::rows(
                 context,

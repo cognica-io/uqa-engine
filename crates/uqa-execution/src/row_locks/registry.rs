@@ -78,6 +78,10 @@ impl RowLockManager {
         &self.namespace_heap
     }
 
+    pub fn active_io(&self) -> &Arc<uqa_core::io_usage::active::ActiveIORegistry> {
+        &self.active_io
+    }
+
     fn with_catalog_state(
         cross: Option<CrossAttachment>,
         catalog_oids: crate::catalog::identity::CatalogOidCounter,
@@ -117,6 +121,7 @@ impl RowLockManager {
                 change_epoch: 0,
                 active_change_observers: 0,
             }),
+            active_io: Arc::default(),
             wake: Condvar::new(),
             cross,
         }
