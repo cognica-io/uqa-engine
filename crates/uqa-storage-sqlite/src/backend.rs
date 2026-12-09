@@ -691,14 +691,15 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         Ok(())
     }
 
-    fn reclaim_document_versions(
+    fn reclaim_relation_versions(
         &self,
         _name: &str,
         namespace: uqa_storage::document_store::identifiers::DocumentIdNamespace,
+        range: uqa_storage::RelationVersionRange<'_>,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<u64>> {
         self.conn
-            .reclaim_native_document_versions(namespace, control)
+            .reclaim_native_relation_versions(namespace, range, control)
     }
 
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {

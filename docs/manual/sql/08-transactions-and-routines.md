@@ -106,6 +106,8 @@ FROM pg_catalog.pg_stat_progress_analyze;
 
 `pg_catalog.pg_stat_progress_vacuum` shows the relation being processed by an ordinary `VACUUM`. During the heap scan, `heap_blks_scanned` counts visited blocks and `heap_blks_total` gives the size of the relation in blocks. The row disappears when the operation finishes or is cancelled. Other sessions can see the backend and database. The same privileges that expose COPY progress also expose the relation, phase and counters.
 
+Use `VACUUM (INDEX_CLEANUP ON) table_name` to collect obsolete entries from the table’s stored B-tree indexes, including expression indexes. `INDEX_CLEANUP OFF` defers index cleanup while still processing the heap. Transactions with an older snapshot can continue to read their rows through either operation.
+
 ```sql execute
 SELECT pid, relid, phase, heap_blks_scanned, heap_blks_total
 FROM pg_catalog.pg_stat_progress_vacuum;

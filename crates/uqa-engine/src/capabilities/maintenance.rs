@@ -315,7 +315,7 @@ impl RelationMaintenance for Engine {
                         &table.name,
                     )?;
                 } else {
-                    engine.vacuum_heap(&table.name)?;
+                    engine.vacuum_heap(&table.name, options.index_cleanup)?;
                 }
             }
             Ok(true)

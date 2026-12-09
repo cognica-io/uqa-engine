@@ -62,19 +62,23 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
                     FROM pg_catalog.pg_stat_progress_vacuum WHERE pid=pg_backend_pid();
                 GRANT SELECT ON vacuum_work TO progress_reader;
                 CREATE TABLE backup_vacuum_rows(id integer);
+                CREATE INDEX vacuum_column ON backup_vacuum_rows(id);
+                CREATE INDEX vacuum_expression ON backup_vacuum_rows((id+1));
                 INSERT INTO backup_vacuum_rows VALUES (1),(2);
                 CREATE PROCEDURE collect_vacuum_statistics() LANGUAGE plpgsql AS
                     $$BEGIN ANALYZE (SKIP_LOCKED) backup_vacuum_rows; END$$",
                 &[],
             )
             .unwrap();
-            db.sql("VACUUM backup_vacuum_rows", &[]).unwrap();
+            db.sql("VACUUM (INDEX_CLEANUP OFF) backup_vacuum_rows", &[])
+                .unwrap();
         },
         |db| {
             db.sql("REVOKE SELECT ON vacuum_work FROM progress_reader;
                 UPDATE backup_vacuum_rows SET id=3 WHERE id=2;
                 DELETE FROM backup_vacuum_rows WHERE id=1; INSERT INTO backup_vacuum_rows VALUES (4),(5)", &[]).unwrap();
-            db.sql("VACUUM backup_vacuum_rows", &[]).unwrap();
+            db.sql("VACUUM (INDEX_CLEANUP ON) backup_vacuum_rows", &[])
+                .unwrap();
         },
         |db| {
             let measured = db.measured_relation_rows("backup_vacuum_rows").unwrap();
@@ -82,6 +86,14 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
             let query = db.sql("SELECT has_table_privilege('progress_reader','vacuum_work','SELECT') AS granted,
                 (SELECT count(*) FROM vacuum_work) AS active, histogram_bounds::text AS bounds
                 FROM pg_catalog.pg_stats WHERE schemaname='public' AND tablename='backup_vacuum_rows' AND attname='id'", &[]).unwrap();
+            let indexes = db.sql("SELECT count(*) AS n FROM pg_catalog.pg_index WHERE indrelid='backup_vacuum_rows'::regclass", &[]).unwrap();
+            assert_eq!(indexes.rows[0]["n"], Value::Int(2));
+            let values = db
+                .sql(
+                    "SELECT id FROM backup_vacuum_rows WHERE id+1 IN (2,4,6) ORDER BY id",
+                    &[],
+                )
+                .unwrap();
             db.sql("ROLLBACK", &[]).unwrap();
             let [row] = &query.rows[..] else {
                 panic!("expected one distribution")
@@ -91,6 +103,11 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
                 row["active"].clone(),
                 row["bounds"].clone(),
                 measured,
+                values
+                    .rows
+                    .into_iter()
+                    .map(|row| row["id"].clone())
+                    .collect::<Vec<_>>(),
             )
         },
     );
@@ -100,7 +117,8 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
             Value::Bool(true),
             Value::Int(0),
             Value::Str("{1,2}".into()),
-            Some(2)
+            Some(2),
+            vec![Value::Int(1)],
         )
     );
     assert_eq!(
@@ -109,7 +127,8 @@ fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provid
             Value::Bool(false),
             Value::Int(0),
             Value::Str("{3,4,5}".into()),
-            Some(3)
+            Some(3),
+            vec![Value::Int(3), Value::Int(5)],
         )
     );
 }

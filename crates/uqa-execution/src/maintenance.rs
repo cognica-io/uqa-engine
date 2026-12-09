@@ -8,7 +8,7 @@
 use analyze::SelectedAnalyzeTarget;
 use uqa_sql::{
     ast::{VacuumStmt, VacuumTarget},
-    maintenance::{MaintenanceCommand, MaintenanceRequest},
+    maintenance::{IndexCleanup, MaintenanceCommand, MaintenanceRequest},
     SQLError, SQLResult,
 };
 use uqa_storage::StorageBackendError;
@@ -182,6 +182,8 @@ pub fn run_vacuum(
     }
     if execution.full() {
         context.storage.vacuum()
+    } else if execution.index_cleanup == IndexCleanup::Off {
+        Ok(())
     } else {
         let scope = if statement.targets.is_empty() && vacuumed.len() == selected_count {
             uqa_storage::StorageReclamation::Database

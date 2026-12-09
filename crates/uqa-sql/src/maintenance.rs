@@ -13,6 +13,32 @@ use std::collections::BTreeSet;
 use uqa_core::memory::{ProductionControl, ProductionMap, ProductionVec};
 pub struct VacuumOptions {
     flags: VacuumFlags,
+    pub index_cleanup: IndexCleanup,
+}
+
+/// The index maintenance policy selected by VACUUM.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum IndexCleanup {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl IndexCleanup {
+    fn from_option(option: &VacuumOption) -> Result<Self, SQLError> {
+        match &option.value {
+            None => Ok(Self::Auto),
+            Some(VacuumOptionValue::String(value)) if value.eq_ignore_ascii_case("auto") => {
+                Ok(Self::Auto)
+            }
+            _ => Ok(if boolean_option(option)? {
+                Self::On
+            } else {
+                Self::Off
+            }),
+        }
+    }
 }
 pub trait VacuumPrivileges {
     fn permits_maintenance(
@@ -225,6 +251,7 @@ fn validate_options(options: &[VacuumOption]) -> Result<VacuumOptions, SQLError>
     let mut disable_page_skipping = false;
     let mut skip_locked = false;
     let mut process_toast = true;
+    let mut index_cleanup = IndexCleanup::default();
     let mut only_database_stats = false;
     let mut effective_options = BTreeSet::new();
     for option in options {
@@ -267,14 +294,7 @@ fn validate_options(options: &[VacuumOption]) -> Result<VacuumOptions, SQLError>
             "verbose" | "process_main" | "truncate" => {
                 boolean_option(option)?;
             }
-            "index_cleanup" => {
-                if !matches!(
-                    option.value.as_ref(),
-                    Some(VacuumOptionValue::String(value)) if value.eq_ignore_ascii_case("auto")
-                ) {
-                    boolean_option(option)?;
-                }
-            }
+            "index_cleanup" => index_cleanup = IndexCleanup::from_option(option)?,
             "parallel" => {
                 let Some(VacuumOptionValue::Integer(workers)) = option.value.as_ref() else {
                     return Err(vacuum_syntax_error(
@@ -327,7 +347,10 @@ fn validate_options(options: &[VacuumOption]) -> Result<VacuumOptions, SQLError>
         VacuumFlags::ONLY_DATABASE_STATS_CONFLICT,
         skip_locked || !effective_options.is_empty(),
     );
-    Ok(VacuumOptions { flags })
+    Ok(VacuumOptions {
+        flags,
+        index_cleanup,
+    })
 }
 
 pub fn analyze_vacuum(statement: &VacuumStmt) -> Result<VacuumOptions, SQLError> {

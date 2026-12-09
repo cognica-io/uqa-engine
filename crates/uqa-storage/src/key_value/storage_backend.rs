@@ -49,14 +49,27 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.serializable_session()
     }
 
-    fn reclaim_document_versions(
+    fn reclaim_relation_versions(
         &self,
         name: &str,
         _namespace: crate::document_store::identifiers::DocumentIdNamespace,
+        range: crate::RelationVersionRange<'_>,
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<u64>> {
-        let prefix = super::codec::document_key_prefix_controlled(name, control)?;
-        self.store.reclaim_version_prefix(&prefix, control)
+        match range {
+            crate::RelationVersionRange::Documents => {
+                let prefix = super::codec::document_key_prefix_controlled(name, control)?;
+                self.store.reclaim_version_prefix(&prefix, control)
+            }
+            crate::RelationVersionRange::BTreeEntries(field) => {
+                let prefix = super::codec::string_key_with_control(
+                    super::index_keys::btree_entry_tag(field),
+                    [name, field.name()],
+                    &control.production_control(),
+                )?;
+                self.store.reclaim_version_prefix(&prefix, control)
+            }
+        }
     }
 
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {

@@ -42,16 +42,16 @@ pub(super) fn btree_entry_field_prefix(
     table: &str,
     field: &crate::ValueIndexKey,
 ) -> StorageBackendResult<Vec<u8>> {
-    let mut key = table_prefixed_key(
-        if matches!(field, crate::ValueIndexKey::Column(_)) {
-            TAG_BTREE_ENTRY
-        } else {
-            super::TAG_NAMED_BTREE_ENTRY
-        },
-        table,
-    )?;
+    let mut key = table_prefixed_key(btree_entry_tag(field), table)?;
     push_str(&mut key, field.name())?;
     Ok(key)
+}
+
+pub(super) fn btree_entry_tag(field: &crate::ValueIndexKey) -> u8 {
+    match field {
+        crate::ValueIndexKey::Column(_) => TAG_BTREE_ENTRY,
+        crate::ValueIndexKey::Index(_) => super::TAG_NAMED_BTREE_ENTRY,
+    }
 }
 
 pub(super) fn btree_entry_key(

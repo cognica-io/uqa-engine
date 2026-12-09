@@ -18,6 +18,7 @@ use uqa_sql::{
         vacuum::{Parameter, Phase},
         ProgressCommand,
     },
+    maintenance::IndexCleanup,
     semantics::parameters::catalog::MAINTENANCE_WORK_MEM_SETTING,
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
@@ -50,7 +51,11 @@ impl ScanProgress for VacuumProgress<'_> {
 }
 
 impl Engine {
-    pub(crate) fn vacuum_heap(&self, name: &str) -> StorageBackendResult<()> {
+    pub(crate) fn vacuum_heap(
+        &self,
+        name: &str,
+        index_cleanup: IndexCleanup,
+    ) -> StorageBackendResult<()> {
         let table = self
             .require_table(name)
             .map_err(|error| StorageBackendError::backend("resolve VACUUM relation", error))?;
@@ -92,7 +97,27 @@ impl Engine {
             if let Some(progress) = &progress {
                 progress.phase(Phase::VacuumHeap);
             }
-            backend.reclaim_document_versions(name, table.document_id_namespace(), &reads)?;
+            let namespace = table.document_id_namespace();
+            backend.reclaim_relation_versions(
+                name,
+                namespace,
+                uqa_storage::RelationVersionRange::Documents,
+                &reads,
+            )?;
+            if index_cleanup != IndexCleanup::Off {
+                let fields = backend.btree_index_fields(name)?;
+                if let Some(progress) = progress.as_ref().filter(|_| !fields.is_empty()) {
+                    progress.phase(Phase::CleanUpIndexes);
+                }
+                for field in &fields {
+                    backend.reclaim_relation_versions(
+                        name,
+                        namespace,
+                        uqa_storage::RelationVersionRange::BTreeEntries(field),
+                        &reads,
+                    )?;
+                }
+            }
         }
         if let Some(progress) = &progress {
             progress.phase(Phase::FinalCleanup);

@@ -316,9 +316,10 @@ impl ManagedConnection {
         self.session.write_cancellation.clone()
     }
 
-    pub(crate) fn reclaim_native_document_versions(
+    pub(crate) fn reclaim_native_relation_versions(
         &self,
         namespace: DocumentIdNamespace,
+        range: uqa_storage::RelationVersionRange<'_>,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<u64>> {
         use crate::mvcc::native::{NativeRecordFamily, NativeRecordIdentity, NativeRecordOwner};
@@ -334,9 +335,18 @@ impl ManagedConnection {
             identity: namespace.object,
             generation: namespace.generation,
         };
-        let prefix = NativeRecordIdentity::new(NativeRecordFamily::Documents, owner)
-            .and_then(|identity| identity.encode_prefix(&[], control))
-            .map_err(VersionError::into_storage_error)?;
+        let prefix = match range {
+            uqa_storage::RelationVersionRange::Documents => {
+                NativeRecordIdentity::new(NativeRecordFamily::Documents, owner)
+                    .and_then(|identity| identity.encode_prefix(&[], control))
+            }
+            uqa_storage::RelationVersionRange::BTreeEntries(field) => {
+                let field = crate::value_index_key::SQLiteValueIndexKey(field);
+                NativeRecordIdentity::new(NativeRecordFamily::BtreeIndexEntries, owner)
+                    .and_then(|identity| identity.encode_prefix(&[field.as_value_ref()], control))
+            }
+        }
+        .map_err(VersionError::into_storage_error)?;
         records.reclaim_version_prefix(&prefix, control)
     }
 

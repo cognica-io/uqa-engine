@@ -374,6 +374,13 @@ pub trait PersistentStorageProvider: Send + Sync {
     }
 }
 
+/// A separately addressable family of records in one table's storage generation.
+#[derive(Clone, Copy, Debug)]
+pub enum RelationVersionRange<'a> {
+    Documents,
+    BTreeEntries(&'a crate::ValueIndexKey),
+}
+
 /// Remaining physical work once SQL has visited the relations it admitted for VACUUM.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StorageReclamation {
@@ -810,11 +817,12 @@ pub trait PersistentStorageBackend: Send + Sync {
         Ok(())
     }
 
-    /// Collect obsolete document revisions of the locked relation generation without disturbing its readers. The count excludes the retained predecessor. A backend that exposes only database-wide collection returns `None`; an eager store has zero obsolete revisions.
-    fn reclaim_document_versions(
+    /// Collect obsolete revisions in one physical range without disturbing its readers. The count excludes the retained predecessor. A backend that exposes only database-wide collection returns `None`; an eager store has zero obsolete revisions.
+    fn reclaim_relation_versions(
         &self,
         _name: &str,
         _namespace: crate::document_store::identifiers::DocumentIdNamespace,
+        _range: RelationVersionRange<'_>,
         control: &crate::read_control::StorageReadControl,
     ) -> StorageBackendResult<Option<u64>> {
         control.check()?;
