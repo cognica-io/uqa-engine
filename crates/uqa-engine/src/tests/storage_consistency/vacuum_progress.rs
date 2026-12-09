@@ -25,14 +25,14 @@ fn observations(reader: &Engine, pid: i32) -> Vec<ResultRow> {
     reader
         .sql(
             "SELECT datname=current_database() AS db, relid='vacuumed'::regclass AS target,
-                phase,heap_blks_total,heap_blks_scanned,heap_blks_vacuumed FROM pg_stat_progress_vacuum WHERE pid=$1",
+                phase,heap_blks_total,heap_blks_scanned,heap_blks_vacuumed,max_dead_tuple_bytes FROM pg_stat_progress_vacuum WHERE pid=$1",
             &[SQLParam::Scalar(Value::Int(i64::from(pid)))],
         )
         .unwrap()
         .rows
 }
 
-fn final_heap_counts(progress: impl Fn() -> Option<Arc<CommandProgress>>) -> [i64; 3] {
+fn final_counters(progress: impl Fn() -> Option<Arc<CommandProgress>>) -> [i64; 4] {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Some(report) = progress().filter(|report| {
@@ -42,6 +42,7 @@ fn final_heap_counts(progress: impl Fn() -> Option<Arc<CommandProgress>>) -> [i6
                 Parameter::HeapBlocksTotal,
                 Parameter::HeapBlocksScanned,
                 Parameter::HeapBlocksVacuumed,
+                Parameter::MaxDeadTupleBytes,
             ]
             .map(|slot| report.parameters[slot as usize]);
         }
@@ -227,9 +228,14 @@ fn index_cleanup_reclaims_selected_column_and_expression_histories(#[case] provi
 fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     #[case] provider: Provider,
     #[values(None, Some(Phase::ScanHeap), Some(Phase::FinalCleanup))] cancel_at: Option<Phase>,
+    #[values(64, 171)] budget_kib: i64,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let worker = Arc::new(provider.open(&directory.path().join("db")));
+    worker
+        .sql(&format!("SET maintenance_work_mem = '{budget_kib}kB'"), &[])
+        .unwrap();
+    let allowed_bytes = budget_kib * 1024;
     worker.sql("CREATE TABLE vacuumed(id integer); INSERT INTO vacuumed VALUES (1),(2); ANALYZE vacuumed; INSERT INTO vacuumed VALUES (3)", &[]).unwrap();
     assert_eq!(worker.measured_relation_rows("vacuumed").unwrap(), Some(2));
     let clients = (!matches!(provider, Provider::Memory)).then(|| {
@@ -287,13 +293,13 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     release.send(()).unwrap();
     let mut returned_while_locked = true;
     if let Some(guard) = publication {
-        let counts = final_heap_counts(progress);
+        let counts = final_counters(progress);
         if cancel_at == Some(Phase::FinalCleanup) {
             token.cancel();
             returned_while_locked = completion.recv_timeout(Duration::from_secs(10)).is_ok();
         }
         drop(guard);
-        assert_eq!(counts, [1, 1, 1]);
+        assert_eq!(counts, [1, 1, 1, allowed_bytes]);
     }
     let result = work.join().unwrap();
     assert!(
@@ -319,6 +325,10 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     assert_eq!(active.parameters[Parameter::HeapBlocksTotal as usize], 1);
     assert_eq!(active.parameters[Parameter::HeapBlocksScanned as usize], 1);
     assert_eq!(active.parameters[Parameter::HeapBlocksVacuumed as usize], 0);
+    assert_eq!(
+        active.parameters[Parameter::MaxDeadTupleBytes as usize],
+        allowed_bytes
+    );
     assert!(progress().is_none());
     if let (Some((owner, limited)), Some((visible, masked))) = (&clients, rows) {
         assert_eq!((visible.len(), masked.len()), (1, 1));
@@ -330,12 +340,17 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
             assert_eq!(visible[0][column], Value::Int(1));
         }
         assert_eq!(visible[0]["heap_blks_vacuumed"], Value::Int(0));
+        assert_eq!(
+            visible[0]["max_dead_tuple_bytes"],
+            Value::Int(allowed_bytes)
+        );
         for column in [
             "target",
             "phase",
             "heap_blks_total",
             "heap_blks_scanned",
             "heap_blks_vacuumed",
+            "max_dead_tuple_bytes",
         ] {
             assert_eq!(masked[0][column], Value::Null);
         }

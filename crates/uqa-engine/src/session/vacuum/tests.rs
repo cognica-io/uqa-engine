@@ -123,17 +123,11 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
             reads.cancellation().cancel();
         }
     };
-    let progress = worker
-        .session
-        .begin_progress(CommandProgress::new(
-            ProgressCommand::Vacuum,
-            table.relation_oids().relation,
-        ))
-        .unwrap();
-    let observer = ObservedCleanup {
-        publisher: SessionVacuumProgress(progress),
-        sample,
-    };
+    let publisher =
+        SessionVacuumProgress::begin(&worker.session, table.relation_oids().relation, &reads)
+            .unwrap()
+            .unwrap();
+    let observer = ObservedCleanup { publisher, sample };
     let result =
         worker.collect_vacuum_heap(&name, &table, IndexCleanup::On, Some(&observer), &reads);
     drop(observer);

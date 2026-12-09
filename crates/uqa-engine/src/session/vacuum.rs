@@ -26,11 +26,31 @@ use uqa_sql::{
 };
 use uqa_storage::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 
-struct SessionVacuumProgress<'a>(SessionProgress<'a>);
+struct SessionVacuumProgress<'a> {
+    activity: SessionProgress<'a>,
+    max_dead_tuple_bytes: i64,
+}
+
+impl<'a> SessionVacuumProgress<'a> {
+    fn begin(
+        session: &'a crate::state::SessionContext,
+        relation: u32,
+        reads: &StorageReadControl,
+    ) -> StorageBackendResult<Option<Self>> {
+        let max_dead_tuple_bytes = i64::try_from(reads.memory().limit())
+            .map_err(|error| StorageBackendError::backend("VACUUM memory allowance", error))?;
+        Ok(session
+            .begin_progress(CommandProgress::new(ProgressCommand::Vacuum, relation))
+            .map(|activity| Self {
+                activity,
+                max_dead_tuple_bytes,
+            }))
+    }
+}
 
 impl VacuumProgress for SessionVacuumProgress<'_> {
     fn phase(&self, phase: Phase, indexes: i64) {
-        self.0.update(|report| {
+        self.activity.update(|report| {
             report.parameters[Parameter::Phase as usize] = phase as i64;
             report.parameters[Parameter::IndexesTotal as usize] = indexes;
             report.parameters[Parameter::IndexesProcessed as usize] = 0;
@@ -38,12 +58,12 @@ impl VacuumProgress for SessionVacuumProgress<'_> {
     }
 
     fn index_cleaned(&self) {
-        self.0
+        self.activity
             .update(|report| report.parameters[Parameter::IndexesProcessed as usize] += 1);
     }
 
     fn heap_reclaimed(&self) {
-        self.0.update(|report| {
+        self.activity.update(|report| {
             report.parameters[Parameter::HeapBlocksVacuumed as usize] =
                 report.parameters[Parameter::HeapBlocksTotal as usize];
         });
@@ -52,14 +72,15 @@ impl VacuumProgress for SessionVacuumProgress<'_> {
 
 impl ScanProgress for SessionVacuumProgress<'_> {
     fn begin_relation(&self, _child: Option<u32>, blocks: i64) {
-        self.0.update(|report| {
+        self.activity.update(|report| {
             report.parameters[Parameter::Phase as usize] = Phase::ScanHeap as i64;
             report.parameters[Parameter::HeapBlocksTotal as usize] = blocks;
+            report.parameters[Parameter::MaxDeadTupleBytes as usize] = self.max_dead_tuple_bytes;
         });
     }
 
     fn visited_blocks(&self, count: i64) {
-        self.0
+        self.activity
             .update(|report| report.parameters[Parameter::HeapBlocksScanned as usize] = count);
     }
 
@@ -85,13 +106,8 @@ impl Engine {
             .kilobyte_setting_bytes(MAINTENANCE_WORK_MEM_SETTING)
             .map_err(|error| StorageBackendError::backend("VACUUM memory setting", error))?;
         let reads = retained.with_memory_limit(limit);
-        let progress = self
-            .session
-            .begin_progress(CommandProgress::new(
-                ProgressCommand::Vacuum,
-                table.relation_oids().relation,
-            ))
-            .map(SessionVacuumProgress);
+        let progress =
+            SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?;
         let rows = self.collect_vacuum_heap(
             name,
             &table,
