@@ -8,7 +8,7 @@
 use analyze::SelectedAnalyzeTarget;
 use uqa_sql::{
     ast::{VacuumStmt, VacuumTarget},
-    maintenance::MaintenanceCommand,
+    maintenance::{MaintenanceCommand, MaintenanceRequest},
     SQLError, SQLResult,
 };
 use uqa_storage::StorageBackendError;
@@ -27,12 +27,12 @@ struct MaintenanceTarget<'a> {
 fn select_targets<'a>(
     context: &VacuumContext<'_>,
     requested: &'a [VacuumTarget],
-    command: MaintenanceCommand,
+    operation: MaintenanceRequest,
 ) -> Result<Vec<MaintenanceTarget<'a>>, SQLError> {
     if requested.is_empty() {
         return Ok(context
             .maintenance
-            .select_targets(None, false, command)?
+            .select_targets(None, false, operation)?
             .into_iter()
             .map(|relation| MaintenanceTarget {
                 relation,
@@ -45,7 +45,7 @@ fn select_targets<'a>(
         let relations = context.maintenance.select_targets(
             Some(request.local_relation_name()?),
             request.include_descendants,
-            command,
+            operation,
         )?;
         selected.extend(relations.into_iter().map(|relation| MaintenanceTarget {
             relation,
@@ -58,12 +58,12 @@ fn select_targets<'a>(
 fn analyze_relations(
     context: &VacuumContext<'_>,
     targets: Vec<MaintenanceTarget<'_>>,
-    command: MaintenanceCommand,
+    operation: MaintenanceRequest,
 ) -> Result<(), SQLError> {
     for target in targets {
         context
             .maintenance
-            .analyze_target(target.relation, target.columns, command)
+            .analyze_target(target.relation, target.columns, operation)
             .map_err(|error| uqa_sql::catalog::errors::storage_error("ANALYZE", &error))?;
     }
     Ok(())
@@ -73,8 +73,17 @@ pub fn run_analyze(
     context: &VacuumContext<'_>,
     requested: &[VacuumTarget],
 ) -> Result<SQLResult, SQLError> {
-    let targets = select_targets(context, requested, MaintenanceCommand::Analyze)?;
-    analyze_relations(context, targets, MaintenanceCommand::Analyze)?;
+    run_analyze_with_options(context, requested, false)
+}
+
+pub fn run_analyze_with_options(
+    context: &VacuumContext<'_>,
+    requested: &[VacuumTarget],
+    skip_locked: bool,
+) -> Result<SQLResult, SQLError> {
+    let operation = MaintenanceCommand::Analyze.with_skip_locked(skip_locked);
+    let targets = select_targets(context, requested, operation)?;
+    analyze_relations(context, targets, operation)?;
     Ok(SQLResult::empty())
 }
 
@@ -154,13 +163,13 @@ pub fn run_vacuum(
     if execution.only_database_stats() {
         return Ok(SQLResult::empty());
     }
-    let selected = select_targets(context, &statement.targets, MaintenanceCommand::Vacuum)?;
+    let selected = select_targets(context, &statement.targets, execution.request())?;
     let empty_database = selected.is_empty() && statement.targets.is_empty();
     let mut vacuumed = Vec::with_capacity(selected.len());
     for target in selected {
         if context
             .maintenance
-            .vacuum_target(&target.relation, execution.full())
+            .vacuum_target(&target.relation, &execution)
             .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?
         {
             vacuumed.push(target);
@@ -176,7 +185,7 @@ pub fn run_vacuum(
     }
     .map_err(|error| crate::storage_errors::storage_error("VACUUM", &error))?;
     if execution.analyze() {
-        analyze_relations(context, vacuumed, MaintenanceCommand::Vacuum)?;
+        analyze_relations(context, vacuumed, execution.request())?;
     }
     Ok(SQLResult::empty())
 }

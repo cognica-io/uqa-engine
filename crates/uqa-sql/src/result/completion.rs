@@ -153,7 +153,9 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
         },
         CommandPlan::Load { .. } => CommandTag::Load,
         CommandPlan::Explain { .. } => CommandTag::Explain,
-        CommandPlan::Analyze { .. } | CommandPlan::AnalyzeTargets(_) => CommandTag::Analyze,
+        CommandPlan::Analyze { .. }
+        | CommandPlan::AnalyzeTargets(_)
+        | CommandPlan::AnalyzeWithOptions { .. } => CommandTag::Analyze,
         CommandPlan::LockTable(_) => CommandTag::LockTable,
         CommandPlan::Vacuum(_) => CommandTag::Vacuum,
         CommandPlan::Truncate { .. } => CommandTag::TruncateTable,

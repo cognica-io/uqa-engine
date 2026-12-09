@@ -70,7 +70,7 @@ impl RelationMaintenance for Fixture {
         &self,
         name: Option<&str>,
         _: bool,
-        _: MaintenanceCommand,
+        _: MaintenanceRequest,
     ) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
         if let Some(name) = name.filter(|name| *name != "t") {
             return Err(SQLError::UnknownTable(name.into()));
@@ -86,14 +86,18 @@ impl RelationMaintenance for Fixture {
             SelectedAnalyzeTarget::Discovered(target)
         }])
     }
-    fn vacuum_target(&self, _: &SelectedAnalyzeTarget, _: bool) -> StorageBackendResult<bool> {
+    fn vacuum_target(
+        &self,
+        _: &SelectedAnalyzeTarget,
+        _: &uqa_sql::maintenance::VacuumOptions,
+    ) -> StorageBackendResult<bool> {
         Ok(!self.denied.get())
     }
     fn analyze_target(
         &self,
         _: SelectedAnalyzeTarget,
         _: &[String],
-        _: MaintenanceCommand,
+        _: MaintenanceRequest,
     ) -> StorageBackendResult<()> {
         self.operation("analyze")
     }

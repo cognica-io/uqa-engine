@@ -800,6 +800,10 @@ pub enum Statement {
     ReassignOwned(ReassignOwnedStmt),
     /// Explicit relation, inheritance and column selections for one ANALYZE command.
     AnalyzeTargets(Vec<VacuumTarget>),
+    AnalyzeWithOptions {
+        targets: Vec<VacuumTarget>,
+        skip_locked: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

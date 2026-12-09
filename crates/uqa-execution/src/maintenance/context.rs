@@ -8,7 +8,11 @@
 use crate::mutation::publication::DocumentVectors;
 use std::ops::{Deref, DerefMut};
 use uqa_core::DocId;
-use uqa_sql::{ast::RelationPersistence, maintenance::MaintenanceCommand, SQLError};
+use uqa_sql::{
+    ast::RelationPersistence,
+    maintenance::{MaintenanceRequest, VacuumOptions},
+    SQLError,
+};
 use uqa_storage::{document_store::Document, DocumentStore, StorageBackendResult, StoredDocument};
 /// Saved statistics for the retained relation; maintenance chooses when to restore and persist them.
 pub trait VacuumStatistics {
@@ -55,19 +59,19 @@ pub trait RelationMaintenance {
     fn vacuum_target(
         &self,
         target: &super::analyze::SelectedAnalyzeTarget,
-        full: bool,
+        options: &VacuumOptions,
     ) -> StorageBackendResult<bool>;
     fn select_targets(
         &self,
         name: Option<&str>,
         descendants: bool,
-        command: MaintenanceCommand,
+        request: MaintenanceRequest,
     ) -> Result<Vec<super::analyze::SelectedAnalyzeTarget>, SQLError>;
     fn analyze_target(
         &self,
         table: super::analyze::SelectedAnalyzeTarget,
         columns: &[String],
-        command: MaintenanceCommand,
+        request: MaintenanceRequest,
     ) -> StorageBackendResult<()>;
 }
 pub trait VacuumTransactions {

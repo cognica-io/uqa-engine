@@ -915,6 +915,10 @@ pub enum CommandPlan {
     ReassignOwned(crate::ast::ReassignOwnedStmt),
     /// Explicit relation, inheritance and column selections for one ANALYZE command.
     AnalyzeTargets(Vec<crate::ast::VacuumTarget>),
+    AnalyzeWithOptions {
+        targets: Vec<crate::ast::VacuumTarget>,
+        skip_locked: bool,
+    },
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

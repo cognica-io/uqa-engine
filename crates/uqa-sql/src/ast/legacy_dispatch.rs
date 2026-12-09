@@ -336,6 +336,7 @@ impl Statement {
             | Self::Load { .. }
             | Self::Analyze { .. }
             | Self::AnalyzeTargets(_)
+            | Self::AnalyzeWithOptions { .. }
             | Self::Vacuum(_)
             | Self::LockTable(_)
             | Self::Truncate { .. }

@@ -161,13 +161,13 @@ impl Engine {
         &self,
         target: uqa_execution::maintenance::analyze::SelectedAnalyzeTarget,
         columns: &[String],
-        command: uqa_sql::maintenance::MaintenanceCommand,
+        request: uqa_sql::maintenance::MaintenanceRequest,
     ) -> StorageBackendResult<()> {
         self.with_storage_maintenance_scope(|engine| {
             let selected = uqa_execution::maintenance::analyze::admit_target(
                 &engine.analyze_execution_context(true),
                 target,
-                command,
+                request,
                 crate::row_locks::RelationLockMode::ShareUpdateExclusive,
             )
             .map_err(|error| StorageBackendError::backend("ANALYZE locking", error))?;

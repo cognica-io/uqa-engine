@@ -27,7 +27,26 @@ pub enum MaintenanceCommand {
     Vacuum,
 }
 
+#[derive(Clone, Copy)]
+pub struct MaintenanceRequest {
+    pub command: MaintenanceCommand,
+    pub skip_locked: bool,
+}
+
+impl From<MaintenanceCommand> for MaintenanceRequest {
+    fn from(command: MaintenanceCommand) -> Self {
+        command.with_skip_locked(false)
+    }
+}
+
 impl MaintenanceCommand {
+    pub const fn with_skip_locked(self, skip_locked: bool) -> MaintenanceRequest {
+        MaintenanceRequest {
+            command: self,
+            skip_locked,
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Analyze => "analyze",
@@ -52,6 +71,7 @@ impl VacuumFlags {
     const PROCESS_TOAST: u8 = 1 << 3;
     const ONLY_DATABASE_STATS: u8 = 1 << 4;
     const ONLY_DATABASE_STATS_CONFLICT: u8 = 1 << 5;
+    const SKIP_LOCKED: u8 = 1 << 6;
 
     fn insert(&mut self, flag: u8, enabled: bool) {
         if enabled {
@@ -65,6 +85,10 @@ impl VacuumFlags {
 }
 
 impl VacuumOptions {
+    pub const fn request(&self) -> MaintenanceRequest {
+        MaintenanceCommand::Vacuum.with_skip_locked(self.flags.contains(VacuumFlags::SKIP_LOCKED))
+    }
+
     pub const fn analyze(&self) -> bool {
         self.flags.contains(VacuumFlags::ANALYZE)
     }
@@ -145,6 +169,27 @@ fn buffer_usage_limit_kib(value: &VacuumOptionValue) -> Result<u64, SQLError> {
     Ok(kib.round() as u64)
 }
 
+pub(crate) fn analyze_skip_locked(options: &[VacuumOption]) -> Result<bool, SQLError> {
+    let mut skip_locked = false;
+    for option in options {
+        match option.name.as_str() {
+            "skip_locked" => skip_locked = boolean_option(option)?,
+            "verbose" | "buffer_usage_limit" => {
+                return Err(SQLError::Unsupported(format!(
+                    "ANALYZE option \"{}\" is not implemented",
+                    option.name
+                )));
+            }
+            name => {
+                return Err(vacuum_syntax_error(format!(
+                    "unrecognized ANALYZE option \"{name}\""
+                )))
+            }
+        }
+    }
+    Ok(skip_locked)
+}
+
 fn boolean_option(option: &VacuumOption) -> Result<bool, SQLError> {
     let Some(value) = option.value.as_ref() else {
         return Ok(true);
@@ -178,6 +223,7 @@ fn validate_options(options: &[VacuumOption]) -> Result<VacuumOptions, SQLError>
     let mut parallel = 0_i64;
     let mut buffer_usage_limit_specified = false;
     let mut disable_page_skipping = false;
+    let mut skip_locked = false;
     let mut process_toast = true;
     let mut only_database_stats = false;
     let mut effective_options = BTreeSet::new();
@@ -200,7 +246,8 @@ fn validate_options(options: &[VacuumOption]) -> Result<VacuumOptions, SQLError>
                 }
             }
             "only_database_stats" => only_database_stats = boolean_option(option)?,
-            "freeze" | "skip_locked" | "skip_database_stats" => {
+            "skip_locked" => skip_locked = boolean_option(option)?,
+            "freeze" | "skip_database_stats" => {
                 if boolean_option(option)? {
                     effective_options.insert(option.name.as_str());
                 } else {
@@ -274,10 +321,11 @@ fn validate_options(options: &[VacuumOption]) -> Result<VacuumOptions, SQLError>
     flags.insert(VacuumFlags::FULL, full);
     flags.insert(VacuumFlags::DISABLE_PAGE_SKIPPING, disable_page_skipping);
     flags.insert(VacuumFlags::PROCESS_TOAST, process_toast);
+    flags.insert(VacuumFlags::SKIP_LOCKED, skip_locked);
     flags.insert(VacuumFlags::ONLY_DATABASE_STATS, only_database_stats);
     flags.insert(
         VacuumFlags::ONLY_DATABASE_STATS_CONFLICT,
-        !effective_options.is_empty(),
+        skip_locked || !effective_options.is_empty(),
     );
     Ok(VacuumOptions { flags })
 }

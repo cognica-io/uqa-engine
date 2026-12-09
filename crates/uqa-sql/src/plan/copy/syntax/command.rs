@@ -36,6 +36,7 @@ syntax_enum!(observe crate::plan::CommandPlan {
     Explain { options, body, unbound_parameters = None },
     Analyze { table },
     AnalyzeTargets(value0),
+    AnalyzeWithOptions { targets, skip_locked },
     Vacuum(value0),
     LockTable(value0),
     Truncate { tables, cascade, restart_identity },

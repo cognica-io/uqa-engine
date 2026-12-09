@@ -1,0 +1,65 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::providers::compare_full_and_incremental_restores;
+use crate::tests::providers::Provider;
+use uqa_core::Value;
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restore_vacuum_progress_view_and_maintenance_routine(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE ROLE progress_reader;
+                CREATE VIEW vacuum_work AS SELECT phase,heap_blks_scanned,dead_tuple_bytes
+                    FROM pg_catalog.pg_stat_progress_vacuum WHERE pid=pg_backend_pid();
+                GRANT SELECT ON vacuum_work TO progress_reader;
+                CREATE TABLE backup_vacuum_rows(id integer);
+                INSERT INTO backup_vacuum_rows VALUES (1),(2);
+                CREATE PROCEDURE collect_vacuum_statistics() LANGUAGE plpgsql AS
+                    $$BEGIN ANALYZE (SKIP_LOCKED) backup_vacuum_rows; END$$",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("REVOKE SELECT ON vacuum_work FROM progress_reader;
+                UPDATE backup_vacuum_rows SET id=3 WHERE id=2;
+                DELETE FROM backup_vacuum_rows WHERE id=1; INSERT INTO backup_vacuum_rows VALUES (4)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("CALL collect_vacuum_statistics()", &[]).unwrap();
+            let query = db.sql("SELECT has_table_privilege('progress_reader','vacuum_work','SELECT') AS granted,
+                (SELECT count(*) FROM vacuum_work) AS active, histogram_bounds::text AS bounds
+                FROM pg_catalog.pg_stats WHERE schemaname='public' AND tablename='backup_vacuum_rows' AND attname='id'", &[]).unwrap();
+            let [row] = &query.rows[..] else {
+                panic!("expected one distribution")
+            };
+            (
+                row["granted"].clone(),
+                row["active"].clone(),
+                row["bounds"].clone(),
+            )
+        },
+    );
+    assert_eq!(
+        initial,
+        (Value::Bool(true), Value::Int(0), Value::Str("{1,2}".into()))
+    );
+    assert_eq!(
+        changed,
+        (
+            Value::Bool(false),
+            Value::Int(0),
+            Value::Str("{3,4}".into())
+        )
+    );
+}

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `SKIP_LOCKED` support to `VACUUM` and `ANALYZE`. Both commands continue with the other target tables when a selected relation is busy.
+
 - Added `pg_stat_progress_analyze` to show which relation ANALYZE is sampling, how many table blocks it has scanned and which child it is processing. ANALYZE supports per-table column lists, multiple targets and `ONLY`. Maintenance checks permissions independently for each selected relation. Full-table ANALYZE now records expression-index distributions and partial-index row estimates. Renaming an index column preserves its statistics.
 
 - Added `pg_stat_progress_copy` and `pg_stat_get_progress_info(text)` to inspect active COPY operations, including the target relation, bytes transferred and rows processed.

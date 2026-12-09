@@ -820,3 +820,87 @@ fn schemaless_user_xmin_equal_to_tuple_version_is_not_misclassified_as_a_mirror(
         );
     }
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn maintenance_skips_only_locked_targets(
+    #[case] provider: usize,
+    #[values("ACCESS EXCLUSIVE", "SHARE UPDATE EXCLUSIVE")] mode: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("maintenance"));
+    db.sql(
+        "CREATE SCHEMA sx; CREATE TABLE sx.target(i integer);
+         CREATE TABLE sx.child() INHERITS(sx.target); CREATE TABLE sx.next(i integer);
+         INSERT INTO sx.target VALUES (1); INSERT INTO sx.next VALUES (2); ANALYZE sx.target, sx.next",
+        &[],
+    ).unwrap();
+    let blocker = db.new_session().unwrap();
+    let worker = db.new_session().unwrap();
+    worker.sql("SET lock_timeout='250ms'", &[]).unwrap();
+    blocker
+        .sql(
+            &format!("BEGIN; LOCK TABLE ONLY sx.target IN {mode} MODE"),
+            &[],
+        )
+        .unwrap();
+    for (statement, command) in [
+        ("VACUUM (SKIP_LOCKED)", "vacuum"),
+        ("VACUUM (ANALYZE, SKIP_LOCKED)", "vacuum"),
+        ("ANALYZE (SKIP_LOCKED)", "analyze"),
+    ] {
+        worker
+            .sql(&format!("{statement} sx.target, sx.next"), &[])
+            .unwrap();
+        assert_eq!(
+            worker.take_sql_notices(),
+            [uqa_sql::SQLNotice::warning(format!(
+                "skipping {command} of \"target\" --- lock not available"
+            ))
+            .with_sqlstate("55P03")]
+        );
+    }
+    for (statement, command) in [
+        ("VACUUM (ANALYZE, SKIP_LOCKED)", "vacuum"),
+        ("ANALYZE (SKIP_LOCKED)", "analyze"),
+    ] {
+        let error = worker
+            .sql(&format!("{statement} sx.target, sx.next(not_present)"), &[])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42703"));
+        assert_eq!(
+            worker.take_sql_notices(),
+            [uqa_sql::SQLNotice::warning(format!(
+                "skipping {command} of \"target\" --- lock not available"
+            ))
+            .with_sqlstate("55P03")]
+        );
+    }
+    let error = worker
+        .sql(
+            "VACUUM (SKIP_LOCKED true, SKIP_LOCKED false) sx.target",
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("55P03"));
+    blocker.sql("ROLLBACK", &[]).unwrap();
+    blocker
+        .sql(
+            "BEGIN; LOCK TABLE ONLY sx.child IN SHARE UPDATE EXCLUSIVE MODE",
+            &[],
+        )
+        .unwrap();
+    worker.sql("VACUUM (SKIP_LOCKED) sx.target", &[]).unwrap();
+    assert!(worker.take_sql_notices().is_empty());
+    blocker.sql("ROLLBACK", &[]).unwrap();
+    for statement in ["VACUUM (SKIP_LOCKED)", "ANALYZE (SKIP_LOCKED)"] {
+        worker.sql(&format!("{statement} sx.target"), &[]).unwrap();
+        assert!(worker.take_sql_notices().is_empty());
+        let error = worker
+            .sql(&format!("{statement} sx.missing"), &[])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42P01"));
+    }
+}

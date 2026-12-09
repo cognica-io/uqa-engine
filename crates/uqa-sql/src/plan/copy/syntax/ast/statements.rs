@@ -321,6 +321,7 @@ syntax_enum!(observe crate::ast::Statement {
     Explain { options, body },
     Analyze { table },
     AnalyzeTargets(value0),
+    AnalyzeWithOptions { targets, skip_locked },
     Vacuum(value0),
     LockTable(value0),
     Truncate { tables, cascade, restart_identity },
