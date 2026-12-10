@@ -19,6 +19,7 @@ struct ObservedVacuum<'a, F> {
 impl<F: Fn()> ScanProgress for ObservedVacuum<'_, F> {
     fn begin_relation(&self, child: Option<u32>, blocks: i64) {
         self.publisher.begin_relation(child, blocks);
+        (self.sample)();
     }
 
     fn visited_blocks(&self, count: i64) {
@@ -220,5 +221,50 @@ fn the_first_heap_pass_reports_an_entirely_deleted_table(#[case] provider: Provi
         .collect_vacuum_heap(&name, &table, IndexCleanup::Off, Some(&observer), &reads)
         .unwrap();
     assert_eq!(visible, 0);
-    assert_eq!(events.into_inner(), [[1, 1, 0]]);
+    assert_eq!(events.into_inner(), [[1, 0, 0], [1, 1, 0]]);
+}
+
+#[test]
+fn a_writer_after_scan_start_cannot_expand_the_captured_heap() {
+    let db = Engine::new();
+    db.sql(
+        "CREATE TABLE growing(n int); INSERT INTO growing VALUES (1)",
+        &[],
+    )
+    .unwrap();
+    let table = db.require_table("growing").unwrap();
+    let reads = StorageReadControl::with_limit(16 << 10);
+    let publisher =
+        SessionVacuumProgress::begin(&db.session, table.relation_oids().relation, &reads)
+            .unwrap()
+            .unwrap();
+    let inserted = std::cell::Cell::new(false);
+    let sample = || {
+        if !inserted.replace(true) {
+            for id in 2..=1025 {
+                db.add_document("growing", id, [("n".into(), Value::Int(2))].into())
+                    .unwrap();
+            }
+        }
+    };
+    let observer = ObservedVacuum { publisher, sample };
+    assert_eq!(
+        db.collect_vacuum_heap(
+            "public.growing",
+            &table,
+            IndexCleanup::Off,
+            Some(&observer),
+            &reads
+        )
+        .unwrap(),
+        1
+    );
+    drop(observer);
+    assert!(inserted.get());
+    assert_eq!(db.table_doc_ids("growing").unwrap().len(), 1025);
+    let directory = table.tuple_versions.installations().unwrap();
+    assert!(matches!(
+        directory.scan_records(table.document_id_namespace(), &reads),
+        Err(StorageBackendError::Memory(_))
+    ));
 }

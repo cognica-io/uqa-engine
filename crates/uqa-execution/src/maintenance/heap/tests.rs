@@ -140,7 +140,7 @@ fn first_heap_pass_prunes_without_entering_a_second_heap_vacuum() {
 fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() {
     use uqa_storage::{
         memory_capture::MemoryCaptureCell,
-        mvcc::{MemoryTupleVersions, TupleVersionOrigin},
+        mvcc::{MemoryTupleVersions, TupleVersionDirectory, TupleVersionOrigin},
         TupleLocation,
     };
     let reads = StorageReadControl::with_limit(1 << 20);
@@ -168,7 +168,7 @@ fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() 
         name: "public.empty",
         namespace,
         backend: None,
-        versions: Some(&versions),
+        versions: Some(versions.scan_records(namespace, &reads).unwrap()),
         columns: &[],
     };
     let rows = heap
@@ -184,4 +184,75 @@ fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() 
     assert_eq!(*progress.scanned_batches.borrow(), [1, 2]);
     assert_eq!(progress.completed_blocks.get(), Some(2));
     assert_eq!(progress.vacuumed.get(), 2);
+}
+
+#[test]
+fn vacuum_propagates_a_late_heap_read_error_with_or_without_progress() {
+    use std::num::NonZeroUsize;
+    use uqa_storage::mvcc::{
+        TupleVersionOrigin, TupleVersionRecord, TupleVersionScan, TupleVersionVisitor,
+    };
+    use uqa_storage::TupleLocation;
+
+    struct Scan {
+        offset: u16,
+    }
+
+    impl TupleVersionScan for Scan {
+        fn visit_next(
+            &mut self,
+            limit: NonZeroUsize,
+            _: &StorageReadControl,
+            visit: &mut TupleVersionVisitor<'_>,
+        ) -> StorageBackendResult<bool> {
+            for _ in 0..limit.get() {
+                self.offset += 1;
+                if usize::from(self.offset) > super::super::scan::ROW_BATCH {
+                    return Err(StorageBackendError::Other(
+                        "unreadable trailing heap tuple".into(),
+                    ));
+                }
+                let location = TupleLocation::new(0, self.offset).unwrap();
+                if !visit(
+                    location,
+                    TupleVersionRecord::Installed(TupleVersionOrigin {
+                        document: u64::from(self.offset),
+                        xmin: Some(3),
+                    }),
+                )? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+    }
+
+    let reads = StorageReadControl::with_limit(1 << 20);
+    let progress = Observation::default();
+    for observer in [Some((&progress as &dyn VacuumProgress, 1)), None] {
+        let heap = VacuumHeap {
+            name: "public.t",
+            namespace: DocumentIdNamespace {
+                object: [1; 16],
+                generation: [2; 16],
+            },
+            backend: None,
+            versions: Some(Box::new(Scan { offset: 0 })),
+            columns: &[],
+        };
+        let error = heap
+            .collect(
+                Arc::new(uqa_storage::document_store::MemoryDocumentStore::new()),
+                IndexCleanup::Off,
+                || unreachable!(),
+                observer,
+                &reads,
+            )
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("unreadable trailing heap tuple"),
+            "{error}"
+        );
+        assert_eq!(progress.completed_blocks.get(), None);
+    }
 }

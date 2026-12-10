@@ -29,14 +29,14 @@ pub struct VacuumHeap<'a> {
     pub name: &'a str,
     pub namespace: DocumentIdNamespace,
     pub backend: Option<&'a dyn PersistentStorageBackend>,
-    pub versions: Option<&'a dyn uqa_storage::mvcc::TupleVersionDirectory>,
+    pub versions: Option<Box<dyn uqa_storage::mvcc::TupleVersionScan>>,
     pub columns: &'a [ColumnDef],
 }
 
 impl VacuumHeap<'_> {
     /// Return the live row count for the final statistics publication.
     pub fn collect(
-        &self,
+        mut self,
         documents: Arc<dyn DocumentStore>,
         cleanup: IndexCleanup,
         indexes: impl FnOnce() -> StorageBackendResult<Arc<PhysicalIndexDefinitions>>,
@@ -52,10 +52,7 @@ impl VacuumHeap<'_> {
             store: documents,
             sample,
         }
-        .count_heap_rows(
-            reads,
-            self.versions.map(|directory| (self.namespace, directory)),
-        )
+        .count_heap_rows(reads, self.versions.take())
         .map_err(|error| StorageBackendError::backend("VACUUM heap scan", error))?;
 
         let progress = progress.map(|(observer, _)| observer);

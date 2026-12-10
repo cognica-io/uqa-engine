@@ -12,10 +12,7 @@ use uqa_core::{
     CancellationToken, DocId, ValueRetentionError,
 };
 use uqa_sql::SQLError;
-use uqa_storage::{
-    document_store::identifiers::DocumentIdNamespace, mvcc::TupleVersionDirectory,
-    read_control::StorageReadControl, DocumentStore,
-};
+use uqa_storage::{mvcc::TupleVersionScan, read_control::StorageReadControl, DocumentStore};
 
 pub(super) const ROW_BATCH: usize = 128;
 
@@ -64,14 +61,14 @@ impl RelationScan<'_> {
     pub(super) fn count_heap_rows(
         &self,
         reads: &StorageReadControl,
-        directory: Option<(DocumentIdNamespace, &dyn TupleVersionDirectory)>,
+        versions: Option<Box<dyn TupleVersionScan>>,
     ) -> Result<u64, SQLError> {
         let mut count = 0_u64;
         self.visit_batches(
             ROW_BATCH,
             reads.cancellation(),
             reads.production_control(),
-            directory.map(|(table, directory)| (table, directory, reads)),
+            versions.map(|scan| (scan, reads)),
             |ids| {
                 count = count.checked_add(ids.len() as u64).ok_or_else(|| {
                     SQLError::Internal("maintenance row count exceeds u64".into())
@@ -98,11 +95,7 @@ impl RelationScan<'_> {
         batch_size: usize,
         cancellation: &CancellationToken,
         control: ProductionControl<'_>,
-        directory: Option<(
-            DocumentIdNamespace,
-            &dyn TupleVersionDirectory,
-            &StorageReadControl,
-        )>,
+        versions: Option<(Box<dyn TupleVersionScan>, &StorageReadControl)>,
         mut visit: impl FnMut(&[DocId]) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
         let mut visited = VisitedBlocks {
@@ -112,27 +105,25 @@ impl RelationScan<'_> {
         };
         if let Some(sample) = &self.sample {
             sample.observer.begin_relation(sample.child, sample.blocks);
-            if let Some((table, directory, reads)) = directory.filter(|_| sample.blocks > 0) {
-                let error = |error| {
-                    crate::storage_errors::storage_error("scan installed heap tuples", &error)
-                };
-                let mut scan = directory.scan_records(table, reads).map_err(error)?;
-                let limit =
-                    std::num::NonZeroUsize::new(ROW_BATCH).expect("a heap scan page contains rows");
-                loop {
-                    let previous = visited.count;
-                    let more = scan
-                        .visit_next(limit, reads, &mut |location, _| {
-                            visited.visit(location.block())?;
-                            Ok(true)
-                        })
-                        .map_err(error)?;
-                    if visited.count != previous {
-                        sample.observer.visited_blocks(visited.count);
-                    }
-                    if !more || visited.count == visited.total {
-                        break;
-                    }
+        }
+        if let Some((mut scan, reads)) = versions {
+            let error =
+                |error| crate::storage_errors::storage_error("scan installed heap tuples", &error);
+            let limit =
+                std::num::NonZeroUsize::new(ROW_BATCH).expect("a heap scan page contains rows");
+            loop {
+                let previous = visited.count;
+                let more = scan
+                    .visit_next(limit, reads, &mut |location, _| {
+                        visited.visit(location.block())?;
+                        Ok(true)
+                    })
+                    .map_err(error)?;
+                if let Some(sample) = self.sample.as_ref().filter(|_| visited.count != previous) {
+                    sample.observer.visited_blocks(visited.count);
+                }
+                if !more {
+                    break;
                 }
             }
         }

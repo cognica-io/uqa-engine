@@ -129,17 +129,32 @@ impl Engine {
         progress: Option<&dyn VacuumProgress>,
         reads: &StorageReadControl,
     ) -> StorageBackendResult<u64> {
-        let observation = progress
-            .map(|observer| {
-                self.table_heap_blocks(table, reads)
-                    .map(|blocks| (observer, blocks))
-            })
-            .transpose()?;
-        let documents = table.document_store.read().snapshot()?;
+        let namespace = table.document_id_namespace();
+        let (documents, versions, observation) = {
+            let _publication = self
+                .row_locks
+                .begin_change_snapshot(reads.cancellation())
+                .map_err(|error| {
+                    uqa_execution::storage_errors::catalog_read_error("capture VACUUM heap", error)
+                })?;
+            let observation = progress
+                .map(|observer| {
+                    self.table_heap_blocks(table, reads)
+                        .map(|blocks| (observer, blocks))
+                })
+                .transpose()?;
+            let documents = table.document_store.read().snapshot()?;
+            let versions = table
+                .tuple_versions
+                .installations()
+                .map(|directory| directory.scan_records(namespace, reads))
+                .transpose()?;
+            (documents, versions, observation)
+        };
         VacuumHeap {
             name,
-            namespace: table.document_id_namespace(),
-            versions: table.tuple_versions.installations(),
+            namespace,
+            versions,
             backend: self
                 .storage
                 .backend
