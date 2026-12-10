@@ -70,12 +70,16 @@ pub struct BackupCaptureProgress {
     pub verified_object_bytes: u64,
 }
 
+/// A capture retains its progress observer until publication, retirement or drop.
+pub type BackupCaptureObserver = Box<dyn FnMut(BackupCaptureProgress) + Send + Sync>;
+
 /// An admitted image job owns its source cut and repository operation. Each advance performs one bounded source, metadata, frame or verification step; publication remains explicit. Failure and cancellation release the source and encrypted workspace before another operation can proceed. Dropping the handle releases its leases; explicit cancellation records the durable outcome.
 pub struct BackupImageCapture<'a, S> {
     machine: Option<Machine<'a, S>>,
     operation: BackupOperation<'a>,
     control: StorageReadControl,
     progress: BackupCaptureProgress,
+    observer: Option<BackupCaptureObserver>,
     report: Option<BackupCaptureReport>,
     _memory: MemoryReservation,
 }
@@ -91,6 +95,7 @@ impl<S> Drop for Advance<'_, '_, S> {
         if !self.succeeded {
             self.capture.operation.state = State::Failed;
             self.capture.machine = None;
+            self.capture.observer = None;
         }
     }
 }
@@ -104,6 +109,25 @@ impl LocalRepository {
         maximum_workspace_bytes: u64,
         control: &StorageReadControl,
     ) -> BackupResult<BackupImageCapture<'_, S>> {
+        self.begin_image_backup_with_progress(
+            source,
+            parent,
+            maximum_encoded_bytes,
+            maximum_workspace_bytes,
+            control,
+            None,
+        )
+    }
+
+    pub fn begin_image_backup_with_progress<S: BackupImageSource>(
+        &self,
+        source: S,
+        parent: Option<BackupId>,
+        maximum_encoded_bytes: u64,
+        maximum_workspace_bytes: u64,
+        control: &StorageReadControl,
+        mut observer: Option<BackupCaptureObserver>,
+    ) -> BackupResult<BackupImageCapture<'_, S>> {
         control.check()?;
         let memory = control
             .memory()
@@ -116,11 +140,15 @@ impl LocalRepository {
         let machine =
             Machine::new(&operation, source, &files, None, &control).map_err(workspace_error)?;
         let progress = machine.progress();
+        if let Some(observe) = &mut observer {
+            observe(progress);
+        }
         Ok(BackupImageCapture {
             machine: Some(machine),
             operation,
             control: control.clone(),
             progress,
+            observer,
             report: None,
             _memory: memory,
         })
@@ -173,6 +201,12 @@ impl<S: BackupImageSource> BackupImageCapture<'_, S> {
             succeeded: false,
         };
         let result = step.capture.advance_inner(maximum_positions, maximum_bytes);
+        if result.is_ok() {
+            let progress = step.capture.progress();
+            if let Some(observe) = &mut step.capture.observer {
+                observe(progress);
+            }
+        }
         step.succeeded = result.is_ok();
         result.map_err(workspace_error)
     }
@@ -198,7 +232,9 @@ impl<S: BackupImageSource> BackupImageCapture<'_, S> {
 
     /// Publish the fully verified root or resolve its earlier publication. No source access is required after preparation.
     pub fn publish(&mut self) -> BackupResult<BackupRoot> {
-        self.operation.publish(&self.control)
+        let root = self.operation.publish(&self.control)?;
+        self.observer = None;
+        Ok(root)
     }
 
     /// Drive the remaining capture and verification steps, then publish the root.
@@ -210,6 +246,7 @@ impl<S: BackupImageSource> BackupImageCapture<'_, S> {
     /// Retire source/workspace ownership before recording cancellation; an already published root remains completed.
     pub fn cancel(&mut self) -> BackupResult<Option<BackupRoot>> {
         self.machine = None;
+        self.observer = None;
         self.operation.cancel()
     }
 }

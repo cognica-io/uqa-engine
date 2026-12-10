@@ -101,7 +101,7 @@ impl SessionContext {
         }
         let connection = self.activity_connection.read().clone()?;
         let authenticated = match connection {
-            BackendConnection::Client(_) => {
+            BackendConnection::Client(_) | BackendConnection::PhysicalBackup(_) => {
                 Some(self.state.read().authorization.authenticated().identity())
             }
             BackendConnection::AutomaticAnalyze => None,

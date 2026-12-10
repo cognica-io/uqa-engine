@@ -50,6 +50,34 @@ pub struct ClientConnection {
 pub enum BackendConnection {
     Client(Arc<ClientConnection>),
     AutomaticAnalyze,
+    PhysicalBackup(Arc<ClientConnection>),
+}
+
+impl BackendConnection {
+    pub fn database(&self) -> Option<(i64, &'static str)> {
+        match self {
+            Self::Client(_) | Self::AutomaticAnalyze => Some((
+                uqa_sql::catalog::DATABASE_OID,
+                uqa_sql::catalog::DATABASE_NAME,
+            )),
+            Self::PhysicalBackup(_) => None,
+        }
+    }
+
+    pub fn client(&self) -> Option<&ClientConnection> {
+        match self {
+            Self::Client(client) | Self::PhysicalBackup(client) => Some(client),
+            Self::AutomaticAnalyze => None,
+        }
+    }
+
+    pub const fn backend_type(&self) -> &'static str {
+        match self {
+            Self::Client(_) => "client backend",
+            Self::AutomaticAnalyze => "autovacuum worker",
+            Self::PhysicalBackup(_) => "walsender",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

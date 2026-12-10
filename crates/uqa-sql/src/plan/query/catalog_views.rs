@@ -225,12 +225,22 @@ fn project_progress(
             }
         })
         .collect();
-    block.from = Some(join_catalog(
-        source,
-        crate::catalog::VirtualRelation::PgDatabase,
-        "d",
-        column(alias, "datid"),
-    ));
+    block.from = Some(
+        if view
+            .columns
+            .iter()
+            .any(|field| matches!(field, Column::DatabaseName))
+        {
+            join_catalog(
+                source,
+                crate::catalog::VirtualRelation::PgDatabase,
+                "d",
+                column(alias, "datid"),
+            )
+        } else {
+            source
+        },
+    );
 }
 
 fn index_build_phase_expression(alias: &str) -> ScalarExpr {
@@ -308,6 +318,14 @@ fn progress_expression(value: ScalarExpr, output: progress::Output) -> ScalarExp
     use uqa_core::Value;
     match output {
         Output::Counter => value,
+        Output::NullableCounter(missing) => ScalarExpr::Case {
+            base: Some(Box::new(value.clone())),
+            when: vec![(
+                typed(Value::Int(i64::from(missing)), crate::ColumnType::Integer),
+                typed(Value::Null, crate::ColumnType::BigInteger),
+            )],
+            else_branch: Some(Box::new(value)),
+        },
         Output::OID => cast(value, crate::ColumnType::Oid),
         Output::Labels(labels) => ScalarExpr::Case {
             base: Some(Box::new(value)),

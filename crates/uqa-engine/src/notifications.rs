@@ -15,6 +15,8 @@ mod sql_session;
 pub(crate) use inbox::SubscriptionInbox as SQLNotificationInbox;
 pub use sql_session::SQLNotificationOptions;
 mod owner;
+mod process_id;
+pub(crate) use process_id::BackendProcessID;
 mod registration;
 mod session_policy;
 mod subscription;

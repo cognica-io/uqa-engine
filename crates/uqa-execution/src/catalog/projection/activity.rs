@@ -7,7 +7,7 @@
 //! `pg_stat_get_activity` and its session and transport views share one permission-filtered status record.
 
 use crate::catalog::{
-    activity::{BackendActivity, BackendConnection, ClientConnection, ClientPeer},
+    activity::{BackendActivity, ClientConnection, ClientPeer},
     context::CatalogContext,
     CatalogReadView,
 };
@@ -18,7 +18,6 @@ use uqa_sql::{
         backend_activity::{ActivityView, Field, ViewColumn, ALL_FIELDS},
         roles::{identity::RoleSubject, role_inherits},
         wait_events::BackendWait,
-        DATABASE_NAME, DATABASE_OID,
     },
     ResultRow, SQLError,
 };
@@ -42,10 +41,11 @@ fn text(value: &str) -> Value {
 
 impl Status {
     fn client(&self) -> Option<&ClientConnection> {
-        match &self.backend.status.connection {
-            BackendConnection::Client(client) if self.details => Some(client),
-            _ => None,
-        }
+        self.backend
+            .status
+            .connection
+            .client()
+            .filter(|_| self.details)
     }
 
     fn field(&self, field: Field) -> Value {
@@ -55,7 +55,11 @@ impl Status {
         let client = self.client();
         let ssl = client.and_then(|client| client.ssl.as_ref());
         match field {
-            F::DatabaseOID => Value::Int(DATABASE_OID),
+            F::DatabaseOID => backend
+                .status
+                .connection
+                .database()
+                .map_or(Value::Null, |(oid, _)| Value::Int(oid)),
             F::PID => Value::Int(i64::from(self.pid)),
             F::UserOID => backend
                 .status
@@ -95,10 +99,7 @@ impl Status {
                     ClientPeer::TCP { peer, .. } => i64::from(peer.port()),
                 })
             }),
-            F::BackendType => text(match backend.status.connection {
-                BackendConnection::Client(_) => "client backend",
-                BackendConnection::AutomaticAnalyze => "autovacuum worker",
-            }),
+            F::BackendType => text(backend.status.connection.backend_type()),
             F::SSL => Value::Bool(ssl.is_some()),
             F::SSLVersion => ssl.map_or(Value::Null, |ssl| text(&ssl.version)),
             F::SSLCipher => ssl.map_or(Value::Null, |ssl| text(&ssl.cipher)),
@@ -204,7 +205,12 @@ pub(super) fn rows(
             super::helpers::rows::row(view.columns().iter().map(|&column| {
                 let value = match column {
                     ViewColumn::Output(field) | ViewColumn::Alias(field, _) => status.field(field),
-                    ViewColumn::DatabaseName => text(DATABASE_NAME),
+                    ViewColumn::DatabaseName => status
+                        .backend
+                        .status
+                        .connection
+                        .database()
+                        .map_or(Value::Null, |(_, name)| text(name)),
                     ViewColumn::UserName => status
                         .backend
                         .status

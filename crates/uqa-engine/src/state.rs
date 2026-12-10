@@ -8,7 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use uqa_sql::catalog::roles::settings::{CapturedRoleSettings, RoleSettings};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
@@ -585,8 +585,7 @@ pub(super) struct SessionContext {
     /// Start of the outer SQL message, shared with nested execution and portal workers.
     pub(super) statement_started_at_micros: AtomicI64,
     /// Positive process identifier exposed by `pg_backend_pid()` and asynchronous notification responses. Portal workers share the owning session context and therefore retain the same identifier.
-    pub(super) backend_process_id: AtomicI32,
-    pub(super) backend_process_id_is_local: AtomicBool,
+    backend_process_id: crate::notifications::BackendProcessID,
     pub(super) security_label_providers:
         RwLock<uqa_execution::catalog::security_labels::SecurityLabelProviders>,
     /// Host transport policy is monotonic and nontransactional; rollback and DISCARD cannot restore SQL listener capability.
@@ -690,8 +689,7 @@ impl SessionContext {
                 ),
             ),
             statement_started_at_micros: AtomicI64::new(0),
-            backend_process_id: AtomicI32::new(crate::notifications::allocate_backend_process_id()),
-            backend_process_id_is_local: AtomicBool::new(true),
+            backend_process_id: crate::notifications::BackendProcessID::new(),
             security_label_providers: RwLock::default(),
             notification_subscriptions_required: AtomicBool::new(false),
             state: SessionStateLock::new(state),
@@ -736,27 +734,11 @@ impl SessionContext {
     }
 
     pub(super) fn backend_process_id(&self) -> i32 {
-        self.backend_process_id.load(Ordering::Acquire)
+        self.backend_process_id.get()
     }
 
     pub(super) fn install_database_backend_process_id(&self, process_id: i32) {
-        let local_process_id = self.backend_process_id.swap(process_id, Ordering::AcqRel);
-        let was_local = self
-            .backend_process_id_is_local
-            .swap(false, Ordering::AcqRel);
-        assert!(
-            was_local,
-            "database backend process identifier installed twice"
-        );
-        crate::notifications::release_backend_process_id(local_process_id);
-    }
-}
-
-impl Drop for SessionContext {
-    fn drop(&mut self) {
-        if *self.backend_process_id_is_local.get_mut() {
-            crate::notifications::release_backend_process_id(*self.backend_process_id.get_mut());
-        }
+        self.backend_process_id.install(process_id);
     }
 }
 

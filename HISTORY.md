@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_progress_basebackup` to report full and incremental backup writes, sender activity and completion of the database image stream.
+
 - Added `SKIP_LOCKED` support to `VACUUM` and `ANALYZE`. Both commands continue with the other target tables when a selected relation is busy.
 - Added `pg_stat_progress_create_index` and `pg_indexam_progress_phasename(oid, bigint)`. Ordinary index builds report their heap scan, B-tree tuple loading and partition completion, including reuse of existing child indexes.
 

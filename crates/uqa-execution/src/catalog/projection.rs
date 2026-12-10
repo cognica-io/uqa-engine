@@ -229,7 +229,8 @@ fn select_relation_rows(
         VirtualRelation::PgStatProgressCopy
         | VirtualRelation::PgStatProgressAnalyze
         | VirtualRelation::PgStatProgressVacuum
-        | VirtualRelation::PgStatProgressCreateIndex => progress::rows(
+        | VirtualRelation::PgStatProgressCreateIndex
+        | VirtualRelation::PgStatProgressBaseBackup => progress::rows(
             context,
             catalog,
             relation.progress_view().expect("progress relation"),

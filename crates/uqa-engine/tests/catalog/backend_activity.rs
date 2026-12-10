@@ -13,6 +13,8 @@ mod cross_process;
 
 #[path = "backend_activity/analyze_progress.rs"]
 mod analyze_progress;
+#[path = "backend_activity/base_backup_progress.rs"]
+mod base_backup_progress;
 #[path = "backend_activity/create_index_progress.rs"]
 mod create_index_progress;
 #[path = "backend_activity/vacuum_progress.rs"]

@@ -35,14 +35,14 @@ pub use memory::{MemoryImageImportReader, MemoryImageImportUnit};
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub use repository::{
-    BackupCapturePhase, BackupCaptureProgress, BackupCaptureReport, BackupCaptureStep,
-    BackupCollectionReport, BackupCopyReport, BackupFunctionReader, BackupImageCapture,
-    BackupImageReader, BackupImageStatistics, BackupLease, BackupLeaseInput, BackupListing,
-    BackupOperation, BackupPack, BackupReadStep, BackupRestoreFactory, BackupRestoreImporter,
-    BackupRestoreJob, BackupRestoreOperation, BackupRestoreStep, BackupRestoreWork,
-    BackupRestoreWorkStep, LocalRepository, PackObject, PackRange, PreparedRestoreStep,
-    PreparedRestoreValidation, RestoreDirectory, RestoreFileWork, RestoredDatabase,
-    VerifiedBackupImage,
+    BackupCaptureObserver, BackupCapturePhase, BackupCaptureProgress, BackupCaptureReport,
+    BackupCaptureStep, BackupCollectionReport, BackupCopyReport, BackupFunctionReader,
+    BackupImageCapture, BackupImageReader, BackupImageStatistics, BackupLease, BackupLeaseInput,
+    BackupListing, BackupOperation, BackupPack, BackupReadStep, BackupRestoreFactory,
+    BackupRestoreImporter, BackupRestoreJob, BackupRestoreOperation, BackupRestoreStep,
+    BackupRestoreWork, BackupRestoreWorkStep, LocalRepository, PackObject, PackRange,
+    PreparedRestoreStep, PreparedRestoreValidation, RestoreDirectory, RestoreFileWork,
+    RestoredDatabase, VerifiedBackupImage,
 };
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]

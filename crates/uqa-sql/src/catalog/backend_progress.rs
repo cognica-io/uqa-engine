@@ -11,6 +11,7 @@ use crate::{ColumnType, SQLError};
 use serde::{Deserialize, Serialize};
 
 pub mod analyze;
+pub mod base_backup;
 pub mod copy;
 pub mod create_index;
 pub mod vacuum;

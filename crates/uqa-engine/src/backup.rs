@@ -9,6 +9,7 @@
 mod functions;
 mod memory;
 mod owned;
+mod progress;
 mod restore;
 mod validation;
 pub use owned::{OwnedBackupJob, OwnedRestoreJob};
@@ -106,12 +107,14 @@ impl Engine {
             if options.maximum_encoded_bytes == 0 || options.maximum_workspace_bytes == 0 {
                 return Err(start_error(BackupError::Invalid("zero backup job limit")));
             }
-            Ok(engine
+            let declarations = engine
                 .extensions
                 .functions
-                .capture_declarations(control.memory())?)
+                .capture_declarations(control.memory())?;
+            Ok((declarations, progress::observe(engine)?))
         };
-        let (source, catalogs, declarations) = if self.storage.memory_capture.is_some() {
+        let (source, catalogs, (declarations, observer)) = if self.storage.memory_capture.is_some()
+        {
             let (cut, declarations) = self.capture_committed_memory_query(&control, authorize)?;
             let catalogs =
                 functions::Catalogs::memory(&cut).map_err(|error| start_error(error.into()))?;
@@ -161,12 +164,13 @@ impl Engine {
             source
         };
         repository
-            .begin_image_backup(
+            .begin_image_backup_with_progress(
                 source,
                 options.parent,
                 options.maximum_encoded_bytes,
                 options.maximum_workspace_bytes,
                 &control,
+                observer,
             )
             .map_err(start_error)
     }

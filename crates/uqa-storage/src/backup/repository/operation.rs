@@ -11,8 +11,8 @@ mod copy;
 mod pack;
 mod retire;
 pub use capture::{
-    BackupCapturePhase, BackupCaptureProgress, BackupCaptureReport, BackupCaptureStep,
-    BackupImageCapture, BackupImageStatistics,
+    BackupCaptureObserver, BackupCapturePhase, BackupCaptureProgress, BackupCaptureReport,
+    BackupCaptureStep, BackupImageCapture, BackupImageStatistics,
 };
 pub use copy::BackupCopyReport;
 pub use pack::{BackupPack, PackObject, PackRange};

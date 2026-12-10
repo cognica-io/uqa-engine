@@ -872,7 +872,8 @@ impl VirtualRelation {
             Self::PgStatProgressCopy
             | Self::PgStatProgressAnalyze
             | Self::PgStatProgressVacuum
-            | Self::PgStatProgressCreateIndex => {
+            | Self::PgStatProgressCreateIndex
+            | Self::PgStatProgressBaseBackup => {
                 for &column in self.progress_view().expect("progress relation").columns {
                     visit(column.name(), Inline(column.ty()));
                 }

@@ -121,6 +121,13 @@ SELECT pid, relid, command, phase, blocks_done, blocks_total,
 FROM pg_catalog.pg_stat_progress_create_index;
 ```
 
+`pg_catalog.pg_stat_progress_basebackup` shows one row for each active full or incremental backup. Use its PID to find the sender in `pg_stat_activity`. While the repository receives the database image, `backup_streamed` counts bytes written to new repository objects, including the inventory. An incremental backup can reuse objects from its parent. The streaming capture does not precompute a byte estimate, so `backup_total` is null. The image occupies one stream, and `tablespaces_streamed` reaches one when the last object has been written. Publication, cancellation, failure during capture and dropping a job remove its row. The login that started the capture and roles with `pg_read_all_stats` can see its counters.
+
+```sql execute
+SELECT pid, phase, backup_total, backup_streamed, tablespaces_total, tablespaces_streamed
+FROM pg_catalog.pg_stat_progress_basebackup;
+```
+
 `backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
 ### Inspecting session memory

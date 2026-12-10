@@ -17,9 +17,9 @@ mod verify;
 
 pub use functions::BackupFunctionReader;
 pub use operation::{
-    BackupCapturePhase, BackupCaptureProgress, BackupCaptureReport, BackupCaptureStep,
-    BackupCopyReport, BackupImageCapture, BackupImageStatistics, BackupOperation, BackupPack,
-    PackObject, PackRange,
+    BackupCaptureObserver, BackupCapturePhase, BackupCaptureProgress, BackupCaptureReport,
+    BackupCaptureStep, BackupCopyReport, BackupImageCapture, BackupImageStatistics,
+    BackupOperation, BackupPack, PackObject, PackRange,
 };
 pub use restore::{
     BackupRestoreFactory, BackupRestoreImporter, BackupRestoreJob, BackupRestoreOperation,

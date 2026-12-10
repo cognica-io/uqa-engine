@@ -20,7 +20,10 @@ use super::{BackupOperation, PackObject, PackRange, State};
 
 mod job;
 mod parent;
-pub use job::{BackupCapturePhase, BackupCaptureProgress, BackupCaptureStep, BackupImageCapture};
+pub use job::{
+    BackupCaptureObserver, BackupCapturePhase, BackupCaptureProgress, BackupCaptureStep,
+    BackupImageCapture,
+};
 
 /// Logical capture work. Payload counters exclude repository framing and parent-inventory verification; written object bytes include new packs and the complete child inventory, not the publication descriptor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
