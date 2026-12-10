@@ -305,7 +305,6 @@ impl CatalogFacade for Catalog {
                 control,
             )?));
         }
-        use rusqlite::OptionalExtension;
         let key_bytes = i64::try_from(keys.key_bytes())
             .map_err(|error| StorageBackendError::backend("heap retirement key length", error))?;
         let mut after = keys.prefix().to_owned();

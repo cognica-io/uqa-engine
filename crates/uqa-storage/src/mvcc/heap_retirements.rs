@@ -103,10 +103,10 @@ impl HeapRetirementKeys {
         Ok(())
     }
 
-    pub fn locations<'a>(
-        &'a self,
+    pub fn locations(
+        &self,
         mut rows: crate::catalog::text_input::CatalogTextInput,
-    ) -> HeapRetirementLocations<'a> {
+    ) -> HeapRetirementLocations<'_> {
         use crate::catalog::text_input::CatalogTextStep;
         Box::new(std::iter::from_fn(move || loop {
             match rows.advance() {
