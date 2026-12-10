@@ -1113,7 +1113,7 @@ fn backups_follow_vacuum_of_committed_heap_retirements(
         |db| {
             db.sql(
                 if full {
-                    "VACUUM FULL located"
+                    "VACUUM (FULL, INDEX_CLEANUP OFF) located"
                 } else {
                     "VACUUM (INDEX_CLEANUP ON) located"
                 },

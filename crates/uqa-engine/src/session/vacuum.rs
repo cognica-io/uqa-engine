@@ -133,15 +133,23 @@ impl Engine {
             .kilobyte_setting_bytes(MAINTENANCE_WORK_MEM_SETTING)
             .map_err(|error| StorageBackendError::backend("VACUUM memory setting", error))?;
         let reads = retained.with_memory_limit(limit);
-        let progress = if options.full() {
-            None
+        // A rewrite replaces every index. All dead index references must be retired before their heap slots are released.
+        let (index_cleanup, progress) = if options.full() {
+            (IndexCleanup::On, None)
         } else {
-            SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?
+            (
+                options.index_cleanup,
+                SessionVacuumProgress::begin(
+                    &self.session,
+                    table.relation_oids().relation,
+                    &reads,
+                )?,
+            )
         };
         let rows = self.collect_vacuum_heap(
             name,
             &table,
-            options.index_cleanup,
+            index_cleanup,
             progress
                 .as_ref()
                 .map(|observer| observer as &dyn VacuumProgress),
