@@ -76,7 +76,7 @@ fn metadata_cache_names_preserve_embedded_zero_and_unicode() {
 }
 
 #[test]
-fn vector_field_guards_do_not_invalidate_registries_in_private_or_committed_views() {
+fn physical_metadata_preserves_catalog_revisions_in_private_and_committed_views() {
     for native in [false, true] {
         let connection = ManagedConnection::open_in_memory().unwrap();
         let catalog = Catalog::open(connection.clone()).unwrap();
@@ -86,11 +86,36 @@ fn vector_field_guards_do_not_invalidate_registries_in_private_or_committed_view
                 .unwrap();
         }
         let baseline = catalog.cache_revisions().unwrap();
-        for suffix in ["lifetime", "references"] {
-            let key = format!(
+        let guards = ["lifetime", "references"].map(|suffix| {
+            format!(
                 "{}012345::{suffix}",
                 crate::mvcc::native::VECTOR_FIELD_GUARD_PREFIX
-            );
+            )
+        });
+        let retirement = uqa_storage::mvcc::HeapRetirementKeys::for_table(
+            uqa_storage::document_store::identifiers::DocumentIdNamespace {
+                object: [1; 16],
+                generation: [2; 16],
+            },
+        );
+        connection.begin_transaction().unwrap();
+        retirement
+            .record(
+                &catalog,
+                uqa_core::TupleLocation::FIRST,
+                std::num::NonZeroU32::MIN,
+                None,
+            )
+            .unwrap();
+        assert_eq!(catalog.cache_revisions().unwrap(), baseline);
+        connection.commit_transaction().unwrap();
+        assert_eq!(catalog.cache_revisions().unwrap(), baseline);
+        let [(proof, _)]: [(_, _); 1] = catalog
+            .metadata_with_prefix(retirement.prefix())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        for key in guards.into_iter().chain([proof]) {
             connection.begin_transaction().unwrap();
             catalog.set_metadata(&key, "1").unwrap();
             assert_eq!(catalog.cache_revisions().unwrap(), baseline);
