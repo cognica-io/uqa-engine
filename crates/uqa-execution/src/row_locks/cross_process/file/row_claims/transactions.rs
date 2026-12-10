@@ -120,6 +120,47 @@ impl FileLockCoordinator {
         Ok(Some(LiveBackend { xid: assigned }))
     }
 
+    /// Capture only XIDs whose frame or released savepoint still has a live native owner. A crashed backend can leave both kinds of SQL registration behind.
+    pub(in crate::row_locks) fn collect_running_xids(
+        &self,
+        control: &uqa_storage::read_control::StorageReadControl,
+        running: &mut uqa_core::memory::BudgetedHashSet<u32>,
+    ) -> uqa_storage::StorageBackendResult<()> {
+        use super::super::backends::BackendOwner;
+        use uqa_storage::StorageBackendError;
+        let mut state = self.state.lock();
+        let mut candidates = uqa_core::memory::BudgetedVec::new(control.memory());
+        {
+            let error = |error| {
+                StorageBackendError::backend("read running transaction registrations", error)
+            };
+            let mut statement = state.relation_identities.connection().prepare_cached(
+                "SELECT xid, owner_slot, owner_generation, session FROM lock_backend_xids JOIN lock_backends USING (backend_number)
+                 UNION ALL
+                 SELECT child, owner_slot, owner_generation, session FROM lock_subtransactions JOIN lock_backends USING (backend_number)",
+            ).map_err(error)?;
+            let mut rows = statement.query([]).map_err(error)?;
+            while let Some(row) = rows.next().map_err(error)? {
+                control.check()?;
+                candidates.push((
+                    row.get::<_, u32>(0).map_err(error)?,
+                    BackendOwner::from_row(row).map_err(error)?,
+                ))?;
+            }
+        }
+        for &(xid, owner) in candidates.iter() {
+            control.check()?;
+            if self
+                .active_xid_ancestor(&mut state, xid, Some((owner.process, owner.session)))
+                .map_err(StorageBackendError::Other)?
+                .is_some()
+            {
+                running.insert(xid)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::row_locks) fn transaction_in_progress(&self, xid: u32) -> Result<bool, String> {
         Ok(self
             .active_xid_ancestor(&mut self.state.lock(), xid, None)?

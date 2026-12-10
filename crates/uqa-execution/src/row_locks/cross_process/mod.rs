@@ -401,6 +401,16 @@ mod fallback {
             Err("native transaction XID allocation is unavailable for this target".into())
         }
 
+        pub(in crate::row_locks) fn collect_running_xids(
+            &self,
+            _: &uqa_storage::read_control::StorageReadControl,
+            _: &mut uqa_core::memory::BudgetedHashSet<u32>,
+        ) -> uqa_storage::StorageBackendResult<()> {
+            Err(uqa_storage::StorageBackendError::Other(
+                "native transaction snapshots are unavailable for this target".into(),
+            ))
+        }
+
         pub(in crate::row_locks) fn transaction_snapshot_xmin(&self) -> Result<u32, String> {
             Err("native transaction snapshots are unavailable for this target".into())
         }

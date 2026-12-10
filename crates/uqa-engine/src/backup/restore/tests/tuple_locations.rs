@@ -307,6 +307,7 @@ fn heap_and_rows(
 fn restore_preserves_installed_versions_after_statement_and_savepoint_rollback(
     #[case] provider: Provider,
 ) {
+    let mut unpruned = BTreeMap::new();
     let ((initial, before), (changed, after)) = compare_full_and_incremental_restores(
         provider,
         |db| {
@@ -340,15 +341,23 @@ fn restore_preserves_installed_versions_after_statement_and_savepoint_rollback(
             fails("INSERT INTO located VALUES (5,1),(6,-1)", "23514");
             db.sql("BEGIN; UPDATE located SET n=2 WHERE id=1; UPDATE located SET n=3 WHERE id=1; ROLLBACK;
                     BEGIN; SELECT id FROM located WHERE id=1 FOR UPDATE; COMMIT", &[]).unwrap();
+            unpruned = heap_and_rows(db).0;
             db.sql("VACUUM (INDEX_CLEANUP OFF) located", &[]).unwrap();
         },
         heap_and_rows,
     );
     assert_eq!(before, after);
     assert_eq!(initial.len(), 2);
+    assert_eq!(changed.len(), unpruned.len());
     let mut replacements = Vec::new();
     let mut abandoned_inserts = Vec::new();
-    for (location, record) in changed {
+    for (location, record) in unpruned {
+        let expected = if initial.contains_key(&location) {
+            record
+        } else {
+            TupleVersionRecord::Dead
+        };
+        assert_eq!(changed.get(&location), Some(&expected), "{location:?}");
         let origin = record.origin().unwrap();
         if let Some(old) = initial.get(&location) {
             assert_eq!(old.origin(), Some(origin));
@@ -731,7 +740,7 @@ fn rejected_unique_update_retains_the_source_header_through_restore(#[case] prov
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pruning(
+fn vacuum_keeps_live_origins_and_prunes_rolled_back_indexed_versions_through_restore(
     #[case] provider: Provider,
 ) {
     use std::cell::OnceCell;
@@ -788,13 +797,16 @@ fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pr
                     directory
                         .read_record(table.document_id_namespace(), location, &control)
                         .unwrap()
-                        .filter(|record| record.mark().is_some())
-                        .and_then(uqa_storage::mvcc::TupleVersionRecord::origin)
                 };
                 let rows = originals.get().unwrap().map(|(location, origin)| {
                     let current =
                         metadata(db, origin.document).and_then(DocumentMetadata::tuple_location);
-                    (read(location), current)
+                    (
+                        read(location)
+                            .filter(|record| record.mark().is_some())
+                            .and_then(uqa_storage::mvcc::TupleVersionRecord::origin),
+                        current,
+                    )
                 });
                 (
                     rows,
@@ -818,7 +830,10 @@ fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pr
     assert_ne!(address, originals[0].0);
     assert_ne!(origin.xmin, originals[0].1.xmin);
     assert_eq!(before_replacement, None);
-    assert_eq!(after_replacement, Some(origin));
+    assert_eq!(
+        after_replacement,
+        Some(uqa_storage::mvcc::TupleVersionRecord::Dead)
+    );
 }
 
 #[rstest::rstest]
@@ -2191,6 +2206,23 @@ fn serialized_provider_reopens_the_tuple_floor_after_deletion() {
     db.add_document("located", 9, document(3)).unwrap();
     let first = location(&db, 9);
     db.delete_document("located", 9).unwrap();
+    db.sql("BEGIN; INSERT INTO located VALUES (4)", &[])
+        .unwrap();
+    let slot = db
+        .get_query_document_metadata("located", db.table_doc_ids("located").unwrap()[0])
+        .unwrap()
+        .unwrap()
+        .tuple_location()
+        .unwrap();
+    db.sql("ROLLBACK", &[]).unwrap();
+    db.sql("VACUUM located", &[]).unwrap();
+    let state = db.require_table("located").unwrap();
+    let reads = StorageReadControl::with_limit(4 << 20);
+    let directory = db.storage.tuple_mark_writer(&state.tuple_versions).unwrap();
+    assert!(directory
+        .read_record(state.document_id_namespace(), slot, &reads)
+        .unwrap()
+        .is_none());
     drop(db);
     let reopened = open();
     reopened.add_document("located", 18, document(6)).unwrap();

@@ -288,11 +288,17 @@ fn a_writer_after_scan_start_cannot_expand_the_captured_heap() {
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn index_vacuum_releases_dead_pointers_only_after_every_index_finishes(#[case] provider: Provider) {
-    use uqa_storage::mvcc::{HeapPrune, TupleVersionRecord};
+    use uqa_storage::mvcc::TupleVersionRecord;
 
     let root = tempfile::tempdir().unwrap();
     let worker = provider.open(&root.path().join("db"));
-    worker.sql("CREATE TABLE vacuum_pointers(k int PRIMARY KEY, v int); CREATE INDEX vacuum_values ON vacuum_pointers(v); INSERT INTO vacuum_pointers VALUES (1,10),(2,20),(3,30)", &[]).unwrap();
+    worker.sql("CREATE TABLE vacuum_pointers(k int PRIMARY KEY, v int); CREATE INDEX vacuum_values ON vacuum_pointers(v)", &[]).unwrap();
+    worker
+        .sql(
+            "BEGIN; INSERT INTO vacuum_pointers VALUES (1,10),(2,20)",
+            &[],
+        )
+        .unwrap();
     let name = worker
         .lookup_visible_table_reference("vacuum_pointers")
         .unwrap()
@@ -307,7 +313,7 @@ fn index_vacuum_releases_dead_pointers_only_after_every_index_finishes(#[case] p
             .unwrap()
     });
     worker
-        .sql("DELETE FROM vacuum_pointers WHERE k <= 2", &[])
+        .sql("ROLLBACK; INSERT INTO vacuum_pointers VALUES (3,30)", &[])
         .unwrap();
     let reads = StorageReadControl::with_limit(4 << 20);
     let marks = worker
@@ -316,17 +322,10 @@ fn index_vacuum_releases_dead_pointers_only_after_every_index_finishes(#[case] p
         .unwrap();
     let namespace = table.document_id_namespace();
     let read = |location| marks.read_record(namespace, location, &reads).unwrap();
-    for location in slots {
-        let prior = read(location).unwrap();
-        assert!(marks
-            .installations()
-            .unwrap()
-            .prune_record(namespace, location, prior, HeapPrune::MarkDead, &reads)
-            .unwrap());
-    }
     worker
         .sql("VACUUM (INDEX_CLEANUP OFF) vacuum_pointers", &[])
         .unwrap();
+    assert_eq!(slots.map(read), [Some(TupleVersionRecord::Dead); 2]);
     let reader = (!matches!(provider, Provider::Memory)).then(|| worker.new_session().unwrap());
     for cancel in [true, false] {
         let control = StorageReadControl::with_limit(4 << 20);
@@ -399,4 +398,86 @@ fn index_vacuum_releases_dead_pointers_only_after_every_index_finishes(#[case] p
             .value_at(0, 0),
         Some(&Value::Int(3))
     );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn vacuum_protects_released_savepoints_and_reads_the_current_committed_rows(
+    #[case] provider: Provider,
+) {
+    let root = tempfile::tempdir().unwrap();
+    let worker = provider.open(&root.path().join("db"));
+    worker
+        .sql("CREATE TABLE moving(id int PRIMARY KEY)", &[])
+        .unwrap();
+    let writer = worker.new_session().unwrap();
+    worker
+        .sql(
+            "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT * FROM moving",
+            &[],
+        )
+        .unwrap();
+    writer
+        .sql(
+            "BEGIN; SAVEPOINT changes; INSERT INTO moving VALUES(41); RELEASE changes",
+            &[],
+        )
+        .unwrap();
+    let name = worker
+        .lookup_visible_table_reference("moving")
+        .unwrap()
+        .unwrap();
+    let table = worker.require_table(&name).unwrap();
+    let location = writer
+        .get_query_document_metadata(&name, 41)
+        .unwrap()
+        .unwrap()
+        .tuple_location()
+        .unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    let marks = worker
+        .storage
+        .tuple_mark_writer(&table.tuple_versions)
+        .unwrap();
+    let read = || {
+        marks
+            .read_record(table.document_id_namespace(), location, &control)
+            .unwrap()
+    };
+    let header = read().unwrap();
+    let committed = std::cell::Cell::new(false);
+    let observer = ObservedVacuum {
+        publisher: SessionVacuumProgress::begin(
+            &worker.session,
+            table.relation_oids().relation,
+            &control,
+        )
+        .unwrap()
+        .unwrap(),
+        sample: || {
+            if !committed.replace(true) {
+                writer.sql("COMMIT", &[]).unwrap();
+            }
+        },
+    };
+    let first = worker
+        .collect_vacuum_heap(&name, &table, IndexCleanup::On, Some(&observer), &control)
+        .unwrap();
+    drop(observer);
+    assert!(committed.get());
+    assert_eq!(first, 0);
+    assert_eq!(read(), Some(header));
+    assert!(worker
+        .sql("SELECT id FROM moving", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+    let second = worker
+        .collect_vacuum_heap(&name, &table, IndexCleanup::On, None, &control)
+        .unwrap();
+    assert_eq!(second, 1);
+    assert_eq!(read(), Some(header));
+    worker.sql("COMMIT", &[]).unwrap();
 }

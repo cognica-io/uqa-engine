@@ -8,10 +8,11 @@
 
 use super::activity::SessionProgress;
 use crate::{Engine, TableState};
+use std::sync::Arc;
 use uqa_execution::{
     catalog::activity::CommandProgress,
     maintenance::{
-        heap::{VacuumHeap, VacuumProgress},
+        heap::{HeapRetirementView, HeapVisibility, VacuumHeap, VacuumProgress},
         scan::ScanProgress,
     },
 };
@@ -24,7 +25,10 @@ use uqa_sql::{
     maintenance::IndexCleanup,
     semantics::parameters::catalog::MAINTENANCE_WORK_MEM_SETTING,
 };
-use uqa_storage::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
+use uqa_storage::{
+    mvcc::HeapRetirementKeys, read_control::StorageReadControl, PersistentStorageSession,
+    StorageBackendError, StorageBackendResult,
+};
 
 struct SessionVacuumProgress<'a> {
     activity: SessionProgress<'a>,
@@ -150,44 +154,113 @@ impl Engine {
         progress: Option<&dyn VacuumProgress>,
         reads: &StorageReadControl,
     ) -> StorageBackendResult<u64> {
-        let namespace = table.document_id_namespace();
-        let (documents, versions, blocks) = {
-            let _publication = self
-                .row_locks
-                .begin_change_snapshot(reads.cancellation())
-                .map_err(|error| {
-                    uqa_execution::storage_errors::catalog_read_error("capture VACUUM heap", error)
-                })?;
-            let blocks = self.table_heap_blocks(table, reads)?;
-            let documents = table.document_store.read().snapshot()?;
-            let versions = table
-                .tuple_versions
-                .installations()
-                .map(|directory| directory.scan_records(namespace, reads))
-                .transpose()?;
-            (documents, versions, blocks)
+        let backend = self
+            .storage
+            .backend
+            .as_deref()
+            .filter(|_| table.persistence != RelationPersistence::Temporary);
+        let directory = table.tuple_versions.installations();
+        // A VACUUM command can already own an older catalog transaction when the relation lock is admitted.
+        let session = backend
+            .filter(|_| directory.is_some())
+            .map(|backend| {
+                if backend.transaction_model().is_versioned() {
+                    backend.open_controlled_session(reads)
+                } else {
+                    backend.open_session_with_cancellation(reads.cancellation())
+                }
+            })
+            .transpose()?;
+        let collect = || {
+            let namespace = table.document_id_namespace();
+            let (documents, versions, blocks, visibility) = {
+                let gate = self
+                    .row_locks
+                    .begin_change_snapshot(reads.cancellation())
+                    .map_err(|error| {
+                        uqa_execution::storage_errors::catalog_read_error(
+                            "capture VACUUM heap",
+                            error,
+                        )
+                    })?;
+                let blocks = self.table_heap_blocks(table, reads)?;
+                let versions = directory
+                    .map(|directory| directory.scan_records(namespace, reads))
+                    .transpose()?;
+                let (documents, retirements) = if let Some(reader) = &session {
+                    reader.backend.begin_read_transaction()?;
+                    reader.backend.pin_transaction_snapshot()?;
+                    let store = vacuum_document_store(reader, name, reads)?;
+                    (
+                        store.snapshot()?,
+                        Some(HeapRetirementView::Catalog {
+                            keys: HeapRetirementKeys::for_table(namespace),
+                            catalog: Arc::clone(&reader.catalog),
+                        }),
+                    )
+                } else {
+                    let rows = table.document_store.read().snapshot()?;
+                    let retirements = directory
+                        .map(|_| {
+                            table
+                                .heap_retirements
+                                .read()
+                                .capture(reads)
+                                .map(HeapRetirementView::Memory)
+                        })
+                        .transpose()?;
+                    (rows, retirements)
+                };
+                let visibility = retirements
+                    .map(|retirements| -> StorageBackendResult<_> {
+                        Ok(HeapVisibility {
+                            documents: Arc::clone(&documents),
+                            retirements,
+                            running: gate.running_transactions(reads)?,
+                        })
+                    })
+                    .transpose()?;
+                (documents, versions, blocks, visibility)
+            };
+            VacuumHeap {
+                name,
+                blocks,
+                namespace,
+                versions,
+                directory,
+                backend,
+                visibility: visibility.as_ref(),
+                columns: &table.columns.snapshot(),
+            }
+            .collect(
+                documents,
+                index_cleanup,
+                || self.physical_index_definitions(),
+                progress.map(|observer| (observer, blocks)),
+                reads,
+            )
         };
-        VacuumHeap {
-            name,
-            blocks,
-            namespace,
-            versions,
-            directory: table.tuple_versions.installations(),
-            backend: self
-                .storage
-                .backend
-                .as_deref()
-                .filter(|_| table.persistence != RelationPersistence::Temporary),
-            columns: &table.columns.snapshot(),
+        let rows = collect();
+        if let Some(reader) = session.filter(|reader| reader.backend.in_transaction()) {
+            reader.backend.rollback_transaction()?;
         }
-        .collect(
-            documents,
-            index_cleanup,
-            || self.physical_index_definitions(),
-            progress.map(|observer| (observer, blocks)),
-            reads,
-        )
+        rows
     }
+}
+
+fn vacuum_document_store(
+    reader: &PersistentStorageSession,
+    name: &str,
+    reads: &StorageReadControl,
+) -> StorageBackendResult<uqa_storage::StorageHandle<dyn uqa_storage::DocumentStore>> {
+    let name = reads
+        .production_control()
+        .copy_text(name)?
+        .into_budgeted()
+        .expect("storage reads always have a memory budget");
+    reader
+        .backend
+        .document_store_with_control(uqa_storage::StorageName::from_admitted(name)?, reads)
 }
 
 #[cfg(test)]

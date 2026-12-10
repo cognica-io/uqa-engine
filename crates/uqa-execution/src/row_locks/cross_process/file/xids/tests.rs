@@ -182,7 +182,17 @@ fn snapshot_horizon_spans_wraparound_and_releases_a_crashed_backend() {
     assert_eq!(coordinator.transaction_snapshot_xmin().unwrap(), u32::MAX);
     let mut reader = Peer::start(&path);
     assert_eq!(reader.request("snapshot"), u32::MAX.to_string());
+    let control = uqa_storage::read_control::StorageReadControl::with_limit(64 << 10);
+    let running = || {
+        let mut xids = uqa_core::memory::BudgetedHashSet::new(control.memory());
+        coordinator
+            .collect_running_xids(&control, &mut xids)
+            .unwrap();
+        xids
+    };
+    assert!(running().contains(&u32::MAX));
     writer.terminate();
+    assert!(!running().contains(&u32::MAX));
     assert_eq!(reader.request("snapshot"), "4");
     assert_eq!(allocate(&coordinator), 4);
 }

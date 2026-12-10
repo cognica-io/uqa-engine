@@ -98,6 +98,7 @@ fn first_heap_pass_prunes_without_entering_a_second_heap_vacuum() {
             },
             backend: Some(&backend),
             versions: None,
+            visibility: None,
             directory: None,
             columns: &[],
         };
@@ -190,6 +191,7 @@ fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() 
         namespace,
         backend: None,
         versions: Some(versions.scan_records(namespace, &reads).unwrap()),
+        visibility: None,
         directory: None,
         columns: &[],
     };
@@ -261,6 +263,7 @@ fn vacuum_propagates_a_late_heap_read_error_with_or_without_progress() {
             },
             backend: None,
             versions: Some(Box::new(Scan { offset: 0 })),
+            visibility: None,
             directory: None,
             columns: &[],
         };
@@ -348,6 +351,7 @@ fn check_index_vacuum(blocks: u32, pointers: u16, bytes: usize, remove: bool) {
         namespace,
         backend: None,
         versions: None,
+        visibility: None,
         directory: Some(&directory),
         columns: &[],
     };

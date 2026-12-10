@@ -40,6 +40,33 @@ impl RowChangeSnapshot<'_> {
         })
     }
 
+    /// Snapshot writers after pinning the physical heap and visible rows while commits are excluded.
+    pub fn running_transactions(
+        &self,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<uqa_core::memory::BudgetedHashSet<u32>> {
+        control.check()?;
+        let mut running = uqa_core::memory::BudgetedHashSet::new(control.memory());
+        if let Some(coordinator) = self.manager.coordinator().map_err(|error| {
+            crate::storage_errors::catalog_read_error("capture running transactions", error)
+        })? {
+            coordinator.collect_running_xids(control, &mut running)?;
+        } else {
+            for xid in self
+                .manager
+                .state
+                .lock()
+                .backends
+                .values()
+                .flat_map(super::transaction_locks::BackendLocks::running_xids)
+            {
+                control.check()?;
+                running.insert(xid)?;
+            }
+        }
+        Ok(running)
+    }
+
     pub fn baseline(&self) -> Result<RowChangeBaseline, SQLError> {
         let epoch = self.manager.current_change_epoch();
         let (cross_sequence, retention) = match self.manager.cross.as_ref() {

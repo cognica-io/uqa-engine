@@ -82,6 +82,16 @@ impl BackendLocks {
         Some(xid)
     }
 
+    /// Includes released savepoints whose outer transaction still controls their outcome.
+    pub(super) fn running_xids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.assigned.iter().copied().chain(
+            self.subtransactions
+                .keys()
+                .copied()
+                .filter(|xid| !self.assigned.contains(xid) && self.active_ancestor(*xid).is_some()),
+        )
+    }
+
     pub(super) fn owns_xid(&self, xid: u32) -> bool {
         self.assigned.contains(&xid)
     }

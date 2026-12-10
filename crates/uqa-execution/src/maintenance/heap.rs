@@ -9,6 +9,7 @@
 use super::scan::{RelationProgress, RelationScan, ScanProgress};
 use crate::catalog::index::physical::PhysicalIndexDefinitions;
 mod dead_items;
+mod visibility;
 use dead_items::DeadItems;
 use std::sync::Arc;
 use uqa_core::memory::BudgetedHashSet;
@@ -20,6 +21,7 @@ use uqa_storage::{
     DocumentStore, PersistentStorageBackend, RelationVersionRange, StorageBackendError,
     StorageBackendResult, ValueIndexKey,
 };
+pub use visibility::{HeapRetirementView, HeapVisibility};
 
 pub trait VacuumProgress: ScanProgress {
     fn phase(&self, phase: Phase, indexes: i64);
@@ -34,6 +36,7 @@ pub struct VacuumHeap<'a> {
     pub name: &'a str,
     pub blocks: i64,
     pub namespace: DocumentIdNamespace,
+    pub visibility: Option<&'a HeapVisibility>,
     pub backend: Option<&'a dyn PersistentStorageBackend>,
     pub versions: Option<Box<dyn uqa_storage::mvcc::TupleVersionScan>>,
     pub directory: Option<&'a dyn uqa_storage::mvcc::TupleVersionDirectory>,

@@ -62,10 +62,26 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
     ) -> StorageBackendResult<()> {
         let mut added = false;
         for &(location, record) in page {
-            if record != TupleVersionRecord::Dead {
-                continue;
-            }
             self.reads.check()?;
+            if record != TupleVersionRecord::Dead {
+                let Some(visibility) = self.heap.visibility else {
+                    continue;
+                };
+                if !visibility.aborted_installation(location, record, self.reads)? {
+                    continue;
+                }
+                if self.indexed
+                    && !self.directory.prune_record(
+                        self.heap.namespace,
+                        location,
+                        record,
+                        HeapPrune::MarkDead,
+                        self.reads,
+                    )?
+                {
+                    continue;
+                }
+            }
             if !self.indexed {
                 self.directory.prune_record(
                     self.heap.namespace,
