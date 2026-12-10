@@ -249,7 +249,7 @@ impl Engine {
             .row_locks
             .begin_change_snapshot(&self.runtime.cancellation)?;
         backend
-            .refresh_transaction_snapshot(&self.runtime.cancellation)
+            .refresh_sql_snapshot(&self.runtime.cancellation)
             .map_err(|error| Self::storage_tx_error("refresh serializable command view", &error))?;
         self.refresh_pinned_transaction_snapshot()
             .map_err(|error| Self::storage_tx_error("refresh serializable caches", &error))?;
@@ -541,7 +541,7 @@ impl Engine {
                     .backend
                     .as_ref()
                     .expect("versioned transaction frame requires a backend")
-                    .refresh_transaction_snapshot(&self.runtime.cancellation)
+                    .refresh_sql_snapshot(&self.runtime.cancellation)
                     .map_err(|error| Self::storage_tx_error("refresh write target", &error))?;
             }
             stack = self.session.transactions.lock();

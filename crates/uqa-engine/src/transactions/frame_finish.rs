@@ -196,7 +196,7 @@ impl Engine {
                 .as_ref()
                 .filter(|backend| backend.transaction_model().is_versioned())
             {
-                backend.refresh_transaction_snapshot(&self.runtime.cancellation)?;
+                backend.refresh_sql_snapshot(&self.runtime.cancellation)?;
             }
         }
         let settlement = self.persist_statistics_changes(statistics_changes)?;

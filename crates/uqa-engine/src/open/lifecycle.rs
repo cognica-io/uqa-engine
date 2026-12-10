@@ -703,13 +703,13 @@ impl Engine {
             engine.restore_model_caches(restore_catalog.as_ref())?;
             return Ok(engine);
         }
-        let version_before_read = if !restore_backend.in_transaction() {
+        let version_before_read = if restore_backend.in_transaction() {
+            None
+        } else {
             let version = restore_backend.catalog_change_version()?;
             restore_backend.begin_read_transaction()?;
             restore_backend.pin_transaction_snapshot()?;
             Some(version)
-        } else {
-            None
         };
         // A load-only restore owns one read boundary. Registry validators may
         // resolve tables without recursively restoring a newer catalog. The

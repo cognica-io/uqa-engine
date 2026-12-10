@@ -213,6 +213,36 @@ fn unchanged_polls_skip_table_passes_but_peer_commits_and_age_still_refresh(
     );
 }
 
+#[rstest::rstest]
+fn rolled_back_heap_changes_preserve_the_completed_statistics_pass(
+    #[values(0, 1, 2)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = persistent(provider, &directory.path().join("heap-statistics.db"));
+    manual_worker(&engine);
+    engine
+        .sql(
+            "CREATE TABLE items (id integer); INSERT INTO items VALUES (1); ANALYZE items",
+            &[],
+        )
+        .unwrap();
+    let peer = engine.new_session().unwrap();
+    manual_worker(&peer);
+    let mut cache = cache::MaintenanceCache::default();
+    let now = now_ms();
+    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    let backend = engine.storage.backend.as_ref().unwrap();
+    let before = backend.change_version().unwrap().unwrap();
+    peer.sql("BEGIN; UPDATE items SET id = 2; ROLLBACK", &[])
+        .unwrap();
+    assert!(backend.change_version().unwrap().unwrap() > before);
+    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    assert_eq!(cache.full_passes, 1);
+    peer.sql("INSERT INTO items VALUES (2)", &[]).unwrap();
+    refresh_due_tables_at(&engine, &mut cache, now).unwrap();
+    assert_eq!(cache.full_passes, 2);
+}
+
 #[test]
 fn unchanged_statistics_poll_needs_no_catalog_records() {
     let connection = ManagedConnection::open_in_memory().unwrap();
@@ -339,7 +369,8 @@ fn first_worker_session_during_insert_keeps_committed_statistics_current(
     let (completion, completed) = mpsc::sync_channel(1);
     let completed = parking_lot::Mutex::new(completed);
     let worker = std::thread::spawn(move || {
-        requested.recv_timeout(Duration::from_secs(30)).unwrap();
+        // The callback selects the row at which maintenance starts. The time spent inserting earlier rows is outside this rendezvous.
+        requested.recv().unwrap();
         let storage = provider.open_session().unwrap();
         let mut worker =
             Engine::from_initialized_persistent_session(storage, Some(provider), None).unwrap();
@@ -386,8 +417,8 @@ fn first_worker_session_during_insert_keeps_committed_statistics_current(
             &[],
         )
         .unwrap();
-    let (worker, mut cache) = worker.join().unwrap();
     assert_eq!(calls.load(Ordering::Acquire), 5000);
+    let (worker, mut cache) = worker.join().unwrap();
     assert_eq!(
         writer
             .sql("SELECT count(*) AS n FROM items", &[])

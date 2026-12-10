@@ -135,7 +135,7 @@ fn step_diskann(
     }
     let maintenance = maintenance.as_mut().expect("maintenance was initialized");
     maintenance.set_rebuild_policy(engine.diskann_rebuild_policy())?;
-    let version = backend.change_version()?.map(|_| {
+    let version = backend.catalog_change_version()?.map(|_| {
         engine
             .epochs
             .seen_storage_change_version
@@ -176,12 +176,12 @@ fn refresh_due_tables(
     refresh_due_tables_at(engine, maintenance, now_ms())
 }
 
-fn change_version(engine: &Engine) -> StorageBackendResult<Option<u64>> {
+fn catalog_version(engine: &Engine) -> StorageBackendResult<Option<u64>> {
     engine
         .storage
         .backend
         .as_ref()
-        .map(|backend| backend.change_version())
+        .map(|backend| backend.catalog_change_version())
         .transpose()
         .map(Option::flatten)
 }
@@ -191,7 +191,7 @@ fn refresh_due_tables_at(
     maintenance: &mut cache::MaintenanceCache,
     now: u64,
 ) -> StorageBackendResult<()> {
-    let before = change_version(engine)?;
+    let before = catalog_version(engine)?;
     if maintenance.unchanged(before, now) {
         return Ok(());
     }
@@ -210,7 +210,7 @@ fn refresh_due_tables_at(
         .collect::<Vec<_>>();
     maintenance.retain(tables.iter().map(|(name, _)| name.as_str()));
     let revisions = engine.epochs.storage_cache_revisions.lock().clone();
-    let version = change_version(engine)?.filter(|version| {
+    let version = catalog_version(engine)?.filter(|version| {
         *version
             == engine
                 .epochs
@@ -239,7 +239,7 @@ fn refresh_due_tables_at(
             let state = maintenance.load(&name, table.object_id(), revision, || {
                 let state = MaintenanceState::load_for(catalog, &name, table.object_id())?;
                 // A commit racing the metadata read leaves this entry uncached until the next synchronized pass.
-                let stable = version.is_some() && change_version(engine)? == version;
+                let stable = version.is_some() && catalog_version(engine)? == version;
                 Ok((state, stable))
             })?;
             let missing = state.missing(table.column_stats.read().is_empty());
@@ -273,7 +273,7 @@ fn refresh_due_tables_at(
     // Bracket the whole pass, including its table list and metadata reads.
     // An analysis that committed or a racing writer requires another pass.
     if let Some(version) = version.filter(|version| Some(*version) == before) {
-        if change_version(engine)? == before {
+        if catalog_version(engine)? == before {
             maintenance.complete_pass(version, next_due_at);
         }
     }

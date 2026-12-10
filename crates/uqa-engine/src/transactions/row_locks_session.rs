@@ -249,7 +249,7 @@ impl Engine {
             relation: name,
         })?;
         backend
-            .refresh_transaction_snapshot(&self.runtime.cancellation)
+            .refresh_sql_snapshot(&self.runtime.cancellation)
             .map_err(|error| Self::storage_tx_error("refresh scoring parameters", &error))
     }
 
