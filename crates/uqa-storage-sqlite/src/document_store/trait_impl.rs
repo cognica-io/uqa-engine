@@ -16,6 +16,22 @@ use super::{
 };
 
 impl DocumentStore for SQLiteDocumentStore {
+    fn retain_point_reads(
+        &self,
+        scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        control.check()?;
+        match self.native_document_snapshot()? {
+            Some(snapshot) => uqa_storage::key_value::KeyValueRead::retain_point_reads(
+                &snapshot.record_read(),
+                scope,
+                control,
+            ),
+            None => Ok(()),
+        }
+    }
+
     fn put(&mut self, doc_id: DocId, document: Document) -> StorageBackendResult<()> {
         let mut fields = document.into_iter();
         if self

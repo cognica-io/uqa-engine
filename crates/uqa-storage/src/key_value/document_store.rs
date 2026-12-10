@@ -128,6 +128,14 @@ fn put_document(
 }
 
 impl DocumentStore for KeyValueDocumentStore {
+    fn retain_point_reads(
+        &self,
+        scope: &mut crate::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.read(|documents| documents.read.retain_point_reads(scope, control))
+    }
+
     fn put(&mut self, id: DocId, document: Document) -> StorageBackendResult<()> {
         self.mutate(|view, batch, owner| {
             let metadata = view

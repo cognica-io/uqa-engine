@@ -92,6 +92,16 @@ impl RecordReadVersion {
 
 /// A fixed read boundary supplied by the store. Borrowed visitors must not reenter persistence; compound reads make successive calls through this same reader.
 pub trait KeyValueRead {
+    /// Share the private record blocks used by repeated reads of this boundary until the scope is dropped.
+    fn retain_point_reads(
+        &self,
+        _scope: &mut crate::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.control().check()?;
+        control.check()
+    }
+
     fn control(&self) -> &StorageReadControl;
     fn revision(&self, prefixes: &[&[u8]]) -> StorageBackendResult<KeyValueReadRevision>;
     /// Versioned identity of both committed and private inputs to one shared change marker. Unlike a final record revision, a private marker cannot hide a changed committed input. Unsupported providers return None.

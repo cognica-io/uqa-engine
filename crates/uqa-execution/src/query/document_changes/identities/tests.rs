@@ -155,6 +155,24 @@ fn private_batch_reads_keep_charged_blocks_only_until_the_last_reader_finishes()
     assert_eq!(control.memory().used(), baseline);
     assert_eq!(invoking.memory().used(), 0);
 
+    {
+        let mut outer = ChangedIdentities::new(&invoking).unwrap();
+        outer.note(&TABLE, 0, true, false, &invoking).unwrap();
+        let retained = DocumentChanges::default()
+            .with_identity_layer(
+                outer.view(&TABLE).unwrap().unwrap(),
+                IdentityRows::Retained(std::sync::Arc::new(changes.clone())),
+                &invoking,
+            )
+            .unwrap();
+        let reader = retained.read_scope(&invoking).unwrap();
+        assert_eq!(changes.change_presence(0).unwrap(), Some(false));
+        assert!(control.memory().used() > baseline);
+        drop(reader);
+        assert_eq!(control.memory().used(), baseline);
+    }
+    assert_eq!(invoking.memory().used(), 0);
+
     let first = changes.read_scope(&invoking).unwrap();
     assert!(changes
         .read_scope(&StorageReadControl::with_limit(0))

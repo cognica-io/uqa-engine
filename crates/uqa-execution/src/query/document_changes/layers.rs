@@ -179,39 +179,34 @@ fn staged_change(row: StagedRow) -> Change {
     })
 }
 
-/// Holds decoded private blocks only while a bounded batch reads them.
-pub(crate) struct ChangesReadScope {
-    _identities: Option<uqa_storage::mvcc::PrivateRecordReadScope>,
-    _staged: BudgetedVec<uqa_storage::mvcc::PrivateRecordReadScope>,
-}
-
 impl DocumentChanges {
     pub(crate) fn read_scope(
         &self,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<ChangesReadScope> {
+    ) -> StorageBackendResult<uqa_storage::mvcc::PrivateRecordReadScope> {
+        let mut scope = uqa_storage::mvcc::PrivateRecordReadScope::new(control);
+        self.retain_point_reads(&mut scope, control)?;
+        Ok(scope)
+    }
+
+    pub(super) fn retain_layer_reads(
+        &self,
+        scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
         control.check()?;
-        let identities = self
-            .identities
-            .as_ref()
-            .map(|layer| {
-                layer.control.check()?;
-                layer.view.read_scope(control)
-            })
-            .transpose()?;
-        let mut staged = BudgetedVec::new(control.memory());
+        if let Some(layer) = &self.identities {
+            layer.control.check()?;
+            layer.view.retain_point_reads(scope, control)?;
+            layer.source().retain_point_reads(scope, control)?;
+        }
         if let Some(layers) = &self.staged {
             layers.control.check()?;
             for view in layers.views.iter() {
-                if let Some(scope) = view.read_scope(control)? {
-                    staged.push(scope)?;
-                }
+                view.retain_point_reads(scope, control)?;
             }
         }
-        Ok(ChangesReadScope {
-            _identities: identities,
-            _staged: staged,
-        })
+        Ok(())
     }
 
     /// These changes with the rows that views of running commands staged above them, the newest command's view last.

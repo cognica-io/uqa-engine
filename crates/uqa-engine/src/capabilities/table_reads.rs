@@ -281,11 +281,8 @@ impl uqa_execution::query::block::context::QueryDocumentRead for Engine {
         table: &'a str,
         columns: &'a [String],
     ) -> Result<uqa_execution::query::block::context::DocumentFieldReader<'a>, SQLError> {
-        let projection = self.bind_query_document_projection(table)?;
-        let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
-        Ok(Box::new(move |id| {
-            Ok(projection.read_fields(&[id], &fields)?.remove(&id))
-        }))
+        self.bind_query_document_projection(table)?
+            .bind_fields(columns)
     }
     fn column_definitions(
         &self,

@@ -540,6 +540,14 @@ impl MergedRecordSnapshot {
         self.private.read_scope(control)
     }
 
+    pub fn retain_point_reads(
+        &self,
+        scope: &mut super::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        self.private.retain_point_reads(scope, control)
+    }
+
     pub(in crate::mvcc) fn retained_source(
         &self,
         key: &[u8],

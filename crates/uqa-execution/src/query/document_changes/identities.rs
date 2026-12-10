@@ -211,12 +211,13 @@ pub struct ChangedIdentitiesView {
 }
 
 impl ChangedIdentitiesView {
-    pub(super) fn read_scope(
+    pub(super) fn retain_point_reads(
         &self,
+        scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<uqa_storage::mvcc::PrivateRecordReadScope> {
+    ) -> StorageBackendResult<()> {
         self.snapshot
-            .read_scope(control)
+            .retain_point_reads(scope, control)
             .map_err(VersionError::into_storage_error)
     }
 

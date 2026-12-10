@@ -35,6 +35,17 @@ impl<'a> RecordRead<'a> {
 }
 
 impl KeyValueRead for RecordRead<'_> {
+    fn retain_point_reads(
+        &self,
+        scope: &mut crate::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.control.check()?;
+        self.view
+            .retain_point_reads(scope, control)
+            .map_err(VersionError::into_storage_error)
+    }
+
     fn visit_record_keys_after(
         &self,
         prefix: &[u8],
@@ -306,6 +317,14 @@ impl RetainedRecordRead {
     }
 }
 impl KeyValueRead for RetainedRecordRead {
+    fn retain_point_reads(
+        &self,
+        scope: &mut crate::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.read().retain_point_reads(scope, control)
+    }
+
     fn visit_record_keys_after(
         &self,
         prefix: &[u8],

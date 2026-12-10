@@ -141,6 +141,62 @@ impl TableRead for DocumentTable {
 }
 
 #[test]
+fn bound_field_reader_holds_private_spill_blocks_until_it_closes() {
+    use crate::query::document_projection::TableDocumentProjection;
+    use uqa_core::Value;
+    use uqa_storage::key_value::KeyValueDocumentStore;
+    use uqa_storage::mvcc::{VersionedKeyValueStore, VersionedSessionOptions};
+    use uqa_storage::read_control::StorageReadControl;
+    use uqa_storage::KeyValueStore;
+    use uqa_storage_sqlite::{ManagedConnection, SQLiteRecordStore};
+
+    let connection = ManagedConnection::open_in_memory().unwrap();
+    let records = Arc::new(SQLiteRecordStore::new(&connection).unwrap());
+    let session = Arc::new(VersionedKeyValueStore::new(
+        records,
+        None,
+        VersionedSessionOptions {
+            retained_bytes: 256 << 10,
+        },
+    ));
+    session.begin_transaction().unwrap();
+    let mut documents = KeyValueDocumentStore::new(session.clone(), "items");
+    for id in 1..=96 {
+        documents
+            .put(
+                id,
+                [
+                    ("id".into(), Value::Int(i64::try_from(id).unwrap())),
+                    ("payload".into(), Value::Bytes(vec![7; 4096])),
+                ]
+                .into(),
+            )
+            .unwrap();
+    }
+    let table = Arc::new(DocumentTable(RwLock::new(uqa_storage::StorageHandle::new(
+        Box::new(documents),
+    ))));
+    let control = StorageReadControl::with_limit(1 << 20);
+    let projection = TableDocumentProjection::new(table, Arc::new(Vec::new()).into(), None)
+        .with_read_control(control.clone());
+    let fields = [String::from("id")];
+    let mut read = projection.bind_fields(&fields).unwrap();
+    assert!(
+        control.memory().used() > 0,
+        "the bound reader acquired no spilled run"
+    );
+    for id in [1, 2, 1, 97] {
+        assert_eq!(
+            read(id).unwrap(),
+            (id <= 96).then(|| vec![Value::Int(i64::try_from(id).unwrap())])
+        );
+    }
+    drop(read);
+    assert_eq!(control.memory().used(), 0);
+    session.rollback_transaction().unwrap();
+}
+
+#[test]
 fn document_field_projection_does_not_copy_unrequested_payload() {
     use crate::query::local_table::{LocalTableRowSource, LocalTableScanConfig};
     use uqa_core::Value;
