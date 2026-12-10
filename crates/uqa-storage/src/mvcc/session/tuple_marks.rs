@@ -17,6 +17,20 @@ use crate::{
 };
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 
+pub(super) enum TupleMetadataWrite<T> {
+    Put(T),
+    Delete,
+}
+
+impl TupleMetadataWrite<BudgetedVec<u8>> {
+    fn value(&self) -> Option<&[u8]> {
+        match self {
+            Self::Put(bytes) => Some(bytes),
+            Self::Delete => None,
+        }
+    }
+}
+
 fn decode_record(
     layout: &dyn TupleMarkRecordLayout,
     key: &[u8],
@@ -52,11 +66,31 @@ impl crate::mvcc::TupleVersionDirectory for VersionedKeyValueStore {
         loop {
             control.check()?;
             if self.update_tuple_record(table, location, command, control, |previous| {
-                origin.install(previous, inherited).map(Some)
+                origin
+                    .install(previous, inherited)
+                    .map(|record| Some(TupleMetadataWrite::Put(record)))
             })? {
                 return Ok(());
             }
         }
+    }
+
+    fn prune_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: TupleVersionRecord,
+        action: crate::mvcc::HeapPrune,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        self.update_tuple_record(table, location, None, control, |previous| {
+            Ok((previous == Some(expected)).then_some(match action {
+                crate::mvcc::HeapPrune::MarkDead => {
+                    TupleMetadataWrite::Put(TupleVersionRecord::Dead)
+                }
+                crate::mvcc::HeapPrune::Free => TupleMetadataWrite::Delete,
+            }))
+        })
     }
 
     fn scan_records(
@@ -267,7 +301,7 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
         self.update_tuple_record(table, location, command, control, |previous| {
-            write.apply(previous)
+            Ok(write.apply(previous)?.map(TupleMetadataWrite::Put))
         })
     }
 }
@@ -288,7 +322,9 @@ impl VersionedKeyValueStore {
         location: TupleLocation,
         command: Option<&TupleRetirementCommand>,
         control: &StorageReadControl,
-        replace: impl Fn(Option<TupleVersionRecord>) -> VersionResult<Option<TupleVersionRecord>>,
+        replace: impl Fn(
+            Option<TupleVersionRecord>,
+        ) -> VersionResult<Option<TupleMetadataWrite<TupleVersionRecord>>>,
     ) -> StorageBackendResult<bool> {
         let publish = || self.compare_tuple_record(command, table, location, control, &replace);
         match command {
@@ -303,7 +339,9 @@ impl VersionedKeyValueStore {
         table: DocumentIdNamespace,
         location: TupleLocation,
         control: &StorageReadControl,
-        replace: &impl Fn(Option<TupleVersionRecord>) -> VersionResult<Option<TupleVersionRecord>>,
+        replace: &impl Fn(
+            Option<TupleVersionRecord>,
+        ) -> VersionResult<Option<TupleMetadataWrite<TupleVersionRecord>>>,
     ) -> StorageBackendResult<bool> {
         let _admission = self.admit_autonomous_write()?;
         self.write_cancellation.check()?;
@@ -317,9 +355,15 @@ impl VersionedKeyValueStore {
             let Some(replacement) = replace(previous)? else {
                 return Ok((false, None));
             };
-            let value = (previous != Some(replacement))
-                .then(|| layout.encode_record(table, location, replacement, control))
-                .transpose()?;
+            let value = match replacement {
+                TupleMetadataWrite::Put(next) if previous != Some(next) => Some(
+                    TupleMetadataWrite::Put(layout.encode_record(table, location, next, control)?),
+                ),
+                TupleMetadataWrite::Delete if previous.is_some() => {
+                    Some(TupleMetadataWrite::Delete)
+                }
+                _ => None,
+            };
             Ok((true, value))
         });
         match result {
@@ -336,7 +380,9 @@ impl VersionedKeyValueStore {
         key: &[u8],
         control: &StorageReadControl,
         command: Option<&TupleRetirementCommand>,
-        evaluate: impl Fn(Option<BorrowedRecord<'_>>) -> VersionResult<(T, Option<BudgetedVec<u8>>)>,
+        evaluate: impl Fn(
+            Option<BorrowedRecord<'_>>,
+        ) -> VersionResult<(T, Option<TupleMetadataWrite<BudgetedVec<u8>>>)>,
     ) -> StorageBackendResult<T> {
         let observe = |snapshot: &dyn CommittedRecordSnapshot| {
             let mut observed = None;
@@ -360,7 +406,7 @@ impl VersionedKeyValueStore {
             let write = RecordWrite {
                 key,
                 expected,
-                value: Some(&value),
+                value: value.value(),
             };
             let prepared = PreparedRecordCommit::new_at_snapshot(&[write], &*snapshot, control)
                 .map_err(VersionError::into_storage_error)?;
@@ -385,7 +431,7 @@ impl VersionedKeyValueStore {
             match writer.write_with_receipt(|transaction| {
                 let (result, value, _) = observe(&*transaction.committed_snapshot())?;
                 if let Some(value) = value {
-                    transaction.replace(key, Some(&value), control)?;
+                    transaction.replace(key, value.value(), control)?;
                 }
                 Ok(result)
             }) {

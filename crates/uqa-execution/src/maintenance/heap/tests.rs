@@ -22,6 +22,8 @@ struct Observation {
     scanned_batches: RefCell<Vec<i64>>,
     completed_blocks: Cell<Option<i64>>,
     vacuumed: Cell<i64>,
+    dead: Cell<i64>,
+    cycles: RefCell<Vec<i64>>,
 }
 
 impl ScanProgress for Observation {
@@ -47,11 +49,27 @@ impl VacuumProgress for Observation {
     }
 
     fn index_cleaned(&self) {
-        assert_eq!(self.phases.borrow().last(), Some(&Phase::CleanUpIndexes));
+        assert!(matches!(
+            self.phases.borrow().last(),
+            Some(Phase::CleanUpIndexes | Phase::VacuumIndexes)
+        ));
         let mut counts = self.index_counts.borrow_mut();
         let &(total, completed) = counts.last().unwrap();
         assert!(completed < total);
         counts.push((total, completed + 1));
+    }
+
+    fn dead_items(&self, count: i64, bytes: i64) {
+        assert!(bytes >= count * i64::try_from(size_of::<uqa_core::TupleLocation>()).unwrap());
+        self.dead.set(count);
+    }
+
+    fn index_vacuum_finished(&self) {
+        self.cycles.borrow_mut().push(self.dead.get());
+    }
+
+    fn vacuuming_block(&self, block: u32) {
+        self.vacuumed.set(i64::from(block));
     }
 
     fn heap_reclaimed(&self) {
@@ -73,12 +91,14 @@ fn first_heap_pass_prunes_without_entering_a_second_heap_vacuum() {
         let progress = Observation::default();
         let heap = VacuumHeap {
             name,
+            blocks: 1,
             namespace: DocumentIdNamespace {
                 object: [1; 16],
                 generation: [2; 16],
             },
             backend: Some(&backend),
             versions: None,
+            directory: None,
             columns: &[],
         };
         assert_eq!(
@@ -166,9 +186,11 @@ fn a_heap_with_no_visible_rows_reports_physical_block_progress_before_cleanup() 
     let progress = Observation::default();
     let heap = VacuumHeap {
         name: "public.empty",
+        blocks: 2,
         namespace,
         backend: None,
         versions: Some(versions.scan_records(namespace, &reads).unwrap()),
+        directory: None,
         columns: &[],
     };
     let rows = heap
@@ -232,12 +254,14 @@ fn vacuum_propagates_a_late_heap_read_error_with_or_without_progress() {
     for observer in [Some((&progress as &dyn VacuumProgress, 1)), None] {
         let heap = VacuumHeap {
             name: "public.t",
+            blocks: 1,
             namespace: DocumentIdNamespace {
                 object: [1; 16],
                 generation: [2; 16],
             },
             backend: None,
             versions: Some(Box::new(Scan { offset: 0 })),
+            directory: None,
             columns: &[],
         };
         let error = heap
@@ -254,5 +278,102 @@ fn vacuum_propagates_a_late_heap_read_error_with_or_without_progress() {
             "{error}"
         );
         assert_eq!(progress.completed_blocks.get(), None);
+    }
+}
+
+#[test]
+fn auto_cleanup_uses_the_whole_block_threshold() {
+    for (blocks, remove) in [(51, true), (99, true), (100, false)] {
+        check_index_vacuum(blocks, 1, 4096, remove);
+    }
+}
+
+#[test]
+fn filling_the_tid_store_runs_each_index_cycle_before_resuming_the_heap() {
+    check_index_vacuum(100, 128, 64, true);
+}
+
+fn check_index_vacuum(blocks: u32, pointers: u16, bytes: usize, remove: bool) {
+    use uqa_storage::{
+        memory_capture::MemoryCaptureCell,
+        mvcc::{
+            HeapPrune, MemoryTupleVersions, TupleVersionDirectory, TupleVersionMarks,
+            TupleVersionOrigin, TupleVersionRecord,
+        },
+        TupleLocation,
+    };
+    let namespace = DocumentIdNamespace {
+        object: [1; 16],
+        generation: [2; 16],
+    };
+    let setup = StorageReadControl::with_limit(1 << 20);
+    let mut versions = MemoryTupleVersions::new(setup.memory());
+    versions
+        .restore_allocation(namespace, TupleLocation::new(blocks - 1, 1))
+        .unwrap();
+    let items: Vec<_> = (1..=pointers)
+        .map(|offset| {
+            let location = TupleLocation::new(0, offset).unwrap();
+            let origin = TupleVersionOrigin {
+                document: u64::from(offset),
+                xmin: Some(3),
+            };
+            versions
+                .prepare_installation(namespace, location, origin, None)
+                .unwrap()();
+            (location, TupleVersionRecord::Dead)
+        })
+        .collect();
+    let directory = MemoryCaptureCell::new(versions);
+    for &(location, _) in &items {
+        let record = directory
+            .read_record(namespace, location, &setup)
+            .unwrap()
+            .unwrap();
+        assert!(directory
+            .prune_record(namespace, location, record, HeapPrune::MarkDead, &setup)
+            .unwrap());
+    }
+    let indexes = PhysicalIndexCache::default()
+        .bind(RetainedValue::new(index_rows([btree_index(
+            "key",
+            1,
+            vec![IndexKey::Column("v".into())],
+            &[],
+        )])))
+        .unwrap();
+    let heap = VacuumHeap {
+        name: "public.t",
+        blocks: i64::from(blocks),
+        namespace,
+        backend: None,
+        versions: None,
+        directory: Some(&directory),
+        columns: &[],
+    };
+    let reads = StorageReadControl::with_limit(bytes);
+    let progress = Observation::default();
+    let mut work = DeadItems::new(
+        &heap,
+        &directory,
+        &indexes,
+        IndexCleanup::Auto,
+        Some(&progress),
+        &reads,
+    );
+    work.visit(&items).unwrap();
+    assert_eq!(work.finish().unwrap(), remove);
+    let cycles = progress.cycles.into_inner();
+    if remove {
+        assert_eq!(cycles.iter().sum::<i64>(), i64::from(pointers));
+        assert_eq!(cycles.len() > 1, pointers > 1);
+    } else {
+        assert!(cycles.is_empty());
+    }
+    for (location, dead) in items {
+        assert_eq!(
+            directory.read_record(namespace, location, &setup).unwrap(),
+            (!remove).then_some(dead)
+        );
     }
 }

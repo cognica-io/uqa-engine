@@ -42,6 +42,11 @@ impl TupleVersionOrigin {
         self,
         previous: Option<TupleVersionRecord>,
     ) -> VersionResult<TupleVersionRecord> {
+        if previous == Some(TupleVersionRecord::Dead) {
+            return Err(VersionError::InvalidEncoding(
+                "cannot install a tuple at a dead line pointer",
+            ));
+        }
         if previous
             .and_then(TupleVersionRecord::origin)
             .is_some_and(|existing| existing != self)
@@ -63,6 +68,8 @@ impl TupleVersionOrigin {
 /// A new row can carry a lock inherited from the version it replaces. Older marked records acquire their origin when the same row is observed again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TupleVersionRecord {
+    /// A pruned line pointer still referenced by indexes. The tuple header is gone.
+    Dead,
     Installed(TupleVersionOrigin),
     Marked {
         origin: Option<TupleVersionOrigin>,
@@ -90,11 +97,13 @@ impl TupleVersionRecord {
     // Distinct tags keep a truncated marked header from decoding as an unmarked installation.
     const WITH_ORIGIN: u8 = 0xff;
     const INSTALLED: u8 = 0xfd;
+    const DEAD: u8 = 0xfb;
     const MAX_BYTES: usize =
         2 + size_of::<DocId>() + size_of::<u32>() + TupleXmax::ENCODED_LEN + size_of::<u32>();
 
     pub const fn origin(self) -> Option<TupleVersionOrigin> {
         match self {
+            Self::Dead => None,
             Self::Installed(origin) => Some(origin),
             Self::Marked { origin, .. } => origin,
         }
@@ -102,7 +111,7 @@ impl TupleVersionRecord {
 
     pub const fn mark(self) -> Option<TupleVersionMark> {
         match self {
-            Self::Installed(_) => None,
+            Self::Dead | Self::Installed(_) => None,
             Self::Marked { mark, .. } => Some(mark),
         }
     }
@@ -110,6 +119,10 @@ impl TupleVersionRecord {
     pub fn encode(self, control: &StorageReadControl) -> VersionResult<BudgetedVec<u8>> {
         control.check()?;
         let mut bytes = BudgetedVec::new(control.memory());
+        if self == Self::Dead {
+            bytes.push(Self::DEAD)?;
+            return Ok(bytes);
+        }
         let word = size_of::<u32>();
         let origin_len = self.origin().map_or(0, |origin| {
             2 + size_of::<DocId>() + usize::from(origin.xmin.is_some()) * word
@@ -141,6 +154,9 @@ impl TupleVersionRecord {
     }
 
     pub fn decode(bytes: &[u8]) -> VersionResult<Self> {
+        if bytes == [Self::DEAD] {
+            return Ok(Self::Dead);
+        }
         if let [tag @ (Self::WITH_ORIGIN | Self::INSTALLED), with_xmin, body @ ..] = bytes {
             let invalid = || VersionError::InvalidEncoding("invalid physical tuple origin");
             let (document, tail) = body.split_first_chunk().ok_or_else(invalid)?;
@@ -215,6 +231,11 @@ impl TupleMarkWrite {
         self,
         previous: Option<TupleVersionRecord>,
     ) -> VersionResult<Option<TupleVersionRecord>> {
+        if previous == Some(TupleVersionRecord::Dead) {
+            return Err(VersionError::InvalidEncoding(
+                "dead line pointer has no tuple header",
+            ));
+        }
         let previous = match self.origin {
             Some(origin) => Some(origin.bind(previous)?),
             None => previous,
@@ -265,6 +286,7 @@ mod tests {
             retiring_command: Some(0),
         };
         for record in [
+            TupleVersionRecord::Dead,
             TupleVersionRecord::Installed(origin),
             mark.into(),
             TupleVersionRecord::Marked {
@@ -348,6 +370,21 @@ mod tests {
                 .bind(Some(record))
                 .is_err());
         }
+    }
+
+    #[test]
+    fn dead_line_pointers_have_no_header_and_reject_stale_writes() {
+        let origin = TupleVersionOrigin {
+            document: 1,
+            xmin: Some(3),
+        };
+        let xmax = TupleXmax::single(NonZeroU32::MIN, MultiXactStatus::Update);
+        let mark = TupleMarkChange::Retire { xmax, command: 1 }.apply(None);
+        let dead = Some(TupleVersionRecord::Dead);
+        assert!(origin.install(dead, None).is_err());
+        assert!(TupleMarkWrite::unbound(None, mark).apply(dead).is_err());
+        assert!(TupleVersionMark::try_from(TupleVersionRecord::Dead).is_err());
+        assert!(TupleVersionRecord::decode(&[TupleVersionRecord::DEAD, 0]).is_err());
     }
 
     #[test]

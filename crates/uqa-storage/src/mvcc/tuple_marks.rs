@@ -225,6 +225,13 @@ pub trait TupleVersionScan {
     ) -> StorageBackendResult<bool>;
 }
 
+/// Heap pruning keeps an index-referenced line pointer until bulk deletion has completed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeapPrune {
+    MarkDead,
+    Free,
+}
+
 /// Physical installations retain their origins after rollback and remain visible to maintenance and backup.
 pub trait TupleVersionDirectory: Send + Sync {
     fn install_record(
@@ -236,6 +243,16 @@ pub trait TupleVersionDirectory: Send + Sync {
         command: Option<&TupleRetirementCommand>,
         control: &StorageReadControl,
     ) -> StorageBackendResult<()>;
+
+    /// Prune only the physical record observed by the caller. A concurrent header change requires a fresh eligibility decision.
+    fn prune_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: TupleVersionRecord,
+        action: HeapPrune,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool>;
 
     /// Pin the committed headers of one physical table generation.
     fn scan_records(

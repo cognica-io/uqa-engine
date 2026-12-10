@@ -1074,6 +1074,92 @@ fn heap_retirements_follow_the_table_generation_through_ddl(#[case] provider: Pr
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn retained_heap_scans_and_backups_observe_each_line_pointer_transition(
+    #[case] provider: Provider,
+) {
+    use uqa_storage::mvcc::HeapPrune;
+    let addresses = std::cell::OnceCell::new();
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id int PRIMARY KEY); INSERT INTO located VALUES (1),(2),(3)",
+                &[],
+            )
+            .unwrap();
+            let slots = [1, 2, 3].map(|id| location(db, id));
+            addresses.set(slots).unwrap();
+            db.sql("DELETE FROM located WHERE id < 3", &[]).unwrap();
+        },
+        |db| {
+            let table = db.require_table("located").unwrap();
+            let namespace = table.document_id_namespace();
+            let directory = table.tuple_versions.installations().unwrap();
+            let control = StorageReadControl::with_limit(4 << 20);
+            let [first, second, live] = *addresses.get().unwrap();
+            let original = [first, second, live].map(|slot| physical_record(db, slot).unwrap());
+            let mut previous = directory.scan_records(namespace, &control).unwrap();
+            assert!(!directory
+                .prune_record(namespace, first, original[1], HeapPrune::Free, &control)
+                .unwrap());
+            for (slot, expected) in [(first, original[0]), (second, original[1])] {
+                assert!(directory
+                    .prune_record(namespace, slot, expected, HeapPrune::MarkDead, &control)
+                    .unwrap());
+                assert_eq!(physical_record(db, slot), Some(TupleVersionRecord::Dead));
+            }
+            assert!(!directory
+                .prune_record(namespace, second, original[1], HeapPrune::Free, &control)
+                .unwrap());
+            assert!(directory
+                .prune_record(
+                    namespace,
+                    second,
+                    TupleVersionRecord::Dead,
+                    HeapPrune::Free,
+                    &control
+                )
+                .unwrap());
+            assert!(!directory
+                .prune_record(
+                    namespace,
+                    second,
+                    TupleVersionRecord::Dead,
+                    HeapPrune::Free,
+                    &control
+                )
+                .unwrap());
+            let mut captured = Vec::new();
+            while previous
+                .visit_next(
+                    std::num::NonZeroUsize::MIN,
+                    &control,
+                    &mut |slot, record| {
+                        captured.push((slot, record));
+                        Ok(true)
+                    },
+                )
+                .unwrap()
+            {}
+            assert_eq!(
+                captured,
+                [first, second, live]
+                    .into_iter()
+                    .zip(original)
+                    .collect::<Vec<_>>()
+            );
+        },
+        |db| (*addresses.get().unwrap()).map(|slot| physical_record(db, slot)),
+    );
+    assert!(before.iter().all(Option::is_some));
+    assert_eq!(after, [Some(TupleVersionRecord::Dead), None, before[2]]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
     #[case] provider: Provider,
 ) {

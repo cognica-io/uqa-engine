@@ -43,6 +43,19 @@ impl<F: Fn()> VacuumProgress for ObservedVacuum<'_, F> {
         (self.sample)();
     }
 
+    fn dead_items(&self, count: i64, bytes: i64) {
+        self.publisher.dead_items(count, bytes);
+        (self.sample)();
+    }
+    fn index_vacuum_finished(&self) {
+        self.publisher.index_vacuum_finished();
+        (self.sample)();
+    }
+    fn vacuuming_block(&self, block: u32) {
+        self.publisher.vacuuming_block(block);
+        (self.sample)();
+    }
+
     fn heap_reclaimed(&self) {
         self.publisher.heap_reclaimed();
     }
@@ -267,4 +280,123 @@ fn a_writer_after_scan_start_cannot_expand_the_captured_heap() {
         directory.scan_records(table.document_id_namespace(), &reads),
         Err(StorageBackendError::Memory(_))
     ));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn index_vacuum_releases_dead_pointers_only_after_every_index_finishes(#[case] provider: Provider) {
+    use uqa_storage::mvcc::{HeapPrune, TupleVersionRecord};
+
+    let root = tempfile::tempdir().unwrap();
+    let worker = provider.open(&root.path().join("db"));
+    worker.sql("CREATE TABLE vacuum_pointers(k int PRIMARY KEY, v int); CREATE INDEX vacuum_values ON vacuum_pointers(v); INSERT INTO vacuum_pointers VALUES (1,10),(2,20),(3,30)", &[]).unwrap();
+    let name = worker
+        .lookup_visible_table_reference("vacuum_pointers")
+        .unwrap()
+        .unwrap();
+    let table = worker.require_table(&name).unwrap();
+    let slots = [1, 2].map(|id| {
+        worker
+            .get_query_document_metadata(&name, id)
+            .unwrap()
+            .unwrap()
+            .tuple_location()
+            .unwrap()
+    });
+    worker
+        .sql("DELETE FROM vacuum_pointers WHERE k <= 2", &[])
+        .unwrap();
+    let reads = StorageReadControl::with_limit(4 << 20);
+    let marks = worker
+        .storage
+        .tuple_mark_writer(&table.tuple_versions)
+        .unwrap();
+    let namespace = table.document_id_namespace();
+    let read = |location| marks.read_record(namespace, location, &reads).unwrap();
+    for location in slots {
+        let prior = read(location).unwrap();
+        assert!(marks
+            .installations()
+            .unwrap()
+            .prune_record(namespace, location, prior, HeapPrune::MarkDead, &reads)
+            .unwrap());
+    }
+    worker
+        .sql("VACUUM (INDEX_CLEANUP OFF) vacuum_pointers", &[])
+        .unwrap();
+    let reader = (!matches!(provider, Provider::Memory)).then(|| worker.new_session().unwrap());
+    for cancel in [true, false] {
+        let control = StorageReadControl::with_limit(4 << 20);
+        let events = RefCell::new(Vec::new());
+        let publisher =
+            SessionVacuumProgress::begin(&worker.session, table.relation_oids().relation, &control)
+                .unwrap()
+                .unwrap();
+        let observer = ObservedVacuum {
+            publisher,
+            sample: || {
+                let report = worker
+                    .session
+                    .activity(None, None)
+                    .unwrap()
+                    .status
+                    .command
+                    .progress
+                    .unwrap();
+                let [phase, dead, bytes, total, done, cycles] = [
+                    Parameter::Phase,
+                    Parameter::DeadItemIDs,
+                    Parameter::DeadTupleBytes,
+                    Parameter::IndexesTotal,
+                    Parameter::IndexesProcessed,
+                    Parameter::IndexVacuumCount,
+                ]
+                .map(|field| report.parameters[field as usize]);
+                if phase == Phase::VacuumIndexes as i64 || phase == Phase::VacuumHeap as i64 {
+                    assert_eq!(dead, 2);
+                    assert!(
+                        bytes
+                            >= 2 * i64::try_from(size_of::<uqa_storage::TupleLocation>()).unwrap()
+                    );
+                    if let Some(reader) = &reader {
+                        let observed = reader.sql("SELECT num_dead_item_ids, dead_tuple_bytes, index_vacuum_count FROM pg_stat_progress_vacuum WHERE pid=$1", &[SQLParam::Scalar(Value::Int(i64::from(worker.backend_process_id())))]).unwrap();
+                        assert_eq!(observed.rows[0]["num_dead_item_ids"], Value::Int(dead));
+                        assert_eq!(observed.rows[0]["dead_tuple_bytes"], Value::Int(bytes));
+                        assert_eq!(observed.rows[0]["index_vacuum_count"], Value::Int(cycles));
+                    }
+                    if cancel && phase == Phase::VacuumIndexes as i64 && done == 1 {
+                        control.cancellation().cancel();
+                    }
+                }
+                events.borrow_mut().push((phase, total, done, cycles));
+            },
+        };
+        let run =
+            worker.collect_vacuum_heap(&name, &table, IndexCleanup::On, Some(&observer), &control);
+        drop(observer);
+        let events = events.into_inner();
+        assert!(events.contains(&(Phase::VacuumIndexes as i64, 2, 1, 0)));
+        if cancel {
+            assert!(run.is_err());
+            assert_eq!(slots.map(read), [Some(TupleVersionRecord::Dead); 2]);
+            assert!(events
+                .iter()
+                .all(|&(phase, _, _, _)| phase != Phase::VacuumHeap as i64));
+        } else {
+            assert_eq!(run.unwrap(), 1);
+            assert!(events.contains(&(Phase::VacuumIndexes as i64, 2, 2, 0)));
+            assert!(events.contains(&(Phase::VacuumHeap as i64, 0, 0, 1)));
+            assert_eq!(slots.map(read), [None; 2]);
+        }
+    }
+    assert_eq!(
+        worker
+            .sql("SELECT k FROM vacuum_pointers WHERE v=30", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&Value::Int(3))
+    );
 }

@@ -228,6 +228,31 @@ impl super::TupleVersionDirectory for MemoryCaptureCell<MemoryTupleVersions> {
         Ok(())
     }
 
+    fn prune_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: TupleVersionRecord,
+        action: super::HeapPrune,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        let mut versions = self.write_with_control(control)?;
+        let key = (table, location);
+        if versions.marks.get(&key) != Some(&expected) {
+            return Ok(false);
+        }
+        match action {
+            super::HeapPrune::MarkDead if expected != TupleVersionRecord::Dead => {
+                versions.insert(table, location, TupleVersionRecord::Dead)?;
+            }
+            super::HeapPrune::Free => {
+                versions.marks.remove(&key)?;
+            }
+            super::HeapPrune::MarkDead => {}
+        }
+        Ok(true)
+    }
+
     fn scan_records(
         &self,
         table: DocumentIdNamespace,

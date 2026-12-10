@@ -62,6 +62,27 @@ impl VacuumProgress for SessionVacuumProgress<'_> {
             .update(|report| report.parameters[Parameter::IndexesProcessed as usize] += 1);
     }
 
+    fn dead_items(&self, count: i64, bytes: i64) {
+        self.activity.update(|report| {
+            report.parameters[Parameter::DeadItemIDs as usize] = count;
+            report.parameters[Parameter::DeadTupleBytes as usize] = bytes;
+        });
+    }
+
+    fn index_vacuum_finished(&self) {
+        self.activity.update(|report| {
+            report.parameters[Parameter::IndexVacuumCount as usize] += 1;
+            report.parameters[Parameter::IndexesTotal as usize] = 0;
+            report.parameters[Parameter::IndexesProcessed as usize] = 0;
+        });
+    }
+
+    fn vacuuming_block(&self, block: u32) {
+        self.activity.update(|report| {
+            report.parameters[Parameter::HeapBlocksVacuumed as usize] = i64::from(block);
+        });
+    }
+
     fn heap_reclaimed(&self) {
         self.activity.update(|report| {
             report.parameters[Parameter::HeapBlocksVacuumed as usize] =
@@ -130,31 +151,28 @@ impl Engine {
         reads: &StorageReadControl,
     ) -> StorageBackendResult<u64> {
         let namespace = table.document_id_namespace();
-        let (documents, versions, observation) = {
+        let (documents, versions, blocks) = {
             let _publication = self
                 .row_locks
                 .begin_change_snapshot(reads.cancellation())
                 .map_err(|error| {
                     uqa_execution::storage_errors::catalog_read_error("capture VACUUM heap", error)
                 })?;
-            let observation = progress
-                .map(|observer| {
-                    self.table_heap_blocks(table, reads)
-                        .map(|blocks| (observer, blocks))
-                })
-                .transpose()?;
+            let blocks = self.table_heap_blocks(table, reads)?;
             let documents = table.document_store.read().snapshot()?;
             let versions = table
                 .tuple_versions
                 .installations()
                 .map(|directory| directory.scan_records(namespace, reads))
                 .transpose()?;
-            (documents, versions, observation)
+            (documents, versions, blocks)
         };
         VacuumHeap {
             name,
+            blocks,
             namespace,
             versions,
+            directory: table.tuple_versions.installations(),
             backend: self
                 .storage
                 .backend
@@ -166,7 +184,7 @@ impl Engine {
             documents,
             index_cleanup,
             || self.physical_index_definitions(),
-            observation,
+            progress.map(|observer| (observer, blocks)),
             reads,
         )
     }

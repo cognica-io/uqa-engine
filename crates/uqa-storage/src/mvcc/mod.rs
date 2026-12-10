@@ -50,7 +50,7 @@ mod tombstones;
 pub use heap_retirements::{CapturedHeapRetirements, HeapRetirementKeys, HeapRetirements};
 mod tuple_marks;
 pub use tuple_marks::{
-    CapturedTupleVersions, MemoryTupleVersions, PreparedTupleRetirement,
+    CapturedTupleVersions, HeapPrune, MemoryTupleVersions, PreparedTupleRetirement,
     TupleDirectoryRecordLayout, TupleMarkChange, TupleMarkRecordLayout, TupleMarkWrite,
     TupleRetirementCommand, TupleRetirementEntries, TupleRetirementPublication,
     TupleVersionDirectory, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin,

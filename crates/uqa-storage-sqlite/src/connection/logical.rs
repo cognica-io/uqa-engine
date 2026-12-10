@@ -70,6 +70,19 @@ impl TupleVersionDirectory for ManagedConnection {
         })
     }
 
+    fn prune_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: uqa_core::TupleLocation,
+        expected: TupleVersionRecord,
+        action: uqa_storage::mvcc::HeapPrune,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        self.with_tuple_header_store(control, |session| {
+            session.prune_record(table, location, expected, action, control)
+        })
+    }
+
     fn scan_records(
         &self,
         table: DocumentIdNamespace,
