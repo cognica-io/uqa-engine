@@ -41,6 +41,15 @@ impl VacuumStorage for Fixture {
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         self.operation("reclaim")
     }
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
+        match scope {
+            uqa_storage::StorageReclamation::Database => self.reclaim_obsolete(),
+            uqa_storage::StorageReclamation::IndexMaintenance => self.operation("index cleanup"),
+        }
+    }
     fn vacuum(&self) -> StorageBackendResult<()> {
         self.operation("compact")
     }
@@ -70,7 +79,7 @@ impl RelationMaintenance for Fixture {
         &self,
         name: Option<&str>,
         _: bool,
-        _: MaintenanceCommand,
+        _: MaintenanceRequest,
     ) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
         if let Some(name) = name.filter(|name| *name != "t") {
             return Err(SQLError::UnknownTable(name.into()));
@@ -86,14 +95,18 @@ impl RelationMaintenance for Fixture {
             SelectedAnalyzeTarget::Discovered(target)
         }])
     }
-    fn vacuum_target(&self, _: &SelectedAnalyzeTarget, _: bool) -> StorageBackendResult<bool> {
+    fn vacuum_target(
+        &self,
+        _: &SelectedAnalyzeTarget,
+        _: &uqa_sql::maintenance::VacuumOptions,
+    ) -> StorageBackendResult<bool> {
         Ok(!self.denied.get())
     }
     fn analyze_target(
         &self,
         _: SelectedAnalyzeTarget,
         _: &[String],
-        _: MaintenanceCommand,
+        _: MaintenanceRequest,
     ) -> StorageBackendResult<()> {
         self.operation("analyze")
     }
@@ -129,8 +142,8 @@ fn statement(options: &[&str], target: Option<&str>) -> VacuumStmt {
 fn vacuum_routes_reclamation_before_analysis_and_keeps_database_stats_separate() {
     for (options, target, expected) in [
         (vec![], None, vec!["reclaim"]),
-        (vec![], Some("t"), vec!["reclaim"]),
-        (vec!["analyze"], Some("t"), vec!["reclaim", "analyze"]),
+        (vec![], Some("t"), vec!["index cleanup"]),
+        (vec!["analyze"], Some("t"), vec!["index cleanup", "analyze"]),
         (vec!["full"], None, vec!["compact"]),
         (vec!["only_database_stats"], None, vec![]),
     ] {

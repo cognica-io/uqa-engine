@@ -192,17 +192,24 @@ impl Engine {
             table_snapshot.restore_stores(table)?;
             table.fts_fields.restore(&table_snapshot.fts_fields);
             table.columns.restore(&table_snapshot.columns);
-            *table.columns_declared.write() = **table_snapshot.columns_declared;
-            *table.next_id.write() = **table_snapshot.next_id;
-            *table.maps_integer_keys.write() = **table_snapshot.maps_integer_keys;
+            table
+                .columns_declared
+                .restore(&table_snapshot.columns_declared);
+            table.next_id.restore(&table_snapshot.next_id);
+            table
+                .maps_integer_keys
+                .restore(&table_snapshot.maps_integer_keys);
             table.analyzer.restore(&table_snapshot.analyzer);
             table.column_stats.restore(&table_snapshot.column_stats);
-            *table.column_stats_loaded.write() = **table_snapshot.column_stats_loaded;
-            *table.column_stats_dirty.write() = **table_snapshot.column_stats_dirty;
+            table
+                .column_stats_loaded
+                .restore(&table_snapshot.column_stats_loaded);
+            table
+                .column_stats_dirty
+                .restore(&table_snapshot.column_stats_dirty);
             table
                 .statistics_maintenance
-                .write()
-                .clone_from(&table_snapshot.statistics_maintenance);
+                .restore(&table_snapshot.statistics_maintenance);
             table.table_checks.restore(&table_snapshot.table_checks);
             table.row_security.restore(&table_snapshot.row_security);
             table.foreign_keys.restore(&table_snapshot.foreign_keys);

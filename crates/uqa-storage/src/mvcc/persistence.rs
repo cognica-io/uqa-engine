@@ -319,14 +319,35 @@ pub trait VersionedPersistence: Send + Sync {
     /// Atomically remove obsolete historical revisions under snapshot admission. Preserve the newest revision at/before every live snapshot, all newer revisions, head tombstones and every transaction receipt. Neither visibility nor transaction allocation advances. Wrappers must forward the capability and its resource/cancellation control.
     fn reclaim_versions(&self, control: &StorageReadControl) -> VersionResult<u64>;
 
+    /// Collect obsolete revisions of keys beginning with this physical prefix under the same record snapshot horizon. This operation retains other key ranges, database-wide metadata, and receipt state.
+    fn reclaim_version_prefix(
+        &self,
+        _prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<u64>> {
+        control.cancellation().check()?;
+        Ok(None)
+    }
+
     /// Physical encoding of shared vector-field coordination records. Native providers and wrappers must preserve the original layout selection.
     fn vector_field_guard_layout(&self) -> &dyn super::VectorFieldGuardLayout {
         &crate::key_value::KeyValueVectorFieldGuards
     }
 
-    /// Retire physical `DiskANN` identities after ordinary history collection. The default owns the common Key/Value generation, canonical-origin, change-journal and field-guard namespaces; providers with another layout must override it. Wrappers must forward the original control and physical layout selection.
+    /// Visit the physical namespaces for index generation cleanup in this layout. Native layouts and wrappers supporting scoped reclamation must expose their own prefixes.
+    fn visit_index_cleanup_prefixes(
+        &self,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+    ) -> VersionResult<()> {
+        super::visit_key_value_index_cleanup_prefixes(control, visit)
+    }
+
+    /// Retire physical `DiskANN` identities after ordinary history collection.
     fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {
-        super::reclaim_key_value_diskann_tombstones(self, control)
+        self.visit_index_cleanup_prefixes(control, &mut |prefix| {
+            super::reclaim_tombstone_prefix(self, prefix, control)
+        })
     }
 
     /// Retire one bounded page of deleted record identities in an explicitly selected prefix. Requires no live record snapshots under shared admission, and atomically publishes a reclamation epoch with deletion. Commits touching an enrolled prefix must validate their original snapshot epoch after receipt resolution. Generic history reclamation keeps its existing tombstone contract. Wrappers must forward this capability and the original controls.

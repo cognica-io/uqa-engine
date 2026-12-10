@@ -70,8 +70,24 @@ impl VersionedPersistence for InterleavingPersistence {
         self.inner.reclaim_versions(control)
     }
 
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<u64>> {
+        self.inner.reclaim_version_prefix(prefix, control)
+    }
+
     fn vector_field_guard_layout(&self) -> &dyn crate::mvcc::VectorFieldGuardLayout {
         self.inner.vector_field_guard_layout()
+    }
+
+    fn visit_index_cleanup_prefixes(
+        &self,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+    ) -> VersionResult<()> {
+        self.inner.visit_index_cleanup_prefixes(control, visit)
     }
 
     fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {

@@ -620,12 +620,35 @@ impl VersionedPersistence for SQLiteRecordStore {
                         self.identity,
                         self.native,
                         oldest,
-                        metadata_oldest,
+                        uqa_storage::mvcc::VersionReclamation::Database {
+                            oldest_metadata: metadata_oldest,
+                        },
                         control,
                     )
                 })
             })
         })
+    }
+
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<u64>> {
+        self.snapshots
+            .reclaim(control, |oldest| {
+                self.with_admission(control, |connection| {
+                    reclamation::reclaim(
+                        connection,
+                        self.identity,
+                        self.native,
+                        oldest,
+                        uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
+                        control,
+                    )
+                })
+            })
+            .map(Some)
     }
 
     fn reclaim_tombstones(
@@ -644,9 +667,13 @@ impl VersionedPersistence for SQLiteRecordStore {
         })
     }
 
-    fn reclaim_diskann_tombstones(&self, control: &StorageReadControl) -> VersionResult<()> {
+    fn visit_index_cleanup_prefixes(
+        &self,
+        control: &StorageReadControl,
+        visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+    ) -> VersionResult<()> {
         if self.native.is_none() {
-            return uqa_storage::mvcc::reclaim_key_value_diskann_tombstones(self, control);
+            return uqa_storage::mvcc::visit_key_value_index_cleanup_prefixes(control, visit);
         }
         for family in [
             native::NativeRecordFamily::DiskANNRecords,
@@ -656,11 +683,10 @@ impl VersionedPersistence for SQLiteRecordStore {
             native::NativeRecordFamily::VectorPopulationWitnesses,
         ] {
             let prefix = native::NativeRecordIdentity::family_prefix(family, control)?;
-            uqa_storage::mvcc::reclaim_tombstone_prefix(self, &prefix, control)?;
+            visit(&prefix)?;
         }
         let prefix = self.vector_field_guard_layout().prefix(control)?;
-        uqa_storage::mvcc::reclaim_tombstone_prefix(self, &prefix, control)?;
-        Ok(())
+        visit(&prefix)
     }
 
     fn vector_field_guard_layout(&self) -> &dyn uqa_storage::mvcc::VectorFieldGuardLayout {

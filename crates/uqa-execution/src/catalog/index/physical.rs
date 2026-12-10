@@ -41,6 +41,55 @@ struct PreparedIndex {
     definition: super::IndexDefinition,
 }
 
+/// One catalog index, even when another index uses the same physical column accelerator.
+#[derive(Clone, Copy)]
+pub(crate) struct LocalIndex<'a> {
+    key: &'a String,
+    index: &'a PreparedIndex,
+}
+
+impl<'a> LocalIndex<'a> {
+    fn search_fields(self, columns: &[ColumnDef]) -> impl Iterator<Item = ValueIndexKey> + 'a {
+        let btree = self.index.method == Some(BTREE.oid);
+        let tuple = btree && self.index.stores_tuple(&self.index.collations(columns));
+        let stores_columns = btree
+            || self
+                .index
+                .definition
+                .relationships
+                .owning_constraint
+                .is_some();
+        tuple
+            .then(|| ValueIndexKey::Index(self.key.clone()))
+            .into_iter()
+            .chain(
+                self.index
+                    .keys
+                    .iter()
+                    .filter(move |_| stores_columns)
+                    .filter_map(IndexKey::column)
+                    .map(|name| ValueIndexKey::Column(name.to_owned())),
+            )
+    }
+
+    fn included_fields(self) -> impl Iterator<Item = ValueIndexKey> + 'a {
+        self.index
+            .definition
+            .included_columns
+            .iter()
+            .filter(move |_| self.index.method == Some(BTREE.oid))
+            .cloned()
+            .map(ValueIndexKey::Column)
+    }
+
+    pub(crate) fn value_fields(
+        self,
+        columns: &[ColumnDef],
+    ) -> impl Iterator<Item = ValueIndexKey> + 'a {
+        self.search_fields(columns).chain(self.included_fields())
+    }
+}
+
 impl PreparedIndex {
     fn for_analysis(&self) -> crate::maintenance::analyze::indexes::AnalyzeIndex<'_> {
         crate::maintenance::analyze::indexes::AnalyzeIndex {
@@ -218,17 +267,8 @@ impl PhysicalIndexDefinitions {
                     .map(ValueIndexKey::Column),
             );
         }
-        for (physical_key, index) in self.btree_indexes(table) {
-            if index.stores_tuple(&index.collations(columns)) {
-                fields.insert(ValueIndexKey::Index(physical_key.clone()));
-            }
-            fields.extend(
-                index
-                    .keys
-                    .iter()
-                    .filter_map(IndexKey::column)
-                    .map(|column| ValueIndexKey::Column(column.to_owned())),
-            );
+        for (key, index) in self.btree_indexes(table) {
+            fields.extend(LocalIndex { key, index }.search_fields(columns));
         }
         fields
     }
@@ -251,10 +291,18 @@ impl PhysicalIndexDefinitions {
         &'a self,
         table: &'a str,
     ) -> impl Iterator<Item = crate::maintenance::analyze::indexes::AnalyzeIndex<'a>> {
+        self.local_indexes(table)
+            .map(|binding| binding.index.for_analysis())
+    }
+
+    pub(crate) fn local_indexes<'a>(
+        &'a self,
+        table: &'a str,
+    ) -> impl Iterator<Item = LocalIndex<'a>> + Clone {
         self.indexes
-            .values()
-            .filter(move |index| index.table == table)
-            .map(PreparedIndex::for_analysis)
+            .range((table.to_owned(), String::new())..)
+            .take_while(move |((owner, _), _)| owner == table)
+            .map(|((_, key), index)| LocalIndex { key, index })
     }
 
     pub fn analyze_index(
@@ -273,21 +321,14 @@ impl PhysicalIndexDefinitions {
         &'a self,
         table: &'a str,
     ) -> impl Iterator<Item = (&'a String, &'a PreparedIndex)> + 'a {
-        self.indexes
-            .iter()
-            .filter(move |(_, index)| index.method == Some(BTREE.oid) && index.table == table)
-            .map(|((_, physical_key), index)| (physical_key, index))
+        self.local_indexes(table)
+            .filter(|binding| binding.index.method == Some(BTREE.oid))
+            .map(|binding| (binding.key, binding.index))
     }
 
     fn included_columns<'a>(&'a self, table: &'a str) -> impl Iterator<Item = ValueIndexKey> + 'a {
-        self.btree_indexes(table).flat_map(|(_, index)| {
-            index
-                .definition
-                .included_columns
-                .iter()
-                .cloned()
-                .map(ValueIndexKey::Column)
-        })
+        self.local_indexes(table)
+            .flat_map(LocalIndex::included_fields)
     }
 
     pub fn document_values(

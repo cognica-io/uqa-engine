@@ -8,7 +8,9 @@
 
 use super::{admission, codec, native, PhysicalResult};
 use rusqlite::{params, types::ValueRef, Connection};
-use uqa_storage::mvcc::{CommitSequence, DatabaseId, ReclamationHorizon, VersionError};
+use uqa_storage::mvcc::{
+    CommitSequence, DatabaseId, ReclamationHorizon, VersionError, VersionReclamation,
+};
 use uqa_storage::read_control::StorageReadControl;
 
 pub(super) fn reclaim(
@@ -16,7 +18,7 @@ pub(super) fn reclaim(
     identity: DatabaseId,
     mapped: Option<native::NativeRecordNamespace>,
     oldest: Option<CommitSequence>,
-    metadata_oldest: Option<uqa_storage::mvcc::MetadataEpoch>,
+    scope: VersionReclamation<'_>,
     control: &StorageReadControl,
 ) -> PhysicalResult<u64> {
     let _permit = admission::permit(connection, control)?;
@@ -31,13 +33,23 @@ pub(super) fn reclaim(
         )?;
         let mut delete = transaction.prepare_cached("DELETE FROM _uqa_mvcc_versions WHERE version_id IN (SELECT version_id FROM _uqa_mvcc_version_metadata WHERE key = ?1 AND sequence < ?2 ORDER BY sequence LIMIT 128)")?;
         // Stable heads yield only a cancellation point. A head keeps its primary key through this cursor. Marking an already visited tombstone and deleting its older versions are both idempotent if SQLite presents it again.
-        let mut heads = transaction.prepare_cached(
+        let prefix = scope.record_prefix();
+        let upper = crate::read_control::prefix_upper_bound(prefix, control)?;
+        let upper_predicate = if upper.is_some() {
+            "AND h.key < ?2"
+        } else {
+            ""
+        };
+        let mut heads = transaction.prepare_cached(&format!(
             "SELECT h.sequence, h.compacted, CASE WHEN
                 EXISTS(SELECT 1 FROM _uqa_mvcc_version_metadata m WHERE m.key = h.key AND m.sequence < h.sequence)
                 OR (h.compacted = 0 AND EXISTS(SELECT 1 FROM _uqa_mvcc_version_metadata m WHERE m.key = h.key AND m.sequence = h.sequence AND m.payload_length IS NULL))
-                THEN h.key END FROM _uqa_mvcc_heads h ORDER BY h.key",
-        )?;
-        let mut rows = heads.query([])?;
+                THEN h.key END FROM _uqa_mvcc_heads h WHERE h.key >= ?1 {upper_predicate} ORDER BY h.key",
+        ))?;
+        let mut rows = match upper.as_deref() {
+            Some(end) => heads.query(params![prefix, end])?,
+            None => heads.query([prefix])?,
+        };
         while let Some(row) = rows.next()? {
             control.check().map_err(VersionError::from)?;
             let (head, compacted) = codec::decode_head(row)?;
@@ -84,8 +96,10 @@ pub(super) fn reclaim(
             }
         }
     }
-    super::runs::compact(&transaction, horizon.sequence(), control)?;
-    super::backup_metadata::reclaim(&transaction, metadata_oldest, control)?;
+    if let VersionReclamation::Database { oldest_metadata } = scope {
+        super::runs::compact(&transaction, horizon.sequence(), control)?;
+        super::backup_metadata::reclaim(&transaction, oldest_metadata, control)?;
+    }
     admission::commit(transaction, control)?;
     Ok(removed)
 }

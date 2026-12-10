@@ -43,7 +43,9 @@ fn analyze_reports_multiple_sample_blocks_until_publication_or_cancellation(
         .sql(
             "CREATE TABLE sample_parent(id integer);
         CREATE TABLE sample_child() INHERITS(sample_parent);
-        INSERT INTO sample_parent VALUES (1); INSERT INTO sample_child VALUES (2)",
+        INSERT INTO sample_parent VALUES (1); INSERT INTO sample_child VALUES (2);
+        CREATE PROCEDURE analyze_available_sample() LANGUAGE plpgsql AS
+            $$BEGIN ANALYZE (SKIP_LOCKED) sample_parent; END$$",
             &[],
         )
         .unwrap();
@@ -119,6 +121,9 @@ fn analyze_reports_multiple_sample_blocks_until_publication_or_cancellation(
          WHERE p.pid={pid}"
     );
     let observation = observer.sql(&query, &[]);
+    let skipped = observer.sql("SET lock_timeout='2s'; CALL analyze_available_sample();
+        SELECT count(*) AS distributions FROM pg_stats WHERE schemaname='public' AND tablename='sample_parent' AND attname='id'", &[]);
+    let notices = observer.take_sql_notices();
     if cancel {
         token.cancel();
     } else {
@@ -132,6 +137,14 @@ fn analyze_reports_multiple_sample_blocks_until_publication_or_cancellation(
         assert!(completed.unwrap());
     }
     assert!(waited);
+    assert_eq!(skipped.unwrap().rows[0]["distributions"], Value::Int(0));
+    assert_eq!(
+        notices,
+        [uqa_sql::SQLNotice::warning(
+            "skipping analyze of \"sample_parent\" --- lock not available",
+        )
+        .with_sqlstate("55P03")]
+    );
     let rows = observation.unwrap().rows;
     assert_eq!(rows.len(), 1);
     assert_eq!(

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod analyze;
 pub mod copy;
+pub mod vacuum;
 pub mod view;
 
 pub const NAMES: &[&str] = &[

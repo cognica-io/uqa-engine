@@ -106,6 +106,34 @@ pub(crate) fn now_ms() -> u64 {
 }
 
 impl Engine {
+    /// Publish a measured heap population independently of column statistics and the automatic analysis schedule.
+    pub(crate) fn record_relation_population(
+        &self,
+        name: &str,
+        state: &TableState,
+        rows: u64,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        let object = state.object_id();
+        if let Some(catalog) = self
+            .storage
+            .catalog
+            .as_deref()
+            .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
+        {
+            let mut maintenance = MaintenanceState::load_for(catalog, name, object)?;
+            maintenance.record_relation_rows(object, rows);
+            maintenance.save(catalog, name)?;
+            *state.statistics_maintenance.write_with_control(control)? = maintenance;
+        } else {
+            state
+                .statistics_maintenance
+                .write_with_control(control)?
+                .record_relation_rows(object, rows);
+        }
+        Ok(())
+    }
+
     pub fn automatic_statistics_status(&self) -> AutomaticStatisticsStatus {
         self.statistics.automatic_statistics.status.lock().clone()
     }

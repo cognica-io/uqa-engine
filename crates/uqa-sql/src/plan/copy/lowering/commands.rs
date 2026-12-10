@@ -184,6 +184,14 @@ impl Copying<'_> {
             Statement::AnalyzeTargets(targets) => CommandPlan::AnalyzeTargets(
                 self.field("value0", |copying| targets.copy_syntax(copying))?,
             ),
+            Statement::AnalyzeWithOptions {
+                targets,
+                skip_locked,
+            } => CommandPlan::AnalyzeWithOptions {
+                targets: self.field("targets", |copying| targets.copy_syntax(copying))?,
+                skip_locked: self
+                    .field("skip_locked", |copying| skip_locked.copy_syntax(copying))?,
+            },
             Statement::Vacuum(value) => {
                 CommandPlan::Vacuum(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

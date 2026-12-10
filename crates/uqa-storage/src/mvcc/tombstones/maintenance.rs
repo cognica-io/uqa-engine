@@ -16,10 +16,43 @@ pub fn reclaim_key_value_diskann_tombstones(
     store: &(impl VersionedPersistence + ?Sized),
     control: &StorageReadControl,
 ) -> VersionResult<()> {
+    visit_key_value_index_cleanup_prefixes(control, &mut |prefix| {
+        reclaim_tombstone_prefix(store, prefix, control)
+    })
+}
+
+/// Use the same physical namespaces for predecessor history and final tombstone retirement.
+pub fn visit_key_value_index_cleanup_prefixes(
+    control: &StorageReadControl,
+    visit: &mut dyn FnMut(&[u8]) -> VersionResult<()>,
+) -> VersionResult<()> {
     for prefix in crate::key_value::diskann_tombstone_prefixes() {
-        reclaim_tombstone_prefix(store, prefix, control)?;
+        control.cancellation().check()?;
+        visit(prefix)?;
     }
     Ok(())
+}
+
+pub(crate) fn reclaim_index_versions(
+    store: &dyn VersionedPersistence,
+    control: &StorageReadControl,
+) -> VersionResult<u64> {
+    let mut removed = Some(0_u64);
+    store.visit_index_cleanup_prefixes(control, &mut |prefix| {
+        if let Some(previous) = removed {
+            removed = match store.reclaim_version_prefix(prefix, control)? {
+                Some(count) => Some(previous.checked_add(count).ok_or(
+                    VersionError::InvalidEncoding("reclaimed version count overflow"),
+                )?),
+                None => None,
+            };
+        }
+        Ok(())
+    })?;
+    match removed {
+        Some(count) => Ok(count),
+        None => store.reclaim_versions(control),
+    }
 }
 
 /// Run after ordinary history collection. Select a finite boundary including deleted metadata, then release this pass's own read lease before physical admission. A live reader or later revision is reconsidered on a future invocation.

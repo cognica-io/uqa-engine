@@ -173,6 +173,7 @@ virtual_relations! {
     PgAIOs => ("pg_catalog", "pg_aios", View, 12355, 132, 2657; 12_357, 12_356, 0x0),
     PgStatProgressCopy => ("pg_catalog", "pg_stat_progress_copy", View, 12333, 133, 2673; 12_335, 12_334, 0x0),
     PgStatProgressAnalyze => ("pg_catalog", "pg_stat_progress_analyze", View, 12309, 134, 2689; 12_311, 12_310, 0x0),
+    PgStatProgressVacuum => ("pg_catalog", "pg_stat_progress_vacuum", View, 12314, 135, 2705; 12_316, 12_315, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -207,6 +208,7 @@ impl VirtualRelation {
         match self {
             Self::PgStatProgressCopy => Some(super::backend_progress::copy::VIEW),
             Self::PgStatProgressAnalyze => Some(super::backend_progress::analyze::VIEW),
+            Self::PgStatProgressVacuum => Some(super::backend_progress::vacuum::VIEW),
             _ => None,
         }
     }

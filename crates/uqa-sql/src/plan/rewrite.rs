@@ -344,6 +344,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::Load { .. }
         | CommandPlan::Analyze { .. }
         | CommandPlan::AnalyzeTargets(_)
+        | CommandPlan::AnalyzeWithOptions { .. }
         | CommandPlan::Vacuum(_)
         | CommandPlan::LockTable(_)
         | CommandPlan::Truncate { .. }

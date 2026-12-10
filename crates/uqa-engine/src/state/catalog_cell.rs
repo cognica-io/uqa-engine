@@ -251,8 +251,10 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
     }
 
     pub(crate) fn restore(&self, snapshot: &CatalogGeneration<T>) {
-        let mut root = self.cell.write();
-        if !CatalogGeneration::ptr_eq(&root.value, snapshot) {
+        if let Some(mut root) = self
+            .cell
+            .write_if(|root| !CatalogGeneration::ptr_eq(&root.value, snapshot))
+        {
             self.advance_view_revisions();
             root.value = snapshot.clone();
         }
@@ -261,7 +263,21 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
 
 impl<T: Clone + Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
     pub(crate) fn write(&self) -> MemoryCaptureWriteGuard<'_, T> {
-        MemoryCaptureWriteGuard::map(self.cell.write(), |root| {
+        self.writable_value(self.cell.write())
+    }
+
+    pub(crate) fn write_with_control(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<MemoryCaptureWriteGuard<'_, T>> {
+        Ok(self.writable_value(self.cell.write_with_control(control)?))
+    }
+
+    fn writable_value<'a>(
+        &self,
+        guard: MemoryCaptureWriteGuard<'a, CatalogRoot<T, F>>,
+    ) -> MemoryCaptureWriteGuard<'a, T> {
+        MemoryCaptureWriteGuard::map(guard, |root| {
             self.advance_view_revisions();
             CatalogGeneration::make_mut(&mut root.value)
         })

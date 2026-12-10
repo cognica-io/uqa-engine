@@ -405,9 +405,31 @@ impl VersionedPersistence for RedbRecordStore {
     fn reclaim_versions(&self, control: &StorageReadControl) -> VersionResult<u64> {
         self.snapshots.reclaim(control, |oldest| {
             self.metadata_snapshots.reclaim(control, |oldest_metadata| {
-                reclamation::reclaim(self, oldest, oldest_metadata, control)
+                reclamation::reclaim(
+                    self,
+                    oldest,
+                    uqa_storage::mvcc::VersionReclamation::Database { oldest_metadata },
+                    control,
+                )
             })
         })
+    }
+
+    fn reclaim_version_prefix(
+        &self,
+        prefix: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<u64>> {
+        self.snapshots
+            .reclaim(control, |oldest| {
+                reclamation::reclaim(
+                    self,
+                    oldest,
+                    uqa_storage::mvcc::VersionReclamation::RecordPrefix(prefix),
+                    control,
+                )
+            })
+            .map(Some)
     }
 
     fn capture_backup_snapshot(

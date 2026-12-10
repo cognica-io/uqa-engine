@@ -781,6 +781,14 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 &self.context.schemas.inputs.vacuum_execution_context(),
                 targets,
             ),
+            CommandPlan::AnalyzeWithOptions {
+                targets,
+                skip_locked,
+            } => crate::maintenance::run_analyze_with_options(
+                &self.context.schemas.inputs.vacuum_execution_context(),
+                targets,
+                *skip_locked,
+            ),
             CommandPlan::LockTable(statement) => super::table_locks::execute(
                 self.context.schemas.inputs.table_lock_context(),
                 statement,

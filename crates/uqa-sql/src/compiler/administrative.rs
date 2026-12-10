@@ -195,9 +195,11 @@ pub(super) fn compile_analyze(stmt: &pg_query::protobuf::VacuumStmt) -> Result<S
         return Ok(Statement::Vacuum(statement));
     }
     if !statement.options.is_empty() {
-        return Err(SQLError::Unsupported(
-            "ANALYZE options are not implemented".into(),
-        ));
+        let skip_locked = crate::maintenance::analyze_skip_locked(&statement.options)?;
+        return Ok(Statement::AnalyzeWithOptions {
+            targets: statement.targets,
+            skip_locked,
+        });
     }
     // Preserve the public syntax for the database-wide and single-table forms.
     match statement.targets.as_slice() {

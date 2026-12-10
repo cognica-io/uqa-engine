@@ -10,6 +10,41 @@ use super::*;
 use crate::ast::{VacuumOption, VacuumOptionValue, VacuumTarget};
 
 #[test]
+fn vacuum_index_cleanup_uses_the_last_explicit_policy() {
+    use crate::maintenance::{analyze_vacuum, IndexCleanup};
+    let policy = |sql: &str| {
+        let Statement::Vacuum(statement) = first(sql) else {
+            panic!("expected VACUUM")
+        };
+        analyze_vacuum(&statement).map(|options| options.index_cleanup)
+    };
+    for (sql, expected) in [
+        ("VACUUM docs", IndexCleanup::Auto),
+        ("VACUUM (INDEX_CLEANUP) docs", IndexCleanup::Auto),
+        (
+            "VACUUM (INDEX_CLEANUP 0, INDEX_CLEANUP AUTO) docs",
+            IndexCleanup::Auto,
+        ),
+        (
+            "VACUUM (INDEX_CLEANUP true, INDEX_CLEANUP OFF) docs",
+            IndexCleanup::Off,
+        ),
+        (
+            "VACUUM (INDEX_CLEANUP false, INDEX_CLEANUP 1) docs",
+            IndexCleanup::On,
+        ),
+        ("VACUUM (INDEX_CLEANUP ON) docs", IndexCleanup::On),
+    ] {
+        assert_eq!(policy(sql).unwrap(), expected, "{sql}");
+    }
+    for value in ["yes", "no", "bad"] {
+        let sql = format!("VACUUM (INDEX_CLEANUP {value}) docs");
+        let error = policy(&sql).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"));
+    }
+}
+
+#[test]
 fn analyze_preserves_relation_lists_columns_and_inheritance() {
     let Statement::Analyze { table } = first("ANALYZE app.docs") else {
         panic!("not ANALYZE");

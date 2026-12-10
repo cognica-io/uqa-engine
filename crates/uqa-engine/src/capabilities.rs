@@ -124,10 +124,16 @@ impl uqa_execution::query::runtime::QueryMemorySettings for SessionContext {
         if limit != 0 {
             return Ok(limit);
         }
-        let setting = self.setting("work_mem");
+        self.kilobyte_setting_bytes("work_mem")
+    }
+}
+
+impl SessionContext {
+    pub(crate) fn kilobyte_setting_bytes(&self, name: &str) -> Result<usize, SQLError> {
+        let setting = self.setting(name);
         let kilobytes = setting.parse::<usize>().map_err(|_| {
             SQLError::Internal(format!(
-                "work_mem holds a setting that is not an integer: {setting:?}"
+                "{name} holds a setting that is not an integer: {setting:?}"
             ))
         })?;
         Ok(kilobytes.saturating_mul(1024))

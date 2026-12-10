@@ -85,6 +85,11 @@ fn diskann_sql_vacuum_reclaims_abandoned_generations_without_rewriting_or_losing
         assert!(repository.resume_stage(generation, &control).is_ok());
         sql(&engine, "VACUUM (ONLY_DATABASE_STATS)");
         assert!(repository.resume_stage(generation, &control).is_ok());
+        sql(&engine, "VACUUM (INDEX_CLEANUP OFF) diskann_docs");
+        assert!(
+            repository.resume_stage(generation, &control).is_ok(),
+            "disabled index cleanup reclaimed the abandoned generation"
+        );
         let before = (provider != 2).then(|| schema_version(&path));
         sql(&engine, "VACUUM diskann_docs");
         assert!(repository.resume_stage(generation, &control).is_err());

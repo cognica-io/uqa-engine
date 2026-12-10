@@ -15,7 +15,11 @@ use super::{CommitSequence, VersionError, VersionResult};
 mod conformance;
 pub use conformance::{verify_tombstone_reclamation, verify_tombstone_reclamation_pages};
 mod maintenance;
-pub use maintenance::{reclaim_key_value_diskann_tombstones, reclaim_tombstone_prefix};
+pub(crate) use maintenance::reclaim_index_versions;
+pub use maintenance::{
+    reclaim_key_value_diskann_tombstones, reclaim_tombstone_prefix,
+    visit_key_value_index_cleanup_prefixes,
+};
 
 /// Autonomous metadata namespaces; providers update them in the same physical transaction as tombstone deletion, without advancing record visibility or transaction allocation.
 pub const RECLAMATION_EPOCH_NAMESPACE: &[u8] = b"\0uqa-reclamation-epoch-v1\0";

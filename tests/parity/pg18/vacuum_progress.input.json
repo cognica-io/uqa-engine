@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_vacuum LIMIT 0"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT * FROM pg_stat_progress_vacuum LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_stat_progress_vacuum'::regclass"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_stat_progress_vacuum'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_vacuum'::regclass,false) AS definition"
+    },
+    {
+      "id": "owner",
+      "sql": "SELECT c.relowner=(SELECT c2.relowner FROM pg_class c2 WHERE c2.oid='pg_catalog.pg_class'::regclass) AS owned_by_bootstrap,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_class c WHERE c.oid='pg_catalog.pg_stat_progress_vacuum'::regclass"
+    },
+    {
+      "id": "idle",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_vacuum WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "idle_record",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('vAcUuM') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA vacuum_shadow"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE VIEW vacuum_shadow.pg_stat_progress_vacuum AS SELECT 'shadow'::text AS source"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION vacuum_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET LOCAL search_path=vacuum_shadow,pg_catalog"
+    },
+    {
+      "id": "short_name",
+      "sql": "SELECT source FROM pg_stat_progress_vacuum"
+    },
+    {
+      "id": "shadowed",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_vacuum WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "resolved_view",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_vacuum'::regclass,false) AS definition"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

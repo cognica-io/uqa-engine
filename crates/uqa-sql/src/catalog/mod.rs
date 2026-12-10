@@ -869,7 +869,7 @@ impl VirtualRelation {
                     visit(column.name(), Inline(column.ty().clone()));
                 }
             }
-            Self::PgStatProgressCopy | Self::PgStatProgressAnalyze => {
+            Self::PgStatProgressCopy | Self::PgStatProgressAnalyze | Self::PgStatProgressVacuum => {
                 for &column in self.progress_view().expect("progress relation").columns {
                     visit(column.name(), Inline(column.ty()));
                 }

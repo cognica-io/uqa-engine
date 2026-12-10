@@ -374,6 +374,22 @@ pub trait PersistentStorageProvider: Send + Sync {
     }
 }
 
+/// A separately addressable family of records in one table's storage generation.
+#[derive(Clone, Copy, Debug)]
+pub enum RelationVersionRange<'a> {
+    Documents,
+    BTreeEntries(&'a crate::ValueIndexKey),
+}
+
+/// Remaining physical work once SQL has visited the relations it admitted for VACUUM.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StorageReclamation {
+    /// A database-wide pass also collects record and backup metadata history.
+    Database,
+    /// The selected heaps have been collected. Retire abandoned index data and its physical history.
+    IndexMaintenance,
+}
+
 /// Factory plus transaction surface for persistent table/index storage.
 pub trait PersistentStorageBackend: Send + Sync {
     /// Retain the durability obligation of a persistent sequence value until this session completes. Capable wrappers must forward this together with `open_sequence_value_session`; unsupported providers publish sequence values synchronously.
@@ -801,6 +817,18 @@ pub trait PersistentStorageBackend: Send + Sync {
         Ok(())
     }
 
+    /// Collect obsolete revisions in one physical range without disturbing its readers. The count excludes the retained predecessor. A backend that exposes only database-wide collection returns `None`; an eager store has zero obsolete revisions.
+    fn reclaim_relation_versions(
+        &self,
+        _name: &str,
+        _namespace: crate::document_store::identifiers::DocumentIdNamespace,
+        _range: RelationVersionRange<'_>,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<u64>> {
+        control.check()?;
+        Ok((!self.transaction_model().is_versioned()).then_some(0))
+    }
+
     /// Reclaim obsolete logical records and history outside a transaction without rewriting the whole physical database. Versioned providers must implement this capability; stores that eagerly remove obsolete values may keep the default.
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         if self.transaction_model().is_versioned() {
@@ -809,6 +837,11 @@ pub trait PersistentStorageBackend: Send + Sync {
             ));
         }
         Ok(())
+    }
+
+    /// Finish collection outside the relation transactions. Providers with only a database-wide collector retain their existing behavior.
+    fn finish_reclamation(&self, _scope: StorageReclamation) -> StorageBackendResult<()> {
+        self.reclaim_obsolete()
     }
 
     /// Reclaim backend-owned storage and compact the physical database outside a transaction. Backends whose logical stores eagerly remove obsolete values may keep the no-op default; durable backends with file-level compaction should override it.

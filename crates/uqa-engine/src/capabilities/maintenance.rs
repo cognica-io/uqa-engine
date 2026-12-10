@@ -22,7 +22,7 @@ use uqa_execution::{
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::resolution::{bound_relation_identity, RelationLookupMode},
-    maintenance::{MaintenanceCommand, VacuumPrivileges},
+    maintenance::{MaintenanceCommand, MaintenanceRequest, VacuumOptions, VacuumPrivileges},
     SQLError,
 };
 use uqa_storage::{document_store::Document, StorageBackendResult, StoredDocument};
@@ -234,8 +234,15 @@ impl VacuumTable for VacuumTableBinding<'_> {
 }
 impl VacuumStorage for Engine {
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
+        self.finish_reclamation(uqa_storage::StorageReclamation::Database)
+    }
+
+    fn finish_reclamation(
+        &self,
+        scope: uqa_storage::StorageReclamation,
+    ) -> StorageBackendResult<()> {
         if let Some(backend) = self.storage.backend.as_ref() {
-            backend.reclaim_obsolete()?;
+            backend.finish_reclamation(scope)?;
         }
         Ok(())
     }
@@ -281,10 +288,10 @@ impl RelationMaintenance for Engine {
     fn vacuum_target(
         &self,
         target: &SelectedAnalyzeTarget,
-        full: bool,
+        options: &VacuumOptions,
     ) -> StorageBackendResult<bool> {
         use crate::row_locks::RelationLockMode;
-        let mode = if full {
+        let mode = if options.full() {
             RelationLockMode::AccessExclusive
         } else {
             RelationLockMode::ShareUpdateExclusive
@@ -293,19 +300,23 @@ impl RelationMaintenance for Engine {
             let selected = admit_target(
                 &engine.analyze_execution_context(true),
                 target.clone(),
-                MaintenanceCommand::Vacuum,
+                options.request(),
                 mode,
             )
             .map_err(|error| uqa_storage::StorageBackendError::backend("VACUUM locking", error))?;
             let Some(table) = selected else {
                 return Ok(false);
             };
-            if full && !table.partitioned {
-                engine.prepare_storage_maintenance_writer()?;
-                uqa_execution::maintenance::rewrite_full_vacuum_table(
-                    &engine.vacuum_execution_context(),
-                    &table.name,
-                )?;
+            if !table.partitioned {
+                if options.full() {
+                    engine.prepare_storage_maintenance_writer()?;
+                    uqa_execution::maintenance::rewrite_full_vacuum_table(
+                        &engine.vacuum_execution_context(),
+                        &table.name,
+                    )?;
+                } else {
+                    engine.vacuum_heap(&table.name, options.index_cleanup)?;
+                }
             }
             Ok(true)
         })
@@ -315,7 +326,7 @@ impl RelationMaintenance for Engine {
         &self,
         name: Option<&str>,
         descendants: bool,
-        command: MaintenanceCommand,
+        request: MaintenanceRequest,
     ) -> Result<Vec<SelectedAnalyzeTarget>, SQLError> {
         if let Some(name) = name {
             return self
@@ -324,7 +335,7 @@ impl RelationMaintenance for Engine {
                         &engine.analyze_execution_context(true),
                         name,
                         descendants,
-                        command,
+                        request,
                     )
                     .map_err(|error| {
                         uqa_storage::StorageBackendError::backend(
@@ -349,9 +360,9 @@ impl RelationMaintenance for Engine {
         &self,
         table: SelectedAnalyzeTarget,
         columns: &[String],
-        command: MaintenanceCommand,
+        request: MaintenanceRequest,
     ) -> StorageBackendResult<()> {
-        self.run_analyze_target(table, columns, command)
+        self.run_analyze_target(table, columns, request)
     }
 }
 impl VacuumTransactions for Engine {
