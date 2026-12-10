@@ -42,22 +42,23 @@ impl MemoryTupleVersions {
         self.ends.get(&table).copied()
     }
 
-    /// A tuple header or retirement belongs to an address reserved by the same table generation.
-    pub fn check_location(
+    fn contains_location(&self, table: DocumentIdNamespace, location: TupleLocation) -> bool {
+        self.allocation_end(table)
+            .is_some_and(|end| location <= end)
+    }
+
+    /// Both physical headers and committed retirements must fit the table generation selected by the image.
+    pub fn check_image_location(
         &self,
         table: DocumentIdNamespace,
         location: TupleLocation,
     ) -> StorageBackendResult<()> {
-        if self
-            .allocation_end(table)
-            .is_some_and(|end| location <= end)
-        {
+        if self.contains_location(table, location) {
             Ok(())
         } else {
-            Err(
-                VersionError::InvalidEncoding("tuple outside the allocated heap")
-                    .into_storage_error(),
-            )
+            Err(crate::StorageBackendError::Other(
+                "tuple location outside the captured table allocation".into(),
+            ))
         }
     }
 
@@ -108,7 +109,12 @@ impl MemoryTupleVersions {
         origin: TupleVersionOrigin,
         inherited: Option<super::TupleXmax>,
     ) -> StorageBackendResult<impl FnOnce() + '_> {
-        self.check_location(table, location)?;
+        if !self.contains_location(table, location) {
+            return Err(
+                VersionError::InvalidEncoding("tuple installation outside allocated heap")
+                    .into_storage_error(),
+            );
+        }
         let key = (table, location);
         let previous = self.marks.get(&key).copied();
         let record = origin
@@ -136,7 +142,7 @@ impl MemoryTupleVersions {
             control.cancellation(),
             move |mut reader| async move {
                 let mark = TupleVersionRecord::read_image(&mut reader.input()).await?;
-                self.check_location(table, location)?;
+                self.check_image_location(table, location)?;
                 if self.marks.get(&(table, location)).is_some() {
                     return Err(crate::StorageBackendError::Other(
                         "duplicate memory tuple mark".into(),

@@ -316,7 +316,7 @@ impl MemoryTableDataInput {
                 let ComponentInput::Ready(versions) = &self.tuple_versions else {
                     return Err(invalid("tuple mark input has not completed"));
                 };
-                versions.check_location(table, *location)?;
+                versions.check_image_location(table, *location)?;
                 let (retirements, complete) =
                     self.heap_retirements
                         .read(*location, reader, window, |rows, location| {
