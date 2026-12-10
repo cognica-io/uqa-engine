@@ -59,7 +59,7 @@ impl BuiltinFunctionOverload {
                     crate::catalog::json_path::JsonPathFunction::by_oid(entry.oid)
                         .map(crate::catalog::json_path::JsonPathFunction::dispatch)
                 })
-                .or_else(|| crate::catalog::builtin_routines::backend_dispatch(entry.oid)),
+                .or_else(|| crate::catalog::builtin_routines::fixed_procedure_dispatch(entry.oid)),
             entry.argument_names,
             arguments.finish()?,
             declared_type(entry.return_type)?,

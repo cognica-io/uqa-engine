@@ -79,6 +79,11 @@ pub(super) fn rows(
                 Column::RelationOID => {
                     progress.map_or(Value::Null, |p| Value::Int(i64::from(p.relation)))
                 }
+                Column::IndexBuildPhase => progress
+                    .and_then(|p| {
+                        uqa_sql::catalog::backend_progress::create_index::phase_name(&p.parameters)
+                    })
+                    .map_or(Value::Null, Value::Str),
                 Column::Parameter { index, output, .. } => {
                     progress.map_or(Value::Null, |p| output.value(p.parameters[index]))
                 }

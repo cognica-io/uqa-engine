@@ -56,6 +56,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     ObjectPrivilege(value0),
     LockObservation(value0),
     Backend(value0),
+    IndexBuildPhaseName,
     TextOutput(value0),
     Pattern { operator, oid },
     PatternEscape { similar },

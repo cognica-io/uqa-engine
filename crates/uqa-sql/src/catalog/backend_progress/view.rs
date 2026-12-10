@@ -22,6 +22,8 @@ pub enum Column {
     DatabaseOID,
     DatabaseName,
     RelationOID,
+    /// The command phase and the current access method's optional build subphase.
+    IndexBuildPhase,
     Parameter {
         name: &'static str,
         index: usize,
@@ -36,6 +38,7 @@ impl Column {
             Self::DatabaseOID => "datid",
             Self::DatabaseName => "datname",
             Self::RelationOID => "relid",
+            Self::IndexBuildPhase => "phase",
             Self::Parameter { name, .. } => name,
         }
     }
@@ -45,6 +48,7 @@ impl Column {
             Self::PID => ColumnType::Integer,
             Self::DatabaseOID | Self::RelationOID => ColumnType::Oid,
             Self::DatabaseName => ColumnType::Name,
+            Self::IndexBuildPhase => ColumnType::Text,
             Self::Parameter { output, .. } => match output {
                 Output::Counter => ColumnType::BigInteger,
                 Output::OID => ColumnType::Oid,

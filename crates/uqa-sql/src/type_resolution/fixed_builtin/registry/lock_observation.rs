@@ -26,8 +26,11 @@ fn routine_type(oid: i64) -> ColumnType {
 }
 
 macro_rules! declaration {
-    ($variant:ident, $operation:expr) => {{
-        const ENTRY: BuiltinRoutineCatalogEntry = $operation.entry();
+    ($variant:ident, $operation:expr) => {
+        declaration!(@entry $operation.entry(), FunctionDispatch::$variant($operation))
+    };
+    (@entry $entry:expr, $dispatch:expr) => {{
+        const ENTRY: BuiltinRoutineCatalogEntry = $entry;
         const INPUTS: &[i64] = ENTRY.argument_types;
         Declaration {
             names: &[ENTRY.name],
@@ -40,7 +43,7 @@ macro_rules! declaration {
                         &ENTRY.argument_names[..ENTRY.argument_names.len().min(INPUTS.len())],
                         routine_type(ENTRY.return_type),
                     )
-                    .with_dispatch(FunctionDispatch::$variant($operation))
+                    .with_dispatch($dispatch)
                     .with_catalog_oid(ENTRY.identity().nonzero_oid())]
                 });
                 overloads!(&*SIGNATURES, 1)
@@ -65,4 +68,5 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(Backend, BackendFunction::BlockingPIDs),
     declaration!(Backend, BackendFunction::ClearStatisticsSnapshot),
     declaration!(Backend, BackendFunction::NUMAAvailable),
+    declaration!(@entry crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME, FunctionDispatch::IndexBuildPhaseName),
 ];

@@ -568,6 +568,9 @@ impl Deparser<'_> {
         name: &str,
         binding: Option<&FunctionBinding>,
     ) -> Result<String, SQLError> {
+        if let Some(kind) = uqa_sql::ast::ConditionalExpression::for_call(name, binding) {
+            return Ok(kind.name().to_ascii_uppercase());
+        }
         // Stored calls retain object identity across routine and schema renames.
         let name = binding
             .filter(|binding| !binding.builtin)
@@ -584,13 +587,6 @@ impl Deparser<'_> {
             .map_or(name, |function| function.def.name.as_str());
         let (schema, local) =
             super::RelationIdentity::parse_reference(name).map_err(SQLError::Internal)?;
-        if matches!(local.as_str(), "coalesce" | "nullif" | "greatest" | "least")
-            && schema
-                .as_deref()
-                .is_none_or(|schema| schema == "pg_catalog")
-        {
-            return Ok(local.to_ascii_uppercase());
-        }
         if let Some(binding) = binding {
             if let Some(schema) = schema
                 .as_deref()

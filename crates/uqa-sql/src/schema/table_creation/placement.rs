@@ -9,7 +9,7 @@
 use crate::{
     ast::{ColumnDef, RelationPersistence, RelationPlacement},
     catalog::{
-        access_methods::{table_access_method, AccessMethodOid},
+        access_methods::{table_access_method, AccessMethodOID},
         tablespaces::{tablespace, Tablespace, DEFAULT_TABLESPACE, GLOBAL_TABLESPACE},
     },
     type_resolution::FunctionTypeResolver,
@@ -74,9 +74,9 @@ pub(super) fn finish_descriptor(
     columns: &[ColumnDef],
     declaration: &RelationPlacement,
     partitioned: bool,
-    parent: Option<AccessMethodOid>,
+    parent: Option<AccessMethodOID>,
     default_method: &str,
-) -> Result<Option<AccessMethodOid>, SQLError> {
+) -> Result<Option<AccessMethodOID>, SQLError> {
     for column in columns {
         types.require_type_usage(&column.ty)?;
     }

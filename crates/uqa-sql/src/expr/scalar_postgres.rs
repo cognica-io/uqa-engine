@@ -63,6 +63,39 @@ pub(super) fn eval_postgres_functions_with_control(
     eval_postgres_arrays_with_control(name, args, control)
 }
 
+fn index_build_phase_value(
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::catalog::access_methods::{index_build_phase_name, INDEX_BUILD_PHASE_NAME};
+    let phase = match args {
+        [Value::Null, _] | [_, Value::Null] => None,
+        [Value::Int(method), Value::Int(phase)] => u32::try_from(*method)
+            .ok()
+            .and_then(|oid| index_build_phase_name(oid, *phase)),
+        [_, _] => {
+            return Err(SQLError::TypeMismatch(format!(
+                "{} requires oid and bigint arguments",
+                INDEX_BUILD_PHASE_NAME.name
+            )))
+        }
+        _ => {
+            return Err(SQLError::BadArity {
+                name: INDEX_BUILD_PHASE_NAME.name.into(),
+                expected: INDEX_BUILD_PHASE_NAME.argument_types.len().to_string(),
+                actual: args.len(),
+            })
+        }
+    };
+    match phase {
+        Some(label) => {
+            let (text, memory) = control.copy_text(label)?.into_parts();
+            Ok(control.finish(Value::Str(text), memory)?)
+        }
+        None => Ok(control.finish(Value::Null, control.empty_reservation())?),
+    }
+}
+
 fn encoding_name_value(id: i64, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
     let name = crate::catalog::conversions::encoding_name(id);
     let (text, memory) = control.copy_text(name)?.into_parts();
@@ -98,6 +131,9 @@ pub(super) fn eval_dispatched_postgres_function_with_control(
     catalog: Option<&dyn super::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if dispatch == FunctionDispatch::IndexBuildPhaseName {
+        return Some(index_build_phase_value(args, control));
+    }
     if let Some(result) = eval_postgres_subscript_with_control(dispatch, args, catalog, control) {
         return Some(result);
     }

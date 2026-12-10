@@ -6,6 +6,27 @@
 
 //! The access methods of `pg_am`: `PostgreSQL` 18's own table and index methods, and the vector index methods the engine adds.
 
+use super::builtin_routines::BuiltinRoutineCatalogEntry;
+
+pub(crate) const INDEX_BUILD_PHASE_NAME: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    oid: 676,
+    name: "pg_indexam_progress_phasename",
+    kind: "f",
+    strict: true,
+    volatility: "i",
+    parallel: "s",
+    leakproof: false,
+    return_type: crate::catalog::operators::OperandType::Text as i64,
+    argument_types: &[
+        crate::catalog::operators::OperandType::Oid as i64,
+        crate::catalog::operators::OperandType::Int8 as i64,
+    ],
+    argument_names: &[],
+    default_arguments: 0,
+    argument_defaults: None,
+    source: "pg_indexam_progress_phasename",
+};
+
 /// The type of an access method (`pg_am.amtype`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessMethodKind {
@@ -15,33 +36,106 @@ pub enum AccessMethodKind {
 
 /// The identity of a row in `pg_am`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AccessMethodOid(pub u32);
+pub struct AccessMethodOID(pub u32);
 
 /// The identity of an access method's handler in `pg_proc`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HandlerRoutineOid(pub u32);
+pub struct HandlerRoutineOID(pub u32);
+
+// The original public spellings remain usable by Rust callers.
+pub use AccessMethodOID as AccessMethodOid;
+pub use HandlerRoutineOID as HandlerRoutineOid;
+
+/// A build step reported by an index access method. Each handler assigns its own phase numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndexBuildStep {
+    Initialize,
+    ScanTable,
+    SortLiveTuples,
+    SortDeadTuples,
+    LoadTree,
+    SortWorkerTuples,
+    MergeWorkerTuples,
+    SortTuples,
+    MergeTuples,
+}
+
+impl IndexBuildStep {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Initialize => "initializing",
+            Self::ScanTable => "scanning table",
+            Self::SortLiveTuples => "sorting live tuples",
+            Self::SortDeadTuples => "sorting dead tuples",
+            Self::LoadTree => "loading tuples in tree",
+            Self::SortWorkerTuples => "sorting tuples (workers)",
+            Self::MergeWorkerTuples => "merging tuples (workers)",
+            Self::SortTuples => "sorting tuples",
+            Self::MergeTuples => "merging tuples",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AccessMethod {
-    pub oid: AccessMethodOid,
+    pub oid: AccessMethodOID,
     pub name: &'static str,
-    pub handler_oid: HandlerRoutineOid,
+    pub handler_oid: HandlerRoutineOID,
     pub handler_name: &'static str,
     pub kind: AccessMethodKind,
 }
 
+impl AccessMethod {
+    /// One-based subphase numbers are local to the selected access method's handler.
+    pub const fn build_steps(self) -> &'static [IndexBuildStep] {
+        use IndexBuildStep as Step;
+        match self.handler_oid {
+            handler if handler.0 == BTREE.handler_oid.0 => &[
+                Step::Initialize,
+                Step::ScanTable,
+                Step::SortLiveTuples,
+                Step::SortDeadTuples,
+                Step::LoadTree,
+            ],
+            handler if handler.0 == GIN.handler_oid.0 => &[
+                Step::Initialize,
+                Step::ScanTable,
+                Step::SortWorkerTuples,
+                Step::MergeWorkerTuples,
+                Step::SortTuples,
+                Step::MergeTuples,
+            ],
+            _ => &[],
+        }
+    }
+
+    pub fn build_step_number(self, step: IndexBuildStep) -> Option<i64> {
+        self.build_steps()
+            .iter()
+            .position(|&item| item == step)
+            .map(|i| i as i64 + 1)
+    }
+}
+
+/// PostgreSQL passes the int8 argument to the handler through an int32 Datum accessor.
+pub fn index_build_phase_name(oid: u32, phase: i64) -> Option<&'static str> {
+    let method = ACCESS_METHODS.iter().find(|method| method.oid.0 == oid)?;
+    let step = usize::try_from((phase as i32).checked_sub(1)?).ok()?;
+    method.build_steps().get(step).map(|step| step.name())
+}
+
 pub const HEAP: AccessMethod = AccessMethod {
-    oid: AccessMethodOid(2),
+    oid: AccessMethodOID(2),
     name: "heap",
-    handler_oid: HandlerRoutineOid(3),
+    handler_oid: HandlerRoutineOID(3),
     handler_name: "heap_tableam_handler",
     kind: AccessMethodKind::Table,
 };
 
 const fn index(
-    oid: AccessMethodOid,
+    oid: AccessMethodOID,
     name: &'static str,
-    handler_oid: HandlerRoutineOid,
+    handler_oid: HandlerRoutineOID,
     handler_name: &'static str,
 ) -> AccessMethod {
     AccessMethod {
@@ -54,17 +148,45 @@ const fn index(
 }
 
 pub const BTREE: AccessMethod = index(
-    AccessMethodOid(403),
+    AccessMethodOID(403),
     "btree",
-    HandlerRoutineOid(330),
+    HandlerRoutineOID(330),
     "bthandler",
 );
 
 pub const GIST: AccessMethod = index(
-    AccessMethodOid(783),
+    AccessMethodOID(783),
     "gist",
-    HandlerRoutineOid(332),
+    HandlerRoutineOID(332),
     "gisthandler",
+);
+
+pub const GIN: AccessMethod = index(
+    AccessMethodOID(2742),
+    "gin",
+    HandlerRoutineOID(333),
+    "ginhandler",
+);
+
+pub const IVF: AccessMethod = index(
+    AccessMethodOID(16_000),
+    "ivf",
+    HandlerRoutineOID(16_003),
+    "ivfhandler",
+);
+
+pub const HNSW: AccessMethod = index(
+    AccessMethodOID(16_001),
+    "hnsw",
+    HandlerRoutineOID(16_004),
+    "hnswhandler",
+);
+
+pub const DISKANN: AccessMethod = index(
+    AccessMethodOID(16_002),
+    "diskann",
+    HandlerRoutineOID(16_005),
+    "diskannhandler",
 );
 
 /// The three native vector methods and their handlers have fixed bootstrap OIDs below the user allocation range.
@@ -72,48 +194,28 @@ pub const ACCESS_METHODS: &[AccessMethod] = &[
     HEAP,
     BTREE,
     index(
-        AccessMethodOid(405),
+        AccessMethodOID(405),
         "hash",
-        HandlerRoutineOid(331),
+        HandlerRoutineOID(331),
         "hashhandler",
     ),
     GIST,
+    GIN,
     index(
-        AccessMethodOid(2742),
-        "gin",
-        HandlerRoutineOid(333),
-        "ginhandler",
-    ),
-    index(
-        AccessMethodOid(3580),
+        AccessMethodOID(3580),
         "brin",
-        HandlerRoutineOid(335),
+        HandlerRoutineOID(335),
         "brinhandler",
     ),
     index(
-        AccessMethodOid(4000),
+        AccessMethodOID(4000),
         "spgist",
-        HandlerRoutineOid(334),
+        HandlerRoutineOID(334),
         "spghandler",
     ),
-    index(
-        AccessMethodOid(16_000),
-        "ivf",
-        HandlerRoutineOid(16_003),
-        "ivfhandler",
-    ),
-    index(
-        AccessMethodOid(16_001),
-        "hnsw",
-        HandlerRoutineOid(16_004),
-        "hnswhandler",
-    ),
-    index(
-        AccessMethodOid(16_002),
-        "diskann",
-        HandlerRoutineOid(16_005),
-        "diskannhandler",
-    ),
+    IVF,
+    HNSW,
+    DISKANN,
 ];
 
 fn access_method(name: &str) -> Option<AccessMethod> {
@@ -129,7 +231,7 @@ pub fn access_method_kind(name: &str) -> Option<AccessMethodKind> {
 }
 
 /// Look up a table access method. DDL and configuration settings share the method-type diagnostic and report absent names in their own context.
-pub fn table_access_method(name: &str) -> Result<Option<AccessMethodOid>, crate::SQLError> {
+pub fn table_access_method(name: &str) -> Result<Option<AccessMethodOID>, crate::SQLError> {
     match access_method(name) {
         Some(method) if method.kind == AccessMethodKind::Table => Ok(Some(method.oid)),
         Some(_) => Err(crate::SQLError::Routine {

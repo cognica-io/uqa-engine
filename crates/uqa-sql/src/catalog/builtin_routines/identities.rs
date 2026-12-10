@@ -121,10 +121,14 @@ fn with_catalog_name<T>(
     }
 }
 
-pub(crate) fn backend_dispatch(oid: i64) -> Option<FunctionDispatch> {
+pub(crate) fn fixed_procedure_dispatch(oid: i64) -> Option<FunctionDispatch> {
     LockObservation::by_oid(oid)
         .map(FunctionDispatch::LockObservation)
         .or_else(|| super::BackendFunction::by_oid(oid).map(FunctionDispatch::Backend))
+        .or_else(|| {
+            (oid == crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.oid)
+                .then_some(FunctionDispatch::IndexBuildPhaseName)
+        })
 }
 
 impl super::BuiltinRoutineCatalogEntry {

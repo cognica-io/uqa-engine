@@ -539,7 +539,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     };
     if let Some(dispatch) = dispatch {
         match dispatch {
-            FunctionDispatch::TextOutput(_) => return inline(ColumnType::Text, control),
+            FunctionDispatch::TextOutput(_) | FunctionDispatch::IndexBuildPhaseName => {
+                return inline(ColumnType::Text, control)
+            }
             FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
             FunctionDispatch::Backend(function) => {
                 let oid = u32::try_from(function.entry().return_type).expect("bootstrap type OID");

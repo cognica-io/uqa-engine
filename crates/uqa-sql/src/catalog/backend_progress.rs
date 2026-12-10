@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod analyze;
 pub mod copy;
+pub mod create_index;
 pub mod vacuum;
 pub mod view;
 

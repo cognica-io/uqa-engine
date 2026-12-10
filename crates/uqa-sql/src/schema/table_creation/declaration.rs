@@ -201,7 +201,7 @@ pub fn prepare_create_table_with_parents(
         partitioned,
         parents
             .parent_access_method
-            .map(crate::catalog::access_methods::AccessMethodOid),
+            .map(crate::catalog::access_methods::AccessMethodOID),
         default_method,
     )?;
     if partitioned {
