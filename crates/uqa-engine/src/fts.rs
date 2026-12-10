@@ -370,7 +370,7 @@ impl Engine {
         let (existed, source) = if known_new {
             (false, None)
         } else {
-            self.document_replacement_source(&table_name, &t, doc_id, metadata.is_some())?
+            self.document_mutation_source(&table_name, &t, doc_id, metadata.is_some())?
         };
         // Value-index maintenance: unindex the previous field values
         // (put may replace an existing document), index the new ones.

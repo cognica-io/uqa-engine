@@ -802,6 +802,78 @@ fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pr
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn direct_deletes_retain_the_same_heap_headers_as_sql_through_restore(#[case] provider: Provider) {
+    use uqa_storage::mvcc::{MultiXactStatus, TupleXmax};
+
+    let ((originals, before), (headers, after)) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id int PRIMARY KEY, n int);
+                 CREATE INDEX located_expression ON located ((n + 1));
+                 INSERT INTO located VALUES (1,10),(2,20),(3,30),(4,40),(5,50)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let delete_pair = |direct, sql| {
+                let address = location(db, direct);
+                db.delete_document("located", direct).unwrap();
+                let deleted = db
+                    .sql(
+                        "DELETE FROM located WHERE id=$1 RETURNING old.xmax AS writer",
+                        &[uqa_sql::SQLParam::Scalar(Value::Int(sql))],
+                    )
+                    .unwrap();
+                let mark = physical_record(db, address)
+                    .unwrap()
+                    .mark()
+                    .expect("direct DELETE must retire the source tuple");
+                let TupleXmax::Transaction(member) = mark.xmax else {
+                    panic!("single deleting transaction expected")
+                };
+                assert_eq!(member.status, MultiXactStatus::Update);
+                assert_eq!(
+                    Value::Int(i64::from(member.xid.get())),
+                    deleted.rows[0]["writer"]
+                );
+                assert!(mark.retiring_command.is_some());
+            };
+            db.sql(
+                "BEGIN; SAVEPOINT s; SELECT id FROM located WHERE id IN (1,2) FOR KEY SHARE",
+                &[],
+            )
+            .unwrap();
+            delete_pair(1, 2);
+            db.sql("ROLLBACK TO s; RELEASE s", &[]).unwrap();
+            delete_pair(3, 4);
+            db.delete_document("located", 99).unwrap();
+            db.sql("COMMIT", &[]).unwrap();
+        },
+        heap_and_rows,
+    );
+    assert_eq!(
+        after,
+        [&before[0], &before[1], &before[4]].map(Clone::clone)
+    );
+    assert_eq!(headers.len(), originals.len());
+    for (location, original) in originals {
+        let header = headers[&location];
+        assert_eq!(header.origin(), original.origin());
+        assert!(original.mark().is_none());
+        assert_eq!(
+            header.mark().is_some(),
+            original.origin().unwrap().document != 5
+        );
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
     #[case] provider: Provider,
 ) {

@@ -23,6 +23,12 @@ mod exact_lookup;
 mod overlay;
 mod tuple_keys;
 
+#[derive(Clone, Copy)]
+enum DocumentDeletion {
+    Direct,
+    Prepared { index_text: bool },
+}
+
 impl Engine {
     pub(super) fn raw_command_visible_document(
         &self,
@@ -54,8 +60,8 @@ impl Engine {
         )
     }
 
-    /// Count physical presence for indexes and select the command-visible version to retire when allocating a replacement header.
-    pub(crate) fn document_replacement_source(
+    /// Count physical presence for indexes and select the command-visible version to retire on update or delete.
+    pub(crate) fn document_mutation_source(
         &self,
         table: &str,
         state: &TableState,
@@ -900,50 +906,52 @@ impl Engine {
             table,
             doc_id,
             uqa_sql::ast::LockStrength::ForUpdate,
-            |engine| engine.delete_document_inner(table, doc_id),
+            |engine| engine.remove_stored_document(table, doc_id, DocumentDeletion::Direct),
         )
     }
 
-    pub(super) fn delete_document_inner(&self, table: &str, doc_id: DocId) -> Result<(), SQLError> {
-        self.delete_document_with_text(table, doc_id, true)
-    }
-
-    pub(crate) fn delete_prepared_document_deferred_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-    ) -> Result<(), SQLError> {
-        self.with_prepared_row_write_transaction(table, |engine| {
-            engine.delete_document_with_text(table, doc_id, false)
-        })
-    }
-
-    fn delete_document_with_text(
+    pub(crate) fn delete_prepared_document(
         &self,
         table: &str,
         doc_id: DocId,
         index_text: bool,
     ) -> Result<(), SQLError> {
-        let table_name = self
-            .try_resolve_table_name(table)
+        self.with_prepared_row_write_transaction(table, |engine| {
+            engine.remove_stored_document(table, doc_id, DocumentDeletion::Prepared { index_text })
+        })
+    }
+
+    fn remove_stored_document(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        deletion: DocumentDeletion,
+    ) -> Result<(), SQLError> {
+        let (table_name, t) = self
+            .try_table_with_name(table)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        let t = self
-            .try_table(&table_name)
-            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
-            .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
         if let Some(read) = self.serializable_table_state_read(&t)? {
             read.observe_row(doc_id)?;
         }
-        let existed = t
-            .document_store
-            .read()
-            .get(doc_id)
-            .map_err(|err| document_store_write_error(&err))?
-            .is_some();
+        let (existed, source) = self.document_mutation_source(
+            &table_name,
+            &t,
+            doc_id,
+            matches!(deletion, DocumentDeletion::Prepared { .. }),
+        )?;
         if existed {
             uqa_execution::serializable::observe_row_write(self, &table_name, doc_id)?;
-            self.assign_tuple_xid_in_frame()?;
+        }
+        if let Some(source) = source {
+            self.retire_document_version(
+                &table_name,
+                &t,
+                doc_id,
+                source,
+                TupleRetirement::Delete,
+                None,
+            )?;
         }
         let old_indexed = self.value_indexes_old_values(&t, doc_id)?;
         self.observe_value_index_write(
@@ -974,7 +982,7 @@ impl Engine {
             self.value_indexes_apply_write(&t, doc_id, None)?;
         }
         drop(store);
-        if index_text {
+        if !matches!(deletion, DocumentDeletion::Prepared { index_text: false }) {
             uqa_execution::serializable::text::remove_document(
                 self,
                 &table_name,

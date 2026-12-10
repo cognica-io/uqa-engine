@@ -75,7 +75,7 @@ impl MutationStorage for Engine {
     }
 
     fn delete_document(&self, table: &str, doc_id: DocId) -> Result<(), SQLError> {
-        Engine::delete_document(self, table, doc_id)
+        self.delete_prepared_document(table, doc_id, true)
     }
     fn observe_document_identity(
         &self,
@@ -93,7 +93,7 @@ impl MutationStorage for Engine {
             })
     }
     fn delete_document_deferred_text(&self, table: &str, doc_id: DocId) -> Result<(), SQLError> {
-        self.delete_prepared_document_deferred_fts(table, doc_id)
+        self.delete_prepared_document(table, doc_id, false)
     }
     fn insert_document(
         &self,
