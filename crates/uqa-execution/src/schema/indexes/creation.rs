@@ -5,6 +5,8 @@
 //
 
 //! Physical CREATE INDEX build ordering and catalog publication.
+use super::progress::IndexBuildProgress;
+use uqa_sql::schema::indexes::options::IndexBuilder;
 use uqa_sql::{
     ast::{CreateIndex, IndexKey},
     catalog::index::IndexDefinition,
@@ -24,6 +26,30 @@ pub trait IndexCreationNamespace {
 }
 /// Physical publication joins the caller's active statement or initial-restoration transaction.
 pub trait IndexCreationPublication {
+    fn begin_index_build(
+        &self,
+        _table: &str,
+        _builder: IndexBuilder,
+    ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
+        Ok(None)
+    }
+    fn publish_create_index(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+        statement: &CreateIndex,
+        definition: &IndexDefinition,
+        builder: IndexBuilder,
+        _progress: Option<&dyn IndexBuildProgress>,
+    ) -> Result<(), SQLError> {
+        self.register_index(
+            &relation.qualified_name(),
+            builder.method().name,
+            &statement.table,
+            &statement.columns,
+            &statement.options,
+            definition,
+        )
+    }
     fn create_diskann_field(
         &self,
         row: &uqa_storage::CatalogIndexRow,
@@ -37,6 +63,15 @@ pub trait IndexCreationPublication {
         column: &str,
         analyzer: Option<&str>,
     ) -> Result<(), SQLError>;
+    fn build_text_field(
+        &self,
+        table: &str,
+        column: &str,
+        analyzer: Option<&str>,
+        _progress: Option<&dyn IndexBuildProgress>,
+    ) -> Result<(), SQLError> {
+        self.add_text_field(table, column, analyzer)
+    }
     fn rebuild_vector_field(
         &self,
         table: &str,
@@ -125,23 +160,32 @@ pub fn run_create_index(
         context.bindings,
         &mut c,
     )?;
-    let am = uqa_sql::schema::indexes::options::index_access_method(&c)?;
+    let builder = IndexBuilder::resolve(&c)?;
+    let method = builder.method().name;
     super::validate_index_declaration(context.unique.catalog, &c)?;
-    match am.as_str() {
-        "diskann" => super::diskann::prepare(context.vectors, &mut c)?,
-        "ivf" | "hnsw" => {
-            vector_index_spec(&am, &c.options)?;
-            resolve_vector_index_columns(context.vectors, &c, &am)?;
+    match builder {
+        IndexBuilder::DiskANN => super::diskann::prepare(context.vectors, &mut c)?,
+        IndexBuilder::IVF | IndexBuilder::HNSW => {
+            vector_index_spec(builder, &c.options)?;
+            resolve_vector_index_columns(context.vectors, &c, method)?;
         }
-        "gin" => {
+        IndexBuilder::GIN => {
             for key in &c.columns {
-                require_column_key(key, &am)?;
+                require_column_key(key, method)?;
             }
         }
-        _ => {}
+        IndexBuilder::BTree => {}
     }
 
-    publish_prepared(context, &c, &relation, &definition, &am)?;
+    let progress = context.publication.begin_index_build(&c.table, builder)?;
+    publish_prepared(
+        context,
+        &c,
+        &relation,
+        &definition,
+        builder,
+        progress.as_deref(),
+    )?;
     Ok(SQLResult::empty())
 }
 
@@ -156,9 +200,9 @@ pub(crate) fn rebuild_index(
         context.bindings,
         &mut statement,
     )?;
-    let method = uqa_sql::schema::indexes::options::index_access_method(&statement)?;
+    let builder = IndexBuilder::resolve(&statement)?;
     super::validate_index_declaration(context.unique.catalog, &statement)?;
-    publish_prepared(context, &statement, relation, &definition, &method)
+    publish_prepared(context, &statement, relation, &definition, builder, None)
 }
 
 fn publish_prepared(
@@ -166,7 +210,8 @@ fn publish_prepared(
     c: &CreateIndex,
     relation: &uqa_core::RelationIdentity,
     definition: &IndexDefinition,
-    am: &str,
+    builder: IndexBuilder,
+    progress: Option<&dyn IndexBuildProgress>,
 ) -> Result<(), SQLError> {
     let name = &relation.name;
     if context
@@ -187,42 +232,43 @@ fn publish_prepared(
     }
 
     // Publish the original option values and bound key metadata so reopening restores the same physical index.
-    let catalog_index_type = if am.is_empty() { "btree" } else { am };
+    let method = builder.method();
     let partitioned = context
         .unique
         .catalog
         .table_hierarchy(&c.table)?
         .partition_spec
         .is_some();
-    if c.unique && partitioned && catalog_index_type == "btree" {
+    if c.unique && partitioned && builder == IndexBuilder::BTree {
         let planned = context.publication.planned_partition_indexes(
             &relation.qualified_name(),
-            catalog_index_type,
+            method.name,
             &c.table,
             &c.columns,
             &c.options,
             definition,
         )?;
-        super::validate_partition_index_rows(&context.unique, c, &definition.key_types, &planned)?;
+        super::validate_partition_index_rows(
+            &context.unique,
+            c,
+            &definition.key_types,
+            &planned,
+            progress,
+        )?;
     } else {
-        super::validate_index_rows(&context.unique, c, name, &definition.key_types)?;
+        super::validate_index_rows(&context.unique, c, name, &definition.key_types, progress)?;
     }
-    if am == "diskann" {
-        resolve_vector_index_target(context.vectors, c, am)?;
+    if builder == IndexBuilder::DiskANN {
+        resolve_vector_index_target(context.vectors, c, method.name)?;
     }
 
     context.creation.reserve_name(&relation.qualified_name())?;
-    if am != "diskann" {
-        build_physical_index(context.vectors, context.publication, c, am)?;
+    if builder != IndexBuilder::DiskANN {
+        build_physical_index(context.vectors, context.publication, c, builder, progress)?;
     }
-    context.publication.register_index(
-        &relation.qualified_name(),
-        catalog_index_type,
-        &c.table,
-        &c.columns,
-        &c.options,
-        definition,
-    )?;
+    context
+        .publication
+        .publish_create_index(relation, c, definition, builder, progress)?;
     Ok(())
 }
 
@@ -230,26 +276,29 @@ pub(super) fn build_physical_index(
     vectors: &dyn VectorIndexCatalog,
     publication: &dyn IndexCreationPublication,
     c: &CreateIndex,
-    access_method: &str,
+    builder: IndexBuilder,
+    progress: Option<&dyn IndexBuildProgress>,
 ) -> Result<(), SQLError> {
-    match access_method {
-        "gin" => {
+    match builder {
+        IndexBuilder::GIN => {
             for col in &c.columns {
                 let analyzer = c
                     .options
                     .iter()
                     .find(|(k, _)| k.eq_ignore_ascii_case("analyzer"))
                     .map(|(_, v)| v.as_str());
-                let column = require_column_key(col, "gin")?;
-                publication.add_text_field(&c.table, column, analyzer)?;
+                let column = require_column_key(col, builder.method().name)?;
+                publication.build_text_field(&c.table, column, analyzer, progress)?;
             }
         }
-        "" | "btree" | "gist" => {}
-        "ivf" | "hnsw" => create_vector_index(vectors, publication, c, access_method)?,
-        _ => {
-            return Err(SQLError::Internal(format!(
-                "unknown persisted access method {access_method}"
-            )))
+        IndexBuilder::BTree => {}
+        IndexBuilder::IVF | IndexBuilder::HNSW => {
+            create_vector_index(vectors, publication, c, builder)?
+        }
+        IndexBuilder::DiskANN => {
+            return Err(SQLError::Internal(
+                "DiskANN build requires its catalog identity".into(),
+            ))
         }
     }
     Ok(())
@@ -259,9 +308,10 @@ fn create_vector_index(
     catalog: &dyn VectorIndexCatalog,
     publication: &dyn IndexCreationPublication,
     statement: &CreateIndex,
-    access_method: &str,
+    builder: IndexBuilder,
 ) -> Result<(), SQLError> {
-    let spec = vector_index_spec(access_method, &statement.options)?;
+    let access_method = builder.method().name;
+    let spec = vector_index_spec(builder, &statement.options)?;
     let target = resolve_vector_index_target(catalog, statement, access_method)?;
     for (column, dimensions) in target.fields {
         if !publication.rebuild_vector_field(&target.table, column, dimensions, spec)? {
@@ -274,12 +324,12 @@ fn create_vector_index(
     Ok(())
 }
 fn vector_index_spec(
-    access_method: &str,
+    builder: IndexBuilder,
     options: &[(String, String)],
 ) -> Result<VectorIndexSpec, SQLError> {
     use uqa_sql::schema::indexes::options::{parse_hnsw_index_options, parse_ivf_index_options};
-    match access_method {
-        "ivf" => {
+    match builder {
+        IndexBuilder::IVF => {
             let parsed = parse_ivf_index_options(options)?;
             let defaults = IVFIndexParams::default();
             Ok(VectorIndexSpec::IVF(IVFIndexParams {
@@ -288,7 +338,7 @@ fn vector_index_spec(
                 train_threshold: parsed.train_threshold.unwrap_or(defaults.train_threshold),
             }))
         }
-        "hnsw" => {
+        IndexBuilder::HNSW => {
             let parsed = parse_hnsw_index_options(options)?;
             let defaults = HNSWIndexParams::default();
             let params = HNSWIndexParams {

@@ -39,13 +39,42 @@ pub struct RelationScan<'a> {
 }
 
 /// Count each logical block once even when physical headers and visible documents visit it in different orders.
-struct VisitedBlocks<'a> {
+pub(crate) struct HeapBlockVisits<'a> {
     total: i64,
     count: i64,
     seen: ProductionMap<'a, u32, ()>,
 }
 
-impl VisitedBlocks<'_> {
+impl<'a> HeapBlockVisits<'a> {
+    pub(crate) fn new(total: i64, control: ProductionControl<'a>) -> Self {
+        Self {
+            total,
+            count: 0,
+            seen: ProductionMap::new(control),
+        }
+    }
+
+    /// Include the blocks occupied by the selected visible documents in this relation's physical scan.
+    pub(crate) fn observe(
+        &mut self,
+        ids: &[DocId],
+        mut location: impl FnMut(DocId) -> StorageBackendResult<Option<TupleLocation>>,
+    ) -> StorageBackendResult<Option<i64>> {
+        let previous = self.count;
+        if !ids.is_empty() && self.count < self.total {
+            if self.total == 1 {
+                self.visit(0)?;
+            } else {
+                for &id in ids {
+                    if let Some(location) = location(id)? {
+                        self.visit(location.block())?;
+                    }
+                }
+            }
+        }
+        Ok((self.count != previous).then_some(self.count))
+    }
+
     fn visit(&mut self, block: u32) -> Result<(), ValueRetentionError> {
         if self.count < self.total
             && i64::from(block) < self.total
@@ -116,11 +145,10 @@ impl RelationScan<'_> {
         versions: Option<PhysicalScan<'_>>,
         mut visit: impl FnMut(&[DocId]) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        let mut visited = VisitedBlocks {
-            total: self.sample.as_ref().map_or(0, |sample| sample.blocks),
-            count: 0,
-            seen: ProductionMap::new(control),
-        };
+        let mut visited = HeapBlockVisits::new(
+            self.sample.as_ref().map_or(0, |sample| sample.blocks),
+            control,
+        );
         if let Some(sample) = &self.sample {
             sample.observer.begin_relation(sample.child, sample.blocks);
         }
@@ -171,31 +199,19 @@ impl RelationScan<'_> {
             let Some(last) = ids.last() else { break };
             after = Some(*last);
             visit(&ids)?;
-            if let Some(sample) = self
-                .sample
-                .as_ref()
-                .filter(|_| visited.count < visited.total)
-            {
-                let previous = visited.count;
-                if visited.total == 1 {
-                    visited.visit(0)?;
-                } else {
-                    for id in ids {
-                        let metadata = self.store.get_metadata(id).map_err(|error| {
-                            crate::storage_errors::storage_error(
-                                "scan maintenance relation",
-                                &error,
-                            )
-                        })?;
-                        if let Some(location) =
-                            metadata.and_then(uqa_storage::DocumentMetadata::tuple_location)
-                        {
-                            visited.visit(location.block())?;
-                        }
-                    }
-                }
-                if visited.count != previous {
-                    sample.observer.visited_blocks(visited.count);
+            if let Some(sample) = &self.sample {
+                let count = visited
+                    .observe(&ids, |id| {
+                        Ok(self
+                            .store
+                            .get_metadata(id)?
+                            .and_then(uqa_storage::DocumentMetadata::tuple_location))
+                    })
+                    .map_err(|error| {
+                        crate::storage_errors::storage_error("scan maintenance relation", &error)
+                    })?;
+                if let Some(count) = count {
+                    sample.observer.visited_blocks(count);
                 }
             }
         }

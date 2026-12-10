@@ -80,6 +80,42 @@ impl IndexBuildKeys {
         Ok(())
     }
 
+    /// Feed one source relation into the sorted build, ignoring rows rejected by the index predicate.
+    pub(super) fn read_table(
+        &mut self,
+        reads: &dyn crate::mutation::constraints::context::MutationRead,
+        expressions: crate::mutation::constraints::index_keys::IndexExpressionContext<'_>,
+        table: &str,
+        fields: &[uqa_sql::ast::IndexKey],
+        predicate: Option<&uqa_sql::ast::Expr>,
+        progress: Option<&dyn super::progress::IndexBuildProgress>,
+    ) -> Result<(), SQLError> {
+        use crate::mutation::constraints::index_keys::{index_key_values, index_predicate_accepts};
+        let scan_error = |error| crate::storage_errors::storage_error("index heap scan", &error);
+        let mut scan =
+            super::progress::IndexHeapScan::begin(progress, table).map_err(scan_error)?;
+        for id in reads.live_table_doc_ids(table)? {
+            if let Some(scan) = &mut scan {
+                scan.visit(std::slice::from_ref(&id)).map_err(scan_error)?;
+            }
+            let document = reads
+                .get_document(table, id)?
+                .ok_or_else(|| SQLError::Internal("index build lost a visible row".into()))?;
+            if index_predicate_accepts(expressions, table, predicate, &document)? {
+                self.push(index_key_values(expressions, table, fields, &document)?)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_scan(&self, progress: Option<&dyn super::progress::IndexBuildProgress>) {
+        if let Some(progress) = progress {
+            progress.report(super::progress::BuildEvent::Sort {
+                tuples: self.pushed,
+            });
+        }
+    }
+
     /// Sort the keys, which fails on a comparison that fails, and find the key a unique build reports as duplicated: the key of the first row, in the order the rows were pushed, that repeats the key of an earlier row. A key holding a NULL repeats nothing unless NULLs are not distinct.
     pub(crate) fn first_duplicate(
         self,

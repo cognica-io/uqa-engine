@@ -46,6 +46,7 @@ pub fn register(
         }
     }
     let table = RelationIdentity::from_legacy_name(&row.table_name).map_err(invalid)?;
+    let relation = row.relation.clone();
     rows.insert_in(row, catalog.snapshot())?;
     let mut allocator = context
         .identities
@@ -54,7 +55,20 @@ pub fn register(
     validation::validate(&catalog, &rows)?;
     super::names::reserve_new_names(context, previous, &rows)?;
     super::recheck::validate(context, &catalog, &catalog, &rows, &table)?;
-    difference(previous, &rows)?.publish(context)
+    let partitions = if catalog
+        .snapshot()
+        .tables
+        .get(&table)
+        .is_some_and(|row| row.hierarchy.partition_spec.is_some())
+    {
+        context
+            .hierarchy
+            .partition_tree(&table.qualified_name())
+            .map_err(|error| StorageBackendError::backend("index partition hierarchy", error))?
+    } else {
+        Vec::new()
+    };
+    difference(previous, &rows)?.publish_with_partitions(context, partitions, Some(&relation))
 }
 
 /// The indexes that registering `row` would create on the partitions below its table, as partition and index name; nothing is reserved or published.

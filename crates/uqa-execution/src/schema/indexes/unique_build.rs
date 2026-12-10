@@ -9,7 +9,7 @@
 use super::build_keys::IndexBuildKeys;
 use crate::mutation::constraints::{
     context::{ConstraintContext, MutationRead},
-    index_keys::{index_key_values, index_predicate_accepts, IndexExpressionContext},
+    index_keys::IndexExpressionContext,
 };
 use crate::query::runtime::QueryMemorySettings;
 use uqa_core::Value;
@@ -81,6 +81,14 @@ pub fn validate_unique_index_build(
     context: UniqueBuildContext<'_>,
     build: &UniqueIndexBuild<'_>,
 ) -> Result<(), SQLError> {
+    validate_unique_index_build_with_progress(context, build, None)
+}
+
+pub(super) fn validate_unique_index_build_with_progress(
+    context: UniqueBuildContext<'_>,
+    build: &UniqueIndexBuild<'_>,
+    progress: Option<&dyn super::progress::IndexBuildProgress>,
+) -> Result<(), SQLError> {
     let mut keys = IndexBuildKeys::for_index(
         context.expressions.catalog,
         build.table,
@@ -89,21 +97,15 @@ pub fn validate_unique_index_build(
         build.order,
         context.memory.work_mem_bytes()?,
     )?;
-    for id in context.reads.live_table_doc_ids(build.table)? {
-        let document = context
-            .reads
-            .get_document(build.table, id)?
-            .ok_or_else(|| SQLError::Internal("index build lost a visible row".into()))?;
-        if !index_predicate_accepts(context.expressions, build.table, build.predicate, &document)? {
-            continue;
-        }
-        keys.push(index_key_values(
-            context.expressions,
-            build.table,
-            build.keys,
-            &document,
-        )?)?;
-    }
+    keys.read_table(
+        context.reads,
+        context.expressions,
+        build.table,
+        build.keys,
+        build.predicate,
+        progress,
+    )?;
+    keys.finish_scan(progress);
     let Some(values) =
         keys.first_duplicate(true, build.nulls_not_distinct, context.expressions.values)?
     else {

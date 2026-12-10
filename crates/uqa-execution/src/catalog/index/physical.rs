@@ -19,7 +19,7 @@ use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnDef, IndexKey, TableKeyConstraint},
     catalog::{
-        access_methods::{stored_index_method, AccessMethodOid, BTREE},
+        access_methods::{stored_index_method, AccessMethodOID, BTREE},
         collations::KeyCollations,
     },
     SQLError,
@@ -36,7 +36,7 @@ pub fn column_value<'a>(document: &'a Document, column: &str) -> &'a Value {
 
 struct PreparedIndex {
     table: String,
-    method: Option<AccessMethodOid>,
+    method: Option<AccessMethodOID>,
     keys: Vec<IndexKey>,
     definition: super::IndexDefinition,
 }
@@ -304,16 +304,39 @@ impl PhysicalIndexDefinitions {
             .map(|((_, key), index)| LocalIndex { key, index })
     }
 
+    fn selected_index(
+        &self,
+        table: &str,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Option<LocalIndex<'_>> {
+        let ((_, key), index) = self
+            .indexes
+            .get_key_value(&(table.to_owned(), binding.physical_key.clone()))?;
+        (index.definition.catalog.as_ref()?.identity.object_id == binding.identity.object_id)
+            .then_some(LocalIndex { key, index })
+    }
+
     pub fn analyze_index(
         &self,
         table: &str,
         binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
     ) -> Option<crate::maintenance::analyze::indexes::AnalyzeIndex<'_>> {
-        let index = self
-            .indexes
-            .get(&(table.to_owned(), binding.physical_key.clone()))?;
-        let prepared = index.for_analysis();
-        (prepared.identity() == binding.identity.object_id).then_some(prepared)
+        self.selected_index(table, binding)
+            .map(|index| index.index.for_analysis())
+    }
+
+    /// The physical key that represents this logical B-tree's tuples. Included columns and accelerators for sibling indexes have independent populations.
+    pub fn build_key(
+        &self,
+        table: &str,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        columns: &[ColumnDef],
+    ) -> Option<ValueIndexKey> {
+        let selected = self.selected_index(table, binding)?;
+        if selected.index.method != Some(BTREE.oid) {
+            return None;
+        }
+        selected.search_fields(columns).next()
     }
 
     fn btree_indexes<'a>(

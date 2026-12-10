@@ -7,6 +7,7 @@
 //! Metadata and publication adapters for SQL-owned index declarations and execution-owned builds.
 use crate::{capabilities::RelationResolution, Engine};
 use uqa_core::memory::RetainedValue;
+use uqa_execution::schema::indexes::progress::IndexBuildProgress;
 use uqa_execution::schema::indexes::registry::{
     IndexPublicationKind, IndexRegistryContext, IndexRegistryPublication,
 };
@@ -18,6 +19,7 @@ use uqa_execution::schema::indexes::{
     IndexBuildContext,
 };
 use uqa_execution::storage_errors::storage_error;
+use uqa_sql::schema::indexes::options::IndexBuilder;
 use uqa_sql::{
     ast::{ColumnType, IndexKey},
     catalog::index::IndexDefinition,
@@ -29,6 +31,8 @@ use uqa_storage::{CatalogIndexRow, StorageBackendError, StorageBackendResult};
 impl Engine {
     pub(crate) fn index_registry_context(&self) -> IndexRegistryContext<'_> {
         IndexRegistryContext {
+            hierarchy: self,
+            progress: None,
             identities: self.catalog_identity_reservation_context(),
             constraint_catalog: self,
             publication: self,
@@ -202,6 +206,15 @@ impl IndexRegistryPublication for Engine {
         self.refresh_value_indexes_for_table(table)
     }
 
+    fn refresh_index_build(
+        &self,
+        table: &str,
+        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        progress: &dyn IndexBuildProgress,
+    ) -> StorageBackendResult<()> {
+        self.refresh_value_indexes_for_build(table, Some((index, progress)))
+    }
+
     fn rebind_persistent_vector_field(
         &self,
         table: &str,
@@ -280,6 +293,36 @@ impl VectorIndexCatalog for Engine {
     }
 }
 impl IndexCreationPublication for Engine {
+    fn begin_index_build(
+        &self,
+        table: &str,
+        builder: IndexBuilder,
+    ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
+        self.begin_index_progress(table, builder.method())
+    }
+
+    fn publish_create_index(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+        statement: &uqa_sql::ast::CreateIndex,
+        definition: &IndexDefinition,
+        builder: IndexBuilder,
+        progress: Option<&dyn IndexBuildProgress>,
+    ) -> Result<(), SQLError> {
+        self.publish_index_build(
+            crate::catalog_indexes::IndexRegistration {
+                name: &relation.qualified_name(),
+                index_type: builder.method().name,
+                table: &statement.table,
+                columns: &statement.columns,
+                options: &statement.options,
+                definition,
+            },
+            progress,
+        )
+        .map_err(|error| storage_error("CREATE INDEX", &error))
+    }
+
     fn create_diskann_field(
         &self,
         row: &CatalogIndexRow,
@@ -297,9 +340,19 @@ impl IndexCreationPublication for Engine {
         column: &str,
         analyzer: Option<&str>,
     ) -> Result<(), SQLError> {
+        self.build_text_field(table, column, analyzer, None)
+    }
+
+    fn build_text_field(
+        &self,
+        table: &str,
+        column: &str,
+        analyzer: Option<&str>,
+        progress: Option<&dyn IndexBuildProgress>,
+    ) -> Result<(), SQLError> {
         // Admit a deferred statement writer before changing physical storage. Initial restoration already owns its backend transaction and has no session frame to promote.
         self.prepare_explicit_transaction_writer()?;
-        self.add_fts_field_with_analyzer_inner(table, column.to_string(), analyzer)
+        self.add_fts_field_with_analyzer_inner(table, column.to_string(), analyzer, progress)
     }
     fn rebuild_vector_field(
         &self,

@@ -6,10 +6,7 @@
 
 //! Validate SQL key ordering and uniqueness before publishing a B-tree index.
 pub mod diskann;
-use crate::mutation::constraints::{
-    context::MutationRead,
-    index_keys::{index_key_values, index_predicate_accepts, IndexExpressionContext},
-};
+use crate::mutation::constraints::{context::MutationRead, index_keys::IndexExpressionContext};
 use crate::query::runtime::QueryMemorySettings;
 use uqa_sql::schema::indexes::unique::{
     validate_unique_index_method, validate_unique_partition_columns,
@@ -42,7 +39,7 @@ pub fn validate_index_keys(
     key_types: &[uqa_sql::ast::ColumnType],
 ) -> Result<(), SQLError> {
     validate_index_declaration(context.catalog, statement)?;
-    validate_index_rows(context, statement, name, key_types)
+    validate_index_rows(context, statement, name, key_types, None)
 }
 
 /// Declaration errors precede name collisions; existing row validation belongs to a real build.
@@ -69,8 +66,8 @@ fn build_compares_keys(
     {
         return Ok(false);
     }
-    let method = uqa_sql::schema::indexes::options::index_access_method(statement)?;
-    Ok(method.is_empty() || method == "btree")
+    use uqa_sql::schema::indexes::options::IndexBuilder;
+    Ok(IndexBuilder::resolve(statement)? == IndexBuilder::BTree)
 }
 
 /// Check the rows of the index's table, and of every partition below it, as one build under the index's name.
@@ -79,6 +76,7 @@ pub(super) fn validate_index_rows(
     statement: &CreateIndex,
     name: &str,
     key_types: &[uqa_sql::ast::ColumnType],
+    progress: Option<&dyn progress::IndexBuildProgress>,
 ) -> Result<(), SQLError> {
     if !build_compares_keys(statement, key_types)? {
         return Ok(());
@@ -98,24 +96,16 @@ pub(super) fn validate_index_rows(
         context.memory.work_mem_bytes()?,
     )?;
     for table in tables {
-        for id in context.reads.live_table_doc_ids(&table)? {
-            let document = context
-                .reads
-                .get_document(&table, id)?
-                .ok_or_else(|| SQLError::Internal("index build lost a visible row".into()))?;
-            if !index_predicate_accepts(
-                context.expressions,
-                &table,
-                statement.predicate.as_deref(),
-                &document,
-            )? {
-                continue;
-            }
-            let values =
-                index_key_values(context.expressions, &table, &statement.columns, &document)?;
-            keys.push(values)?;
-        }
+        keys.read_table(
+            context.reads,
+            context.expressions,
+            &table,
+            &statement.columns,
+            statement.predicate.as_deref(),
+            progress,
+        )?;
     }
+    keys.finish_scan(progress);
     let Some(values) = keys.first_duplicate(
         statement.unique,
         statement.nulls_not_distinct,
@@ -141,6 +131,7 @@ pub(super) fn validate_partition_index_rows(
     statement: &CreateIndex,
     key_types: &[uqa_sql::ast::ColumnType],
     planned: &std::collections::BTreeMap<String, String>,
+    progress: Option<&dyn progress::IndexBuildProgress>,
 ) -> Result<(), SQLError> {
     let mut adopted = std::collections::BTreeSet::new();
     for node in context.catalog.partition_tree(&statement.table)? {
@@ -158,7 +149,7 @@ pub(super) fn validate_partition_index_rows(
             validate_unique_partition_columns(&partition, &hierarchy)?;
             continue;
         }
-        unique_build::validate_unique_index_build(
+        unique_build::validate_unique_index_build_with_progress(
             unique_build::UniqueBuildContext {
                 reads: context.reads,
                 expressions: context.expressions,
@@ -174,6 +165,7 @@ pub(super) fn validate_partition_index_rows(
                 predicate: statement.predicate.as_deref(),
                 nulls_not_distinct: statement.nulls_not_distinct,
             },
+            progress,
         )?;
     }
     Ok(())
@@ -190,6 +182,7 @@ pub mod relocation;
 pub mod renaming;
 pub(crate) mod type_changes;
 
+pub mod progress;
 pub mod references;
 pub mod registration;
 pub mod registry;

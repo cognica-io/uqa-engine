@@ -401,6 +401,7 @@ mod catalog_tuple_positions;
 mod collation_catalog;
 mod constraint_bindings;
 mod copy_progress;
+mod create_index_progress;
 mod database_event_triggers;
 mod default_privileges;
 mod external_functions;

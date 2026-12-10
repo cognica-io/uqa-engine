@@ -1,0 +1,172 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_create_index LIMIT 0"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT * FROM pg_stat_progress_create_index LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_stat_progress_create_index'::regclass"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_stat_progress_create_index'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_create_index'::regclass,false) AS definition"
+    },
+    {
+      "id": "owner",
+      "sql": "SELECT c.relowner=(SELECT c2.relowner FROM pg_class c2 WHERE c2.oid='pg_catalog.pg_class'::regclass) AS owned_by_bootstrap,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_class c WHERE c.oid='pg_catalog.pg_stat_progress_create_index'::regclass"
+    },
+    {
+      "id": "idle",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "idle_record",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('cReAtE iNdEx') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "phase_routine",
+      "sql": "SELECT oid,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,proleakproof FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_indexam_progress_phasename(oid,bigint)'::regprocedure"
+    },
+    {
+      "id": "handler_phases",
+      "sql": "SELECT m.amname, s.phase, pg_catalog.pg_indexam_progress_phasename(m.oid,s.phase) AS name FROM pg_catalog.pg_am m CROSS JOIN generate_series(0::bigint,7::bigint) AS s(phase) WHERE m.amname IN ('btree','gin','gist','heap') ORDER BY m.amname,s.phase"
+    },
+    {
+      "id": "phase_boundaries",
+      "sql": "SELECT pg_catalog.pg_indexam_progress_phasename(0::oid,2) AS unknown, pg_catalog.pg_indexam_progress_phasename(NULL::oid,2) AS null_method, pg_catalog.pg_indexam_progress_phasename(403::oid,NULL::bigint) AS null_phase, pg_catalog.pg_indexam_progress_phasename(403::oid,4294967298) AS wrapped, pg_catalog.pg_indexam_progress_phasename(403::oid,-4294967294) AS negative_wrapped"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA create_index_shadow"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE VIEW create_index_shadow.pg_stat_progress_create_index AS SELECT 'shadow'::text AS source"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION create_index_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$"
+    },
+    {
+      "id": "shadow_phase_function",
+      "sql": "CREATE FUNCTION create_index_shadow.pg_indexam_progress_phasename(oid,bigint) RETURNS text LANGUAGE SQL AS $$SELECT 'local'::text$$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET LOCAL search_path=create_index_shadow,pg_catalog"
+    },
+    {
+      "id": "chosen_phase_function",
+      "sql": "SELECT pg_indexam_progress_phasename(403::oid,2::bigint) AS local,pg_catalog.pg_indexam_progress_phasename(403::oid,2::bigint) AS builtin"
+    },
+    {
+      "id": "short_name",
+      "sql": "SELECT source FROM pg_stat_progress_create_index"
+    },
+    {
+      "id": "shadowed",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "resolved_view",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_create_index'::regclass,false) AS definition"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "partition_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "partition_tree",
+      "sql": "CREATE TABLE pt(k integer) PARTITION BY RANGE(k)"
+    },
+    {
+      "id": "partition_first",
+      "sql": "CREATE TABLE z_first PARTITION OF pt FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "partition_second",
+      "sql": "CREATE TABLE a_second PARTITION OF pt FOR VALUES FROM (10) TO (20)"
+    },
+    {
+      "id": "partition_nested",
+      "sql": "CREATE TABLE part_c PARTITION OF pt FOR VALUES FROM (20) TO (30) PARTITION BY RANGE(k)"
+    },
+    {
+      "id": "partition_leaf",
+      "sql": "CREATE TABLE part_cc PARTITION OF part_c FOR VALUES FROM (20) TO (30)"
+    },
+    {
+      "id": "partition_last",
+      "sql": "CREATE TABLE after_nested PARTITION OF pt FOR VALUES FROM (30) TO (40)"
+    },
+    {
+      "id": "partition_rows",
+      "sql": "INSERT INTO pt VALUES (2),(12),(22),(32)"
+    },
+    {
+      "id": "partition_expression",
+      "sql": "CREATE FUNCTION show_build(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$DECLARE r record; BEGIN PERFORM pg_catalog.pg_stat_clear_snapshot(); SELECT * INTO r FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid(); RAISE NOTICE 'key=% root=% phase=% blocks=%/% tuples=%/% partitions=%/%',k,r.relid='public.pt'::regclass,r.phase,r.blocks_done,r.blocks_total,r.tuples_done,r.tuples_total,r.partitions_done,r.partitions_total; RETURN k; END$$"
+    },
+    {
+      "id": "adopted_index",
+      "sql": "CREATE INDEX prebuilt ON z_first (show_build(k)) WHERE k>0"
+    },
+    {
+      "id": "partition_index",
+      "sql": "CREATE INDEX all_parts ON pt (show_build(k)) WHERE k>0"
+    },
+    {
+      "id": "after_partition_build",
+      "sql": "SELECT count(*) AS running FROM pg_stat_progress_create_index WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "adopt_existing_subtree",
+      "sql": "CREATE INDEX existing_tree ON part_c (show_build(k)) WHERE k>=0"
+    },
+    {
+      "id": "use_existing_subtree",
+      "sql": "CREATE INDEX tree_adoption ON pt (show_build(k)) WHERE k>=0"
+    },
+    {
+      "id": "partition_unique",
+      "sql": "CREATE UNIQUE INDEX unique_parts ON pt (k,show_build(k)) WHERE k<>11"
+    },
+    {
+      "id": "conditional_name",
+      "sql": "CREATE FUNCTION public.\"coalesce\"(text,text) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT $2$$"
+    },
+    {
+      "id": "conditional_view",
+      "sql": "CREATE VIEW conds AS SELECT public.\"coalesce\"('a'::text,'b'::text) AS user_call, COALESCE('a'::text,'b'::text) AS syntax"
+    },
+    {
+      "id": "conditional_view_definition",
+      "sql": "SELECT pg_get_viewdef('conds'::regclass) AS definition,user_call,syntax FROM conds"
+    },
+    {
+      "id": "partition_rollback",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

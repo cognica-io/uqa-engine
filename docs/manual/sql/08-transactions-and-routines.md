@@ -113,6 +113,14 @@ SELECT pid, relid, phase, heap_blks_total, heap_blks_scanned, heap_blks_vacuumed
 FROM pg_catalog.pg_stat_progress_vacuum;
 ```
 
+`pg_catalog.pg_stat_progress_create_index` shows the target table and current phase of an ordinary `CREATE INDEX`. During the heap scan, `blocks_total` and `blocks_done` refer to the table currently being scanned. During B-tree loading, `tuples_total` and `tuples_done` count keys admitted by the index predicate, including keys with SQL null attributes. `relid` remains the root table throughout a partitioned build. The partition total includes indirect descendants. Attaching an existing partitioned index advances the completed count once and reuses its subtree. Progress uses the observing transaction's statistics snapshot. Call `pg_stat_clear_snapshot()` to read current progress again within the same transaction.
+
+```sql execute
+SELECT pid, relid, command, phase, blocks_done, blocks_total,
+       tuples_done, tuples_total, partitions_done, partitions_total
+FROM pg_catalog.pg_stat_progress_create_index;
+```
+
 `backend_xmin` reports the oldest transaction ID covered by the session's active or retained snapshots. At `READ COMMITTED` it returns to null between statements once the last cursor releases its snapshot. At `REPEATABLE READ` and `SERIALIZABLE` the session retains its first accepted snapshot until the transaction ends. A `SERIALIZABLE READ ONLY DEFERRABLE` session reports `IPC` and `SafeSnapshot` while it waits for concurrent writers. Its `backend_xmin` follows the snapshot being considered, even while its own `backend_xid` is null.
 
 ### Inspecting session memory

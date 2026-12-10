@@ -13,11 +13,16 @@ use super::{
 use crate::Engine;
 use uqa_execution::catalog::index::physical::PhysicalIndexDefinitions;
 
-struct RetainedIndexDocuments<'a>(&'a TableState);
+use uqa_execution::schema::indexes::progress::IndexBuildProgress;
+
+struct RetainedIndexDocuments<'a>(&'a TableState, Option<&'a dyn IndexBuildProgress>);
 
 impl uqa_execution::catalog::index::physical::rebuild::IndexDocuments
     for RetainedIndexDocuments<'_>
 {
+    fn progress(&self) -> Option<&dyn IndexBuildProgress> {
+        self.1
+    }
     fn read(
         &self,
     ) -> Box<
@@ -59,7 +64,7 @@ impl Engine {
             columns: &state.columns.snapshot(),
             constraints: &state.key_constraints.snapshot(),
             definitions: &definitions,
-            documents: &RetainedIndexDocuments(state),
+            documents: &RetainedIndexDocuments(state, None),
             doc_id,
             had_old,
             cached_old,
@@ -107,9 +112,10 @@ impl Engine {
         state: &TableState,
         field: &ValueIndexKey,
         values: Vec<(DocId, Value)>,
+        progress: Option<&dyn IndexBuildProgress>,
     ) -> StorageBackendResult<ValueIndexCache> {
         let carried = self.value_index_carried_fields(name, state)?;
-        self.build_value_index_as(field, carried.contains(field), values)
+        self.build_value_index_as(field, carried.contains(field), values, progress)
     }
 
     pub(super) fn build_value_index_as(
@@ -117,15 +123,17 @@ impl Engine {
         field: &ValueIndexKey,
         carried: bool,
         values: Vec<(DocId, Value)>,
+        progress: Option<&dyn IndexBuildProgress>,
     ) -> StorageBackendResult<ValueIndexCache> {
         let build = || {
             let control = self.query_retention_control()?;
-            uqa_execution::catalog::index::value::ValueIndexBuilder::from_values(
-                field.name(),
+            uqa_execution::catalog::index::value::ValueIndexBuilder::from_index_values(
+                field,
                 carried,
                 self.work_mem_bytes()?,
                 values,
                 &control,
+                progress,
             )
         };
         build().map_err(|error| super::StorageBackendError::backend("build value cache", error))
@@ -144,7 +152,7 @@ impl Engine {
             .contains(field);
         let hydrate = || {
             uqa_execution::catalog::index::physical::hydration::ValueIndexHydration {
-                documents: &RetainedIndexDocuments(state),
+                documents: &RetainedIndexDocuments(state, None),
                 definitions: &definitions,
                 expressions: self.constraint_execution_context().index_expressions(),
                 table,
@@ -198,9 +206,16 @@ impl Engine {
         table_name: &str,
         field: &ValueIndexKey,
         ids: &[DocId],
+        progress: Option<&dyn IndexBuildProgress>,
     ) -> StorageBackendResult<Vec<(DocId, Value)>> {
         Ok(self
-            .project_value_index_rows_many(table, table_name, std::slice::from_ref(field), ids)?
+            .project_value_index_rows_many(
+                table,
+                table_name,
+                std::slice::from_ref(field),
+                ids,
+                progress,
+            )?
             .pop()
             .unwrap_or_default())
     }
@@ -211,12 +226,13 @@ impl Engine {
         table_name: &str,
         fields: &[ValueIndexKey],
         ids: &[DocId],
+        progress: Option<&dyn IndexBuildProgress>,
     ) -> StorageBackendResult<Vec<Vec<(DocId, Value)>>> {
         let control = self
             .query_retention_control()
             .map_err(|error| super::StorageBackendError::backend("index rebuild", error))?;
         uqa_execution::catalog::index::physical::rebuild::project(
-            &RetainedIndexDocuments(table),
+            &RetainedIndexDocuments(table, progress),
             self.physical_index_definitions()?.as_ref(),
             self.constraint_execution_context()
                 .index_expressions()
@@ -233,12 +249,17 @@ impl Engine {
         table: &TableState,
         fields: &[ValueIndexKey],
         backend: &dyn uqa_storage::PersistentStorageBackend,
+        target: Option<(&ValueIndexKey, &dyn IndexBuildProgress)>,
     ) -> StorageBackendResult<()> {
         if fields.is_empty() {
             return Ok(());
         }
+        let progress = target
+            .filter(|(key, _)| fields.contains(key))
+            .map(|(_, progress)| progress);
         let ids = table.document_store.read().doc_ids()?;
-        let values = self.project_value_index_rows_many(table, table_name, fields, &ids)?;
+        let values =
+            self.project_value_index_rows_many(table, table_name, fields, &ids, progress)?;
         let replacements = fields
             .iter()
             .zip(&values)
@@ -249,9 +270,12 @@ impl Engine {
         let mut indexes = table.value_indexes.write();
         for (field, values) in fields.iter().zip(values) {
             if !indexes.contains_key(field) {
+                let progress = target
+                    .filter(|(key, _)| *key == field)
+                    .map(|(_, progress)| progress);
                 indexes.insert(
                     field.clone(),
-                    self.build_value_index_as(field, carried.contains(field), values)?,
+                    self.build_value_index_as(field, carried.contains(field), values, progress)?,
                 )?;
             }
         }

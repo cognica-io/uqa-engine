@@ -33,6 +33,15 @@ fn catalog_index_row(
     })
 }
 
+pub(crate) struct IndexRegistration<'a> {
+    pub name: &'a str,
+    pub index_type: &'a str,
+    pub table: &'a str,
+    pub columns: &'a [uqa_sql::ast::IndexKey],
+    pub options: &'a [(String, String)],
+    pub definition: &'a IndexDefinition,
+}
+
 impl Engine {
     pub fn register_catalog_index(
         &self,
@@ -76,22 +85,42 @@ impl Engine {
         options: &[(String, String)],
         definition: &IndexDefinition,
     ) -> StorageBackendResult<()> {
+        self.publish_index_build(
+            IndexRegistration {
+                name,
+                index_type,
+                table,
+                columns,
+                options,
+                definition,
+            },
+            None,
+        )
+    }
+
+    pub(crate) fn publish_index_build(
+        &self,
+        registration: IndexRegistration<'_>,
+        progress: Option<&dyn uqa_execution::schema::indexes::progress::IndexBuildProgress>,
+    ) -> StorageBackendResult<()> {
         self.with_implicit_storage_definition_transaction(|engine| {
-            engine.try_register_catalog_index_inner(
-                name, index_type, table, columns, options, definition,
-            )
+            engine.try_register_catalog_index_inner(registration, progress)
         })
     }
 
     fn try_register_catalog_index_inner(
         &self,
-        name: &str,
-        index_type: &str,
-        table: &str,
-        columns: &[uqa_sql::ast::IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
+        registration: IndexRegistration<'_>,
+        progress: Option<&dyn uqa_execution::schema::indexes::progress::IndexBuildProgress>,
     ) -> StorageBackendResult<()> {
+        let IndexRegistration {
+            name,
+            index_type,
+            table,
+            columns,
+            options,
+            definition,
+        } = registration;
         self.synchronize_catalog_registries()?;
         let (relation, table_relation) =
             uqa_execution::schema::indexes::registry::binding::registration(
@@ -118,8 +147,12 @@ impl Engine {
             definition,
         )
         .map_err(|error| StorageBackendError::backend("index catalog identity", error))?;
+        let context = uqa_execution::schema::indexes::registry::IndexRegistryContext {
+            progress,
+            ..self.index_registry_context()
+        };
         uqa_execution::schema::indexes::registry::lifecycle::register(
-            &self.index_registry_context(),
+            &context,
             catalog_index_row(&relation, index_type, &table, columns, options, &definition)?,
         )?;
         self.advance_command_visibility()
