@@ -24,7 +24,7 @@ fn legacy(
         Ok((actor, bytes))
     })
     .unwrap();
-    let transaction = physical_writer(&store.database).unwrap();
+    let transaction = physical_writer(&store.history.database).unwrap();
     transaction.delete_table(RECORDS).unwrap();
     transaction
         .open_table(LEGACY)
@@ -63,7 +63,7 @@ fn restored_singleton_checkpoint_starts_a_new_coordinator_and_keeps_committed_da
         store.commit(transaction, &prepared, &control).unwrap();
         let original = legacy(&store, &control);
         (
-            uqa_storage::mvcc::DatabaseRestore::new(store.identity).unwrap(),
+            uqa_storage::mvcc::DatabaseRestore::new(store.history.identity).unwrap(),
             original,
         )
     };
@@ -82,7 +82,7 @@ fn restored_singleton_checkpoint_starts_a_new_coordinator_and_keeps_committed_da
             .map(|value| &***value),
         Some(b"durable".as_slice())
     );
-    let transaction = store.database.begin_read().unwrap();
+    let transaction = store.history.database.begin_read().unwrap();
     assert!(matches!(
         transaction.open_table(LEGACY),
         Err(redb::TableError::TableDoesNotExist(_))
@@ -111,7 +111,7 @@ fn checkpoint_upgrade_and_reopen_preserve_original_actor_identities() {
         ))
         .unwrap();
         graph(&store, &control, |graph| graph.check_active(original)).unwrap();
-        let transaction = store.database.begin_read().unwrap();
+        let transaction = store.history.database.begin_read().unwrap();
         assert!(matches!(
             transaction.open_table(LEGACY),
             Err(redb::TableError::TableDoesNotExist(_))
@@ -140,7 +140,7 @@ fn invalid_singleton_state_is_rejected_before_migration_writes() {
     ))
     .unwrap();
     legacy(&store, &control);
-    let transaction = physical_writer(&store.database).unwrap();
+    let transaction = physical_writer(&store.history.database).unwrap();
     transaction
         .open_table(LEGACY)
         .unwrap()
@@ -152,7 +152,7 @@ fn invalid_singleton_state_is_rejected_before_migration_writes() {
         .with_serializable_admission(&control, &mut |_, _| panic!("corrupt singleton admitted"))
         .is_err());
     assert_eq!(backend.writes.load(Ordering::Relaxed), writes);
-    let transaction = store.database.begin_read().unwrap();
+    let transaction = store.history.database.begin_read().unwrap();
     assert!(transaction.open_table(LEGACY).is_ok());
     assert!(matches!(
         transaction.open_table(RECORDS),

@@ -41,7 +41,7 @@ fn equal_large_values_in_one_revision_share_bytes_until_the_last_retained_versio
     let first = commit(&storage, &rows, &control);
     let hash = digest(first, &value);
     let counts = || {
-        let read = storage.database.begin_read().unwrap();
+        let read = storage.history.database.begin_read().unwrap();
         let bodies = read.open_table(BODIES).unwrap();
         let owners = read.open_table(OWNERS).unwrap();
         assert_eq!(bodies.len().unwrap(), owners.len().unwrap());
@@ -118,7 +118,7 @@ fn large_body_collision_and_saturated_owners_store_independent_bytes() {
         }
         let owners = if saturated { u64::MAX } else { 1 };
         let digest = digest(CommitSequence::from_u64(1), &actual);
-        let change = physical_writer(&store.database).unwrap();
+        let change = physical_writer(&store.history.database).unwrap();
         change
             .open_table(BODIES)
             .unwrap()
@@ -138,7 +138,7 @@ fn large_body_collision_and_saturated_owners_store_independent_bytes() {
         );
         let row = cut.records().get(b"row", &control).unwrap().unwrap();
         assert_eq!(row.value().map(|value| &***value), Some(actual.as_slice()));
-        let read = store.database.begin_read().unwrap();
+        let read = store.history.database.begin_read().unwrap();
         let raw = read
             .open_table(VERSIONS)
             .unwrap()
@@ -177,7 +177,7 @@ fn cancelled_duplicate_comparison_aborts_new_bodies_and_missing_payload_cannot_b
     let next_hash = [53; 32];
     let mut encoded = vec![1];
     encoded.extend_from_slice(&payload);
-    let failed = physical_writer(&store.database).unwrap();
+    let failed = physical_writer(&store.history.database).unwrap();
     {
         let mut writer = crate::mvcc::large_values::Writer::open(&failed).unwrap();
         writer
@@ -192,13 +192,13 @@ fn cancelled_duplicate_comparison_aborts_new_bodies_and_missing_payload_cannot_b
     }
     failed.abort().unwrap();
     {
-        let read = store.database.begin_read().unwrap();
+        let read = store.history.database.begin_read().unwrap();
         assert_eq!(read.open_table(BODIES).unwrap().len().unwrap(), 1);
         let owners = read.open_table(OWNERS).unwrap();
         assert_eq!(owners.get(&hash).unwrap().unwrap().value(), 1);
         assert!(owners.get(&next_hash).unwrap().is_none());
     }
-    let damage = physical_writer(&store.database).unwrap();
+    let damage = physical_writer(&store.history.database).unwrap();
     damage.open_table(BODIES).unwrap().remove(&hash).unwrap();
     damage.commit().unwrap();
     let snapshot = store.snapshot(&control).unwrap();

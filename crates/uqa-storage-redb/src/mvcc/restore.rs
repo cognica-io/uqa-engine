@@ -32,7 +32,7 @@ pub(crate) fn open(
     }
     let database = Arc::new(database);
     let store = RedbRecordStore::new(Arc::clone(&database))?;
-    if !request.needs_restore(store.identity)? {
+    if !request.needs_restore(store.history.identity)? {
         return Ok(store);
     }
     publish(&store, request, control)?;
@@ -47,7 +47,7 @@ pub(super) fn publish(
     control: &StorageReadControl,
 ) -> VersionResult<()> {
     control.cancellation().check()?;
-    if !request.needs_restore(store.identity)? {
+    if !request.needs_restore(store.history.identity)? {
         return Ok(());
     }
     serializable::validate_restore(store, control)?;

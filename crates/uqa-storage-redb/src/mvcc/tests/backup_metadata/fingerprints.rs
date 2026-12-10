@@ -80,7 +80,7 @@ fn upgrading_revision_images_leaves_old_data_to_content_comparison() {
     let store = memory_store();
     let control = StorageReadControl::with_limit(1 << 20);
     let first = write(&store, None, b"old", &control);
-    let db = store.database.clone();
+    let db = store.history.database.clone();
     drop(store);
     let transaction = physical_writer(&db).unwrap();
     transaction
@@ -105,7 +105,7 @@ fn upgrading_revision_images_leaves_old_data_to_content_comparison() {
             decoded_bytes: external.len() as u64 + 8
         })
     );
-    let transaction = physical_writer(&store.database).unwrap();
+    let transaction = physical_writer(&store.history.database).unwrap();
     {
         let mut images = transaction
             .open_table(crate::mvcc::image_fingerprints::TABLE)
@@ -128,6 +128,7 @@ fn current_certificates_move_to_history_on_replacement_and_follow_snapshot_recla
     let first = write(&store, None, &inside, &control);
     let indexed = |sequence: CommitSequence| {
         store
+            .history
             .database
             .begin_read()
             .unwrap()
@@ -180,7 +181,7 @@ fn compact_live_heads_keep_pinned_bytes_when_the_exact_large_certificate_is_unus
         let cut = capture(&store, &control);
         let before = fingerprint(&*cut, &control).unwrap();
         assert_ne!(before, unchanged);
-        let change = physical_writer(&store.database).unwrap();
+        let change = physical_writer(&store.history.database).unwrap();
         {
             let mut images = change.open_table(TABLE).unwrap();
             let identity = (b"row".as_slice(), next.as_u64());
@@ -226,7 +227,7 @@ fn upgrading_separate_certificates_preserves_current_and_pinned_record_images() 
     let current = capture(&store, &control);
     let after = fingerprint(current.as_ref(), &control).unwrap();
     drop(current);
-    let database = Arc::clone(&store.database);
+    let database = Arc::clone(&store.history.database);
     drop(store);
     let change = physical_writer(&database).unwrap();
     change
@@ -300,7 +301,7 @@ fn uncertified_predecessor_shadows_an_older_valid_certificate_at_its_own_cut() {
     let first_image = fingerprint(earlier.as_ref(), &control).unwrap();
     let missing = write(&store, Some(older), b"missing certificate", &control);
     let cut = capture(&store, &control);
-    let database = Arc::clone(&store.database);
+    let database = Arc::clone(&store.history.database);
     drop(store);
     let change = physical_writer(&database).unwrap();
     change

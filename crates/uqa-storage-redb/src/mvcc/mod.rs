@@ -53,13 +53,34 @@ const HEADS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("uqa_mvcc_imag
 const VERSIONS: TableDefinition<(&[u8], u64), &[u8]> = TableDefinition::new("uqa_mvcc_versions");
 const TRANSACTIONS: TableDefinition<u64, &[u8]> = TableDefinition::new("uqa_mvcc_transactions");
 
+/// The open database and the persistent identity validated by its record readers, backup readers and writers.
+struct DatabaseHistory {
+    database: Arc<Database>,
+    identity: DatabaseId,
+}
+
+type ReadMetadata = redb::ReadOnlyTable<&'static str, &'static [u8]>;
+
+impl DatabaseHistory {
+    fn begin_read(&self) -> VersionResult<(redb::ReadTransaction, ReadMetadata)> {
+        let transaction = self.database.begin_read().map_err(redb_error)?;
+        let metadata = self.read_metadata(&transaction)?;
+        Ok((transaction, metadata))
+    }
+
+    fn read_metadata(&self, transaction: &redb::ReadTransaction) -> VersionResult<ReadMetadata> {
+        let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
+        codec::validate_metadata(&metadata, self.identity)?;
+        Ok(metadata)
+    }
+}
+
 /// Physical record persistence over one shared redb file owner. Reads retain logical sequence boundaries, and native writers exist only inside allocation, commit and abort calls.
 ///
 /// Retained logical snapshots protect their predecessor histories; receipt reclamation separately preserves explicit resolution owners and every durable SSI publication. Logical Key/Value sessions use these records; Engine SQL isolation and shared-index publication require additional coordination.
 #[derive(Clone)]
 pub struct RedbRecordStore {
-    database: Arc<Database>,
-    identity: DatabaseId,
+    history: Arc<DatabaseHistory>,
     snapshots: Arc<uqa_storage::mvcc::SnapshotRegistry>,
     metadata_snapshots: Arc<uqa_storage::mvcc::SnapshotRegistry<uqa_storage::mvcc::MetadataEpoch>>,
     serializable: Arc<uqa_storage::mvcc::LocalSerializableState>,
@@ -69,7 +90,7 @@ pub struct RedbRecordStore {
 
 impl RedbRecordStore {
     pub(crate) fn migrate_key_value(&self) -> VersionResult<()> {
-        migration::migrate(&self.database, self.identity)
+        migration::migrate(&self.history.database, self.history.identity)
     }
 
     pub(crate) fn new(database: Arc<Database>) -> VersionResult<Self> {
@@ -166,8 +187,7 @@ impl RedbRecordStore {
         let receipts = serializable::registry(&database, identity, true)?;
         let tuple_publication = retention::tuple_publication(&database, identity)?;
         Ok(Self {
-            database,
-            identity,
+            history: Arc::new(DatabaseHistory { database, identity }),
             snapshots,
             metadata_snapshots,
             serializable,
@@ -177,7 +197,7 @@ impl RedbRecordStore {
     }
 
     fn check_identity(&self, transaction: StorageTransactionId) -> VersionResult<()> {
-        if transaction.database() != self.identity {
+        if transaction.database() != self.history.identity {
             return Err(VersionError::WrongDatabase);
         }
         Ok(())
@@ -293,7 +313,7 @@ impl RedbRecordStore {
     }
 
     fn writer(&self) -> VersionResult<WriteTransaction> {
-        self.tuple_publication.writer(&self.database)
+        self.tuple_publication.writer(&self.history.database)
     }
 }
 
@@ -324,7 +344,7 @@ impl AutonomousRecordWriter for RedbRecordStore {
         control.check()?;
         let transaction = self.writer()?;
         // No identity or lease leaves this native writer. Recovery can reclaim the terminal managed receipt as soon as the complete publication becomes visible.
-        let id = receipts::stage_allocation(self.identity, &transaction, true, |_| Ok(()))?;
+        let id = receipts::stage_allocation(self.history.identity, &transaction, true, |_| Ok(()))?;
         let (publication, _) = Self::prepare_commit(&transaction, id, prepared, control, None)?;
         transaction
             .commit()
@@ -370,7 +390,7 @@ impl VersionedPersistence for RedbRecordStore {
     }
 
     fn database_id(&self) -> DatabaseId {
-        self.identity
+        self.history.identity
     }
 
     fn graph_record_layout(&self) -> Option<&dyn uqa_storage::mvcc::GraphRecordLayout> {
@@ -420,9 +440,7 @@ impl VersionedPersistence for RedbRecordStore {
         let mut reclamation_epoch = 0;
         let mut catalog_sequence = CommitSequence::INITIAL;
         let lease = self.snapshots.capture(control, || {
-            let transaction = self.database.begin_read().map_err(redb_error)?;
-            let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-            codec::validate_metadata(&metadata, self.identity)?;
+            let (transaction, metadata) = self.history.begin_read()?;
             reclamation_epoch = tombstones::epoch(
                 &transaction
                     .open_table(identifiers::TABLE)
@@ -434,8 +452,7 @@ impl VersionedPersistence for RedbRecordStore {
         })?;
         uqa_storage::mvcc::retain_record_snapshot(
             read::Snapshot {
-                database: Arc::clone(&self.database),
-                identity: self.identity,
+                history: Arc::clone(&self.history),
                 reclamation_epoch,
                 catalog_sequence,
                 lease,
@@ -535,11 +552,7 @@ impl VersionedPersistence for RedbRecordStore {
     ) -> VersionResult<CommitStatus> {
         control.cancellation().check()?;
         self.check_identity(id)?;
-        let transaction = self.database.begin_read().map_err(redb_error)?;
-        codec::validate_metadata(
-            &transaction.open_table(METADATA).map_err(redb_error)?,
-            self.identity,
-        )?;
+        let (transaction, _) = self.history.begin_read()?;
         status(
             &transaction.open_table(TRANSACTIONS).map_err(redb_error)?,
             id,
@@ -556,7 +569,7 @@ impl VersionedPersistence for RedbRecordStore {
         let transaction = self.writer()?;
         codec::validate_metadata(
             &transaction.open_table(METADATA).map_err(redb_error)?,
-            self.identity,
+            self.history.identity,
         )?;
         let outcome = {
             let mut receipts = transaction.open_table(TRANSACTIONS).map_err(redb_error)?;

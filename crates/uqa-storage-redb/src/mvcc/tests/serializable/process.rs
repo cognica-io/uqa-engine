@@ -171,8 +171,10 @@ fn recover_at(point: usize) {
     let (pending, committed) = identifiers.split_once(':').unwrap();
     let store = RedbRecordStore::new(Arc::new(Database::open(&path).unwrap())).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
-    let pending = StorageTransactionId::new(store.identity, pending.parse().unwrap()).unwrap();
-    let committed = StorageTransactionId::new(store.identity, committed.parse().unwrap()).unwrap();
+    let pending =
+        StorageTransactionId::new(store.history.identity, pending.parse().unwrap()).unwrap();
+    let committed =
+        StorageTransactionId::new(store.history.identity, committed.parse().unwrap()).unwrap();
     let (next, view) = store.admit_serializable_snapshot(true, &control).unwrap();
     assert_eq!(next.id().allocation(), 4);
     assert_eq!(

@@ -6,7 +6,7 @@
 
 //! Scan positions include new keys without extending the captured record domain.
 
-use redb::{ReadableDatabase, ReadableTable};
+use redb::ReadableTable;
 use uqa_storage::{
     mvcc::{
         BackupCursorKey, BackupRecordImageVisitor, CommittedBackupSnapshot, VersionError,
@@ -16,13 +16,11 @@ use uqa_storage::{
 };
 
 use super::{Snapshot, EPOCH};
-use crate::mvcc::{codec, identifiers, image_fingerprints, redb_error, HEADS, METADATA};
+use crate::mvcc::{codec, identifiers, image_fingerprints, redb_error, HEADS};
 
 impl Snapshot {
     pub(super) fn read(&self) -> VersionResult<(redb::ReadTransaction, u64)> {
-        let transaction = self.database.begin_read().map_err(redb_error)?;
-        let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, self.identity)?;
+        let (transaction, metadata) = self.history.begin_read()?;
         let epoch = codec::read_u64(&metadata, EPOCH)?;
         if self.metadata_epoch().as_u64() >= epoch {
             return Err(VersionError::InvalidEncoding(

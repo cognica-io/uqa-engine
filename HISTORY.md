@@ -88,7 +88,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Restored rollback and savepoint handling for heap tuple replacements on all four storage backends. Persistent SQL sessions retain their row and index caches across autonomous tuple-header writes and continue to observe concurrent SQL commits.
+- Restored rollback and savepoint handling for heap tuple replacements on all four storage backends. Persistent SQL sessions retain their row and index caches across autonomous tuple-header writes and continue to observe concurrent SQL commits. redb now shares the database handle and its persistent identity across record and backup snapshots, reducing memory per snapshot.
 
 - On macOS, database access now checks pending file replacement notifications immediately, avoiding a timed wait on every check of an unchanged path.
 

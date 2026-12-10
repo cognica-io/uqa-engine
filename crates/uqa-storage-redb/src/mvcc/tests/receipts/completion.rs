@@ -77,7 +77,7 @@ fn manual_receipts_keep_durable_acknowledgement_even_with_a_matching_lease() {
     let acknowledgement = ReceiptAcknowledgement::Aborted(id);
     let owner = store
         .receipts
-        .with_admission(&store.database, &control, |leases| {
+        .with_admission(&store.history.database, &control, |leases| {
             RetainedTransactionAllocation::retain(
                 id,
                 leases.retain(uqa_storage::mvcc::receipt_lease_id(id), &control)?,

@@ -66,7 +66,7 @@ fn unknown_ssi_publications_block_receipt_collection_without_guessing_an_abort()
     let retained = store.allocate_managed_transaction(&control).unwrap();
     let id = retained.transaction();
     let (participant, snapshot) = store.admit_serializable_snapshot(false, &control).unwrap();
-    let unknown = StorageTransactionId::new(store.identity, id.allocation() + 1).unwrap();
+    let unknown = StorageTransactionId::new(store.history.identity, id.allocation() + 1).unwrap();
     store
         .with_serializable_admission(&control, &mut |graph, _| {
             graph.prepare_publication(participant.id(), unknown, [9; 32], &control)?;
@@ -91,7 +91,7 @@ fn malformed_receipts_and_limits_fail_closed_without_deleting_or_repairing_rows(
         let store = memory();
         let control = StorageReadControl::with_limit(1 << 20);
         let id = store.allocate_transaction(&control).unwrap();
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         transaction
             .open_table(TRANSACTIONS)
             .unwrap()
@@ -110,7 +110,7 @@ fn malformed_receipts_and_limits_fail_closed_without_deleting_or_repairing_rows(
     }
     for bytes in [vec![], 0_u64.to_be_bytes().to_vec(), vec![1]] {
         let store = memory();
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         transaction
             .open_table(METADATA)
             .unwrap()
@@ -118,10 +118,10 @@ fn malformed_receipts_and_limits_fail_closed_without_deleting_or_repairing_rows(
             .unwrap();
         transaction.commit().unwrap();
         assert!(matches!(
-            RedbRecordStore::new(Arc::clone(&store.database)),
+            RedbRecordStore::new(Arc::clone(&store.history.database)),
             Err(VersionError::InvalidEncoding(_))
         ));
-        let read = store.database.begin_read().unwrap();
+        let read = store.history.database.begin_read().unwrap();
         assert_eq!(
             read.open_table(METADATA)
                 .unwrap()

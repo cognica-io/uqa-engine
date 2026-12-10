@@ -35,7 +35,7 @@ impl RedbRecordStore {
         let transaction = self.writer()?;
         {
             let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-            codec::validate_metadata(&metadata, self.identity)?;
+            codec::validate_metadata(&metadata, self.history.identity)?;
             metadata
                 .insert("receipt_limit", limit.to_be_bytes().as_slice())
                 .map_err(redb_error)?;
@@ -54,7 +54,7 @@ pub(super) fn allocate(
 ) -> VersionResult<StorageTransactionId> {
     control.cancellation().check()?;
     let transaction = store.writer()?;
-    let id = stage_allocation(store.identity, &transaction, managed, retain)?;
+    let id = stage_allocation(store.history.identity, &transaction, managed, retain)?;
     control.cancellation().check()?;
     transaction.commit().map_err(redb_error)?;
     Ok(id)
@@ -105,7 +105,7 @@ pub(super) fn allocate_managed(
 ) -> VersionResult<RetainedTransactionAllocation> {
     store
         .receipts
-        .with_admission(&store.database, control, |leases| {
+        .with_admission(&store.history.database, control, |leases| {
             let mut owner = None;
             let id = allocate(store, true, control, |id| {
                 owner = Some(leases.retain(receipt_lease_id(id), control)?);
@@ -131,7 +131,7 @@ pub(super) fn acknowledge(
     let id = acknowledgement.transaction();
     store.check_identity(id)?;
     if owner.is_some_and(RetainedTransactionAllocation::has_resolution_lease) {
-        let read = store.database.begin_read().map_err(redb_error)?;
+        let read = store.history.database.begin_read().map_err(redb_error)?;
         let managed = validate_acknowledgement(
             &read.open_table(METADATA).map_err(redb_error)?,
             &read.open_table(TRANSACTIONS).map_err(redb_error)?,
@@ -206,7 +206,7 @@ pub(super) fn reclaim(store: &RedbRecordStore, control: &StorageReadControl) -> 
     store.with_serializable_admission(control, &mut |graph, _| {
         removed = store
             .receipts
-            .with_admission(&store.database, control, |leases| {
+            .with_admission(&store.history.database, control, |leases| {
                 let removed = reclaim_admitted(store, graph, leases, control)?;
                 leases.reclaim();
                 Ok(removed)
@@ -226,11 +226,11 @@ fn reclaim_admitted(
     let mut removed = 0;
     {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
+        codec::validate_metadata(&metadata, store.history.identity)?;
         let allocated = codec::read_u64(&metadata, "allocated")?;
         let mut receipts = transaction.open_table(TRANSACTIONS).map_err(redb_error)?;
         let mut batch =
-            ReceiptReclamationBatch::new(store.identity, allocated, graph, leases, control);
+            ReceiptReclamationBatch::new(store.history.identity, allocated, graph, leases, control);
         batch.reserve_page()?;
         for entry in receipts.iter().map_err(redb_error)? {
             control.cancellation().check()?;

@@ -18,7 +18,7 @@ fn open(backend: &FaultBackend) -> RedbRecordStore {
 }
 
 fn allocated(store: &RedbRecordStore) -> u64 {
-    let read = store.database.begin_read().unwrap();
+    let read = store.history.database.begin_read().unwrap();
     read_u64(&read.open_table(METADATA).unwrap(), "allocated").unwrap()
 }
 
@@ -36,7 +36,7 @@ fn uncertain_autonomous_publication_recovers_its_receipt_and_record_together() {
         value: Some(b"retired"),
     };
     let prepared = PreparedRecordCommit::new_at_snapshot(&[write], &*snapshot, &control).unwrap();
-    let id = StorageTransactionId::new(store.identity, prior_allocation + 1).unwrap();
+    let id = StorageTransactionId::new(store.history.identity, prior_allocation + 1).unwrap();
     drop(snapshot);
     backend.fail_sync.store(true, Ordering::Relaxed);
     assert!(matches!(

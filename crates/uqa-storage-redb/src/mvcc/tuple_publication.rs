@@ -7,15 +7,15 @@
 //! A statement prepares independent headers against a pinned read snapshot. Readers of a prepared key and competing writers can publish its prefix in one durable native transaction without waiting for the SQL producer.
 
 use super::{
-    codec, identifiers, physical_writer, read_u64, receipts, redb_error, RedbRecordStore, HEADS,
-    METADATA, TRANSACTIONS,
+    identifiers, physical_writer, read_u64, receipts, redb_error, RedbRecordStore, HEADS,
+    TRANSACTIONS,
 };
 use parking_lot::Mutex;
 use redb::{Database, ReadTransaction, ReadableDatabase, WriteTransaction};
 use std::{ops::RangeInclusive, sync::Arc};
 use uqa_storage::{
     mvcc::{
-        CommitSequence, DatabaseId, PreparedTupleRetirement, TupleRetirementEntries,
+        CommitSequence, PreparedTupleRetirement, TupleRetirementEntries,
         TupleRetirementPublication, VersionError, VersionResult,
     },
     read_control::StorageReadControl,
@@ -60,8 +60,7 @@ impl CommandState {
 
 struct Group {
     owner: Arc<Owner>,
-    database: Arc<Database>,
-    identity: DatabaseId,
+    history: Arc<super::DatabaseHistory>,
     snapshot: ReadTransaction,
     entries: TupleRetirementEntries,
     encoding: uqa_storage::mvcc::RecordEncodingBuffer,
@@ -78,11 +77,11 @@ pub(super) struct Command {
 impl Group {
     fn new(command: &Command, control: &StorageReadControl) -> VersionResult<Self> {
         // Wait for the preceding writer's actual outcome before pinning the base. All subsequent writers publish this group under the same admission lock.
-        let preceding = physical_writer(&command.store.database)?;
-        let snapshot = command.store.database.begin_read().map_err(redb_error)?;
+        let history = &command.store.history;
+        let preceding = physical_writer(&history.database)?;
+        let snapshot = history.database.begin_read().map_err(redb_error)?;
         drop(preceding);
-        let metadata = snapshot.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, command.store.identity)?;
+        let metadata = history.read_metadata(&snapshot)?;
         let current = CommitSequence::from_u64(read_u64(&metadata, "sequence")?);
         let ids = u64::MAX - read_u64(&metadata, "allocated")?;
         if ids == 0 {
@@ -97,8 +96,7 @@ impl Group {
             .min(MAX_RETIREMENTS_PER_WRITE);
         Ok(Self {
             owner: Arc::clone(&command.owner),
-            database: Arc::clone(&command.store.database),
-            identity: command.store.identity,
+            history: Arc::clone(history),
             snapshot,
             entries: TupleRetirementEntries::new(control.memory()),
             encoding: uqa_storage::mvcc::RecordEncodingBuffer::new(control.memory()),
@@ -140,10 +138,11 @@ impl Group {
 
     fn publish(self) -> VersionResult<RangeInclusive<CommitSequence>> {
         let mut first = None;
-        let transaction = physical_writer(&self.database)?;
+        let transaction = physical_writer(&self.history.database)?;
         let (mut encoding, _memory) = self.encoding.into_parts();
         for entry in self.entries.iter() {
-            let id = receipts::stage_allocation(self.identity, &transaction, true, |_| Ok(()))?;
+            let id =
+                receipts::stage_allocation(self.history.identity, &transaction, true, |_| Ok(()))?;
             let (publication, _) = RedbRecordStore::prepare_commit(
                 &transaction,
                 id,
@@ -235,7 +234,7 @@ impl TupleRetirementPublication for Command {
         control: &StorageReadControl,
     ) -> VersionResult<()> {
         control.check()?;
-        if retirement.database() != self.store.identity {
+        if retirement.database() != self.store.history.identity {
             return Err(VersionError::WrongDatabase);
         }
         let mut state = self.store.tuple_publication.0.lock();

@@ -46,7 +46,7 @@ impl Backup {
             store.reclaim_versions(control).unwrap();
         }
         Self {
-            request: DatabaseRestore::new(store.identity).unwrap(),
+            request: DatabaseRestore::new(store.history.identity).unwrap(),
             old_actor,
             receipt,
             pending,
@@ -118,21 +118,21 @@ fn restoring_retained_and_reclaimed_checkpoints_preserves_data_but_retires_old_o
         {
             // Ordinary reopen of the complete copied history must preserve receipt resolution.
             let store = RedbRecordStore::new(Arc::new(Database::open(&backup).unwrap())).unwrap();
-            assert_eq!(store.identity, request.source());
+            assert_eq!(store.history.identity, request.source());
             assert_original_outcomes(&store, receipt, pending, aborted, &control);
         }
         let (new_actor, new_receipt) = {
             let store =
                 crate::mvcc::restore::open(Database::open(&backup).unwrap(), request, &control)
                     .unwrap();
-            assert_eq!(store.identity, request.target());
+            assert_eq!(store.history.identity, request.target());
             for old in [receipt.transaction, pending, aborted] {
                 assert!(matches!(
                     store.commit_status(old, &control),
                     Err(VersionError::WrongDatabase)
                 ));
                 let relabeled =
-                    StorageTransactionId::new(store.identity, old.allocation()).unwrap();
+                    StorageTransactionId::new(store.history.identity, old.allocation()).unwrap();
                 assert_eq!(
                     store.commit_status(relabeled, &control).unwrap(),
                     CommitStatus::Unknown
@@ -184,7 +184,7 @@ fn restoring_retained_and_reclaimed_checkpoints_preserves_data_but_retires_old_o
             assert!(next.id().allocation() > new_actor.allocation());
         }
         let original = RedbRecordStore::new(Arc::new(Database::open(&path).unwrap())).unwrap();
-        assert_eq!(original.identity, request.source());
+        assert_eq!(original.history.identity, request.source());
         assert_original_outcomes(&original, receipt, pending, aborted, &control);
         assert_eq!(control.memory().used(), 0);
     }
@@ -209,7 +209,7 @@ fn failed_restore_admission_keeps_the_original_receipts_and_checkpoint() {
     drop((reader, publisher, prepared));
     // Dead participant slots remain charged to this existing owner until reclamation or owner release.
     let retained = control.memory().used();
-    let request = DatabaseRestore::new(store.identity).unwrap();
+    let request = DatabaseRestore::new(store.history.identity).unwrap();
     let limited = StorageReadControl::with_limit(0);
     assert!(matches!(
         crate::mvcc::restore::publish(&store, request, &limited),
@@ -228,7 +228,7 @@ fn failed_restore_admission_keeps_the_original_receipts_and_checkpoint() {
     graph(&store, &control, |graph| graph.check_active(old)).unwrap();
 
     // Restore is not a way to suppress an inconsistent terminal checkpoint.
-    let transaction = physical_writer(&store.database).unwrap();
+    let transaction = physical_writer(&store.history.database).unwrap();
     transaction
         .open_table(TRANSACTIONS)
         .unwrap()
@@ -239,7 +239,7 @@ fn failed_restore_admission_keeps_the_original_receipts_and_checkpoint() {
         crate::mvcc::restore::publish(&store, request, &control),
         Err(VersionError::UnknownTransaction)
     ));
-    let transaction = store.database.begin_read().unwrap();
+    let transaction = store.history.database.begin_read().unwrap();
     assert_eq!(
         codec::database_id(&transaction.open_table(METADATA).unwrap()).unwrap(),
         request.source()
@@ -272,7 +272,7 @@ fn restore_synchronization_failure_leaves_one_complete_history_and_retry_converg
         let pending = store.allocate_transaction(&control).unwrap();
         let old_actor = reader.id();
         drop((reader, publisher));
-        let request = DatabaseRestore::new(store.identity).unwrap();
+        let request = DatabaseRestore::new(store.history.identity).unwrap();
         backend.fail_sync.store(true, Ordering::Relaxed);
         assert!(crate::mvcc::restore::publish(&store, request, &control).is_err());
         assert!(!backend.fail_sync.load(Ordering::Relaxed));
@@ -284,8 +284,8 @@ fn restore_synchronization_failure_leaves_one_complete_history_and_retry_converg
             .create_with_backend(backend.clone())
             .unwrap();
         let store = RedbRecordStore::new(Arc::new(database)).unwrap();
-        let needs_restore = request.needs_restore(store.identity).unwrap();
-        let transaction = store.database.begin_read().unwrap();
+        let needs_restore = request.needs_restore(store.history.identity).unwrap();
+        let transaction = store.history.database.begin_read().unwrap();
         let receipts = transaction.open_table(TRANSACTIONS).unwrap();
         let metadata = transaction.open_table(METADATA).unwrap();
         if needs_restore {
@@ -314,7 +314,7 @@ fn restore_synchronization_failure_leaves_one_complete_history_and_retry_converg
     }
     let database = Database::builder().create_with_backend(backend).unwrap();
     let store = crate::mvcc::restore::open(database, request, &control).unwrap();
-    assert_eq!(store.identity, request.target());
+    assert_eq!(store.history.identity, request.target());
     assert!(matches!(
         store.commit_status(receipt.transaction, &control),
         Err(VersionError::WrongDatabase)

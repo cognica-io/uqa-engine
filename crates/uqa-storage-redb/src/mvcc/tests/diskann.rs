@@ -28,7 +28,7 @@ fn vector_field_guard_reclamation_bounds_deleted_tables_and_preserves_writers() 
     let store: Arc<dyn KeyValueStore> = Arc::new(owner.store());
     uqa_storage::key_value::conformance::verify_vector_field_guard_reclamation(&store).unwrap();
     let records = owner.record_store().unwrap();
-    let read = records.database.begin_read().unwrap();
+    let read = records.history.database.begin_read().unwrap();
     let lower = b"\0uqa-vector-field-guards-v1\0".as_slice();
     let upper = b"\0uqa-vector-field-guards-v1\x01".as_slice();
     assert_eq!(
@@ -67,7 +67,7 @@ fn diskann_canonical_reclamation_releases_origins_and_journal_identities_without
     for _ in 0..3 {
         uqa_storage::key_value::conformance::verify_diskann_canonical_reclamation(&store).unwrap();
         let records = owner.record_store().unwrap();
-        let read = records.database.begin_read().unwrap();
+        let read = records.history.database.begin_read().unwrap();
         assert_eq!(
             read.open_table(super::super::HEADS)
                 .unwrap()
@@ -109,7 +109,7 @@ fn diskann_runtime_reclamation_preserves_redb_undo_recreation_and_cold_reopen() 
         verify_diskann_runtime_reclaimed_reopen(&store, generations).unwrap();
         verify_diskann_reclamation_reopen(&store, partial).unwrap();
         let records = owner.record_store().unwrap();
-        let read = records.database.begin_read().unwrap();
+        let read = records.history.database.begin_read().unwrap();
         for entry in read
             .open_table(super::super::VERSIONS)
             .unwrap()
@@ -349,7 +349,7 @@ fn diskann_maintenance_uses_finite_key_only_discovery_and_vacuum() {
     for _ in 0..3 {
         uqa_storage::key_value::conformance::verify_diskann_maintenance(&store).unwrap();
         let records = owner.record_store().unwrap();
-        let read = records.database.begin_read().unwrap();
+        let read = records.history.database.begin_read().unwrap();
         assert_eq!(
             read.open_table(super::super::HEADS).unwrap().len().unwrap(),
             2

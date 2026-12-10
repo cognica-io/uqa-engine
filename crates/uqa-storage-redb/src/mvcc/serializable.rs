@@ -72,7 +72,7 @@ impl SerializableCoordinator for RedbRecordStore {
         operation: &mut SerializableOperation<'_>,
     ) -> VersionResult<()> {
         self.serializable
-            .with_admission(&self.database, control, |leases| {
+            .with_admission(&self.history.database, control, |leases| {
                 let mut loaded = schema::load(self, control)?;
                 // Loading closes its physical read before receipt recovery, snapshot capture or publication. No physical writer spans the operation.
                 loaded

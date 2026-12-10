@@ -89,7 +89,7 @@ fn prepare_records(
 fn adapters_keep_original_participants_and_database_ownership_after_handle_churn() {
     let first = memory();
     let control = StorageReadControl::with_limit(1 << 20);
-    let database = Arc::downgrade(&first.database);
+    let database = Arc::downgrade(&first.history.database);
     let state = Arc::downgrade(&first.serializable);
     let (participant, view) = first.admit_serializable_snapshot(false, &control).unwrap();
     let id = participant.id();
@@ -127,7 +127,7 @@ fn adapters_keep_original_participants_and_database_ownership_after_handle_churn
 #[test]
 fn retained_predicates_reject_write_skew_across_independent_record_adapters() {
     let first = memory();
-    let second = RedbRecordStore::new(Arc::clone(&first.database)).unwrap();
+    let second = RedbRecordStore::new(Arc::clone(&first.history.database)).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
     let a = actor(&first, &control);
     let b = actor(&second, &control);
@@ -233,7 +233,7 @@ fn concurrent_admission_over_independent_adapters_has_one_allocation_order() {
     use std::sync::Barrier;
 
     let first = memory();
-    let second = RedbRecordStore::new(Arc::clone(&first.database)).unwrap();
+    let second = RedbRecordStore::new(Arc::clone(&first.history.database)).unwrap();
     let barrier = Barrier::new(2);
     let control = StorageReadControl::with_limit(1 << 20);
     let (a, b) = std::thread::scope(|scope| {
@@ -262,7 +262,7 @@ fn read_only_completion_remains_resolvable_while_its_original_handle_is_retained
     use uqa_storage::mvcc::SerializableStatus;
 
     let store = memory();
-    let peer = RedbRecordStore::new(Arc::clone(&store.database)).unwrap();
+    let peer = RedbRecordStore::new(Arc::clone(&store.history.database)).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
     let (completed, view) = store.admit_serializable_snapshot(true, &control).unwrap();
     graph(&store, &control, |graph| {

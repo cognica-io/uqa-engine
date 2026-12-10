@@ -16,7 +16,7 @@ fn tombstone_reclamation_preserves_absence_guards_receipts_and_epochs_across_reo
         let store = RedbRecordStore::new(Arc::new(Database::create(&path).unwrap())).unwrap();
         uqa_storage::mvcc::verify_tombstone_reclamation(&store).unwrap();
         uqa_storage::mvcc::verify_tombstone_reclamation_pages(&store).unwrap();
-        let read = store.database.begin_read().unwrap();
+        let read = store.history.database.begin_read().unwrap();
         assert_eq!(
             read.open_table(HEADS)
                 .unwrap()
@@ -127,7 +127,7 @@ fn tombstone_reclamation_failure_recovers_atomic_epochs_and_preserves_original_r
         store.snapshot(&control).unwrap().reclamation_epoch(),
         Some(1)
     );
-    let read = store.database.begin_read().unwrap();
+    let read = store.history.database.begin_read().unwrap();
     assert_eq!(read.open_table(HEADS).unwrap().len().unwrap(), 0);
     assert_eq!(read.open_table(VERSIONS).unwrap().len().unwrap(), 0);
 }
