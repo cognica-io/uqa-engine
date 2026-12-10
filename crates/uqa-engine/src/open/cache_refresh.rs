@@ -111,6 +111,7 @@ impl Engine {
                 }
             }
         }
+        let publication = backend.completed_publication();
         let previous = self.epochs.storage_cache_revisions.lock().clone();
         // A versioned session's pinned view reports its own change version, which costs no further read of the latest commit. Any other session asks the monitor first: inside its read transaction the monitor could wait behind a writer that waits for this reader.
         let pinned_version = backend.transaction_model().is_versioned();
@@ -140,7 +141,11 @@ impl Engine {
         let Ok((version, Some(view), current)) = observed else {
             return;
         };
-        if !view.follows_by_one_commit(&previous_view) {
+        if !view.follows_own_catalog_commit(
+            &previous_view,
+            publication,
+            backend.tuple_version_marks(),
+        ) {
             return;
         }
         match (&previous, &current) {

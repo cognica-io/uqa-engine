@@ -44,9 +44,7 @@ impl CommittedDataRevision {
         earlier: &crate::key_value::KeyValueReadRevision,
         marks: Option<&dyn crate::mvcc::TupleVersionMarks>,
     ) -> bool {
-        self.revision
-            .preceding_committed_view()
-            .is_some_and(|before| before.same_committed_catalog_state(earlier, marks))
+        self.revision.published_from_catalog_view(earlier, marks)
     }
 
     pub fn from_receipt(receipt: crate::mvcc::CommitReceipt) -> Self {
@@ -908,6 +906,11 @@ pub trait PersistentStorageBackend: Send + Sync {
     /// Evidence for adopting this session's last completed commit after the caller classifies it as data-only, without opening a new snapshot. A provider whose catalog exposes cache generations must also prove catalog/registry/graph/schema preservation; an untracked catalog relies on the caller's classification. Return `None` while a transaction is active, after rollback/read-only completion, or when the required proof is unavailable. Later peer commits must not be folded into this revision. The default retains ordinary refresh.
     fn committed_data_revision(&self) -> StorageBackendResult<Option<CommittedDataRevision>> {
         Ok(None)
+    }
+
+    /// The publication of this session's last successful write, including definition changes. Capture it before opening another transaction, which clears the receipt.
+    fn completed_publication(&self) -> Option<crate::mvcc::RecordCommitPublication> {
+        None
     }
 
     /// A value that changes whenever any session or process commits to this database, read without a transaction of this session. Two equal values prove that no commit lies between the two reads, so whatever was read from the committed state in between still is that state. `None` when the backend has no such monitor; a caller then reads the committed state again.

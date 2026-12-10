@@ -6,7 +6,7 @@
 
 //! Final conversion from positional physical rows to named result rows.
 
-use std::collections::HashMap;
+use std::{cell::OnceCell, collections::BTreeMap};
 use uqa_storage::document_store::SharedDocumentValues;
 
 mod selected;
@@ -53,75 +53,78 @@ fn unwrap_shared_values(
 }
 
 struct ResultMaterializationPlan {
+    empty_row: ResultRow,
     entries: Box<[ResultMaterializationEntry]>,
     selected: SelectedRowMaterializer,
 }
 
 struct ResultMaterializationEntry {
-    column: String,
+    logical: usize,
     slot: usize,
+}
+
+impl ResultMaterializationPlan {
+    fn copy_slots<'a>(&self, mut value_at: impl FnMut(usize) -> Option<&'a Value>) -> ResultRow {
+        // The entries and the independent row's keys have the same label order.
+        let mut row = self.empty_row.clone();
+        for (value, entry) in row.values_mut().zip(&self.entries) {
+            if let Some(input) = value_at(entry.slot) {
+                *value = input.clone();
+            }
+        }
+        row
+    }
 }
 
 /// Reuse the immutable schema's conversion plan for public result consumers.
 pub(crate) struct ResultRowMaterializer {
     schema: RowSchema,
-    plan: Option<ResultMaterializationPlan>,
+    plan: OnceCell<ResultMaterializationPlan>,
 }
 
 impl ResultRowMaterializer {
     pub(crate) fn new(schema: RowSchema) -> Self {
-        let plan = (!schema.is_identity_layout())
-            .then(|| RowMaterializer::new(&schema).result_materialization_plan());
-        Self { schema, plan }
+        Self {
+            schema,
+            plan: OnceCell::new(),
+        }
     }
 
     pub(crate) fn matches_schema(&self, schema: &RowSchema) -> bool {
         self.schema.shares_index(schema)
     }
 
+    fn plan(&self) -> &ResultMaterializationPlan {
+        self.plan
+            .get_or_init(|| RowMaterializer::new(&self.schema).result_materialization_plan())
+    }
+
     pub(crate) fn materialize(&self, row: PhysicalRow) -> ResultRow {
         let materializer = RowMaterializer::new(&self.schema);
-        match &self.plan {
-            Some(plan) => materializer.materialize_remapped_result_row_with_plan(row, plan),
-            None => materializer.materialize_identity_result_row(row),
+        if self.schema.is_identity_layout() {
+            materializer.materialize_identity_result_row(row)
+        } else {
+            materializer.materialize_remapped_result_row_with_plan(row, self.plan())
         }
     }
 
     pub(crate) fn materialize_borrowed(&self, values: &[&Value]) -> ResultRow {
-        let mut result = ResultRow::new();
-        match &self.plan {
-            Some(plan) => {
-                for entry in &plan.entries {
-                    result.insert(
-                        entry.column.clone(),
-                        values
-                            .get(entry.slot)
-                            .copied()
-                            .cloned()
-                            .unwrap_or(Value::Null),
-                    );
-                }
-            }
-            None => {
-                for (column, value) in self.schema.columns().iter().zip(values) {
-                    result.insert(column.clone(), (*value).clone());
-                }
-            }
-        }
-        result
+        self.plan().copy_slots(|slot| values.get(slot).copied())
     }
 
     pub(crate) fn extend(&self, output: &mut Vec<ResultRow>, rows: Vec<PhysicalRow>) {
         let materializer = RowMaterializer::new(&self.schema);
-        match &self.plan {
-            Some(plan) => output.extend(
-                rows.into_iter()
-                    .map(|row| materializer.materialize_remapped_result_row_with_plan(row, plan)),
-            ),
-            None => output.extend(
+        if self.schema.is_identity_layout() {
+            output.extend(
                 rows.into_iter()
                     .map(|row| materializer.materialize_identity_result_row(row)),
-            ),
+            );
+        } else {
+            let plan = self.plan();
+            output.extend(
+                rows.into_iter()
+                    .map(|row| materializer.materialize_remapped_result_row_with_plan(row, plan)),
+            );
         }
     }
 }
@@ -159,23 +162,30 @@ impl<'a> RowMaterializer<'a> {
 
     fn result_materialization_plan(&self) -> ResultMaterializationPlan {
         let columns = self.schema.columns();
-        let mut last_logical_by_label = HashMap::<&str, usize>::with_capacity(columns.len());
+        let mut last_logical_by_label = BTreeMap::new();
         for (logical, column) in columns.iter().enumerate() {
             last_logical_by_label.insert(column, logical);
         }
-        let mut logical_order = last_logical_by_label.into_values().collect::<Vec<_>>();
-        logical_order.sort_unstable_by(|left, right| columns[*left].cmp(&columns[*right]));
-        let positions = logical_order.iter().copied().map(Some).collect::<Vec<_>>();
-        let selected = SelectedRowMaterializer::new(self.schema, &positions);
-        let entries = logical_order
-            .into_iter()
-            .map(|logical| ResultMaterializationEntry {
-                column: columns[logical].clone(),
-                slot: self.schema.layout_slots()[logical],
-            })
+        let positions = last_logical_by_label
+            .values()
+            .copied()
+            .map(Some)
             .collect::<Vec<_>>();
+        let selected = SelectedRowMaterializer::new(self.schema, &positions);
+        let mut empty_row = ResultRow::new();
+        let entries = last_logical_by_label
+            .into_iter()
+            .map(|(column, logical)| {
+                empty_row.insert(column.clone(), Value::Null);
+                ResultMaterializationEntry {
+                    logical,
+                    slot: self.schema.layout_slots()[logical],
+                }
+            })
+            .collect();
         ResultMaterializationPlan {
-            entries: entries.into_boxed_slice(),
+            empty_row,
+            entries,
             selected,
         }
     }
@@ -194,13 +204,10 @@ impl<'a> RowMaterializer<'a> {
             row.fragments.iter().map(RowFragment::len).sum::<usize>()
         );
         // Missing positions stay NULL; selected transfer discards unused aliases.
-        let mut result = ResultRow::new();
-        for entry in &plan.entries {
-            result.insert(entry.column.clone(), Value::Null);
-        }
+        let mut result = plan.empty_row.clone();
         plan.selected.materialize(row, |output, value| {
             *result
-                .get_mut(&plan.entries[output].column)
+                .get_mut(&self.schema.columns()[plan.entries[output].logical])
                 .expect("selected result label was initialized") = value;
         });
         result
@@ -212,17 +219,7 @@ impl<'a> RowMaterializer<'a> {
         plan: &ResultMaterializationPlan,
     ) -> ResultRow {
         debug_assert_eq!(self.schema.physical_width(), fragment.len());
-        let mut result = ResultRow::new();
-        for entry in &plan.entries {
-            let slot = entry.slot;
-            let value = if slot == NULL_SLOT {
-                Value::Null
-            } else {
-                fragment.get(slot).cloned().unwrap_or(Value::Null)
-            };
-            result.insert(entry.column.clone(), value);
-        }
-        result
+        plan.copy_slots(|slot| fragment.get(slot))
     }
 
     pub(super) fn materialize_identity_result_row(&self, row: PhysicalRow) -> ResultRow {

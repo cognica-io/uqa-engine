@@ -27747,6 +27747,19 @@
     {
       "package": "uqa-execution",
       "kind": "lib",
+      "test": "repeated_borrowed_rows_allocate_only_their_owned_keys_and_values",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/batch/tests/materialization.rs",
+      "capability": "Named result value ownership",
+      "workload": "Collect two rows through the same projection with 24 reordered fields, one repeated label and one missing field.",
+      "invariant": "Each output owns its keys and values. After preparing the layout, collecting a row allocates exactly as many blocks and bytes as copying the completed row.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
       "test": "named_fragmented_output_copies_only_selected_shared_values",
       "cases": 1,
       "source": "crates/uqa-execution/src/batch/tests/materialization.rs",

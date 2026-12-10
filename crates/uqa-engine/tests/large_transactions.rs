@@ -47,14 +47,6 @@ fn redb_engine(directory: &Path) -> Engine {
     .unwrap()
 }
 
-fn engines(directory: &Path) -> Vec<(&'static str, Engine)> {
-    vec![
-        ("native SQLite", native_engine(directory)),
-        ("SQLite KeyValue", key_value_engine(directory)),
-        ("redb", redb_engine(directory)),
-    ]
-}
-
 fn exec(engine: &Engine, sql: &str) {
     engine
         .sql(sql, &[])
@@ -205,100 +197,109 @@ fn statements_larger_than_the_session_allowance_complete(
     );
 }
 
-#[test]
-fn keys_stay_unique_across_the_rows_of_a_statement_larger_than_the_session_allowance() {
-    let directory = tempfile::tempdir().unwrap();
-    for (backend, engine) in engines(directory.path()) {
-        exec(
-            &engine,
-            "CREATE TABLE docs (id integer PRIMARY KEY, body text NOT NULL)",
-        );
-        let duplicate = engine
-            .sql(
-                &format!(
-                    "INSERT INTO docs SELECT g, repeat('payload ', 12) || g FROM generate_series(1, {STATEMENT_ROWS}) AS g UNION ALL SELECT 1, 'again'"
-                ),
-                &[],
-            )
-            .unwrap_err();
-        assert_eq!(
-            duplicate.sqlstate(),
-            Some("23505"),
-            "{backend}: {duplicate}"
-        );
-        assert!(
-            duplicate
-                .to_string()
-                .contains("duplicate key value violates unique constraint \"docs_pkey\""),
-            "{backend}: {duplicate}"
-        );
-        assert_eq!(
-            scalar(&engine, "SELECT count(*) FROM docs"),
-            Value::Int(0),
-            "{backend}"
-        );
-        exec(
-            &engine,
-            &format!(
-                "INSERT INTO docs SELECT g % {} + 1, repeat('payload ', 12) || g FROM generate_series(1, {STATEMENT_ROWS}) AS g ON CONFLICT (id) DO NOTHING",
-                STATEMENT_ROWS / 2
-            ),
-        );
-        assert_eq!(
-            scalar(&engine, "SELECT count(*) FROM docs"),
-            Value::Int(STATEMENT_ROWS / 2),
-            "{backend}"
-        );
-        let twice = engine
-            .sql(
-                &format!(
-                    "INSERT INTO docs SELECT g, repeat('payload ', 12) || g FROM generate_series({}, {}) AS g UNION ALL SELECT {}, 'again' ON CONFLICT (id) DO UPDATE SET body = excluded.body",
-                    STATEMENT_ROWS / 2 + 1,
-                    STATEMENT_ROWS * 3 / 2,
-                    STATEMENT_ROWS / 2 + 1
-                ),
-                &[],
-            )
-            .unwrap_err();
-        assert_eq!(twice.sqlstate(), Some("21000"), "{backend}: {twice}");
-        assert_eq!(
-            scalar(&engine, "SELECT count(*) FROM docs"),
-            Value::Int(STATEMENT_ROWS / 2),
-            "{backend}"
-        );
-    }
-}
-
-#[test]
-fn a_volatile_function_reads_the_rows_that_a_statement_larger_than_the_session_allowance_wrote_before(
+#[rstest::rstest]
+#[case::sqlite_native("native SQLite", native_engine)]
+#[case::sqlite_key_value("SQLite KeyValue", key_value_engine)]
+#[case::redb("redb", redb_engine)]
+fn keys_stay_unique_across_the_rows_of_a_statement_larger_than_the_session_allowance(
+    #[case] backend: &str,
+    #[case] open: fn(&Path) -> Engine,
 ) {
     let directory = tempfile::tempdir().unwrap();
-    for (backend, engine) in engines(directory.path()) {
-        exec(
-            &engine,
-            "CREATE TABLE docs (id integer PRIMARY KEY, body text NOT NULL)",
-        );
-        exec(
-            &engine,
-            "CREATE FUNCTION earlier(k integer) RETURNS text VOLATILE LANGUAGE sql AS $$ SELECT count(*)::text FROM docs WHERE id = k - 1 $$",
-        );
-        exec(
-            &engine,
+    let engine = open(directory.path());
+    exec(
+        &engine,
+        "CREATE TABLE docs (id integer PRIMARY KEY, body text NOT NULL)",
+    );
+    let duplicate = engine
+        .sql(
             &format!(
-                "INSERT INTO docs SELECT g, earlier(g) || repeat(' payload', 12) FROM generate_series(1, {STATEMENT_ROWS}) AS g"
+                "INSERT INTO docs SELECT g, repeat('payload ', 12) || g FROM generate_series(1, {STATEMENT_ROWS}) AS g UNION ALL SELECT 1, 'again'"
             ),
-        );
-        assert_eq!(
-            scalar(&engine, "SELECT count(*) FROM docs WHERE body LIKE '1 %'"),
-            Value::Int(STATEMENT_ROWS - 1),
-            "{backend}"
-        );
-        assert_eq!(
-            scalar(&engine, "SELECT body FROM docs WHERE id = 1"),
-            Value::Str(format!("0{}", " payload".repeat(12))),
-            "{backend}"
-        );
-    }
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(
+        duplicate.sqlstate(),
+        Some("23505"),
+        "{backend}: {duplicate}"
+    );
+    assert!(
+        duplicate
+            .to_string()
+            .contains("duplicate key value violates unique constraint \"docs_pkey\""),
+        "{backend}: {duplicate}"
+    );
+    assert_eq!(
+        scalar(&engine, "SELECT count(*) FROM docs"),
+        Value::Int(0),
+        "{backend}"
+    );
+    exec(
+        &engine,
+        &format!(
+            "INSERT INTO docs SELECT g % {} + 1, repeat('payload ', 12) || g FROM generate_series(1, {STATEMENT_ROWS}) AS g ON CONFLICT (id) DO NOTHING",
+            STATEMENT_ROWS / 2
+        ),
+    );
+    assert_eq!(
+        scalar(&engine, "SELECT count(*) FROM docs"),
+        Value::Int(STATEMENT_ROWS / 2),
+        "{backend}"
+    );
+    let twice = engine
+        .sql(
+            &format!(
+                "INSERT INTO docs SELECT g, repeat('payload ', 12) || g FROM generate_series({}, {}) AS g UNION ALL SELECT {}, 'again' ON CONFLICT (id) DO UPDATE SET body = excluded.body",
+                STATEMENT_ROWS / 2 + 1,
+                STATEMENT_ROWS * 3 / 2,
+                STATEMENT_ROWS / 2 + 1
+            ),
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(twice.sqlstate(), Some("21000"), "{backend}: {twice}");
+    assert_eq!(
+        scalar(&engine, "SELECT count(*) FROM docs"),
+        Value::Int(STATEMENT_ROWS / 2),
+        "{backend}"
+    );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native("native SQLite", native_engine)]
+#[case::sqlite_key_value("SQLite KeyValue", key_value_engine)]
+#[case::redb("redb", redb_engine)]
+fn a_volatile_function_reads_the_rows_that_a_statement_larger_than_the_session_allowance_wrote_before(
+    #[case] backend: &str,
+    #[case] open: fn(&Path) -> Engine,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(directory.path());
+    exec(
+        &engine,
+        "CREATE TABLE docs (id integer PRIMARY KEY, body text NOT NULL)",
+    );
+    exec(
+        &engine,
+        "CREATE FUNCTION earlier(k integer) RETURNS text VOLATILE LANGUAGE sql AS $$ SELECT count(*)::text FROM docs WHERE id = k - 1 $$",
+    );
+    exec(
+        &engine,
+        &format!(
+            "INSERT INTO docs SELECT g, earlier(g) || repeat(' payload', 12) FROM generate_series(1, {STATEMENT_ROWS}) AS g"
+        ),
+    );
+    assert_eq!(
+        scalar(&engine, "SELECT count(*) FROM docs WHERE body LIKE '1 %'"),
+        Value::Int(STATEMENT_ROWS - 1),
+        "{backend}"
+    );
+    assert_eq!(
+        scalar(&engine, "SELECT body FROM docs WHERE id = 1"),
+        Value::Str(format!("0{}", " payload".repeat(12))),
+        "{backend}"
+    );
 }
 
 #[rstest::rstest]

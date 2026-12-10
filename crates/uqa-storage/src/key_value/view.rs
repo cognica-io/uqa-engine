@@ -388,7 +388,32 @@ impl KeyValueReadRevision {
                 })
     }
 
-    pub(crate) fn preceding_committed_view(&self) -> Option<Self> {
+    /// Whether the session's own write accounts for the logical changes between the cached view and this pinned observation. The publication identifies the predecessor even across autonomous tuple writes. Without a receipt, only adjacent record commits establish that the caller's write was the sole commit.
+    pub fn follows_own_catalog_commit(
+        &self,
+        earlier: &Self,
+        publication: Option<crate::mvcc::RecordCommitPublication>,
+        marks: Option<&dyn crate::mvcc::TupleVersionMarks>,
+    ) -> bool {
+        let Some(publication) = publication else {
+            return self.follows_by_one_commit(earlier);
+        };
+        let published = Self::from_publication(publication);
+        !self.has_private_changes()
+            && published.published_from_catalog_view(earlier, marks)
+            && self.same_committed_catalog_state(&published, marks)
+    }
+
+    pub(crate) fn published_from_catalog_view(
+        &self,
+        earlier: &Self,
+        marks: Option<&dyn crate::mvcc::TupleVersionMarks>,
+    ) -> bool {
+        self.preceding_committed_view()
+            .is_some_and(|before| before.same_committed_catalog_state(earlier, marks))
+    }
+
+    fn preceding_committed_view(&self) -> Option<Self> {
         let (database, committed, false) = self.committed_state()? else {
             return None;
         };

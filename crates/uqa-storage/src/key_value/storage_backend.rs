@@ -530,9 +530,12 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         // This backend's Key/Value catalog exposes no physical cache-generation
         // table. The invoking Engine still requires its data-only dirty state.
         Ok(self
-            .store
             .completed_publication()
             .map(crate::CommittedDataRevision::from_publication))
+    }
+
+    fn completed_publication(&self) -> Option<crate::mvcc::RecordCommitPublication> {
+        self.store.completed_publication()
     }
 
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {
