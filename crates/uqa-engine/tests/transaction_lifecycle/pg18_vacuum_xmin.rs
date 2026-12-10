@@ -203,9 +203,22 @@ fn pg18_vacuum_full_reclaims_persistent_file_space() {
         let engine = Engine::open(&path).unwrap();
         engine
             .sql(
-                "CREATE TABLE vacuum_size_rows (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO vacuum_size_rows SELECT x, repeat('x', 2048) FROM generate_series(1, 2000) AS rows(x); DELETE FROM vacuum_size_rows WHERE id > 10",
+                "CREATE TABLE vacuum_size_rows (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO vacuum_size_rows SELECT x, repeat('x', 2048) FROM generate_series(1, 2000) AS rows(x)",
                 &[],
             )
+            .unwrap();
+    }
+    {
+        // Reopen the committed population so deleting it leaves real payloads to reclaim.
+        let engine = Engine::open(&path).unwrap();
+        assert_integer_query(
+            &engine,
+            "SELECT count(*) AS n FROM vacuum_size_rows WHERE value = repeat('x', 2048)",
+            "n",
+            [2000],
+        );
+        engine
+            .sql("DELETE FROM vacuum_size_rows WHERE id > 10", &[])
             .unwrap();
     }
     let size_before = std::fs::metadata(&path).unwrap().len();
@@ -219,6 +232,15 @@ fn pg18_vacuum_full_reclaims_persistent_file_space() {
         size_after < size_before / 2,
         "VACUUM FULL did not reclaim enough space: before={size_before}, after={size_after}"
     );
+    let engine = Engine::open(&path).unwrap();
+    let rows = engine
+        .sql("SELECT id, value FROM vacuum_size_rows ORDER BY id", &[])
+        .unwrap();
+    assert_eq!(integer_column(&rows, "id"), (1..=10).collect::<Vec<_>>());
+    let payload = uqa_core::Value::Str("x".repeat(2048));
+    for row in &rows.rows {
+        assert_eq!(row["value"], payload);
+    }
 }
 
 #[test]
@@ -232,9 +254,12 @@ fn pg18_vacuum_full_rewrites_compressed_storage() {
     .unwrap();
     engine
         .sql(
-            "CREATE TABLE vacuum_compressed_rows (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO vacuum_compressed_rows SELECT x, repeat('x', 1024) FROM generate_series(1, 500) AS rows(x); DELETE FROM vacuum_compressed_rows WHERE id > 2",
+            "CREATE TABLE vacuum_compressed_rows (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO vacuum_compressed_rows SELECT x, repeat('x', 1024) FROM generate_series(1, 500) AS rows(x)",
             &[],
         )
+        .unwrap();
+    engine
+        .sql("DELETE FROM vacuum_compressed_rows WHERE id > 2", &[])
         .unwrap();
     engine
         .sql("VACUUM FULL vacuum_compressed_rows", &[])
