@@ -16,6 +16,11 @@ use std::{
     path::Path,
 };
 
+// Mount notifications from Darwin's sys/mount.h.
+const VQ_MOUNT: u32 = 0x0008;
+const VQ_UNMOUNT: u32 = 0x0010;
+const VQ_UPDATE: u32 = 0x0100;
+
 pub(super) struct Watch {
     queue: OwnedFd,
     _directories: Vec<File>,
@@ -35,7 +40,12 @@ impl Watch {
         }
         // VQ_MOUNT, VQ_UNMOUNT and VQ_UPDATE from sys/mount.h cover changes
         // that do not rename a watched vnode (notably mounting over a path).
-        register(&queue, 0, libc::EVFILT_FS, 0x0008 | 0x0010 | 0x0100)?;
+        register(
+            &queue,
+            0,
+            libc::EVFILT_FS,
+            VQ_MOUNT | VQ_UNMOUNT | VQ_UPDATE,
+        )?;
         let mut directories = Vec::new();
         // Observe ancestors before resolving descendants so a concurrent
         // rename cannot leave a watch attached to an abandoned path prefix.
@@ -67,7 +77,7 @@ impl Watch {
                 };
             register(
                 &queue,
-                directory.as_raw_fd() as usize,
+                directory.as_raw_fd() as u64,
                 libc::EVFILT_VNODE,
                 flags,
             )?;
@@ -80,21 +90,18 @@ impl Watch {
     }
 
     pub(super) fn changed(&self) -> io::Result<bool> {
-        let mut event = std::mem::MaybeUninit::<libc::kevent>::uninit();
-        let timeout = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: the queue is live, no input events are supplied, and the one
-        // output slot and zero timeout are valid for the complete call.
+        let mut event = std::mem::MaybeUninit::<libc::kevent64_s>::uninit();
+        // SAFETY: the queue is live and the output slot covers one event.
+        // IMMEDIATE checks pending events without entering a timed wait.
         let count = unsafe {
-            libc::kevent(
+            libc::kevent64(
                 self.queue.as_raw_fd(),
                 std::ptr::null(),
                 0,
                 event.as_mut_ptr(),
                 1,
-                &raw const timeout,
+                libc::KEVENT_FLAG_IMMEDIATE,
+                std::ptr::null(),
             )
         };
         if count < 0 {
@@ -105,24 +112,26 @@ impl Watch {
     }
 }
 
-fn register(queue: &OwnedFd, identity: usize, filter: i16, flags: u32) -> io::Result<()> {
-    let event = libc::kevent {
+fn register(queue: &OwnedFd, identity: u64, filter: i16, flags: u32) -> io::Result<()> {
+    let event = libc::kevent64_s {
         ident: identity,
         filter,
         flags: libc::EV_ADD | libc::EV_CLEAR,
         fflags: flags,
         data: 0,
-        udata: std::ptr::null_mut(),
+        udata: 0,
+        ext: [0; 2],
     };
     // SAFETY: the live queue borrows exactly one initialized input event. With
     // no event output, registration errors are returned directly.
     let result = unsafe {
-        libc::kevent(
+        libc::kevent64(
             queue.as_raw_fd(),
             &raw const event,
             1,
             std::ptr::null_mut(),
             0,
+            libc::KEVENT_FLAG_NONE,
             std::ptr::null(),
         )
     };
