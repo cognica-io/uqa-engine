@@ -174,6 +174,10 @@ impl FaultPersistence {
 }
 
 impl VersionedPersistence for FaultPersistence {
+    fn autonomous_record_writer(&self) -> Option<&dyn uqa_storage::mvcc::AutonomousRecordWriter> {
+        self.inner.autonomous_record_writer()
+    }
+
     fn diskann_population_record_layout(
         &self,
     ) -> Option<&dyn uqa_storage::mvcc::DiskANNPopulationRecordLayout> {
