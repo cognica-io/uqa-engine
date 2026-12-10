@@ -121,7 +121,7 @@ impl Engine {
         if backend.in_transaction() {
             return Ok(());
         }
-        let Some(version) = backend.change_version()? else {
+        let Some(version) = backend.catalog_change_version()? else {
             return Ok(());
         };
         if self
@@ -138,7 +138,7 @@ impl Engine {
         if backend.in_transaction() {
             return Ok(());
         }
-        let Some(version) = backend.change_version()? else {
+        let Some(version) = backend.catalog_change_version()? else {
             return Ok(());
         };
         if self
@@ -279,9 +279,9 @@ impl Engine {
         let (storage_snapshot_unchanged, stable_storage_version) =
             if let Some(backend) = self.storage.backend.as_ref() {
                 if backend.change_version_monitor_is_nonblocking()? {
-                    let before = backend.change_version()?;
+                    let before = backend.catalog_change_version()?;
                     backend.pin_transaction_snapshot()?;
-                    let after = backend.change_version()?;
+                    let after = backend.catalog_change_version()?;
                     let stable = before == after;
                     (
                         stable

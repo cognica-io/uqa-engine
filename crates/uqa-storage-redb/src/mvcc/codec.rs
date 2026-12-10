@@ -75,6 +75,26 @@ fn decode_identity(bytes: Option<&[u8]>) -> VersionResult<DatabaseId> {
     })?))
 }
 
+pub(super) const CATALOG_SEQUENCE: &str = "catalog_sequence";
+
+pub(super) fn catalog_sequence(
+    table: &impl ReadableTable<&'static str, &'static [u8]>,
+    raw: CommitSequence,
+) -> VersionResult<CommitSequence> {
+    let sequence = table
+        .get(CATALOG_SEQUENCE)
+        .map_err(redb_error)?
+        .map(|value| decode_u64(value.value()).map(CommitSequence::from_u64))
+        .transpose()?
+        .unwrap_or(raw);
+    if sequence > raw {
+        return Err(VersionError::InvalidEncoding(
+            "catalog sequence exceeds record sequence",
+        ));
+    }
+    Ok(sequence)
+}
+
 pub(super) fn read_u64(
     table: &impl ReadableTable<&'static str, &'static [u8]>,
     key: &str,

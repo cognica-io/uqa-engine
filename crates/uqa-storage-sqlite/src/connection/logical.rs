@@ -97,6 +97,10 @@ impl TupleVersionDirectory for ManagedConnection {
 }
 
 impl TupleVersionMarks for ManagedConnection {
+    fn begin_retirements(&self) -> Option<TupleRetirementCommand> {
+        self.session.logical.get()?.begin_retirements()
+    }
+
     fn committed_tuple_metadata(
         &self,
         database: DatabaseId,
@@ -212,12 +216,19 @@ impl ManagedConnection {
     }
 
     pub(crate) fn completed_commit(&self) -> Option<uqa_storage::mvcc::CommitReceipt> {
+        self.completed_publication()
+            .map(|publication| publication.receipt)
+    }
+
+    pub(crate) fn completed_publication(
+        &self,
+    ) -> Option<uqa_storage::mvcc::RecordCommitPublication> {
         // An optional cache hint must not consume the next operation's cleanup diagnostic.
         if self.session.cleanup_failure.lock().is_some() {
             return None;
         }
         let _gate = self.session.gate.read();
-        self.session.logical.get()?.completed_commit()
+        self.session.logical.get()?.completed_publication()
     }
 
     pub(crate) fn committed_data_revision(&self) -> Option<uqa_storage::CommittedDataRevision> {
@@ -549,14 +560,28 @@ impl ManagedConnection {
         &self,
         cancellation: &uqa_core::CancellationToken,
     ) -> Result<()> {
+        self.refresh_bound_snapshot(|store| store.refresh_transaction_snapshot(cancellation))
+    }
+
+    pub(crate) fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> Result<()> {
+        self.refresh_bound_snapshot(|store| store.refresh_sql_snapshot(cancellation))
+    }
+
+    fn refresh_bound_snapshot(
+        &self,
+        refresh: impl FnOnce(&VersionedKeyValueStore) -> StorageBackendResult<()>,
+    ) -> Result<()> {
         self.surface_cleanup_failure()?;
         let _gate = self.session.gate.write();
-        self.session
+        let session = self
+            .session
             .logical
             .get()
-            .ok_or(SQLiteError::LogicalSessionRequired)?
-            .refresh_transaction_snapshot(cancellation)
-            .map_err(Into::into)
+            .ok_or(SQLiteError::LogicalSessionRequired)?;
+        refresh(session).map_err(Into::into)
     }
 
     pub(super) fn check_native_access(&self, connection: &Connection) -> Result<()> {

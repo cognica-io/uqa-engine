@@ -194,6 +194,16 @@ fn layout_error(error: uqa_sql::SQLError) -> StorageBackendError {
 }
 
 impl DocumentStore for RetainedDocuments {
+    fn retain_point_reads(
+        &self,
+        scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.0.control.check()?;
+        self.0.source.retain_point_reads(scope, control)?;
+        self.0.changes.retain_point_reads(scope, control)
+    }
+
     fn put(
         &mut self,
         _id: DocId,

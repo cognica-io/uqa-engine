@@ -336,7 +336,7 @@ impl PrivateRecordChanges {
     ) -> VersionResult<PrivateRecordReadScope> {
         control.check()?;
         let state = self.owner.state.lock();
-        PrivateRecordReadScope::new(&state.runs, control)
+        PrivateRecordReadScope::from_runs(&state.runs, control)
     }
 
     pub fn new(memory: &MemoryBudget) -> Self {

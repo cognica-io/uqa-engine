@@ -158,7 +158,7 @@ impl Engine {
     fn published_catalog_versions(&self) -> StorageBackendResult<CatalogVersions> {
         let storage = match self.storage.backend.as_ref() {
             Some(backend) if backend.change_version_monitor_is_nonblocking()? => {
-                backend.change_version()?
+                backend.catalog_change_version()?
             }
             _ => None,
         };
@@ -649,9 +649,9 @@ impl Engine {
                 backend.pin_transaction_snapshot()?;
                 return Ok(None);
             }
-            let before = backend.change_version()?;
+            let before = backend.catalog_change_version()?;
             backend.pin_transaction_snapshot()?;
-            let after = backend.change_version()?;
+            let after = backend.catalog_change_version()?;
             Ok(before.filter(|before| after == Some(*before)))
         })();
         if pinned.is_err() {

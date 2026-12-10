@@ -198,6 +198,13 @@ impl KeyValueStore for SQLiteKeyValueStore {
         self.conn
             .with_records(|store| store.refresh_transaction_snapshot(cancellation))
     }
+    fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> StorageBackendResult<()> {
+        self.conn
+            .with_records(|store| store.refresh_sql_snapshot(cancellation))
+    }
 
     fn identifier_allocator(&self) -> Option<&dyn uqa_storage::mvcc::IdentifierAllocator> {
         Some(self)
@@ -388,6 +395,10 @@ impl KeyValueStore for SQLiteKeyValueStore {
         self.conn.data_version().map_err(Into::into)
     }
 
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.conn.catalog_change_version().map_err(Into::into)
+    }
+
     fn read_view_revision(
         &self,
     ) -> StorageBackendResult<Option<uqa_storage::key_value::KeyValueReadRevision>> {
@@ -396,6 +407,10 @@ impl KeyValueStore for SQLiteKeyValueStore {
 
     fn completed_commit(&self) -> Option<uqa_storage::mvcc::CommitReceipt> {
         self.conn.completed_commit()
+    }
+
+    fn completed_publication(&self) -> Option<uqa_storage::mvcc::RecordCommitPublication> {
+        self.conn.completed_publication()
     }
 
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {

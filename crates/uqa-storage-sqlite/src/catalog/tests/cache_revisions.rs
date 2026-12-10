@@ -76,7 +76,7 @@ fn metadata_cache_names_preserve_embedded_zero_and_unicode() {
 }
 
 #[test]
-fn vector_field_guards_do_not_invalidate_registries_in_private_or_committed_views() {
+fn physical_metadata_preserves_catalog_revisions_in_private_and_committed_views() {
     for native in [false, true] {
         let connection = ManagedConnection::open_in_memory().unwrap();
         let catalog = Catalog::open(connection.clone()).unwrap();
@@ -86,11 +86,36 @@ fn vector_field_guards_do_not_invalidate_registries_in_private_or_committed_view
                 .unwrap();
         }
         let baseline = catalog.cache_revisions().unwrap();
-        for suffix in ["lifetime", "references"] {
-            let key = format!(
+        let guards = ["lifetime", "references"].map(|suffix| {
+            format!(
                 "{}012345::{suffix}",
                 crate::mvcc::native::VECTOR_FIELD_GUARD_PREFIX
-            );
+            )
+        });
+        let retirement = uqa_storage::mvcc::HeapRetirementKeys::for_table(
+            uqa_storage::document_store::identifiers::DocumentIdNamespace {
+                object: [1; 16],
+                generation: [2; 16],
+            },
+        );
+        connection.begin_transaction().unwrap();
+        retirement
+            .record(
+                &catalog,
+                uqa_core::TupleLocation::FIRST,
+                std::num::NonZeroU32::MIN,
+                None,
+            )
+            .unwrap();
+        assert_eq!(catalog.cache_revisions().unwrap(), baseline);
+        connection.commit_transaction().unwrap();
+        assert_eq!(catalog.cache_revisions().unwrap(), baseline);
+        let [(proof, _)]: [(_, _); 1] = catalog
+            .metadata_with_prefix(retirement.prefix())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        for key in guards.into_iter().chain([proof]) {
             connection.begin_transaction().unwrap();
             catalog.set_metadata(&key, "1").unwrap();
             assert_eq!(catalog.cache_revisions().unwrap(), baseline);
@@ -118,6 +143,32 @@ fn vector_field_guards_do_not_invalidate_registries_in_private_or_committed_view
 const LEGACY_METADATA_INSERT: &str = "CREATE TRIGGER \"uqa_cache__metadata_INSERT\" AFTER INSERT ON \"_metadata\" BEGIN INSERT INTO _cache_revisions(kind, name, generation) VALUES (CASE WHEN substr(NEW.key, 1, 30) = 'uqa.statistics.maintenance.v1:' THEN 'maintenance' WHEN substr(NEW.key, 1, 21) = 'uqa.table_next_id.v1:' THEN 'data' WHEN substr(NEW.key, 1, 22) = 'graph_label_registry::' THEN 'graph' ELSE 'registry' END, CASE WHEN substr(NEW.key, 1, 30) = 'uqa.statistics.maintenance.v1:' THEN substr(NEW.key, 31) WHEN substr(NEW.key, 1, 21) = 'uqa.table_next_id.v1:' THEN substr(NEW.key, 22) WHEN substr(NEW.key, 1, 22) = 'graph_label_registry::' THEN substr(NEW.key, 23) ELSE '' END, 1) ON CONFLICT(kind, name) DO UPDATE SET generation = generation + 1; END";
 
 fn install_legacy_metadata_triggers(conn: &rusqlite::Connection, encoding: u8) -> Result<()> {
+    if encoding >= 3 {
+        // The fixture contains the schema stored on disk by the statistics extensions format.
+        let mut released =
+            include_str!("fixtures/metadata_cache_statistics_extensions.sql").to_owned();
+        for image in ["NEW", "OLD"] {
+            if encoding < 5 {
+                released = released
+                    .replace(
+                        &format!("WHEN substr({image}.key, 1, 29) = 'uqa.statistics.extensions.v1:' THEN 'statistics' "),
+                        "",
+                    )
+                    .replace(
+                        &format!("WHEN substr({image}.key, 1, 29) = 'uqa.statistics.extensions.v1:' THEN CAST(substr(CAST({image}.key AS BLOB), 30) AS TEXT) "),
+                        "",
+                    );
+            }
+            if encoding == 3 {
+                released = released.replace(
+                    &format!(" AND substr(CAST({image}.key AS BLOB), 1, 20) != CAST('vector_field_guard::' AS BLOB)"),
+                    "",
+                );
+            }
+        }
+        conn.execute_batch(&released)?;
+        return Ok(());
+    }
     conn.execute_batch("DROP TRIGGER uqa_cache__metadata_INSERT")?;
     let mut previous = LEGACY_METADATA_INSERT.to_owned();
     if encoding != 0 {
@@ -134,48 +185,6 @@ fn install_legacy_metadata_triggers(conn: &rusqlite::Connection, encoding: u8) -
             ", 1 WHERE NEW.key NOT IN ('graph_identifier_generation', 'graph_identifier_data_revision') AND substr(CAST(NEW.key AS BLOB), 1, 32) != CAST('graph_definition_data_revision::' AS BLOB) ON CONFLICT",
         );
     }
-    if encoding == 3 || encoding == 4 {
-        let strip_stats_ext = |sql: String, image: &str| {
-            sql.replace(
-                &format!("WHEN substr({image}.key, 1, 29) = 'uqa.statistics.extensions.v1:' THEN 'statistics' "),
-                "",
-            )
-            .replace(
-                &format!("WHEN substr({image}.key, 1, 29) = 'uqa.statistics.extensions.v1:' THEN CAST(substr(CAST({image}.key AS BLOB), 30) AS TEXT) "),
-                "",
-            )
-        };
-        let strip_vector_guard = |sql: String, image: &str| {
-            sql.replace(
-                &format!(" AND substr(CAST({image}.key AS BLOB), 1, 20) != CAST('vector_field_guard::' AS BLOB)"),
-                "",
-            )
-        };
-        previous = strip_stats_ext(
-            Catalog::cache_revision_trigger("_metadata", false, "INSERT").1,
-            "NEW",
-        );
-        if encoding == 3 {
-            previous = strip_vector_guard(previous, "NEW");
-            assert!(!previous.contains("vector_field_guard::"));
-        }
-        assert!(!previous.contains("uqa.statistics.extensions.v1:"));
-        for event in ["UPDATE", "DELETE"] {
-            let (name, current) = Catalog::cache_revision_trigger("_metadata", false, event);
-            let mut legacy = current;
-            for image in ["OLD", "NEW"] {
-                legacy = strip_stats_ext(legacy, image);
-                if encoding == 3 {
-                    legacy = strip_vector_guard(legacy, image);
-                }
-            }
-            assert!(!legacy.contains("uqa.statistics.extensions.v1:"));
-            if encoding == 3 {
-                assert!(!legacy.contains("vector_field_guard::"));
-            }
-            conn.execute_batch(&format!("DROP TRIGGER {name}; {legacy}"))?;
-        }
-    }
     conn.execute_batch(&previous)?;
     Ok(())
 }
@@ -183,7 +192,7 @@ fn install_legacy_metadata_triggers(conn: &rusqlite::Connection, encoding: u8) -
 #[test]
 fn cache_trigger_upgrade_preserves_counters_and_native_history_and_is_idempotent() {
     use uqa_storage::{mvcc::VersionedPersistence, read_control::StorageReadControl};
-    for encoding in [0, 1, 2, 3, 4] {
+    for encoding in 0..=5 {
         for native in [false, true] {
             let connection = ManagedConnection::open_in_memory().unwrap();
             let catalog = Catalog::open(connection.clone()).unwrap();

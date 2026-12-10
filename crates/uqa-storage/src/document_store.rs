@@ -247,6 +247,15 @@ impl SharedDocumentRow {
 
 /// Mutating methods are fallible: persistent backends surface their write failures so callers (engine DML, upserts, referential rewrites) can abort the enclosing transaction instead of silently committing a partially-applied statement. A rewrite that deletes a row and then fails to re-insert it must never look like success.
 pub trait DocumentStore: Send + Sync {
+    /// Keep decrypted private record blocks available for a series of point reads. The scope owns only bounded read workspace and does not change the visibility of subsequent reads.
+    fn retain_point_reads(
+        &self,
+        _scope: &mut crate::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        control.check()
+    }
+
     /// Immutable native owner of the complete row image, including fields and tuple metadata. Unknown owners use the captured generation and bounded image codec.
     fn image_document_owner(
         &self,

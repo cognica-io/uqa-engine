@@ -77,6 +77,7 @@ pub(super) fn capture(
 ) -> VersionResult<Arc<dyn CommittedBackupSnapshot>> {
     control.cancellation().check()?;
     let mut sequence = CommitSequence::INITIAL;
+    let mut catalog_sequence = CommitSequence::INITIAL;
     let mut reclamation_epoch = 0;
     let mut metadata_lease = None;
     let records = store.snapshots.capture(control, || {
@@ -86,6 +87,7 @@ pub(super) fn capture(
                 let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
                 codec::validate_metadata(&metadata, store.identity)?;
                 sequence = CommitSequence::from_u64(codec::read_u64(&metadata, "sequence")?);
+                catalog_sequence = codec::catalog_sequence(&metadata, sequence)?;
                 reclamation_epoch = super::tombstones::epoch(
                     &transaction
                         .open_table(identifiers::TABLE)
@@ -108,6 +110,7 @@ pub(super) fn capture(
             database: Arc::clone(&store.database),
             identity: store.identity,
             reclamation_epoch,
+            catalog_sequence,
             lease: records,
         },
         control,

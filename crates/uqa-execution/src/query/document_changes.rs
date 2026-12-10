@@ -312,6 +312,14 @@ fn readonly() -> StorageBackendError {
 }
 
 impl DocumentStore for DocumentChanges {
+    fn retain_point_reads(
+        &self,
+        scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.retain_layer_reads(scope, control)
+    }
+
     fn put(&mut self, _: DocId, _: Document) -> StorageBackendResult<()> {
         Err(readonly())
     }

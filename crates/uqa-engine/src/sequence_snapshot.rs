@@ -16,7 +16,7 @@ use crate::Engine;
 
 /// What a read of the sequence catalog depends on beside the session's registries.
 struct SequenceSnapshotSources {
-    /// Changes with every commit of any session or process.
+    /// Changes whenever a committed write can alter rows or catalog definitions in any session or process.
     commits: u64,
     /// The session's record view, whose private records the read merges.
     view: KeyValueReadRevision,
@@ -76,7 +76,7 @@ impl Engine {
         if !self.versioned_backend_transactions() {
             return Ok(None);
         }
-        let Some(commits) = backend.commit_monitor_version()? else {
+        let Some(commits) = backend.catalog_monitor_version()? else {
             return Ok(None);
         };
         Ok(backend

@@ -50,13 +50,13 @@ impl CommittedDataRevision {
     }
 
     pub fn from_receipt(receipt: crate::mvcc::CommitReceipt) -> Self {
+        Self::from_publication(receipt.into())
+    }
+
+    pub(crate) fn from_publication(publication: crate::mvcc::RecordCommitPublication) -> Self {
         Self {
-            revision: crate::key_value::KeyValueReadRevision::records(
-                receipt.transaction.database(),
-                receipt.sequence,
-                None,
-            ),
-            change_version: receipt.sequence.as_u64(),
+            change_version: publication.receipt.sequence.as_u64(),
+            revision: crate::key_value::KeyValueReadRevision::from_publication(publication),
         }
     }
 }
@@ -873,6 +873,14 @@ pub trait PersistentStorageBackend: Send + Sync {
         ))
     }
 
+    /// Refresh the committed rows, indexes and catalog used by SQL. Physical tuple observations have their own visibility boundary.
+    fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> StorageBackendResult<()> {
+        self.refresh_transaction_snapshot(cancellation)
+    }
+
     /// Whether this session currently owns a pinned storage transaction.
     fn in_transaction(&self) -> bool;
 
@@ -883,6 +891,11 @@ pub trait PersistentStorageBackend: Send + Sync {
     /// A changing value invalidates session-local catalog and index caches.
     fn change_version(&self) -> StorageBackendResult<Option<u64>> {
         Ok(None)
+    }
+
+    /// Visible generation of the rows and catalog used by SQL caches. A versioned provider can exclude independent physical tuple changes.
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.change_version()
     }
 
     /// Exact identity of the current committed and private record view for cache reuse. Equal identities guarantee equal record visibility, including after savepoint undo; providers without this capability return `None`. This process-local token must never be persisted or substituted for SQL isolation or serializable observations.
@@ -900,6 +913,11 @@ pub trait PersistentStorageBackend: Send + Sync {
     /// A value that changes whenever any session or process commits to this database, read without a transaction of this session. Two equal values prove that no commit lies between the two reads, so whatever was read from the committed state in between still is that state. `None` when the backend has no such monitor; a caller then reads the committed state again.
     fn commit_monitor_version(&self) -> StorageBackendResult<Option<u64>> {
         Ok(None)
+    }
+
+    /// Latest generation of SQL rows and catalog inputs, independently of the session's pinned transaction. Physical tuple metadata alone can preserve this generation.
+    fn catalog_monitor_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.commit_monitor_version()
     }
 
     /// Whether reading [`Self::change_version`] can proceed while this session owns its pinned transaction. An independent monitor can also be unsafe for a reader when a pending writer is waiting for that reader's lock.

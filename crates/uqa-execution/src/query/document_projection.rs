@@ -109,6 +109,35 @@ impl TableDocumentProjection {
         self
     }
 
+    /// A bound scalar scan consumes one row at a time. Keep its immutable spill blocks until the reader closes, while reading each row at the time the scan asks for it.
+    pub fn bind_fields(
+        self,
+        columns: &[String],
+    ) -> Result<super::block::context::DocumentFieldReader<'_>, SQLError> {
+        let scope = self
+            .control
+            .as_ref()
+            .map(|control| {
+                let mut scope = uqa_storage::mvcc::PrivateRecordReadScope::new(control);
+                self.table
+                    .read_documents()
+                    .retain_point_reads(&mut scope, control)?;
+                if let Some(changes) = &self.changes {
+                    changes.retain_point_reads(&mut scope, control)?;
+                }
+                Ok::<_, uqa_storage::StorageBackendError>(scope)
+            })
+            .transpose()
+            .map_err(|error| {
+                crate::storage_errors::storage_error("open document field reader", &error)
+            })?;
+        let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
+        Ok(Box::new(move |id| {
+            let _active = &scope;
+            Ok(self.read_fields(&[id], &fields)?.remove(&id))
+        }))
+    }
+
     pub fn read_fields(
         &self,
         ids: &[DocId],

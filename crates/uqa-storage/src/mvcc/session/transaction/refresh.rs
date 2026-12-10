@@ -13,11 +13,18 @@ use crate::mvcc::resolution::{self, ResolutionMode};
 
 mod validation;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::mvcc::session) enum RefreshVisibility {
+    Records,
+    SQL,
+}
+
 impl Transaction {
     pub(in crate::mvcc::session) fn refresh(
         &mut self,
         persistence: &dyn VersionedPersistence,
         control: &StorageReadControl,
+        visibility: RefreshVisibility,
     ) -> VersionResult<()> {
         self.unsealed()?;
         if let Some(captured_at) = self.committed.commit_monitor() {
@@ -35,6 +42,13 @@ impl Transaction {
                     self.committed = current;
                 }
             }
+            return Ok(());
+        }
+        if visibility == RefreshVisibility::SQL
+            && current.catalog_sequence() <= self.committed.sequence()
+        {
+            // The physical directory is read outside the SQL snapshot. Keep the actual pinned base and its write preconditions when all intervening changes belong to that directory.
+            control.check()?;
             return Ok(());
         }
         let prepared = self.prepare(control)?;

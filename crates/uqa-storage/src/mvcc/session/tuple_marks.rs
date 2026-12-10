@@ -140,9 +140,11 @@ impl RecordTupleScan {
         if let Some(writer) = storage.autonomous_record_writer() {
             writer.before_tuple_scan(&prefix)?;
         }
+        let snapshot = storage.snapshot(control)?;
+        snapshot.synchronize_tuple_observation(snapshot.sequence(), control)?;
         Ok(Self {
             storage: std::sync::Arc::clone(storage),
-            snapshot: storage.snapshot(control)?,
+            snapshot,
             prefix,
             after: Some(BudgetedVec::new(control.memory())),
         })
@@ -248,10 +250,16 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         self.persistence
             .snapshot(control)
             .and_then(|snapshot| {
+                let mut revision = None;
                 snapshot.visit_value(&key, control, &mut |record| {
+                    revision = record.and_then(|row| row.revision);
                     mark = decode_record(layout, &key, record, control)?;
                     Ok(())
-                })
+                })?;
+                if let Some(revision) = revision {
+                    snapshot.synchronize_tuple_observation(revision, control)?;
+                }
+                Ok(())
             })
             .map_err(VersionError::into_storage_error)?;
         Ok(mark)
@@ -408,6 +416,11 @@ impl VersionedKeyValueStore {
             let (result, value, expected) =
                 observe(&*snapshot).map_err(VersionError::into_storage_error)?;
             let Some(value) = value else {
+                if let Some(revision) = expected {
+                    snapshot
+                        .synchronize_tuple_observation(revision, control)
+                        .map_err(VersionError::into_storage_error)?;
+                }
                 return Ok(result);
             };
             let write = RecordWrite {
@@ -416,7 +429,8 @@ impl VersionedKeyValueStore {
                 value: value.value(),
             };
             let prepared = PreparedRecordCommit::new_at_snapshot(&[write], &*snapshot, control)
-                .map_err(VersionError::into_storage_error)?;
+                .map_err(VersionError::into_storage_error)?
+                .for_tuple_metadata();
             if let Some(command) = command {
                 let retirement = PreparedTupleRetirement {
                     database: self.persistence.database_id(),

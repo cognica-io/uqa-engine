@@ -47,6 +47,15 @@ impl<'a> NativeDocumentRead<'a> {
 }
 
 impl SQLiteDocumentStore {
+    pub(super) fn native_document_snapshot(
+        &self,
+    ) -> SQLiteResult<Option<std::sync::Arc<NativeSnapshot>>> {
+        match &self.retained {
+            Some(snapshot) => Ok(Some(std::sync::Arc::clone(snapshot))),
+            None => self.conn.native_snapshot(),
+        }
+    }
+
     pub(super) fn read_native<R>(
         &self,
         operation: impl FnOnce(&NativeDocumentRead<'_>) -> SQLiteResult<R>,
@@ -59,11 +68,7 @@ impl SQLiteDocumentStore {
         control: Option<&StorageReadControl>,
         operation: impl FnOnce(&NativeDocumentRead<'_>) -> SQLiteResult<R>,
     ) -> SQLiteResult<Option<R>> {
-        let snapshot = match &self.retained {
-            Some(snapshot) => Some(std::sync::Arc::clone(snapshot)),
-            None => self.conn.native_snapshot()?,
-        };
-        snapshot
+        self.native_document_snapshot()?
             .map(|snapshot| {
                 operation(&NativeDocumentRead::with_control(
                     &snapshot,

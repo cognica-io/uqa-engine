@@ -43,13 +43,14 @@ pub type HeapRetirementLocations<'a> =
     Box<dyn Iterator<Item = StorageBackendResult<TupleLocation>> + 'a>;
 
 impl HeapRetirementKeys {
-    const FAMILY: &'static str = "uqa.storage.heap_retirement.v1:";
+    /// Catalog records holding transactional evidence for physical heap slots.
+    pub const METADATA_PREFIX: &'static str = "uqa.storage.heap_retirement.v1:";
     const HISTORY_DIGITS: usize = 2 * size_of::<u128>();
     const BLOCK_DIGITS: usize = 2 * size_of::<u32>();
     const OFFSET_DIGITS: usize = 2 * size_of::<u16>();
 
     pub fn for_table(table: DocumentIdNamespace) -> Self {
-        let mut prefix = table.metadata_key(Self::FAMILY);
+        let mut prefix = table.metadata_key(Self::METADATA_PREFIX);
         prefix.push(':');
         Self(prefix)
     }

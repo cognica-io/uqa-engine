@@ -227,7 +227,7 @@ fn publish_prepared(
 
     // Publish the original option values and bound key metadata so reopening restores the same physical index.
     let method = builder.method();
-    if builder == IndexBuilder::DiskANN {
+    if method.indexes_vector_fields() {
         resolve_vector_index_target(context.vectors, c, method.name)?;
     }
 
@@ -288,7 +288,7 @@ fn create_vector_index(
 ) -> Result<(), SQLError> {
     let access_method = builder.method().name;
     let spec = vector_index_spec(builder, &statement.options)?;
-    let target = resolve_vector_index_target(catalog, statement, access_method)?;
+    let target = resolve_vector_index_columns(catalog, statement, access_method)?;
     for (column, dimensions) in target.fields {
         if !publication.rebuild_vector_field(&target.table, column, dimensions, spec)? {
             return Err(SQLError::Unsupported(format!(

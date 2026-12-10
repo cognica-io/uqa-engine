@@ -201,10 +201,11 @@ fn transaction_and_identifier_admission_survive_a_rejected_busy_attempt() {
                 write::CommitOwner::Issued(id),
                 &prepared,
                 None,
-                false,
+                write::Durability::Synchronous,
                 &control,
                 |_| {},
             )
+            .map(|publication| publication.receipt)
         },
     )
     .unwrap();
@@ -324,10 +325,11 @@ fn commit_behind_reader(cancel: bool) {
                 write::CommitOwner::Issued(id),
                 &prepared,
                 None,
-                false,
+                write::Durability::Synchronous,
                 &control,
                 |_| {},
             )
+            .map(|publication| publication.receipt)
         },
     );
     assert_eq!(staged.load(Ordering::SeqCst), 1, "publication was restaged");

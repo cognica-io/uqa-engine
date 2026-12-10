@@ -117,7 +117,7 @@ impl Engine {
         let before = if pinned_version {
             None
         } else {
-            match backend.change_version() {
+            match backend.catalog_change_version() {
                 Ok(version) => Some(version),
                 Err(_) => return,
             }
@@ -126,7 +126,7 @@ impl Engine {
             return;
         }
         let observed = before
-            .map_or_else(|| backend.change_version(), Ok)
+            .map_or_else(|| backend.catalog_change_version(), Ok)
             .and_then(|version| {
                 Ok((
                     version,

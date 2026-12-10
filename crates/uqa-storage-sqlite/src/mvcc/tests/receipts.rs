@@ -14,6 +14,7 @@ mod process;
 
 mod allocations;
 mod completion;
+mod tuple_commands;
 
 fn open(path: &std::path::Path, mode: usize) -> ManagedConnection {
     if mode == 4 {
@@ -30,6 +31,16 @@ fn records(
 ) -> SQLiteRecordStore {
     if native {
         crate::Catalog::open(connection.clone()).unwrap();
+    }
+    reopen_records(connection, native, control)
+}
+
+fn reopen_records(
+    connection: &ManagedConnection,
+    native: bool,
+    control: &StorageReadControl,
+) -> SQLiteRecordStore {
+    if native {
         SQLiteRecordStore::for_native(connection, control).unwrap()
     } else {
         SQLiteRecordStore::new(connection).unwrap()
@@ -259,11 +270,7 @@ fn manual_receipts_require_exact_acknowledgement_and_keep_the_durable_limit() {
             if mode != 4 {
                 drop((store, connection));
                 let connection = open(&path, mode);
-                let store = if native {
-                    SQLiteRecordStore::for_native(&connection, &control).unwrap()
-                } else {
-                    records(&connection, false, &control)
-                };
+                let store = reopen_records(&connection, native, &control);
                 assert_eq!(
                     store.commit_status(id, &control).unwrap(),
                     CommitStatus::Unknown

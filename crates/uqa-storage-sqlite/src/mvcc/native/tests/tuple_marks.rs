@@ -285,7 +285,8 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
         let marked = peer.read_view_revision().unwrap().unwrap();
         assert!(!marked.same_committed_state(&original));
         assert!(marked.same_committed_catalog_state(&original, Some(&writer)));
-        assert!(!marked.same_committed_catalog_state(&original, Some(&peer)));
+        assert!(marked.same_committed_catalog_state(&original, Some(&peer)));
+        assert!(marked.same_committed_catalog_state(&original, None));
         let stale = retired.apply(None);
         assert!(!peer
             .compare_exchange_mark(table, first, Some(stale), stale, &control)
@@ -304,13 +305,19 @@ fn tuple_marks_survive_undo_and_rows_keep_their_snapshot(#[case] native: bool) {
         assert_eq!(reader.get(&first_key).unwrap(), None);
         reader.rollback_transaction().unwrap();
         assert!(reader.get(&first_key).unwrap().is_some());
-        // Only the writer's own receipts identify tuple-only commits. A later writer cannot certify the intervening peer commit from the latest sequence.
+        // Both sessions observe the provider's logical revision across each other's tuple-only commits.
         peer.create_multi_xact(&members, &control).unwrap();
         let intervening = peer.read_view_revision().unwrap().unwrap();
         writer.create_multi_xact(&members, &control).unwrap();
         let latest = writer.read_view_revision().unwrap().unwrap();
         assert!(latest.same_committed_catalog_state(&intervening, Some(&writer)));
-        assert!(!latest.same_committed_catalog_state(&marked, Some(&writer)));
+        assert!(latest.same_committed_catalog_state(&marked, None));
+        // Even the same bytes written through the raw record API advance the logical revision.
+        peer.put(&first_key, &peer.get(&first_key).unwrap().unwrap())
+            .unwrap();
+        writer.create_multi_xact(&members, &control).unwrap();
+        let changed = writer.read_view_revision().unwrap().unwrap();
+        assert!(!changed.same_committed_catalog_state(&latest, Some(&writer)));
         after
     };
     let reopened = VersionedKeyValueStore::new(open(), None, VersionedSessionOptions::default());

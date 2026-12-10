@@ -91,8 +91,9 @@ pub use overlay::{
 };
 pub use persistence::{
     resolve_prepared_receipt, AutonomousRecordWriter, CommitErrorOutcome, CommitFailure,
-    CommitFingerprint, CommitReceipt, CommitResult, CommitStatus, DatabaseId, RecordPage,
-    StorageMutationOrigin, StorageTransactionId, VersionedPersistence,
+    CommitFingerprint, CommitReceipt, CommitResult, CommitStatus, DatabaseId,
+    RecordCommitPublication, RecordPage, StorageMutationOrigin, StorageTransactionId,
+    VersionedPersistence,
 };
 pub use populations::{
     DiskANNPopulationHeader, DiskANNPopulationOrigin, DiskANNPopulationRecordLayout,

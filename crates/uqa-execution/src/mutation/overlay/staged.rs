@@ -155,17 +155,16 @@ pub(crate) struct StagedRowsView {
 }
 
 impl StagedRowsView {
-    pub(crate) fn read_scope(
+    pub(crate) fn retain_point_reads(
         &self,
+        scope: &mut uqa_storage::mvcc::PrivateRecordReadScope,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<Option<uqa_storage::mvcc::PrivateRecordReadScope>> {
-        self.spilled
-            .as_ref()
-            .map(|view| {
-                view.read_scope(control)
-                    .map_err(uqa_storage::mvcc::VersionError::into_storage_error)
-            })
-            .transpose()
+    ) -> StorageBackendResult<()> {
+        if let Some(view) = &self.spilled {
+            view.retain_point_reads(scope, control)
+                .map_err(uqa_storage::mvcc::VersionError::into_storage_error)?;
+        }
+        Ok(())
     }
 
     /// The row staged for `id`, if any.

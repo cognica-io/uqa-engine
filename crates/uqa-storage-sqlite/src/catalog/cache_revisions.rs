@@ -13,7 +13,7 @@ use super::{quote_sql_identifier, Catalog, OptionalExtension, Result, SQLiteErro
 use crate::mvcc::native::NativeSnapshot;
 use crate::mvcc::native::VECTOR_FIELD_GUARD_PREFIX;
 use uqa_storage::catalog::graph_guards::METADATA_PREFIX as GRAPH_GUARD_PREFIX;
-use uqa_storage::CatalogCacheRevisions;
+use uqa_storage::{mvcc::HeapRetirementKeys, CatalogCacheRevisions};
 
 const METADATA_SCOPES: [(&str, &str); 4] = [
     ("uqa.statistics.maintenance.v1:", "maintenance"),
@@ -22,7 +22,7 @@ const METADATA_SCOPES: [(&str, &str); 4] = [
     ("graph_label_registry::", "graph"),
 ];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum MetadataTriggerFormat {
     TextNames,
     BinaryNames,
@@ -31,6 +31,7 @@ enum MetadataTriggerFormat {
     RelationACLTuples,
     VectorFieldGuards,
     StatisticsExtensions,
+    HeapRetirements,
 }
 
 pub(super) fn metadata_scope(name: &str) -> Option<(&'static str, &str)> {
@@ -43,6 +44,7 @@ pub(super) fn metadata_scope(name: &str) -> Option<(&'static str, &str)> {
     ) || name.starts_with("graph_definition_data_revision::")
         || name.starts_with(GRAPH_GUARD_PREFIX)
         || name.starts_with(VECTOR_FIELD_GUARD_PREFIX)
+        || name.starts_with(HeapRetirementKeys::METADATA_PREFIX)
     {
         return None;
     }
@@ -84,19 +86,20 @@ impl Catalog {
             table,
             has_table_name,
             event,
-            MetadataTriggerFormat::StatisticsExtensions,
+            MetadataTriggerFormat::HeapRetirements,
         )
     }
 
     /// Upgrade known metadata trigger encodings and exclude internal allocation state without altering data or revision history. The caller owns the schema transaction.
     pub(crate) fn upgrade_metadata_cache_triggers(conn: &rusqlite::Connection) -> Result<()> {
-        const UPGRADEABLE_FORMATS: [MetadataTriggerFormat; 6] = [
+        const UPGRADEABLE_FORMATS: [MetadataTriggerFormat; 7] = [
             MetadataTriggerFormat::TextNames,
             MetadataTriggerFormat::BinaryNames,
             MetadataTriggerFormat::AllocationGuards,
             MetadataTriggerFormat::GraphLifetimes,
             MetadataTriggerFormat::RelationACLTuples,
             MetadataTriggerFormat::VectorFieldGuards,
+            MetadataTriggerFormat::StatisticsExtensions,
         ];
         for event in ["INSERT", "DELETE", "UPDATE"] {
             let (name, expected) = Self::cache_revision_trigger("_metadata", false, event);
@@ -216,38 +219,27 @@ fn cache_trigger(
         } else {
             let (kind, name) = revision_scope(table, has_table_name, image, encoding);
             let mut values = if table == "_metadata"
-                && matches!(
-                    encoding,
-                    MetadataTriggerFormat::AllocationGuards
-                        | MetadataTriggerFormat::GraphLifetimes
-                        | MetadataTriggerFormat::RelationACLTuples
-                        | MetadataTriggerFormat::VectorFieldGuards
-                        | MetadataTriggerFormat::StatisticsExtensions
-                ) {
+                && encoding >= MetadataTriggerFormat::AllocationGuards
+            {
                 let prefix = "graph_definition_data_revision::";
                 format!("SELECT {kind}, {name}, 1 WHERE {image}.key NOT IN ('graph_identifier_generation', 'graph_identifier_data_revision') AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{prefix}' AS BLOB)", prefix.len())
             } else {
                 format!("VALUES ({kind}, {name}, 1)")
             };
-            if table == "_metadata"
-                && matches!(
-                    encoding,
-                    MetadataTriggerFormat::GraphLifetimes
-                        | MetadataTriggerFormat::RelationACLTuples
-                        | MetadataTriggerFormat::VectorFieldGuards
-                        | MetadataTriggerFormat::StatisticsExtensions
-                )
-            {
+            if table == "_metadata" && encoding >= MetadataTriggerFormat::GraphLifetimes {
                 write!(values, " AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{GRAPH_GUARD_PREFIX}' AS BLOB)", GRAPH_GUARD_PREFIX.len()).expect("write graph guard exclusion");
             }
-            if table == "_metadata"
-                && matches!(
-                    encoding,
-                    MetadataTriggerFormat::VectorFieldGuards
-                        | MetadataTriggerFormat::StatisticsExtensions
-                )
-            {
+            if table == "_metadata" && encoding >= MetadataTriggerFormat::VectorFieldGuards {
                 write!(values, " AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{VECTOR_FIELD_GUARD_PREFIX}' AS BLOB)", VECTOR_FIELD_GUARD_PREFIX.len()).expect("write vector field guard exclusion");
+            }
+            if table == "_metadata" && encoding >= MetadataTriggerFormat::HeapRetirements {
+                let prefix = HeapRetirementKeys::METADATA_PREFIX;
+                write!(
+                    values,
+                    " AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{prefix}' AS BLOB)",
+                    prefix.len()
+                )
+                .expect("write heap retirement exclusion");
             }
             write!(
                 body,
@@ -271,14 +263,9 @@ fn revision_scope(
     image: &str,
     encoding: MetadataTriggerFormat,
 ) -> (String, String) {
-    let binary_names = !matches!(encoding, MetadataTriggerFormat::TextNames);
-    let relation_acls = matches!(
-        encoding,
-        MetadataTriggerFormat::RelationACLTuples
-            | MetadataTriggerFormat::VectorFieldGuards
-            | MetadataTriggerFormat::StatisticsExtensions
-    );
-    let statistics_extensions = matches!(encoding, MetadataTriggerFormat::StatisticsExtensions);
+    let binary_names = encoding >= MetadataTriggerFormat::BinaryNames;
+    let relation_acls = encoding >= MetadataTriggerFormat::RelationACLTuples;
+    let statistics_extensions = encoding >= MetadataTriggerFormat::StatisticsExtensions;
     match table {
         "_tables" => ("'catalog'".into(), "''".into()),
         "_column_stats" => ("'statistics'".into(), format!("{image}.table_name")),

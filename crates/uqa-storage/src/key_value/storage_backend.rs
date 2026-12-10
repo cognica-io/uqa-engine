@@ -495,6 +495,12 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
     ) -> StorageBackendResult<()> {
         self.store.refresh_transaction_snapshot(cancellation)
     }
+    fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> StorageBackendResult<()> {
+        self.store.refresh_sql_snapshot(cancellation)
+    }
 
     fn in_transaction(&self) -> bool {
         self.store.in_transaction()
@@ -506,6 +512,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
 
     fn change_version(&self) -> StorageBackendResult<Option<u64>> {
         self.store.change_version()
+    }
+
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.store.catalog_change_version()
     }
 
     fn read_view_revision(
@@ -521,8 +531,8 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         // table. The invoking Engine still requires its data-only dirty state.
         Ok(self
             .store
-            .completed_commit()
-            .map(crate::CommittedDataRevision::from_receipt))
+            .completed_publication()
+            .map(crate::CommittedDataRevision::from_publication))
     }
 
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {

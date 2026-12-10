@@ -87,6 +87,10 @@ impl PersistentStorageBackend for CountedStores {
         self.inner.change_version()
     }
 
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.inner.catalog_change_version()
+    }
+
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {
         self.version_probes.fetch_add(1, Ordering::Relaxed);
         self.inner.change_version_monitor_is_nonblocking()

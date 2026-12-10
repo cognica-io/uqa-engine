@@ -280,7 +280,7 @@ impl PersistentEngineInput {
         bindings.attach(engine.as_mut());
         let engine = engine.into_shared()?;
         let backend = engine.storage.backend.as_ref().expect("persistent backend");
-        let version = backend.change_version()?;
+        let version = backend.catalog_change_version()?;
         backend.begin_read_transaction()?;
         backend.pin_transaction_snapshot()?;
         let read_view = backend.read_view_revision()?;
@@ -559,7 +559,7 @@ impl PersistentEngineState {
             if self.read_view == read_view {
                 *engine.epochs.seen_storage_read_view.lock() = read_view;
             }
-            if let Some(version) = backend.change_version()? {
+            if let Some(version) = backend.catalog_change_version()? {
                 engine
                     .epochs
                     .seen_storage_change_version
@@ -567,7 +567,7 @@ impl PersistentEngineState {
             }
         }
         backend.rollback_transaction()?;
-        if backend.change_version()? != self.version {
+        if backend.catalog_change_version()? != self.version {
             engine
                 .epochs
                 .seen_storage_change_version

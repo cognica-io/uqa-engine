@@ -739,6 +739,12 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         self.conn.refresh_transaction_snapshot(cancellation)?;
         Ok(())
     }
+    fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> StorageBackendResult<()> {
+        Ok(self.conn.refresh_sql_snapshot(cancellation)?)
+    }
 
     fn in_transaction(&self) -> bool {
         self.conn.in_transaction()
@@ -750,6 +756,10 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
 
     fn change_version(&self) -> StorageBackendResult<Option<u64>> {
         Ok(self.conn.data_version()?)
+    }
+
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        Ok(self.conn.catalog_change_version()?)
     }
 
     fn read_view_revision(
@@ -766,6 +776,10 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
 
     fn commit_monitor_version(&self) -> StorageBackendResult<Option<u64>> {
         Ok(self.conn.commit_monitor_version()?)
+    }
+
+    fn catalog_monitor_version(&self) -> StorageBackendResult<Option<u64>> {
+        Ok(self.conn.catalog_monitor_version()?)
     }
 
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {

@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Physical reads of the native projection at a snapshot that is the database's latest commit.
+//! Physical reads of native SQL rows and indexes at their retained logical revision.
 //!
-//! Each record commit materializes the native projection in its own physical transaction and advances the database header in that transaction, so a read whose header sequence equals a snapshot's boundary sees the projection of exactly that boundary. A session's private records are not projected: the projection stands in for the snapshot when the session holds none, and a read that knows which private records concern it merges them into the projection.
+//! A record commit updates SQL projections and their revision in one physical transaction. Tuple headers and `MultiXact` members are observed independently. Callers read SQL rows, indexes or graph data here and merge their private changes where applicable.
 
 use rusqlite::Connection;
 use uqa_storage::read_control::StorageReadControl;
@@ -15,7 +15,7 @@ use super::NativeSnapshot;
 use crate::connection::Result;
 
 impl NativeSnapshot {
-    /// Run `read` in one physical read when the native projection holds exactly this snapshot's records. Returns `None` without running it otherwise; the caller then reads the records. `read` must not read this snapshot.
+    /// Run `read` in one physical read when the SQL projection holds this snapshot's rows. Otherwise the caller receives `None` and reads the records. The callback uses the supplied connection.
     pub(crate) fn read_latest_projection<T>(
         &self,
         control: &StorageReadControl,
@@ -29,7 +29,7 @@ impl NativeSnapshot {
         self.read_latest_committed(control, read)
     }
 
-    /// Run `read` in one physical read when this snapshot's committed records are the latest ones, whatever private records the session holds; `read` merges those it concerns itself. Returns `None` without running it otherwise.
+    /// Read the current SQL rows and indexes when they match this snapshot's committed data. The callback merges any relevant private records. A newer SQL commit yields `None`.
     pub(super) fn read_latest_committed<T>(
         &self,
         control: &StorageReadControl,
@@ -43,7 +43,8 @@ impl NativeSnapshot {
         else {
             return Ok(None);
         };
-        let result = snapshot.read_latest(control, |connection| Ok(read(connection)?))?;
+        let result =
+            snapshot.read_latest_sql_projection(control, |connection| Ok(read(connection)?))?;
         self.control.check()?;
         control.check()?;
         Ok(result)

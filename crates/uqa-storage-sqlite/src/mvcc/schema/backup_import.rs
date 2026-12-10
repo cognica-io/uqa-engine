@@ -100,7 +100,7 @@ pub(in crate::mvcc) fn complete(
     transaction
         .execute_batch("ALTER TABLE _uqa_mvcc_metadata RENAME TO _uqa_mvcc_import_metadata")?;
     transaction.execute_batch(TABLES[0].1)?;
-    transaction.execute_batch(&format!("INSERT INTO _uqa_mvcc_metadata SELECT singleton, {RECORD_FORMAT}, database_id, allocated, sequence, mapping, restore_target, receipt_limit, sequence_durable FROM _uqa_mvcc_import_metadata; DROP TABLE _uqa_mvcc_import_metadata;"))?;
+    transaction.execute_batch(&format!("INSERT INTO _uqa_mvcc_metadata SELECT singleton, {RECORD_FORMAT}, database_id, allocated, sequence, mapping, restore_target, receipt_limit, sequence_durable, catalog_sequence FROM _uqa_mvcc_import_metadata; DROP TABLE _uqa_mvcc_import_metadata;"))?;
     for action in ["INSERT", "UPDATE", "DELETE"] {
         transaction.execute_batch(&super::trigger(TABLES[0].0, action).1)?;
     }

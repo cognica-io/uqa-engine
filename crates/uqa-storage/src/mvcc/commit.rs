@@ -227,12 +227,23 @@ pub struct PreparedRecordCommit {
     pub(super) resolved_at: Option<CommitSequence>,
     requirements: Option<Arc<BudgetedVec<RecordRequirement>>>,
     reclamation_epoch: Option<u64>,
+    tuple_metadata: bool,
 }
 
 /// Provider encoding workspace charged to the same allowance as the prepared record.
 pub type RecordEncodingBuffer = BudgetedVec<u8>;
 
 impl PreparedRecordCommit {
+    /// Only the storage tuple directory can certify that these records leave all SQL catalog and row inputs unchanged.
+    pub fn is_tuple_metadata(&self) -> bool {
+        self.tuple_metadata
+    }
+
+    pub(in crate::mvcc) fn for_tuple_metadata(mut self) -> Self {
+        self.tuple_metadata = true;
+        self
+    }
+
     pub fn new(writes: &[RecordWrite<'_>], control: &StorageReadControl) -> VersionResult<Self> {
         control.cancellation().check()?;
         let slots = writes
@@ -440,6 +451,7 @@ impl PreparedRecordCommit {
             resolved_at: None,
             requirements: None,
             reclamation_epoch: None,
+            tuple_metadata: false,
         }
     }
 

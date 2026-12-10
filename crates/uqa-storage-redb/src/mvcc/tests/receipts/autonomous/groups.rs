@@ -149,6 +149,8 @@ fn a_reader_publishes_the_complete_group_in_one_sync_and_old_snapshots_remain_pi
     });
     assert_eq!(backend.write_counts().1, syncs + 1);
     let current = records.snapshot(&control).unwrap();
+    assert!(current.sequence() > original.sequence());
+    assert_eq!(current.catalog_sequence(), original.catalog_sequence());
     for offset in 1..=3 {
         let key = records
             .tuple_mark_record_layout()

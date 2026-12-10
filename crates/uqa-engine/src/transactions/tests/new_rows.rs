@@ -40,6 +40,49 @@ fn count(engine: &Engine, table: &str) -> Value {
         .clone()
 }
 
+#[rstest::rstest]
+fn updating_private_rows_keeps_their_sql_base_across_physical_heap_writes(
+    #[values(0, 1, 2)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = persistent_engine(provider, &directory.path().join("heap-snapshot.db"));
+    writer
+        .sql(
+            "CREATE TABLE items(id integer PRIMARY KEY, value integer)",
+            &[],
+        )
+        .unwrap();
+    writer
+        .sql(
+            "BEGIN; INSERT INTO items VALUES (1, 1), (2, 2); SAVEPOINT inserted",
+            &[],
+        )
+        .unwrap();
+    let backend = writer.storage.backend.as_ref().unwrap();
+    let revision = || backend.read_view_revision().unwrap().unwrap();
+    let before = revision();
+    writer
+        .sql("UPDATE items SET value = value + 1", &[])
+        .unwrap();
+    assert!(
+        revision().same_committed_state(&before),
+        "physical writes rebuilt the SQL transaction"
+    );
+    writer.sql("ROLLBACK TO inserted", &[]).unwrap();
+    backend
+        .refresh_transaction_snapshot(&writer.runtime.cancellation)
+        .unwrap();
+    assert!(
+        !revision().same_committed_state(&before),
+        "raw refresh must expose the new tuple headers"
+    );
+    writer.sql("COMMIT", &[]).unwrap();
+    let rows = writer
+        .sql("SELECT value FROM items ORDER BY id", &[])
+        .unwrap();
+    assert_eq!(super::integer_column(&rows, "value"), [1, 2]);
+}
+
 #[test]
 fn a_new_row_takes_no_lock_of_its_own() {
     for provider in 0..3 {

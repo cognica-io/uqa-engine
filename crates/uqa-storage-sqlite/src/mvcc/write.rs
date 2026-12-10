@@ -7,8 +7,8 @@
 use rusqlite::{params, Connection};
 use uqa_core::memory::{MemoryError, MemoryReservation};
 use uqa_storage::mvcc::{
-    resolve_prepared_receipt, CommitFailure, CommitReceipt, CommitResult, CommitSequence,
-    CommitStatus, DatabaseId, PreparedRecordCommit, StorageTransactionId, VersionError,
+    resolve_prepared_receipt, CommitFailure, CommitReceipt, CommitSequence, CommitStatus,
+    DatabaseId, PreparedRecordCommit, RecordCommitPublication, StorageTransactionId, VersionError,
     VersionResult,
 };
 use uqa_storage::read_control::StorageReadControl;
@@ -163,21 +163,34 @@ pub(super) enum CommitOwner {
     Autonomous(DatabaseId),
 }
 
+/// A caller can share a WAL sync only under a live sequence or physical tuple command.
+#[derive(Clone, Copy)]
+pub(super) enum Durability {
+    Synchronous,
+    Sequence,
+    TupleCommand,
+}
+
 pub(super) fn commit(
     connection: &Connection,
     owner: CommitOwner,
     prepared: &PreparedRecordCommit,
     native: Option<native::NativeRecordNamespace>,
-    sequence_publication: bool,
+    durability: Durability,
     control: &StorageReadControl,
     retain_data_commit: impl FnOnce(CommitReceipt),
-) -> CommitResult {
+) -> Result<RecordCommitPublication, CommitFailure> {
     let rejected = |error: Error| CommitFailure::Rejected(error.into_version());
     let permit = admission::permit(connection, control).map_err(rejected)?;
-    let relaxed = if sequence_publication
-        && native.is_some()
-        && super::sequence_durability::eligible(prepared, control).map_err(rejected)?
-    {
+    let may_defer = match durability {
+        Durability::Synchronous => false,
+        Durability::Sequence => {
+            native.is_some()
+                && super::sequence_durability::eligible(prepared, control).map_err(rejected)?
+        }
+        Durability::TupleCommand => prepared.is_tuple_metadata(),
+    };
+    let relaxed = if may_defer {
         super::synchronization::RelaxedSynchronization::relax(connection, &permit)
             .map_err(rejected)?
     } else {
@@ -194,7 +207,7 @@ pub(super) fn commit(
         CommitOwner::Issued(id) => {
             let status = codec::status(&transaction, id).map_err(rejected)?;
             if let Some(receipt) = resolve_prepared_receipt(status, id, prepared.fingerprint())? {
-                return Ok(receipt);
+                return Ok(receipt.into());
             }
             id
         }
@@ -261,7 +274,10 @@ pub(super) fn commit(
     if preserves_definitions {
         retain_data_commit(receipt);
     }
-    Ok(receipt)
+    Ok(RecordCommitPublication {
+        receipt,
+        previous_catalog: (sequence != current.sequence).then_some(current.catalog_sequence),
+    })
 }
 
 fn stage(
@@ -302,8 +318,8 @@ fn stage(
         }
     }
     connection
-        .prepare_cached("UPDATE _uqa_mvcc_metadata SET sequence = ?1, sequence_durable = CASE WHEN ?2 THEN ?1 ELSE sequence_durable END WHERE singleton = 1")?
-        .execute(params![sequence.as_slice(), synchronized])?;
+        .prepare_cached("UPDATE _uqa_mvcc_metadata SET sequence = ?1, catalog_sequence = CASE WHEN sequence = ?1 THEN catalog_sequence WHEN ?3 THEN coalesce(catalog_sequence, sequence) END, sequence_durable = CASE WHEN ?2 THEN ?1 ELSE sequence_durable END WHERE singleton = 1")?
+        .execute(params![sequence.as_slice(), synchronized, prepared.is_tuple_metadata()])?;
     connection.prepare_cached("UPDATE _uqa_mvcc_transactions SET status = 2, sequence = ?1, fingerprint = ?2 WHERE allocation = ?3")?.execute(params![sequence.as_slice(), receipt.fingerprint.as_slice(), receipt.transaction.allocation().to_be_bytes().as_slice()])?;
     control.cancellation().check().map_err(VersionError::from)?;
     Ok(())

@@ -40,6 +40,7 @@ pub(super) fn capture(
     control.cancellation().check()?;
     let monitor = store.commit_monitor_version()?;
     let mut sequence = CommitSequence::INITIAL;
+    let mut catalog_sequence = CommitSequence::INITIAL;
     let mut reclamation_epoch = 0;
     let mut metadata = None;
     let records = store.snapshots.capture(control, || {
@@ -48,7 +49,9 @@ pub(super) fn capture(
                 let _permit = admission::permit(connection, control)?;
                 let transaction = admission::begin(connection, control)?;
                 native::check_mapping(&transaction, store.native)?;
-                sequence = codec::header(&transaction, store.identity)?.sequence;
+                let header = codec::header(&transaction, store.identity)?;
+                sequence = header.sequence;
+                catalog_sequence = header.catalog_sequence;
                 reclamation_epoch = tombstones::epoch(&transaction)?;
                 let epoch = MetadataEpoch::from_u64(history::epoch(&transaction)?);
                 transaction.execute(
@@ -69,6 +72,8 @@ pub(super) fn capture(
         read::Snapshot {
             store: store.clone(),
             sequence,
+            durable: sequence,
+            catalog_sequence,
             reclamation_epoch,
             monitor: monitor.map(std::sync::atomic::AtomicU64::new),
             table_owners: read::table_owners::TableOwners::default(),

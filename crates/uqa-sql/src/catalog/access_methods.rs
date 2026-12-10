@@ -122,6 +122,11 @@ impl AccessMethod {
         self.index_handler().unique
     }
 
+    /// These methods own the physical vector index of each indexed field.
+    pub fn indexes_vector_fields(self) -> bool {
+        matches!(self, IVF | HNSW | DISKANN)
+    }
+
     /// One-based subphase numbers are local to the selected access method's handler.
     pub fn build_steps(self) -> &'static [IndexBuildStep] {
         self.index_handler().build_steps

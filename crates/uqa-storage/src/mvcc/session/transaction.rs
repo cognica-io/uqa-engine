@@ -6,6 +6,7 @@
 
 mod origin;
 mod refresh;
+pub(super) use refresh::RefreshVisibility;
 mod requirements;
 mod serializable;
 #[cfg(test)]
@@ -62,6 +63,7 @@ pub(super) struct Transaction {
     populations: BudgetedVec<OwnedPopulationMutation>,
     requirements: Requirements,
     outcome: Option<CommitErrorOutcome>,
+    previous_catalog: Option<CommitSequence>,
     savepoints: BudgetedVec<Savepoint>,
     serializable: Option<super::SerializableReadContext>,
     completion: Option<crate::mvcc::TransactionOutcome>,
@@ -80,9 +82,14 @@ impl Transaction {
             || self.notification.is_some()
     }
 
-    pub(super) fn committed_receipt(&self) -> Option<super::super::CommitReceipt> {
+    pub(super) fn committed_publication(&self) -> Option<crate::mvcc::RecordCommitPublication> {
         match self.outcome {
-            Some(CommitErrorOutcome::Committed(receipt)) => Some(receipt),
+            Some(CommitErrorOutcome::Committed(receipt)) => {
+                Some(crate::mvcc::RecordCommitPublication {
+                    receipt,
+                    previous_catalog: self.previous_catalog,
+                })
+            }
             _ => None,
         }
     }
@@ -101,11 +108,14 @@ impl Transaction {
         Ok(transaction)
     }
 
-    /// The commit monitor value and sequence of this transaction's committed snapshot, when its provider has a monitor.
-    pub(super) fn captured(&self) -> Option<(u64, crate::mvcc::CommitSequence)> {
-        self.committed
-            .commit_monitor()
-            .map(|monitor| (monitor, self.committed.sequence()))
+    /// The monitor and both generations must describe the same committed snapshot.
+    pub(super) fn captured(&self) -> Option<(u64, super::CommittedSequences)> {
+        self.committed.commit_monitor().map(|monitor| {
+            (
+                monitor,
+                super::CommittedSequences::from_snapshot(&*self.committed),
+            )
+        })
     }
 
     pub(super) fn at_snapshot(
@@ -130,6 +140,7 @@ impl Transaction {
             populations: BudgetedVec::new(control.memory()),
             requirements: Requirements::new(control.memory()),
             outcome: None,
+            previous_catalog: None,
             savepoints: BudgetedVec::new(control.memory()),
             serializable: None,
             completion: None,
@@ -686,16 +697,17 @@ impl Transaction {
             .expect("prepared once");
         #[cfg(feature = "test-support")]
         let published = crate::test_support::commit(allocation, || {
-            persistence.commit(allocation, prepared, control)
+            persistence.commit_with_catalog_revision(allocation, prepared, control)
         });
         #[cfg(not(feature = "test-support"))]
-        let published = persistence.commit(allocation, prepared, control);
+        let published = persistence.commit_with_catalog_revision(allocation, prepared, control);
         match published {
-            Ok(receipt)
-                if receipt.transaction == allocation
-                    && receipt.fingerprint == prepared.fingerprint() =>
+            Ok(publication)
+                if publication.receipt.transaction == allocation
+                    && publication.receipt.fingerprint == prepared.fingerprint() =>
             {
-                self.outcome = Some(CommitErrorOutcome::Committed(receipt));
+                self.previous_catalog = publication.previous_catalog;
+                self.outcome = Some(CommitErrorOutcome::Committed(publication.receipt));
                 Ok(true)
             }
             Ok(_) => {

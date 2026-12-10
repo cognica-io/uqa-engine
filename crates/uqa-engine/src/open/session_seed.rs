@@ -28,7 +28,7 @@ impl Engine {
             .backend
             .as_ref()
             .expect("persistent session source");
-        let before = source_backend.change_version()?;
+        let before = source_backend.catalog_change_version()?;
         if !before.is_some_and(|version| {
             version
                 == self
@@ -74,8 +74,10 @@ impl Engine {
         }
         // Compare the source monitor with itself: providers need not use
         // comparable generation numbers across independent monitor handles.
-        let session_version = storage.backend.change_version()?;
-        if before != source_backend.change_version()? || epochs != self.epochs.published_epochs() {
+        let session_version = storage.backend.catalog_change_version()?;
+        if before != source_backend.catalog_change_version()?
+            || epochs != self.epochs.published_epochs()
+        {
             return Ok(None);
         }
         if let Some(version) = session_version {
