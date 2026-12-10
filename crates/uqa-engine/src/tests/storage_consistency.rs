@@ -111,7 +111,6 @@ struct PortalSnapshotProbeStore {
     row_reads: Arc<std::sync::atomic::AtomicUsize>,
     field_reads: Arc<std::sync::atomic::AtomicUsize>,
     doc_id_calls: Arc<std::sync::atomic::AtomicUsize>,
-    after_id_batch: Option<Arc<dyn Fn(DocId) + Send + Sync>>,
     catalog_was_unlocked: Arc<std::sync::atomic::AtomicBool>,
     tables: std::sync::Weak<crate::state::TableRegistry>,
 }
@@ -130,7 +129,6 @@ impl PortalSnapshotProbeStore {
             row_reads: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             field_reads: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             doc_id_calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            after_id_batch: None,
             catalog_was_unlocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             tables: Arc::downgrade(&engine.storage.tables),
         }
@@ -229,9 +227,6 @@ impl DocumentStore for PortalSnapshotProbeStore {
     }
 
     fn next_doc_ids(&self, after: Option<DocId>, limit: usize) -> StorageBackendResult<Vec<DocId>> {
-        if let (Some(after), Some(observe)) = (after, &self.after_id_batch) {
-            observe(after);
-        }
         self.doc_id_calls
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let start = after.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);

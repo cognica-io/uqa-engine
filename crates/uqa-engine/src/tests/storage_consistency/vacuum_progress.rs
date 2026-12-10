@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Engine, PortalSnapshotProbeStore};
+use super::Engine;
 use crate::tests::providers::Provider;
 use std::{
     sync::{mpsc, Arc},
@@ -246,18 +246,8 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     });
     let table = worker.table("vacuumed").unwrap().unwrap();
     let oid = table.relation_oids().relation;
-    let mut probe = PortalSnapshotProbeStore::from_table(&worker, "vacuumed");
     let (pause, paused) = mpsc::channel();
     let (release, released) = mpsc::channel();
-    let resume = parking_lot::Mutex::new(Some(released));
-    probe.after_id_batch = Some(Arc::new(move |_| {
-        if let Some(resume) = resume.lock().take() {
-            if pause.send(()).is_ok() {
-                let _ = resume.recv();
-            }
-        }
-    }));
-    *table.document_store.write() = uqa_storage::StorageHandle::new(Box::new(probe));
     let pid = worker.backend_process_id();
     let token = worker.cancellation_token();
     let session = Arc::clone(&worker.session);
@@ -273,13 +263,18 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     let running = Arc::clone(&worker);
     let (completed, completion) = mpsc::channel();
     let work = std::thread::spawn(move || {
+        Engine::on_next_vacuum_block(move || {
+            if pause.send(()).is_ok() {
+                let _ = released.recv();
+            }
+        });
         let result = running.sql("VACUUM vacuumed", &[]);
         completed.send(()).unwrap();
         result
     });
     paused
         .recv_timeout(Duration::from_secs(30))
-        .expect("VACUUM to read its second page of document IDs");
+        .expect("VACUUM to publish the scanned heap block");
     let active = progress().unwrap();
     let rows = clients
         .as_ref()

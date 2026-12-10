@@ -11,6 +11,22 @@ use uqa_core::Value;
 use uqa_execution::catalog::activity::BackendActivitySource;
 use uqa_sql::SQLParam;
 
+thread_local! {
+    static NEXT_BLOCK: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
+}
+
+impl Engine {
+    pub(crate) fn on_next_vacuum_block(observer: impl FnOnce() + 'static) {
+        assert!(NEXT_BLOCK.replace(Some(Box::new(observer))).is_none());
+    }
+}
+
+pub(super) fn observe_scanned_block() {
+    if let Some(observe) = NEXT_BLOCK.take() {
+        observe();
+    }
+}
+
 struct ObservedVacuum<'a, F> {
     publisher: SessionVacuumProgress<'a>,
     sample: F,

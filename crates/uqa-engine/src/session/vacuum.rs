@@ -107,6 +107,8 @@ impl ScanProgress for SessionVacuumProgress<'_> {
     fn visited_blocks(&self, count: i64) {
         self.activity
             .update(|report| report.parameters[Parameter::HeapBlocksScanned as usize] = count);
+        #[cfg(test)]
+        tests::observe_scanned_block();
     }
 
     fn end_relation(&self, _child: Option<u32>, blocks: i64) {
