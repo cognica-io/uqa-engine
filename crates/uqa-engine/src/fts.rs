@@ -428,26 +428,7 @@ impl Engine {
         let unused = inserted.is_unused().then(|| t.document_id_namespace());
         let mut store = t.document_store.write();
         let stored = uqa_storage::StoredDocument::with_metadata(document, metadata);
-        t.tuple_versions.install_document(
-            t.document_id_namespace(),
-            doc_id,
-            metadata,
-            &self.query_retention_control()?,
-            || {
-                match unused {
-                    Some(namespace) => store.put_stored_unused(doc_id, stored, namespace),
-                    None => store.put_stored(doc_id, stored),
-                }
-                .map_err(|err| crate::table_storage::document_store_write_error(&err))
-            },
-        )?;
-        if let (Some(catalog), Some(location)) =
-            (self.serialized_tuple_catalog(&t), metadata.tuple_location())
-        {
-            t.document_id_namespace()
-                .publish_tuple_location(catalog, location, &self.query_retention_control()?)
-                .map_err(|error| crate::table_storage::document_store_write_error(&error))?;
-        }
+        self.put_document_version(&t, store.as_mut(), doc_id, stored, unused)?;
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
         }

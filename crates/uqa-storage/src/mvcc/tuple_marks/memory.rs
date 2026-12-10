@@ -101,9 +101,7 @@ impl MemoryTupleVersions {
         let key = (table, location);
         let previous = self.marks.get(&key).copied();
         let record = origin
-            .bind(previous.or_else(|| {
-                inherited.map(|xmax| super::TupleMarkChange::Lock(xmax).apply(None).into())
-            }))
+            .install(previous, inherited)
             .map_err(VersionError::into_storage_error)?;
         let insertion = (previous != Some(record))
             .then(|| self.marks.prepare_insert(key, 0))
@@ -202,7 +200,45 @@ impl MemoryCaptureSource for MemoryTupleVersions {
     }
 }
 
+impl super::TupleVersionDirectory for MemoryCaptureCell<MemoryTupleVersions> {
+    fn install_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        origin: TupleVersionOrigin,
+        inherited: Option<super::TupleXmax>,
+        _command: Option<&super::TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.write_with_control(control)?
+            .prepare_installation(table, location, origin, inherited)?();
+        Ok(())
+    }
+
+    fn visit_records(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+        visit: &mut super::TupleVersionVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        let saved = self.read_with_control(control)?.freeze(control)?;
+        let mut after = None;
+        while let Some((location, record)) = saved.next_record(table, after)? {
+            control.check()?;
+            if !visit(location, record)? {
+                break;
+            }
+            after = Some(location);
+        }
+        control.check()
+    }
+}
+
 impl TupleVersionMarks for MemoryCaptureCell<MemoryTupleVersions> {
+    fn installations(&self) -> Option<&dyn super::TupleVersionDirectory> {
+        Some(self)
+    }
+
     fn read_mark(
         &self,
         table: DocumentIdNamespace,

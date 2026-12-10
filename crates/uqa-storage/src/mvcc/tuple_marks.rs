@@ -145,8 +145,32 @@ impl TupleMarkChange {
     }
 }
 
+/// One installed heap slot from a stable snapshot of a table generation. Returning false stops the scan.
+pub type TupleVersionVisitor<'a> =
+    dyn FnMut(TupleLocation, TupleVersionRecord) -> StorageBackendResult<bool> + 'a;
+
+/// Address and payload of installed slots in a physical record family.
+pub trait TupleDirectoryRecordLayout {
+    fn prefix(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>>;
+
+    fn decode_entry(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<(TupleLocation, TupleVersionRecord)>;
+}
+
 /// Physical record addressing and encoding. Object, storage generation and tuple address together select a single physical version across relation renames and rewrites.
 pub trait TupleMarkRecordLayout: Send + Sync {
+    fn directory(&self) -> Option<&dyn TupleDirectoryRecordLayout> {
+        None
+    }
+
     fn key(
         &self,
         table: DocumentIdNamespace,
@@ -190,6 +214,27 @@ pub trait TupleMarkRecordLayout: Send + Sync {
     }
 }
 
+/// Physical installations retain their origins after rollback and remain visible to maintenance and backup.
+pub trait TupleVersionDirectory: Send + Sync {
+    fn install_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        origin: TupleVersionOrigin,
+        inherited: Option<TupleXmax>,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()>;
+
+    /// Visit this generation's installed slots from one snapshot. Visit order depends on the provider. The visitor must not re-enter storage.
+    fn visit_records(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+        visit: &mut TupleVersionVisitor<'_>,
+    ) -> StorageBackendResult<()>;
+}
+
 /// Read or publish the physical header independently of the caller's logical data snapshot. Updating a mark never publishes the caller's private rows.
 pub trait TupleVersionMarks: Send + Sync {
     /// Open a scope for preparing independent physical retirements. A returned command must publish its prepared prefix before the SQL command reports its outcome.
@@ -224,6 +269,11 @@ pub trait TupleVersionMarks: Send + Sync {
         location: TupleLocation,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<TupleVersionMark>>;
+
+    /// Write the slot independently of logical transaction undo when the provider retains installed row versions.
+    fn installations(&self) -> Option<&dyn TupleVersionDirectory> {
+        None
+    }
 
     /// Read the physical header and its row identity when supplied by this provider.
     fn read_record(

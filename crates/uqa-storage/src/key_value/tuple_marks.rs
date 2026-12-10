@@ -74,7 +74,33 @@ impl KeyValueTupleMarkRecords {
     }
 }
 
+impl crate::mvcc::TupleDirectoryRecordLayout for KeyValueTupleMarkRecords {
+    fn prefix(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        Self::table_prefix(table, control)
+    }
+
+    fn decode_entry(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<(TupleLocation, TupleVersionRecord)> {
+        Ok((
+            Self::address(key)?.1,
+            self.decode_record(key, value, control)?,
+        ))
+    }
+}
+
 impl TupleMarkRecordLayout for KeyValueTupleMarkRecords {
+    fn directory(&self) -> Option<&dyn crate::mvcc::TupleDirectoryRecordLayout> {
+        Some(self)
+    }
+
     fn key(
         &self,
         table: DocumentIdNamespace,

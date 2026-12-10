@@ -48,10 +48,11 @@ mod test_support;
 mod tombstones;
 mod tuple_marks;
 pub use tuple_marks::{
-    CapturedTupleVersions, MemoryTupleVersions, PreparedTupleRetirement, TupleMarkChange,
-    TupleMarkRecordLayout, TupleMarkWrite, TupleRetirementCommand, TupleRetirementEntries,
-    TupleRetirementPublication, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin,
-    TupleVersionRecord, TupleXmax,
+    CapturedTupleVersions, MemoryTupleVersions, PreparedTupleRetirement,
+    TupleDirectoryRecordLayout, TupleMarkChange, TupleMarkRecordLayout, TupleMarkWrite,
+    TupleRetirementCommand, TupleRetirementEntries, TupleRetirementPublication,
+    TupleVersionDirectory, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin,
+    TupleVersionRecord, TupleVersionVisitor, TupleXmax,
 };
 mod types;
 mod vector;

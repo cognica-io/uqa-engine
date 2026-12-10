@@ -168,6 +168,11 @@ pub trait AutonomousRecordWriter: Send + Sync {
         Ok(())
     }
 
+    /// Make prepared headers in this table generation visible before a directory snapshot.
+    fn before_tuple_scan(&self, _prefix: &[u8]) -> VersionResult<()> {
+        Ok(())
+    }
+
     /// Inclusive range of consecutive durable revisions containing only certified tuple records.
     fn committed_retirements(&self) -> Option<std::ops::RangeInclusive<CommitSequence>> {
         None

@@ -243,33 +243,30 @@ fn physical_record(db: &Engine, location: TupleLocation) -> Option<TupleVersionR
         .unwrap()
 }
 
-fn memory_heap_and_rows(
+fn heap_and_rows(
     db: &Engine,
 ) -> (
     BTreeMap<TupleLocation, TupleVersionRecord>,
     Vec<uqa_sql::ResultRow>,
 ) {
-    use uqa_storage::memory_capture::MemoryCaptureSource;
-
     let state = db.require_table("located").unwrap();
-    let crate::state::TableTupleVersions::Memory(versions) = &state.tuple_versions else {
-        unreachable!()
-    };
     let table = state.document_id_namespace();
     let control = StorageReadControl::with_limit(4 << 20);
-    let saved = versions.read().freeze(&control).unwrap();
+    let headers = db.storage.tuple_mark_writer(&state.tuple_versions).unwrap();
     let mut records = BTreeMap::new();
-    let mut after = None;
-    while let Some((location, record)) = saved.next_record(table, after).unwrap() {
+    headers
+        .installations()
+        .unwrap()
+        .visit_records(table, &control, &mut |location, record| {
+            assert!(records.insert(location, record).is_none());
+            Ok(true)
+        })
+        .unwrap();
+    for (&location, record) in &records {
         assert_eq!(
-            state
-                .tuple_versions
-                .read_mark(table, location, &control)
-                .unwrap(),
+            headers.read_mark(table, location, &control).unwrap(),
             record.mark()
         );
-        records.insert(location, record);
-        after = Some(location);
     }
     let live = db
         .sql("SELECT id,n,ctid,xmin FROM located ORDER BY id", &[])
@@ -278,10 +275,16 @@ fn memory_heap_and_rows(
     (records, live)
 }
 
-#[test]
-fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rollback() {
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restore_preserves_installed_versions_after_statement_and_savepoint_rollback(
+    #[case] provider: Provider,
+) {
     let ((initial, before), (changed, after)) = compare_full_and_incremental_restores(
-        Provider::Memory,
+        provider,
         |db| {
             db.sql(
                 "CREATE TABLE located(id integer PRIMARY KEY, n integer CHECK(n>0));
@@ -315,7 +318,7 @@ fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rol
                     BEGIN; SELECT id FROM located WHERE id=1 FOR UPDATE; COMMIT", &[]).unwrap();
             db.sql("VACUUM (INDEX_CLEANUP OFF) located", &[]).unwrap();
         },
-        memory_heap_and_rows,
+        heap_and_rows,
     );
     assert_eq!(before, after);
     assert_eq!(initial.len(), 2);
@@ -359,13 +362,20 @@ fn memory_restore_preserves_installed_versions_after_statement_and_savepoint_rol
 #[case::expression("INSERT INTO located VALUES (2,0)", Some("22012"), Some(2))]
 #[case::view_check("INSERT INTO visible VALUES (2,3)", Some("44000"), Some(2))]
 #[case::merge("MERGE INTO located USING (VALUES (2,1)) AS s(id,n) ON false WHEN NOT MATCHED THEN INSERT (id,n) VALUES (s.id,s.n)", Some("23505"), Some(2))]
-fn memory_restores_the_heap_insert_at_the_point_of_index_validation(
+fn restores_the_heap_insert_at_the_point_of_index_validation(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
     #[case] statement: &str,
     #[case] sqlstate: Option<&str>,
     #[case] installed: Option<DocId>,
 ) {
     let ((initial, before), (mut changed, after)) = compare_full_and_incremental_restores(
-        Provider::Memory,
+        provider,
         |db| {
             db.sql(
                 "CREATE TABLE located(id integer PRIMARY KEY, n integer UNIQUE CHECK(n>=0));
@@ -384,7 +394,7 @@ fn memory_restores_the_heap_insert_at_the_point_of_index_validation(
                 None => assert_eq!(result.unwrap().affected_rows, 0),
             }
         },
-        memory_heap_and_rows,
+        heap_and_rows,
     );
     assert_eq!(before, after);
     assert_eq!(initial.len(), 1);
@@ -402,13 +412,17 @@ fn memory_restores_the_heap_insert_at_the_point_of_index_validation(
     }
 }
 
-#[test]
-fn memory_restore_preserves_the_locker_inherited_by_a_rolled_back_replacement() {
-    use uqa_storage::mvcc::{TupleMarkChange, TupleVersionOrigin};
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restore_preserves_the_locker_inherited_by_a_rolled_back_replacement(#[case] provider: Provider) {
+    use uqa_storage::mvcc::{MultiXactStatus, TupleMarkChange, TupleVersionOrigin, TupleXmax};
 
     let destination = std::cell::OnceCell::new();
     let ((before, absent), (after, physical)) = compare_full_and_incremental_restores(
-        Provider::Memory,
+        provider,
         |db| {
             db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); CREATE INDEX located_n ON located(n); INSERT INTO located VALUES (1,9)", &[]).unwrap();
         },
@@ -419,10 +433,13 @@ fn memory_restore_preserves_the_locker_inherited_by_a_rolled_back_replacement() 
             )
             .unwrap();
             let row = metadata(db, 1).unwrap();
-            assert_eq!(
-                row.tuple_xmin(),
-                row.tuple_xmax().map(|xmax| xmax.raw().get())
-            );
+            let projected = db
+                .sql(
+                    "SELECT xmin::text=xmax::text AS inherited FROM located WHERE id=1",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(projected.rows[0]["inherited"], Value::Bool(true));
             destination
                 .set((row.tuple_location().unwrap(), row))
                 .unwrap();
@@ -447,9 +464,13 @@ fn memory_restore_preserves_the_locker_inherited_by_a_rolled_back_replacement() 
         record.origin(),
         Some(TupleVersionOrigin::from_document(1, row))
     );
+    let locker = TupleXmax::single(
+        row.tuple_xmin().unwrap().try_into().unwrap(),
+        MultiXactStatus::ForKeyShare,
+    );
     assert_eq!(
         record.mark(),
-        Some(TupleMarkChange::Lock(row.tuple_xmax().unwrap()).apply(None))
+        Some(TupleMarkChange::Lock(locker).apply(None))
     );
 }
 
@@ -464,13 +485,20 @@ fn memory_restore_preserves_the_locker_inherited_by_a_rolled_back_replacement() 
 )]
 #[case::view("UPDATE visible SET n=3 WHERE id=1", "44000", Some(1))]
 #[case::check("UPDATE located SET n=-1 WHERE id=1", "23514", None)]
-fn memory_restores_both_physical_versions_of_a_rejected_update(
+fn restores_both_physical_versions_of_a_rejected_update(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
     #[case] statement: &str,
     #[case] sqlstate: &str,
     #[case] replacement: Option<DocId>,
 ) {
     let ((initial, before), (mut changed, after)) = compare_full_and_incremental_restores(
-        Provider::Memory,
+        provider,
         |db| {
             db.sql(
                 "CREATE TABLE located(id int PRIMARY KEY, n int UNIQUE CHECK(n>=0));
@@ -486,7 +514,7 @@ fn memory_restores_both_physical_versions_of_a_rejected_update(
                 Some(sqlstate)
             );
         },
-        memory_heap_and_rows,
+        heap_and_rows,
     );
     assert_eq!(before, after);
     let mut retiring_xid = None;
@@ -583,6 +611,53 @@ fn index_evaluation_precedes_view_checks_and_survives_restore(
         (&after[1]["id"], &after[1]["n"]),
         (&Value::Int(3), &Value::Int(3))
     );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn savepoint_rollback_preserves_installed_heap_versions_through_restore(
+    #[case] provider: Provider,
+) {
+    let abandoned = std::cell::Cell::new(None);
+    let ((initial, _, before), (changed, records, after)) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); INSERT INTO located VALUES(1,10)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("BEGIN; SAVEPOINT before_changes; INSERT INTO located VALUES(2,20); UPDATE located SET n=11 WHERE id=1", &[]).unwrap();
+            abandoned.set(Some([metadata(db, 2).unwrap(), metadata(db, 1).unwrap()]));
+            db.sql("ROLLBACK TO before_changes; COMMIT", &[]).unwrap();
+        },
+        |db| {
+            let live = physical_record(db, location(db, 1));
+            let installed = abandoned.get().map_or([None; 2], |headers| {
+                headers.map(|header| physical_record(db, header.tuple_location().unwrap()))
+            });
+            let rows = db
+                .sql("SELECT id,n,ctid,xmin FROM located ORDER BY id", &[])
+                .unwrap()
+                .rows;
+            (live, installed, rows)
+        },
+    );
+    assert_eq!(before, after);
+    let initial = initial.expect("the original insertion has a physical origin");
+    assert!(initial.mark().is_none());
+    let changed = changed.unwrap();
+    assert_eq!(changed.origin(), initial.origin());
+    assert!(changed.mark().unwrap().retiring_command.is_some());
+    for ((document, header), record) in [2, 1]
+        .into_iter()
+        .zip(abandoned.get().unwrap())
+        .zip(records)
+    {
+        let expected = uqa_storage::mvcc::TupleVersionOrigin::from_document(document, header);
+        assert_eq!(record, Some(TupleVersionRecord::Installed(expected)));
+    }
 }
 
 #[rstest::rstest]

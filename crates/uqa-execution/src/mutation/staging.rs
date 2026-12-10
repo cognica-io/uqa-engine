@@ -47,6 +47,7 @@ pub trait MutationCommandRows {
         table: &str,
         doc_id: DocId,
         metadata: DocumentMetadata,
+        command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError>;
 
     /// Form the index entries while subqueries can still observe the command's previous rows.
@@ -73,7 +74,7 @@ pub trait MutationCommandRows {
     ) -> Result<(), SQLError> {
         let document = document
             .map(|(fields, metadata)| {
-                self.install_tuple(table, doc_id, metadata)?;
+                self.install_tuple(table, doc_id, metadata, None)?;
                 self.index_command_row(table, fields, metadata)
             })
             .transpose()?;
@@ -110,7 +111,8 @@ impl MutationStagingContext<'_> {
         metadata: DocumentMetadata,
         previous: Option<(DocId, &Document)>,
     ) -> Result<CommandStoredDocument, SQLError> {
-        self.commands.install_tuple(table, id, metadata)?;
+        self.commands
+            .install_tuple(table, id, metadata, self.retirements)?;
         validate_key_constraints_with_previous(
             self.constraints,
             table,

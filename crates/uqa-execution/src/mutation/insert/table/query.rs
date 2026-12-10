@@ -65,42 +65,52 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
         control,
     )?);
     let overlay = MutationOverlayScope::new(mutation.state);
-    match source {
-        Source::Query(query) => {
-            let mut scope = consumer
-                .state
-                .borrow()
-                .snapshot_scope
-                .copy_with_control(control)?;
-            scope.enable_command_progress_streaming();
-            crate::query::statement::execute_query_plan_output(
-                &read_context.query,
-                query,
-                params,
-                &mut scope,
-                QueryOutputMode::RowConsumer(Rc::new(
-                    crate::mutation::insert::source::binding::InsertSelectOutput {
-                        binding: mutation.insert_consumers,
-                        policies,
-                        destination: preparation.returning.destination,
-                        consumer: Rc::clone(&consumer),
-                    },
-                )),
-            )?;
+    let query = match &source {
+        Source::Query(plan) => Some(*plan),
+        Source::Copy(_) => None,
+    };
+    super::with_insert_headers(context, stmt, policies, query, control, |command| {
+        match source {
+            Source::Query(query) => {
+                let mut scope = consumer
+                    .state
+                    .borrow()
+                    .snapshot_scope
+                    .copy_with_control(control)?;
+                scope.enable_command_progress_streaming();
+                crate::query::statement::execute_query_plan_output(
+                    &read_context.query,
+                    query,
+                    params,
+                    &mut scope,
+                    QueryOutputMode::RowConsumer(Rc::new(
+                        crate::mutation::insert::source::binding::InsertSelectOutput {
+                            binding: mutation.insert_consumers,
+                            policies,
+                            destination: preparation.returning.destination,
+                            headers: command,
+                            consumer: Rc::clone(&consumer),
+                        },
+                    )),
+                )?;
+            }
+            Source::Copy(rows) => {
+                let mut read_context = **read_context;
+                read_context.mutation.preparation.staging.retirements = command;
+                let services = read_context.insert_source();
+                consumer.begin(services, rows.schema.columns(), &rows.schema)?;
+                super::super::copy::run(
+                    &read_context,
+                    &mut consumer.state.borrow_mut(),
+                    rows,
+                    policies,
+                    preparation.returning.destination,
+                    control,
+                )?;
+            }
         }
-        Source::Copy(rows) => {
-            let services = read_context.insert_source();
-            consumer.begin(services, rows.schema.columns(), &rows.schema)?;
-            super::super::copy::run(
-                read_context,
-                &mut consumer.state.borrow_mut(),
-                rows,
-                policies,
-                preparation.returning.destination,
-                control,
-            )?;
-        }
-    }
+        Ok(())
+    })?;
     let prepared = consumer.take_prepared()?;
     let published = overlay.finish();
     finish(request, prepared, published)

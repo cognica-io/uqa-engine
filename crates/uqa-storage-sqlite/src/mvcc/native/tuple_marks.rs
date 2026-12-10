@@ -14,7 +14,10 @@ use rusqlite::types::ValueRef;
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 use uqa_storage::{
     document_store::identifiers::DocumentIdNamespace,
-    mvcc::{TupleMarkRecordLayout, TupleVersionMark, TupleVersionRecord, VersionResult},
+    mvcc::{
+        TupleDirectoryRecordLayout, TupleMarkRecordLayout, TupleVersionMark, TupleVersionRecord,
+        VersionResult,
+    },
     read_control::StorageReadControl,
 };
 
@@ -32,21 +35,53 @@ pub(super) const LAYOUT: NativeRecordLayout = NativeRecordLayout {
 
 pub(in crate::mvcc) struct NativeTupleMarkRecords;
 
-impl TupleMarkRecordLayout for NativeTupleMarkRecords {
-    fn key(
-        &self,
-        table: DocumentIdNamespace,
-        location: TupleLocation,
-        control: &StorageReadControl,
-    ) -> VersionResult<BudgetedVec<u8>> {
+impl NativeTupleMarkRecords {
+    fn owner(table: DocumentIdNamespace) -> VersionResult<NativeRecordIdentity> {
         NativeRecordIdentity::new(
             Family::TupleMarks,
             NativeRecordOwner::Object {
                 identity: table.object,
                 generation: table.generation,
             },
-        )?
-        .encode_key(&[ValueRef::Blob(&location.to_le_bytes())], control)
+        )
+    }
+}
+
+impl TupleDirectoryRecordLayout for NativeTupleMarkRecords {
+    fn prefix(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        Self::owner(table)?.encode_prefix(&[], control)
+    }
+
+    fn decode_entry(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<(TupleLocation, TupleVersionRecord)> {
+        let (identity, columns) = decode_record(key, value, control)?;
+        if identity.family() != Family::TupleMarks {
+            return Err(invalid("expected a native tuple mark"));
+        }
+        decode_values(&columns)
+    }
+}
+
+impl TupleMarkRecordLayout for NativeTupleMarkRecords {
+    fn directory(&self) -> Option<&dyn TupleDirectoryRecordLayout> {
+        Some(self)
+    }
+
+    fn key(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        Self::owner(table)?.encode_key(&[ValueRef::Blob(&location.to_le_bytes())], control)
     }
 
     fn encode(
@@ -93,25 +128,21 @@ impl TupleMarkRecordLayout for NativeTupleMarkRecords {
         value: &[u8],
         control: &StorageReadControl,
     ) -> VersionResult<TupleVersionRecord> {
-        let (identity, columns) = decode_record(key, value, control)?;
-        if identity.family() != Family::TupleMarks {
-            return Err(invalid("expected a native tuple mark"));
-        }
-        decode_values(&columns)
+        self.decode_entry(key, value, control)
+            .map(|(_, record)| record)
     }
 }
 
-pub(super) fn decode_values(values: &[ValueRef<'_>]) -> VersionResult<TupleVersionRecord> {
+pub(super) fn decode_values(
+    values: &[ValueRef<'_>],
+) -> VersionResult<(TupleLocation, TupleVersionRecord)> {
     let [_, _, ValueRef::Blob(location), ValueRef::Blob(mark)] = values else {
         return Err(invalid("invalid native tuple mark columns"));
     };
-    if (*location)
+    let location = (*location)
         .try_into()
         .ok()
         .and_then(TupleLocation::from_le_bytes)
-        .is_none()
-    {
-        return Err(invalid("invalid native tuple mark location"));
-    }
-    TupleVersionRecord::decode(mark)
+        .ok_or_else(|| invalid("invalid native tuple mark location"))?;
+    Ok((location, TupleVersionRecord::decode(mark)?))
 }

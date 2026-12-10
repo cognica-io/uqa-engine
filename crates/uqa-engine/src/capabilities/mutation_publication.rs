@@ -210,12 +210,14 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         table: &str,
         doc_id: DocId,
         metadata: uqa_storage::DocumentMetadata,
+        command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError> {
         let state = self.require_table(table)?;
-        state.tuple_versions.install_document(
-            state.document_id_namespace(),
+        self.storage.install_document(
+            &state,
             doc_id,
             metadata,
+            command,
             &self.query_retention_control()?,
             || Ok(()),
         )

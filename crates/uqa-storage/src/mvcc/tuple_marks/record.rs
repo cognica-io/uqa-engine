@@ -27,6 +27,17 @@ impl TupleVersionOrigin {
         }
     }
 
+    /// Attach this slot to its inserting row. A lock already published at this address wins over the lock inherited when the row was formed.
+    pub(in crate::mvcc) fn install(
+        self,
+        previous: Option<TupleVersionRecord>,
+        inherited: Option<TupleXmax>,
+    ) -> VersionResult<TupleVersionRecord> {
+        self.bind(previous.or_else(|| {
+            inherited.map(|xmax| super::TupleMarkChange::Lock(xmax).apply(None).into())
+        }))
+    }
+
     pub(super) fn bind(
         self,
         previous: Option<TupleVersionRecord>,

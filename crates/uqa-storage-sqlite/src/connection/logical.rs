@@ -10,7 +10,8 @@ use std::num::NonZeroU32;
 use uqa_storage::document_store::identifiers::DocumentIdNamespace;
 use uqa_storage::mvcc::{
     DatabaseId, MultiXactMembers, MultiXactStore, TupleMarkWrite, TupleRetirementCommand,
-    TupleVersionMark, TupleVersionMarks, TupleVersionRecord, VersionError, VersionedSessionOptions,
+    TupleVersionDirectory, TupleVersionMark, TupleVersionMarks, TupleVersionRecord, VersionError,
+    VersionedSessionOptions,
 };
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::StorageBackendResult;
@@ -54,6 +55,33 @@ impl MultiXactStore for ManagedConnection {
     }
 }
 
+impl TupleVersionDirectory for ManagedConnection {
+    fn install_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: uqa_core::TupleLocation,
+        origin: uqa_storage::mvcc::TupleVersionOrigin,
+        inherited: Option<uqa_storage::mvcc::TupleXmax>,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        self.with_tuple_header_store(control, |session| {
+            session.install_record(table, location, origin, inherited, command, control)
+        })
+    }
+
+    fn visit_records(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+        visit: &mut uqa_storage::mvcc::TupleVersionVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        self.with_tuple_header_store(control, |session| {
+            session.visit_records(table, control, visit)
+        })
+    }
+}
+
 impl TupleVersionMarks for ManagedConnection {
     fn committed_tuple_metadata(
         &self,
@@ -63,6 +91,10 @@ impl TupleVersionMarks for ManagedConnection {
             .logical
             .get()?
             .committed_tuple_metadata(database)
+    }
+
+    fn installations(&self) -> Option<&dyn TupleVersionDirectory> {
+        Some(self)
     }
 
     fn read_mark(

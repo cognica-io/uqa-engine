@@ -15,7 +15,7 @@ use super::{
 use crate::{
     copy::{CopyProgress, CopyRows},
     mutation::{
-        assignment::copy_defaults_need_visible_inserts,
+        assignment::insert_defaults_need_visible_rows,
         policies::MutationPolicies,
         returning::ReturningDestination,
         statement::context::MutationStatementContext,
@@ -78,7 +78,7 @@ pub(super) fn run<S: Clone + 'static>(
     let partitioned = hierarchy.partition_spec.is_some();
     let method = if requires_row_insert(triggers, table)?
         || (partitioned && triggers.catalog.insert_declares_transition_table(table)?)
-        || copy_defaults_need_visible_inserts(
+        || insert_defaults_need_visible_rows(
             services
                 .rows
                 .with_domain_defaults(state.stmt.prepared_domain_defaults.as_deref())

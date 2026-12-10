@@ -124,6 +124,36 @@ impl Engine {
         self.storage.catalog.as_deref()
     }
 
+    pub(crate) fn put_document_version(
+        &self,
+        state: &TableState,
+        store: &mut dyn DocumentStore,
+        id: DocId,
+        row: StoredDocument,
+        unused: Option<uqa_storage::document_store::identifiers::DocumentIdNamespace>,
+    ) -> Result<(), SQLError> {
+        let metadata = row.metadata();
+        let control = self.query_retention_control()?;
+        self.storage
+            .install_document(state, id, metadata, None, &control, || {
+                match unused {
+                    Some(namespace) => store.put_stored_unused(id, row, namespace),
+                    None => store.put_stored(id, row),
+                }
+                .map_err(|error| document_store_write_error(&error))
+            })?;
+        if let (Some(catalog), Some(location)) = (
+            self.serialized_tuple_catalog(state),
+            metadata.tuple_location(),
+        ) {
+            state
+                .document_id_namespace()
+                .publish_tuple_location(catalog, location, &control)
+                .map_err(|error| document_store_write_error(&error))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn allocate_document_version(
         &self,
         name: &str,
