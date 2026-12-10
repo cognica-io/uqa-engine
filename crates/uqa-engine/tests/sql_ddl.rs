@@ -305,6 +305,30 @@ fn vector_field_rejects_a_second_physical_index() {
 }
 
 #[test]
+fn partition_vector_index_creation_preserves_the_owner_of_each_field() {
+    let engine = Engine::new();
+    exec(
+        &engine,
+        "CREATE TABLE p(k int, embedding vector(2)) PARTITION BY RANGE(k);
+         CREATE TABLE c PARTITION OF p FOR VALUES FROM (0) TO (10);
+         CREATE INDEX child_ivf ON c USING ivf(embedding)",
+    );
+    assert_err_contains(
+        &engine,
+        "CREATE INDEX root_hnsw ON p USING hnsw(embedding)",
+        "multiple physical vector indexes target",
+    );
+    assert!(engine.catalog_index("root_hnsw").unwrap().is_none());
+    exec(&engine, "CREATE INDEX root_ivf ON p USING ivf(embedding)");
+    let attached = query(
+        &engine,
+        "SELECT count(*) AS n FROM pg_inherits
+         WHERE inhrelid = 'child_ivf'::regclass AND inhparent = 'root_ivf'::regclass",
+    );
+    assert_eq!(attached.rows[0]["n"], Value::Int(1));
+}
+
+#[test]
 fn alter_table_add_not_null_column_with_default_backfills_existing_rows() {
     let engine = engine_with_users();
     exec(

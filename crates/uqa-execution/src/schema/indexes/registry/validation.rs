@@ -213,11 +213,41 @@ fn validate_parents(
     Ok(())
 }
 
+fn validate_vector_fields(indexes: &ValidatedIndexes<'_>) -> StorageBackendResult<()> {
+    let mut fields = BTreeMap::new();
+    for (id, (row, definition)) in indexes {
+        if !crate::catalog::index::vectors::is_vector_method(&row.index_type) {
+            continue;
+        }
+        let table = definition
+            .catalog
+            .as_ref()
+            .expect("validated index identity")
+            .table_object_id;
+        for key in read_index_keys(&row.columns_json)? {
+            let field = uqa_sql::schema::indexes::keys::require_column_key(&key, &row.index_type)
+                .map_err(invalid)?;
+            if fields
+                .insert((table, field.to_owned()), id)
+                .is_some_and(|owner| owner != id)
+            {
+                return Err(invalid(format!(
+                    "multiple physical vector indexes target `{}`.`{field}`",
+                    row.table_name
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 type ValidatedIndexes<'a> = BTreeMap<[u8; 16], (&'a CatalogIndexRow, IndexDefinition)>;
 
 pub(crate) fn validate(
     catalog: &CatalogReadView,
     rows: &crate::catalog::index::registry::CatalogIndexes,
 ) -> StorageBackendResult<()> {
-    validate_parents(catalog, &validated_addresses(catalog, rows)?)
+    let objects = validated_addresses(catalog, rows)?;
+    validate_vector_fields(&objects)?;
+    validate_parents(catalog, &objects)
 }

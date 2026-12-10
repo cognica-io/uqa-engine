@@ -7,6 +7,7 @@
 //! Stored vector-method selection and canonical backfill belong to execution.
 
 use uqa_sql::ast::ColumnType;
+use uqa_sql::catalog::access_methods::{stored_index_method, DISKANN, HNSW, IVF};
 use uqa_storage::{
     vector_index::{DiskANNIndexParams, HNSWIndexParams, IVFIndexParams, VectorIndexSpec},
     CatalogIndexRow, DocumentStore, StorageBackendError, StorageBackendResult, StorageHandle,
@@ -14,9 +15,7 @@ use uqa_storage::{
 };
 
 pub fn is_vector_method(method: &str) -> bool {
-    ["ivf", "hnsw", "diskann"]
-        .iter()
-        .any(|candidate| method.eq_ignore_ascii_case(candidate))
+    stored_index_method(method).is_some_and(|method| method.indexes_vector_fields())
 }
 
 pub fn stored_spec(
@@ -24,10 +23,10 @@ pub fn stored_spec(
     dimensions: u32,
 ) -> StorageBackendResult<VectorIndexSpec> {
     let parameters = serde_json::from_str(&row.parameters_json)?;
-    match row.index_type.to_ascii_lowercase().as_str() {
-        "ivf" => IVFIndexParams::from_catalog_map(&parameters).map(VectorIndexSpec::IVF),
-        "hnsw" => HNSWIndexParams::from_catalog_map(&parameters).map(VectorIndexSpec::HNSW),
-        "diskann" => DiskANNIndexParams::from_catalog_map(dimensions, &parameters)
+    match stored_index_method(&row.index_type) {
+        Some(&IVF) => IVFIndexParams::from_catalog_map(&parameters).map(VectorIndexSpec::IVF),
+        Some(&HNSW) => HNSWIndexParams::from_catalog_map(&parameters).map(VectorIndexSpec::HNSW),
+        Some(&DISKANN) => DiskANNIndexParams::from_catalog_map(dimensions, &parameters)
             .map(VectorIndexSpec::DiskANN),
         _ => Err(StorageBackendError::Other(
             "catalog row is not a physical vector index".into(),
@@ -69,7 +68,7 @@ pub fn detach_for_column_rename(
         return Ok(None);
     };
     let dimensions = index.dimensions();
-    let retained = if index.index_kind() == "diskann" {
+    let retained = if stored_index_method(index.index_kind()) == Some(&DISKANN) {
         Some(index)
     } else {
         index.clear()?;
