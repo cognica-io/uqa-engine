@@ -48,6 +48,21 @@ impl TableTupleVersions {
         }
     }
 
+    pub(crate) fn installations(&self) -> Option<&dyn uqa_storage::mvcc::TupleVersionDirectory> {
+        match self {
+            Self::Memory(marks) => marks.installations(),
+            Self::Persistent { reader, .. } => reader.tuple_version_marks()?.installations(),
+        }
+    }
+
+    pub(crate) fn retirement_history(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::mvcc::DatabaseId>> {
+        self.installations()
+            .map_or(Ok(None), |directory| directory.history(control))
+    }
+
     pub(crate) fn read_mark(
         &self,
         table: DocumentIdNamespace,
@@ -87,6 +102,74 @@ impl TableTupleVersions {
                 "persistent tuple marks have no memory capture key".into(),
             )),
         }
+    }
+}
+
+impl crate::Engine {
+    pub(crate) fn reclaim_heap_retirements(
+        &self,
+        table: &crate::TableState,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        if table.tuple_versions.installations().is_none() {
+            return Ok(());
+        }
+        let namespace = table.document_id_namespace();
+        let directory = self.storage.tuple_mark_writer(&table.tuple_versions)?;
+        let pruned = |location| {
+            control.check()?;
+            Ok(matches!(
+                directory.read_record(namespace, location, control)?,
+                None | Some(uqa_storage::mvcc::TupleVersionRecord::Dead)
+            ))
+        };
+        match &table.tuple_versions {
+            TableTupleVersions::Memory(_) => {
+                let retained = table.heap_retirements.read().capture(control)?;
+                for (&location, _) in retained.iter() {
+                    if pruned(location)? {
+                        table
+                            .heap_retirements
+                            .write_with_control(control)?
+                            .remove(location)?;
+                    }
+                }
+                Ok(())
+            }
+            TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    StorageBackendError::Other("persistent table has no catalog session".into())
+                })?;
+                uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace)
+                    .reclaim(catalog, control, pruned)
+            }
+        }
+    }
+
+    pub(crate) fn clear_heap_retirements(
+        &self,
+        table: &crate::TableState,
+    ) -> StorageBackendResult<()> {
+        let control = self.query_retention_control().map_err(|error| {
+            uqa_execution::storage_errors::catalog_read_error("clear heap retirements", error)
+        })?;
+        match &table.tuple_versions {
+            TableTupleVersions::Memory(_) => {
+                table.heap_retirements.write_with_control(&control)?.clear();
+            }
+            TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    StorageBackendError::Other("persistent table has no catalog session".into())
+                })?;
+                catalog.delete_heap_retirements(
+                    &uqa_storage::mvcc::HeapRetirementKeys::for_table(
+                        table.document_id_namespace(),
+                    ),
+                    &control,
+                )?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -186,6 +269,50 @@ impl crate::Engine {
 }
 
 impl super::StorageContext {
+    pub(crate) fn install_document<T>(
+        &self,
+        state: &crate::TableState,
+        id: uqa_core::DocId,
+        metadata: uqa_storage::DocumentMetadata,
+        command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
+        control: &StorageReadControl,
+        write: impl FnOnce() -> Result<T, uqa_sql::SQLError>,
+    ) -> Result<T, uqa_sql::SQLError> {
+        let Some(location) = metadata.tuple_location() else {
+            return write();
+        };
+        let table = state.document_id_namespace();
+        let origin = uqa_storage::mvcc::TupleVersionOrigin::from_document(id, metadata);
+        let inherited = metadata.tuple_xmax();
+        let error =
+            |error| uqa_execution::storage_errors::storage_error("install heap tuple", &error);
+        match &state.tuple_versions {
+            TableTupleVersions::Memory(versions) => {
+                let mut versions = versions.write_with_control(control).map_err(error)?;
+                let publish = versions
+                    .prepare_installation(table, location, origin, inherited)
+                    .map_err(error)?;
+                let result = write()?;
+                publish();
+                Ok(result)
+            }
+            TableTupleVersions::Persistent { .. } => {
+                let result = write()?;
+                if let Some(writer) = self
+                    .backend
+                    .as_deref()
+                    .and_then(PersistentStorageBackend::tuple_version_marks)
+                    .and_then(TupleVersionMarks::installations)
+                {
+                    writer
+                        .install_record(table, location, origin, inherited, command, control)
+                        .map_err(error)?;
+                }
+                Ok(result)
+            }
+        }
+    }
+
     pub(crate) fn tuple_mark_writer<'a>(
         &'a self,
         table: &'a TableTupleVersions,

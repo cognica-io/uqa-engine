@@ -289,6 +289,72 @@ impl CatalogFacade for Catalog {
         into_storage_result(Catalog::delete_metadata(self, key))
     }
 
+    fn heap_retirement_locations<'a>(
+        &'a self,
+        keys: &'a uqa_storage::mvcc::HeapRetirementKeys,
+        control: &'a uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<uqa_storage::mvcc::HeapRetirementLocations<'a>> {
+        if self.conn.transaction_model().is_versioned() {
+            let limits = uqa_storage::catalog::input::CatalogInputLimits {
+                maximum_key_bytes: control.memory().limit(),
+                maximum_value_bytes: control.memory().limit(),
+            };
+            return Ok(keys.locations(self.begin_metadata_input(
+                keys.prefix(),
+                limits,
+                control,
+            )?));
+        }
+        let key_bytes = i64::try_from(keys.key_bytes())
+            .map_err(|error| StorageBackendError::backend("heap retirement key length", error))?;
+        let mut after = keys.prefix().to_owned();
+        let end = format!("{}{upper}", keys.prefix(), upper = char::MAX);
+        Ok(Box::new(std::iter::from_fn(move || {
+            let next = || -> StorageBackendResult<Option<String>> {
+                control.check()?;
+                Ok(self.conn.with(|connection| {
+                    let mut statement = connection.prepare_cached("SELECT key FROM _metadata WHERE key > ?1 COLLATE BINARY AND key < ?2 COLLATE BINARY AND length(CAST(key AS BLOB)) = ?3 ORDER BY key LIMIT 1")?;
+                    Ok(statement.query_row(rusqlite::params![&after, &end, key_bytes], |row| row.get(0)).optional()?)
+                })?)
+            };
+            match next() {
+                Ok(Some(name)) => {
+                    after = name;
+                    Some(keys.location(&after))
+                }
+                Ok(None) => None,
+                Err(error) => Some(Err(error)),
+            }
+        })))
+    }
+
+    fn delete_heap_retirements(
+        &self,
+        keys: &uqa_storage::mvcc::HeapRetirementKeys,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        use crate::mvcc::native::{NativeRecordFamily, NativeRecordIdentity, NativeRecordOwner};
+        control.check()?;
+        if self
+            .conn
+            .with_native_write(|snapshot, batch| {
+                let owner = NativeRecordOwner::Database(snapshot.database);
+                let prefix = NativeRecordIdentity::new(NativeRecordFamily::Metadata, owner)?
+                    .encode_text_prefix(keys.prefix().as_bytes(), &snapshot.control)?;
+                batch.delete_prefix_allow_absent(&prefix)?;
+                Ok(())
+            })?
+            .is_none()
+        {
+            self.conn.with(|connection| {
+                let upper = format!("{}{}", keys.prefix(), char::MAX);
+                connection.execute("DELETE FROM _metadata WHERE key >= ?1 COLLATE BINARY AND key < ?2 COLLATE BINARY", [keys.prefix(), &upper])?;
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     fn get_metadata(&self, key: &str) -> StorageBackendResult<Option<String>> {
         into_storage_result(Catalog::get_metadata(self, key))
     }

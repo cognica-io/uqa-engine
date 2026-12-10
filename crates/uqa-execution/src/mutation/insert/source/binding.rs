@@ -18,6 +18,7 @@ pub trait InsertSelectBinding<S: Clone + 'static> {
         consumer: Rc<InsertSelectConsumer<S>>,
         policies: &'a crate::mutation::policies::MutationPolicies<'a>,
         destination: Option<crate::mutation::returning::ReturningDestination<'a>>,
+        headers: Option<&'a uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<Rc<dyn QueryRowConsumer + 'a>, SQLError>;
 }
 pub struct InsertSelectOutput<'a, S: Clone + 'static> {
@@ -25,6 +26,7 @@ pub struct InsertSelectOutput<'a, S: Clone + 'static> {
     pub policies: &'a crate::mutation::policies::MutationPolicies<'a>,
     pub destination: Option<crate::mutation::returning::ReturningDestination<'a>>,
     pub consumer: Rc<InsertSelectConsumer<S>>,
+    pub headers: Option<&'a uqa_storage::mvcc::TupleRetirementCommand>,
 }
 impl<'consumer, S: Clone + 'static> QueryConsumerFactory<'consumer, S>
     for InsertSelectOutput<'consumer, S>
@@ -38,6 +40,7 @@ impl<'consumer, S: Clone + 'static> QueryConsumerFactory<'consumer, S>
             Rc::clone(&self.consumer),
             self.policies,
             self.destination,
+            self.headers,
         )
     }
 }

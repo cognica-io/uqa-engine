@@ -8,6 +8,9 @@
 
 use super::scan::{RelationProgress, RelationScan, ScanProgress};
 use crate::catalog::index::physical::PhysicalIndexDefinitions;
+mod dead_items;
+mod visibility;
+use dead_items::DeadItems;
 use std::sync::Arc;
 use uqa_core::memory::BudgetedHashSet;
 use uqa_sql::{
@@ -18,24 +21,32 @@ use uqa_storage::{
     DocumentStore, PersistentStorageBackend, RelationVersionRange, StorageBackendError,
     StorageBackendResult, ValueIndexKey,
 };
+pub use visibility::{HeapRetirementView, HeapVisibility};
 
 pub trait VacuumProgress: ScanProgress {
     fn phase(&self, phase: Phase, indexes: i64);
     fn index_cleaned(&self);
     fn heap_reclaimed(&self);
+    fn dead_items(&self, count: i64, bytes: i64);
+    fn index_vacuum_finished(&self);
+    fn vacuuming_block(&self, block: u32);
 }
 
 pub struct VacuumHeap<'a> {
     pub name: &'a str,
+    pub blocks: i64,
     pub namespace: DocumentIdNamespace,
+    pub visibility: Option<&'a HeapVisibility>,
     pub backend: Option<&'a dyn PersistentStorageBackend>,
+    pub versions: Option<Box<dyn uqa_storage::mvcc::TupleVersionScan>>,
+    pub directory: Option<&'a dyn uqa_storage::mvcc::TupleVersionDirectory>,
     pub columns: &'a [ColumnDef],
 }
 
 impl VacuumHeap<'_> {
     /// Return the live row count for the final statistics publication.
     pub fn collect(
-        &self,
+        mut self,
         documents: Arc<dyn DocumentStore>,
         cleanup: IndexCleanup,
         indexes: impl FnOnce() -> StorageBackendResult<Arc<PhysicalIndexDefinitions>>,
@@ -47,14 +58,38 @@ impl VacuumHeap<'_> {
             blocks,
             child: None,
         });
+        let progress = progress.map(|(observer, _)| observer);
+        let definitions = (self.directory.is_some() || cleanup != IndexCleanup::Off)
+            .then(indexes)
+            .transpose()?;
+        let versions = self.versions.take();
+        let mut dead =
+            self.directory
+                .zip(definitions.as_deref())
+                .map(|(directory, definitions)| {
+                    DeadItems::new(&self, directory, definitions, cleanup, progress, reads)
+                });
+        let mut consume = |page: &[(
+            uqa_storage::TupleLocation,
+            uqa_storage::mvcc::TupleVersionRecord,
+        )]| {
+            if let Some(dead) = &mut dead {
+                dead.visit(page)?;
+            }
+            Ok(())
+        };
         let rows = RelationScan {
             store: documents,
             sample,
         }
-        .count_rows(reads)
+        .count_heap_rows(
+            reads,
+            versions,
+            self.directory
+                .map(|_| &mut consume as &mut super::scan::HeapBatch<'_>),
+        )
         .map_err(|error| StorageBackendError::backend("VACUUM heap scan", error))?;
-
-        let progress = progress.map(|(observer, _)| observer);
+        let bulk_deleted = dead.map(DeadItems::finish).transpose()?.unwrap_or(false);
         let heap_reclaimed = if let Some(backend) = self.backend {
             // Prune during the first heap pass. A second heap pass consumes dead
             // item identifiers after an index bulk deletion.
@@ -72,8 +107,17 @@ impl VacuumHeap<'_> {
         if let Some(progress) = progress.filter(|_| heap_reclaimed) {
             progress.heap_reclaimed();
         }
-        if cleanup != IndexCleanup::Off {
-            self.cleanup_indexes(indexes()?.as_ref(), progress, reads)?;
+        if let Some(definitions) = definitions
+            .as_deref()
+            .filter(|_| cleanup != IndexCleanup::Off)
+        {
+            self.visit_indexes(
+                definitions,
+                Phase::CleanUpIndexes,
+                bulk_deleted,
+                progress,
+                reads,
+            )?;
         }
         reads.check()?;
         if let Some(progress) = progress {
@@ -82,9 +126,11 @@ impl VacuumHeap<'_> {
         Ok(rows)
     }
 
-    fn cleanup_indexes(
+    fn visit_indexes(
         &self,
         definitions: &PhysicalIndexDefinitions,
+        phase: Phase,
+        bulk_deleted: bool,
         progress: Option<&dyn VacuumProgress>,
         reads: &StorageReadControl,
     ) -> StorageBackendResult<()> {
@@ -112,7 +158,7 @@ impl VacuumHeap<'_> {
             let count = i64::try_from(indexes.clone().count())
                 .map_err(|error| StorageBackendError::backend("VACUUM index count", error))?;
             if count > 0 {
-                progress.phase(Phase::CleanUpIndexes, count);
+                progress.phase(phase, count);
             }
         }
         for index in indexes {
@@ -120,7 +166,7 @@ impl VacuumHeap<'_> {
             if !fields.is_empty() {
                 for field in index.value_fields(self.columns) {
                     if let Ok(slot) = fields.binary_search(&field) {
-                        if cleaned.insert(slot)? {
+                        if cleaned.insert(slot)? && !bulk_deleted {
                             reclaim(&fields[slot])?;
                         }
                     }
@@ -130,10 +176,12 @@ impl VacuumHeap<'_> {
                 progress.index_cleaned();
             }
         }
-        // A provider can retain accelerators without a SQL index declaration.
-        for (slot, field) in fields.iter().enumerate() {
-            if !cleaned.contains(&slot) {
-                reclaim(field)?;
+        // Final cleanup also visits provider accelerators without an SQL index declaration.
+        if phase == Phase::CleanUpIndexes {
+            for (slot, field) in fields.iter().enumerate() {
+                if !cleaned.contains(&slot) {
+                    reclaim(field)?;
+                }
             }
         }
         Ok(())

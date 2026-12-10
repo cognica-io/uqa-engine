@@ -190,10 +190,9 @@ impl PhysicalIndexCache {
 impl PhysicalIndexDefinitions {
     /// Expression keys and predicates may invoke runtime callbacks during row publication. Their retained registry must be checked before deferring another index's visible changes.
     pub fn row_publication_uses_expressions(&self, table: &str) -> bool {
-        self.indexes.values().any(|index| {
-            index.table == table
-                && (index.keys.iter().any(|key| key.column().is_none())
-                    || index.definition.predicate.is_some())
+        self.local_indexes(table).any(|binding| {
+            binding.index.keys.iter().any(|key| key.column().is_none())
+                || binding.index.definition.predicate.is_some()
         })
     }
 
@@ -338,6 +337,18 @@ impl PhysicalIndexDefinitions {
         fields: &[ValueIndexKey],
         document: &Document,
     ) -> Result<BTreeMap<ValueIndexKey, Value>, SQLError> {
+        self.document_values_with_prepared_keys(expressions, table, fields, document, None)
+    }
+
+    /// Physical writes can reuse keys evaluated for this tuple and index incarnation before its view checks.
+    pub fn document_values_with_prepared_keys(
+        &self,
+        expressions: IndexExpressionContext<'_>,
+        table: &str,
+        fields: &[ValueIndexKey],
+        document: &Document,
+        prepared: Option<&Document>,
+    ) -> Result<BTreeMap<ValueIndexKey, Value>, SQLError> {
         let mut columns = None;
         fields
             .iter()
@@ -354,7 +365,14 @@ impl PhysicalIndexDefinitions {
                                 ))
                             })?;
                         let collations = index.bound_collations(expressions, &mut columns)?;
-                        expression_value(index, expressions, &collations, table, document)?
+                        expression_value(
+                            index,
+                            expressions,
+                            &collations,
+                            table,
+                            document,
+                            prepared.and_then(|values| values.get(key)),
+                        )?
                     }
                 };
                 Ok((field.clone(), value))
@@ -362,24 +380,42 @@ impl PhysicalIndexDefinitions {
             .collect()
     }
 
-    /// Complete UNIQUE expression and composite keys of a command-visible row. A rejected partial-index predicate keeps a NULL marker distinct from every row-valued key.
+    /// Form B-tree expression keys, partial-index entries and composite unique keys. A rejected predicate produces a NULL marker distinct from every row-valued key.
     pub fn command_expression_values(
         &self,
         expressions: IndexExpressionContext<'_>,
         table: &str,
         document: &Document,
     ) -> Result<Document, SQLError> {
+        self.command_keys(expressions, table, document, None)
+    }
+
+    pub(crate) fn command_keys(
+        &self,
+        expressions: IndexExpressionContext<'_>,
+        table: &str,
+        document: &Document,
+        prepared: Option<&Document>,
+    ) -> Result<Document, SQLError> {
         let mut values = Document::new();
         let mut columns = None;
-        for (key, index) in self
-            .btree_indexes(table)
-            .filter(|(_, index)| index.definition.unique)
-        {
+        for (key, index) in self.btree_indexes(table).filter(|(_, index)| {
+            index.definition.unique
+                || index.definition.predicate.is_some()
+                || index.keys.iter().any(|key| key.column().is_none())
+        }) {
             let collations = index.bound_collations(expressions, &mut columns)?;
-            if index.stores_tuple(&collations) {
+            if index.stores_tuple(&collations) || index.definition.predicate.is_some() {
                 values.insert(
                     key.clone(),
-                    expression_value(index, expressions, &collations, table, document)?,
+                    expression_value(
+                        index,
+                        expressions,
+                        &collations,
+                        table,
+                        document,
+                        prepared.and_then(|values| values.get(key)),
+                    )?,
                 );
             }
         }
@@ -393,7 +429,11 @@ fn expression_value(
     collations: &KeyCollations,
     table: &str,
     document: &Document,
+    prepared: Option<&Value>,
 ) -> Result<Value, SQLError> {
+    if let Some(key) = prepared {
+        return Ok(key.clone());
+    }
     if index_predicate_accepts(
         expressions,
         table,

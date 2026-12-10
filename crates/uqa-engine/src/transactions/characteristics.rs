@@ -269,6 +269,7 @@ impl Engine {
                 .activate_transaction_snapshot(self.session_id, fixed, selected)?;
         if let Some(frame) = frames.first_mut() {
             frame.first_snapshot_set = true;
+            frame.snapshot_baseline.snapshot.release_handoff();
         }
         Ok(snapshot)
     }

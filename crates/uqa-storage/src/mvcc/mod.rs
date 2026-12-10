@@ -34,6 +34,7 @@ mod private_index;
 pub use private_index::{
     PrivatePostingLists, PrivateRecordIndexLayout, PrivateRecordIndexSnapshot,
 };
+mod heap_retirements;
 mod populations;
 mod projection;
 mod receipts;
@@ -46,11 +47,17 @@ mod session;
 #[cfg(test)]
 mod test_support;
 mod tombstones;
+pub use heap_retirements::{
+    CapturedHeapRetirements, HeapRetirement, HeapRetirementKeys, HeapRetirementLocations,
+    HeapRetirements,
+};
 mod tuple_marks;
 pub use tuple_marks::{
-    CapturedTupleVersions, MemoryTupleVersions, PreparedTupleRetirement, TupleMarkChange,
-    TupleMarkRecordLayout, TupleRetirementCommand, TupleRetirementEntries,
-    TupleRetirementPublication, TupleVersionMark, TupleVersionMarks, TupleXmax,
+    CapturedTupleVersions, HeapPrune, MemoryTupleVersions, PreparedTupleRetirement,
+    TupleDirectoryRecordLayout, TupleMarkChange, TupleMarkRecordLayout, TupleMarkWrite,
+    TupleRetirementCommand, TupleRetirementEntries, TupleRetirementPublication,
+    TupleVersionDirectory, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin,
+    TupleVersionRecord, TupleVersionScan, TupleVersionVisitor, TupleXmax,
 };
 mod types;
 mod vector;

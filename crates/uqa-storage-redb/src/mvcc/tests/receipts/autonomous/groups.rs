@@ -13,8 +13,8 @@ use uqa_core::TupleLocation;
 use uqa_storage::{
     document_store::identifiers::DocumentIdNamespace,
     mvcc::{
-        MultiXactStatus, TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, TupleXmax,
-        VersionedKeyValueStore, VersionedSessionOptions,
+        AutonomousRecordWriter, MultiXactStatus, TupleRetirementCommand, TupleVersionMark,
+        TupleVersionMarks, TupleXmax, VersionedKeyValueStore, VersionedSessionOptions,
     },
 };
 
@@ -51,12 +51,71 @@ fn prepare_rows(
 fn observing_an_idle_publication_keeps_no_heap_allocation() {
     let records = open(&FaultBackend::default());
     let allocation = allocation_counter::measure(|| {
-        records
-            .tuple_publication
-            .observe(b"unmodified header")
-            .unwrap();
+        records.before_tuple_read(b"unmodified header").unwrap();
     });
     assert_eq!((allocation.count_current, allocation.bytes_current), (0, 0));
+}
+
+#[test]
+fn a_directory_scan_publishes_its_generations_pending_slots() {
+    use uqa_storage::mvcc::{TupleVersionOrigin, TupleVersionRecord};
+
+    let backend = FaultBackend::default();
+    let records = Arc::new(open(&backend));
+    let session = VersionedKeyValueStore::new(records, None, VersionedSessionOptions::default());
+    let peer = session.new_session();
+    let control = StorageReadControl::with_limit(1 << 20);
+    let group = session.begin_retirements().unwrap();
+    let installs = session.installations().unwrap();
+    let directory = peer.installations().unwrap();
+    let syncs = backend.write_counts().1;
+    for offset in 1..=3 {
+        let origin = TupleVersionOrigin {
+            document: u64::from(offset),
+            xmin: Some(7),
+        };
+        installs
+            .install_record(
+                TABLE,
+                location(offset),
+                origin,
+                None,
+                Some(&group),
+                &control,
+            )
+            .unwrap();
+    }
+    let other = DocumentIdNamespace {
+        generation: [5; 16],
+        ..TABLE
+    };
+    directory
+        .visit_records(other, &control, &mut |_, _| panic!("unrelated generation"))
+        .unwrap();
+    assert_eq!(backend.write_counts().1, syncs);
+    let mut visited = Vec::new();
+    directory
+        .visit_records(TABLE, &control, &mut |location, record| {
+            visited.push((location, record));
+            Ok(visited.len() < 2)
+        })
+        .unwrap();
+    assert_eq!(visited.len(), 2);
+    for (at, record) in visited {
+        assert_eq!(
+            record,
+            TupleVersionRecord::Installed(TupleVersionOrigin {
+                document: u64::from(at.offset()),
+                xmin: Some(7)
+            })
+        );
+    }
+    assert!(peer
+        .read_record(TABLE, location(3), &control)
+        .unwrap()
+        .is_some());
+    group.finish().unwrap();
+    assert_eq!(backend.write_counts().1, syncs + 1);
 }
 
 #[test]

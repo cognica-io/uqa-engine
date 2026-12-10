@@ -249,7 +249,12 @@ fn document_mutations_distinguish_unknown_tables_from_missing_documents() {
             .patch_document_fields("missing", 1, &updates, &vectors)
             .unwrap_err(),
         engine
-            .rewrite_prepared_document("missing", 1, uqa_storage::StoredDocument::default(), true)
+            .rewrite_prepared_document(
+                "missing",
+                1,
+                uqa_storage::StoredDocument::default().into(),
+                true,
+            )
             .unwrap_err(),
         engine.delete_document("missing", 1).unwrap_err(),
     ] {

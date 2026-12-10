@@ -387,6 +387,37 @@ pub trait CatalogFacade: Send + Sync {
     fn set_metadata(&self, key: &str, value: &str) -> StorageBackendResult<()>;
     /// Remove one metadata record, retaining its private deletion and write precondition until transaction end.
     fn delete_metadata(&self, key: &str) -> StorageBackendResult<()>;
+    /// Read each retirement location in one table generation. Each step releases the provider before the caller checks or removes the record.
+    fn heap_retirement_locations<'a>(
+        &'a self,
+        keys: &'a crate::mvcc::HeapRetirementKeys,
+        control: &'a crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<crate::mvcc::HeapRetirementLocations<'a>> {
+        let limits = input::CatalogInputLimits {
+            maximum_key_bytes: control.memory().limit(),
+            maximum_value_bytes: control.memory().limit(),
+        };
+        Ok(keys.locations(self.begin_metadata_input(keys.prefix(), limits, control)?))
+    }
+
+    /// Remove the transactionally published retirements of one physical table generation.
+    fn delete_heap_retirements(
+        &self,
+        keys: &crate::mvcc::HeapRetirementKeys,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        let mut locations = uqa_core::memory::BudgetedVec::new(control.memory());
+        self.visit_metadata_with_key_length(keys.prefix(), keys.key_bytes(), &mut |key, _| {
+            control.check()?;
+            locations.push(keys.location(key)?)?;
+            Ok(())
+        })?;
+        for &location in locations.iter() {
+            control.check()?;
+            self.delete_metadata(&keys.key(location))?;
+        }
+        Ok(())
+    }
     fn get_metadata(&self, key: &str) -> StorageBackendResult<Option<String>>;
     /// Read one exact metadata record on the catalog's current committed/private view. Encoded key/value limits precede provider payload materialization; the returned text retains its original allocation allowance. Unsupported providers reject the operation without falling back to an unbounded owned read.
     fn get_metadata_with_control(

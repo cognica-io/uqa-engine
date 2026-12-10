@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use uqa_storage::StoredDocument;
+use crate::mutation::prepared::IndexedDocument;
 
 use super::*;
 use crate::mutation::publication::{DocumentVectors, InsertedIdentity};
@@ -32,7 +32,7 @@ impl MutationStorage for Observed {
         &self,
         _table: &str,
         _doc_id: DocId,
-        _document: StoredDocument,
+        _document: IndexedDocument<'_>,
         _vectors: DocumentVectors,
         _inserted: InsertedIdentity,
     ) -> Result<(), SQLError> {
@@ -42,7 +42,7 @@ impl MutationStorage for Observed {
         &self,
         _table: &str,
         _doc_id: DocId,
-        _document: StoredDocument,
+        _document: IndexedDocument<'_>,
         _vectors: DocumentVectors,
         _inserted: InsertedIdentity,
     ) -> Result<(), SQLError> {
@@ -52,7 +52,7 @@ impl MutationStorage for Observed {
         &self,
         _table: &str,
         _doc_id: DocId,
-        _document: StoredDocument,
+        _document: IndexedDocument<'_>,
     ) -> Result<(), SQLError> {
         unreachable!()
     }
@@ -60,7 +60,7 @@ impl MutationStorage for Observed {
         &self,
         _table: &str,
         _doc_id: DocId,
-        _document: StoredDocument,
+        _document: IndexedDocument<'_>,
     ) -> Result<(), SQLError> {
         unreachable!()
     }
@@ -82,6 +82,7 @@ const fn insert(doc_id: DocId, supplied: bool) -> PreparedInsertConflict {
     PreparedInsertConflict::Insert {
         doc_id,
         supplied,
+        index_values: None,
         metadata: uqa_storage::DocumentMetadata::with_tuple_xmin(3),
     }
 }

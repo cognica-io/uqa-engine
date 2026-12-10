@@ -271,7 +271,13 @@ impl AutonomousRecordWriter for RedbRecordStore {
     }
 
     fn before_tuple_read(&self, key: &[u8]) -> VersionResult<()> {
-        self.tuple_publication.observe(key)
+        self.tuple_publication
+            .observe_matching(|candidate| candidate == key)
+    }
+
+    fn before_tuple_scan(&self, prefix: &[u8]) -> VersionResult<()> {
+        self.tuple_publication
+            .observe_matching(|key| key.starts_with(prefix))
     }
 
     fn committed_retirements(&self) -> Option<std::ops::RangeInclusive<CommitSequence>> {

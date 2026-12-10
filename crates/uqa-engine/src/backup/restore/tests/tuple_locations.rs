@@ -9,7 +9,10 @@ use super::{capture, prepare, repository, Engine, RestoreOptions, StorageReadCon
 use crate::tests::providers::Provider;
 use std::collections::BTreeMap;
 use uqa_core::DocId;
+use uqa_storage::mvcc::TupleVersionRecord;
 use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument, TupleLocation};
+
+mod retirements;
 
 fn document(value: i64) -> Document {
     Document::from([("value".into(), Value::Int(value))])
@@ -233,74 +236,42 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
     metadata(db, id).unwrap().tuple_location().unwrap()
 }
 
-#[rstest::rstest]
-#[case::memory(Provider::Memory)]
-#[case::sqlite_native(Provider::SQLiteNative)]
-#[case::sqlite_kv(Provider::SQLiteKeyValue)]
-#[case::redb(Provider::Redb)]
-fn rolled_back_sql_writes_keep_the_retiring_headers_in_full_and_incremental_backups(
-    #[case] provider: Provider,
-) {
-    let mut written = None;
-    let (initial, changed) = compare_full_and_incremental_restores(
-        provider,
-        |db| {
-            db.sql("CREATE TABLE located(id integer PRIMARY KEY, n integer); INSERT INTO located VALUES (1,10),(2,20),(3,30),(4,40)", &[]).unwrap();
-        },
-        |db| {
-            db.sql("BEGIN; UPDATE located SET n=0 WHERE FALSE", &[])
-                .unwrap();
-            let updated = db.sql("UPDATE located SET n=n+1 WHERE id=1 RETURNING old.xmax AS retired, new.xmin AS writer, new.xmax AS fresh, old.cmax AS cmd", &[]).unwrap().rows.remove(0);
-            let deleted = db
-                .sql(
-                    "DELETE FROM located WHERE id=2 RETURNING old.xmax AS retired, old.cmax AS cmd",
-                    &[],
-                )
-                .unwrap()
-                .rows
-                .remove(0);
-            assert_eq!(updated["retired"], updated["writer"]);
-            assert_ne!(updated["writer"], Value::Int(0));
-            assert_eq!(updated["fresh"], Value::Int(0));
-            assert_eq!(deleted["retired"], updated["writer"]);
-            assert_ne!(updated["cmd"], deleted["cmd"]);
-            db.sql("UPDATE located SET n=301 WHERE id=3", &[]).unwrap();
-            let replacement = db
-                .sql("SELECT n,xmin,cmin FROM located WHERE id=3", &[])
-                .unwrap()
-                .rows
-                .remove(0);
-            assert_eq!(replacement["n"], Value::Int(301));
-            assert_eq!(replacement["xmin"], updated["writer"]);
-            assert_ne!(replacement["cmin"], deleted["cmd"]);
-            written = Some([
-                (updated["retired"].clone(), updated["cmd"].clone()),
-                (deleted["retired"].clone(), deleted["cmd"].clone()),
-                (replacement["xmin"].clone(), replacement["cmin"].clone()),
-            ]);
-            db.sql("ROLLBACK", &[]).unwrap();
-        },
-        |db| {
-            db.sql(
-                "SELECT id,n,ctid,xmin,xmax,cmin,cmax FROM located ORDER BY id",
-                &[],
-            )
-            .unwrap()
-            .rows
-        },
-    );
-    assert_eq!(initial.len(), 4);
-    assert_eq!(changed.len(), initial.len());
-    assert!(initial.iter().all(|row| row["xmax"] == Value::Int(0)));
-    for (index, (writer, command)) in written.unwrap().into_iter().enumerate() {
-        for field in ["id", "n", "ctid", "xmin"] {
-            assert_eq!(changed[index][field], initial[index][field]);
-        }
-        assert_eq!(changed[index]["xmax"], writer);
-        assert_eq!(changed[index]["cmin"], command);
-        assert_eq!(changed[index]["cmax"], command);
-    }
-    assert_eq!(changed[3], initial[3]);
+fn physical_record(db: &Engine, location: TupleLocation) -> Option<TupleVersionRecord> {
+    let table = db.require_table("located").unwrap();
+    let directory = db.storage.tuple_mark_writer(&table.tuple_versions).unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    directory
+        .read_record(table.document_id_namespace(), location, &control)
+        .unwrap()
+}
+
+fn retired_heap_slots(
+    db: &Engine,
+    name: &str,
+    locations: impl IntoIterator<Item = TupleLocation>,
+) -> BTreeMap<TupleLocation, std::num::NonZeroU32> {
+    use crate::state::TableTupleVersions;
+    let table = db.require_table(name).unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    let keys = uqa_storage::mvcc::HeapRetirementKeys::for_table(table.document_id_namespace());
+    let rows = table.heap_retirements.read().capture(&control).unwrap();
+    locations
+        .into_iter()
+        .filter_map(|location| {
+            let writer = match &table.tuple_versions {
+                TableTupleVersions::Memory(_) => rows.get(&location).copied(),
+                TableTupleVersions::Persistent { .. } => keys
+                    .read(
+                        db.storage.catalog.as_deref().unwrap(),
+                        location,
+                        table.tuple_versions.retirement_history(&control).unwrap(),
+                        &control,
+                    )
+                    .unwrap(),
+            };
+            writer.map(|retirement| (location, retirement.xid()))
+        })
+        .collect()
 }
 
 #[test]
@@ -345,6 +316,9 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let first = capture(&db, &store, Some(parent.backup()));
     db.sql("INSERT INTO located VALUES (4)", &[]).unwrap();
     let last = location(&db, 4);
+    let last_record = TupleVersionRecord::Installed(
+        uqa_storage::mvcc::TupleVersionOrigin::from_document(4, metadata(&db, 4).unwrap()),
+    );
     db.sql("TRUNCATE located; INSERT INTO located VALUES (8)", &[])
         .unwrap();
     let retired = change(
@@ -361,13 +335,9 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
     let complete = db.begin_backup(&store, full, &control).unwrap();
     let later = change(address, TupleMarkChange::Lock(locker));
     db.sql("ROLLBACK", &[]).unwrap();
-    let read = |table: &crate::TableState, location| {
-        table
-            .tuple_versions
-            .read_mark(table.document_id_namespace(), location, &control)
-            .unwrap()
-    };
-    assert_eq!(read(&table, address), Some(later));
+    let mark =
+        |db: &Engine, location| physical_record(db, location).and_then(TupleVersionRecord::mark);
+    assert_eq!(mark(&db, address), Some(later));
     db.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
     let next = location(&db, 9);
     assert!(next > last);
@@ -394,10 +364,11 @@ fn memory_backup_pins_physical_tuple_marks_while_restoring_committed_rows() {
         let restored_table = restored.require_table("located").unwrap();
         assert_eq!(restored_table.document_id_namespace(), namespace);
         assert_eq!(location(&restored, 1), address);
-        assert_eq!(read(&restored_table, address), expected);
+        assert_eq!(mark(&restored, address), expected);
+        assert_eq!(mark(&restored, private), expected.map(|_| initial_mark));
         assert_eq!(
-            read(&restored_table, private),
-            expected.map(|_| initial_mark)
+            physical_record(&restored, last),
+            (next_address > last).then_some(last_record)
         );
         restored.sql("INSERT INTO located VALUES (9)", &[]).unwrap();
         assert_eq!(location(&restored, 9), next_address);
@@ -1192,7 +1163,12 @@ fn empty_table_restores_its_tuple_allocation_floor(#[case] provider: Provider) {
     db.add_document("located", 0, document(1)).unwrap();
     let deleted = location(&db, 0);
     let parent = capture(&db, &repo, None);
+    // Move the source XID beyond a fresh database's first reader.
+    for _ in 0..16 {
+        db.row_locks.allocate_transaction_xid().unwrap();
+    }
     db.delete_document("located", 0).unwrap();
+    let retired = retired_heap_slots(&db, "located", [deleted])[&deleted];
     let incremental = capture(&db, &repo, Some(parent.backup()));
     let full = capture(&db, &repo, None);
     let control = StorageReadControl::with_limit(32 << 20);
@@ -1211,6 +1187,24 @@ fn empty_table_restores_its_tuple_allocation_floor(#[case] provider: Provider) {
         prepare(&mut job);
         let restored = job.publish().unwrap();
         assert!(metadata(&restored, 0).is_none());
+        let held = restored
+            .row_locks
+            .activate_transaction_snapshot(restored.session_id, None, None)
+            .unwrap()
+            .retain();
+        let first = restored.row_locks.allocate_transaction_xid().unwrap();
+        assert!(
+            first < retired.get(),
+            "fresh reader already passed the archived XID"
+        );
+        for xid in first + 1..=retired.get() {
+            assert_eq!(restored.row_locks.allocate_transaction_xid().unwrap(), xid);
+        }
+        assert!(physical_record(&restored, deleted).is_some());
+        restored.sql("VACUUM located", &[]).unwrap();
+        assert_eq!(physical_record(&restored, deleted), None);
+        assert!(retired_heap_slots(&restored, "located", [deleted]).is_empty());
+        drop(held);
         restored.add_document("located", 0, document(2)).unwrap();
         location(&restored, 0)
     });
@@ -1269,6 +1263,23 @@ fn serialized_provider_reopens_the_tuple_floor_after_deletion() {
     db.add_document("located", 9, document(3)).unwrap();
     let first = location(&db, 9);
     db.delete_document("located", 9).unwrap();
+    db.sql("BEGIN; INSERT INTO located VALUES (4)", &[])
+        .unwrap();
+    let slot = db
+        .get_query_document_metadata("located", db.table_doc_ids("located").unwrap()[0])
+        .unwrap()
+        .unwrap()
+        .tuple_location()
+        .unwrap();
+    db.sql("ROLLBACK", &[]).unwrap();
+    db.sql("VACUUM located", &[]).unwrap();
+    let state = db.require_table("located").unwrap();
+    let reads = StorageReadControl::with_limit(4 << 20);
+    let directory = db.storage.tuple_mark_writer(&state.tuple_versions).unwrap();
+    assert!(directory
+        .read_record(state.document_id_namespace(), slot, &reads)
+        .unwrap()
+        .is_none());
     drop(db);
     let reopened = open();
     reopened.add_document("located", 18, document(6)).unwrap();

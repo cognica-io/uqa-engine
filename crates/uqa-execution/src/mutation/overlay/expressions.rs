@@ -24,10 +24,31 @@ impl CommandStoredDocument {
         expressions: IndexExpressionContext<'_>,
         control: &StorageReadControl,
     ) -> Result<Self, SQLError> {
-        let values = indexes.command_expression_values(
+        Self::indexed_with_prepared_keys(
+            fields,
+            metadata,
+            table,
+            indexes,
+            expressions,
+            None,
+            control,
+        )
+    }
+
+    pub fn indexed_with_prepared_keys(
+        fields: Arc<Document>,
+        metadata: DocumentMetadata,
+        table: &str,
+        indexes: &PhysicalIndexDefinitions,
+        expressions: IndexExpressionContext<'_>,
+        prepared: Option<&Document>,
+        control: &StorageReadControl,
+    ) -> Result<Self, SQLError> {
+        let values = indexes.command_keys(
             expressions.with_control(control.production_control()),
             table,
             &fields,
+            prepared,
         )?;
         Self::new(fields, metadata, control)
             .map_err(resource_error)?

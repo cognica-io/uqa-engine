@@ -36,6 +36,7 @@ pub struct PreparedDocumentRewrite {
     pub new_document: Document,
     /// Tuple header of the arriving row in its destination relation. A trigger-suppressed partition insertion has no arriving row.
     pub new_metadata: DocumentMetadata,
+    pub index_values: Option<Document>,
     pub capture_partition_move_update_transition: bool,
     /// The referential action that prepared the rewrite, if one did.
     pub referential_action: Option<Box<ReferentialRewrite>>,
@@ -43,8 +44,14 @@ pub struct PreparedDocumentRewrite {
 
 impl PreparedDocumentRewrite {
     /// The version staged in the command overlay and written to the destination relation.
-    pub fn replacement(&self) -> uqa_storage::StoredDocument {
-        uqa_storage::StoredDocument::with_metadata(self.new_document.clone(), self.new_metadata)
+    pub fn replacement(&self) -> IndexedDocument<'_> {
+        IndexedDocument {
+            row: uqa_storage::StoredDocument::with_metadata(
+                self.new_document.clone(),
+                self.new_metadata,
+            ),
+            index_values: self.index_values.as_ref(),
+        }
     }
 
     pub fn is_partition_move_delete(&self) -> bool {
@@ -56,6 +63,21 @@ impl PreparedDocumentRewrite {
         self.referential_action
             .as_deref()
             .map(|action| action.columns.as_slice())
+    }
+}
+
+/// A staged tuple and the B-tree keys already formed for this particular version. Physical publication consumes the keys even after the statement's overlay has closed.
+pub struct IndexedDocument<'a> {
+    pub row: uqa_storage::StoredDocument,
+    pub index_values: Option<&'a Document>,
+}
+
+impl From<uqa_storage::StoredDocument> for IndexedDocument<'_> {
+    fn from(row: uqa_storage::StoredDocument) -> Self {
+        Self {
+            row,
+            index_values: None,
+        }
     }
 }
 
@@ -81,6 +103,7 @@ pub struct PreparedDocumentInsert {
     pub doc_id: DocId,
     pub document: Document,
     pub metadata: DocumentMetadata,
+    pub index_values: Option<Document>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -124,6 +147,7 @@ pub enum PreparedInsertConflict {
         doc_id: DocId,
         supplied: bool,
         metadata: DocumentMetadata,
+        index_values: Option<Document>,
     },
     Skip,
     Updated(PreparedDocumentRewrite),
@@ -167,23 +191,39 @@ fn reject_unknown_fields(fields: &BTreeMap<String, Value>, context: &str) -> Res
     )))
 }
 
-fn encode_metadata(metadata: DocumentMetadata) -> Value {
-    Value::Bytes(DocumentImageHeader::from(metadata).as_ref().to_vec())
+fn encode_header(
+    fields: &mut Document,
+    metadata: DocumentMetadata,
+    index_values: Option<Document>,
+) {
+    fields.insert(
+        "tuple_header".into(),
+        Value::Bytes(DocumentImageHeader::from(metadata).as_ref().to_vec()),
+    );
+    if let Some(values) = index_values {
+        fields.insert("index_values".into(), Value::Map(values));
+    }
 }
 
-fn take_metadata(fields: &mut BTreeMap<String, Value>) -> Result<DocumentMetadata, SQLError> {
+fn take_header(fields: &mut Document) -> Result<(DocumentMetadata, Option<Document>), SQLError> {
     let Some(Value::Bytes(bytes)) = fields.remove("tuple_header") else {
         return Err(SQLError::Internal(
             "prepared row has no tuple header".into(),
         ));
     };
-    DocumentImageHeader::decode(&bytes).map_err(|error| {
+    let header = DocumentImageHeader::decode(&bytes).map_err(|error| {
         crate::storage_errors::storage_error("decode prepared tuple header", &error)
-    })
+    })?;
+    let values = match fields.remove("index_values") {
+        Some(Value::Map(values)) => Some(values),
+        None => None,
+        Some(_) => return Err(SQLError::Internal("invalid prepared index keys".into())),
+    };
+    Ok((header, values))
 }
 
 pub fn encode_prepared_document_rewrite(prepared: PreparedDocumentRewrite) -> Value {
-    Value::Map(BTreeMap::from([
+    let mut fields = BTreeMap::from([
         (
             "version".into(),
             Value::Int(PREPARED_MUTATION_CODEC_VERSION),
@@ -220,10 +260,6 @@ pub fn encode_prepared_document_rewrite(prepared: PreparedDocumentRewrite) -> Va
         ("old".into(), Value::Map(prepared.old_document)),
         ("new".into(), Value::Map(prepared.new_document)),
         (
-            "tuple_header".into(),
-            encode_metadata(prepared.new_metadata),
-        ),
-        (
             "capture_partition_move_update_transition".into(),
             Value::Bool(prepared.capture_partition_move_update_transition),
         ),
@@ -239,7 +275,9 @@ pub fn encode_prepared_document_rewrite(prepared: PreparedDocumentRewrite) -> Va
                 ]))
             }),
         ),
-    ]))
+    ]);
+    encode_header(&mut fields, prepared.new_metadata, prepared.index_values);
+    Value::Map(fields)
 }
 
 #[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
@@ -331,7 +369,7 @@ pub fn decode_prepared_document_rewrite(value: Value) -> Result<PreparedDocument
             ))
         }
     };
-    let new_metadata = take_metadata(&mut fields)?;
+    let (new_metadata, index_values) = take_header(&mut fields)?;
     let capture_partition_move_update_transition = match fields
         .remove("capture_partition_move_update_transition")
     {
@@ -362,6 +400,7 @@ pub fn decode_prepared_document_rewrite(value: Value) -> Result<PreparedDocument
         old_document,
         new_document,
         new_metadata,
+        index_values,
         capture_partition_move_update_transition,
         referential_action,
     })
@@ -463,11 +502,12 @@ pub fn encode_prepared_insert_conflict(prepared: PreparedInsertConflict) -> Valu
             doc_id,
             supplied,
             metadata,
+            index_values,
         } => {
             fields.insert("kind".into(), Value::Str("insert".into()));
             fields.insert("doc_id".into(), encode_prepared_doc_id(doc_id));
             fields.insert("supplied".into(), Value::Bool(supplied));
-            fields.insert("tuple_header".into(), encode_metadata(metadata));
+            encode_header(&mut fields, metadata, index_values);
         }
         PreparedInsertConflict::Skip => {
             fields.insert("kind".into(), Value::Str("skip".into()));
@@ -497,23 +537,29 @@ pub fn decode_prepared_insert_conflict(value: Value) -> Result<PreparedInsertCon
     };
     let prepared = match kind.as_str() {
         "unresolved" => PreparedInsertConflict::Unresolved,
-        "insert" => PreparedInsertConflict::Insert {
-            metadata: take_metadata(&mut fields)?,
-            doc_id: decode_prepared_doc_id(
-                fields.remove("doc_id").ok_or_else(|| {
-                    SQLError::Internal("prepared INSERT payload has no document identity".into())
-                })?,
-                "prepared INSERT action",
-            )?,
-            supplied: match fields.remove("supplied") {
-                Some(Value::Bool(supplied)) => supplied,
-                _ => {
-                    return Err(SQLError::Internal(
-                        "prepared INSERT payload has no supplied-id flag".into(),
-                    ))
-                }
-            },
-        },
+        "insert" => {
+            let (metadata, index_values) = take_header(&mut fields)?;
+            PreparedInsertConflict::Insert {
+                metadata,
+                index_values,
+                doc_id: decode_prepared_doc_id(
+                    fields.remove("doc_id").ok_or_else(|| {
+                        SQLError::Internal(
+                            "prepared INSERT payload has no document identity".into(),
+                        )
+                    })?,
+                    "prepared INSERT action",
+                )?,
+                supplied: match fields.remove("supplied") {
+                    Some(Value::Bool(supplied)) => supplied,
+                    _ => {
+                        return Err(SQLError::Internal(
+                            "prepared INSERT payload has no supplied-id flag".into(),
+                        ))
+                    }
+                },
+            }
+        }
         "skip" => PreparedInsertConflict::Skip,
         "updated" => PreparedInsertConflict::Updated(decode_prepared_document_rewrite(
             fields.remove("rewrite").ok_or_else(|| {
@@ -532,15 +578,15 @@ pub fn decode_prepared_insert_conflict(value: Value) -> Result<PreparedInsertCon
 
 pub fn encode_prepared_mutation_action(action: PreparedMutationAction) -> Value {
     let (kind, plan) = match action {
-        PreparedMutationAction::Insert(insert) => (
-            "insert",
-            Value::Map(BTreeMap::from([
+        PreparedMutationAction::Insert(insert) => {
+            let mut fields = BTreeMap::from([
                 ("table".into(), Value::Str(insert.table)),
                 ("doc_id".into(), encode_prepared_doc_id(insert.doc_id)),
                 ("document".into(), Value::Map(insert.document)),
-                ("tuple_header".into(), encode_metadata(insert.metadata)),
-            ])),
-        ),
+            ]);
+            encode_header(&mut fields, insert.metadata, insert.index_values);
+            ("insert", Value::Map(fields))
+        }
         PreparedMutationAction::Rewrite(rewrite) => {
             ("rewrite", encode_prepared_document_rewrite(rewrite))
         }
@@ -606,13 +652,14 @@ pub fn decode_prepared_mutation_action(value: Value) -> Result<PreparedMutationA
                     ))
                 }
             };
-            let metadata = take_metadata(&mut fields)?;
+            let (metadata, index_values) = take_header(&mut fields)?;
             reject_unknown_fields(&fields, "prepared insert action plan")?;
             Ok(PreparedMutationAction::Insert(PreparedDocumentInsert {
                 table,
                 doc_id,
                 document,
                 metadata,
+                index_values,
             }))
         }
         "rewrite" => Ok(PreparedMutationAction::Rewrite(
@@ -655,6 +702,7 @@ mod tests {
             })),
             old_document: document("value", 1),
             new_document: document("value", 2),
+            index_values: None,
             new_metadata: DocumentMetadata::default(),
             capture_partition_move_update_transition: true,
             referential_action: None,
@@ -671,6 +719,10 @@ mod tests {
             partition_move_delete: None,
             old_document: document("parent", 7),
             new_document: document("parent", 9),
+            index_values: Some(Document::from([(
+                "physical".into(),
+                Value::Row(vec![Value::Int(7)].into()),
+            )])),
             new_metadata: row_version(5),
             capture_partition_move_update_transition: false,
             referential_action: Some(Box::new(ReferentialRewrite {
@@ -755,6 +807,7 @@ mod tests {
             PreparedInsertConflict::Insert {
                 doc_id: 23,
                 supplied: true,
+                index_values: None,
                 metadata: row_version(9),
             },
             PreparedInsertConflict::Skip,
@@ -775,6 +828,7 @@ mod tests {
             match encode_prepared_insert_conflict(PreparedInsertConflict::Insert {
                 doc_id: 23,
                 supplied: false,
+                index_values: None,
                 metadata: row_version(11),
             }) {
                 Value::Map(fields) => fields,
@@ -799,6 +853,7 @@ mod tests {
                 table: "public.items".into(),
                 doc_id: 29,
                 document: document("id", 29),
+                index_values: None,
                 metadata: row_version(13),
             }),
             PreparedMutationAction::Rewrite(rewrite()),

@@ -182,8 +182,27 @@ fn snapshot_horizon_spans_wraparound_and_releases_a_crashed_backend() {
     assert_eq!(coordinator.transaction_snapshot_xmin().unwrap(), u32::MAX);
     let mut reader = Peer::start(&path);
     assert_eq!(reader.request("snapshot"), u32::MAX.to_string());
+    let control = uqa_storage::read_control::StorageReadControl::with_limit(64 << 10);
+    let running = || {
+        let mut xids = uqa_core::memory::BudgetedHashSet::new(control.memory());
+        coordinator
+            .collect_running_xids(&control, &mut xids)
+            .unwrap();
+        xids
+    };
+    assert_eq!(reader.request("pin"), u32::MAX.to_string());
+    assert!(running().contains(&u32::MAX));
     writer.terminate();
+    assert!(!running().contains(&u32::MAX));
     assert_eq!(reader.request("snapshot"), "4");
+    assert_eq!(coordinator.oldest_heap_xmin(4, &control).unwrap(), u32::MAX);
+    reader.terminate();
+    assert_eq!(coordinator.oldest_heap_xmin(4, &control).unwrap(), 4);
+    let mut replacement = Peer::start(&path);
+    assert_eq!(replacement.request("pin"), "4");
+    assert_eq!(coordinator.oldest_heap_xmin(5, &control).unwrap(), 4);
+    assert_eq!(replacement.request("release"), "released");
+    assert_eq!(coordinator.oldest_heap_xmin(5, &control).unwrap(), 5);
     assert_eq!(allocate(&coordinator), 4);
 }
 
@@ -315,6 +334,15 @@ fn transaction_xid_peer() {
                 let pid = i32::try_from(std::process::id()).unwrap();
                 coordinator.register_backend(1, pid).unwrap();
                 respond(coordinator.assign_transaction_xid(1, None).unwrap());
+            }
+            "pin" => {
+                let xmin = coordinator.transaction_snapshot_xmin().unwrap();
+                coordinator.publish_heap_xmin(Some(xmin)).unwrap();
+                respond(xmin);
+            }
+            "release" => {
+                coordinator.publish_heap_xmin(None).unwrap();
+                respond("released");
             }
             "snapshot" => respond(coordinator.transaction_snapshot_xmin().unwrap()),
             "limit" => respond(limit(&coordinator)),

@@ -195,6 +195,9 @@ impl Engine {
             table
                 .columns_declared
                 .restore(&table_snapshot.columns_declared);
+            table
+                .heap_retirements
+                .restore(&table_snapshot.heap_retirements);
             table.next_id.restore(&table_snapshot.next_id);
             table
                 .maps_integer_keys

@@ -168,6 +168,7 @@ table_sources! {
     fts_fields: CapturedMemoryValue<uqa_sql::catalog::table_metadata::TableMetadata<Vec<String>>>,
     columns: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::ColumnDef>>>,
     columns_declared: CapturedMemoryValue<bool>,
+    heap_retirements: CapturedMemoryValue<uqa_storage::mvcc::CapturedHeapRetirements>,
     next_id: CapturedMemoryValue<u128>,
     maps_integer_keys: CapturedMemoryValue<bool>,
     analyzer: CapturedMemoryValue<uqa_analysis::AnalyzerConfigurationImage>,

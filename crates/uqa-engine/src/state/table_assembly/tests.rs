@@ -90,6 +90,7 @@ fn contents(control: &StorageReadControl, literal_bytes: usize) -> TableContents
         constraints,
         analyzer,
         next_id: 7,
+        heap_retirements: uqa_storage::mvcc::HeapRetirements::new(control.memory()),
         tuple_versions: crate::state::TableTupleVersions::memory(
             uqa_storage::mvcc::MemoryTupleVersions::new(control.memory()),
         ),

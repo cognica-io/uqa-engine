@@ -198,12 +198,12 @@ impl Publication {
         physical_writer(database)
     }
 
-    pub(super) fn observe(&self, key: &[u8]) -> VersionResult<()> {
+    pub(super) fn observe_matching(&self, matches: impl Fn(&[u8]) -> bool) -> VersionResult<()> {
         let mut state = self.0.lock();
         if state
             .pending
             .as_ref()
-            .is_some_and(|group| group.contains(key))
+            .is_some_and(|group| group.entries.iter().any(|entry| matches(entry.key())))
         {
             state.publish()?;
         }

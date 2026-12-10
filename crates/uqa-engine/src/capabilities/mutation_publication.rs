@@ -75,7 +75,7 @@ impl MutationStorage for Engine {
     }
 
     fn delete_document(&self, table: &str, doc_id: DocId) -> Result<(), SQLError> {
-        Engine::delete_document(self, table, doc_id)
+        self.delete_prepared_document(table, doc_id, true)
     }
     fn observe_document_identity(
         &self,
@@ -93,13 +93,13 @@ impl MutationStorage for Engine {
             })
     }
     fn delete_document_deferred_text(&self, table: &str, doc_id: DocId) -> Result<(), SQLError> {
-        self.delete_prepared_document_deferred_fts(table, doc_id)
+        self.delete_prepared_document(table, doc_id, false)
     }
     fn insert_document(
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         vectors: DocumentVectors,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
@@ -111,7 +111,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         vectors: DocumentVectors,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
@@ -123,7 +123,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
     ) -> Result<(), SQLError> {
         self.rewrite_prepared_document(table, doc_id, document, true)
     }
@@ -131,7 +131,7 @@ impl MutationStorage for Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
     ) -> Result<(), SQLError> {
         self.rewrite_prepared_document(table, doc_id, document, false)
     }
@@ -194,24 +194,60 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         operation: uqa_execution::mutation::staging::TupleRetirement<'_>,
         retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
-        let state = self.require_query_table(table)?;
         let metadata = self
-            .raw_command_visible_metadata(table, &state, doc_id)?
+            .get_query_document_metadata(table, doc_id)?
             .ok_or_else(|| {
                 SQLError::Internal(format!(
                     "document `{table}` row {doc_id} has no tuple metadata"
                 ))
             })?;
-        self.retire_document_version(table, &state, doc_id, metadata, operation, retirements)
+        let state = self.require_table(table)?;
+        let retired =
+            self.retire_document_version(table, &state, doc_id, metadata, operation, retirements)?;
+        self.with_heap_retirement(&state, Some(retired), || Ok(retired.header))
     }
 
-    fn stage_shared_command_document(
+    fn install_tuple(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<(std::sync::Arc<Document>, uqa_storage::DocumentMetadata)>,
+        metadata: uqa_storage::DocumentMetadata,
+        command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError> {
-        Engine::stage_shared_command_document(self, table, doc_id, document)
+        let state = self.require_table(table)?;
+        self.storage.install_document(
+            &state,
+            doc_id,
+            metadata,
+            command,
+            &self.query_retention_control()?,
+            || Ok(()),
+        )
+    }
+
+    fn index_command_row(
+        &self,
+        table: &str,
+        fields: std::sync::Arc<Document>,
+        metadata: uqa_storage::DocumentMetadata,
+    ) -> Result<uqa_execution::mutation::overlay::CommandStoredDocument, SQLError> {
+        let table = self.command_overlay_table_name(table)?;
+        self.command_indexed_document(
+            &table,
+            fields,
+            metadata,
+            None,
+            &self.query_retention_control()?,
+        )
+    }
+
+    fn update_command_overlay(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        document: Option<uqa_execution::mutation::overlay::CommandStoredDocument>,
+    ) -> Result<(), SQLError> {
+        Engine::update_command_overlay(self, table, doc_id, document)
     }
 }
 impl Engine {

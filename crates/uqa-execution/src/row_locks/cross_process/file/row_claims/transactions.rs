@@ -120,6 +120,84 @@ impl FileLockCoordinator {
         Ok(Some(LiveBackend { xid: assigned }))
     }
 
+    /// A cursor can outlive the session that selected its snapshot. Its process attachment owns the published horizon.
+    pub(in crate::row_locks) fn publish_heap_xmin(&self, xmin: Option<u32>) -> Result<(), String> {
+        let mut state = self.state.lock();
+        let _claims = self.lock_row_claim_table(&mut state.rows)?;
+        let (slot, _) = state.rows.attachment();
+        super::table::write_process_xmin(&self.claim_file, slot, xmin)
+            .map_err(|error| table_error("publish snapshot horizon in", &error))
+    }
+
+    pub(in crate::row_locks) fn oldest_heap_xmin(
+        &self,
+        mut oldest: u32,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<u32> {
+        use uqa_storage::StorageBackendError;
+        let mut state = self.state.lock();
+        let claims = self
+            .lock_row_claim_table(&mut state.rows)
+            .map_err(StorageBackendError::Other)?;
+        let table = claims.table();
+        let read_error = |error| StorageBackendError::backend("read SQL snapshot horizon", error);
+        for slot in 0..super::table::PROCESS_SLOT_COUNT {
+            control.check()?;
+            let Some((owner, xmin)) = table.process_xmin(slot).map_err(read_error)? else {
+                break;
+            };
+            if xmin != 0
+                && self
+                    .row_claim_owner_alive(&mut state.rows, owner)
+                    .map_err(read_error)?
+            {
+                oldest = crate::row_locks::transaction_locks::older_xid(oldest, xmin);
+            }
+        }
+        Ok(oldest)
+    }
+
+    /// Capture only XIDs whose frame or released savepoint still has a live native owner. A crashed backend can leave both kinds of SQL registration behind.
+    pub(in crate::row_locks) fn collect_running_xids(
+        &self,
+        control: &uqa_storage::read_control::StorageReadControl,
+        running: &mut uqa_core::memory::BudgetedHashSet<u32>,
+    ) -> uqa_storage::StorageBackendResult<()> {
+        use super::super::backends::BackendOwner;
+        use uqa_storage::StorageBackendError;
+        let mut state = self.state.lock();
+        let mut candidates = uqa_core::memory::BudgetedVec::new(control.memory());
+        {
+            let error = |error| {
+                StorageBackendError::backend("read running transaction registrations", error)
+            };
+            let mut statement = state.relation_identities.connection().prepare_cached(
+                "SELECT xid, owner_slot, owner_generation, session FROM lock_backend_xids JOIN lock_backends USING (backend_number)
+                 UNION ALL
+                 SELECT child, owner_slot, owner_generation, session FROM lock_subtransactions JOIN lock_backends USING (backend_number)",
+            ).map_err(error)?;
+            let mut rows = statement.query([]).map_err(error)?;
+            while let Some(row) = rows.next().map_err(error)? {
+                control.check()?;
+                candidates.push((
+                    row.get::<_, u32>(0).map_err(error)?,
+                    BackendOwner::from_row(row).map_err(error)?,
+                ))?;
+            }
+        }
+        for &(xid, owner) in candidates.iter() {
+            control.check()?;
+            if self
+                .active_xid_ancestor(&mut state, xid, Some((owner.process, owner.session)))
+                .map_err(StorageBackendError::Other)?
+                .is_some()
+            {
+                running.insert(xid)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::row_locks) fn transaction_in_progress(&self, xid: u32) -> Result<bool, String> {
         Ok(self
             .active_xid_ancestor(&mut self.state.lock(), xid, None)?

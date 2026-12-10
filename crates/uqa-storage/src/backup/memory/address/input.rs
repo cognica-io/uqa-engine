@@ -85,6 +85,7 @@ pub enum DecodedMemoryTableUnit {
         document: Option<DocId>,
     },
     TupleMark(uqa_core::TupleLocation),
+    TupleRetirement(uqa_core::TupleLocation),
 }
 
 /// Decode exactly one address from the selected memory mapping. Names own their original UTF-8 bytes and admission, including embedded NUL. Unknown structural tags, malformed escapes, truncation, trailing bytes and another mapping's namespace/generation fail.
@@ -210,12 +211,15 @@ impl Input<'_> {
                 };
                 DecodedMemoryTableUnit::ValueIndex { name, document }
             }
-            table_tag::TUPLE_MARK => {
+            tag @ (table_tag::TUPLE_MARK | table_tag::TUPLE_RETIREMENT) => {
                 let block = u32::from_be_bytes(self.array()?);
                 let offset = u16::from_be_bytes(self.array()?);
-                DecodedMemoryTableUnit::TupleMark(
-                    uqa_core::TupleLocation::new(block, offset).ok_or_else(invalid)?,
-                )
+                let location = uqa_core::TupleLocation::new(block, offset).ok_or_else(invalid)?;
+                if tag == table_tag::TUPLE_MARK {
+                    DecodedMemoryTableUnit::TupleMark(location)
+                } else {
+                    DecodedMemoryTableUnit::TupleRetirement(location)
+                }
             }
             _ => return Err(invalid()),
         })

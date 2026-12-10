@@ -31,6 +31,12 @@ impl StorageContext {
                 })+
             };
         }
+        table.heap_retirements = CatalogCell::capture_resource_with_control(
+            table.heap_retirements.snapshot(),
+            registry,
+            uqa_storage::mvcc::HeapRetirements::capture,
+            control,
+        )?;
         table.tuple_versions.register(registry, control)?;
         register!(
             document_store,

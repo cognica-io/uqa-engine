@@ -19,7 +19,12 @@ use super::{Mapping, RowMembers};
 pub(super) const PROCESS_SLOT_COUNT: u16 = 4096;
 const PROCESS_SLOT_BASE: u64 = 64;
 const PROCESS_SLOT_SIZE: u64 = 8;
+// Process horizons share the existing claim mapping and are ordered by the same table lock.
+const PROCESS_XMIN_BASE: u64 = PROCESS_SLOT_BASE + PROCESS_SLOT_COUNT as u64 * PROCESS_SLOT_SIZE;
+const PROCESS_XMIN_SIZE: u64 = size_of::<u32>() as u64;
+const PROCESS_SLOTS_END: u64 = PROCESS_XMIN_BASE + PROCESS_SLOT_COUNT as u64 * PROCESS_XMIN_SIZE;
 const TABLE_BASE: u64 = 64 * 1024;
+const _: () = assert!(PROCESS_SLOTS_END <= TABLE_BASE);
 pub(super) const ENTRY_SIZE: u64 = 80;
 pub(super) const STATE_OFFSET: usize = 62;
 pub(super) const INITIAL_CAPACITY_LOG2: u32 = 12;
@@ -216,8 +221,7 @@ impl Header {
             [
                 SharedMemoryRegion {
                     name: "Row lock process slots",
-                    bytes: PROCESS_SLOT_BASE
-                        ..PROCESS_SLOT_BASE + u64::from(PROCESS_SLOT_COUNT) * PROCESS_SLOT_SIZE,
+                    bytes: PROCESS_SLOT_BASE..PROCESS_SLOTS_END,
                 },
                 SharedMemoryRegion {
                     name: "Row lock claims",
@@ -345,6 +349,8 @@ pub(super) fn read_process(file: &File, slot: u16) -> Result<(u32, u32)> {
 }
 
 pub(super) fn write_process(file: &File, slot: u16, generation: u32, process: u32) -> Result<()> {
+    // A reused liveness slot starts with no snapshots from the previous attachment.
+    write_process_xmin(file, slot, None)?;
     let mut record = [0_u8; PROCESS_SLOT_SIZE as usize];
     record[0..4].copy_from_slice(&generation.to_be_bytes());
     record[4..8].copy_from_slice(&process.to_be_bytes());
@@ -352,6 +358,18 @@ pub(super) fn write_process(file: &File, slot: u16, generation: u32, process: u3
         file,
         &record,
         PROCESS_SLOT_BASE + u64::from(slot) * PROCESS_SLOT_SIZE,
+    )
+}
+
+fn process_xmin_offset(slot: u16) -> u64 {
+    PROCESS_XMIN_BASE + u64::from(slot) * PROCESS_XMIN_SIZE
+}
+
+pub(super) fn write_process_xmin(file: &File, slot: u16, xmin: Option<u32>) -> Result<()> {
+    write_bytes(
+        file,
+        &xmin.unwrap_or_default().to_be_bytes(),
+        process_xmin_offset(slot),
     )
 }
 
@@ -419,6 +437,24 @@ impl<'a> Table<'a> {
             return Ok(());
         }
         write_bytes(self.file, bytes, offset)
+    }
+
+    /// Return the slot generation and its oldest SQL snapshot. A zero generation ends the contiguous process directory.
+    pub(super) fn process_xmin(&self, slot: u16) -> Result<Option<(Owner, u32)>> {
+        let mut bytes = [0; size_of::<u32>()];
+        self.read(
+            &mut bytes,
+            PROCESS_SLOT_BASE + u64::from(slot) * PROCESS_SLOT_SIZE,
+        )?;
+        let generation = u32::from_be_bytes(bytes);
+        if generation == 0 {
+            return Ok(None);
+        }
+        self.read(&mut bytes, process_xmin_offset(slot))?;
+        Ok(Some((
+            Owner { slot, generation },
+            u32::from_be_bytes(bytes),
+        )))
     }
 
     /// Read at most a window of slots from `first` into `bytes` and return how many were read. Every slot of the table lies inside the file.

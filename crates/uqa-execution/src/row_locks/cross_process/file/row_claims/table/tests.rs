@@ -188,6 +188,13 @@ fn the_shared_allocation_follows_the_live_table_across_rebuild_and_remap() {
         Err(error) if error.kind() == std::io::ErrorKind::Unsupported => false,
         Err(error) => panic!("could not map claim table: {error}"),
     };
+    let owner = Owner {
+        slot: PROCESS_SLOT_COUNT - 1,
+        generation: OWNER.generation,
+    };
+    let xmin = crate::row_locks::transaction_locks::FIRST_TRANSACTION_XID;
+    write_process(&file, owner.slot, owner.generation, std::process::id()).unwrap();
+    write_process_xmin(&file, owner.slot, Some(xmin)).unwrap();
     let mut mapping = Mapping::default();
     let mut extents = Vec::new();
     for capacity in [None, Some(3000), Some(0)] {
@@ -211,8 +218,13 @@ fn the_shared_allocation_follows_the_live_table_across_rebuild_and_remap() {
         };
         assert_eq!(
             processes.bytes,
-            PROCESS_SLOT_BASE
-                ..PROCESS_SLOT_BASE + u64::from(PROCESS_SLOT_COUNT) * PROCESS_SLOT_SIZE
+            PROCESS_SLOT_BASE..process_xmin_offset(owner.slot) + size_of_val(&xmin) as u64
+        );
+        assert_eq!(
+            Table::with_mapping(&file, &header, &mapping)
+                .process_xmin(owner.slot)
+                .unwrap(),
+            Some((owner, xmin)),
         );
         assert_eq!(claims.bytes, TABLE_BASE..end);
         assert_eq!(

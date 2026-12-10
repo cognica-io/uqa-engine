@@ -73,6 +73,10 @@ impl RowLockManager {
     ) -> Self {
         Self {
             baseline_owner: Weak::new(),
+            heap_snapshots: Arc::new(super::snapshots::HeapSnapshots::new(match &cross {
+                Some(CrossAttachment::Active(coordinator)) => Some(Arc::clone(coordinator)),
+                _ => None,
+            })),
             next_session: AtomicU64::new(1),
             next_transaction_xid: std::sync::atomic::AtomicU32::new(
                 super::transaction_locks::FIRST_TRANSACTION_XID,

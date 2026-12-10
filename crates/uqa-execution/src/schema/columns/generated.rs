@@ -52,7 +52,7 @@ pub fn update_rewritten_fields<S: Clone + 'static>(
     context.storage.insert_document(
         table,
         id,
-        StoredDocument::with_metadata(document, metadata),
+        StoredDocument::with_metadata(document, metadata).into(),
         replacement_vectors,
         crate::mutation::publication::InsertedIdentity::Unknown,
     )?;
@@ -214,7 +214,7 @@ fn publish_rewritten_rows<S: Clone + 'static>(
         context.storage.insert_document(
             table,
             new_doc_id,
-            StoredDocument::with_metadata(document, metadata),
+            StoredDocument::with_metadata(document, metadata).into(),
             vectors,
             crate::mutation::publication::InsertedIdentity::Vacant,
         )?;

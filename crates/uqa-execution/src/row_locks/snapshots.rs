@@ -12,9 +12,104 @@ use super::{
     Arc, LockTable, Ordering, RowChangeBaseline, RowLockManager, SQLError, VirtualTransaction,
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct TransactionSnapshot {
     xmin: u32,
+    handoff: Option<Arc<HeapSnapshotLease>>,
+}
+
+impl TransactionSnapshot {
+    /// Once the statement or cursor owns its registration, the command baseline retains only the selected XID.
+    pub fn release_handoff(&mut self) {
+        self.handoff = None;
+    }
+}
+
+struct HeapSnapshotLease {
+    registry: Arc<HeapSnapshots>,
+    xmin: u32,
+}
+
+impl std::fmt::Debug for HeapSnapshotLease {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("HeapSnapshotLease")
+            .field(&self.xmin)
+            .finish()
+    }
+}
+
+/// The database's oldest retained SQL data view, including views handed off to a cursor or an executor after their source backend closes.
+pub(super) struct HeapSnapshots {
+    active: parking_lot::Mutex<AdvertisedHorizons>,
+    coordinator: Option<Arc<super::FileLockCoordinator>>,
+}
+
+#[derive(Default)]
+struct AdvertisedHorizons {
+    horizons: SnapshotHorizons,
+    published: Option<u32>,
+}
+
+impl HeapSnapshots {
+    pub(super) fn new(coordinator: Option<Arc<super::FileLockCoordinator>>) -> Self {
+        Self {
+            active: parking_lot::Mutex::default(),
+            coordinator,
+        }
+    }
+
+    fn publish(&self, active: &mut AdvertisedHorizons) -> Result<(), SQLError> {
+        if active.horizons.oldest != active.published {
+            if let Some(coordinator) = &self.coordinator {
+                coordinator
+                    .publish_heap_xmin(active.horizons.oldest)
+                    .map_err(SQLError::Internal)?;
+            }
+            active.published = active.horizons.oldest;
+        }
+        Ok(())
+    }
+
+    fn pin(self: &Arc<Self>, xmin: u32) -> Result<Arc<HeapSnapshotLease>, SQLError> {
+        let mut active = self.active.lock();
+        active.horizons.register(xmin);
+        if let Err(error) = self.publish(&mut active) {
+            active.horizons.release(xmin);
+            return Err(error);
+        }
+        Ok(Arc::new(HeapSnapshotLease {
+            registry: Arc::clone(self),
+            xmin,
+        }))
+    }
+
+    pub(super) fn oldest(
+        &self,
+        running: u32,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<u32> {
+        let mut active = self.active.lock();
+        self.publish(&mut active).map_err(|error| {
+            crate::storage_errors::catalog_read_error("publish heap snapshot", error)
+        })?;
+        let local = active
+            .horizons
+            .oldest
+            .map_or(running, |xmin| older_xid(running, xmin));
+        self.coordinator.as_ref().map_or(Ok(local), |coordinator| {
+            coordinator.oldest_heap_xmin(local, control)
+        })
+    }
+}
+
+impl Drop for HeapSnapshotLease {
+    fn drop(&mut self) {
+        let mut active = self.registry.active.lock();
+        active.horizons.release(self.xmin);
+        // A failed retirement preserves the older published floor. The next capture or collection retries publication.
+        let _ = self.registry.publish(&mut active);
+    }
 }
 
 /// The row-change journal position and XID horizon of the same pinned data view.
@@ -92,6 +187,7 @@ pub(super) struct BackendSnapshots {
 /// The last statement, transaction or cursor retaining this registration releases its horizon.
 pub struct RegisteredTransactionSnapshot {
     xmin: u32,
+    _heap: Arc<HeapSnapshotLease>,
     retained: Arc<RetainedSnapshots>,
 }
 
@@ -185,23 +281,53 @@ impl BackendSnapshots {
     }
 }
 
+/// An assigned or retained XID can still require versions retired at or after its boundary.
+#[derive(Clone, Copy, Debug)]
+pub struct HeapRemovalHorizon(u32);
+
+impl HeapRemovalHorizon {
+    pub fn permits(self, xid: std::num::NonZeroU32) -> bool {
+        xid.get() != self.0 && older_xid(xid.get(), self.0) == xid.get()
+    }
+}
+
 impl RowLockManager {
-    fn database_snapshot(&self, state: &LockTable) -> Result<TransactionSnapshot, SQLError> {
-        let xmin = match self.coordinator()? {
+    fn oldest_running_xid(&self, state: &LockTable) -> Result<u32, SQLError> {
+        match self.coordinator()? {
             Some(coordinator) => coordinator
                 .transaction_snapshot_xmin()
-                .map_err(SQLError::Internal)?,
-            None => state
+                .map_err(SQLError::Internal),
+            None => Ok(state
                 .backends
                 .values()
                 .filter_map(super::transaction_locks::BackendLocks::top_level_xid)
-                .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid),
-        };
-        Ok(TransactionSnapshot { xmin })
+                .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid)),
+        }
     }
 
-    pub(super) fn sample_transaction_snapshot(&self) -> Result<TransactionSnapshot, SQLError> {
-        self.database_snapshot(&self.state.lock())
+    pub(super) fn sample_transaction_snapshot(
+        &self,
+        protect: bool,
+    ) -> Result<TransactionSnapshot, SQLError> {
+        let xmin = self.oldest_running_xid(&self.state.lock())?;
+        Ok(TransactionSnapshot {
+            xmin,
+            handoff: protect.then(|| self.heap_snapshots.pin(xmin)).transpose()?,
+        })
+    }
+
+    pub(super) fn heap_removal_horizon(
+        &self,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<HeapRemovalHorizon> {
+        let running = self
+            .oldest_running_xid(&self.state.lock())
+            .map_err(|error| {
+                crate::storage_errors::catalog_read_error("sample heap transaction horizon", error)
+            })?;
+        self.heap_snapshots
+            .oldest(running, control)
+            .map(HeapRemovalHorizon)
     }
 
     pub fn activate_transaction_snapshot(
@@ -224,12 +350,20 @@ impl RowLockManager {
         } else {
             let snapshot = match selected {
                 Some(snapshot) => snapshot,
-                None => self.database_snapshot(&state)?,
+                None => TransactionSnapshot {
+                    xmin: self.oldest_running_xid(&state)?,
+                    handoff: None,
+                },
+            };
+            let heap = match snapshot.handoff {
+                Some(lease) => lease,
+                None => self.heap_snapshots.pin(snapshot.xmin)?,
             };
             let retained = Arc::clone(&backend.snapshots.retained);
             retained.update(|xmins| xmins.register(snapshot.xmin));
             Arc::new(RegisteredTransactionSnapshot {
                 xmin: snapshot.xmin,
+                _heap: heap,
                 retained,
             })
         };

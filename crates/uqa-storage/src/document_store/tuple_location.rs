@@ -94,13 +94,17 @@ impl TupleLocationCursor {
 
 /// A provider-serialized writer keeps its position in the same catalog transaction as the new document version. Reopening the database or making a new session cannot reissue a live or committed location.
 impl DocumentIdNamespace {
-    fn serialized_tuple_key(self) -> String {
+    pub(crate) fn metadata_key(self, family: &str) -> String {
         format!(
-            "{SERIALIZED_TUPLE_PREFIX}{:0width$x}:{:0width$x}",
+            "{family}{:0width$x}:{:0width$x}",
             u128::from_be_bytes(self.object),
             u128::from_be_bytes(self.generation),
             width = ID_HEX_DIGITS,
         )
+    }
+
+    fn serialized_tuple_key(self) -> String {
+        self.metadata_key(SERIALIZED_TUPLE_PREFIX)
     }
 
     pub fn serialized_tuple_end(

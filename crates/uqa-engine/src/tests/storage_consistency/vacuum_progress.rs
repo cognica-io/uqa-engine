@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Engine, PortalSnapshotProbeStore};
+use super::Engine;
 use crate::tests::providers::Provider;
 use std::{
     sync::{mpsc, Arc},
@@ -246,18 +246,8 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     });
     let table = worker.table("vacuumed").unwrap().unwrap();
     let oid = table.relation_oids().relation;
-    let mut probe = PortalSnapshotProbeStore::from_table(&worker, "vacuumed");
     let (pause, paused) = mpsc::channel();
     let (release, released) = mpsc::channel();
-    let resume = parking_lot::Mutex::new(Some(released));
-    probe.after_id_batch = Some(Arc::new(move |_| {
-        if let Some(resume) = resume.lock().take() {
-            if pause.send(()).is_ok() {
-                let _ = resume.recv();
-            }
-        }
-    }));
-    *table.document_store.write() = uqa_storage::StorageHandle::new(Box::new(probe));
     let pid = worker.backend_process_id();
     let token = worker.cancellation_token();
     let session = Arc::clone(&worker.session);
@@ -273,13 +263,18 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
     let running = Arc::clone(&worker);
     let (completed, completion) = mpsc::channel();
     let work = std::thread::spawn(move || {
+        Engine::on_next_vacuum_block(move || {
+            if pause.send(()).is_ok() {
+                let _ = released.recv();
+            }
+        });
         let result = running.sql("VACUUM vacuumed", &[]);
         completed.send(()).unwrap();
         result
     });
     paused
         .recv_timeout(Duration::from_secs(30))
-        .expect("VACUUM to read its second page of document IDs");
+        .expect("VACUUM to publish the scanned heap block");
     let active = progress().unwrap();
     let rows = clients
         .as_ref()
@@ -357,4 +352,68 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
         assert!(observations(owner, pid).is_empty());
         assert!(observations(limited, pid).is_empty());
     }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn a_physical_heap_scan_keeps_its_generation_while_the_session_writes(#[case] provider: Provider) {
+    let root = tempfile::tempdir().unwrap();
+    let db = provider.open(&root.path().join("db"));
+    db.sql("CREATE TABLE heaps(id integer PRIMARY KEY, val integer); INSERT INTO heaps VALUES(1,10),(2,20),(3,30)", &[]).unwrap();
+    let table = db.table("heaps").unwrap().unwrap();
+    let generation = table.document_id_namespace();
+    let directory = table.tuple_versions.installations().unwrap();
+    let reads = db.query_retention_control().unwrap();
+    let headers = || {
+        let mut rows = Vec::new();
+        directory
+            .visit_records(generation, &reads, &mut |location, record| {
+                rows.push((location, record));
+                Ok(true)
+            })
+            .unwrap();
+        rows
+    };
+    let original = headers();
+    assert_eq!(original.len(), 3);
+    let mut selected = directory.scan_records(generation, &reads).unwrap();
+    let mut observed = Vec::new();
+    let mut next = || {
+        selected
+            .visit_next(
+                std::num::NonZeroUsize::MIN,
+                &reads,
+                &mut |location, record| {
+                    observed.push((location, record));
+                    Ok(true)
+                },
+            )
+            .unwrap()
+    };
+    assert!(next());
+    db.sql("UPDATE heaps SET val=99 WHERE id=2; DELETE FROM heaps WHERE id=1; INSERT INTO heaps VALUES(4,40)", &[]).unwrap();
+    while next() {}
+    assert!(!next());
+    assert_eq!(observed, original);
+    let latest = headers();
+    assert_eq!(latest.len(), 5);
+    assert_eq!(
+        latest
+            .iter()
+            .filter(|(_, record)| record.mark().is_some())
+            .count(),
+        2
+    );
+    let stop = uqa_storage::read_control::StorageReadControl::with_limit(1 << 20);
+    let result = directory.visit_records(generation, &stop, &mut |_, _| {
+        stop.cancellation().cancel();
+        Ok(false)
+    });
+    assert!(
+        matches!(result, Err(uqa_storage::StorageBackendError::Cancelled(_))),
+        "{result:?}"
+    );
 }

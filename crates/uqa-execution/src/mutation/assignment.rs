@@ -497,7 +497,7 @@ pub fn apply_missing_column_defaults<S: Clone + 'static>(
     Ok(())
 }
 
-pub(super) fn copy_defaults_need_visible_inserts<S: Clone + 'static>(
+pub(super) fn insert_defaults_need_visible_rows<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
     statement: &uqa_sql::plan::InsertPlan,
     volatility: &dyn uqa_sql::semantics::volatility::VolatilityCatalog,
@@ -508,7 +508,7 @@ pub(super) fn copy_defaults_need_visible_inserts<S: Clone + 'static>(
     let definitions = services
         .columns
         .try_describe_table(table)
-        .map_err(|error| dml_storage_error("COPY defaults", error))?
+        .map_err(|error| dml_storage_error("read insertion defaults", error))?
         .ok_or_else(|| SQLError::UnknownTable(table.clone()))?;
     for column in definitions {
         control.check()?;

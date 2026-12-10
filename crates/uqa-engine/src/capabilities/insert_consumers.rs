@@ -27,10 +27,15 @@ impl SourceSession<'_> {
             Self::Snapshot(engine) => engine,
         }
     }
-    fn source_context(&self) -> InsertSourceContext<'_, StatementReadSnapshot> {
+    fn source_context<'a>(
+        &'a self,
+        headers: Option<&'a uqa_storage::mvcc::TupleRetirementCommand>,
+    ) -> InsertSourceContext<'a, StatementReadSnapshot> {
         let engine = self.engine();
+        let mut rows = engine.mutation_preparation_context();
+        rows.staging.retirements = headers;
         InsertSourceContext {
-            rows: engine.mutation_preparation_context(),
+            rows,
             identities: engine.insert_identity_context(),
             runtime: engine.query_runtime_view(),
         }
@@ -38,6 +43,7 @@ impl SourceSession<'_> {
 }
 struct BoundInsertConsumer<'a> {
     session: SourceSession<'a>,
+    headers: Option<&'a uqa_storage::mvcc::TupleRetirementCommand>,
     policies: &'a uqa_execution::mutation::policies::MutationPolicies<'a>,
     destination: Option<uqa_execution::mutation::returning::ReturningDestination<'a>>,
     consumer: Rc<InsertSelectConsumer<StatementReadSnapshot>>,
@@ -45,11 +51,11 @@ struct BoundInsertConsumer<'a> {
 impl QueryRowConsumer for BoundInsertConsumer<'_> {
     fn begin(&self, columns: &[String], schema: &RowSchema) -> Result<(), SQLError> {
         self.consumer
-            .begin(self.session.source_context(), columns, schema)
+            .begin(self.session.source_context(self.headers), columns, schema)
     }
     fn consume(&self, row: OwnedPhysicalRow) -> Result<QueryConsumerControl, SQLError> {
         self.consumer.consume(
-            self.session.source_context(),
+            self.session.source_context(self.headers),
             row,
             self.policies,
             self.destination,
@@ -63,6 +69,7 @@ impl InsertSelectBinding<StatementReadSnapshot> for Engine {
         consumer: Rc<InsertSelectConsumer<StatementReadSnapshot>>,
         policies: &'a uqa_execution::mutation::policies::MutationPolicies<'a>,
         destination: Option<uqa_execution::mutation::returning::ReturningDestination<'a>>,
+        headers: Option<&'a uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<Rc<dyn QueryRowConsumer + 'a>, SQLError> {
         let session = match snapshot {
             Some(snapshot) => {
@@ -72,6 +79,7 @@ impl InsertSelectBinding<StatementReadSnapshot> for Engine {
         };
         Ok(Rc::new(BoundInsertConsumer {
             session,
+            headers,
             policies,
             destination,
             consumer,

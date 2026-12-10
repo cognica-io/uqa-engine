@@ -7,7 +7,7 @@
 //! Prepare UPDATE row images, routing, transition events, and RETURNING before publication.
 use super::{
     assignment::{validate_view_checks, ViewCheckContext},
-    constraints::{validate_key_constraints_with_previous, ConstraintStatement},
+    constraints::ConstraintStatement,
     preparation::MutationPreparationContext,
     prepared::PreparedDocumentRewrite,
     referential::{prepare_partition_update_route, prepare_routed_document_rewrite},
@@ -86,38 +86,10 @@ pub fn prepare_update_row<S: Clone + 'static>(
         original_document,
         route,
     )?;
-    let primary_key_doc_id = rewrite.relocation;
-    let rewritten_doc_id = rewrite
-        .destination
-        .as_ref()
-        .map(|(_, doc_id)| *doc_id)
-        .or(primary_key_doc_id)
-        .unwrap_or(rewrite.doc_id);
     let rewritten_storage_table = rewrite
         .destination
         .as_ref()
         .map_or_else(|| rewrite.table.clone(), |(table, _)| table.clone());
-    validate_key_constraints_with_previous(
-        context.referential.constraints,
-        &rewritten_storage_table,
-        &rewrite.new_document,
-        (rewritten_storage_table == rewrite.table).then_some(rewrite.doc_id),
-        (rewritten_storage_table == rewrite.table).then_some(&rewrite.old_document),
-    )?;
-    validate_view_checks(ViewCheckContext {
-        services: context.referential.assignment,
-        constraints: context.referential.constraints,
-        statement,
-        table: &stmt.table,
-        storage_table: &rewritten_storage_table,
-        target_qualifier: &stmt.target_qualifier,
-        doc_id: rewritten_doc_id,
-        document: &rewrite.new_document,
-        metadata: rewrite.new_metadata,
-        checks: &stmt.view_checks,
-        params,
-        scope: snapshot_ctes,
-    })?;
     let affected = !rewrite.is_partition_move_delete();
     let mut after_row_events = Vec::new();
     let (rewritten_doc_id, old_metadata) = stage_rewrite_with_header(
@@ -127,6 +99,22 @@ pub fn prepare_update_row<S: Clone + 'static>(
         statement,
         Some(statement.columns),
         &mut after_row_events,
+        |row, storage_table, doc_id| {
+            validate_view_checks(ViewCheckContext {
+                services: context.referential.assignment,
+                constraints: context.referential.constraints,
+                statement,
+                table: &stmt.table,
+                storage_table,
+                target_qualifier: &stmt.target_qualifier,
+                doc_id,
+                document: &row.new_document,
+                metadata: row.new_metadata,
+                checks: &stmt.view_checks,
+                params,
+                scope: snapshot_ctes,
+            })
+        },
     )?;
     let returning = if !affected || stmt.returning.is_empty() {
         None

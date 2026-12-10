@@ -10,15 +10,12 @@ use crate::{
     mutation::{
         assignment::{validate_view_checks, ViewCheckContext},
         conflict::update::{InsertConflictLocks, InsertConflictPreparation},
-        constraints::{
-            lock_document_key_dependencies, validate_key_constraints,
-            validate_key_constraints_with_previous, ConstraintStatement,
-        },
+        constraints::{lock_document_key_dependencies, ConstraintStatement},
         identity::IdentityAllocationContext,
         prepared::PreparedInsertConflict,
         returning::{build_returning_row, ReturningProjectionRow},
         row_images::{MutationRowImage, MutationRowImages},
-        staging::stage_rewrite_with_header,
+        staging::{stage_rewrite_with_header, MutationStagingContext},
     },
     query::CTEScope,
 };
@@ -161,6 +158,7 @@ pub fn attach_prepared_insert_identity(
             doc_id,
             supplied,
             metadata: tuples.allocate_tuple_version(storage_table)?,
+            index_values: None,
         },
         resolved => resolved,
     })
@@ -170,6 +168,26 @@ type InsertEffects = (
     Option<crate::OwnedPhysicalRow>,
     Vec<crate::mutation::triggers::AfterRowTriggerEvent>,
 );
+
+/// Insert the physical tuple first. A rejected index key or view check leaves that tuple in the heap while the command continues to expose the previous row.
+pub(crate) fn stage_heap_insert<S: Clone + 'static>(
+    staging: &MutationStagingContext<'_>,
+    check: ViewCheckContext<'_, S>,
+    shared: Option<&Arc<Document>>,
+) -> Result<Option<Document>, SQLError> {
+    let table = check.storage_table;
+    let id = check.doc_id;
+    let metadata = check.metadata;
+    let document = check.document;
+    let fields = shared.map_or_else(|| Arc::new(document.clone()), Arc::clone);
+    let row = staging.install_indexed_tuple(table, id, fields, metadata, None)?;
+    validate_view_checks(check)?;
+    let values = row.capture_index_values();
+    staging
+        .commands
+        .update_command_overlay(table, id, Some(row))?;
+    Ok(values)
+}
 
 pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
     context: PreparedInsertRowContext<'a, S, impl Borrow<MutationPreparationContext<'a, S>>>,
@@ -206,44 +224,29 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
     let services = services.borrow();
     let (images, after_row_events) = match prepared {
         PreparedInsertConflict::Insert {
-            doc_id, metadata, ..
+            doc_id,
+            metadata,
+            index_values,
+            ..
         } => {
-            validate_key_constraints(
-                services.referential.constraints,
-                storage_table,
-                document,
-                None,
+            *index_values = stage_heap_insert(
+                &services.staging,
+                ViewCheckContext {
+                    services: services.referential.assignment,
+                    constraints: services.referential.constraints,
+                    statement,
+                    table: &stmt.table,
+                    storage_table,
+                    target_qualifier: &stmt.target_qualifier,
+                    doc_id: *doc_id,
+                    document,
+                    metadata: *metadata,
+                    checks: &stmt.view_checks,
+                    params,
+                    scope,
+                },
+                shared_document,
             )?;
-            validate_view_checks(ViewCheckContext {
-                services: services.referential.assignment,
-                constraints: services.referential.constraints,
-                statement,
-                table: &stmt.table,
-                storage_table,
-                target_qualifier: &stmt.target_qualifier,
-                doc_id: *doc_id,
-                document,
-                metadata: *metadata,
-                checks: &stmt.view_checks,
-                params,
-                scope,
-            })?;
-            if let Some(shared_document) = shared_document {
-                services.staging.commands.stage_shared_command_document(
-                    storage_table,
-                    *doc_id,
-                    Some((Arc::clone(shared_document), *metadata)),
-                )?;
-            } else {
-                services.staging.commands.stage_command_document(
-                    storage_table,
-                    *doc_id,
-                    Some(uqa_storage::StoredDocument::with_metadata(
-                        document.clone(),
-                        *metadata,
-                    )),
-                )?;
-            }
             let mut after_row_events = Vec::new();
             if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
                 &services.referential.triggers,
@@ -286,34 +289,6 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
                 .as_ref()
                 .map_or_else(|| old_storage_table.clone(), |(table, _)| table.clone());
             let old_doc_id = prepared.doc_id;
-            let primary_key_doc_id = prepared.relocation;
-            let new_doc_id = prepared
-                .destination
-                .as_ref()
-                .map(|(_, doc_id)| *doc_id)
-                .or(primary_key_doc_id)
-                .unwrap_or(old_doc_id);
-            validate_key_constraints_with_previous(
-                services.referential.constraints,
-                &new_storage_table,
-                &prepared.new_document,
-                (new_storage_table == old_storage_table).then_some(old_doc_id),
-                (new_storage_table == old_storage_table).then_some(&prepared.old_document),
-            )?;
-            validate_view_checks(ViewCheckContext {
-                services: services.referential.assignment,
-                constraints: services.referential.constraints,
-                statement,
-                table: &stmt.table,
-                storage_table: &new_storage_table,
-                target_qualifier: &stmt.target_qualifier,
-                doc_id: new_doc_id,
-                document: &prepared.new_document,
-                metadata: prepared.new_metadata,
-                checks: &stmt.view_checks,
-                params,
-                scope,
-            })?;
             let mut after_row_events = Vec::new();
             let (doc_id, old_metadata) = stage_rewrite_with_header(
                 &services.staging,
@@ -322,6 +297,22 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
                 statement,
                 Some(conflict_update_columns),
                 &mut after_row_events,
+                |row, storage_table, doc_id| {
+                    validate_view_checks(ViewCheckContext {
+                        services: services.referential.assignment,
+                        constraints: services.referential.constraints,
+                        statement,
+                        table: &stmt.table,
+                        storage_table,
+                        target_qualifier: &stmt.target_qualifier,
+                        doc_id,
+                        document: &row.new_document,
+                        metadata: row.new_metadata,
+                        checks: &stmt.view_checks,
+                        params,
+                        scope,
+                    })
+                },
             )?;
             (
                 MutationRowImages {

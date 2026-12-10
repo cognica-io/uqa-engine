@@ -34,7 +34,12 @@ impl MultiXactStore for VersionedKeyValueStore {
                     "allocated MultiXact already exists",
                 ));
             }
-            Ok((id, Some(layout.encode(id, members, control)?)))
+            Ok((
+                id,
+                Some(super::tuple_marks::TupleMetadataWrite::Put(
+                    layout.encode(id, members, control)?,
+                )),
+            ))
         })
     }
 

@@ -10,21 +10,36 @@ use crate::{
     mvcc::{
         receipts::with_receipt_capacity, BorrowedRecord, CommitSequence, CommittedRecordSnapshot,
         PreparedRecordCommit, PreparedTupleRetirement, RecordWrite, TupleMarkRecordLayout,
-        TupleRetirementCommand, TupleVersionMark, TupleVersionMarks, VersionResult,
+        TupleMarkWrite, TupleRetirementCommand, TupleVersionMark, TupleVersionMarks,
+        TupleVersionOrigin, TupleVersionRecord, TupleXmax, VersionResult,
     },
     KeyValueStore, StorageBackendError,
 };
 use uqa_core::{memory::BudgetedVec, TupleLocation};
 
-fn decode_mark(
+pub(super) enum TupleMetadataWrite<T> {
+    Put(T),
+    Delete,
+}
+
+impl TupleMetadataWrite<BudgetedVec<u8>> {
+    fn value(&self) -> Option<&[u8]> {
+        match self {
+            Self::Put(bytes) => Some(bytes),
+            Self::Delete => None,
+        }
+    }
+}
+
+fn decode_record(
     layout: &dyn TupleMarkRecordLayout,
     key: &[u8],
     record: Option<BorrowedRecord<'_>>,
     control: &StorageReadControl,
-) -> VersionResult<Option<TupleVersionMark>> {
+) -> VersionResult<Option<TupleVersionRecord>> {
     record
         .and_then(|record| record.value)
-        .map(|value| layout.decode(key, value, control))
+        .map(|value| layout.decode_record(key, value, control))
         .transpose()
 }
 
@@ -36,6 +51,147 @@ fn write_conflict(error: &StorageBackendError) -> bool {
         source.downcast_ref::<VersionError>(),
         Some(VersionError::WriteConflict { .. })
     )
+}
+
+impl crate::mvcc::TupleVersionDirectory for VersionedKeyValueStore {
+    fn history(
+        &self,
+        _control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<crate::mvcc::DatabaseId>> {
+        Ok(Some(self.persistence.database_id()))
+    }
+
+    fn install_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        origin: TupleVersionOrigin,
+        inherited: Option<TupleXmax>,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        loop {
+            control.check()?;
+            if self.update_tuple_record(table, location, command, control, |previous| {
+                origin
+                    .install(previous, inherited)
+                    .map(|record| Some(TupleMetadataWrite::Put(record)))
+            })? {
+                return Ok(());
+            }
+        }
+    }
+
+    fn prune_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        expected: TupleVersionRecord,
+        action: crate::mvcc::HeapPrune,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        self.update_tuple_record(table, location, None, control, |previous| {
+            Ok((previous == Some(expected)).then_some(match action {
+                crate::mvcc::HeapPrune::MarkDead => {
+                    TupleMetadataWrite::Put(TupleVersionRecord::Dead)
+                }
+                crate::mvcc::HeapPrune::Free => TupleMetadataWrite::Delete,
+            }))
+        })
+    }
+
+    fn scan_records(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Box<dyn crate::mvcc::TupleVersionScan>> {
+        let records = RecordTupleScan::capture(&self.persistence, table, control)
+            .map_err(VersionError::into_storage_error)?;
+        Ok(Box::new(records))
+    }
+}
+
+struct RecordTupleScan {
+    storage: std::sync::Arc<dyn crate::mvcc::VersionedPersistence>,
+    snapshot: std::sync::Arc<dyn CommittedRecordSnapshot>,
+    prefix: BudgetedVec<u8>,
+    /// The empty key starts the first page. Exhaustion or a stopped visitor consumes the cursor.
+    after: Option<BudgetedVec<u8>>,
+}
+
+impl RecordTupleScan {
+    fn layout(
+        storage: &dyn crate::mvcc::VersionedPersistence,
+    ) -> VersionResult<&dyn crate::mvcc::TupleDirectoryRecordLayout> {
+        storage
+            .tuple_mark_record_layout()
+            .directory()
+            .ok_or(VersionError::InvalidEncoding(
+                "tuple layout has no physical directory",
+            ))
+    }
+
+    fn capture(
+        storage: &std::sync::Arc<dyn crate::mvcc::VersionedPersistence>,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<Self> {
+        let prefix = Self::layout(storage.as_ref())?.prefix(table, control)?;
+        if let Some(writer) = storage.autonomous_record_writer() {
+            writer.before_tuple_scan(&prefix)?;
+        }
+        Ok(Self {
+            storage: std::sync::Arc::clone(storage),
+            snapshot: storage.snapshot(control)?,
+            prefix,
+            after: Some(BudgetedVec::new(control.memory())),
+        })
+    }
+}
+
+impl crate::mvcc::TupleVersionScan for RecordTupleScan {
+    fn visit_next(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        control: &StorageReadControl,
+        visit: &mut crate::mvcc::TupleVersionVisitor<'_>,
+    ) -> StorageBackendResult<bool> {
+        control.check()?;
+        let Some(after) = self.after.take() else {
+            return Ok(false);
+        };
+        let layout =
+            Self::layout(self.storage.as_ref()).map_err(VersionError::into_storage_error)?;
+        let mut remaining = limit.get();
+        let mut next = None;
+        self.snapshot
+            .visit_prefix(
+                &self.prefix,
+                (!after.is_empty()).then_some(&*after),
+                remaining,
+                control,
+                &mut |key, record| {
+                    if let Some(value) = record.value {
+                        let (location, record) = layout.decode_entry(key, value, control)?;
+                        if !visit(location, record)? {
+                            return Ok(false);
+                        }
+                    }
+                    remaining -= 1;
+                    if remaining == 0 {
+                        let mut position = BudgetedVec::new(control.memory());
+                        position.extend_from_slice(key)?;
+                        next = Some(position);
+                        return Ok(false);
+                    }
+                    Ok(true)
+                },
+            )
+            .map_err(VersionError::into_storage_error)?;
+        control.check()?;
+        self.after = next;
+        Ok(self.after.is_some())
+    }
 }
 
 impl TupleVersionMarks for VersionedKeyValueStore {
@@ -72,6 +228,17 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         location: TupleLocation,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<TupleVersionMark>> {
+        Ok(self
+            .read_record(table, location, control)?
+            .and_then(TupleVersionRecord::mark))
+    }
+
+    fn read_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleVersionRecord>> {
         let layout = self.persistence.tuple_mark_record_layout();
         let key = layout
             .key(table, location, control)
@@ -82,12 +249,19 @@ impl TupleVersionMarks for VersionedKeyValueStore {
             .snapshot(control)
             .and_then(|snapshot| {
                 snapshot.visit_value(&key, control, &mut |record| {
-                    mark = decode_mark(layout, &key, record, control)?;
+                    mark = decode_record(layout, &key, record, control)?;
                     Ok(())
                 })
             })
             .map_err(VersionError::into_storage_error)?;
         Ok(mark)
+    }
+
+    fn installations(&self) -> Option<&dyn crate::mvcc::TupleVersionDirectory> {
+        self.persistence
+            .tuple_mark_record_layout()
+            .directory()
+            .map(|_| self as &dyn crate::mvcc::TupleVersionDirectory)
     }
 
     fn compare_exchange_mark(
@@ -98,7 +272,13 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
-        self.compare_tuple_mark(None, table, location, expected, replacement, control)
+        self.publish_mark(
+            table,
+            location,
+            TupleMarkWrite::unbound(expected, replacement),
+            None,
+            control,
+        )
     }
 
     fn prepare_retirement(
@@ -110,15 +290,25 @@ impl TupleVersionMarks for VersionedKeyValueStore {
         replacement: TupleVersionMark,
         control: &StorageReadControl,
     ) -> StorageBackendResult<bool> {
-        command.prepare_header(&self.persistence, || {
-            self.compare_tuple_mark(
-                Some(command),
-                table,
-                location,
-                expected,
-                replacement,
-                control,
-            )
+        self.publish_mark(
+            table,
+            location,
+            TupleMarkWrite::unbound(expected, replacement),
+            Some(command),
+            control,
+        )
+    }
+
+    fn publish_mark(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        write: TupleMarkWrite,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<bool> {
+        self.update_tuple_record(table, location, command, control, |previous| {
+            Ok(write.apply(previous)?.map(TupleMetadataWrite::Put))
         })
     }
 }
@@ -133,14 +323,32 @@ impl VersionedKeyValueStore {
         Ok(())
     }
 
-    fn compare_tuple_mark(
+    fn update_tuple_record(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+        command: Option<&TupleRetirementCommand>,
+        control: &StorageReadControl,
+        replace: impl Fn(
+            Option<TupleVersionRecord>,
+        ) -> VersionResult<Option<TupleMetadataWrite<TupleVersionRecord>>>,
+    ) -> StorageBackendResult<bool> {
+        let publish = || self.compare_tuple_record(command, table, location, control, &replace);
+        match command {
+            Some(command) => command.prepare_header(&self.persistence, publish),
+            None => publish(),
+        }
+    }
+
+    fn compare_tuple_record(
         &self,
         command: Option<&TupleRetirementCommand>,
         table: DocumentIdNamespace,
         location: TupleLocation,
-        expected: Option<TupleVersionMark>,
-        replacement: TupleVersionMark,
         control: &StorageReadControl,
+        replace: &impl Fn(
+            Option<TupleVersionRecord>,
+        ) -> VersionResult<Option<TupleMetadataWrite<TupleVersionRecord>>>,
     ) -> StorageBackendResult<bool> {
         let _admission = self.admit_autonomous_write()?;
         self.write_cancellation.check()?;
@@ -150,13 +358,19 @@ impl VersionedKeyValueStore {
             .map_err(VersionError::into_storage_error)?;
         self.before_tuple_read(&key)?;
         let result = self.publish_tuple_metadata(&key, control, command, |record| {
-            let previous = decode_mark(layout, &key, record, control)?;
-            if previous != expected {
+            let previous = decode_record(layout, &key, record, control)?;
+            let Some(replacement) = replace(previous)? else {
                 return Ok((false, None));
-            }
-            let value = (previous != Some(replacement))
-                .then(|| layout.encode(table, location, replacement, control))
-                .transpose()?;
+            };
+            let value = match replacement {
+                TupleMetadataWrite::Put(next) if previous != Some(next) => Some(
+                    TupleMetadataWrite::Put(layout.encode_record(table, location, next, control)?),
+                ),
+                TupleMetadataWrite::Delete if previous.is_some() => {
+                    Some(TupleMetadataWrite::Delete)
+                }
+                _ => None,
+            };
             Ok((true, value))
         });
         match result {
@@ -173,7 +387,9 @@ impl VersionedKeyValueStore {
         key: &[u8],
         control: &StorageReadControl,
         command: Option<&TupleRetirementCommand>,
-        evaluate: impl Fn(Option<BorrowedRecord<'_>>) -> VersionResult<(T, Option<BudgetedVec<u8>>)>,
+        evaluate: impl Fn(
+            Option<BorrowedRecord<'_>>,
+        ) -> VersionResult<(T, Option<TupleMetadataWrite<BudgetedVec<u8>>>)>,
     ) -> StorageBackendResult<T> {
         let observe = |snapshot: &dyn CommittedRecordSnapshot| {
             let mut observed = None;
@@ -197,7 +413,7 @@ impl VersionedKeyValueStore {
             let write = RecordWrite {
                 key,
                 expected,
-                value: Some(&value),
+                value: value.value(),
             };
             let prepared = PreparedRecordCommit::new_at_snapshot(&[write], &*snapshot, control)
                 .map_err(VersionError::into_storage_error)?;
@@ -222,7 +438,7 @@ impl VersionedKeyValueStore {
             match writer.write_with_receipt(|transaction| {
                 let (result, value, _) = observe(&*transaction.committed_snapshot())?;
                 if let Some(value) = value {
-                    transaction.replace(key, Some(&value), control)?;
+                    transaction.replace(key, value.value(), control)?;
                 }
                 Ok(result)
             }) {

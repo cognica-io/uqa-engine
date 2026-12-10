@@ -363,6 +363,51 @@ impl CatalogFacade for KeyValueCatalog {
         self.delete_metadata_impl(key)
     }
 
+    fn heap_retirement_locations<'a>(
+        &'a self,
+        keys: &'a crate::mvcc::HeapRetirementKeys,
+        control: &'a crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<crate::mvcc::HeapRetirementLocations<'a>> {
+        let prefix = super::codec::single_str_key_prefix(
+            TAG_METADATA,
+            keys.prefix(),
+            keys.key_bytes(),
+            control.memory(),
+        )?;
+        let read =
+            super::index_view::read_view(self.store.as_ref(), |read| read.retain(&[&prefix]))?;
+        let limits = crate::catalog::input::CatalogInputLimits {
+            maximum_key_bytes: control.memory().limit(),
+            maximum_value_bytes: control.memory().limit(),
+        };
+        Ok(
+            keys.locations(crate::catalog::text_input::CatalogTextInput::new(
+                read,
+                &prefix,
+                text_input::decode_metadata,
+                limits,
+                control,
+            )?),
+        )
+    }
+
+    fn delete_heap_retirements(
+        &self,
+        keys: &crate::mvcc::HeapRetirementKeys,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        control.check()?;
+        self.store.with_mutation(&mut |read, batch| {
+            let prefix = super::codec::single_str_key_prefix(
+                TAG_METADATA,
+                keys.prefix(),
+                keys.key_bytes(),
+                read.control().memory(),
+            )?;
+            batch.delete_prefix_allow_absent(&prefix)
+        })
+    }
+
     fn get_metadata(&self, key: &str) -> StorageBackendResult<Option<String>> {
         self.get_metadata_impl(key)
     }

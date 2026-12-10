@@ -23,6 +23,18 @@ mod exact_lookup;
 mod overlay;
 mod tuple_keys;
 
+#[derive(Clone, Copy)]
+enum DocumentDeletion {
+    Direct,
+    Prepared { index_text: bool },
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RetiredDocument {
+    pub(crate) header: DocumentMetadata,
+    xid: std::num::NonZeroU32,
+}
+
 impl Engine {
     pub(super) fn raw_command_visible_document(
         &self,
@@ -54,8 +66,8 @@ impl Engine {
         )
     }
 
-    /// Count physical presence for indexes and select the command-visible version to retire when allocating a replacement header.
-    pub(crate) fn document_replacement_source(
+    /// Count physical presence for indexes and select the command-visible version to retire on update or delete.
+    pub(crate) fn document_mutation_source(
         &self,
         table: &str,
         state: &TableState,
@@ -124,6 +136,36 @@ impl Engine {
         self.storage.catalog.as_deref()
     }
 
+    pub(crate) fn put_document_version(
+        &self,
+        state: &TableState,
+        store: &mut dyn DocumentStore,
+        id: DocId,
+        row: StoredDocument,
+        unused: Option<uqa_storage::document_store::identifiers::DocumentIdNamespace>,
+    ) -> Result<(), SQLError> {
+        let metadata = row.metadata();
+        let control = self.query_retention_control()?;
+        self.storage
+            .install_document(state, id, metadata, None, &control, || {
+                match unused {
+                    Some(namespace) => store.put_stored_unused(id, row, namespace),
+                    None => store.put_stored(id, row),
+                }
+                .map_err(|error| document_store_write_error(&error))
+            })?;
+        if let (Some(catalog), Some(location)) = (
+            self.serialized_tuple_catalog(state),
+            metadata.tuple_location(),
+        ) {
+            state
+                .document_id_namespace()
+                .publish_tuple_location(catalog, location, &control)
+                .map_err(|error| document_store_write_error(&error))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn allocate_document_version(
         &self,
         name: &str,
@@ -146,17 +188,19 @@ impl Engine {
         doc_id: DocId,
         source: Option<DocumentMetadata>,
         document: &Document,
-    ) -> Result<DocumentMetadata, SQLError> {
+    ) -> Result<(DocumentMetadata, Option<RetiredDocument>), SQLError> {
         let mut header = self.allocate_document_version(table, state)?;
-        if let Some(source) = source {
+        let retirement = if let Some(source) = source {
             let update = TupleRetirement::Update {
                 old: None,
                 new: document,
                 header: &mut header,
             };
-            self.retire_document_version(table, state, doc_id, source, update, None)?;
-        }
-        Ok(header)
+            Some(self.retire_document_version(table, state, doc_id, source, update, None)?)
+        } else {
+            None
+        };
+        Ok((header, retirement))
     }
 
     pub(crate) fn retire_document_version(
@@ -167,7 +211,7 @@ impl Engine {
         source: DocumentMetadata,
         operation: TupleRetirement<'_>,
         retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
-    ) -> Result<DocumentMetadata, SQLError> {
+    ) -> Result<RetiredDocument, SQLError> {
         let (status, destination) = match operation {
             TupleRetirement::Delete => (MultiXactStatus::Update, None),
             TupleRetirement::Update { old, new, header } => (
@@ -224,7 +268,55 @@ impl Engine {
                 retiring_command: None,
             });
         }
-        Ok(source.with_tuple_mark(transition.mark))
+        Ok(RetiredDocument {
+            header: source.with_tuple_mark(transition.mark),
+            xid: member.xid,
+        })
+    }
+
+    /// Publish the retirement at the row's transactional boundary. Direct memory writes reserve before changing the row and publish only when that change succeeds.
+    pub(crate) fn with_heap_retirement<T>(
+        &self,
+        state: &TableState,
+        retired: Option<RetiredDocument>,
+        write: impl FnOnce() -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let Some(retired) = retired else {
+            return write();
+        };
+        let location = retired
+            .header
+            .tuple_location()
+            .ok_or_else(|| SQLError::Internal("retired row has no heap address".into()))?;
+        let control = self.query_retention_control()?;
+        let storage_error =
+            |error| uqa_execution::storage_errors::storage_error("publish heap retirement", &error);
+        match &state.tuple_versions {
+            crate::state::TableTupleVersions::Memory(_) => {
+                let mut rows = state
+                    .heap_retirements
+                    .write_with_control(&control)
+                    .map_err(storage_error)?;
+                let publish = rows.prepare(location, retired.xid).map_err(storage_error)?;
+                let result = write()?;
+                publish();
+                Ok(result)
+            }
+            crate::state::TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    SQLError::Internal("persistent table has no catalog session".into())
+                })?;
+                let history = state
+                    .tuple_versions
+                    .retirement_history(&control)
+                    .map_err(storage_error)?;
+                let result = write()?;
+                uqa_storage::mvcc::HeapRetirementKeys::for_table(state.document_id_namespace())
+                    .record(catalog, location, retired.xid, history)
+                    .map_err(storage_error)?;
+                Ok(result)
+            }
+        }
     }
 
     pub(crate) fn get_query_document_metadata(
@@ -245,7 +337,9 @@ impl Engine {
         member: MultiXactMember,
         operation: TupleHeaderOperation<'_>,
     ) -> Result<uqa_execution::row_locks::tuple_headers::TupleTransition, SQLError> {
-        use uqa_execution::row_locks::tuple_headers::{MemberState, TupleHeaderTarget};
+        use uqa_execution::row_locks::tuple_headers::{
+            MemberState, TupleHeaderSource, TupleHeaderTarget,
+        };
         use uqa_execution::storage_errors::storage_error;
         let location = source.tuple_location().ok_or_else(|| {
             SQLError::Internal("selected row version has no physical location".into())
@@ -264,7 +358,7 @@ impl Engine {
             location,
         };
         target.apply(
-            source.tuple_xmax(),
+            TupleHeaderSource::from_row(doc_id, source),
             member,
             operation,
             &control,
@@ -736,7 +830,7 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         index_fts: bool,
     ) -> Result<(), SQLError> {
         let table_name = self
@@ -747,7 +841,7 @@ impl Engine {
             .try_table(&table_name)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
-        let mut vectors = Self::document_vector_values(&table_state, document.fields())?;
+        let mut vectors = Self::document_vector_values(&table_state, document.row.fields())?;
         // The SQL row and its tuple metadata are still rewritten. Retain an
         // index only when its actual canonical values match the replacement;
         // comparing document fields alone would miss direct index API writes.
@@ -859,7 +953,7 @@ impl Engine {
         self.mark_row_write(&table_name, &t, super::DocumentCountChange::Unchanged)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         self.note_row_changed(&table_name, doc_id)?;
-        self.publish_command_document(&table_name, doc_id)?;
+        self.publish_command_document(&table_name, doc_id, None)?;
         Ok(())
     }
 
@@ -868,51 +962,55 @@ impl Engine {
             table,
             doc_id,
             uqa_sql::ast::LockStrength::ForUpdate,
-            |engine| engine.delete_document_inner(table, doc_id),
+            |engine| engine.remove_stored_document(table, doc_id, DocumentDeletion::Direct),
         )
     }
 
-    pub(super) fn delete_document_inner(&self, table: &str, doc_id: DocId) -> Result<(), SQLError> {
-        self.delete_document_with_text(table, doc_id, true)
-    }
-
-    pub(crate) fn delete_prepared_document_deferred_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-    ) -> Result<(), SQLError> {
-        self.with_prepared_row_write_transaction(table, |engine| {
-            engine.delete_document_with_text(table, doc_id, false)
-        })
-    }
-
-    fn delete_document_with_text(
+    pub(crate) fn delete_prepared_document(
         &self,
         table: &str,
         doc_id: DocId,
         index_text: bool,
     ) -> Result<(), SQLError> {
-        let table_name = self
-            .try_resolve_table_name(table)
+        self.with_prepared_row_write_transaction(table, |engine| {
+            engine.remove_stored_document(table, doc_id, DocumentDeletion::Prepared { index_text })
+        })
+    }
+
+    fn remove_stored_document(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        deletion: DocumentDeletion,
+    ) -> Result<(), SQLError> {
+        let (table_name, t) = self
+            .try_table_with_name(table)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-        let t = self
-            .try_table(&table_name)
-            .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
-            .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
         if let Some(read) = self.serializable_table_state_read(&t)? {
             read.observe_row(doc_id)?;
         }
-        let existed = t
-            .document_store
-            .read()
-            .get(doc_id)
-            .map_err(|err| document_store_write_error(&err))?
-            .is_some();
+        let (existed, source) = self.document_mutation_source(
+            &table_name,
+            &t,
+            doc_id,
+            matches!(deletion, DocumentDeletion::Prepared { .. }),
+        )?;
         if existed {
             uqa_execution::serializable::observe_row_write(self, &table_name, doc_id)?;
-            self.assign_tuple_xid_in_frame()?;
         }
+        let retirement = source
+            .map(|source| {
+                self.retire_document_version(
+                    &table_name,
+                    &t,
+                    doc_id,
+                    source,
+                    TupleRetirement::Delete,
+                    None,
+                )
+            })
+            .transpose()?;
         let old_indexed = self.value_indexes_old_values(&t, doc_id)?;
         self.observe_value_index_write(
             &table_name,
@@ -934,15 +1032,17 @@ impl Engine {
             )?;
         }
         let mut store = t.document_store.write();
-        store
-            .delete(doc_id)
-            .map_err(|err| document_store_write_error(&err))?;
+        self.with_heap_retirement(&t, retirement, || {
+            store
+                .delete(doc_id)
+                .map_err(|err| document_store_write_error(&err))
+        })?;
         self.persist_value_indexes_apply_write(&table_name, doc_id, None, None)?;
         if old_indexed.is_some() {
             self.value_indexes_apply_write(&t, doc_id, None)?;
         }
         drop(store);
-        if index_text {
+        if !matches!(deletion, DocumentDeletion::Prepared { index_text: false }) {
             uqa_execution::serializable::text::remove_document(
                 self,
                 &table_name,
@@ -974,7 +1074,7 @@ impl Engine {
             self.note_row_deleted(&table_name, doc_id)?;
         }
         // A caller can have staged this row without publishing it yet.
-        self.publish_command_document(&table_name, doc_id)?;
+        self.publish_command_document(&table_name, doc_id, None)?;
         Ok(())
     }
 }

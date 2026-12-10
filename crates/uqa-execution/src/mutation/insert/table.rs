@@ -19,6 +19,7 @@ use super::{
     triggers::insert_statement_events,
 };
 use crate::mutation::output::MutationOutput;
+use crate::mutation::policies::MutationPolicies;
 use crate::mutation::statement::context::MutationStatementContext;
 use crate::{
     mutation::{
@@ -40,7 +41,11 @@ use crate::{
     query::CTEScope,
 };
 use std::{rc::Rc, sync::Arc};
+use uqa_core::memory::ProductionControl;
 use uqa_sql::assignment::columns::validate_mutation_targets_with_control;
+use uqa_sql::ast::TriggerEvent;
+use uqa_sql::catalog::errors::dml_storage_error;
+use uqa_sql::semantics::volatility::query_contains_volatile_function_with_control;
 use uqa_sql::{
     plan::{ConflictActionPlan, ConflictPlan, InsertPlan, QueryPlan},
     semantics::{
@@ -50,6 +55,85 @@ use uqa_sql::{
     SQLError, SQLParam,
 };
 use uqa_storage::document_store::Document;
+use uqa_storage::mvcc::TupleRetirementCommand;
+
+/// Keep a prepared prefix observable before a callback, and publish the last prefix when the command returns.
+fn with_insert_headers<S: Clone + 'static, T>(
+    context: &MutationStatementContext<'_, S>,
+    stmt: &InsertPlan,
+    policies: &MutationPolicies<'_>,
+    query: Option<&QueryPlan>,
+    control: &ProductionControl<'_>,
+    prepare: impl FnOnce(Option<&TupleRetirementCommand>) -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
+    let private_rows = stmt.returning.is_empty()
+        && stmt.ctes.is_empty()
+        && stmt.view_checks.is_empty()
+        && !policies.applies();
+    context.with_tuple_retirements(
+        private_rows,
+        stmt.expressions(),
+        std::slice::from_ref(&stmt.table),
+        TriggerEvent::Insert,
+        |scoped| {
+            let preparation = scoped.mutation.preparation;
+            let Some(command) = preparation.staging.retirements else {
+                return prepare(None);
+            };
+            let constraints = &preparation.referential.constraints;
+            let hierarchy = constraints
+                .partitions
+                .catalog
+                .try_table_hierarchy(&stmt.table)
+                .map_err(|error| dml_storage_error("read INSERT target hierarchy", error))?;
+            if hierarchy.partition_spec.is_some()
+                || (matches!(
+                    stmt.on_conflict.as_ref().map(|conflict| &conflict.action),
+                    Some(ConflictActionPlan::Update { .. })
+                ) && preparation
+                    .referential
+                    .triggers
+                    .catalog
+                    .has_row_triggers(&stmt.table, TriggerEvent::Update)?)
+                || constraints
+                    .indexes
+                    .index_definitions()?
+                    .row_publication_uses_expressions(&stmt.table)
+                || constraints
+                    .catalog
+                    .try_check_constraint_definitions(&stmt.table)
+                    .map_err(|error| dml_storage_error("read INSERT checks", error))?
+                    .iter()
+                    .any(|constraint| constraint.enforced)
+            {
+                return prepare(None);
+            }
+            if let Some(plan) = query {
+                if query_contains_volatile_function_with_control(
+                    context.query.source.volatility,
+                    plan,
+                    control,
+                )? {
+                    return prepare(None);
+                }
+            }
+            let assignment = preparation
+                .with_domain_defaults(stmt.prepared_domain_defaults.as_deref())
+                .referential
+                .assignment;
+            if crate::mutation::assignment::insert_defaults_need_visible_rows(
+                assignment,
+                stmt,
+                context.query.source.volatility,
+                context.query.source.types,
+                control,
+            )? {
+                return prepare(None);
+            }
+            prepare(Some(command))
+        },
+    )
+}
 
 /// SQL analysis inputs and the planner's positional source-output rewrite for one INSERT.
 pub struct InsertPlanning<'a> {
@@ -480,127 +564,134 @@ pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
                     columns.iter().map(|column| column.column.as_str()),
                     &control,
                 )?;
-            for row in &stmt.rows {
-                cancel.check()?;
-                if row.len() > columns.len() || (!implicit_columns && row.len() != columns.len()) {
-                    return Err(SQLError::Routine {
-                        sqlstate: "42601".into(),
-                        message: if row.len() > columns.len() {
-                            "INSERT has more expressions than target columns"
-                        } else {
-                            "INSERT has more target columns than expressions"
+            with_insert_headers(context, stmt, &policies, None, &control, |command| {
+                let mut preparation = preparation;
+                preparation.staging.retirements = command;
+                for row in &stmt.rows {
+                    cancel.check()?;
+                    if row.len() > columns.len()
+                        || (!implicit_columns && row.len() != columns.len())
+                    {
+                        return Err(SQLError::Routine {
+                            sqlstate: "42601".into(),
+                            message: if row.len() > columns.len() {
+                                "INSERT has more expressions than target columns"
+                            } else {
+                                "INSERT has more target columns than expressions"
+                            }
+                            .into(),
+                        });
+                    }
+                    let mut document = Document::new();
+                    for (i, col) in columns.iter().take(row.len()).enumerate() {
+                        if discarded_identities.contains(&col.column) {
+                            continue;
                         }
-                        .into(),
-                    });
-                }
-                let mut document = Document::new();
-                for (i, col) in columns.iter().take(row.len()).enumerate() {
-                    if discarded_identities.contains(&col.column) {
-                        continue;
+                        let value = eval_mutation_assignment(
+                            read_assignment,
+                            &snapshot_scope,
+                            MutationAssignmentTarget {
+                                table: &stmt.table,
+                                target: col,
+                                current: document.get(&col.column),
+                                final_column_write: !columns[i + 1..]
+                                    .iter()
+                                    .any(|next| next.column == col.column),
+                                action: "INSERT",
+                                new_row: true,
+                            },
+                            &row[i],
+                            None,
+                            params,
+                        )?;
+                        if let Some(value) = value {
+                            document.insert(col.column.clone(), value);
+                        }
                     }
-                    let value = eval_mutation_assignment(
-                        read_assignment,
-                        &snapshot_scope,
-                        MutationAssignmentTarget {
-                            table: &stmt.table,
-                            target: col,
-                            current: document.get(&col.column),
-                            final_column_write: !columns[i + 1..]
-                                .iter()
-                                .any(|next| next.column == col.column),
-                            action: "INSERT",
-                            new_row: true,
-                        },
-                        &row[i],
-                        None,
-                        params,
-                    )?;
-                    if let Some(value) = value {
-                        document.insert(col.column.clone(), value);
-                    }
-                }
-                apply_missing_column_defaults(assignment, &stmt.table, &mut document, params)?;
-                let prepared_auto_identity = prepare_auto_increment_identity(
-                    mutation.identities,
-                    &stmt.table,
-                    &id_column,
-                    identity_source,
-                    auto_id_col.as_deref(),
-                    &mut document,
-                    "prepare INSERT identity",
-                )?;
-                has_prepared_auto_identity |= prepared_auto_identity.is_some();
-                let target_table = partition_insert_target(
-                    preparation.referential.constraints,
-                    statement,
-                    &stmt.table,
-                    &document,
-                    params,
-                    stmt.include_descendants,
-                )?;
-                preparation.referential.locking.session.lock_relation(
-                    &target_table,
-                    crate::row_locks::RelationLockMode::RowExclusive,
-                )?;
-                let insert_identity = match prepared_auto_identity {
-                    Some(identity) => identity,
-                    None => prepare_insert_identity(
+                    apply_missing_column_defaults(assignment, &stmt.table, &mut document, params)?;
+                    let prepared_auto_identity = prepare_auto_increment_identity(
                         mutation.identities,
-                        &target_table,
+                        &stmt.table,
                         &id_column,
                         identity_source,
-                        None,
+                        auto_id_col.as_deref(),
                         &mut document,
                         "prepare INSERT identity",
-                    )?,
-                };
-                if let Some(input) = prepare_insert_input(
-                    &preparation,
-                    stmt,
-                    statement,
-                    &policies,
-                    params,
-                    &snapshot_scope,
-                    &id_column,
-                    identity_source,
-                    target_table,
-                    document,
-                    &crate::batch::TupleSlot::Virtual,
-                    insert_identity,
-                    &mut conflict_locks,
-                )? {
-                    let staged = stage_insert_input(
+                    )?;
+                    has_prepared_auto_identity |= prepared_auto_identity.is_some();
+                    let target_table = partition_insert_target(
+                        preparation.referential.constraints,
+                        statement,
+                        &stmt.table,
+                        &document,
+                        params,
+                        stmt.include_descendants,
+                    )?;
+                    preparation.referential.locking.session.lock_relation(
+                        &target_table,
+                        crate::row_locks::RelationLockMode::RowExclusive,
+                    )?;
+                    let insert_identity = match prepared_auto_identity {
+                        Some(identity) => identity,
+                        None => prepare_insert_identity(
+                            mutation.identities,
+                            &target_table,
+                            &id_column,
+                            identity_source,
+                            None,
+                            &mut document,
+                            "prepare INSERT identity",
+                        )?,
+                    };
+                    if let Some(input) = prepare_insert_input(
                         &preparation,
                         stmt,
                         statement,
+                        &policies,
                         params,
                         &snapshot_scope,
-                        conflict_update_columns.unwrap_or(&[]),
-                        input,
-                    )?;
-                    if let Some(returning) = staged.returning {
-                        returning_rows.push_to(
-                            returning,
-                            context.mutation.preparation.returning.destination,
+                        &id_column,
+                        identity_source,
+                        target_table,
+                        document,
+                        &crate::batch::TupleSlot::Virtual,
+                        insert_identity,
+                        &mut conflict_locks,
+                    )? {
+                        let staged = stage_insert_input(
+                            &preparation,
+                            stmt,
+                            statement,
+                            params,
+                            &snapshot_scope,
+                            conflict_update_columns.unwrap_or(&[]),
+                            input,
+                        )?;
+                        if let Some(returning) = staged.returning {
+                            returning_rows.push_to(
+                                returning,
+                                context.mutation.preparation.returning.destination,
+                            )?;
+                        }
+                        events.append_after_rows(staged.after_row_events, &triggers)?;
+                        if staged.prepared_effect {
+                            affected += 1;
+                            has_prepared_effect = true;
+                        }
+                        supplied_identities.note(&staged.target_table, &staged.prepared);
+                        push_prepared_insert_spill_row(
+                            &mut prepared_rows,
+                            &prepared_schema,
+                            PreparedInsertSpillRow {
+                                target_table: staged.target_table,
+                                document: Arc::unwrap_or_clone(staged.document),
+                                conflict: staged.prepared,
+                            },
                         )?;
                     }
-                    events.append_after_rows(staged.after_row_events, &triggers)?;
-                    if staged.prepared_effect {
-                        affected += 1;
-                        has_prepared_effect = true;
-                    }
-                    supplied_identities.note(&staged.target_table, &staged.prepared);
-                    push_prepared_insert_spill_row(
-                        &mut prepared_rows,
-                        &prepared_schema,
-                        PreparedInsertSpillRow {
-                            target_table: staged.target_table,
-                            document: Arc::unwrap_or_clone(staged.document),
-                            conflict: staged.prepared,
-                        },
-                    )?;
                 }
-            }
+                Ok(())
+            })?;
             let published = overlay.finish();
             if has_prepared_effect || has_prepared_auto_identity {
                 mutation.state.prepare_writer()?;

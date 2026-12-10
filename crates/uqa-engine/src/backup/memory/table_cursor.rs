@@ -29,6 +29,7 @@ enum Stage {
     Vectors,
     Indexes,
     TupleMarks,
+    TupleRetirements,
     Complete,
 }
 
@@ -121,6 +122,7 @@ impl TableCursor {
             Stage::Vectors => self.vector(cut, control),
             Stage::Indexes => self.index(cut, control),
             Stage::TupleMarks => self.tuple_mark(control),
+            Stage::TupleRetirements => self.retirement(control),
             Stage::Complete => Ok(NativeImageStep::Complete),
         }
     }
@@ -237,10 +239,14 @@ impl TableCursor {
             object: self.table.object_id,
             generation: *self.table.storage_generation.get()?,
         };
-        let Some((location, mark)) = self.table.tuple_versions.next(table, self.tuple_location)?
+        let Some((location, mark)) = self
+            .table
+            .tuple_versions
+            .next_record(table, self.tuple_location)?
         else {
-            self.stage = Stage::Complete;
-            return Ok(NativeImageStep::Complete);
+            self.tuple_location = None;
+            self.stage = Stage::TupleRetirements;
+            return Ok(NativeImageStep::Pending);
         };
         let bytes = mark
             .encode(control)
@@ -253,6 +259,24 @@ impl TableCursor {
             MemoryTableUnit::TupleMark(location),
             UnitKind::Record,
             reader.with_image_owner(owner),
+            control,
+        )
+    }
+
+    fn retirement(&mut self, control: &StorageReadControl) -> BackupResult<NativeImageStep> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let start = self.tuple_location.as_ref().map_or(Unbounded, Excluded);
+        let Some((&location, &xid)) = self.table.heap_retirements.get()?.first_from(start) else {
+            self.stage = Stage::Complete;
+            return Ok(NativeImageStep::Complete);
+        };
+        let reader = ImageReader::from_bytes(xid.xid().get().to_le_bytes(), control)?
+            .with_source_control(Some(&self.table.control), control)?;
+        self.tuple_location = Some(location);
+        self.emit(
+            MemoryTableUnit::TupleRetirement(location),
+            UnitKind::Record,
+            reader,
             control,
         )
     }

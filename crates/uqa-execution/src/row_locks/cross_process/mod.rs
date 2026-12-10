@@ -401,6 +401,30 @@ mod fallback {
             Err("native transaction XID allocation is unavailable for this target".into())
         }
 
+        pub(in crate::row_locks) fn publish_heap_xmin(&self, _: Option<u32>) -> Result<(), String> {
+            Err("native SQL snapshot horizons are unavailable for this target".into())
+        }
+
+        pub(in crate::row_locks) fn oldest_heap_xmin(
+            &self,
+            _: u32,
+            _: &uqa_storage::read_control::StorageReadControl,
+        ) -> uqa_storage::StorageBackendResult<u32> {
+            Err(uqa_storage::StorageBackendError::Other(
+                "native SQL snapshot horizons are unavailable for this target".into(),
+            ))
+        }
+
+        pub(in crate::row_locks) fn collect_running_xids(
+            &self,
+            _: &uqa_storage::read_control::StorageReadControl,
+            _: &mut uqa_core::memory::BudgetedHashSet<u32>,
+        ) -> uqa_storage::StorageBackendResult<()> {
+            Err(uqa_storage::StorageBackendError::Other(
+                "native transaction snapshots are unavailable for this target".into(),
+            ))
+        }
+
         pub(in crate::row_locks) fn transaction_snapshot_xmin(&self) -> Result<u32, String> {
             Err("native transaction snapshots are unavailable for this target".into())
         }

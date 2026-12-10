@@ -251,6 +251,7 @@ impl Engine {
             .map_err(table_publication_error)?,
             analyzer: uqa_analysis::AnalyzerDefinition::new(analyzer),
             next_id,
+            heap_retirements: uqa_storage::mvcc::HeapRetirements::default(),
             tuple_versions: crate::state::TableTupleVersions::persistent(backend.clone()),
             maps_integer_keys,
             statistics: column_stats,

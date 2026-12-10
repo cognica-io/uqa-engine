@@ -11,6 +11,29 @@ use super::{
 use uqa_storage::inverted_index::DocumentTextSource;
 use uqa_storage::{InvertedIndex, StorageBackendResult};
 
+enum DocumentWrite<'a> {
+    Fields(Document),
+    Indexed(uqa_execution::mutation::prepared::IndexedDocument<'a>),
+}
+
+impl<'a> DocumentWrite<'a> {
+    fn into_parts(
+        self,
+    ) -> (
+        Document,
+        Option<uqa_storage::DocumentMetadata>,
+        Option<&'a Document>,
+    ) {
+        match self {
+            Self::Fields(fields) => (fields, None, None),
+            Self::Indexed(prepared) => {
+                let (fields, header) = prepared.row.into_parts();
+                (fields, Some(header), prepared.index_values)
+            }
+        }
+    }
+}
+
 impl Engine {
     pub(crate) fn fts_fields_for_table(&self, name: &str) -> Result<Vec<FieldName>, SQLError> {
         Ok(self
@@ -220,7 +243,13 @@ impl Engine {
         document: Document,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
-        self.add_prepared_document_impl_with_fts(table, doc_id, document, inserted, true, None)
+        self.add_prepared_document_impl_with_fts(
+            table,
+            doc_id,
+            DocumentWrite::Fields(document),
+            inserted,
+            true,
+        )
     }
 
     #[cfg(test)]
@@ -231,25 +260,29 @@ impl Engine {
         document: Document,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
     ) -> Result<(), SQLError> {
-        self.add_prepared_document_impl_with_fts(table, doc_id, document, inserted, false, None)
+        self.add_prepared_document_impl_with_fts(
+            table,
+            doc_id,
+            DocumentWrite::Fields(document),
+            inserted,
+            false,
+        )
     }
 
     pub(crate) fn add_prepared_stored_document_impl(
         &self,
         table: &str,
         doc_id: DocId,
-        document: uqa_storage::StoredDocument,
+        document: uqa_execution::mutation::prepared::IndexedDocument<'_>,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
         index_fts: bool,
     ) -> Result<(), SQLError> {
-        let (fields, metadata) = document.into_parts();
         self.add_prepared_document_impl_with_fts(
             table,
             doc_id,
-            fields,
+            DocumentWrite::Indexed(document),
             inserted,
             index_fts,
-            Some(metadata),
         )
     }
 
@@ -323,28 +356,21 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        mut document: Document,
+        write: DocumentWrite<'_>,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
         index_fts: bool,
-        metadata: Option<uqa_storage::DocumentMetadata>,
     ) -> Result<(), SQLError> {
+        let (mut document, metadata, index_values) = write.into_parts();
         let known_new = inserted.is_vacant();
-        let Some(table_name) = self
+        let table_name = self
             .try_resolve_table_name(table)
             .map_err(|err| SQLError::Internal(format!("resolve table `{table}`: {err}")))?
-        else {
-            return Err(SQLError::UnknownTable(table.to_string()));
-        };
-        let Some(t) = self
-            .try_table(table)
-            .map_err(|err| SQLError::Internal(format!("resolve table `{table}`: {err}")))?
-        else {
-            return Err(SQLError::UnknownTable(table.to_string()));
-        };
+            .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
+        let t = self.require_table(table)?;
         let (existed, source) = if known_new {
             (false, None)
         } else {
-            self.document_replacement_source(&table_name, &t, doc_id, metadata.is_some())?
+            self.document_mutation_source(&table_name, &t, doc_id, metadata.is_some())?
         };
         // Value-index maintenance: unindex the previous field values
         // (put may replace an existing document), index the new ones.
@@ -365,13 +391,13 @@ impl Engine {
             (old, fields)
         };
         let persistent_indexed =
-            self.persistent_value_index_document_values(&table_name, &document)?;
+            self.persistent_value_index_document_values(&table_name, &document, index_values)?;
         let new_indexed = indexed_fields
             .map(|fields| {
                 if let Some(values) = &persistent_indexed {
                     return Ok(values.clone());
                 }
-                self.value_index_document_values(&table_name, &fields, &document)
+                self.value_index_document_values(&table_name, &fields, &document, index_values)
             })
             .transpose()?;
         self.observe_value_index_write(
@@ -388,9 +414,9 @@ impl Engine {
         }
         let columns = t.columns.read().clone();
         crate::generated::strip_virtual_generated_columns(&columns, &mut document);
-        let metadata = metadata.map_or_else(
+        let (metadata, retirement) = metadata.map_or_else(
             || self.prepare_document_write_version(&table_name, &t, doc_id, source, &document),
-            Ok,
+            |header| Ok((header, None)),
         )?;
         self.advance_next_id(&table_name, doc_id).map_err(|error| {
             uqa_execution::mutation::errors::identifier_storage_error(
@@ -402,18 +428,9 @@ impl Engine {
         let unused = inserted.is_unused().then(|| t.document_id_namespace());
         let mut store = t.document_store.write();
         let stored = uqa_storage::StoredDocument::with_metadata(document, metadata);
-        match unused {
-            Some(namespace) => store.put_stored_unused(doc_id, stored, namespace),
-            None => store.put_stored(doc_id, stored),
-        }
-        .map_err(|err| crate::table_storage::document_store_write_error(&err))?;
-        if let (Some(catalog), Some(location)) =
-            (self.serialized_tuple_catalog(&t), metadata.tuple_location())
-        {
-            t.document_id_namespace()
-                .publish_tuple_location(catalog, location, &self.query_retention_control()?)
-                .map_err(|error| crate::table_storage::document_store_write_error(&error))?;
-        }
+        self.with_heap_retirement(&t, retirement, || {
+            self.put_document_version(&t, store.as_mut(), doc_id, stored, unused)
+        })?;
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
         }
@@ -433,7 +450,6 @@ impl Engine {
         } else {
             self.note_row_inserted(&table_name, doc_id)?;
         }
-        self.publish_command_document(&table_name, doc_id)?;
-        Ok(())
+        self.publish_command_document(&table_name, doc_id, index_values)
     }
 }

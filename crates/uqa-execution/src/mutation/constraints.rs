@@ -124,7 +124,7 @@ pub fn validate_document_non_key_constraints(
     )
 }
 
-fn validate_document_non_key_constraints_with_old(
+pub(super) fn validate_document_non_key_constraints_with_old(
     context: ConstraintContext<'_>,
     statement: Option<ConstraintStatement<'_>>,
     table: &str,

@@ -658,6 +658,10 @@ struct TableDataSnapshot {
     tuple_versions: Option<
         uqa_storage::memory_capture::MemoryCaptureKey<uqa_storage::mvcc::CapturedTupleVersions>,
     >,
+    heap_retirements: state::CatalogSnapshot<
+        uqa_storage::mvcc::HeapRetirements,
+        uqa_storage::mvcc::CapturedHeapRetirements,
+    >,
     maps_integer_keys: state::CatalogSnapshot<bool>,
     analyzer: state::CatalogSnapshot<
         uqa_analysis::AnalyzerDefinition,
@@ -721,6 +725,11 @@ pub(crate) struct TableState {
     columns_declared: state::CatalogCell<bool>,
     /// Retained document-ID floor. Capable persistent backends reserve from the storage-owned durable namespace; temporary, memory and serialized backends use this local state. `u128` preserves the exhausted `u64::MAX + 1` value.
     next_id: state::CatalogCell<u128>,
+    /// Old heap slots retired by the transactions owning the document changes.
+    heap_retirements: state::CatalogCell<
+        uqa_storage::mvcc::HeapRetirements,
+        uqa_storage::mvcc::CapturedHeapRetirements,
+    >,
     /// The current block of stored row versions in this table generation. Persistent sessions own disjoint blocks.
     tuple_versions: state::TableTupleVersions,
     /// Whether the table's single integer primary key, if it has one, names its rows' identities (see `MutationIdentifiers::maps_integer_keys`). A table an earlier version wrote with a row at an identity its key does not name resolves its keys through the key's index instead.

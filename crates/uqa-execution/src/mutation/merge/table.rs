@@ -22,8 +22,7 @@ use crate::{
         assignment::{validate_view_checks, ViewCheckContext},
         command_scope::MutationOverlayScope,
         constraints::{
-            lock_document_key_dependencies, partition_insert_target, validate_key_constraints,
-            ConstraintStatement,
+            lock_document_key_dependencies, partition_insert_target, ConstraintStatement,
         },
         errors::{dml_storage_error, missing_document_error},
         expressions::eval_mutation_expr,
@@ -492,27 +491,6 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             .destination
                             .as_ref()
                             .map_or_else(|| old_storage_table.clone(), |(table, _)| table.clone());
-                        let primary_key_doc_id = prepared.relocation;
-                        let checked_doc_id = prepared
-                            .destination
-                            .as_ref()
-                            .map(|(_, doc_id)| *doc_id)
-                            .or(primary_key_doc_id)
-                            .unwrap_or(prepared.doc_id);
-                        validate_view_checks(ViewCheckContext {
-                            services: assignment,
-                            constraints,
-                            statement,
-                            table: target_table,
-                            storage_table: &new_storage_table,
-                            target_qualifier: &target_qual,
-                            doc_id: checked_doc_id,
-                            document: &prepared.new_document,
-                            metadata: prepared.new_metadata,
-                            checks: &stmt.view_checks,
-                            params,
-                            scope: &snapshot_ctes,
-                        })?;
                         let (rewritten_doc_id, old_metadata) = stage_rewrite_with_header(
                             &preparation.staging,
                             &mut prepared,
@@ -520,6 +498,22 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             statement,
                             Some(&updated_columns),
                             events.after_rows_mut(),
+                            |row, storage_table, doc_id| {
+                                validate_view_checks(ViewCheckContext {
+                                    services: assignment,
+                                    constraints,
+                                    statement,
+                                    table: target_table,
+                                    storage_table,
+                                    target_qualifier: &target_qual,
+                                    doc_id,
+                                    document: &row.new_document,
+                                    metadata: row.new_metadata,
+                                    checks: &stmt.view_checks,
+                                    params,
+                                    scope: &snapshot_ctes,
+                                })
+                            },
                         )?;
                         if row_affected && !stmt.returning.is_empty() {
                             returning_rows.push_to(
@@ -715,32 +709,27 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             &document,
                             None,
                         )?;
-                        validate_key_constraints(constraints, &storage_table, &document, None)?;
                         let metadata = assignment
                             .rows
                             .tuples
                             .allocate_tuple_version(&storage_table)?;
-                        validate_view_checks(ViewCheckContext {
-                            services: assignment,
-                            constraints,
-                            statement,
-                            table: target_table,
-                            storage_table: &storage_table,
-                            target_qualifier: &target_qual,
-                            doc_id,
-                            document: &document,
-                            metadata,
-                            checks: &stmt.view_checks,
-                            params,
-                            scope: &snapshot_ctes,
-                        })?;
-                        preparation.staging.commands.stage_command_document(
-                            &storage_table,
-                            doc_id,
-                            Some(uqa_storage::StoredDocument::with_metadata(
-                                document.clone(),
+                        let index_values = crate::mutation::insert::rows::stage_heap_insert(
+                            &preparation.staging,
+                            ViewCheckContext {
+                                services: assignment,
+                                constraints,
+                                statement,
+                                table: target_table,
+                                storage_table: &storage_table,
+                                target_qualifier: &target_qual,
+                                doc_id,
+                                document: &document,
                                 metadata,
-                            )),
+                                checks: &stmt.view_checks,
+                                params,
+                                scope: &snapshot_ctes,
+                            },
+                            None,
                         )?;
                         if let Some(event) =
                             crate::mutation::triggers::AfterRowTriggerEvent::prepare(
@@ -805,6 +794,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             &mut prepared_actions,
                             &action_schema,
                             PreparedMutationAction::Insert(PreparedDocumentInsert {
+                                index_values,
                                 table: storage_table,
                                 doc_id,
                                 document,

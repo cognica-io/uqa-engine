@@ -144,6 +144,7 @@ pub fn publish_prepared_mutation_action(
             doc_id,
             document,
             metadata,
+            index_values,
         }) => {
             if batch.was_published(context, &table, doc_id, true)? {
                 return context.deferrals.inserted(&table, doc_id);
@@ -151,7 +152,10 @@ pub fn publish_prepared_mutation_action(
             batch.before_document(context.text, &table, doc_id)?;
             let text_fields = context.text.text_fields(&table, &document)?;
             let vectors = document_vectors(context.catalog, &table, &document)?;
-            let document = uqa_storage::StoredDocument::with_metadata(document, metadata);
+            let document = super::prepared::IndexedDocument {
+                row: uqa_storage::StoredDocument::with_metadata(document, metadata),
+                index_values: index_values.as_ref(),
+            };
             observe_row_write(context.observations, &table, doc_id)?;
             if !context.storage.can_defer_document_text(&table)? {
                 batch.flush_fts(context.text)?;
@@ -391,7 +395,10 @@ pub fn apply_validated_prepared_insert(
             Ok(true)
         }
         PreparedInsertConflict::Insert {
-            doc_id, metadata, ..
+            doc_id,
+            metadata,
+            index_values,
+            ..
         } => {
             publish_prepared_mutation_action(
                 context,
@@ -400,6 +407,7 @@ pub fn apply_validated_prepared_insert(
                     doc_id,
                     document,
                     metadata,
+                    index_values,
                 }),
                 inserted,
                 publication,
