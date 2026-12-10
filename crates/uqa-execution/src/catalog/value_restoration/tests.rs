@@ -160,6 +160,7 @@ struct Rebuild<'a> {
 impl ValueRestorationSession for Rebuild<'_> {
     fn index_build_context(&self) -> crate::schema::indexes::IndexBuildContext<'_> {
         crate::schema::indexes::IndexBuildContext {
+            cancellation: uqa_core::CancellationToken::new(),
             catalog: self.fixture,
             reads: self.fixture,
             expressions: crate::mutation::constraints::index_keys::IndexExpressionContext {

@@ -10,12 +10,19 @@ use crate::{
     SQLError,
 };
 pub fn validate_unique_index_method(statement: &CreateIndex) -> Result<(), SQLError> {
-    if !matches!(statement.access_method.as_str(), "" | "btree") {
+    let method = crate::catalog::access_methods::resolve_index_method(&statement.access_method)?;
+    require_unique_method(method)
+}
+
+pub(super) fn require_unique_method(
+    method: crate::catalog::access_methods::AccessMethod,
+) -> Result<(), SQLError> {
+    if !method.supports_unique_indexes() {
         return Err(SQLError::Routine {
             sqlstate: "0A000".into(),
             message: format!(
                 "access method \"{}\" does not support unique indexes",
-                statement.access_method
+                method.name
             ),
         });
     }
@@ -36,13 +43,20 @@ pub fn validate_unique_index_partition_key(
     statement: &CreateIndex,
     partition: &PartitionSpec,
 ) -> Result<(), SQLError> {
-    let columns = statement
-        .columns
+    validate_unique_partition_keys(&statement.table, &statement.columns, partition)
+}
+
+pub fn validate_unique_partition_keys(
+    table: &str,
+    keys: &[crate::ast::IndexKey],
+    partition: &PartitionSpec,
+) -> Result<(), SQLError> {
+    let columns = keys
         .iter()
         .map(crate::ast::IndexKey::column)
         .collect::<Vec<_>>();
     validate_partitioned_unique_key(
-        &statement.table,
+        table,
         &PartitionedUniqueKey {
             constraint_type: TableKeyConstraintKind::Unique,
             columns: &columns,

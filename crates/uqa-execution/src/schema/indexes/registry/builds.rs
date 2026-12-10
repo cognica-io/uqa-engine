@@ -74,7 +74,7 @@ pub(super) fn build(
         context.builds,
         &statement,
         builder,
-        context.progress,
+        context.command.and_then(|command| command.progress),
     )
     .map_err(|error| StorageBackendError::backend("partition index build", error))
 }

@@ -42,7 +42,14 @@ impl ValueIndexBuilder {
         values: impl IntoIterator<Item = (DocId, Value)>,
         control: &StorageReadControl,
     ) -> Result<ValueIndexCache, SQLError> {
-        Self::collect_values(field, carried, bytes, values, control, None)
+        Self::collect_values(
+            field,
+            carried,
+            bytes,
+            values.into_iter().map(Ok),
+            control,
+            None,
+        )
     }
 
     /// Build the selected index and report tuples admitted by its physical key or partial predicate.
@@ -54,6 +61,24 @@ impl ValueIndexBuilder {
         control: &StorageReadControl,
         progress: Option<&dyn IndexBuildProgress>,
     ) -> Result<ValueIndexCache, SQLError> {
+        Self::from_index_entries(
+            field,
+            carried,
+            bytes,
+            values.into_iter().map(Ok),
+            control,
+            progress,
+        )
+    }
+
+    pub fn from_index_entries(
+        field: &ValueIndexKey,
+        carried: bool,
+        bytes: usize,
+        entries: impl IntoIterator<Item = Result<(DocId, Value), SQLError>>,
+        control: &StorageReadControl,
+        progress: Option<&dyn IndexBuildProgress>,
+    ) -> Result<ValueIndexCache, SQLError> {
         let load = progress.map(|progress| TupleLoad {
             field,
             progress,
@@ -61,19 +86,20 @@ impl ValueIndexBuilder {
             done: 0,
             reported: 0,
         });
-        Self::collect_values(field.name(), carried, bytes, values, control, load)
+        Self::collect_values(field.name(), carried, bytes, entries, control, load)
     }
 
     fn collect_values(
         field: &str,
         carried: bool,
         bytes: usize,
-        values: impl IntoIterator<Item = (DocId, Value)>,
+        values: impl IntoIterator<Item = Result<(DocId, Value), SQLError>>,
         control: &StorageReadControl,
         mut load: Option<TupleLoad<'_>>,
     ) -> Result<ValueIndexCache, SQLError> {
         let mut builder = Self::new(field, carried, bytes)?;
-        for (id, value) in values {
+        for entry in values {
+            let (id, value) = entry?;
             if let Some(load) = &mut load {
                 load.total = load
                     .total

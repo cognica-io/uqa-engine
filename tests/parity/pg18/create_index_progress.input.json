@@ -153,6 +153,58 @@
       "sql": "CREATE UNIQUE INDEX unique_parts ON pt (k,show_build(k)) WHERE k<>11"
     },
     {
+      "id": "plain_partial_table",
+      "sql": "CREATE TABLE build_keys(k integer)"
+    },
+    {
+      "id": "plain_partial_rows",
+      "sql": "INSERT INTO build_keys VALUES (1),(2),(NULL)"
+    },
+    {
+      "id": "partial_predicate",
+      "sql": "CREATE FUNCTION keep_build_key(k integer) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE NOTICE 'predicate %', k; RETURN k IS NULL OR k>1; END$$"
+    },
+    {
+      "id": "partial_key",
+      "sql": "CREATE FUNCTION report_build_key(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE NOTICE 'expression %', k; RETURN k; END$$"
+    },
+    {
+      "id": "ordinary_partial_column",
+      "sql": "CREATE INDEX partial_column ON build_keys(k) WHERE keep_build_key(k)"
+    },
+    {
+      "id": "unique_partial_column",
+      "sql": "CREATE UNIQUE INDEX unique_column ON build_keys(k) WHERE keep_build_key(k)"
+    },
+    {
+      "id": "disable_tracking",
+      "sql": "SET LOCAL track_activities=off"
+    },
+    {
+      "id": "unique_untracked",
+      "sql": "CREATE UNIQUE INDEX untracked_key ON build_keys(report_build_key(k)) WHERE keep_build_key(k)"
+    },
+    {
+      "id": "enable_tracking",
+      "sql": "SET LOCAL track_activities=on"
+    },
+    {
+      "id": "before_duplicate",
+      "sql": "SAVEPOINT before_duplicate"
+    },
+    {
+      "id": "unique_duplicate",
+      "sql": "CREATE UNIQUE INDEX failing_key ON build_keys(report_build_key(k-k))"
+    },
+    {
+      "id": "rollback_duplicate",
+      "sql": "ROLLBACK TO SAVEPOINT before_duplicate"
+    },
+    {
+      "id": "catalog_after_error",
+      "sql": "SELECT to_regclass('failing_key') IS NULL AS failed_gone, to_regclass('untracked_key') IS NOT NULL AS kept, (SELECT count(*) FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()) AS running"
+    },
+    {
       "id": "conditional_name",
       "sql": "CREATE FUNCTION public.\"coalesce\"(text,text) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT $2$$"
     },

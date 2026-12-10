@@ -85,28 +85,50 @@ pub struct AccessMethod {
     pub kind: AccessMethodKind,
 }
 
+struct IndexHandler {
+    unique: bool,
+    build_steps: &'static [IndexBuildStep],
+}
+
 impl AccessMethod {
-    /// One-based subphase numbers are local to the selected access method's handler.
-    pub const fn build_steps(self) -> &'static [IndexBuildStep] {
+    fn index_handler(self) -> IndexHandler {
         use IndexBuildStep as Step;
         match self.handler_oid {
-            handler if handler.0 == BTREE.handler_oid.0 => &[
-                Step::Initialize,
-                Step::ScanTable,
-                Step::SortLiveTuples,
-                Step::SortDeadTuples,
-                Step::LoadTree,
-            ],
-            handler if handler.0 == GIN.handler_oid.0 => &[
-                Step::Initialize,
-                Step::ScanTable,
-                Step::SortWorkerTuples,
-                Step::MergeWorkerTuples,
-                Step::SortTuples,
-                Step::MergeTuples,
-            ],
-            _ => &[],
+            oid if oid == BTREE.handler_oid => IndexHandler {
+                unique: true,
+                build_steps: &[
+                    Step::Initialize,
+                    Step::ScanTable,
+                    Step::SortLiveTuples,
+                    Step::SortDeadTuples,
+                    Step::LoadTree,
+                ],
+            },
+            oid if oid == GIN.handler_oid => IndexHandler {
+                unique: false,
+                build_steps: &[
+                    Step::Initialize,
+                    Step::ScanTable,
+                    Step::SortWorkerTuples,
+                    Step::MergeWorkerTuples,
+                    Step::SortTuples,
+                    Step::MergeTuples,
+                ],
+            },
+            _ => IndexHandler {
+                unique: false,
+                build_steps: &[],
+            },
         }
+    }
+
+    pub fn supports_unique_indexes(self) -> bool {
+        self.index_handler().unique
+    }
+
+    /// One-based subphase numbers are local to the selected access method's handler.
+    pub fn build_steps(self) -> &'static [IndexBuildStep] {
+        self.index_handler().build_steps
     }
 
     pub fn build_step_number(self, step: IndexBuildStep) -> Option<i64> {

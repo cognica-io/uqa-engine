@@ -1255,6 +1255,327 @@
       "id": "partition_unique"
     },
     {
+      "sql": "CREATE TABLE build_keys(k integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain_partial_table"
+    },
+    {
+      "sql": "INSERT INTO build_keys VALUES (1),(2),(NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain_partial_rows"
+    },
+    {
+      "sql": "CREATE FUNCTION keep_build_key(k integer) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE NOTICE 'predicate %', k; RETURN k IS NULL OR k>1; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partial_predicate"
+    },
+    {
+      "sql": "CREATE FUNCTION report_build_key(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE NOTICE 'expression %', k; RETURN k; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partial_key"
+    },
+    {
+      "sql": "CREATE INDEX partial_column ON build_keys(k) WHERE keep_build_key(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 1",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "ordinary_partial_column"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX unique_column ON build_keys(k) WHERE keep_build_key(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 1",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unique_partial_column"
+    },
+    {
+      "sql": "SET LOCAL track_activities=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "disable_tracking"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX untracked_key ON build_keys(report_build_key(k)) WHERE keep_build_key(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 1",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate <NULL>",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unique_untracked"
+    },
+    {
+      "sql": "SET LOCAL track_activities=on",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "enable_tracking"
+    },
+    {
+      "sql": "SAVEPOINT before_duplicate",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_duplicate"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX failing_key ON build_keys(report_build_key(k-k))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"failing_key\"",
+        "detail": "Key (public.report_build_key(k - k))=(0) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression 0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression 0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unique_duplicate"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT before_duplicate",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_duplicate"
+    },
+    {
+      "sql": "SELECT to_regclass('failing_key') IS NULL AS failed_gone, to_regclass('untracked_key') IS NOT NULL AS kept, (SELECT count(*) FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()) AS running",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "failed_gone",
+            "kept",
+            "running"
+          ],
+          "type_oids": [
+            16,
+            16,
+            20
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog_after_error"
+    },
+    {
       "sql": "CREATE FUNCTION public.\"coalesce\"(text,text) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT $2$$",
       "command_tags": [
         "CREATE FUNCTION"

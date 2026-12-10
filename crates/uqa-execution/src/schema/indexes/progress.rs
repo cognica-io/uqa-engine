@@ -52,12 +52,10 @@ impl BuildEvent {
                 fields[Parameter::BlocksDone as usize] = 0;
                 fields[Parameter::TuplesTotal as usize] = tuples;
                 fields[Parameter::TuplesDone as usize] = 0;
-                step = Some(match self {
-                    Self::Load { .. } => IndexBuildStep::LoadTree,
-                    _ if method == uqa_sql::catalog::access_methods::GIN => {
-                        IndexBuildStep::SortTuples
-                    }
-                    _ => IndexBuildStep::SortLiveTuples,
+                step = Some(if matches!(self, Self::Load { .. }) {
+                    IndexBuildStep::LoadTree
+                } else {
+                    IndexBuildStep::SortLiveTuples
                 });
             }
             Self::Inserted { tuples } => fields[Parameter::TuplesDone as usize] = tuples,

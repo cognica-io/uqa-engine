@@ -15,15 +15,15 @@ use uqa_execution::schema::indexes::renaming::{
     IndexRenameContext, IndexRenameTransactions, IndexRenameWrite,
 };
 use uqa_execution::schema::indexes::{
-    creation::{IndexCreationContext, IndexCreationNamespace, IndexCreationPublication},
+    creation::{
+        IndexBuildCommand, IndexCreationContext, IndexCreationNamespace, IndexCreationPublication,
+    },
     IndexBuildContext,
 };
 use uqa_execution::storage_errors::storage_error;
 use uqa_sql::schema::indexes::options::IndexBuilder;
 use uqa_sql::{
-    ast::{ColumnType, IndexKey},
-    catalog::index::IndexDefinition,
-    schema::indexes::vectors::VectorIndexCatalog,
+    ast::ColumnType, catalog::index::IndexDefinition, schema::indexes::vectors::VectorIndexCatalog,
     SQLError,
 };
 use uqa_storage::vector_index::VectorIndexSpec;
@@ -32,7 +32,7 @@ impl Engine {
     pub(crate) fn index_registry_context(&self) -> IndexRegistryContext<'_> {
         IndexRegistryContext {
             hierarchy: self,
-            progress: None,
+            command: None,
             identities: self.catalog_identity_reservation_context(),
             constraint_catalog: self,
             publication: self,
@@ -53,6 +53,7 @@ impl Engine {
             schema: self,
             bindings: self,
             unique: IndexBuildContext {
+                cancellation: runtime.cancellation.clone(),
                 catalog: self,
                 reads: self,
                 expressions: self.constraint_execution_context().index_expressions(),
@@ -208,11 +209,16 @@ impl IndexRegistryPublication for Engine {
 
     fn refresh_index_build(
         &self,
-        table: &str,
-        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
-        progress: &dyn IndexBuildProgress,
+        index: &CatalogIndexRow,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        command: IndexBuildCommand<'_>,
     ) -> StorageBackendResult<()> {
-        self.refresh_value_indexes_for_build(table, Some((index, progress)))
+        let table = &index.table_name;
+        self.install_checked_index(index, binding, command)?;
+        self.refresh_value_indexes_for_build(
+            table,
+            command.progress.map(|progress| (binding, progress)),
+        )
     }
 
     fn rebind_persistent_vector_field(
@@ -304,21 +310,19 @@ impl IndexCreationPublication for Engine {
     fn publish_create_index(
         &self,
         relation: &uqa_core::RelationIdentity,
-        statement: &uqa_sql::ast::CreateIndex,
         definition: &IndexDefinition,
-        builder: IndexBuilder,
-        progress: Option<&dyn IndexBuildProgress>,
+        command: IndexBuildCommand<'_>,
     ) -> Result<(), SQLError> {
         self.publish_index_build(
             crate::catalog_indexes::IndexRegistration {
                 name: &relation.qualified_name(),
-                index_type: builder.method().name,
-                table: &statement.table,
-                columns: &statement.columns,
-                options: &statement.options,
+                index_type: command.builder.method().name,
+                table: &command.statement.table,
+                columns: &command.statement.columns,
+                options: &command.statement.options,
                 definition,
             },
-            progress,
+            Some(command),
         )
         .map_err(|error| storage_error("CREATE INDEX", &error))
     }
@@ -364,29 +368,5 @@ impl IndexCreationPublication for Engine {
         self.prepare_explicit_transaction_writer()?;
         self.rebuild_vector_field_in_transaction(table, column, dimensions, spec)
             .map_err(|error| storage_error("CREATE INDEX vector field", &error))
-    }
-    fn register_index(
-        &self,
-        name: &str,
-        method: &str,
-        table: &str,
-        keys: &[IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
-    ) -> Result<(), SQLError> {
-        self.register_catalog_index_definition(name, method, table, keys, options, definition)
-            .map_err(|error| storage_error("CREATE INDEX", &error))
-    }
-    fn planned_partition_indexes(
-        &self,
-        name: &str,
-        method: &str,
-        table: &str,
-        keys: &[IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
-    ) -> Result<std::collections::BTreeMap<String, String>, SQLError> {
-        self.planned_catalog_partition_indexes(name, method, table, keys, options, definition)
-            .map_err(|error| storage_error("CREATE INDEX", &error))
     }
 }

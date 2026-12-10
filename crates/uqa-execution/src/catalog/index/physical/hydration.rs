@@ -20,9 +20,8 @@ use uqa_storage::{
     StorageBackendResult, ValueIndexKey,
 };
 
-mod capture;
 mod projection;
-use capture::{decode, Rows};
+use super::capture::{decode, Rows};
 
 pub type StoredKeyVisitor<'a> = dyn FnMut(DocId, Value) -> StorageBackendResult<()> + 'a;
 

@@ -8,7 +8,7 @@
 use super::progress::IndexBuildProgress;
 use uqa_sql::schema::indexes::options::IndexBuilder;
 use uqa_sql::{
-    ast::{CreateIndex, IndexKey},
+    ast::CreateIndex,
     catalog::index::IndexDefinition,
     schema::indexes::{
         keys::require_column_key,
@@ -36,20 +36,9 @@ pub trait IndexCreationPublication {
     fn publish_create_index(
         &self,
         relation: &uqa_core::RelationIdentity,
-        statement: &CreateIndex,
         definition: &IndexDefinition,
-        builder: IndexBuilder,
-        _progress: Option<&dyn IndexBuildProgress>,
-    ) -> Result<(), SQLError> {
-        self.register_index(
-            &relation.qualified_name(),
-            builder.method().name,
-            &statement.table,
-            &statement.columns,
-            &statement.options,
-            definition,
-        )
-    }
+        command: IndexBuildCommand<'_>,
+    ) -> Result<(), SQLError>;
     fn create_diskann_field(
         &self,
         row: &uqa_storage::CatalogIndexRow,
@@ -79,26 +68,31 @@ pub trait IndexCreationPublication {
         dimensions: u32,
         spec: VectorIndexSpec,
     ) -> Result<bool, SQLError>;
-    fn register_index(
-        &self,
-        name: &str,
-        method: &str,
-        table: &str,
-        keys: &[IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
-    ) -> Result<(), SQLError>;
-    /// The indexes that registering this index would create on the partitions below `table`, as partition and index name.
-    fn planned_partition_indexes(
-        &self,
-        name: &str,
-        method: &str,
-        table: &str,
-        keys: &[IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
-    ) -> Result<std::collections::BTreeMap<String, String>, SQLError>;
 }
+
+#[derive(Clone, Copy)]
+pub struct IndexBuildCommand<'a> {
+    pub statement: &'a CreateIndex,
+    pub builder: IndexBuilder,
+    pub keys: &'a super::IndexBuildContext<'a>,
+    pub progress: Option<&'a dyn IndexBuildProgress>,
+}
+
+impl IndexBuildCommand<'_> {
+    pub(super) fn check_partition(&self, table: &str) -> Result<(), SQLError> {
+        if self.statement.unique {
+            if let Some(spec) = self.keys.catalog.table_hierarchy(table)?.partition_spec {
+                uqa_sql::schema::indexes::unique::validate_unique_partition_keys(
+                    table,
+                    &self.statement.columns,
+                    &spec,
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 pub struct IndexCreationContext<'a> {
     pub creation: crate::schema::namespaces::relations::RelationCreationContext<'a>,
     pub namespace: &'a dyn IndexCreationNamespace,
@@ -233,31 +227,6 @@ fn publish_prepared(
 
     // Publish the original option values and bound key metadata so reopening restores the same physical index.
     let method = builder.method();
-    let partitioned = context
-        .unique
-        .catalog
-        .table_hierarchy(&c.table)?
-        .partition_spec
-        .is_some();
-    if c.unique && partitioned && builder == IndexBuilder::BTree {
-        let planned = context.publication.planned_partition_indexes(
-            &relation.qualified_name(),
-            method.name,
-            &c.table,
-            &c.columns,
-            &c.options,
-            definition,
-        )?;
-        super::validate_partition_index_rows(
-            &context.unique,
-            c,
-            &definition.key_types,
-            &planned,
-            progress,
-        )?;
-    } else {
-        super::validate_index_rows(&context.unique, c, name, &definition.key_types, progress)?;
-    }
     if builder == IndexBuilder::DiskANN {
         resolve_vector_index_target(context.vectors, c, method.name)?;
     }
@@ -266,9 +235,16 @@ fn publish_prepared(
     if builder != IndexBuilder::DiskANN {
         build_physical_index(context.vectors, context.publication, c, builder, progress)?;
     }
-    context
-        .publication
-        .publish_create_index(relation, c, definition, builder, progress)?;
+    context.publication.publish_create_index(
+        relation,
+        definition,
+        IndexBuildCommand {
+            statement: c,
+            builder,
+            keys: &context.unique,
+            progress,
+        },
+    )?;
     Ok(())
 }
 

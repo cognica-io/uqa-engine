@@ -145,7 +145,8 @@ impl PreparedIndex {
     }
 
     fn stores_tuple(&self, collations: &KeyCollations) -> bool {
-        self.keys.iter().any(|key| key.column().is_none())
+        self.definition.predicate.is_some()
+            || self.keys.iter().any(|key| key.column().is_none())
             || (self.definition.unique && (self.keys.len() > 1 || !collations.is_empty()))
     }
 }
@@ -428,7 +429,7 @@ impl PhysicalIndexDefinitions {
                 || index.keys.iter().any(|key| key.column().is_none())
         }) {
             let collations = index.bound_collations(expressions, &mut columns)?;
-            if index.stores_tuple(&collations) || index.definition.predicate.is_some() {
+            if index.stores_tuple(&collations) {
                 values.insert(
                     key.clone(),
                     expression_value(
@@ -464,23 +465,34 @@ fn expression_value(
         document,
     )? {
         let values = index_key_values(expressions, table, &index.keys, document)?;
-        let selected = crate::distinct::key_equality_values(
-            &values,
-            collations,
-            expressions
-                .values
-                .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
-            &expressions.control,
-        )?;
-        let tuple = match selected {
-            std::borrow::Cow::Borrowed(_) => values,
-            std::borrow::Cow::Owned(selected) => selected,
-        };
-        Ok(Value::Row(tuple.into()))
+        index_tuple(values, collations, expressions)
     } else {
         Ok(Value::Null)
     }
 }
+
+fn index_tuple(
+    values: Vec<Value>,
+    collations: &KeyCollations,
+    expressions: IndexExpressionContext<'_>,
+) -> Result<Value, SQLError> {
+    let selected = crate::distinct::key_equality_values(
+        &values,
+        collations,
+        expressions
+            .values
+            .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
+        &expressions.control,
+    )?;
+    let tuple = match selected {
+        std::borrow::Cow::Borrowed(_) => values,
+        std::borrow::Cow::Owned(selected) => selected,
+    };
+    Ok(Value::Row(tuple.into()))
+}
+
+pub mod build;
+mod capture;
 
 mod comparison;
 pub mod hydration;

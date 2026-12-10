@@ -28,6 +28,7 @@ pub trait IndexBuildCatalog {
 pub struct IndexBuildContext<'a> {
     pub catalog: &'a dyn IndexBuildCatalog,
     pub reads: &'a dyn MutationRead,
+    pub cancellation: uqa_core::CancellationToken,
     pub expressions: IndexExpressionContext<'a>,
     pub memory: &'a dyn QueryMemorySettings,
     pub description: &'a dyn unique_build::IndexKeyDescription,
@@ -87,88 +88,34 @@ pub(super) fn validate_index_rows(
     } else {
         vec![statement.table.clone()]
     };
-    let mut keys = build_keys::IndexBuildKeys::for_index(
-        context.expressions.catalog,
-        &statement.table,
-        statement.columns.iter().map(uqa_sql::ast::IndexKey::column),
-        key_types,
-        &statement.column_order,
-        context.memory.work_mem_bytes()?,
-    )?;
-    for table in tables {
-        keys.read_table(
-            context.reads,
-            context.expressions,
-            &table,
-            &statement.columns,
-            statement.predicate.as_deref(),
-            progress,
-        )?;
-    }
-    keys.finish_scan(progress);
-    let Some(values) = keys.first_duplicate(
-        statement.unique,
-        statement.nulls_not_distinct,
-        context.expressions.values,
-    )?
-    else {
-        return Ok(());
-    };
-    Err(unique_build::duplicated_index_key(
+    unique_build::UniqueIndexBuild {
+        table: &statement.table,
         name,
-        context.description.describe_index_key(
-            &statement.table,
-            &statement.columns,
-            key_types,
-            &values,
-        )?,
-    ))
+        keys: &statement.columns,
+        key_types,
+        order: &statement.column_order,
+        predicate: statement.predicate.as_deref(),
+        nulls_not_distinct: statement.nulls_not_distinct,
+    }
+    .check_rows(
+        context.rows(),
+        tables.iter().map(String::as_str),
+        statement.unique,
+        progress,
+        |_, _| Ok(()),
+    )
 }
 
-/// Check the rows that a new unique index of a partitioned table is built from, as `PostgreSQL`'s `DefineIndex` recurses: each partition that builds an index of its own is visited after its parent, a partitioned one is checked against its own partition key and a leaf's rows are built into its index, named in `planned` by partition. A partition that adopts an index it already has is absent from `planned` and is skipped with the partitions below it.
-pub(super) fn validate_partition_index_rows(
-    context: &IndexBuildContext<'_>,
-    statement: &CreateIndex,
-    key_types: &[uqa_sql::ast::ColumnType],
-    planned: &std::collections::BTreeMap<String, String>,
-    progress: Option<&dyn progress::IndexBuildProgress>,
-) -> Result<(), SQLError> {
-    let mut adopted = std::collections::BTreeSet::new();
-    for node in context.catalog.partition_tree(&statement.table)? {
-        let Some(name) = planned
-            .get(&node.table)
-            .filter(|_| !adopted.contains(&node.parent))
-        else {
-            adopted.insert(node.table);
-            continue;
-        };
-        let hierarchy = context.catalog.table_hierarchy(&node.table)?;
-        if hierarchy.partition_spec.is_some() {
-            let mut partition = statement.clone();
-            partition.table.clone_from(&node.table);
-            validate_unique_partition_columns(&partition, &hierarchy)?;
-            continue;
+impl IndexBuildContext<'_> {
+    pub(crate) fn rows(&self) -> unique_build::UniqueBuildContext<'_> {
+        unique_build::UniqueBuildContext {
+            reads: self.reads,
+            cancellation: &self.cancellation,
+            expressions: self.expressions,
+            memory: self.memory,
+            description: self.description,
         }
-        unique_build::validate_unique_index_build_with_progress(
-            unique_build::UniqueBuildContext {
-                reads: context.reads,
-                expressions: context.expressions,
-                memory: context.memory,
-                description: context.description,
-            },
-            &unique_build::UniqueIndexBuild {
-                table: &node.table,
-                name,
-                keys: &statement.columns,
-                key_types,
-                order: &statement.column_order,
-                predicate: statement.predicate.as_deref(),
-                nulls_not_distinct: statement.nulls_not_distinct,
-            },
-            progress,
-        )?;
     }
-    Ok(())
 }
 
 mod binding;

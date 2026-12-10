@@ -34,6 +34,49 @@ impl uqa_execution::catalog::index::physical::rebuild::IndexDocuments
 }
 
 impl Engine {
+    pub(crate) fn install_checked_index(
+        &self,
+        row: &uqa_storage::CatalogIndexRow,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        command: uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()> {
+        let table = &row.table_name;
+        let install = || -> Result<(), SQLError> {
+            let state = self.require_table(table)?;
+            let control = self.query_retention_control()?;
+            let definitions = self.physical_index_definitions().map_err(|error| {
+                uqa_execution::storage_errors::storage_error("resolve index for build", &error)
+            })?;
+            if let Some(values) = definitions.check_build(
+                command,
+                row,
+                binding,
+                &state.columns.snapshot(),
+                &control,
+            )? {
+                let cache = values.install(
+                    self.persistent_value_index_backend(&state),
+                    table,
+                    command,
+                    &control,
+                )?;
+                state
+                    .value_indexes
+                    .write()
+                    .insert(values.field, cache)
+                    .map_err(|error| {
+                        uqa_execution::storage_errors::storage_error(
+                            "install checked index",
+                            &error,
+                        )
+                    })?;
+            }
+            Ok(())
+        };
+        install()
+            .map_err(|error| uqa_storage::StorageBackendError::backend("build index keys", error))
+    }
+
     pub(crate) fn observe_value_index_write(
         &self,
         table: &str,

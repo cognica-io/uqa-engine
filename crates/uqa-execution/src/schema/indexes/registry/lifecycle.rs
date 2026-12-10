@@ -71,14 +71,6 @@ pub fn register(
     difference(previous, &rows)?.publish_with_partitions(context, partitions, Some(&relation))
 }
 
-/// The indexes that registering `row` would create on the partitions below its table, as partition and index name; nothing is reserved or published.
-pub fn planned_partition_indexes(
-    context: &IndexRegistryContext<'_>,
-    row: CatalogIndexRow,
-) -> StorageBackendResult<BTreeMap<String, String>> {
-    partitions::planned(&context.identities.catalog.current_catalog_snapshot(), row)
-}
-
 /// The key attributes of each unique index of `table` that no key constraint owns.
 pub fn standalone_unique_index_keys(
     rows: &crate::catalog::index::registry::CatalogIndexes,

@@ -60,12 +60,10 @@ pub trait IndexRegistryPublication {
     fn refresh_index_table(&self, table: &str) -> StorageBackendResult<()>;
     fn refresh_index_build(
         &self,
-        table: &str,
-        _index: &IndexCatalogIdentity,
-        _progress: &dyn super::progress::IndexBuildProgress,
-    ) -> StorageBackendResult<()> {
-        self.refresh_index_table(table)
-    }
+        index: &CatalogIndexRow,
+        binding: &IndexCatalogIdentity,
+        command: super::creation::IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()>;
     /// Attach the completed persistent build after all catalog reservations and publications. Memory and temporary handles retain their original contents.
     fn rebind_persistent_vector_field(
         &self,
@@ -81,7 +79,7 @@ pub trait IndexRegistryPublication {
 #[derive(Clone, Copy)]
 pub struct IndexRegistryContext<'a> {
     pub hierarchy: &'a dyn super::IndexBuildCatalog,
-    pub progress: Option<&'a dyn super::progress::IndexBuildProgress>,
+    pub command: Option<super::creation::IndexBuildCommand<'a>>,
     pub identities: CatalogIdentityReservationContext<'a>,
     pub constraint_catalog:
         &'a dyn crate::schema::constraints::names::catalog::ConstraintNameCatalog,
@@ -157,7 +155,7 @@ impl IndexRegistryChange {
     ) -> StorageBackendResult<()> {
         use super::progress::BuildEvent;
         let partition_count = i64::try_from(partitions.len()).map_err(invalid)?;
-        if let Some(progress) = context.progress {
+        if let Some(progress) = context.command.and_then(|command| command.progress) {
             progress.report(BuildEvent::Partitions {
                 total: partition_count,
             });
@@ -212,24 +210,35 @@ impl IndexRegistryChange {
         }
         publication.publish_indexes(candidate);
         let refresh = |table: &str, row: Option<&CatalogIndexRow>| {
-            if let Some((row, progress)) = row.zip(context.progress) {
+            if let Some((row, command)) = row.zip(context.command) {
                 let binding = index_definition(row)?
                     .catalog
                     .ok_or_else(|| invalid("built index has no identity"))?;
-                publication.refresh_index_build(table, &binding, progress)
+                publication.refresh_index_build(row, &binding, command)
             } else {
                 publication.refresh_index_table(table)
             }
         };
         // A partitioned index finishes after its own children. An attached index already owns its physical data.
-        for (table, index) in partition_builds {
+        for step in partition_builds {
+            let (table, index) = match step {
+                partitions::PartitionBuild::Enter(table) => {
+                    if let Some(command) = context.command {
+                        command.check_partition(&table).map_err(|error| {
+                            StorageBackendError::backend("partition index declaration", error)
+                        })?;
+                    }
+                    continue;
+                }
+                partitions::PartitionBuild::Finish(table, index) => (table, index),
+            };
             if let Some(index) = &index {
                 builds::build(context, index)?;
             }
             if tables.remove(&table) {
                 refresh(&table, index.as_ref())?;
             }
-            if let Some(progress) = context.progress {
+            if let Some(progress) = context.command.and_then(|command| command.progress) {
                 progress.report(BuildEvent::PartitionDone);
             }
         }

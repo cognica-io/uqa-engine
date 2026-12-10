@@ -20,7 +20,7 @@ fn restore_index_progress_views_and_index_replacement(#[case] provider: Provider
             db.sql("CREATE ROLE progress_reader;
                     CREATE TABLE tracked(v integer);
                     INSERT INTO tracked VALUES (4),(8);
-                    CREATE INDEX first_index ON tracked((v+1));
+                    CREATE UNIQUE INDEX first_index ON tracked((v+1)) WHERE v>0;
                     CREATE VIEW build_progress AS SELECT pid,phase,blocks_done FROM pg_catalog.pg_stat_progress_create_index;
                     GRANT SELECT ON build_progress TO progress_reader;
                     CREATE VIEW handler_phase AS SELECT pg_catalog.pg_indexam_progress_phasename(403::oid,3::bigint) AS phase", &[]).unwrap();
@@ -28,11 +28,16 @@ fn restore_index_progress_views_and_index_replacement(#[case] provider: Provider
         |db| {
             db.sql("REVOKE SELECT ON build_progress FROM progress_reader;
                     DROP INDEX first_index;
-                    CREATE INDEX replacement_index ON tracked((v*2));
+                    CREATE UNIQUE INDEX replacement_index ON tracked((v*2)) WHERE v>=5;
                     UPDATE tracked SET v=5 WHERE v=4;
                     CREATE OR REPLACE VIEW handler_phase AS SELECT pg_catalog.pg_indexam_progress_phasename(2742::oid,3::bigint) AS phase", &[]).unwrap();
         },
         |db| {
+            db.sql("BEGIN; INSERT INTO tracked VALUES (-1),(-1)", &[])
+                .unwrap();
+            let duplicate = db.sql("INSERT INTO tracked VALUES (8)", &[]).unwrap_err();
+            assert_eq!(duplicate.sqlstate(), Some("23505"), "{duplicate}");
+            db.sql("ROLLBACK", &[]).unwrap();
             let row = db
                 .sql(
                     "SELECT (SELECT phase FROM handler_phase) AS phase,
@@ -40,7 +45,8 @@ fn restore_index_progress_views_and_index_replacement(#[case] provider: Provider
                      (SELECT count(*) FROM build_progress) AS active,
                      to_regclass('first_index') IS NOT NULL AS first_index,
                      to_regclass('replacement_index') IS NOT NULL AS replacement,
-                     (SELECT min(v) FROM tracked) AS smallest",
+                     (SELECT min(v) FROM tracked) AS smallest,
+                     (SELECT count(*) FROM pg_index WHERE indrelid='tracked'::regclass AND indisunique AND indpred IS NOT NULL) AS partial_unique",
                     &[],
                 )
                 .unwrap()
@@ -53,6 +59,7 @@ fn restore_index_progress_views_and_index_replacement(#[case] provider: Provider
                 "first_index",
                 "replacement",
                 "smallest",
+                "partial_unique",
             ]
             .map(|key| row[key].clone())
         },
@@ -65,7 +72,8 @@ fn restore_index_progress_views_and_index_replacement(#[case] provider: Provider
             Value::Int(0),
             Value::Bool(true),
             Value::Bool(false),
-            Value::Int(4)
+            Value::Int(4),
+            Value::Int(1)
         ]
     );
     assert_eq!(
@@ -76,7 +84,8 @@ fn restore_index_progress_views_and_index_replacement(#[case] provider: Provider
             Value::Int(0),
             Value::Bool(false),
             Value::Bool(true),
-            Value::Int(5)
+            Value::Int(5),
+            Value::Int(1)
         ]
     );
 }
