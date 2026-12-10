@@ -414,9 +414,9 @@ impl Engine {
         }
         let columns = t.columns.read().clone();
         crate::generated::strip_virtual_generated_columns(&columns, &mut document);
-        let metadata = metadata.map_or_else(
+        let (metadata, retirement) = metadata.map_or_else(
             || self.prepare_document_write_version(&table_name, &t, doc_id, source, &document),
-            Ok,
+            |header| Ok((header, None)),
         )?;
         self.advance_next_id(&table_name, doc_id).map_err(|error| {
             uqa_execution::mutation::errors::identifier_storage_error(
@@ -428,7 +428,9 @@ impl Engine {
         let unused = inserted.is_unused().then(|| t.document_id_namespace());
         let mut store = t.document_store.write();
         let stored = uqa_storage::StoredDocument::with_metadata(document, metadata);
-        self.put_document_version(&t, store.as_mut(), doc_id, stored, unused)?;
+        self.with_heap_retirement(&t, retirement, || {
+            self.put_document_version(&t, store.as_mut(), doc_id, stored, unused)
+        })?;
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
         }

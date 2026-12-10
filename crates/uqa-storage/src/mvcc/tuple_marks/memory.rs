@@ -42,6 +42,25 @@ impl MemoryTupleVersions {
         self.ends.get(&table).copied()
     }
 
+    /// A tuple header or retirement belongs to an address reserved by the same table generation.
+    pub fn check_location(
+        &self,
+        table: DocumentIdNamespace,
+        location: TupleLocation,
+    ) -> StorageBackendResult<()> {
+        if self
+            .allocation_end(table)
+            .is_some_and(|end| location <= end)
+        {
+            Ok(())
+        } else {
+            Err(
+                VersionError::InvalidEncoding("tuple outside the allocated heap")
+                    .into_storage_error(),
+            )
+        }
+    }
+
     /// Reserve from the selected physical generation, including locations used by a rolled-back writer.
     pub fn allocate(&mut self, table: DocumentIdNamespace) -> StorageBackendResult<TupleLocation> {
         let allocator = DocumentIdAllocator::new(None, table.object, table.generation)?;
@@ -89,15 +108,7 @@ impl MemoryTupleVersions {
         origin: TupleVersionOrigin,
         inherited: Option<super::TupleXmax>,
     ) -> StorageBackendResult<impl FnOnce() + '_> {
-        if self
-            .allocation_end(table)
-            .is_none_or(|last| last < location)
-        {
-            return Err(
-                VersionError::InvalidEncoding("tuple installation outside allocated heap")
-                    .into_storage_error(),
-            );
-        }
+        self.check_location(table, location)?;
         let key = (table, location);
         let previous = self.marks.get(&key).copied();
         let record = origin
@@ -125,11 +136,7 @@ impl MemoryTupleVersions {
             control.cancellation(),
             move |mut reader| async move {
                 let mark = TupleVersionRecord::read_image(&mut reader.input()).await?;
-                if self.ends.get(&table).is_none_or(|end| location > *end) {
-                    return Err(crate::StorageBackendError::Other(
-                        "tuple mark outside the captured table allocation".into(),
-                    ));
-                }
+                self.check_location(table, location)?;
                 if self.marks.get(&(table, location)).is_some() {
                     return Err(crate::StorageBackendError::Other(
                         "duplicate memory tuple mark".into(),

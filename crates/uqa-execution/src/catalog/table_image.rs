@@ -20,7 +20,7 @@ use uqa_storage::{
     },
     inverted_index::{AnalyzerDefault, RetainedInvertedIndexBuilder},
     memory_capture::MemoryCaptureRegistry,
-    mvcc::MemoryTupleVersions,
+    mvcc::{HeapRetirements, MemoryTupleVersions},
     read_control::StorageReadControl,
     vector_index::{MemoryVectorIndexesBuilder, VectorIndexes},
     MemoryInvertedIndex, StorageBackendError, StorageBackendResult,
@@ -34,6 +34,7 @@ pub struct MemoryTableData {
     pub last_tuple_location: Option<uqa_storage::TupleLocation>,
     pub documents: MemoryDocumentStore,
     pub tuple_versions: MemoryTupleVersions,
+    pub heap_retirements: HeapRetirements,
     pub text: MemoryInvertedIndex,
     pub vectors: VectorIndexes,
     pub values: ValueIndexes,
@@ -44,6 +45,7 @@ pub struct MemoryTableDataInput {
     documents: ComponentInput<MemoryDocumentStoreBuilder>,
     text: ComponentInput<RetainedInvertedIndexBuilder>,
     tuple_versions: ComponentInput<MemoryTupleVersions, TupleLocation>,
+    heap_retirements: ComponentInput<HeapRetirements, TupleLocation>,
     tuple_namespace: Option<DocumentIdNamespace>,
     vectors: VectorInput,
     values: ValueInput,
@@ -159,6 +161,7 @@ impl MemoryTableDataInput {
             documents: ComponentInput::Ready(MemoryDocumentStoreBuilder::new(control)),
             text: ComponentInput::Ready(text),
             tuple_versions: ComponentInput::Ready(MemoryTupleVersions::new(control.memory())),
+            heap_retirements: ComponentInput::Ready(HeapRetirements::new(control.memory())),
             tuple_namespace: None,
             vectors: VectorInput::Ready(MemoryVectorIndexesBuilder::new(registry, control)),
             values: ValueInput::Ready(MemoryValueIndexesBuilder::new(registry, control)),
@@ -236,6 +239,11 @@ impl MemoryTableDataInput {
         {
             return Err(invalid("tuple mark input has not completed"));
         }
+        if !matches!(self.heap_retirements, ComponentInput::Ready(_))
+            && !matches!(unit, DecodedMemoryTableUnit::TupleRetirement(_))
+        {
+            return Err(invalid("heap retirement input has not completed"));
+        }
         if self.values.reading() {
             return self.advance_values(unit, reader, window);
         }
@@ -247,25 +255,25 @@ impl MemoryTableDataInput {
         {
             return Err(invalid("text document input has not completed"));
         }
-        if let DecodedMemoryTableUnit::Document(id) = unit {
-            let (documents, complete) = self.documents.read(
-                *id,
-                reader,
-                window,
-                MemoryDocumentStoreBuilder::document_input,
-            )?;
-            self.documents = documents;
-            self.control.check()?;
-            return Ok((self, complete));
-        }
-        if !matches!(self.documents, ComponentInput::Ready(_)) {
+        if !matches!(self.documents, ComponentInput::Ready(_))
+            && !matches!(unit, DecodedMemoryTableUnit::Document(_))
+        {
             return Err(invalid("document input has not completed"));
         }
-        match unit {
+        let complete = match unit {
             DecodedMemoryTableUnit::Metadata(_) => {
-                Err(invalid("table metadata is not a data component"))
+                return Err(invalid("table metadata is not a data component"));
             }
-            DecodedMemoryTableUnit::Document(_) => unreachable!("document component handled above"),
+            DecodedMemoryTableUnit::Document(id) => {
+                let (documents, complete) = self.documents.read(
+                    *id,
+                    reader,
+                    window,
+                    MemoryDocumentStoreBuilder::document_input,
+                )?;
+                self.documents = documents;
+                complete
+            }
             DecodedMemoryTableUnit::Text(id) => {
                 let (text, complete) = self.text.read(
                     *id,
@@ -274,8 +282,7 @@ impl MemoryTableDataInput {
                     RetainedInvertedIndexBuilder::document_input,
                 )?;
                 self.text = text;
-                self.control.check()?;
-                Ok((self, complete))
+                complete
             }
             DecodedMemoryTableUnit::Vector(field) => {
                 let VectorInput::Ready(vectors) = self.vectors else {
@@ -285,7 +292,7 @@ impl MemoryTableDataInput {
                     field: field.clone(),
                     input: vectors.image_input(field.clone(), &self.temporary)?,
                 };
-                self.advance_vector(unit, reader, window)
+                return self.advance_vector(unit, reader, window);
             }
             DecodedMemoryTableUnit::TupleMark(location) => {
                 let table = self
@@ -297,11 +304,30 @@ impl MemoryTableDataInput {
                             marks.image_input(table, location, &self.control)
                         })?;
                 self.tuple_versions = marks;
-                self.control.check()?;
-                Ok((self, complete))
+                complete
             }
-            DecodedMemoryTableUnit::ValueIndex { .. } => self.advance_values(unit, reader, window),
-        }
+            DecodedMemoryTableUnit::ValueIndex { .. } => {
+                return self.advance_values(unit, reader, window)
+            }
+            DecodedMemoryTableUnit::TupleRetirement(location) => {
+                let table = self
+                    .tuple_namespace
+                    .ok_or_else(|| invalid("retired heap slot has no table namespace"))?;
+                let ComponentInput::Ready(versions) = &self.tuple_versions else {
+                    return Err(invalid("tuple mark input has not completed"));
+                };
+                versions.check_location(table, *location)?;
+                let (retirements, complete) =
+                    self.heap_retirements
+                        .read(*location, reader, window, |rows, location| {
+                            rows.image_input(location, &self.control)
+                        })?;
+                self.heap_retirements = retirements;
+                complete
+            }
+        };
+        self.control.check()?;
+        Ok((self, complete))
     }
 
     fn advance_vector(
@@ -359,10 +385,15 @@ impl MemoryTableDataInput {
         let ComponentInput::Ready(mut tuple_versions) = value.tuple_versions else {
             return Err(invalid("tuple mark input has not completed"));
         };
+        let ComponentInput::Ready(retirements) = value.heap_retirements else {
+            return Err(invalid("heap retirement input has not completed"));
+        };
         if let Some(table) = value.tuple_namespace {
             tuple_versions.restore_allocation(table, documents.last_tuple_location())?;
         }
         Ok(MemoryTableData {
+            heap_retirements: retirements
+                .into_mutation_budget(&uqa_core::memory::MemoryBudget::new(usize::MAX)),
             tuple_versions: tuple_versions
                 .into_mutation_budget(&uqa_core::memory::MemoryBudget::new(usize::MAX)),
             last_tuple_location: documents.last_tuple_location(),

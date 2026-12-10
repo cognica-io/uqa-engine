@@ -184,6 +184,9 @@ impl Engine {
                 metadata.columns_declared.snapshot(),
             ),
             next_id: crate::state::CatalogCell::new(*metadata.next_id.read()),
+            heap_retirements: crate::state::CatalogCell::from_snapshot(
+                metadata.heap_retirements.snapshot(),
+            ),
             tuple_versions: metadata.tuple_versions.clone(),
             maps_integer_keys: crate::state::CatalogCell::new(*metadata.maps_integer_keys.read()),
             analyzer: crate::state::CatalogCell::from_snapshot(metadata.analyzer.snapshot()),

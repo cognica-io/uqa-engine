@@ -289,6 +289,33 @@ impl CatalogFacade for Catalog {
         into_storage_result(Catalog::delete_metadata(self, key))
     }
 
+    fn delete_heap_retirements(
+        &self,
+        keys: &uqa_storage::mvcc::HeapRetirementKeys,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        use crate::mvcc::native::{NativeRecordFamily, NativeRecordIdentity, NativeRecordOwner};
+        control.check()?;
+        if self
+            .conn
+            .with_native_write(|snapshot, batch| {
+                let owner = NativeRecordOwner::Database(snapshot.database);
+                let prefix = NativeRecordIdentity::new(NativeRecordFamily::Metadata, owner)?
+                    .encode_text_prefix(keys.prefix().as_bytes(), &snapshot.control)?;
+                batch.delete_prefix_allow_absent(&prefix)?;
+                Ok(())
+            })?
+            .is_none()
+        {
+            self.conn.with(|connection| {
+                let upper = format!("{}{}", keys.prefix(), char::MAX);
+                connection.execute("DELETE FROM _metadata WHERE key >= ?1 COLLATE BINARY AND key < ?2 COLLATE BINARY", [keys.prefix(), &upper])?;
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     fn get_metadata(&self, key: &str) -> StorageBackendResult<Option<String>> {
         into_storage_result(Catalog::get_metadata(self, key))
     }

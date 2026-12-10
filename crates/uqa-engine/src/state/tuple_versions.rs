@@ -97,6 +97,34 @@ impl TableTupleVersions {
     }
 }
 
+impl crate::Engine {
+    pub(crate) fn clear_heap_retirements(
+        &self,
+        table: &crate::TableState,
+    ) -> StorageBackendResult<()> {
+        let control = self.query_retention_control().map_err(|error| {
+            uqa_execution::storage_errors::catalog_read_error("clear heap retirements", error)
+        })?;
+        match &table.tuple_versions {
+            TableTupleVersions::Memory(_) => {
+                table.heap_retirements.write_with_control(&control)?.clear();
+            }
+            TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    StorageBackendError::Other("persistent table has no catalog session".into())
+                })?;
+                catalog.delete_heap_retirements(
+                    &uqa_storage::mvcc::HeapRetirementKeys::for_table(
+                        table.document_id_namespace(),
+                    ),
+                    &control,
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 fn persistent_marks(
     backend: Option<&dyn PersistentStorageBackend>,
 ) -> StorageBackendResult<&dyn TupleVersionMarks> {

@@ -142,6 +142,7 @@ impl Engine {
             table_name,
             || {
                 // Retire old rows under their original generation before selecting the new allocator namespace.
+                self.clear_heap_retirements(&t)?;
                 if let Some(catalog) = self.serialized_tuple_catalog(&t) {
                     t.document_id_namespace()
                         .retire_serialized_tuple_end(catalog)?;

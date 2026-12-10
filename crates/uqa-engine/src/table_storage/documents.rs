@@ -29,6 +29,12 @@ enum DocumentDeletion {
     Prepared { index_text: bool },
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct RetiredDocument {
+    pub(crate) header: DocumentMetadata,
+    xid: std::num::NonZeroU32,
+}
+
 impl Engine {
     pub(super) fn raw_command_visible_document(
         &self,
@@ -182,17 +188,19 @@ impl Engine {
         doc_id: DocId,
         source: Option<DocumentMetadata>,
         document: &Document,
-    ) -> Result<DocumentMetadata, SQLError> {
+    ) -> Result<(DocumentMetadata, Option<RetiredDocument>), SQLError> {
         let mut header = self.allocate_document_version(table, state)?;
-        if let Some(source) = source {
+        let retirement = if let Some(source) = source {
             let update = TupleRetirement::Update {
                 old: None,
                 new: document,
                 header: &mut header,
             };
-            self.retire_document_version(table, state, doc_id, source, update, None)?;
-        }
-        Ok(header)
+            Some(self.retire_document_version(table, state, doc_id, source, update, None)?)
+        } else {
+            None
+        };
+        Ok((header, retirement))
     }
 
     pub(crate) fn retire_document_version(
@@ -203,7 +211,7 @@ impl Engine {
         source: DocumentMetadata,
         operation: TupleRetirement<'_>,
         retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
-    ) -> Result<DocumentMetadata, SQLError> {
+    ) -> Result<RetiredDocument, SQLError> {
         let (status, destination) = match operation {
             TupleRetirement::Delete => (MultiXactStatus::Update, None),
             TupleRetirement::Update { old, new, header } => (
@@ -260,7 +268,51 @@ impl Engine {
                 retiring_command: None,
             });
         }
-        Ok(source.with_tuple_mark(transition.mark))
+        Ok(RetiredDocument {
+            header: source.with_tuple_mark(transition.mark),
+            xid: member.xid,
+        })
+    }
+
+    /// Publish the retirement at the row's transactional boundary. Direct memory writes reserve before changing the row and publish only when that change succeeds.
+    pub(crate) fn with_heap_retirement<T>(
+        &self,
+        state: &TableState,
+        retired: Option<RetiredDocument>,
+        write: impl FnOnce() -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let Some(retired) = retired else {
+            return write();
+        };
+        let location = retired
+            .header
+            .tuple_location()
+            .ok_or_else(|| SQLError::Internal("retired row has no heap address".into()))?;
+        let control = self.query_retention_control()?;
+        let storage_error =
+            |error| uqa_execution::storage_errors::storage_error("publish heap retirement", &error);
+        match &state.tuple_versions {
+            crate::state::TableTupleVersions::Memory(_) => {
+                let mut rows = state
+                    .heap_retirements
+                    .write_with_control(&control)
+                    .map_err(storage_error)?;
+                let publish = rows.prepare(location, retired.xid).map_err(storage_error)?;
+                let result = write()?;
+                publish();
+                Ok(result)
+            }
+            crate::state::TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    SQLError::Internal("persistent table has no catalog session".into())
+                })?;
+                let result = write()?;
+                uqa_storage::mvcc::HeapRetirementKeys::for_table(state.document_id_namespace())
+                    .record(catalog, location, retired.xid)
+                    .map_err(storage_error)?;
+                Ok(result)
+            }
+        }
     }
 
     pub(crate) fn get_query_document_metadata(
@@ -943,16 +995,18 @@ impl Engine {
         if existed {
             uqa_execution::serializable::observe_row_write(self, &table_name, doc_id)?;
         }
-        if let Some(source) = source {
-            self.retire_document_version(
-                &table_name,
-                &t,
-                doc_id,
-                source,
-                TupleRetirement::Delete,
-                None,
-            )?;
-        }
+        let retirement = source
+            .map(|source| {
+                self.retire_document_version(
+                    &table_name,
+                    &t,
+                    doc_id,
+                    source,
+                    TupleRetirement::Delete,
+                    None,
+                )
+            })
+            .transpose()?;
         let old_indexed = self.value_indexes_old_values(&t, doc_id)?;
         self.observe_value_index_write(
             &table_name,
@@ -974,9 +1028,11 @@ impl Engine {
             )?;
         }
         let mut store = t.document_store.write();
-        store
-            .delete(doc_id)
-            .map_err(|err| document_store_write_error(&err))?;
+        self.with_heap_retirement(&t, retirement, || {
+            store
+                .delete(doc_id)
+                .map_err(|err| document_store_write_error(&err))
+        })?;
         self.persist_value_indexes_apply_write(&table_name, doc_id, None, None)?;
         if old_indexed.is_some() {
             self.value_indexes_apply_write(&t, doc_id, None)?;

@@ -44,6 +44,7 @@ pub enum MemoryTableUnit<'a> {
         document: Option<DocId>,
     },
     TupleMark(uqa_core::TupleLocation),
+    TupleRetirement(uqa_core::TupleLocation),
 }
 
 mod table_tag {
@@ -53,6 +54,7 @@ mod table_tag {
     pub(super) const VECTOR: u8 = 3;
     pub(super) const VALUE_INDEX: u8 = 4;
     pub(super) const TUPLE_MARK: u8 = 5;
+    pub(super) const TUPLE_RETIREMENT: u8 = 6;
 }
 
 /// An order-preserving tuple codec: NUL is escaped as 0,255; 0,0 terminates a string. Fixed identities and numeric suffixes follow complete name fields, so prefixes, embedded NUL and arbitrary UTF-8 cannot alias.
@@ -163,8 +165,13 @@ impl MemoryImageKey {
                     key.0.extend_from_slice(&id.to_be_bytes())?;
                 }
             }
-            MemoryTableUnit::TupleMark(location) => {
-                key.0.push(table_tag::TUPLE_MARK)?;
+            MemoryTableUnit::TupleMark(location) | MemoryTableUnit::TupleRetirement(location) => {
+                key.0
+                    .push(if matches!(unit, MemoryTableUnit::TupleMark(_)) {
+                        table_tag::TUPLE_MARK
+                    } else {
+                        table_tag::TUPLE_RETIREMENT
+                    })?;
                 key.0
                     .extend_from_slice(&location.identifier().to_be_bytes())?;
             }

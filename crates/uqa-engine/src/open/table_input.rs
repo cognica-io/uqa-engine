@@ -11,7 +11,7 @@ use std::sync::Arc;
 use uqa_analysis::{AnalyzerDefinition, AnalyzerResources};
 use uqa_core::{
     image_io::{AsyncImageInput, ImageDecodeWindow, ImageDecoder, ImageRead},
-    memory::{MemoryReservation, ProductionControl},
+    memory::MemoryReservation,
 };
 use uqa_execution::{
     catalog::security::relation_restoration::{
@@ -231,11 +231,7 @@ async fn hydrate(
             "table `{name}` records invalid catalog OIDs"
         )));
     }
-    let production = ProductionControl::new(
-        control.memory(),
-        control.cancellation(),
-        control.cancellation(),
-    );
+    let production = control.production_control();
     uqa_sql::schema::constraint_metadata::identity::validate_not_null_identities_with_control(
         &columns,
         &production,
@@ -273,6 +269,7 @@ async fn hydrate(
         constraints: constraints.into_native().map_err(sql_error)?,
         analyzer,
         next_id: scalars.next_id,
+        heap_retirements: uqa_storage::mvcc::HeapRetirements::default(),
         tuple_versions: crate::state::TableTupleVersions::persistent(sources.backend.clone()),
         maps_integer_keys: scalars.maps_integer_keys,
         statistics: scalars.statistics,

@@ -243,6 +243,30 @@ fn physical_record(db: &Engine, location: TupleLocation) -> Option<TupleVersionR
         .unwrap()
 }
 
+fn retired_heap_slots(
+    db: &Engine,
+    name: &str,
+    locations: impl IntoIterator<Item = TupleLocation>,
+) -> BTreeMap<TupleLocation, std::num::NonZeroU32> {
+    use crate::state::TableTupleVersions;
+    let table = db.require_table(name).unwrap();
+    let control = StorageReadControl::with_limit(4 << 20);
+    let keys = uqa_storage::mvcc::HeapRetirementKeys::for_table(table.document_id_namespace());
+    let rows = table.heap_retirements.read().capture(&control).unwrap();
+    locations
+        .into_iter()
+        .filter_map(|location| {
+            let writer = match &table.tuple_versions {
+                TableTupleVersions::Memory(_) => rows.get(&location).copied(),
+                TableTupleVersions::Persistent { .. } => keys
+                    .read(db.storage.catalog.as_deref().unwrap(), location, &control)
+                    .unwrap(),
+            };
+            writer.map(|xid| (location, xid))
+        })
+        .collect()
+}
+
 fn heap_and_rows(
     db: &Engine,
 ) -> (
@@ -805,54 +829,60 @@ fn vacuum_keeps_the_original_document_identity_after_indexed_changes_and_heap_pr
 fn direct_deletes_retain_the_same_heap_headers_as_sql_through_restore(#[case] provider: Provider) {
     use uqa_storage::mvcc::{MultiXactStatus, TupleXmax};
 
-    let ((originals, before), (headers, after)) = compare_full_and_incremental_restores(
-        provider,
-        |db| {
-            db.sql(
-                "CREATE TABLE located(id int PRIMARY KEY, n int);
+    let ((originals, before, initial_retirements), (headers, after, retirements)) =
+        compare_full_and_incremental_restores(
+            provider,
+            |db| {
+                db.sql(
+                    "CREATE TABLE located(id int PRIMARY KEY, n int);
                  CREATE INDEX located_expression ON located ((n + 1));
                  INSERT INTO located VALUES (1,10),(2,20),(3,30),(4,40),(5,50)",
-                &[],
-            )
-            .unwrap();
-        },
-        |db| {
-            let delete_pair = |direct, sql| {
-                let address = location(db, direct);
-                db.delete_document("located", direct).unwrap();
-                let deleted = db
-                    .sql(
-                        "DELETE FROM located WHERE id=$1 RETURNING old.xmax AS writer",
-                        &[uqa_sql::SQLParam::Scalar(Value::Int(sql))],
-                    )
-                    .unwrap();
-                let mark = physical_record(db, address)
-                    .unwrap()
-                    .mark()
-                    .expect("direct DELETE must retire the source tuple");
-                let TupleXmax::Transaction(member) = mark.xmax else {
-                    panic!("single deleting transaction expected")
+                    &[],
+                )
+                .unwrap();
+            },
+            |db| {
+                let delete_pair = |direct, sql| {
+                    let address = location(db, direct);
+                    db.delete_document("located", direct).unwrap();
+                    let deleted = db
+                        .sql(
+                            "DELETE FROM located WHERE id=$1 RETURNING old.xmax AS writer",
+                            &[uqa_sql::SQLParam::Scalar(Value::Int(sql))],
+                        )
+                        .unwrap();
+                    let mark = physical_record(db, address)
+                        .unwrap()
+                        .mark()
+                        .expect("direct DELETE must retire the source tuple");
+                    let TupleXmax::Transaction(member) = mark.xmax else {
+                        panic!("single deleting transaction expected")
+                    };
+                    assert_eq!(member.status, MultiXactStatus::Update);
+                    assert_eq!(
+                        Value::Int(i64::from(member.xid.get())),
+                        deleted.rows[0]["writer"]
+                    );
+                    assert!(mark.retiring_command.is_some());
                 };
-                assert_eq!(member.status, MultiXactStatus::Update);
-                assert_eq!(
-                    Value::Int(i64::from(member.xid.get())),
-                    deleted.rows[0]["writer"]
-                );
-                assert!(mark.retiring_command.is_some());
-            };
-            db.sql(
-                "BEGIN; SAVEPOINT s; SELECT id FROM located WHERE id IN (1,2) FOR KEY SHARE",
-                &[],
-            )
-            .unwrap();
-            delete_pair(1, 2);
-            db.sql("ROLLBACK TO s; RELEASE s", &[]).unwrap();
-            delete_pair(3, 4);
-            db.delete_document("located", 99).unwrap();
-            db.sql("COMMIT", &[]).unwrap();
-        },
-        heap_and_rows,
-    );
+                db.sql(
+                    "BEGIN; SAVEPOINT s; SELECT id FROM located WHERE id IN (1,2) FOR KEY SHARE",
+                    &[],
+                )
+                .unwrap();
+                delete_pair(1, 2);
+                db.sql("ROLLBACK TO s; RELEASE s", &[]).unwrap();
+                delete_pair(3, 4);
+                db.delete_document("located", 99).unwrap();
+                db.sql("COMMIT", &[]).unwrap();
+            },
+            |db| {
+                let (headers, rows) = heap_and_rows(db);
+                let retirements = retired_heap_slots(db, "located", headers.keys().copied());
+                (headers, rows, retirements)
+            },
+        );
+    assert!(initial_retirements.is_empty());
     assert_eq!(
         after,
         [&before[0], &before[1], &before[4]].map(Clone::clone)
@@ -866,7 +896,177 @@ fn direct_deletes_retain_the_same_heap_headers_as_sql_through_restore(#[case] pr
             header.mark().is_some(),
             original.origin().unwrap().document != 5
         );
+        let expected = match original.origin().unwrap().document {
+            3 | 4 => {
+                let TupleXmax::Transaction(member) = header.mark().unwrap().xmax else {
+                    panic!("expected one deleting writer")
+                };
+                Some(member.xid)
+            }
+            _ => None,
+        };
+        assert_eq!(retirements.get(&location).copied(), expected);
     }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn online_backup_publishes_heap_retirements_only_with_committed_rows(#[case] provider: Provider) {
+    let files = tempfile::tempdir().unwrap();
+    let repo = repository(&files.path().join("archive"));
+    let db = provider.open(&files.path().join("source"));
+    db.sql(
+        "CREATE TABLE located(id int PRIMARY KEY, n int); INSERT INTO located VALUES (1,1),(2,2)",
+        &[],
+    )
+    .unwrap();
+    let first = location(&db, 1);
+    let unchanged = location(&db, 2);
+    db.sql("BEGIN; UPDATE located SET n=3 WHERE id=1", &[])
+        .unwrap();
+    let middle = location(&db, 1);
+    db.sql("SAVEPOINT restore_middle; DELETE FROM located WHERE id=1; ROLLBACK TO restore_middle; RELEASE restore_middle; UPDATE located SET n=4 WHERE id=1", &[]).unwrap();
+    let newest = location(&db, 1);
+    let addresses = [first, middle, newest, unchanged];
+    let before_commit = capture(&db, &repo, None);
+    let headers = addresses.map(|address| physical_record(&db, address));
+    let xid = metadata(&db, 1).unwrap().tuple_xmin().unwrap();
+    db.sql("COMMIT", &[]).unwrap();
+    assert_eq!(
+        headers,
+        addresses.map(|address| physical_record(&db, address))
+    );
+    let after_commit = capture(&db, &repo, Some(before_commit.backup()));
+    let full = capture(&db, &repo, None);
+    drop(db);
+    let control = StorageReadControl::with_limit(32 << 20);
+    for (name, backup, committed) in [
+        ("parent", before_commit, false),
+        ("incremental", after_commit, true),
+        ("full", full, true),
+    ] {
+        let mut job = Engine::new()
+            .begin_restore(
+                &repo,
+                backup.backup(),
+                destination(provider, &files.path().join(name)),
+                RestoreOptions::new(32 << 20, 8 << 20),
+                &control,
+            )
+            .unwrap();
+        prepare(&mut job);
+        let restored = job.publish().unwrap();
+        assert_eq!(
+            location(&restored, 1),
+            if committed { newest } else { first }
+        );
+        assert_eq!(location(&restored, 2), unchanged);
+        let retirements = retired_heap_slots(&restored, "located", addresses);
+        let expected = if committed {
+            [first, middle]
+                .into_iter()
+                .map(|address| (address, std::num::NonZeroU32::new(xid).unwrap()))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
+        assert_eq!(retirements, expected, "{name}");
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn heap_retirements_follow_the_table_generation_through_ddl(#[case] provider: Provider) {
+    let original = std::cell::OnceCell::new();
+    let only_location = |engine: &Engine, name: &str| {
+        let [id] = engine.table_doc_ids(name).unwrap()[..] else {
+            panic!("expected one document in {name}");
+        };
+        engine
+            .get_query_document_metadata(name, id)
+            .unwrap()
+            .unwrap()
+            .tuple_location()
+            .unwrap()
+    };
+    let observe = |engine: &Engine| {
+        let &(located, neighbor) = original.get().unwrap();
+        (
+            retired_heap_slots(engine, "located", [located]),
+            retired_heap_slots(engine, "neighbor", [neighbor]),
+        )
+    };
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE located(id int PRIMARY KEY);
+                 CREATE TABLE neighbor(id int PRIMARY KEY);
+                 INSERT INTO located VALUES (1); INSERT INTO neighbor VALUES (1)",
+                    &[],
+                )
+                .unwrap();
+            original
+                .set((
+                    only_location(engine, "located"),
+                    only_location(engine, "neighbor"),
+                ))
+                .unwrap();
+            engine
+                .sql("DELETE FROM located; DELETE FROM neighbor", &[])
+                .unwrap();
+        },
+        |engine| {
+            let before = observe(engine);
+            let old = engine
+                .require_table("located")
+                .unwrap()
+                .document_id_namespace();
+            engine.sql("BEGIN; TRUNCATE located", &[]).unwrap();
+            assert!(observe(engine).0.is_empty());
+            engine.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(observe(engine), before);
+            engine.sql("ALTER TABLE located RENAME TO previous; TRUNCATE previous; ALTER TABLE previous RENAME TO located; INSERT INTO located VALUES (2)", &[]).unwrap();
+            let current = engine
+                .require_table("located")
+                .unwrap()
+                .document_id_namespace();
+            assert_eq!(old.object, current.object);
+            assert_ne!(old.generation, current.generation);
+            let replacement = only_location(engine, "located");
+            engine.sql("DELETE FROM located", &[]).unwrap();
+            assert!(retired_heap_slots(engine, "located", [replacement]).contains_key(&replacement));
+            engine
+                .sql(
+                    "DROP TABLE located; CREATE TABLE located(id int PRIMARY KEY)",
+                    &[],
+                )
+                .unwrap();
+            if let Some(catalog) = engine.storage.catalog.as_deref() {
+                let control = StorageReadControl::with_limit(4 << 20);
+                let previous = original.get().unwrap().0;
+                for (namespace, location) in [(old, previous), (current, replacement)] {
+                    assert!(uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace)
+                        .read(catalog, location, &control)
+                        .unwrap()
+                        .is_none());
+                }
+            }
+        },
+        observe,
+    );
+    let (located, neighbor) = original.into_inner().unwrap();
+    assert!(before.0.contains_key(&located));
+    assert!(before.1.contains_key(&neighbor));
+    assert!(after.0.is_empty());
+    assert_eq!(after.1, before.1);
 }
 
 #[rstest::rstest]

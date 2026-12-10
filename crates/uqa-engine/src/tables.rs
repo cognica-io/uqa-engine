@@ -329,6 +329,7 @@ impl Engine {
             columns: crate::state::TableDefinitionCell::new(&Vec::new())?,
             columns_declared: CatalogCell::new(false),
             next_id: CatalogCell::new(1),
+            heap_retirements: CatalogCell::new(uqa_storage::mvcc::HeapRetirements::default()),
             tuple_versions: self.storage.table_tuple_versions(persistence),
             maps_integer_keys: CatalogCell::new(true),
             analyzer: CatalogCell::new(uqa_analysis::AnalyzerDefinition::new(analyzer)),

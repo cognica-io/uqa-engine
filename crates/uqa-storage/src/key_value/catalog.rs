@@ -363,6 +363,23 @@ impl CatalogFacade for KeyValueCatalog {
         self.delete_metadata_impl(key)
     }
 
+    fn delete_heap_retirements(
+        &self,
+        keys: &crate::mvcc::HeapRetirementKeys,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        control.check()?;
+        self.store.with_mutation(&mut |read, batch| {
+            let prefix = super::codec::single_str_key_prefix(
+                TAG_METADATA,
+                keys.prefix(),
+                keys.key_bytes(),
+                read.control().memory(),
+            )?;
+            batch.delete_prefix_allow_absent(&prefix)
+        })
+    }
+
     fn get_metadata(&self, key: &str) -> StorageBackendResult<Option<String>> {
         self.get_metadata_impl(key)
     }

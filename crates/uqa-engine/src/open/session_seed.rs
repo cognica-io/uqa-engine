@@ -129,6 +129,9 @@ impl Engine {
             ),
             columns_declared: CatalogCell::from_snapshot(source.columns_declared.snapshot()),
             next_id: crate::state::CatalogCell::new(*source.next_id.read()),
+            heap_retirements: crate::state::CatalogCell::from_snapshot(
+                source.heap_retirements.snapshot(),
+            ),
             tuple_versions: crate::state::TableTupleVersions::persistent(storage.backend.clone()),
             maps_integer_keys: crate::state::CatalogCell::new(*source.maps_integer_keys.read()),
             analyzer: CatalogCell::from_snapshot(source.analyzer.snapshot()),

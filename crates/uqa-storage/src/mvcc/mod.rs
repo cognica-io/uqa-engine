@@ -34,6 +34,7 @@ mod private_index;
 pub use private_index::{
     PrivatePostingLists, PrivateRecordIndexLayout, PrivateRecordIndexSnapshot,
 };
+mod heap_retirements;
 mod populations;
 mod projection;
 mod receipts;
@@ -46,6 +47,7 @@ mod session;
 #[cfg(test)]
 mod test_support;
 mod tombstones;
+pub use heap_retirements::{CapturedHeapRetirements, HeapRetirementKeys, HeapRetirements};
 mod tuple_marks;
 pub use tuple_marks::{
     CapturedTupleVersions, MemoryTupleVersions, PreparedTupleRetirement,

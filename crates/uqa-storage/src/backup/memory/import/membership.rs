@@ -50,6 +50,7 @@ pub(super) fn next(
             TableUnit::Vector(_) => UnitKind::Artifact,
             TableUnit::Document(_)
             | TableUnit::TupleMark(_)
+            | TableUnit::TupleRetirement(_)
             | TableUnit::Text(_)
             | TableUnit::ValueIndex {
                 document: Some(_), ..

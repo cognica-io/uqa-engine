@@ -91,6 +91,7 @@ impl TableDataSnapshot {
             fts_fields: metadata!(fts_fields),
             columns: metadata!(columns),
             columns_declared: metadata!(columns_declared),
+            heap_retirements: metadata!(heap_retirements),
             next_id: metadata!(next_id),
             tuple_versions: registry
                 .map(|_| table.tuple_versions.key())

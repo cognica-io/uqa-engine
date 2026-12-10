@@ -194,15 +194,17 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         operation: uqa_execution::mutation::staging::TupleRetirement<'_>,
         retirements: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<uqa_storage::DocumentMetadata, SQLError> {
-        let state = self.require_query_table(table)?;
         let metadata = self
-            .raw_command_visible_metadata(table, &state, doc_id)?
+            .get_query_document_metadata(table, doc_id)?
             .ok_or_else(|| {
                 SQLError::Internal(format!(
                     "document `{table}` row {doc_id} has no tuple metadata"
                 ))
             })?;
-        self.retire_document_version(table, &state, doc_id, metadata, operation, retirements)
+        let state = self.require_table(table)?;
+        let retired =
+            self.retire_document_version(table, &state, doc_id, metadata, operation, retirements)?;
+        self.with_heap_retirement(&state, Some(retired), || Ok(retired.header))
     }
 
     fn install_tuple(
