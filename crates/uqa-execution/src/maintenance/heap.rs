@@ -29,6 +29,7 @@ pub struct VacuumHeap<'a> {
     pub name: &'a str,
     pub namespace: DocumentIdNamespace,
     pub backend: Option<&'a dyn PersistentStorageBackend>,
+    pub versions: Option<&'a dyn uqa_storage::mvcc::TupleVersionDirectory>,
     pub columns: &'a [ColumnDef],
 }
 
@@ -51,7 +52,10 @@ impl VacuumHeap<'_> {
             store: documents,
             sample,
         }
-        .count_rows(reads)
+        .count_heap_rows(
+            reads,
+            self.versions.map(|directory| (self.namespace, directory)),
+        )
         .map_err(|error| StorageBackendError::backend("VACUUM heap scan", error))?;
 
         let progress = progress.map(|(observer, _)| observer);

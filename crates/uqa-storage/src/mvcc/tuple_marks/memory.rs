@@ -215,22 +215,53 @@ impl super::TupleVersionDirectory for MemoryCaptureCell<MemoryTupleVersions> {
         Ok(())
     }
 
-    fn visit_records(
+    fn scan_records(
         &self,
         table: DocumentIdNamespace,
         control: &StorageReadControl,
+    ) -> StorageBackendResult<Box<dyn super::TupleVersionScan>> {
+        let snapshot = self.read_with_control(control)?.freeze(control)?;
+        Ok(Box::new(MemoryTupleScan {
+            snapshot,
+            table,
+            after: None,
+            finished: false,
+        }))
+    }
+}
+
+struct MemoryTupleScan {
+    snapshot: CapturedTupleVersions,
+    table: DocumentIdNamespace,
+    after: Option<TupleLocation>,
+    finished: bool,
+}
+
+impl super::TupleVersionScan for MemoryTupleScan {
+    fn visit_next(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        control: &StorageReadControl,
         visit: &mut super::TupleVersionVisitor<'_>,
-    ) -> StorageBackendResult<()> {
-        let saved = self.read_with_control(control)?.freeze(control)?;
-        let mut after = None;
-        while let Some((location, record)) = saved.next_record(table, after)? {
-            control.check()?;
-            if !visit(location, record)? {
-                break;
-            }
-            after = Some(location);
+    ) -> StorageBackendResult<bool> {
+        control.check()?;
+        if std::mem::replace(&mut self.finished, true) {
+            return Ok(false);
         }
-        control.check()
+        for _ in 0..limit.get() {
+            let Some((location, record)) = self.snapshot.next_record(self.table, self.after)?
+            else {
+                return Ok(false);
+            };
+            let keep_scanning = visit(location, record)?;
+            control.check()?;
+            if !keep_scanning {
+                return Ok(false);
+            }
+            self.after = Some(location);
+        }
+        self.finished = false;
+        Ok(true)
     }
 }
 

@@ -70,15 +70,12 @@ impl TupleVersionDirectory for ManagedConnection {
         })
     }
 
-    fn visit_records(
+    fn scan_records(
         &self,
         table: DocumentIdNamespace,
         control: &StorageReadControl,
-        visit: &mut uqa_storage::mvcc::TupleVersionVisitor<'_>,
-    ) -> StorageBackendResult<()> {
-        self.with_tuple_header_store(control, |session| {
-            session.visit_records(table, control, visit)
-        })
+    ) -> StorageBackendResult<Box<dyn uqa_storage::mvcc::TupleVersionScan>> {
+        self.with_tuple_header_store(control, |session| session.scan_records(table, control))
     }
 }
 

@@ -358,3 +358,67 @@ fn vacuum_publishes_the_scanned_relation_until_completion_or_cancellation(
         assert!(observations(limited, pid).is_empty());
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn a_physical_heap_scan_keeps_its_generation_while_the_session_writes(#[case] provider: Provider) {
+    let root = tempfile::tempdir().unwrap();
+    let db = provider.open(&root.path().join("db"));
+    db.sql("CREATE TABLE heaps(id integer PRIMARY KEY, val integer); INSERT INTO heaps VALUES(1,10),(2,20),(3,30)", &[]).unwrap();
+    let table = db.table("heaps").unwrap().unwrap();
+    let generation = table.document_id_namespace();
+    let directory = table.tuple_versions.installations().unwrap();
+    let reads = db.query_retention_control().unwrap();
+    let headers = || {
+        let mut rows = Vec::new();
+        directory
+            .visit_records(generation, &reads, &mut |location, record| {
+                rows.push((location, record));
+                Ok(true)
+            })
+            .unwrap();
+        rows
+    };
+    let original = headers();
+    assert_eq!(original.len(), 3);
+    let mut selected = directory.scan_records(generation, &reads).unwrap();
+    let mut observed = Vec::new();
+    let mut next = || {
+        selected
+            .visit_next(
+                std::num::NonZeroUsize::MIN,
+                &reads,
+                &mut |location, record| {
+                    observed.push((location, record));
+                    Ok(true)
+                },
+            )
+            .unwrap()
+    };
+    assert!(next());
+    db.sql("UPDATE heaps SET val=99 WHERE id=2; DELETE FROM heaps WHERE id=1; INSERT INTO heaps VALUES(4,40)", &[]).unwrap();
+    while next() {}
+    assert!(!next());
+    assert_eq!(observed, original);
+    let latest = headers();
+    assert_eq!(latest.len(), 5);
+    assert_eq!(
+        latest
+            .iter()
+            .filter(|(_, record)| record.mark().is_some())
+            .count(),
+        2
+    );
+    let stop = uqa_storage::read_control::StorageReadControl::with_limit(1 << 20);
+    let result = directory.visit_records(generation, &stop, &mut |_, _| {
+        stop.cancellation().cancel();
+        Ok(false)
+    });
+    assert!(
+        matches!(result, Err(uqa_storage::StorageBackendError::Cancelled(_))),
+        "{result:?}"
+    );
+}

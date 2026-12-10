@@ -214,6 +214,17 @@ pub trait TupleMarkRecordLayout: Send + Sync {
     }
 }
 
+/// One retained table generation. Each page releases provider borrows before the next call, so its caller can inspect rows or publish progress between pages.
+pub trait TupleVersionScan {
+    /// Visit at most `limit` physical records. Return true when another page may follow. Encountering a tombstone advances the scan without visiting a tuple. Returning false from the visitor ends the scan.
+    fn visit_next(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        control: &StorageReadControl,
+        visit: &mut TupleVersionVisitor<'_>,
+    ) -> StorageBackendResult<bool>;
+}
+
 /// Physical installations retain their origins after rollback and remain visible to maintenance and backup.
 pub trait TupleVersionDirectory: Send + Sync {
     fn install_record(
@@ -226,13 +237,24 @@ pub trait TupleVersionDirectory: Send + Sync {
         control: &StorageReadControl,
     ) -> StorageBackendResult<()>;
 
-    /// Visit this generation's installed slots from one snapshot. Visit order depends on the provider. The visitor must not re-enter storage.
+    /// Pin the committed headers of one physical table generation.
+    fn scan_records(
+        &self,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Box<dyn TupleVersionScan>>;
+
+    /// Visit this generation's installed slots from one snapshot. The visitor must not re-enter the scanned store.
     fn visit_records(
         &self,
         table: DocumentIdNamespace,
         control: &StorageReadControl,
         visit: &mut TupleVersionVisitor<'_>,
-    ) -> StorageBackendResult<()>;
+    ) -> StorageBackendResult<()> {
+        let mut scan = self.scan_records(table, control)?;
+        while scan.visit_next(std::num::NonZeroUsize::MAX, control, visit)? {}
+        Ok(())
+    }
 }
 
 /// Read or publish the physical header independently of the caller's logical data snapshot. Updating a mark never publishes the caller's private rows.

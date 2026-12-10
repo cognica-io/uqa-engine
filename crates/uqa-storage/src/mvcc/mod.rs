@@ -52,7 +52,7 @@ pub use tuple_marks::{
     TupleDirectoryRecordLayout, TupleMarkChange, TupleMarkRecordLayout, TupleMarkWrite,
     TupleRetirementCommand, TupleRetirementEntries, TupleRetirementPublication,
     TupleVersionDirectory, TupleVersionMark, TupleVersionMarks, TupleVersionOrigin,
-    TupleVersionRecord, TupleVersionVisitor, TupleXmax,
+    TupleVersionRecord, TupleVersionScan, TupleVersionVisitor, TupleXmax,
 };
 mod types;
 mod vector;

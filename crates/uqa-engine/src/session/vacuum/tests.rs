@@ -11,18 +11,19 @@ use uqa_core::Value;
 use uqa_execution::catalog::activity::BackendActivitySource;
 use uqa_sql::SQLParam;
 
-struct ObservedCleanup<'a, F> {
+struct ObservedVacuum<'a, F> {
     publisher: SessionVacuumProgress<'a>,
     sample: F,
 }
 
-impl<F> ScanProgress for ObservedCleanup<'_, F> {
+impl<F: Fn()> ScanProgress for ObservedVacuum<'_, F> {
     fn begin_relation(&self, child: Option<u32>, blocks: i64) {
         self.publisher.begin_relation(child, blocks);
     }
 
     fn visited_blocks(&self, count: i64) {
         self.publisher.visited_blocks(count);
+        (self.sample)();
     }
 
     fn end_relation(&self, child: Option<u32>, blocks: i64) {
@@ -30,7 +31,7 @@ impl<F> ScanProgress for ObservedCleanup<'_, F> {
     }
 }
 
-impl<F: Fn()> VacuumProgress for ObservedCleanup<'_, F> {
+impl<F: Fn()> VacuumProgress for ObservedVacuum<'_, F> {
     fn phase(&self, phase: Phase, indexes: i64) {
         self.publisher.phase(phase, indexes);
         (self.sample)();
@@ -103,6 +104,9 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
             Parameter::IndexVacuumCount,
         ]
         .map(|p| report.parameters[p as usize]);
+        if phase == Phase::ScanHeap as i64 {
+            return;
+        }
         assert_eq!(cycles, 0);
         if let Some(reader) = &reader {
             let projection = reader.sql("SELECT phase,indexes_total,indexes_processed,index_vacuum_count FROM pg_stat_progress_vacuum WHERE pid=$1 AND relid='vacuum_indexes'::regclass",
@@ -127,7 +131,7 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
         SessionVacuumProgress::begin(&worker.session, table.relation_oids().relation, &reads)
             .unwrap()
             .unwrap();
-    let observer = ObservedCleanup { publisher, sample };
+    let observer = ObservedVacuum { publisher, sample };
     let result =
         worker.collect_vacuum_heap(&name, &table, IndexCleanup::On, Some(&observer), &reads);
     drop(observer);
@@ -145,4 +149,69 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
         expected.push((Phase::FinalCleanup as i64, 0, 0));
     }
     assert_eq!(events.into_inner(), expected);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn the_first_heap_pass_reports_an_entirely_deleted_table(#[case] provider: Provider) {
+    let root = tempfile::tempdir().unwrap();
+    let worker = provider.open(&root.path().join("db"));
+    worker.sql("CREATE TABLE discarded(n integer); INSERT INTO discarded VALUES(1); DELETE FROM discarded; BEGIN; INSERT INTO discarded VALUES(2); ROLLBACK", &[]).unwrap();
+    assert!(worker
+        .sql("SELECT n FROM discarded", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+    let name = worker
+        .lookup_visible_table_reference("discarded")
+        .unwrap()
+        .unwrap();
+    let table = worker.require_table(&name).unwrap();
+    let reader = (!matches!(provider, Provider::Memory)).then(|| worker.new_session().unwrap());
+    let reads = worker.query_retention_control().unwrap();
+    let events = RefCell::new(Vec::new());
+    let publisher =
+        SessionVacuumProgress::begin(&worker.session, table.relation_oids().relation, &reads)
+            .unwrap()
+            .unwrap();
+    let sample = || {
+        let report = worker
+            .session
+            .activity(None, None)
+            .unwrap()
+            .status
+            .command
+            .progress
+            .unwrap();
+        if report.parameters[Parameter::Phase as usize] == Phase::ScanHeap as i64 {
+            let counts = [
+                Parameter::HeapBlocksTotal,
+                Parameter::HeapBlocksScanned,
+                Parameter::HeapBlocksVacuumed,
+            ]
+            .map(|p| report.parameters[p as usize]);
+            if let Some(reader) = &reader {
+                let query = reader.sql("SELECT phase, heap_blks_total, heap_blks_scanned, heap_blks_vacuumed FROM pg_stat_progress_vacuum WHERE relid='discarded'::regclass AND pid=$1", &[SQLParam::Scalar(Value::Int(i64::from(worker.backend_process_id())))]).unwrap();
+                let [row] = &query.rows[..] else {
+                    panic!("expected one active VACUUM")
+                };
+                assert_eq!(row["phase"], Value::Str("scanning heap".into()));
+                assert_eq!(
+                    ["heap_blks_total", "heap_blks_scanned", "heap_blks_vacuumed"]
+                        .map(|column| row[column].clone()),
+                    counts.map(Value::Int)
+                );
+            }
+            events.borrow_mut().push(counts);
+        }
+    };
+    let observer = ObservedVacuum { publisher, sample };
+    let visible = worker
+        .collect_vacuum_heap(&name, &table, IndexCleanup::Off, Some(&observer), &reads)
+        .unwrap();
+    assert_eq!(visible, 0);
+    assert_eq!(events.into_inner(), [[1, 1, 0]]);
 }

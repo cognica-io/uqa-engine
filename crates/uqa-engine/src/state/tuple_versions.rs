@@ -48,6 +48,13 @@ impl TableTupleVersions {
         }
     }
 
+    pub(crate) fn installations(&self) -> Option<&dyn uqa_storage::mvcc::TupleVersionDirectory> {
+        match self {
+            Self::Memory(marks) => marks.installations(),
+            Self::Persistent { reader, .. } => reader.tuple_version_marks()?.installations(),
+        }
+    }
+
     pub(crate) fn read_mark(
         &self,
         table: DocumentIdNamespace,

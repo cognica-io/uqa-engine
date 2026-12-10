@@ -59,40 +59,97 @@ impl crate::mvcc::TupleVersionDirectory for VersionedKeyValueStore {
         }
     }
 
-    fn visit_records(
+    fn scan_records(
         &self,
         table: DocumentIdNamespace,
         control: &StorageReadControl,
-        visit: &mut crate::mvcc::TupleVersionVisitor<'_>,
-    ) -> StorageBackendResult<()> {
-        let layout = self
-            .persistence
+    ) -> StorageBackendResult<Box<dyn crate::mvcc::TupleVersionScan>> {
+        let records = RecordTupleScan::capture(&self.persistence, table, control)
+            .map_err(VersionError::into_storage_error)?;
+        Ok(Box::new(records))
+    }
+}
+
+struct RecordTupleScan {
+    storage: std::sync::Arc<dyn crate::mvcc::VersionedPersistence>,
+    snapshot: std::sync::Arc<dyn CommittedRecordSnapshot>,
+    prefix: BudgetedVec<u8>,
+    /// The empty key starts the first page. Exhaustion or a stopped visitor consumes the cursor.
+    after: Option<BudgetedVec<u8>>,
+}
+
+impl RecordTupleScan {
+    fn layout(
+        storage: &dyn crate::mvcc::VersionedPersistence,
+    ) -> VersionResult<&dyn crate::mvcc::TupleDirectoryRecordLayout> {
+        storage
             .tuple_mark_record_layout()
             .directory()
-            .ok_or_else(|| {
-                VersionError::InvalidEncoding("tuple layout has no physical directory")
-                    .into_storage_error()
-            })?;
-        let prefix = layout
-            .prefix(table, control)
-            .map_err(VersionError::into_storage_error)?;
-        if let Some(writer) = self.persistence.autonomous_record_writer() {
-            writer
-                .before_tuple_scan(&prefix)
-                .map_err(VersionError::into_storage_error)?;
+            .ok_or(VersionError::InvalidEncoding(
+                "tuple layout has no physical directory",
+            ))
+    }
+
+    fn capture(
+        storage: &std::sync::Arc<dyn crate::mvcc::VersionedPersistence>,
+        table: DocumentIdNamespace,
+        control: &StorageReadControl,
+    ) -> VersionResult<Self> {
+        let prefix = Self::layout(storage.as_ref())?.prefix(table, control)?;
+        if let Some(writer) = storage.autonomous_record_writer() {
+            writer.before_tuple_scan(&prefix)?;
         }
-        self.persistence
-            .snapshot(control)
-            .and_then(|snapshot| {
-                snapshot.visit_prefix(&prefix, None, usize::MAX, control, &mut |key, record| {
-                    let Some(value) = record.value else {
-                        return Ok(true);
-                    };
-                    let (location, record) = layout.decode_entry(key, value, control)?;
-                    Ok(visit(location, record)?)
-                })
-            })
-            .map_err(VersionError::into_storage_error)
+        Ok(Self {
+            storage: std::sync::Arc::clone(storage),
+            snapshot: storage.snapshot(control)?,
+            prefix,
+            after: Some(BudgetedVec::new(control.memory())),
+        })
+    }
+}
+
+impl crate::mvcc::TupleVersionScan for RecordTupleScan {
+    fn visit_next(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        control: &StorageReadControl,
+        visit: &mut crate::mvcc::TupleVersionVisitor<'_>,
+    ) -> StorageBackendResult<bool> {
+        control.check()?;
+        let Some(after) = self.after.take() else {
+            return Ok(false);
+        };
+        let layout =
+            Self::layout(self.storage.as_ref()).map_err(VersionError::into_storage_error)?;
+        let mut remaining = limit.get();
+        let mut next = None;
+        self.snapshot
+            .visit_prefix(
+                &self.prefix,
+                (!after.is_empty()).then_some(&*after),
+                remaining,
+                control,
+                &mut |key, record| {
+                    if let Some(value) = record.value {
+                        let (location, record) = layout.decode_entry(key, value, control)?;
+                        if !visit(location, record)? {
+                            return Ok(false);
+                        }
+                    }
+                    remaining -= 1;
+                    if remaining == 0 {
+                        let mut position = BudgetedVec::new(control.memory());
+                        position.extend_from_slice(key)?;
+                        next = Some(position);
+                        return Ok(false);
+                    }
+                    Ok(true)
+                },
+            )
+            .map_err(VersionError::into_storage_error)?;
+        control.check()?;
+        self.after = next;
+        Ok(self.after.is_some())
     }
 }
 

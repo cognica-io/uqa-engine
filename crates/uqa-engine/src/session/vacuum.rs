@@ -139,6 +139,7 @@ impl Engine {
         VacuumHeap {
             name,
             namespace: table.document_id_namespace(),
+            versions: table.tuple_versions.installations(),
             backend: self
                 .storage
                 .backend
