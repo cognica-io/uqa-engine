@@ -234,7 +234,7 @@ fn project_progress(
 }
 
 fn index_build_phase_expression(alias: &str) -> ScalarExpr {
-    use crate::ast::{ConditionalExpression, FunctionBinding, FunctionDispatch};
+    use crate::ast::{ConditionalExpression, FunctionBinding, FunctionCallSyntax, FunctionDispatch};
     use crate::catalog::{
         access_methods::INDEX_BUILD_PHASE_NAME,
         backend_progress::create_index::{Parameter, Phase, PHASES},
@@ -249,7 +249,7 @@ fn index_build_phase_expression(alias: &str) -> ScalarExpr {
             args,
             distinct: false,
             order_by: Vec::new(),
-            order_syntax: Default::default(),
+            order_syntax: FunctionCallSyntax::default(),
             filter: None,
         }
     }

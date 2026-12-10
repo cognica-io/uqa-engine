@@ -314,7 +314,7 @@ impl IndexCreationPublication for Engine {
         command: IndexBuildCommand<'_>,
     ) -> Result<(), SQLError> {
         self.publish_index_build(
-            crate::catalog_indexes::IndexRegistration {
+            &crate::catalog_indexes::IndexRegistration {
                 name: &relation.qualified_name(),
                 index_type: command.builder.method().name,
                 table: &command.statement.table,

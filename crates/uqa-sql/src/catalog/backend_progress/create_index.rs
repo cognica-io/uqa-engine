@@ -11,7 +11,7 @@ use super::{
     ProgressCommand, PARAMETER_COUNT,
 };
 
-/// Index build, lock wait and relation scan slots defined by PostgreSQL's commands/progress.h.
+/// Index build, lock wait and relation scan slots defined by `PostgreSQL` in `commands/progress.h`.
 #[derive(Clone, Copy)]
 #[repr(usize)]
 pub enum Parameter {

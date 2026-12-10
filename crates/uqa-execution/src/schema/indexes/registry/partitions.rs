@@ -29,6 +29,12 @@ pub(super) fn take_builds(
     builds: &mut Vec<CatalogIndexRow>,
     root: Option<&CatalogIndexRow>,
 ) -> StorageBackendResult<Vec<PartitionBuild<CatalogIndexRow>>> {
+    struct Pending {
+        table_id: [u8; 16],
+        index_id: Option<[u8; 16]>,
+        build: Option<PartitionBuild<usize>>,
+    }
+
     if partitions.is_empty() {
         return Ok(Vec::new());
     }
@@ -55,11 +61,6 @@ pub(super) fn take_builds(
                 return Err(invalid("duplicate child index for a partition"));
             }
         }
-    }
-    struct Pending {
-        table_id: [u8; 16],
-        index_id: Option<[u8; 16]>,
-        build: Option<PartitionBuild<usize>>,
     }
     let mut parents = Vec::<Pending>::new();
     let mut order = Vec::with_capacity(partitions.len());

@@ -86,7 +86,7 @@ impl Engine {
         definition: &IndexDefinition,
     ) -> StorageBackendResult<()> {
         self.publish_index_build(
-            IndexRegistration {
+            &IndexRegistration {
                 name,
                 index_type,
                 table,
@@ -100,7 +100,7 @@ impl Engine {
 
     pub(crate) fn publish_index_build(
         &self,
-        registration: IndexRegistration<'_>,
+        registration: &IndexRegistration<'_>,
         command: Option<uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>>,
     ) -> StorageBackendResult<()> {
         self.with_implicit_storage_definition_transaction(|engine| {
@@ -110,7 +110,7 @@ impl Engine {
 
     fn try_register_catalog_index_inner(
         &self,
-        registration: IndexRegistration<'_>,
+        registration: &IndexRegistration<'_>,
         command: Option<uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>>,
     ) -> StorageBackendResult<()> {
         let IndexRegistration {
@@ -120,7 +120,7 @@ impl Engine {
             columns,
             options,
             definition,
-        } = registration;
+        } = *registration;
         self.synchronize_catalog_registries()?;
         let (relation, table_relation) =
             uqa_execution::schema::indexes::registry::binding::registration(

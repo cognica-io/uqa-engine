@@ -42,10 +42,6 @@ pub struct AccessMethodOID(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HandlerRoutineOID(pub u32);
 
-// The original public spellings remain usable by Rust callers.
-pub use AccessMethodOID as AccessMethodOid;
-pub use HandlerRoutineOID as HandlerRoutineOid;
-
 /// A build step reported by an index access method. Each handler assigns its own phase numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndexBuildStep {
@@ -139,7 +135,7 @@ impl AccessMethod {
     }
 }
 
-/// PostgreSQL passes the int8 argument to the handler through an int32 Datum accessor.
+/// `PostgreSQL` passes the `int8` argument to the handler through an `int32` Datum accessor.
 pub fn index_build_phase_name(oid: u32, phase: i64) -> Option<&'static str> {
     let method = ACCESS_METHODS.iter().find(|method| method.oid.0 == oid)?;
     let step = usize::try_from((phase as i32).checked_sub(1)?).ok()?;

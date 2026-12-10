@@ -60,6 +60,7 @@ fn build_compares_keys(
     statement: &CreateIndex,
     key_types: &[uqa_sql::ast::ColumnType],
 ) -> Result<bool, SQLError> {
+    use uqa_sql::schema::indexes::options::IndexBuilder;
     if !statement.unique
         && !key_types
             .iter()
@@ -67,7 +68,6 @@ fn build_compares_keys(
     {
         return Ok(false);
     }
-    use uqa_sql::schema::indexes::options::IndexBuilder;
     Ok(IndexBuilder::resolve(statement)? == IndexBuilder::BTree)
 }
 

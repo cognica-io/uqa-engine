@@ -269,7 +269,7 @@ pub(super) fn build_physical_index(
         }
         IndexBuilder::BTree => {}
         IndexBuilder::IVF | IndexBuilder::HNSW => {
-            create_vector_index(vectors, publication, c, builder)?
+            create_vector_index(vectors, publication, c, builder)?;
         }
         IndexBuilder::DiskANN => {
             return Err(SQLError::Internal(
