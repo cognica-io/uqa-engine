@@ -16,6 +16,9 @@ use uqa_sql::SQLParam;
 
 #[path = "cross_process/active_io.rs"]
 mod active_io;
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+#[path = "cross_process/base_backup.rs"]
+mod base_backup;
 #[path = "cross_process/copy_progress.rs"]
 mod copy_progress;
 
@@ -62,6 +65,8 @@ fn activity_client_process() {
         match command.as_str() {
             "read" => active_io::read_in_peer(&peer, &database),
             "copy" => copy_progress::copy_in_peer(&peer, &database),
+            #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+            "base_backup" => base_backup::capture_in_peer(&owner, &database),
             "sleep" => {
                 let cancellation = peer.cancellation_token();
                 let controller = std::thread::spawn(move || {

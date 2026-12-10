@@ -228,7 +228,9 @@ fn select_relation_rows(
         | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
         VirtualRelation::PgStatProgressCopy
         | VirtualRelation::PgStatProgressAnalyze
-        | VirtualRelation::PgStatProgressVacuum => progress::rows(
+        | VirtualRelation::PgStatProgressVacuum
+        | VirtualRelation::PgStatProgressCreateIndex
+        | VirtualRelation::PgStatProgressBaseBackup => progress::rows(
             context,
             catalog,
             relation.progress_view().expect("progress relation"),

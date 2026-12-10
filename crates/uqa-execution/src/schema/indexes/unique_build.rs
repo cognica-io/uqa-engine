@@ -9,7 +9,7 @@
 use super::build_keys::IndexBuildKeys;
 use crate::mutation::constraints::{
     context::{ConstraintContext, MutationRead},
-    index_keys::{index_key_values, index_predicate_accepts, IndexExpressionContext},
+    index_keys::IndexExpressionContext,
 };
 use crate::query::runtime::QueryMemorySettings;
 use uqa_core::Value;
@@ -33,6 +33,7 @@ pub trait IndexKeyDescription {
 #[derive(Clone, Copy)]
 pub struct UniqueBuildContext<'a> {
     pub reads: &'a dyn MutationRead,
+    pub cancellation: &'a uqa_core::CancellationToken,
     pub expressions: IndexExpressionContext<'a>,
     pub memory: &'a dyn QueryMemorySettings,
     pub description: &'a dyn IndexKeyDescription,
@@ -42,6 +43,7 @@ impl<'a> UniqueBuildContext<'a> {
     pub fn of(constraints: &'a ConstraintContext<'a>) -> Self {
         Self {
             reads: constraints.reads,
+            cancellation: constraints.cancellation,
             expressions: constraints.index_expressions(),
             memory: constraints.memory,
             description: constraints,
@@ -81,41 +83,44 @@ pub fn validate_unique_index_build(
     context: UniqueBuildContext<'_>,
     build: &UniqueIndexBuild<'_>,
 ) -> Result<(), SQLError> {
-    let mut keys = IndexBuildKeys::for_index(
-        context.expressions.catalog,
-        build.table,
-        build.keys.iter().map(IndexKey::column),
-        build.key_types,
-        build.order,
-        context.memory.work_mem_bytes()?,
-    )?;
-    for id in context.reads.live_table_doc_ids(build.table)? {
-        let document = context
-            .reads
-            .get_document(build.table, id)?
-            .ok_or_else(|| SQLError::Internal("index build lost a visible row".into()))?;
-        if !index_predicate_accepts(context.expressions, build.table, build.predicate, &document)? {
-            continue;
+    build.check_rows(context, [build.table], true, None, |_, _| Ok(()))
+}
+
+impl UniqueIndexBuild<'_> {
+    /// Evaluate the predicate and keys once per row, letting a physical build retain those same values before the SQL comparison sort.
+    pub(crate) fn check_rows<'a>(
+        &self,
+        context: UniqueBuildContext<'_>,
+        tables: impl IntoIterator<Item = &'a str>,
+        unique: bool,
+        progress: Option<&dyn super::progress::IndexBuildProgress>,
+        mut capture: impl FnMut(uqa_core::DocId, Option<&[Value]>) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let mut keys = IndexBuildKeys::for_index(
+            context.expressions.catalog,
+            self.table,
+            self.keys.iter().map(IndexKey::column),
+            self.key_types,
+            self.order,
+            context.memory.work_mem_bytes()?,
+        )?;
+        for table in tables {
+            keys.read_table(context, table, self, progress, &mut capture)?;
         }
-        keys.push(index_key_values(
-            context.expressions,
-            build.table,
-            build.keys,
-            &document,
-        )?)?;
+        keys.finish_scan(progress);
+        if let Some(values) =
+            keys.first_duplicate(unique, self.nulls_not_distinct, context.expressions.values)?
+        {
+            return Err(duplicated_index_key(
+                self.name,
+                context.description.describe_index_key(
+                    self.table,
+                    self.keys,
+                    self.key_types,
+                    &values,
+                )?,
+            ));
+        }
+        Ok(())
     }
-    let Some(values) =
-        keys.first_duplicate(true, build.nulls_not_distinct, context.expressions.values)?
-    else {
-        return Ok(());
-    };
-    Err(duplicated_index_key(
-        build.name,
-        context.description.describe_index_key(
-            build.table,
-            build.keys,
-            build.key_types,
-            &values,
-        )?,
-    ))
 }

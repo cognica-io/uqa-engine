@@ -33,6 +33,15 @@ fn catalog_index_row(
     })
 }
 
+pub(crate) struct IndexRegistration<'a> {
+    pub name: &'a str,
+    pub index_type: &'a str,
+    pub table: &'a str,
+    pub columns: &'a [uqa_sql::ast::IndexKey],
+    pub options: &'a [(String, String)],
+    pub definition: &'a IndexDefinition,
+}
+
 impl Engine {
     pub fn register_catalog_index(
         &self,
@@ -76,22 +85,42 @@ impl Engine {
         options: &[(String, String)],
         definition: &IndexDefinition,
     ) -> StorageBackendResult<()> {
+        self.publish_index_build(
+            &IndexRegistration {
+                name,
+                index_type,
+                table,
+                columns,
+                options,
+                definition,
+            },
+            None,
+        )
+    }
+
+    pub(crate) fn publish_index_build(
+        &self,
+        registration: &IndexRegistration<'_>,
+        command: Option<uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>>,
+    ) -> StorageBackendResult<()> {
         self.with_implicit_storage_definition_transaction(|engine| {
-            engine.try_register_catalog_index_inner(
-                name, index_type, table, columns, options, definition,
-            )
+            engine.try_register_catalog_index_inner(registration, command)
         })
     }
 
     fn try_register_catalog_index_inner(
         &self,
-        name: &str,
-        index_type: &str,
-        table: &str,
-        columns: &[uqa_sql::ast::IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
+        registration: &IndexRegistration<'_>,
+        command: Option<uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>>,
     ) -> StorageBackendResult<()> {
+        let IndexRegistration {
+            name,
+            index_type,
+            table,
+            columns,
+            options,
+            definition,
+        } = *registration;
         self.synchronize_catalog_registries()?;
         let (relation, table_relation) =
             uqa_execution::schema::indexes::registry::binding::registration(
@@ -118,32 +147,17 @@ impl Engine {
             definition,
         )
         .map_err(|error| StorageBackendError::backend("index catalog identity", error))?;
+        let context = uqa_execution::schema::indexes::registry::IndexRegistryContext {
+            command,
+            ..self.index_registry_context()
+        };
         uqa_execution::schema::indexes::registry::lifecycle::register(
-            &self.index_registry_context(),
+            &context,
             catalog_index_row(&relation, index_type, &table, columns, options, &definition)?,
         )?;
         self.advance_command_visibility()
             .map_err(|error| StorageBackendError::backend("index statistics visibility", error))?;
         self.record_built_index_statistics(&relation)
-    }
-
-    /// The indexes that registering this index would create on the partitions below `table`, as partition and index name.
-    pub(crate) fn planned_catalog_partition_indexes(
-        &self,
-        name: &str,
-        index_type: &str,
-        table: &str,
-        columns: &[uqa_sql::ast::IndexKey],
-        options: &[(String, String)],
-        definition: &IndexDefinition,
-    ) -> StorageBackendResult<std::collections::BTreeMap<String, String>> {
-        self.synchronize_catalog_registries()?;
-        let relation =
-            RelationIdentity::from_legacy_name(name).map_err(StorageBackendError::Other)?;
-        uqa_execution::schema::indexes::registry::lifecycle::planned_partition_indexes(
-            &self.index_registry_context(),
-            catalog_index_row(&relation, index_type, table, columns, options, definition)?,
-        )
     }
 
     pub fn drop_catalog_index(&self, name: &str) -> StorageBackendResult<Option<CatalogIndexRow>> {

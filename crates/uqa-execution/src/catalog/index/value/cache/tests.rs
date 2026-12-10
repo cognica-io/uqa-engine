@@ -378,3 +378,64 @@ fn physical_tuple_counts_include_keys_with_null_attributes() {
         assert!(cache.physical_tuple_count(&reads).is_err());
     }
 }
+
+#[test]
+fn loading_index_tuples_counts_partial_keys_and_column_nulls() {
+    use crate::schema::indexes::progress::{BuildEvent, IndexBuildProgress};
+    use std::cell::RefCell;
+    use uqa_storage::{StorageBackendResult, TupleLocation, ValueIndexKey};
+
+    #[derive(Default)]
+    struct Events(RefCell<Vec<BuildEvent>>);
+
+    impl IndexBuildProgress for Events {
+        fn heap_scan(
+            &self,
+            _: &str,
+        ) -> StorageBackendResult<(i64, uqa_core::memory::ProductionControl<'_>)> {
+            unreachable!("loading evaluated keys")
+        }
+        fn location(&self, _: &str, _: DocId) -> StorageBackendResult<Option<TupleLocation>> {
+            unreachable!("loading evaluated keys")
+        }
+        fn report(&self, event: BuildEvent) {
+            self.0.borrow_mut().push(event);
+        }
+    }
+
+    let reads = StorageReadControl::with_limit(64 * 1024);
+    for allowance in [0, 64 * 1024] {
+        for (key, expected) in [
+            (ValueIndexKey::Column("value".into()), 4),
+            (ValueIndexKey::Index("partial".into()), 2),
+        ] {
+            let events = Events::default();
+            let rows = [
+                (1, Value::Null),
+                (2, Value::Row(vec![Value::Null].into())),
+                (3, Value::Row(vec![Value::Int(7)].into())),
+                (4, Value::Null),
+            ];
+            let cache = ValueIndexBuilder::from_index_values(
+                &key,
+                false,
+                allowance,
+                rows,
+                &reads,
+                Some(&events),
+            )
+            .unwrap();
+            assert_eq!(cache.is_spilled(), allowance == 0);
+            let events = events.0.into_inner();
+            assert_eq!(
+                events.contains(&BuildEvent::Sort { tuples: expected }),
+                allowance == 0
+            );
+            assert!(events.contains(&BuildEvent::Load { tuples: expected }));
+            assert_eq!(
+                events.last(),
+                Some(&BuildEvent::Inserted { tuples: expected })
+            );
+        }
+    }
+}

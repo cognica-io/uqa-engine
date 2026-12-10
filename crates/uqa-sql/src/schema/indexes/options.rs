@@ -25,19 +25,57 @@ pub struct HNSWIndexOptions {
     pub rebuild_threshold: Option<usize>,
     pub seed: Option<u64>,
 }
-pub fn index_access_method(statement: &crate::ast::CreateIndex) -> Result<String, SQLError> {
-    let am = statement.access_method.to_ascii_lowercase();
-    if !matches!(
-        am.as_str(),
-        "" | "btree" | "gin" | "ivf" | "hnsw" | "diskann"
-    ) {
-        return Err(SQLError::Unsupported(format!(
-            "CREATE INDEX access method `{}` is not supported",
-            statement.access_method
-        )));
+/// Physical builder selected from the declared access method of a SQL index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndexBuilder {
+    BTree,
+    GIN,
+    IVF,
+    HNSW,
+    DiskANN,
+}
+
+impl IndexBuilder {
+    pub const fn method(self) -> crate::catalog::access_methods::AccessMethod {
+        use crate::catalog::access_methods as methods;
+        match self {
+            Self::BTree => methods::BTREE,
+            Self::GIN => methods::GIN,
+            Self::IVF => methods::IVF,
+            Self::HNSW => methods::HNSW,
+            Self::DiskANN => methods::DISKANN,
+        }
     }
 
-    Ok(am)
+    pub fn resolve(statement: &crate::ast::CreateIndex) -> Result<Self, SQLError> {
+        let method =
+            crate::catalog::access_methods::resolve_index_method(&statement.access_method)?;
+        Self::for_method(method)
+    }
+
+    pub fn for_method(
+        method: crate::catalog::access_methods::AccessMethod,
+    ) -> Result<Self, SQLError> {
+        [Self::BTree, Self::GIN, Self::IVF, Self::HNSW, Self::DiskANN]
+            .into_iter()
+            .find(|builder| builder.method().oid == method.oid)
+            .ok_or_else(|| {
+                SQLError::Unsupported(format!(
+                    "CREATE INDEX access method `{}` is not supported",
+                    method.name
+                ))
+            })
+    }
+}
+
+/// Return the explicit access method name, preserving an omitted method for callers that serialize declarations.
+pub fn index_access_method(statement: &crate::ast::CreateIndex) -> Result<String, SQLError> {
+    let builder = IndexBuilder::resolve(statement)?;
+    Ok(if statement.access_method.is_empty() {
+        String::new()
+    } else {
+        builder.method().name.into()
+    })
 }
 
 /// Validate declared options before namespace collisions and physical index work.
@@ -48,13 +86,12 @@ pub fn validate_index_options(statement: &crate::ast::CreateIndex) -> Result<(),
             message: format!("unrecognized parameter namespace \"{namespace}\""),
         });
     }
-    match index_access_method(statement)?.as_str() {
-        "" | "btree" => relational::validate(&statement.options, false),
-        "gin" => relational::validate(&statement.options, true),
-        "ivf" => parse_ivf_index_options(&statement.options).map(|_| ()),
-        "hnsw" => parse_hnsw_index_options(&statement.options).map(|_| ()),
-        "diskann" => parse_diskann_index_options(&statement.options).map(|_| ()),
-        _ => unreachable!("validated access method"),
+    match IndexBuilder::resolve(statement)? {
+        IndexBuilder::BTree => relational::validate(&statement.options, false),
+        IndexBuilder::GIN => relational::validate(&statement.options, true),
+        IndexBuilder::IVF => parse_ivf_index_options(&statement.options).map(|_| ()),
+        IndexBuilder::HNSW => parse_hnsw_index_options(&statement.options).map(|_| ()),
+        IndexBuilder::DiskANN => parse_diskann_index_options(&statement.options).map(|_| ()),
     }
 }
 pub fn parse_ivf_index_options(options: &[(String, String)]) -> Result<IVFIndexOptions, SQLError> {

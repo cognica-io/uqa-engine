@@ -13,6 +13,9 @@ use uqa_core::{DocId, Value};
 use uqa_storage::{DocumentStore, StorageBackendError, StorageBackendResult, ValueIndexKey};
 
 pub trait IndexDocuments {
+    fn progress(&self) -> Option<&dyn crate::schema::indexes::progress::IndexBuildProgress> {
+        None
+    }
     fn read(&self) -> Box<dyn Deref<Target = uqa_storage::StorageHandle<dyn DocumentStore>> + '_>;
 }
 
@@ -24,6 +27,8 @@ pub fn project(
     fields: &[ValueIndexKey],
     ids: &[DocId],
 ) -> StorageBackendResult<Vec<Vec<(DocId, Value)>>> {
+    let mut scan =
+        crate::schema::indexes::progress::IndexHeapScan::begin(documents.progress(), table)?;
     let columns = fields
         .iter()
         .map(|field| match field {
@@ -37,6 +42,9 @@ pub fn project(
         .collect::<Vec<_>>();
     for chunk in ids.chunks(256) {
         if let Some(columns) = &columns {
+            if let Some(scan) = &mut scan {
+                scan.visit(chunk)?;
+            }
             let store = documents.read();
             let mut projected = store.get_fields_multi(chunk, columns)?;
             for id in chunk {
@@ -68,6 +76,9 @@ pub fn project(
                     .collect::<StorageBackendResult<Vec<_>>>()?
             };
             for (id, document) in batch {
+                if let Some(scan) = &mut scan {
+                    scan.visit(std::slice::from_ref(&id))?;
+                }
                 let Some(document) = document else {
                     continue;
                 };

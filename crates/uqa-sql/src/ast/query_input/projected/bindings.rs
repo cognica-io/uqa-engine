@@ -46,6 +46,7 @@ projected_enum!(FunctionDispatch {
     ObjectPrivilege(value),
     LockObservation(value),
     Backend(value),
+    IndexBuildPhaseName,
     TextOutput(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },

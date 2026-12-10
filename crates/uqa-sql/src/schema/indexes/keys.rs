@@ -382,9 +382,9 @@ pub fn prepare_index_definition(
     if let Some(predicate) = c.predicate.as_deref_mut() {
         super::bind_index_predicate(catalog, &scope, &c.table, predicate)?;
     }
-    super::options::index_access_method(c)?;
+    let builder = super::options::IndexBuilder::resolve(c)?;
     if c.unique {
-        super::unique::validate_unique_index_method(c)?;
+        super::unique::require_unique_method(builder.method())?;
     }
     reject_unsupported_included_columns(c)?;
     if let Some(predicate) = c.predicate.as_deref_mut() {

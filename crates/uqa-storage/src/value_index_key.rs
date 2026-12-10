@@ -21,6 +21,12 @@ pub enum ValueIndexKey {
 }
 
 impl ValueIndexKey {
+    /// Column keys include SQL NULL. Under an index identity, a scalar NULL marks an excluded row and admitted predicates produce tuple keys.
+    #[must_use]
+    pub fn contains_index_tuple(&self, value: &uqa_core::Value) -> bool {
+        matches!(self, Self::Column(_)) || !matches!(value, uqa_core::Value::Null)
+    }
+
     #[must_use]
     pub fn name(&self) -> &str {
         match self {

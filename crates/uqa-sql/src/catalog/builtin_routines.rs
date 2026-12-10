@@ -8,11 +8,12 @@
 
 mod comments;
 mod identities;
-pub(crate) use identities::{
-    backend_dispatch, lookup_catalog_name, named_routine_oid, named_routine_oid_with_control,
-};
 pub use identities::{
     builtin_routine_identities, builtin_routine_identity, declaration_oid, BuiltinRoutineIdentity,
+};
+pub(crate) use identities::{
+    fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
+    named_routine_oid_with_control,
 };
 
 use crate::catalog::{
@@ -493,6 +494,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     shells::ROUTINES,
     comments::ROUTINES,
     notifications::ROUTINES,
+    &[super::access_methods::INDEX_BUILD_PHASE_NAME],
     privileges::ROUTINES,
     ranges::ROUTINES,
     sequences::ROUTINES,

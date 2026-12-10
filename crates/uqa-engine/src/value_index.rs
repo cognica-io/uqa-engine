@@ -9,6 +9,7 @@
 //! Catalog policy selects column accelerators and named expression indexes. Query hydration retains a bounded cache; DDL and repair may publish durable postings. Execution owns predicate eligibility, NULL handling, stored-key maintenance and result construction through [`ValueIndexCache`].
 
 use std::collections::{BTreeMap, BTreeSet};
+use uqa_execution::schema::indexes::progress::IndexBuildProgress;
 
 use uqa_core::{DocId, PostingList, Predicate, Value};
 pub(crate) use uqa_execution::catalog::index::value::ValueIndexCache;
@@ -459,7 +460,7 @@ impl crate::Engine {
     /// durable marker is satisfied by an in-memory build only; query execution
     /// must not turn a deferred read transaction into a writer.
     fn ensure_value_index(&self, table: &str, field: &ValueIndexKey) -> StorageBackendResult<bool> {
-        self.ensure_value_index_with_mode(table, field, MissingValueIndexMode::MemoryOnly)
+        self.ensure_value_index_with_mode(table, field, MissingValueIndexMode::MemoryOnly, None)
     }
 
     /// DDL/open-repair counterpart of [`Engine::ensure_value_index`].
@@ -468,7 +469,7 @@ impl crate::Engine {
         table: &str,
         field: &ValueIndexKey,
     ) -> StorageBackendResult<bool> {
-        self.ensure_value_index_with_mode(table, field, MissingValueIndexMode::Persist)
+        self.ensure_value_index_with_mode(table, field, MissingValueIndexMode::Persist, None)
     }
 
     fn ensure_value_index_with_mode(
@@ -476,6 +477,7 @@ impl crate::Engine {
         table: &str,
         field: &ValueIndexKey,
         mode: MissingValueIndexMode,
+        progress: Option<&dyn IndexBuildProgress>,
     ) -> StorageBackendResult<bool> {
         let Some(table_name) = self.try_resolve_table_name(table)? else {
             return Ok(false);
@@ -541,17 +543,24 @@ impl crate::Engine {
                     .into_iter()
                     .filter(|doc_id| !present.contains(doc_id))
                     .collect::<Vec<_>>();
-                let missing = self.project_value_index_rows(&t, &table_name, field, &missing)?;
+                let missing =
+                    self.project_value_index_rows(&t, &table_name, field, &missing, progress)?;
                 repaired.extend(missing.iter().cloned());
                 repaired.sort_unstable_by_key(|(doc_id, _)| *doc_id);
                 (repaired, true, Some((stale, missing)))
             }
         } else {
             (
-                self.project_value_index_rows(&t, &table_name, field, &{
-                    let ids = t.document_store.read().doc_ids()?;
-                    ids
-                })?,
+                self.project_value_index_rows(
+                    &t,
+                    &table_name,
+                    field,
+                    &{
+                        let ids = t.document_store.read().doc_ids()?;
+                        ids
+                    },
+                    progress,
+                )?,
                 true,
                 None,
             )
@@ -566,7 +575,7 @@ impl crate::Engine {
             }
         }
         if !memory_index_exists || support_changed {
-            let built = self.build_value_index(&table_name, &t, field, values)?;
+            let built = self.build_value_index(&table_name, &t, field, values, progress)?;
             let mut indexes = t.value_indexes.write();
             if support_changed {
                 indexes.insert(field.clone(), built)?;
@@ -580,12 +589,36 @@ impl crate::Engine {
     /// Reconcile one table's in-memory and durable indexes with its current
     /// PRIMARY KEY / UNIQUE / catalog-btree policy.
     pub(crate) fn refresh_value_indexes_for_table(&self, table: &str) -> StorageBackendResult<()> {
+        self.refresh_value_indexes_for_build(table, None)
+    }
+
+    pub(crate) fn refresh_value_indexes_for_build(
+        &self,
+        table: &str,
+        target: Option<(
+            &uqa_sql::catalog::index::IndexCatalogIdentity,
+            &dyn IndexBuildProgress,
+        )>,
+    ) -> StorageBackendResult<()> {
         let table_name = self
             .try_resolve_table_name(table)?
             .ok_or_else(|| StorageBackendError::Other(format!("table `{table}` does not exist")))?;
         let t = self.try_table(&table_name)?.ok_or_else(|| {
             StorageBackendError::Other(format!("table `{table_name}` does not exist"))
         })?;
+        let selected = match target {
+            Some((index, progress)) => self
+                .physical_index_definitions()?
+                .build_key(&table_name, index, &t.columns.snapshot())
+                .map(|key| (key, progress)),
+            None => None,
+        };
+        let for_field = |field: &ValueIndexKey| {
+            selected
+                .as_ref()
+                .filter(|(key, _)| key == field)
+                .map(|(_, progress)| *progress)
+        };
         let desired = self.value_indexable_fields(&table_name)?;
         let mut stale: Vec<ValueIndexKey> = t
             .value_indexes
@@ -628,16 +661,32 @@ impl crate::Engine {
                 .filter(|field| !persisted_fields.contains(*field))
                 .cloned()
                 .collect::<Vec<_>>();
-            self.rebuild_persistent_value_indexes(&table_name, &t, &missing, backend)?;
+            self.rebuild_persistent_value_indexes(
+                &table_name,
+                &t,
+                &missing,
+                backend,
+                selected.as_ref().map(|(key, progress)| (key, *progress)),
+            )?;
             for field in desired
                 .iter()
                 .filter(|field| persisted_fields.contains(*field))
             {
-                self.ensure_persistent_value_index(&table_name, field)?;
+                self.ensure_value_index_with_mode(
+                    &table_name,
+                    field,
+                    MissingValueIndexMode::Persist,
+                    for_field(field),
+                )?;
             }
         } else {
             for field in desired {
-                self.ensure_persistent_value_index(&table_name, &field)?;
+                self.ensure_value_index_with_mode(
+                    &table_name,
+                    &field,
+                    MissingValueIndexMode::Persist,
+                    for_field(&field),
+                )?;
             }
         }
         Ok(())

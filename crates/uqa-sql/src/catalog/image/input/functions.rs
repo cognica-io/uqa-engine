@@ -8,7 +8,7 @@
 
 use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
-    BACKEND_ROUTINE_TAG, CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, OBJECT_PRIVILEGE_TAG,
+    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, FIXED_PROCEDURE_TAG, OBJECT_PRIVILEGE_TAG,
     TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
 };
 use super::{invalid, Fields, Input};
@@ -31,10 +31,10 @@ impl Fields<'_> {
         T::from_image_tag(self.binary.array::<1>().await?[0])
     }
 
-    async fn backend_routine(&mut self) -> Result<FunctionDispatch, SQLError> {
+    async fn fixed_procedure(&mut self) -> Result<FunctionDispatch, SQLError> {
         let oid = u32::from_le_bytes(self.binary.array().await?);
-        crate::catalog::builtin_routines::backend_dispatch(i64::from(oid))
-            .ok_or_else(|| invalid("backend procedure OID"))
+        crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(oid))
+            .ok_or_else(|| invalid("fixed procedure OID"))
     }
 
     async fn dispatch_payload(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
@@ -43,7 +43,7 @@ impl Fields<'_> {
             0 => D::NumericOperator(self.operation().await?),
             CATALOG_BINARY_TAG => D::CatalogBinary,
             TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
-            BACKEND_ROUTINE_TAG => self.backend_routine().await?,
+            FIXED_PROCEDURE_TAG => self.fixed_procedure().await?,
             TYPE_SUPPORT_TAG => D::TypeSupport {
                 operation: self.operation().await?,
                 type_oid: u32::from_le_bytes(self.binary.array().await?),

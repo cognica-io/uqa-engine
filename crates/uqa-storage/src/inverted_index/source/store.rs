@@ -55,17 +55,20 @@ impl DocumentTextSource {
         Ok(())
     }
 
-    fn read_page(&mut self) -> StorageBackendResult<()> {
+    fn read_page(
+        &mut self,
+        visited: &mut impl FnMut(&[DocId]) -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
         self.check()?;
         let ids = self.store.next_doc_ids(self.after, PAGE_DOCUMENTS)?;
         let Some(&last) = ids.last() else {
             self.done = true;
             return Ok(());
         };
+        let mut page = std::mem::take(&mut self.page);
         let Self {
             store,
             fields,
-            page,
             cancellation,
             ..
         } = self;
@@ -97,8 +100,38 @@ impl DocumentTextSource {
             true
         })?;
         self.check()?;
+        let count = ended.map_or(ids.len(), |last| ids.partition_point(|id| *id <= last));
+        visited(&ids[..count])?;
+        self.page = page;
         self.after = Some(ended.unwrap_or(last));
         Ok(())
+    }
+
+    /// Observe the identities actually scanned in each page, including rows with no indexed text.
+    pub fn observing_pages<'a, F>(&'a mut self, visited: F) -> impl TextIndexSource + 'a
+    where
+        F: FnMut(&[DocId]) -> StorageBackendResult<()> + 'a,
+    {
+        ObservedPages {
+            source: self,
+            visited,
+        }
+    }
+}
+
+struct ObservedPages<'a, F> {
+    source: &'a mut DocumentTextSource,
+    visited: F,
+}
+
+impl<F: FnMut(&[DocId]) -> StorageBackendResult<()>> TextIndexSource for ObservedPages<'_, F> {
+    fn next_document(
+        &mut self,
+    ) -> StorageBackendResult<Option<(DocId, BTreeMap<FieldName, String>)>> {
+        while self.source.page.is_empty() && !self.source.done {
+            self.source.read_page(&mut self.visited)?;
+        }
+        Ok(self.source.page.pop_front())
     }
 }
 
@@ -106,9 +139,6 @@ impl TextIndexSource for DocumentTextSource {
     fn next_document(
         &mut self,
     ) -> StorageBackendResult<Option<(DocId, BTreeMap<FieldName, String>)>> {
-        while self.page.is_empty() && !self.done {
-            self.read_page()?;
-        }
-        Ok(self.page.pop_front())
+        self.observing_pages(|_| Ok(())).next_document()
     }
 }

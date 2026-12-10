@@ -59,7 +59,12 @@ fn a_document_store_is_read_a_page_at_a_time_without_documents_lacking_text() {
         store.put(doc_id, document).unwrap();
     }
     let mut source = DocumentTextSource::new(Arc::new(store), vec!["body".to_owned()], None);
-    let documents = read_all(&mut source);
+    let mut visited = Vec::new();
+    let documents = read_all(&mut source.observing_pages(|ids| {
+        visited.extend_from_slice(ids);
+        Ok(())
+    }));
+    assert_eq!(visited, (1..=2_500_u64).collect::<Vec<_>>());
     let expected = (1..=2_500_u64)
         .filter(|doc_id| doc_id % 3 != 0)
         .collect::<Vec<_>>();
@@ -95,4 +100,29 @@ fn a_cancelled_document_store_source_stops() {
     let mut source =
         DocumentTextSource::new(Arc::new(store), vec!["body".to_owned()], Some(cancellation));
     assert!(source.next_document().is_err());
+}
+
+#[test]
+fn a_failed_page_observer_can_retry_from_the_same_document() {
+    let mut store = MemoryDocumentStore::new();
+    for (id, value) in [(1, Value::Null), (2, Value::Str("second".into()))] {
+        store
+            .put(id, Document::from([("body".into(), value)]))
+            .unwrap();
+    }
+    let mut source = DocumentTextSource::new(Arc::new(store), vec!["body".into()], None);
+    assert!(source
+        .observing_pages(|_| Err(crate::StorageBackendError::Other("observer stopped".into())))
+        .next_document()
+        .is_err());
+    let mut visited = Vec::new();
+    let documents = read_all(&mut source.observing_pages(|ids| {
+        visited.extend_from_slice(ids);
+        Ok(())
+    }));
+    assert_eq!(visited, [1, 2]);
+    assert_eq!(
+        documents,
+        [(2, BTreeMap::from([("body".into(), "second".into())]))]
+    );
 }

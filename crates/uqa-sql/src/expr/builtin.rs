@@ -262,6 +262,9 @@ pub fn bound_scalar_function_strictness(
         return match dispatch {
             FunctionDispatch::LockObservation(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
+            FunctionDispatch::IndexBuildPhaseName => {
+                Some(crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.strict)
+            }
             FunctionDispatch::Concat { oid } => oid.map_or(Some(false), |oid| {
                 crate::type_resolution::concatenation::selected(oid)
                     .map(|operator| operator.procedure().strict)

@@ -80,6 +80,58 @@ impl IndexBuildKeys {
         Ok(())
     }
 
+    /// Feed one source relation into the sorted build, ignoring rows rejected by the index predicate.
+    pub(super) fn read_table(
+        &mut self,
+        context: super::unique_build::UniqueBuildContext<'_>,
+        table: &str,
+        build: &super::unique_build::UniqueIndexBuild<'_>,
+        progress: Option<&dyn super::progress::IndexBuildProgress>,
+        mut capture: impl FnMut(uqa_core::DocId, Option<&[Value]>) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        use crate::mutation::constraints::index_keys::{index_key_values, index_predicate_accepts};
+        let scan_error = |error| crate::storage_errors::storage_error("index heap scan", &error);
+        let mut scan =
+            super::progress::IndexHeapScan::begin(progress, table).map_err(scan_error)?;
+        // Freeze the owning command's visible identities before SQL expressions run, including when the capture spills.
+        let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
+            self.budget / 4,
+            context.cancellation,
+            |after, limit, control| {
+                context
+                    .reads
+                    .live_table_doc_id_page(table, after, limit, control)
+            },
+        )?;
+        let expressions = context.expressions;
+        for item in ids.read_rows()? {
+            let (_, id) = item?;
+            if let Some(scan) = &mut scan {
+                scan.visit(std::slice::from_ref(&id)).map_err(scan_error)?;
+            }
+            let document = context
+                .reads
+                .get_document(table, id)?
+                .ok_or_else(|| SQLError::Internal("index build lost a visible row".into()))?;
+            if index_predicate_accepts(expressions, table, build.predicate, &document)? {
+                let values = index_key_values(expressions, table, build.keys, &document)?;
+                capture(id, Some(&values))?;
+                self.push(values)?;
+            } else {
+                capture(id, None)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_scan(&self, progress: Option<&dyn super::progress::IndexBuildProgress>) {
+        if let Some(progress) = progress {
+            progress.report(super::progress::BuildEvent::Sort {
+                tuples: self.pushed,
+            });
+        }
+    }
+
     /// Sort the keys, which fails on a comparison that fails, and find the key a unique build reports as duplicated: the key of the first row, in the order the rows were pushed, that repeats the key of an earlier row. A key holding a NULL repeats nothing unless NULLs are not distinct.
     pub(crate) fn first_duplicate(
         self,

@@ -22,6 +22,8 @@ pub enum Column {
     DatabaseOID,
     DatabaseName,
     RelationOID,
+    /// The command phase and the current access method's optional build subphase.
+    IndexBuildPhase,
     Parameter {
         name: &'static str,
         index: usize,
@@ -36,6 +38,7 @@ impl Column {
             Self::DatabaseOID => "datid",
             Self::DatabaseName => "datname",
             Self::RelationOID => "relid",
+            Self::IndexBuildPhase => "phase",
             Self::Parameter { name, .. } => name,
         }
     }
@@ -45,8 +48,9 @@ impl Column {
             Self::PID => ColumnType::Integer,
             Self::DatabaseOID | Self::RelationOID => ColumnType::Oid,
             Self::DatabaseName => ColumnType::Name,
+            Self::IndexBuildPhase => ColumnType::Text,
             Self::Parameter { output, .. } => match output {
-                Output::Counter => ColumnType::BigInteger,
+                Output::Counter | Output::NullableCounter(_) => ColumnType::BigInteger,
                 Output::OID => ColumnType::Oid,
                 Output::Labels(_) => ColumnType::Text,
                 Output::Milliseconds => ColumnType::DoublePrecision,
@@ -58,6 +62,7 @@ impl Column {
 #[derive(Clone, Copy)]
 pub enum Output {
     Counter,
+    NullableCounter(i32),
     OID,
     Labels(&'static [(i64, &'static str)]),
     Milliseconds,
@@ -68,7 +73,8 @@ pub const NANOSECONDS_PER_MILLISECOND: u32 = std::time::Duration::from_millis(1)
 impl Output {
     pub fn value(self, raw: i64) -> Value {
         match self {
-            Self::Counter | Self::OID => Value::Int(raw),
+            Self::NullableCounter(missing) if raw == i64::from(missing) => Value::Null,
+            Self::Counter | Self::NullableCounter(_) | Self::OID => Value::Int(raw),
             Self::Labels(labels) => labels
                 .iter()
                 .find(|(code, _)| *code == raw)

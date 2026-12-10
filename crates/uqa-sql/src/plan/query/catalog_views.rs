@@ -25,25 +25,12 @@ impl crate::catalog::RecordFunctionView {
             crate::catalog::PG_CATALOG_SCHEMA,
             self.routine.name
         );
-        let mut binding = crate::ast::FunctionBinding::builtin_with_oid(
-            name.as_str(),
-            Some(self.routine.nonzero_oid()),
-            None,
-        );
         let operation = LockObservation::by_oid(i64::from(self.routine.oid))
             .expect("backend observation routine");
-        binding.dispatch = Some(crate::ast::FunctionDispatch::LockObservation(operation));
-        binding.argument_types = self
-            .routine
-            .argument_types
-            .iter()
-            .map(|&oid| {
-                OperandType::from_oid(u32::try_from(oid).expect("catalog OID"))
-                    .expect("bootstrap signature")
-                    .catalog_name()
-                    .to_owned()
-            })
-            .collect();
+        let binding = routine_binding(
+            self.routine,
+            crate::ast::FunctionDispatch::LockObservation(operation),
+        );
         let args = match self.projection {
             RecordProjection::Fields => Vec::new(),
             RecordProjection::Activity(_) => {
@@ -137,6 +124,27 @@ fn column(qualifier: &str, name: &str) -> ScalarExpr {
     }
 }
 
+fn routine_binding(
+    routine: crate::catalog::builtin_routines::BuiltinRoutineIdentity,
+    dispatch: crate::ast::FunctionDispatch,
+) -> crate::ast::FunctionBinding {
+    let name = format!("{}.{}", crate::catalog::PG_CATALOG_SCHEMA, routine.name);
+    let mut binding =
+        crate::ast::FunctionBinding::builtin_with_oid(name, Some(routine.nonzero_oid()), None);
+    binding.dispatch = Some(dispatch);
+    binding.argument_types = routine
+        .argument_types
+        .iter()
+        .map(|&oid| {
+            OperandType::from_oid(u32::try_from(oid).expect("catalog OID"))
+                .expect("bootstrap signature")
+                .catalog_name()
+                .to_owned()
+        })
+        .collect();
+    binding
+}
+
 fn typed(value: uqa_core::Value, ty: crate::ColumnType) -> ScalarExpr {
     cast(ScalarExpr::Literal(value), ty)
 }
@@ -205,6 +213,7 @@ fn project_progress(
                     (column(alias, name), false)
                 }
                 Column::DatabaseName => (column("d", name), false),
+                Column::IndexBuildPhase => (index_build_phase_expression(alias), true),
                 Column::Parameter { index, output, .. } => {
                     let value = column(alias, progress::parameter_name(index));
                     (progress_expression(value, output), true)
@@ -216,12 +225,94 @@ fn project_progress(
             }
         })
         .collect();
-    block.from = Some(join_catalog(
-        source,
-        crate::catalog::VirtualRelation::PgDatabase,
-        "d",
-        column(alias, "datid"),
-    ));
+    block.from = Some(
+        if view
+            .columns
+            .iter()
+            .any(|field| matches!(field, Column::DatabaseName))
+        {
+            join_catalog(
+                source,
+                crate::catalog::VirtualRelation::PgDatabase,
+                "d",
+                column(alias, "datid"),
+            )
+        } else {
+            source
+        },
+    );
+}
+
+fn index_build_phase_expression(alias: &str) -> ScalarExpr {
+    use crate::ast::{
+        ConditionalExpression, FunctionBinding, FunctionCallSyntax, FunctionDispatch,
+    };
+    use crate::catalog::{
+        access_methods::INDEX_BUILD_PHASE_NAME,
+        backend_progress::create_index::{Parameter, Phase, PHASES},
+    };
+    use crate::ColumnType;
+    use uqa_core::Value;
+
+    fn call(binding: FunctionBinding, args: Vec<ScalarExpr>) -> ScalarExpr {
+        ScalarExpr::Func {
+            name: binding.name.to_string(),
+            binding: Some(binding),
+            args,
+            distinct: false,
+            order_by: Vec::new(),
+            order_syntax: FunctionCallSyntax::default(),
+            filter: None,
+        }
+    }
+    let parameter =
+        |parameter: Parameter| column(alias, progress::parameter_name(parameter as usize));
+    let text = |value: &str| typed(Value::Str(value.into()), ColumnType::Text);
+    let concatenate = |left, right| {
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let binding = crate::type_resolution::concatenation::select(
+            Some(&ColumnType::Text),
+            Some(&ColumnType::Text),
+            &control,
+        )
+        .expect("text concatenation")
+        .binding(&control)
+        .expect("bootstrap operator")
+        .into_uncontrolled()
+        .expect("static expression");
+        call(binding, vec![left, right])
+    };
+    let when = PHASES
+        .iter()
+        .map(|&(phase, label)| {
+            let mut output = text(label);
+            if phase == Phase::Build {
+                let name = call(
+                    routine_binding(
+                        INDEX_BUILD_PHASE_NAME.identity(),
+                        FunctionDispatch::IndexBuildPhaseName,
+                    ),
+                    vec![
+                        cast(parameter(Parameter::AccessMethodOID), ColumnType::Oid),
+                        parameter(Parameter::Subphase),
+                    ],
+                );
+                let suffix = call(
+                    FunctionBinding::dispatched(FunctionDispatch::Conditional(
+                        ConditionalExpression::Coalesce,
+                    )),
+                    vec![concatenate(text(": "), name), text("")],
+                );
+                output = concatenate(output, suffix);
+            }
+            (ScalarExpr::Literal(Value::Int(phase as i64)), output)
+        })
+        .collect();
+    ScalarExpr::Case {
+        base: Some(Box::new(parameter(Parameter::Phase))),
+        when,
+        else_branch: Some(Box::new(typed(Value::Null, ColumnType::Text))),
+    }
 }
 
 fn progress_expression(value: ScalarExpr, output: progress::Output) -> ScalarExpr {
@@ -229,6 +320,14 @@ fn progress_expression(value: ScalarExpr, output: progress::Output) -> ScalarExp
     use uqa_core::Value;
     match output {
         Output::Counter => value,
+        Output::NullableCounter(missing) => ScalarExpr::Case {
+            base: Some(Box::new(value.clone())),
+            when: vec![(
+                typed(Value::Int(i64::from(missing)), crate::ColumnType::Integer),
+                typed(Value::Null, crate::ColumnType::BigInteger),
+            )],
+            else_branch: Some(Box::new(value)),
+        },
         Output::OID => cast(value, crate::ColumnType::Oid),
         Output::Labels(labels) => ScalarExpr::Case {
             base: Some(Box::new(value)),

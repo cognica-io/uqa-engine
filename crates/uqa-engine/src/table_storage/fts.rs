@@ -7,7 +7,10 @@
 //! Full-text field registration and removal.
 
 use super::{AnalyzerPhase, Engine, FieldName};
-use uqa_execution::storage_errors::storage_error;
+use uqa_execution::{
+    schema::indexes::progress::{IndexBuildProgress, IndexHeapScan},
+    storage_errors::storage_error,
+};
 use uqa_sql::SQLError;
 
 impl Engine {
@@ -29,7 +32,7 @@ impl Engine {
     ) -> Result<(), String> {
         self.with_implicit_string_transaction(|engine| {
             engine
-                .add_fts_field_with_analyzer_inner(table, field, analyzer)
+                .add_fts_field_with_analyzer_inner(table, field, analyzer, None)
                 .map_err(|error| error.to_string())?;
             engine
                 .publish_catalog_constraint_tuples()
@@ -42,6 +45,7 @@ impl Engine {
         table: &str,
         field: FieldName,
         analyzer: Option<&str>,
+        progress: Option<&dyn IndexBuildProgress>,
     ) -> Result<(), SQLError> {
         let table_name = self
             .try_resolve_table_name(table)
@@ -92,6 +96,12 @@ impl Engine {
         }
         let mut source = Self::fts_source(&t, Some(&self.runtime.cancellation))
             .map_err(|error| storage_error("read FTS rebuild source", &error))?;
+        let mut scan = IndexHeapScan::begin(progress, &table_name)
+            .map_err(|error| storage_error("index heap scan", &error))?;
+        let mut source = source.observing_pages(|ids| match &mut scan {
+            Some(scan) => scan.visit(ids),
+            None => Ok(()),
+        });
         let phase = if analyzer.is_some() {
             AnalyzerPhase::Both
         } else {

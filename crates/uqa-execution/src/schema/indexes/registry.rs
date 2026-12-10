@@ -13,7 +13,10 @@ use uqa_core::memory::RetainedValue;
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{ColumnDef, IndexKey, TableConstraintSet},
-    catalog::index::{IndexCatalogIdentity, IndexDefinition},
+    catalog::{
+        access_methods::{stored_index_method, DISKANN},
+        index::{IndexCatalogIdentity, IndexDefinition},
+    },
     schema::constraint_metadata::{CatalogObjectAllocator, CatalogOidClass},
 };
 use uqa_storage::{CatalogIndexRow, StorageBackendError, StorageBackendResult};
@@ -55,6 +58,12 @@ pub trait IndexRegistryPublication {
     ) -> StorageBackendResult<()>;
     fn publish_indexes(&self, indexes: CatalogIndexes);
     fn refresh_index_table(&self, table: &str) -> StorageBackendResult<()>;
+    fn refresh_index_build(
+        &self,
+        index: &CatalogIndexRow,
+        binding: &IndexCatalogIdentity,
+        command: super::creation::IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()>;
     /// Attach the completed persistent build after all catalog reservations and publications. Memory and temporary handles retain their original contents.
     fn rebind_persistent_vector_field(
         &self,
@@ -69,6 +78,8 @@ pub trait IndexRegistryPublication {
 
 #[derive(Clone, Copy)]
 pub struct IndexRegistryContext<'a> {
+    pub hierarchy: &'a dyn super::IndexBuildCatalog,
+    pub command: Option<super::creation::IndexBuildCommand<'a>>,
     pub identities: CatalogIdentityReservationContext<'a>,
     pub constraint_catalog:
         &'a dyn crate::schema::constraints::names::catalog::ConstraintNameCatalog,
@@ -133,6 +144,22 @@ impl IndexRegistryChange {
 
     /// All identity reservations and schema candidate writes precede this non-refreshing publication path. The caller's schema transaction restores both registries if persistence or physical hydration fails.
     pub fn publish(self, context: &IndexRegistryContext<'_>) -> StorageBackendResult<()> {
+        self.publish_with_partitions(context, Vec::new(), None)
+    }
+
+    fn publish_with_partitions(
+        mut self,
+        context: &IndexRegistryContext<'_>,
+        partitions: Vec<uqa_sql::semantics::partition::PartitionTreeNode>,
+        root: Option<&RelationIdentity>,
+    ) -> StorageBackendResult<()> {
+        use super::progress::BuildEvent;
+        let partition_count = i64::try_from(partitions.len()).map_err(invalid)?;
+        if let Some(progress) = context.command.and_then(|command| command.progress) {
+            progress.report(BuildEvent::Partitions {
+                total: partition_count,
+            });
+        }
         let publication = context.publication;
         let mut candidate = publication.index_catalog().as_ref().clone();
         for row in &self.removals {
@@ -144,11 +171,16 @@ impl IndexRegistryChange {
                 publication.index_table_persistence(&row.table_name)?,
             )?;
         }
+        let partition_builds = partitions::take_builds(
+            partitions,
+            &mut self.physical_builds,
+            root.and_then(|relation| candidate.get(relation)),
+        )?;
         let mut tables = BTreeSet::new();
         for row in self
             .physical_builds
             .iter()
-            .filter(|row| !row.index_type.eq_ignore_ascii_case("diskann"))
+            .filter(|row| stored_index_method(&row.index_type) != Some(&DISKANN))
         {
             builds::build(context, row)?;
         }
@@ -168,7 +200,7 @@ impl IndexRegistryChange {
         for row in self
             .physical_builds
             .iter()
-            .filter(|row| row.index_type.eq_ignore_ascii_case("diskann"))
+            .filter(|row| stored_index_method(&row.index_type) == Some(&DISKANN))
         {
             builds::build(context, row)?;
         }
@@ -177,8 +209,43 @@ impl IndexRegistryChange {
             state.publish_constraints(change.columns, change.constraints)?;
         }
         publication.publish_indexes(candidate);
+        let refresh = |table: &str, row: Option<&CatalogIndexRow>| {
+            if let Some((row, command)) = row.zip(context.command) {
+                let binding = index_definition(row)?
+                    .catalog
+                    .ok_or_else(|| invalid("built index has no identity"))?;
+                publication.refresh_index_build(row, &binding, command)
+            } else {
+                publication.refresh_index_table(table)
+            }
+        };
+        // A partitioned index finishes after its own children. An attached index already owns its physical data.
+        for step in partition_builds {
+            let (table, index) = match step {
+                partitions::PartitionBuild::Enter(table) => {
+                    if let Some(command) = context.command {
+                        command.check_partition(&table).map_err(|error| {
+                            StorageBackendError::backend("partition index declaration", error)
+                        })?;
+                    }
+                    continue;
+                }
+                partitions::PartitionBuild::Finish(table, index) => (table, index),
+            };
+            if let Some(index) = &index {
+                builds::build(context, index)?;
+            }
+            if tables.remove(&table) {
+                refresh(&table, index.as_ref())?;
+            }
+            if let Some(progress) = context.command.and_then(|command| command.progress) {
+                progress.report(BuildEvent::PartitionDone);
+            }
+        }
+        let root =
+            root.and_then(|relation| self.upserts.iter().find(|row| &row.relation == relation));
         for table in tables {
-            publication.refresh_index_table(&table)?;
+            refresh(&table, root.filter(|row| row.table_name == table))?;
         }
         for row in &self.upserts {
             builds::rebind(context, row)?;
@@ -207,7 +274,7 @@ impl PreparedIndexNameChange {
         }
         publication.publish_indexes(self.candidate);
         for (_, renamed) in &self.changes {
-            if renamed.index_type.eq_ignore_ascii_case("diskann") {
+            if stored_index_method(&renamed.index_type) == Some(&DISKANN) {
                 publication.rebind_diskann_index(renamed)?;
             }
         }

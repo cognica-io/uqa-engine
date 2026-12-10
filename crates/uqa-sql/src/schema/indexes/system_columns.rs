@@ -44,7 +44,7 @@ pub fn reject_system_column_index(
     }
     let access_method = resolve_index_method(&statement.access_method)?;
     if statement.unique {
-        super::unique::validate_unique_index_method(statement)?;
+        super::unique::require_unique_method(access_method)?;
     }
     let declared = |name: &str| columns.iter().any(|column| column.name == name);
     for key in &statement.columns {

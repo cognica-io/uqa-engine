@@ -1,0 +1,1657 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_create_index LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "datname",
+            "relid",
+            "index_relid",
+            "command",
+            "phase",
+            "lockers_total",
+            "lockers_done",
+            "current_locker_pid",
+            "blocks_total",
+            "blocks_done",
+            "tuples_total",
+            "tuples_done",
+            "partitions_total",
+            "partitions_done"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            26,
+            26,
+            25,
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_progress_create_index LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "datid",
+            "datname",
+            "relid",
+            "index_relid",
+            "command",
+            "phase",
+            "lockers_total",
+            "lockers_done",
+            "current_locker_pid",
+            "blocks_total",
+            "blocks_done",
+            "tuples_total",
+            "tuples_done",
+            "partitions_total",
+            "partitions_done"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            26,
+            26,
+            25,
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unqualified"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_stat_progress_create_index'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relnatts"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21
+          ],
+          "rows": [
+            [
+              "12324",
+              "pg_stat_progress_create_index",
+              "v",
+              "12326",
+              "12325",
+              "16"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relation"
+    },
+    {
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_stat_progress_create_index'::regclass AND a.attnum>0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 16"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "atttypmod",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            21,
+            23,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "pid",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "2",
+              "datid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "3",
+              "datname",
+              "19",
+              "64",
+              "-1",
+              "f",
+              "950"
+            ],
+            [
+              "4",
+              "relid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "5",
+              "index_relid",
+              "26",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "6",
+              "command",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "7",
+              "phase",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "8",
+              "lockers_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "9",
+              "lockers_done",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "10",
+              "current_locker_pid",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "11",
+              "blocks_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12",
+              "blocks_done",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "13",
+              "tuples_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "14",
+              "tuples_done",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "15",
+              "partitions_total",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "16",
+              "partitions_done",
+              "20",
+              "8",
+              "-1",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_create_index'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT s.pid,\n    s.datid,\n    d.datname,\n    s.relid,\n    (s.param7)::oid AS index_relid,\n        CASE s.param1\n            WHEN 1 THEN 'CREATE INDEX'::text\n            WHEN 2 THEN 'CREATE INDEX CONCURRENTLY'::text\n            WHEN 3 THEN 'REINDEX'::text\n            WHEN 4 THEN 'REINDEX CONCURRENTLY'::text\n            ELSE NULL::text\n        END AS command,\n        CASE s.param10\n            WHEN 0 THEN 'initializing'::text\n            WHEN 1 THEN 'waiting for writers before build'::text\n            WHEN 2 THEN ('building index'::text || COALESCE((': '::text || pg_indexam_progress_phasename((s.param9)::oid, s.param11)), ''::text))\n            WHEN 3 THEN 'waiting for writers before validation'::text\n            WHEN 4 THEN 'index validation: scanning index'::text\n            WHEN 5 THEN 'index validation: sorting tuples'::text\n            WHEN 6 THEN 'index validation: scanning table'::text\n            WHEN 7 THEN 'waiting for old snapshots'::text\n            WHEN 8 THEN 'waiting for readers before marking dead'::text\n            WHEN 9 THEN 'waiting for readers before dropping'::text\n            ELSE NULL::text\n        END AS phase,\n    s.param4 AS lockers_total,\n    s.param5 AS lockers_done,\n    s.param6 AS current_locker_pid,\n    s.param16 AS blocks_total,\n    s.param17 AS blocks_done,\n    s.param12 AS tuples_total,\n    s.param13 AS tuples_done,\n    s.param14 AS partitions_total,\n    s.param15 AS partitions_done\n   FROM (pg_stat_get_progress_info('CREATE INDEX'::text) s(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20)\n     LEFT JOIN pg_database d ON ((s.datid = d.oid)));"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    },
+    {
+      "sql": "SELECT c.relowner=(SELECT c2.relowner FROM pg_class c2 WHERE c2.oid='pg_catalog.pg_class'::regclass) AS owned_by_bootstrap,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_class c WHERE c.oid='pg_catalog.pg_stat_progress_create_index'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "owned_by_bootstrap",
+            "reader",
+            "writer"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owner"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "idle"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('cReAtE iNdEx') WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "idle_record"
+    },
+    {
+      "sql": "SELECT oid,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,proleakproof FROM pg_catalog.pg_proc WHERE oid='pg_catalog.pg_indexam_progress_phasename(oid,bigint)'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prorettype",
+            "proargtypes",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "proleakproof"
+          ],
+          "type_oids": [
+            26,
+            26,
+            25,
+            18,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "676",
+              "25",
+              "26 20",
+              "i",
+              "s",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "phase_routine"
+    },
+    {
+      "sql": "SELECT m.amname, s.phase, pg_catalog.pg_indexam_progress_phasename(m.oid,s.phase) AS name FROM pg_catalog.pg_am m CROSS JOIN generate_series(0::bigint,7::bigint) AS s(phase) WHERE m.amname IN ('btree','gin','gist','heap') ORDER BY m.amname,s.phase",
+      "command_tags": [
+        "SELECT 32"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "amname",
+            "phase",
+            "name"
+          ],
+          "type_oids": [
+            19,
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "btree",
+              "0",
+              null
+            ],
+            [
+              "btree",
+              "1",
+              "initializing"
+            ],
+            [
+              "btree",
+              "2",
+              "scanning table"
+            ],
+            [
+              "btree",
+              "3",
+              "sorting live tuples"
+            ],
+            [
+              "btree",
+              "4",
+              "sorting dead tuples"
+            ],
+            [
+              "btree",
+              "5",
+              "loading tuples in tree"
+            ],
+            [
+              "btree",
+              "6",
+              null
+            ],
+            [
+              "btree",
+              "7",
+              null
+            ],
+            [
+              "gin",
+              "0",
+              null
+            ],
+            [
+              "gin",
+              "1",
+              "initializing"
+            ],
+            [
+              "gin",
+              "2",
+              "scanning table"
+            ],
+            [
+              "gin",
+              "3",
+              "sorting tuples (workers)"
+            ],
+            [
+              "gin",
+              "4",
+              "merging tuples (workers)"
+            ],
+            [
+              "gin",
+              "5",
+              "sorting tuples"
+            ],
+            [
+              "gin",
+              "6",
+              "merging tuples"
+            ],
+            [
+              "gin",
+              "7",
+              null
+            ],
+            [
+              "gist",
+              "0",
+              null
+            ],
+            [
+              "gist",
+              "1",
+              null
+            ],
+            [
+              "gist",
+              "2",
+              null
+            ],
+            [
+              "gist",
+              "3",
+              null
+            ],
+            [
+              "gist",
+              "4",
+              null
+            ],
+            [
+              "gist",
+              "5",
+              null
+            ],
+            [
+              "gist",
+              "6",
+              null
+            ],
+            [
+              "gist",
+              "7",
+              null
+            ],
+            [
+              "heap",
+              "0",
+              null
+            ],
+            [
+              "heap",
+              "1",
+              null
+            ],
+            [
+              "heap",
+              "2",
+              null
+            ],
+            [
+              "heap",
+              "3",
+              null
+            ],
+            [
+              "heap",
+              "4",
+              null
+            ],
+            [
+              "heap",
+              "5",
+              null
+            ],
+            [
+              "heap",
+              "6",
+              null
+            ],
+            [
+              "heap",
+              "7",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "handler_phases"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_indexam_progress_phasename(0::oid,2) AS unknown, pg_catalog.pg_indexam_progress_phasename(NULL::oid,2) AS null_method, pg_catalog.pg_indexam_progress_phasename(403::oid,NULL::bigint) AS null_phase, pg_catalog.pg_indexam_progress_phasename(403::oid,4294967298) AS wrapped, pg_catalog.pg_indexam_progress_phasename(403::oid,-4294967294) AS negative_wrapped",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unknown",
+            "null_method",
+            "null_phase",
+            "wrapped",
+            "negative_wrapped"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              "scanning table",
+              "scanning table"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "phase_boundaries"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "CREATE SCHEMA create_index_shadow",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "CREATE VIEW create_index_shadow.pg_stat_progress_create_index AS SELECT 'shadow'::text AS source",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION create_index_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_routine"
+    },
+    {
+      "sql": "CREATE FUNCTION create_index_shadow.pg_indexam_progress_phasename(oid,bigint) RETURNS text LANGUAGE SQL AS $$SELECT 'local'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_phase_function"
+    },
+    {
+      "sql": "SET LOCAL search_path=create_index_shadow,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "search_path"
+    },
+    {
+      "sql": "SELECT pg_indexam_progress_phasename(403::oid,2::bigint) AS local,pg_catalog.pg_indexam_progress_phasename(403::oid,2::bigint) AS builtin",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local",
+            "builtin"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "local",
+              "scanning table"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "chosen_phase_function"
+    },
+    {
+      "sql": "SELECT source FROM pg_stat_progress_create_index",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "shadow"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "short_name"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadowed"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_create_index'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT s.pid,\n    s.datid,\n    d.datname,\n    s.relid,\n    (s.param7)::oid AS index_relid,\n        CASE s.param1\n            WHEN 1 THEN 'CREATE INDEX'::text\n            WHEN 2 THEN 'CREATE INDEX CONCURRENTLY'::text\n            WHEN 3 THEN 'REINDEX'::text\n            WHEN 4 THEN 'REINDEX CONCURRENTLY'::text\n            ELSE NULL::text\n        END AS command,\n        CASE s.param10\n            WHEN 0 THEN 'initializing'::text\n            WHEN 1 THEN 'waiting for writers before build'::text\n            WHEN 2 THEN ('building index'::text || COALESCE((': '::text || pg_catalog.pg_indexam_progress_phasename((s.param9)::oid, s.param11)), ''::text))\n            WHEN 3 THEN 'waiting for writers before validation'::text\n            WHEN 4 THEN 'index validation: scanning index'::text\n            WHEN 5 THEN 'index validation: sorting tuples'::text\n            WHEN 6 THEN 'index validation: scanning table'::text\n            WHEN 7 THEN 'waiting for old snapshots'::text\n            WHEN 8 THEN 'waiting for readers before marking dead'::text\n            WHEN 9 THEN 'waiting for readers before dropping'::text\n            ELSE NULL::text\n        END AS phase,\n    s.param4 AS lockers_total,\n    s.param5 AS lockers_done,\n    s.param6 AS current_locker_pid,\n    s.param16 AS blocks_total,\n    s.param17 AS blocks_done,\n    s.param12 AS tuples_total,\n    s.param13 AS tuples_done,\n    s.param14 AS partitions_total,\n    s.param15 AS partitions_done\n   FROM (pg_catalog.pg_stat_get_progress_info('CREATE INDEX'::text) s(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20)\n     LEFT JOIN pg_database d ON ((s.datid = d.oid)));"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "resolved_view"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_begin"
+    },
+    {
+      "sql": "CREATE TABLE pt(k integer) PARTITION BY RANGE(k)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_tree"
+    },
+    {
+      "sql": "CREATE TABLE z_first PARTITION OF pt FOR VALUES FROM (0) TO (10)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_first"
+    },
+    {
+      "sql": "CREATE TABLE a_second PARTITION OF pt FOR VALUES FROM (10) TO (20)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_second"
+    },
+    {
+      "sql": "CREATE TABLE part_c PARTITION OF pt FOR VALUES FROM (20) TO (30) PARTITION BY RANGE(k)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_nested"
+    },
+    {
+      "sql": "CREATE TABLE part_cc PARTITION OF part_c FOR VALUES FROM (20) TO (30)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_leaf"
+    },
+    {
+      "sql": "CREATE TABLE after_nested PARTITION OF pt FOR VALUES FROM (30) TO (40)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_last"
+    },
+    {
+      "sql": "INSERT INTO pt VALUES (2),(12),(22),(32)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_rows"
+    },
+    {
+      "sql": "CREATE FUNCTION show_build(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$DECLARE r record; BEGIN PERFORM pg_catalog.pg_stat_clear_snapshot(); SELECT * INTO r FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid(); RAISE NOTICE 'key=% root=% phase=% blocks=%/% tuples=%/% partitions=%/%',k,r.relid='public.pt'::regclass,r.phase,r.blocks_done,r.blocks_total,r.tuples_done,r.tuples_total,r.partitions_done,r.partitions_total; RETURN k; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_expression"
+    },
+    {
+      "sql": "CREATE INDEX prebuilt ON z_first (show_build(k)) WHERE k>0",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 root=f phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "adopted_index"
+    },
+    {
+      "sql": "CREATE INDEX all_parts ON pt (show_build(k)) WHERE k>0",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=12 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=1/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=22 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=2/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=32 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=4/5",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "partition_index"
+    },
+    {
+      "sql": "SELECT count(*) AS running FROM pg_stat_progress_create_index WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "running"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_partition_build"
+    },
+    {
+      "sql": "CREATE INDEX existing_tree ON part_c (show_build(k)) WHERE k>=0",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=22 root=f phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/1",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "adopt_existing_subtree"
+    },
+    {
+      "sql": "CREATE INDEX tree_adoption ON pt (show_build(k)) WHERE k>=0",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=12 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=1/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=32 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=3/5",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "use_existing_subtree"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX unique_parts ON pt (k,show_build(k)) WHERE k<>11",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=12 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=1/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=22 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=2/5",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=32 root=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=4/5",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "partition_unique"
+    },
+    {
+      "sql": "CREATE TABLE build_keys(k integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain_partial_table"
+    },
+    {
+      "sql": "INSERT INTO build_keys VALUES (1),(2),(NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain_partial_rows"
+    },
+    {
+      "sql": "CREATE FUNCTION keep_build_key(k integer) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE NOTICE 'predicate %', k; RETURN k IS NULL OR k>1; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partial_predicate"
+    },
+    {
+      "sql": "CREATE FUNCTION report_build_key(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE NOTICE 'expression %', k; RETURN k; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partial_key"
+    },
+    {
+      "sql": "CREATE INDEX partial_column ON build_keys(k) WHERE keep_build_key(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 1",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "ordinary_partial_column"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX unique_column ON build_keys(k) WHERE keep_build_key(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 1",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unique_partial_column"
+    },
+    {
+      "sql": "SET LOCAL track_activities=off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "disable_tracking"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX untracked_key ON build_keys(report_build_key(k)) WHERE keep_build_key(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 1",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression 2",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "predicate <NULL>",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unique_untracked"
+    },
+    {
+      "sql": "SET LOCAL track_activities=on",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "enable_tracking"
+    },
+    {
+      "sql": "SAVEPOINT before_duplicate",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_duplicate"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX failing_key ON build_keys(report_build_key(k-k))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"failing_key\"",
+        "detail": "Key (public.report_build_key(k - k))=(0) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression 0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression 0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "expression <NULL>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "unique_duplicate"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT before_duplicate",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_duplicate"
+    },
+    {
+      "sql": "SELECT to_regclass('failing_key') IS NULL AS failed_gone, to_regclass('untracked_key') IS NOT NULL AS kept, (SELECT count(*) FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid()) AS running",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "failed_gone",
+            "kept",
+            "running"
+          ],
+          "type_oids": [
+            16,
+            16,
+            20
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog_after_error"
+    },
+    {
+      "sql": "CREATE FUNCTION public.\"coalesce\"(text,text) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT $2$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "conditional_name"
+    },
+    {
+      "sql": "CREATE VIEW conds AS SELECT public.\"coalesce\"('a'::text,'b'::text) AS user_call, COALESCE('a'::text,'b'::text) AS syntax",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "conditional_view"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('conds'::regclass) AS definition,user_call,syntax FROM conds",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition",
+            "user_call",
+            "syntax"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT \"coalesce\"('a'::text, 'b'::text) AS user_call,\n    COALESCE('a'::text, 'b'::text) AS syntax;",
+              "b",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "conditional_view_definition"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_rollback"
+    }
+  ]
+}

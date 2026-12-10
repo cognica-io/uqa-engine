@@ -195,6 +195,8 @@ pub enum FunctionDispatch {
     /// The selected set-returning lock observation procedure.
     LockObservation(crate::catalog::lock_observation::LockObservation),
     Backend(crate::catalog::builtin_routines::BackendFunction),
+    /// The build subphase declared by an index access method.
+    IndexBuildPhaseName,
     /// Read the selected object's ACL in the statement's catalog snapshot.
     ObjectPrivilege(crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction),
     /// SQL pattern syntax, retaining its selected binary operator after escape processing.
@@ -438,11 +440,16 @@ pub enum RangeFunctionOperation {
 }
 
 impl FunctionDispatch {
-    /// Backend operations identify exactly one catalog procedure even in stored calls that predate explicit procedure OIDs.
-    fn backend_procedure(self) -> Option<std::num::NonZeroU32> {
+    /// Operations with exactly one catalog procedure, including stored calls without explicit OIDs.
+    pub(crate) fn fixed_procedure_oid(self) -> Option<std::num::NonZeroU32> {
         match self {
             Self::LockObservation(operation) => Some(operation.identity().nonzero_oid()),
             Self::Backend(operation) => Some(operation.entry().identity().nonzero_oid()),
+            Self::IndexBuildPhaseName => Some(
+                crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME
+                    .identity()
+                    .nonzero_oid(),
+            ),
             _ => None,
         }
     }
@@ -500,6 +507,9 @@ impl FunctionDispatch {
             Self::CollationFor { .. } => "pg_catalog.pg_collation_for",
             Self::TypeOf { .. } => "pg_catalog.pg_typeof",
             Self::TextOutput(operation) => operation.name(),
+            Self::IndexBuildPhaseName => {
+                crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.name
+            }
             Self::NamedArgument => "named argument",
             Self::VariadicArgument => "VARIADIC argument",
             Self::ArraySubscripts | Self::Subscript => "subscript",
@@ -752,7 +762,7 @@ impl FunctionBinding {
         control.finish(
             Self {
                 object_id: None,
-                builtin_oid: dispatch.backend_procedure(),
+                builtin_oid: dispatch.fixed_procedure_oid(),
                 name,
                 argument_types: Vec::new(),
                 builtin: true,
@@ -914,8 +924,10 @@ impl FunctionBinding {
         mut self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Self, super::stored_input::InputError> {
-        let backend_oid = self.dispatch.and_then(FunctionDispatch::backend_procedure);
-        if let Some(oid) = backend_oid {
+        let fixed_oid = self
+            .dispatch
+            .and_then(FunctionDispatch::fixed_procedure_oid);
+        if let Some(oid) = fixed_oid {
             if self
                 .builtin_oid
                 .replace(oid)
@@ -930,9 +942,11 @@ impl FunctionBinding {
                 || self.resolution_error.is_some()
                 || crate::catalog::builtin_routines::builtin_routine_identity(oid.get()).is_none()
                 || (self.dispatch.is_some()
-                    && backend_oid.is_none()
-                    && crate::catalog::builtin_routines::backend_dispatch(i64::from(oid.get()))
-                        .is_some())
+                    && fixed_oid.is_none()
+                    && crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(
+                        oid.get(),
+                    ))
+                    .is_some())
             {
                 return Err(super::stored_input::InputError::Invalid);
             }
@@ -960,7 +974,7 @@ impl FunctionBinding {
         if self.dispatch.is_none() {
             self.dispatch = match self.builtin_oid {
                 Some(oid) => {
-                    crate::catalog::builtin_routines::backend_dispatch(i64::from(oid.get()))
+                    crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(oid.get()))
                 }
                 None => self.legacy_conditional(),
             };

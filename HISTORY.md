@@ -8,7 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_progress_basebackup` to report full and incremental backup writes, sender activity and completion of the database image stream.
+
 - Added `SKIP_LOCKED` support to `VACUUM` and `ANALYZE`. Both commands continue with the other target tables when a selected relation is busy.
+- Added `pg_stat_progress_create_index` and `pg_indexam_progress_phasename(oid, bigint)`. Ordinary index builds report their heap scan, B-tree tuple loading and partition completion, including reuse of existing child indexes.
+
 - Added `pg_stat_progress_vacuum` to report the relation, phase, heap blocks scanned and vacuumed, and indexes processed during final index cleanup by an ordinary `VACUUM`. The view reports the running session’s `maintenance_work_mem` allowance in bytes. The planner receives the measured row count when final cleanup completes. Cancelling while that update is waiting preserves the previous count.
 - Ordinary `VACUUM` now honors `INDEX_CLEANUP OFF` and can reclaim obsolete B-tree entries for a selected table while preserving older readers. Its heap scan reports progress on blocks whose rows have all been deleted or rolled back. VACUUM and VACUUM FULL reclaim committed row versions after the last transaction or cursor that can still read them releases its snapshot. Full and incremental backups preserve the result. Physical headers retain the document and inserting transaction of a locked or retired row version through heap pruning and backup restore. Memory, native SQLite, SQLite Key/Value and redb retain versions installed before a statement or savepoint rollback, including inserts and replacements rejected by an immediate unique index or a view check. A failed UPDATE, MERGE UPDATE or ON CONFLICT DO UPDATE leaves the original row visible with its physical retirement recorded. B-tree expression keys and partial-index predicates run before view check options, so the first failing operation supplies the SQL error.
 
@@ -83,6 +87,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 
 ### Fixed
+
+- `pg_get_viewdef` now preserves the output columns of table functions, including partial column aliases, grouped functions and ordinality.
 
 - `COMMENT ON` resolves supported catalog targets, including tables and event triggers. Dropping a column removes its description and preserves comments on the table and its other columns.
 

@@ -19,6 +19,15 @@ struct Publication {
 }
 
 impl IndexRegistryPublication for Publication {
+    fn refresh_index_build(
+        &self,
+        _: &CatalogIndexRow,
+        _: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        _: crate::schema::indexes::creation::IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()> {
+        panic!("a retained namespace move preserves its existing indexes")
+    }
+
     fn index_catalog(&self) -> RetainedValue<CatalogIndexes> {
         uqa_core::memory::RetainedValue::new(self.rows.borrow().clone())
     }
