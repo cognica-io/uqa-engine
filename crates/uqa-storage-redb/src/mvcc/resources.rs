@@ -6,7 +6,6 @@
 
 //! The exclusive physical database owner outlives every resource lease.
 
-use redb::ReadableDatabase;
 use uqa_storage::{
     mvcc::{
         ResourceLease, ResourceLeaseId, ResourceLeaseProvider, ResourceLeaseRequest, VersionError,
@@ -25,16 +24,12 @@ impl ResourceLeaseProvider for RedbRecordStore {
         control: &StorageReadControl,
     ) -> VersionResult<Option<ResourceLease>> {
         control.check()?;
-        if id.database() != self.identity {
+        if id.database() != self.history.identity {
             return Err(VersionError::WrongDatabase);
         }
-        let read = self.database.begin_read().map_err(super::redb_error)?;
-        let metadata = read
-            .open_table(super::METADATA)
-            .map_err(super::redb_error)?;
-        super::codec::validate_metadata(&metadata, self.identity)?;
+        let (_read, _metadata) = self.history.begin_read()?;
         self.receipts
-            .with_admission(&self.database, control, |leases| {
+            .with_admission(&self.history.database, control, |leases| {
                 uqa_storage::mvcc::retain_local_resource(leases, id, request, control)
             })
     }

@@ -8,19 +8,14 @@
 
 use std::sync::Arc;
 
-use redb::{Database, ReadableDatabase};
 use uqa_storage::mvcc::{
-    BorrowedRecord, CommitSequence, CommittedRecordSnapshot, DatabaseId, RecordKeyIterator,
-    RecordPage, RecordPointVisitor, RecordVersion, ScannedRecord, SharedRecordValue, VersionError,
+    BorrowedRecord, CommitSequence, CommittedRecordSnapshot, RecordKeyIterator, RecordPage,
+    RecordPointVisitor, RecordVersion, ScannedRecord, SharedRecordValue, VersionError,
     VersionResult,
 };
 use uqa_storage::read_control::StorageReadControl;
 
-use super::{
-    codec::{validate_metadata, value_bytes},
-    heads::RecordHead,
-    HEADS, METADATA, VERSIONS,
-};
+use super::{codec::value_bytes, heads::RecordHead, HEADS, VERSIONS};
 use crate::error::redb_error;
 
 #[cfg(test)]
@@ -29,8 +24,7 @@ thread_local! {
 }
 
 pub(super) struct Snapshot {
-    pub(super) database: Arc<Database>,
-    pub(super) identity: DatabaseId,
+    pub(super) history: Arc<super::DatabaseHistory>,
     pub(super) reclamation_epoch: u64,
     pub(super) catalog_sequence: CommitSequence,
     pub(super) lease: Arc<uqa_storage::mvcc::SnapshotLease>,
@@ -40,11 +34,7 @@ impl Snapshot {
     fn begin_read(&self) -> VersionResult<redb::ReadTransaction> {
         #[cfg(test)]
         READ_WINDOWS.with(|count| count.set(count.get() + 1));
-        let transaction = self.database.begin_read().map_err(redb_error)?;
-        validate_metadata(
-            &transaction.open_table(METADATA).map_err(redb_error)?,
-            self.identity,
-        )?;
+        let (transaction, _) = self.history.begin_read()?;
         Ok(transaction)
     }
 }

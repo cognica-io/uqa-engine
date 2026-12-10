@@ -93,9 +93,11 @@ fn unknown_receipts_block_capture_while_earlier_confirmed_results_remain_retaine
     let committed = actor(&store, &control);
     let unknown = actor(&store, &control);
     let (publication, prepared) = prepare(&store, &committed, b"committed", &control);
-    let missing =
-        StorageTransactionId::new(store.identity, publication.transaction().allocation() + 1)
-            .unwrap();
+    let missing = StorageTransactionId::new(
+        store.history.identity,
+        publication.transaction().allocation() + 1,
+    )
+    .unwrap();
     graph(&store, &control, |graph| {
         graph.prepare_publication(unknown.id(), missing, [6; 32], &control)
     })
@@ -184,7 +186,7 @@ fn malformed_retained_state_is_rejected_before_callbacks_without_reinitializatio
         let store = memory();
         let control = StorageReadControl::with_limit(1 << 20);
         let participant = actor(&store, &control);
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         {
             let mut metadata = transaction.open_table(METADATA).unwrap();
             let mut checkpoint = transaction.open_table(CHECKPOINT).unwrap();
@@ -236,7 +238,7 @@ fn malformed_retained_state_is_rejected_before_callbacks_without_reinitializatio
             "corruption {corruption}"
         );
         // A second independent adapter must still see the original fault, never a fresh coordinator.
-        let peer = RedbRecordStore::new(Arc::clone(&store.database)).unwrap();
+        let peer = RedbRecordStore::new(Arc::clone(&store.history.database)).unwrap();
         assert!(peer.admit_serializable_snapshot(true, &control).is_err());
         drop((participant, store, peer));
         assert_eq!(control.memory().used(), 0);
@@ -266,7 +268,7 @@ fn persisted_terminal_outcomes_reject_missing_or_changed_authoritative_receipts(
             })
             .unwrap();
             let original = {
-                let transaction = physical_writer(&store.database).unwrap();
+                let transaction = physical_writer(&store.history.database).unwrap();
                 let original = {
                     let mut receipts = transaction.open_table(TRANSACTIONS).unwrap();
                     let original = receipts
@@ -321,7 +323,7 @@ fn persisted_terminal_outcomes_reject_missing_or_changed_authoritative_receipts(
                 },
                 "committed {committed}, corruption {corruption}: {result:?}"
             );
-            let transaction = physical_writer(&store.database).unwrap();
+            let transaction = physical_writer(&store.history.database).unwrap();
             transaction
                 .open_table(TRANSACTIONS)
                 .unwrap()

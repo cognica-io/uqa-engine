@@ -25,7 +25,7 @@ pub(super) fn reclaim(
     let mut removed = 0_u64;
     {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
+        codec::validate_metadata(&metadata, store.history.identity)?;
         let current = CommitSequence::from_u64(codec::read_u64(&metadata, "sequence")?);
         let horizon = ReclamationHorizon::new(current, oldest)?;
         let heads = transaction.open_table(HEADS).map_err(redb_error)?;

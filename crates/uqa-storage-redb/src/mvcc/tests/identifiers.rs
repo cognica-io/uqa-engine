@@ -138,9 +138,12 @@ fn watermark_reads_do_not_synchronize_or_publish_identifier_state() {
         1
     );
     let mut wrong = store.clone();
-    let mut identity = store.identity.as_bytes();
+    let mut identity = store.history.identity.as_bytes();
     identity[0] ^= 1;
-    wrong.identity = uqa_storage::mvcc::DatabaseId::from_bytes(identity);
+    wrong.history = Arc::new(super::super::DatabaseHistory {
+        database: Arc::clone(&store.history.database),
+        identity: uqa_storage::mvcc::DatabaseId::from_bytes(identity),
+    });
     assert!(matches!(
         wrong.identifier_watermark(b"entities", &control),
         Err(VersionError::WrongDatabase)

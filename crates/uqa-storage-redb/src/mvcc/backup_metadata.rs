@@ -66,8 +66,7 @@ pub(super) fn initialize(transaction: &WriteTransaction, predecessor: bool) -> V
 
 struct Snapshot {
     records: Arc<dyn CommittedRecordSnapshot>,
-    database: Arc<redb::Database>,
-    identity: DatabaseId,
+    history: Arc<super::DatabaseHistory>,
     metadata: Arc<SnapshotLease<MetadataEpoch>>,
 }
 
@@ -85,7 +84,7 @@ pub(super) fn capture(
             let transaction = store.writer()?;
             let epoch = {
                 let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-                codec::validate_metadata(&metadata, store.identity)?;
+                codec::validate_metadata(&metadata, store.history.identity)?;
                 sequence = CommitSequence::from_u64(codec::read_u64(&metadata, "sequence")?);
                 catalog_sequence = codec::catalog_sequence(&metadata, sequence)?;
                 reclamation_epoch = super::tombstones::epoch(
@@ -107,8 +106,7 @@ pub(super) fn capture(
     })?;
     let records = retain_record_snapshot(
         read::Snapshot {
-            database: Arc::clone(&store.database),
-            identity: store.identity,
+            history: Arc::clone(&store.history),
             reclamation_epoch,
             catalog_sequence,
             lease: records,
@@ -118,8 +116,7 @@ pub(super) fn capture(
     retain_backup_snapshot(
         Snapshot {
             records,
-            database: Arc::clone(&store.database),
-            identity: store.identity,
+            history: Arc::clone(&store.history),
             metadata: metadata_lease.expect("successful joint capture retains metadata"),
         },
         control,
@@ -213,7 +210,7 @@ impl CommittedBackupSnapshot for Snapshot {
     }
 
     fn database_id(&self) -> DatabaseId {
-        self.identity
+        self.history.identity
     }
 
     fn metadata_epoch(&self) -> MetadataEpoch {

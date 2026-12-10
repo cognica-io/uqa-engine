@@ -6,7 +6,7 @@
 
 //! Independent identifier reservations use the same redb write admission as record commits.
 
-use redb::{ReadableDatabase, ReadableTable, TableDefinition, TableHandle};
+use redb::{ReadableTable, TableDefinition, TableHandle};
 use uqa_storage::key_value::diskann_identifiers;
 use uqa_storage::mvcc::{
     reserve_identifier_workspace, IdentifierAllocation, IdentifierRequest, VersionError,
@@ -76,11 +76,7 @@ pub(super) fn read(
     control: &StorageReadControl,
 ) -> VersionResult<Option<u64>> {
     let _workspace = reserve_identifier_workspace(namespace, control)?;
-    let transaction = store.database.begin_read().map_err(redb_error)?;
-    codec::validate_metadata(
-        &transaction.open_table(METADATA).map_err(redb_error)?,
-        store.identity,
-    )?;
+    let (transaction, _) = store.history.begin_read()?;
     let identifiers = transaction.open_table(TABLE).map_err(redb_error)?;
     let watermark = identifiers
         .get(namespace)
@@ -101,7 +97,7 @@ pub(super) fn allocate(
     let transaction = store.writer()?;
     let allocation = {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
+        codec::validate_metadata(&metadata, store.history.identity)?;
         let metadata_epoch = codec::read_u64(&metadata, super::backup_metadata::EPOCH)?;
         let mut present = false;
         for table in transaction.list_tables().map_err(redb_error)? {

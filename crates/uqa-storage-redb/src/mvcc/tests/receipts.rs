@@ -29,6 +29,7 @@ fn empty(control: &StorageReadControl) -> PreparedRecordCommit {
 
 fn count(store: &RedbRecordStore) -> u64 {
     store
+        .history
         .database
         .begin_read()
         .unwrap()
@@ -50,7 +51,7 @@ fn value_format_upgrade_preserves_receipt_capacity_acknowledgement_and_live_owne
         store
             .acknowledge_transaction(ReceiptAcknowledgement::Committed(receipt), &control)
             .unwrap();
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         transaction
             .open_table(METADATA)
             .unwrap()
@@ -58,8 +59,8 @@ fn value_format_upgrade_preserves_receipt_capacity_acknowledgement_and_live_owne
             .unwrap();
         remove_backup_metadata_for_predecessor(&transaction);
         transaction.commit().unwrap();
-        let upgraded = RedbRecordStore::new(Arc::clone(&store.database)).unwrap();
-        let read = upgraded.database.begin_read().unwrap();
+        let upgraded = RedbRecordStore::new(Arc::clone(&store.history.database)).unwrap();
+        let read = upgraded.history.database.begin_read().unwrap();
         assert_eq!(
             codec::receipt_limit(&read.open_table(METADATA).unwrap()).unwrap(),
             7
@@ -149,7 +150,7 @@ fn manual_receipts_require_exact_acknowledgement_and_never_expire_by_owner_absen
         .unwrap();
     let next = store.allocate_transaction(&control).unwrap();
     assert!(next.allocation() > committed.allocation());
-    let future = StorageTransactionId::new(store.identity, next.allocation() + 1).unwrap();
+    let future = StorageTransactionId::new(store.history.identity, next.allocation() + 1).unwrap();
     assert!(matches!(
         store.acknowledge_transaction(ReceiptAcknowledgement::Aborted(future), &control),
         Err(VersionError::UnknownTransaction)
@@ -167,7 +168,7 @@ fn manual_receipts_require_exact_acknowledgement_and_never_expire_by_owner_absen
 #[test]
 fn managed_owners_survive_adapter_churn_and_release_pending_committed_and_aborted_receipts() {
     let store = memory();
-    let database = Arc::downgrade(&store.database);
+    let database = Arc::downgrade(&store.history.database);
     let state = Arc::downgrade(&store.receipts);
     let control = StorageReadControl::with_limit(1 << 20);
     let pending = store.allocate_managed_transaction(&control).unwrap();
@@ -229,7 +230,7 @@ fn managed_owners_survive_adapter_churn_and_release_pending_committed_and_aborte
 #[test]
 fn receipt_admission_limit_is_atomic_across_independent_adapters() {
     let store = memory();
-    let peer = RedbRecordStore::new(Arc::clone(&store.database)).unwrap();
+    let peer = RedbRecordStore::new(Arc::clone(&store.history.database)).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
     store.set_receipt_retention_limit(1, &control).unwrap();
     let barrier = std::sync::Barrier::new(2);
@@ -255,7 +256,7 @@ fn receipt_admission_limit_is_atomic_across_independent_adapters() {
     );
     assert_eq!(count(&store), 1);
     assert!(store.set_receipt_retention_limit(0, &control).is_err());
-    let reopened = RedbRecordStore::new(Arc::clone(&store.database)).unwrap();
+    let reopened = RedbRecordStore::new(Arc::clone(&store.history.database)).unwrap();
     assert!(matches!(
         reopened.allocate_transaction(&control),
         Err(VersionError::ReceiptRetentionExhausted { limit: 1 })
@@ -418,7 +419,7 @@ fn legacy_migration_preserves_manual_receipts_and_restore_preserves_the_limit() 
     let (id, request) = {
         let store = RedbRecordStore::new(Arc::new(Database::create(&path).unwrap())).unwrap();
         let id = store.allocate_transaction(&control).unwrap();
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         {
             let mut metadata = transaction.open_table(METADATA).unwrap();
             metadata
@@ -430,7 +431,7 @@ fn legacy_migration_preserves_manual_receipts_and_restore_preserves_the_limit() 
         transaction.commit().unwrap();
         (
             id,
-            uqa_storage::mvcc::DatabaseRestore::new(store.identity).unwrap(),
+            uqa_storage::mvcc::DatabaseRestore::new(store.history.identity).unwrap(),
         )
     };
     {
@@ -440,7 +441,7 @@ fn legacy_migration_preserves_manual_receipts_and_restore_preserves_the_limit() 
             CommitStatus::Pending
         );
         assert_eq!(store.reclaim_transaction_receipts(&control).unwrap(), 0);
-        let read = store.database.begin_read().unwrap();
+        let read = store.history.database.begin_read().unwrap();
         assert_eq!(
             codec::receipt_limit(&read.open_table(METADATA).unwrap()).unwrap(),
             DEFAULT_RECEIPT_RETENTION_LIMIT

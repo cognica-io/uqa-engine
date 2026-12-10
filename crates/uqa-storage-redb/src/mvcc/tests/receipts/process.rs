@@ -108,7 +108,7 @@ fn killed_database_owner_releases_only_managed_receipts_and_preserves_committed_
     let ids: Vec<_> = identifiers
         .split(':')
         .map(|allocation| {
-            StorageTransactionId::new(store.identity, allocation.parse().unwrap()).unwrap()
+            StorageTransactionId::new(store.history.identity, allocation.parse().unwrap()).unwrap()
         })
         .collect();
     assert_eq!(ids.len(), 4);

@@ -6,7 +6,7 @@
 
 //! Atomic keyed checkpoints preserve old singleton state until migration commits.
 
-use redb::{ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition, TableHandle};
+use redb::{ReadableTable, ReadableTableMetadata, TableDefinition, TableHandle};
 use uqa_storage::{
     mvcc::{SerializableGraph, VersionError, VersionResult},
     read_control::StorageReadControl,
@@ -47,9 +47,7 @@ pub(super) struct Loaded {
 
 pub(super) fn load(store: &RedbRecordStore, control: &StorageReadControl) -> VersionResult<Loaded> {
     control.check()?;
-    let transaction = store.database.begin_read().map_err(redb_error)?;
-    let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-    codec::validate_metadata(&metadata, store.identity)?;
+    let (transaction, metadata) = store.history.begin_read()?;
     let marker = metadata.get(MARKER).map_err(redb_error)?;
     let legacy = optional_table(transaction.open_table(LEGACY))?;
     let records = optional_table(transaction.open_table(RECORDS))?;
@@ -61,7 +59,7 @@ pub(super) fn load(store: &RedbRecordStore, control: &StorageReadControl) -> Ver
         getrandom::fill(&mut coordinator)
             .map_err(|error| redb_error(std::io::Error::other(error.to_string())))?;
         return Ok(Loaded {
-            graph: SerializableGraph::new(store.identity, coordinator, control.memory())?,
+            graph: SerializableGraph::new(store.history.identity, coordinator, control.memory())?,
             format: Format::Empty,
         });
     };
@@ -73,14 +71,14 @@ pub(super) fn load(store: &RedbRecordStore, control: &StorageReadControl) -> Ver
             }
             let checkpoint = table.get(0).map_err(redb_error)?.ok_or_else(invalid)?;
             SerializableGraph::read_checkpoint(
-                store.identity,
+                store.history.identity,
                 coordinator,
                 &mut checkpoint.value(),
                 control,
             )?
         }
         (Format::Records, None, Some(table)) => SerializableGraph::read_checkpoint_records(
-            store.identity,
+            store.history.identity,
             coordinator,
             control,
             |visit| {
@@ -109,7 +107,7 @@ pub(super) fn persist(
     let transaction = store.writer()?;
     {
         let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
+        codec::validate_metadata(&metadata, store.history.identity)?;
         match metadata.get(MARKER).map_err(redb_error)? {
             Some(marker)
                 if decode_marker(marker.value())?

@@ -64,7 +64,7 @@ pub(super) fn reclaim(
     let transaction = store.writer()?;
     let result = {
         let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
-        codec::validate_metadata(&metadata, store.identity)?;
+        codec::validate_metadata(&metadata, store.history.identity)?;
         let current = CommitSequence::from_u64(codec::read_u64(&metadata, "sequence")?);
         request.validate_cutoff(current)?;
         let mut heads = transaction.open_table(HEADS).map_err(redb_error)?;

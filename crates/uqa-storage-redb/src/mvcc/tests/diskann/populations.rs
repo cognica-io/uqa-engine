@@ -28,7 +28,7 @@ fn diskann_population_redb_transactions_structural_cleanup_and_corruption() {
         } else if scenario == 2 {
             verify_diskann_population_lifetimes(&store).unwrap();
             let records = owner.record_store().unwrap();
-            let read = records.database.begin_read().unwrap();
+            let read = records.history.database.begin_read().unwrap();
             let lower = b"\0uqa-diskann-populations-v1\0".as_slice();
             let upper = b"\0uqa-diskann-populations-v1\x01".as_slice();
             assert_eq!(
@@ -62,7 +62,7 @@ fn diskann_population_redb_predecessor_upgrade_keeps_undo_late_writes_and_cold_r
         let store: Arc<dyn KeyValueStore> = Arc::new(owner.store());
         let generation = seed_diskann_population_upgrade(&store).unwrap();
         let records = owner.record_store().unwrap();
-        let transaction = super::super::super::physical_writer(&records.database).unwrap();
+        let transaction = super::super::super::physical_writer(&records.history.database).unwrap();
         transaction
             .open_table(super::super::super::METADATA)
             .unwrap()

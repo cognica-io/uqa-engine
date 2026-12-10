@@ -75,7 +75,7 @@ fn watermarks(
 }
 
 fn history_len(store: &RedbRecordStore) -> u64 {
-    let read = store.database.begin_read().unwrap();
+    let read = store.history.database.begin_read().unwrap();
     read.open_table(HISTORY).unwrap().len().unwrap()
 }
 
@@ -88,7 +88,7 @@ fn backup_cuts_retain_records_and_autonomous_watermarks_independently() {
     let first = capture(&store, &control);
     assert_eq!(first.metadata_epoch(), MetadataEpoch::INITIAL);
     assert_eq!(first.records().sequence(), first_sequence);
-    assert_eq!(first.database_id(), store.identity);
+    assert_eq!(first.database_id(), store.history.identity);
     observe(&store, b"a", 20, &control);
     let second_sequence = write(&store, Some(first_sequence), b"second", &control);
     let second = capture(&store, &control);
@@ -208,7 +208,7 @@ fn backup_metadata_rejects_missing_anchors_heads_and_unsealed_epochs() {
         observe(&store, b"a", 10, &control);
         let snapshot = capture(&store, &control);
         observe(&store, b"a", 20, &control);
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         match defect {
             0 => {
                 transaction
@@ -278,7 +278,7 @@ fn cancelled_and_inadmissible_backup_capture_releases_all_retention() {
 #[test]
 fn metadata_retention_is_shared_by_live_adapters_and_released_by_its_own_allowance() {
     let first = memory_store();
-    let second = RedbRecordStore::new(Arc::clone(&first.database)).unwrap();
+    let second = RedbRecordStore::new(Arc::clone(&first.history.database)).unwrap();
     let first_control = StorageReadControl::with_limit(64 << 10);
     let second_control = StorageReadControl::with_limit(64 << 10);
     observe(&first, b"a", 10, &first_control);
@@ -364,7 +364,7 @@ fn cold_upgrade_preserves_allocator_namespace_and_exhausted_metadata_epoch_rejec
     {
         let store = RedbRecordStore::new(Arc::new(Database::create(&path).unwrap())).unwrap();
         observe(&store, b"a", u64::MAX, &control);
-        let transaction = physical_writer(&store.database).unwrap();
+        let transaction = physical_writer(&store.history.database).unwrap();
         transaction
             .open_table(METADATA)
             .unwrap()
@@ -384,7 +384,7 @@ fn cold_upgrade_preserves_allocator_namespace_and_exhausted_metadata_epoch_rejec
     }
     let store = RedbRecordStore::new(Arc::new(Database::open(&path).unwrap())).unwrap();
     let cut = capture(&store, &control);
-    let transaction = physical_writer(&store.database).unwrap();
+    let transaction = physical_writer(&store.history.database).unwrap();
     transaction
         .open_table(METADATA)
         .unwrap()
@@ -462,7 +462,7 @@ fn failed_capture_and_allocator_sync_recover_complete_metadata_states() {
 #[test]
 fn large_metadata_cut_streams_under_a_fixed_retention_allowance() {
     let store = memory_store();
-    let transaction = physical_writer(&store.database).unwrap();
+    let transaction = physical_writer(&store.history.database).unwrap();
     {
         let mut identifiers = transaction
             .open_table(crate::mvcc::identifiers::TABLE)

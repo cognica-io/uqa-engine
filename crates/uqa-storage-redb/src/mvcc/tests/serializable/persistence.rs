@@ -68,7 +68,7 @@ fn unchanged_admission_completes_while_an_independent_main_writer_is_held() {
     let store = memory();
     let control = StorageReadControl::with_limit(1 << 20);
     let participant = actor(&store, &control);
-    let writer = physical_writer(&store.database).unwrap();
+    let writer = physical_writer(&store.history.database).unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
         scope.spawn(|| {
