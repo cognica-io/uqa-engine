@@ -378,6 +378,213 @@
       "id": "shadow_routine"
     },
     {
+      "sql": "CREATE VIEW basebackup_shadow.from_builtin AS SELECT t.datid, t.param5 FROM pg_catalog.pg_stat_get_progress_info('BASEBACKUP') AS t(sender)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "builtin_partial_alias"
+    },
+    {
+      "sql": "CREATE FUNCTION basebackup_shadow.pg_stat_get_progress_info(integer) RETURNS TABLE(sender integer, bytes bigint) LANGUAGE sql AS $$SELECT $1, $1::bigint$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload_declaration"
+    },
+    {
+      "sql": "CREATE VIEW basebackup_shadow.from_overload AS SELECT t.bytes FROM basebackup_shadow.pg_stat_get_progress_info(7) AS t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload_view"
+    },
+    {
+      "sql": "CREATE VIEW basebackup_shadow.from_group AS SELECT t.param5, t.bytes, t.ordinality FROM ROWS FROM (pg_catalog.pg_stat_get_progress_info('BASEBACKUP'), basebackup_shadow.pg_stat_get_progress_info(7)) WITH ORDINALITY AS t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "group_view"
+    },
+    {
+      "sql": "CREATE TYPE basebackup_shadow.report AS (sender integer, bytes bigint)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_row_type"
+    },
+    {
+      "sql": "CREATE FUNCTION basebackup_shadow.report() RETURNS SETOF basebackup_shadow.report LANGUAGE sql AS $$SELECT 1, 2::bigint$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_row_function"
+    },
+    {
+      "sql": "CREATE VIEW basebackup_shadow.from_named AS SELECT t.bytes FROM basebackup_shadow.report() AS t(source)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_row_view"
+    },
+    {
+      "sql": "CREATE VIEW basebackup_shadow.from_scalar AS SELECT t, ordinality FROM generate_series(1,2) WITH ORDINALITY AS t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "scalar_view"
+    },
+    {
+      "sql": "CREATE FUNCTION basebackup_shadow.counters() RETURNS SETOF record LANGUAGE sql AS $$SELECT 1, 2::bigint$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "record_function"
+    },
+    {
+      "sql": "CREATE VIEW basebackup_shadow.from_record AS SELECT t.bytes, t.ordinality FROM ROWS FROM (basebackup_shadow.counters() AS (sender integer, bytes bigint), generate_series(1,2)) WITH ORDINALITY AS t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "typed_group_view"
+    },
+    {
+      "sql": "SELECT c.relname,pg_catalog.pg_get_viewdef(c.oid,false) AS definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='basebackup_shadow' AND c.relname IN ('from_builtin','from_group','from_overload','from_named','from_scalar','from_record') ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "definition"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "from_builtin",
+              " SELECT datid,\n    param5\n   FROM pg_stat_get_progress_info('BASEBACKUP'::text) t(sender, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20);"
+            ],
+            [
+              "from_group",
+              " SELECT param5,\n    bytes,\n    ordinality\n   FROM ROWS FROM(pg_stat_get_progress_info('BASEBACKUP'::text), basebackup_shadow.pg_stat_get_progress_info(7)) WITH ORDINALITY t(pid, datid, relid, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20, sender, bytes, ordinality);"
+            ],
+            [
+              "from_named",
+              " SELECT bytes\n   FROM basebackup_shadow.report() t(source, bytes);"
+            ],
+            [
+              "from_overload",
+              " SELECT bytes\n   FROM basebackup_shadow.pg_stat_get_progress_info(7) t(sender, bytes);"
+            ],
+            [
+              "from_record",
+              " SELECT bytes,\n    ordinality\n   FROM ROWS FROM(basebackup_shadow.counters() AS (sender integer, bytes bigint), generate_series(1, 2)) WITH ORDINALITY t(sender, bytes, generate_series, ordinality);"
+            ],
+            [
+              "from_scalar",
+              " SELECT t,\n    ordinality\n   FROM generate_series(1, 2) WITH ORDINALITY t(t, ordinality);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "function_view_definitions"
+    },
+    {
       "sql": "SET LOCAL search_path=basebackup_shadow,pg_catalog",
       "command_tags": [
         "SET"

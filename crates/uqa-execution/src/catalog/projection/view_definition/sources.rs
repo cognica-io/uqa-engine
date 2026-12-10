@@ -8,10 +8,11 @@
 
 use uqa_sql::ast::JoinKind;
 use uqa_sql::catalog::query_layout::{relation_alias, JoinQualification, JoinSource};
-use uqa_sql::plan::{QueryPlan, SourcePlan, TableFunctionPlan};
+use uqa_sql::plan::{QueryPlan, SourcePlan};
 
 use super::{query_columns, quote_ident, Column, Deparser, RelationIdentity, SQLError, Scope};
 
+mod functions;
 #[cfg(test)]
 mod tests;
 
@@ -115,49 +116,15 @@ impl Deparser<'_> {
                     .collect();
                 (names, alias.clone(), alias, column_aliases)
             }
-            SourcePlan::Function {
-                name,
-                output_name,
-                alias,
-                column_aliases,
-                ordinality,
-                ..
-            } => {
-                let output = if output_name.is_empty() {
-                    name.rsplit('.').next().unwrap_or(name)
-                } else {
-                    output_name
-                };
-                let alias = alias.clone().unwrap_or_else(|| output.into());
-                let mut names = vec![output.to_string()];
-                if *ordinality {
-                    names.push("ordinality".into());
-                }
-                (names, alias.clone(), alias, column_aliases)
-            }
-            SourcePlan::FunctionGroup {
-                functions,
-                alias,
-                column_aliases,
-                ordinality,
-            } => {
-                let mut names = functions
-                    .iter()
-                    .flat_map(|function| {
-                        if function.column_aliases.is_empty() {
-                            vec![function.output_name.clone()]
-                        } else {
-                            function.column_aliases.clone()
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                if *ordinality {
-                    names.push("ordinality".into());
-                }
-                let alias = alias
-                    .clone()
-                    .unwrap_or_else(|| functions[0].output_name.clone());
-                (names, alias.clone(), alias, column_aliases)
+            SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
+                let (qualifier, names) = self.range_columns(source)?;
+                return Ok(source_scope_columns(
+                    source,
+                    scope,
+                    names,
+                    (qualifier.into(), qualifier.into()),
+                    &[],
+                ));
             }
             SourcePlan::Join { .. } => return self.join_columns(source, scope),
         };
@@ -269,67 +236,10 @@ impl Deparser<'_> {
                 Ok(rendered)
             }
             SourcePlan::Join { .. } => self.join(source, scope, subqueries, false),
-            SourcePlan::Function {
-                name,
-                binding,
-                args,
-                alias,
-                column_aliases,
-                column_types,
-                ordinality,
-                ..
-            } => {
-                let mut rendered =
-                    self.function(name, binding.as_ref(), args, scope, subqueries)?;
-                if *ordinality {
-                    rendered.push_str(" WITH ORDINALITY");
-                }
-                let alias = alias
-                    .as_deref()
-                    .unwrap_or_else(|| name.rsplit('.').next().unwrap_or(name));
-                function_alias(&mut rendered, Some(alias), column_aliases, column_types);
-                Ok(rendered)
-            }
-            SourcePlan::FunctionGroup {
-                functions,
-                alias,
-                column_aliases,
-                ordinality,
-            } => {
-                let functions = functions
-                    .iter()
-                    .map(|function| self.table_function(function, scope, subqueries))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let mut rendered = format!("ROWS FROM({})", functions.join(", "));
-                if *ordinality {
-                    rendered.push_str(" WITH ORDINALITY");
-                }
-                relation_alias(&mut rendered, alias.as_deref(), column_aliases);
-                Ok(rendered)
+            SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
+                self.range_source(source, scope, subqueries)
             }
         }
-    }
-
-    fn table_function(
-        &self,
-        function: &TableFunctionPlan,
-        scope: &Scope,
-        subqueries: &[QueryPlan],
-    ) -> Result<String, SQLError> {
-        let mut rendered = self.function(
-            &function.name,
-            function.binding.as_ref(),
-            &function.args,
-            scope,
-            subqueries,
-        )?;
-        function_alias(
-            &mut rendered,
-            None,
-            &function.column_aliases,
-            &function.column_types,
-        );
-        Ok(rendered)
     }
 
     fn join(
@@ -503,32 +413,6 @@ pub fn source_count(source: &SourcePlan) -> usize {
         SourcePlan::Join { left, right, .. } => source_count(left) + source_count(right),
         _ => 1,
     }
-}
-
-fn function_alias(
-    rendered: &mut String,
-    alias: Option<&str>,
-    columns: &[String],
-    types: &[String],
-) {
-    if types.is_empty() {
-        relation_alias(rendered, alias, columns);
-        return;
-    }
-    if let Some(alias) = alias {
-        rendered.push(' ');
-        rendered.push_str(&quote_ident(alias));
-    }
-    rendered.push('(');
-    rendered.push_str(
-        &columns
-            .iter()
-            .zip(types)
-            .map(|(name, ty)| format!("{} {ty}", quote_ident(name)))
-            .collect::<Vec<_>>()
-            .join(", "),
-    );
-    rendered.push(')');
 }
 
 fn column_relation(
