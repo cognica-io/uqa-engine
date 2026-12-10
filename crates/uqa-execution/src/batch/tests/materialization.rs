@@ -7,6 +7,40 @@
 use super::*;
 
 #[test]
+fn repeated_borrowed_rows_allocate_only_their_owned_keys_and_values() {
+    let columns = (0..24).map(|n| format!("field_{n}")).collect::<Vec<_>>();
+    let values = (0..24).map(Value::Int).collect::<Vec<_>>();
+    let borrowed = values.iter().collect::<Vec<_>>();
+    let mut projection = columns
+        .iter()
+        .cloned()
+        .zip(columns.iter().rev().cloned())
+        .collect::<Vec<_>>();
+    projection.push((columns[0].clone(), columns[1].clone()));
+    projection.push(("missing".into(), "absent".into()));
+    let schema = RowSchema::select(&RowSchema::new(columns.clone()), &projection);
+    let materializer = ResultRowMaterializer::new(schema);
+    let mut first = materializer.materialize_borrowed(&borrowed);
+    for (index, name) in columns.iter().enumerate().skip(1) {
+        assert_eq!(first[name], values[values.len() - index - 1]);
+    }
+    assert_eq!(first[&columns[0]], values[1]);
+    assert_eq!(first["missing"], Value::Null);
+
+    let mut owned = None;
+    let copy = allocation_counter::measure(|| owned = Some(first.clone()));
+    let mut next = None;
+    let collect = allocation_counter::measure(|| {
+        next = Some(materializer.materialize_borrowed(&borrowed));
+    });
+    assert_eq!(next, owned);
+    assert_eq!(collect.count_total, copy.count_total);
+    assert_eq!(collect.bytes_total, copy.bytes_total);
+    first.clear();
+    assert_eq!(next.unwrap().len(), projection.len() - 1);
+}
+
+#[test]
 fn named_fragmented_output_copies_only_selected_shared_values() {
     let source = RowSchema::new(vec!["selected".into(), "unused".into()]);
     let source = RowSchema::append(&source, &["metadata".into()]);
