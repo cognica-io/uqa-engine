@@ -308,15 +308,7 @@ impl RelationMaintenance for Engine {
                 return Ok(false);
             };
             if !table.partitioned {
-                if options.full() {
-                    engine.prepare_storage_maintenance_writer()?;
-                    uqa_execution::maintenance::rewrite_full_vacuum_table(
-                        &engine.vacuum_execution_context(),
-                        &table.name,
-                    )?;
-                } else {
-                    engine.vacuum_heap(&table.name, options.index_cleanup)?;
-                }
+                engine.vacuum_heap(&table.name, options)?;
             }
             Ok(true)
         })

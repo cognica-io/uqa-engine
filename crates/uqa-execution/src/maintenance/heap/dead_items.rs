@@ -67,7 +67,7 @@ impl<'a, 'heap> DeadItems<'a, 'heap> {
                 let Some(visibility) = self.heap.visibility else {
                     continue;
                 };
-                if !visibility.aborted_installation(location, record, self.reads)? {
+                if !visibility.removable(location, record, self.reads)? {
                     continue;
                 }
                 if self.indexed

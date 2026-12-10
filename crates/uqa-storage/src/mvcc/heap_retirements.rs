@@ -17,15 +17,34 @@ use uqa_core::{
 
 /// The current table generation owns these slots. Savepoints and committed backup cuts retain the root with the documents they select.
 #[derive(Clone)]
-pub struct HeapRetirements(RetainedMap<TupleLocation, NonZeroU32>);
+pub struct HeapRetirements(RetainedMap<TupleLocation, HeapRetirement>);
 
-pub type CapturedHeapRetirements = RetainedMapSnapshot<TupleLocation, NonZeroU32>;
+pub type CapturedHeapRetirements = RetainedMapSnapshot<TupleLocation, HeapRetirement>;
+
+/// The retiring SQL transaction and whether its database history still admits readers. Restore starts a fresh history even when SQL XIDs coincide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeapRetirement {
+    Current(NonZeroU32),
+    Restored(NonZeroU32),
+}
+
+impl HeapRetirement {
+    pub const fn xid(self) -> NonZeroU32 {
+        match self {
+            Self::Current(xid) | Self::Restored(xid) => xid,
+        }
+    }
+}
 
 /// Fixed-width addresses in the catalog transaction that publishes the row change.
 pub struct HeapRetirementKeys(String);
 
+pub type HeapRetirementLocations<'a> =
+    Box<dyn Iterator<Item = StorageBackendResult<TupleLocation>> + 'a>;
+
 impl HeapRetirementKeys {
     const FAMILY: &'static str = "uqa.storage.heap_retirement.v1:";
+    const HISTORY_DIGITS: usize = 2 * size_of::<u128>();
     const BLOCK_DIGITS: usize = 2 * size_of::<u32>();
     const OFFSET_DIGITS: usize = 2 * size_of::<u16>();
 
@@ -54,7 +73,7 @@ impl HeapRetirementKeys {
         )
     }
 
-    pub(crate) fn location(&self, key: &str) -> StorageBackendResult<TupleLocation> {
+    pub fn location(&self, key: &str) -> StorageBackendResult<TupleLocation> {
         key.strip_prefix(self.prefix())
             .filter(|suffix| suffix.len() == Self::BLOCK_DIGITS + Self::OFFSET_DIGITS)
             .and_then(|suffix| suffix.split_at_checked(Self::BLOCK_DIGITS))
@@ -67,21 +86,65 @@ impl HeapRetirementKeys {
             .ok_or_else(|| StorageBackendError::Other("invalid retired heap slot address".into()))
     }
 
+    /// Reclaim only proofs whose physical header has already been pruned. A retained cursor can release its bounded read before each deletion.
+    pub fn reclaim(
+        &self,
+        catalog: &dyn crate::CatalogFacade,
+        control: &StorageReadControl,
+        mut pruned: impl FnMut(TupleLocation) -> StorageBackendResult<bool>,
+    ) -> StorageBackendResult<()> {
+        for location in catalog.heap_retirement_locations(self, control)? {
+            control.check()?;
+            let location = location?;
+            if pruned(location)? {
+                catalog.delete_metadata(&self.key(location))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn locations<'a>(
+        &'a self,
+        mut rows: crate::catalog::text_input::CatalogTextInput,
+    ) -> HeapRetirementLocations<'a> {
+        use crate::catalog::text_input::CatalogTextStep;
+        Box::new(std::iter::from_fn(move || loop {
+            match rows.advance() {
+                Ok(CatalogTextStep::Pending) => (),
+                Ok(CatalogTextStep::Row(row)) => return Some(self.location(&row.name)),
+                Ok(CatalogTextStep::Complete) => return None,
+                Err(error) => return Some(Err(error)),
+            }
+        }))
+    }
+
     pub fn record(
         &self,
         catalog: &dyn crate::CatalogFacade,
         location: TupleLocation,
         xid: NonZeroU32,
+        history: Option<super::DatabaseId>,
     ) -> StorageBackendResult<()> {
-        catalog.set_metadata(&self.key(location), &xid.to_string())
+        let value = history.map_or_else(
+            || xid.to_string(),
+            |id| {
+                format!(
+                    "{:0width$x}/{xid}",
+                    u128::from_be_bytes(id.as_bytes()),
+                    width = Self::HISTORY_DIGITS
+                )
+            },
+        );
+        catalog.set_metadata(&self.key(location), &value)
     }
 
     pub fn read(
         &self,
         catalog: &dyn crate::CatalogFacade,
         location: TupleLocation,
+        history: Option<super::DatabaseId>,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<Option<NonZeroU32>> {
+    ) -> StorageBackendResult<Option<HeapRetirement>> {
         control.check()?;
         let limits = crate::catalog::input::CatalogInputLimits {
             maximum_key_bytes: control.memory().limit(),
@@ -90,8 +153,34 @@ impl HeapRetirementKeys {
         catalog
             .get_metadata_with_control(&self.key(location), limits, control)?
             .map(|text| {
-                text.parse::<NonZeroU32>()
-                    .map_err(|error| StorageBackendError::backend("decode heap retirement", error))
+                let error = |error| StorageBackendError::backend("decode heap retirement", error);
+                let (owner, xid) = match text.split_once('/') {
+                    Some((owner, xid)) if owner.len() == Self::HISTORY_DIGITS => (
+                        Some(super::DatabaseId::from_bytes(
+                            u128::from_str_radix(owner, 16)
+                                .map_err(error)?
+                                .to_be_bytes(),
+                        )),
+                        xid,
+                    ),
+                    Some(_) => {
+                        return Err(StorageBackendError::Other(
+                            "invalid heap retirement database identifier".into(),
+                        ))
+                    }
+                    None => (None, text.as_str()),
+                };
+                let xid = xid.parse::<NonZeroU32>().map_err(error)?;
+                Ok(
+                    if owner
+                        .zip(history)
+                        .is_some_and(|(written, current)| written != current)
+                    {
+                        HeapRetirement::Restored(xid)
+                    } else {
+                        HeapRetirement::Current(xid)
+                    },
+                )
             })
             .transpose()
     }
@@ -113,8 +202,16 @@ impl HeapRetirements {
         location: TupleLocation,
         xid: NonZeroU32,
     ) -> StorageBackendResult<impl FnOnce() + '_> {
+        self.prepare_retirement(location, HeapRetirement::Current(xid))
+    }
+
+    fn prepare_retirement(
+        &mut self,
+        location: TupleLocation,
+        retirement: HeapRetirement,
+    ) -> StorageBackendResult<impl FnOnce() + '_> {
         let insertion = match self.0.get(&location) {
-            Some(previous) if *previous == xid => None,
+            Some(previous) if *previous == retirement => None,
             Some(_) => {
                 return Err(StorageBackendError::Other(
                     "heap slot already has a different retiring transaction".into(),
@@ -124,9 +221,14 @@ impl HeapRetirements {
         };
         Ok(move || {
             if let Some(insertion) = insertion {
-                insertion.publish(xid);
+                insertion.publish(retirement);
             }
         })
+    }
+
+    pub fn remove(&mut self, location: TupleLocation) -> StorageBackendResult<()> {
+        self.0.remove(&location)?;
+        Ok(())
     }
 
     pub fn clear(&mut self) {
@@ -167,7 +269,7 @@ impl HeapRetirements {
                         "duplicate retired heap slot in table image".into(),
                     ));
                 }
-                self.prepare(location, xid)?();
+                self.prepare_retirement(location, HeapRetirement::Restored(xid))?();
                 Ok(self)
             },
         )?)

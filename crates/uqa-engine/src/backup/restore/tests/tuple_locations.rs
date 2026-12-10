@@ -259,10 +259,15 @@ fn retired_heap_slots(
             let writer = match &table.tuple_versions {
                 TableTupleVersions::Memory(_) => rows.get(&location).copied(),
                 TableTupleVersions::Persistent { .. } => keys
-                    .read(db.storage.catalog.as_deref().unwrap(), location, &control)
+                    .read(
+                        db.storage.catalog.as_deref().unwrap(),
+                        location,
+                        table.tuple_versions.retirement_history(&control).unwrap(),
+                        &control,
+                    )
                     .unwrap(),
             };
-            writer.map(|xid| (location, xid))
+            writer.map(|retirement| (location, retirement.xid()))
         })
         .collect()
 }
@@ -801,12 +806,7 @@ fn vacuum_keeps_live_origins_and_prunes_rolled_back_indexed_versions_through_res
                 let rows = originals.get().unwrap().map(|(location, origin)| {
                     let current =
                         metadata(db, origin.document).and_then(DocumentMetadata::tuple_location);
-                    (
-                        read(location)
-                            .filter(|record| record.mark().is_some())
-                            .and_then(uqa_storage::mvcc::TupleVersionRecord::origin),
-                        current,
-                    )
+                    (read(location), current)
                 });
                 (
                     rows,
@@ -817,11 +817,16 @@ fn vacuum_keeps_live_origins_and_prunes_rolled_back_indexed_versions_through_res
     let originals = originals.into_inner().unwrap();
     assert_eq!(
         before,
-        originals.map(|(location, _)| (None, Some(location)))
+        originals.map(|(location, origin)| (
+            Some(TupleVersionRecord::Installed(origin)),
+            Some(location)
+        ))
     );
-    for (entry, (_, origin)) in after[..3].iter().zip(&originals) {
-        assert_eq!(entry.0, Some(*origin));
-    }
+    let locked = after[0].0.unwrap();
+    assert_eq!(locked.origin(), Some(originals[0].1));
+    assert!(locked.mark().is_some());
+    assert_eq!(after[1].0, Some(TupleVersionRecord::Dead));
+    assert_eq!(after[2].0, Some(TupleVersionRecord::Dead));
     assert_eq!(after[0].1, Some(originals[0].0));
     assert!(after[1].1.is_some() && after[1].1 != Some(originals[1].0));
     assert_eq!(after[2].1, None);
@@ -1069,7 +1074,7 @@ fn heap_retirements_follow_the_table_generation_through_ddl(#[case] provider: Pr
                 let previous = original.get().unwrap().0;
                 for (namespace, location) in [(old, previous), (current, replacement)] {
                     assert!(uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace)
-                        .read(catalog, location, &control)
+                        .read(catalog, location, None, &control)
                         .unwrap()
                         .is_none());
                 }
@@ -1082,6 +1087,58 @@ fn heap_retirements_follow_the_table_generation_through_ddl(#[case] provider: Pr
     assert!(before.1.contains_key(&neighbor));
     assert!(after.0.is_empty());
     assert_eq!(after.1, before.1);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn backups_follow_vacuum_of_committed_heap_retirements(
+    #[case] provider: Provider,
+    #[values(false, true)] full: bool,
+) {
+    let obsolete = std::cell::OnceCell::new();
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id int PRIMARY KEY,n int); INSERT INTO located VALUES (1,10),(2,20),(3,30)", &[]).unwrap();
+            obsolete.set([location(db, 1), location(db, 2)]).unwrap();
+            db.sql(
+                "UPDATE located SET n=11 WHERE id=1; DELETE FROM located WHERE id=2",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                if full {
+                    "VACUUM FULL located"
+                } else {
+                    "VACUUM (INDEX_CLEANUP ON) located"
+                },
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let obsolete = *obsolete.get().unwrap();
+            let current = db
+                .sql("SELECT id,n,xmin FROM located ORDER BY id", &[])
+                .unwrap()
+                .rows;
+            (
+                current,
+                retired_heap_slots(db, "located", obsolete),
+                heap_and_rows(db).0,
+            )
+        },
+    );
+    assert_eq!(before.0, after.0);
+    assert_eq!(before.1.len(), 2);
+    assert!(after.1.is_empty());
+    assert_eq!(before.2.len(), 4);
+    assert_eq!(after.2.len(), 2);
 }
 
 #[rstest::rstest]
@@ -2129,7 +2186,12 @@ fn empty_table_restores_its_tuple_allocation_floor(#[case] provider: Provider) {
     db.add_document("located", 0, document(1)).unwrap();
     let deleted = location(&db, 0);
     let parent = capture(&db, &repo, None);
+    // Move the source XID beyond a fresh database's first reader.
+    for _ in 0..16 {
+        db.row_locks.allocate_transaction_xid().unwrap();
+    }
     db.delete_document("located", 0).unwrap();
+    let retired = retired_heap_slots(&db, "located", [deleted])[&deleted];
     let incremental = capture(&db, &repo, Some(parent.backup()));
     let full = capture(&db, &repo, None);
     let control = StorageReadControl::with_limit(32 << 20);
@@ -2148,6 +2210,24 @@ fn empty_table_restores_its_tuple_allocation_floor(#[case] provider: Provider) {
         prepare(&mut job);
         let restored = job.publish().unwrap();
         assert!(metadata(&restored, 0).is_none());
+        let held = restored
+            .row_locks
+            .activate_transaction_snapshot(restored.session_id, None, None)
+            .unwrap()
+            .retain();
+        let first = restored.row_locks.allocate_transaction_xid().unwrap();
+        assert!(
+            first < retired.get(),
+            "fresh reader already passed the archived XID"
+        );
+        for xid in first + 1..=retired.get() {
+            assert_eq!(restored.row_locks.allocate_transaction_xid().unwrap(), xid);
+        }
+        assert!(physical_record(&restored, deleted).is_some());
+        restored.sql("VACUUM located", &[]).unwrap();
+        assert_eq!(physical_record(&restored, deleted), None);
+        assert!(retired_heap_slots(&restored, "located", [deleted]).is_empty());
+        drop(held);
         restored.add_document("located", 0, document(2)).unwrap();
         location(&restored, 0)
     });

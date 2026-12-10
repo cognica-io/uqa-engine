@@ -22,7 +22,7 @@ use uqa_sql::{
         vacuum::{Parameter, Phase},
         ProgressCommand,
     },
-    maintenance::IndexCleanup,
+    maintenance::{IndexCleanup, VacuumOptions},
     semantics::parameters::catalog::MAINTENANCE_WORK_MEM_SETTING,
 };
 use uqa_storage::{
@@ -120,7 +120,7 @@ impl Engine {
     pub(crate) fn vacuum_heap(
         &self,
         name: &str,
-        index_cleanup: IndexCleanup,
+        options: &VacuumOptions,
     ) -> StorageBackendResult<()> {
         let table = self
             .require_table(name)
@@ -133,19 +133,30 @@ impl Engine {
             .kilobyte_setting_bytes(MAINTENANCE_WORK_MEM_SETTING)
             .map_err(|error| StorageBackendError::backend("VACUUM memory setting", error))?;
         let reads = retained.with_memory_limit(limit);
-        let progress =
-            SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?;
+        let progress = if options.full() {
+            None
+        } else {
+            SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?
+        };
         let rows = self.collect_vacuum_heap(
             name,
             &table,
-            index_cleanup,
+            options.index_cleanup,
             progress
                 .as_ref()
                 .map(|observer| observer as &dyn VacuumProgress),
             &reads,
         )?;
         self.prepare_storage_maintenance_writer()?;
-        self.record_relation_population(name, &table, rows, &reads)
+        self.reclaim_heap_retirements(&table, &reads)?;
+        if options.full() {
+            uqa_execution::maintenance::rewrite_full_vacuum_table(
+                &self.vacuum_execution_context(),
+                name,
+            )
+        } else {
+            self.record_relation_population(name, &table, rows, &reads)
+        }
     }
 
     fn collect_vacuum_heap(
@@ -198,6 +209,7 @@ impl Engine {
                         Some(HeapRetirementView::Catalog {
                             keys: HeapRetirementKeys::for_table(namespace),
                             catalog: Arc::clone(&reader.catalog),
+                            history: table.tuple_versions.retirement_history(reads)?,
                         }),
                     )
                 } else {
@@ -219,6 +231,7 @@ impl Engine {
                             documents: Arc::clone(&documents),
                             retirements,
                             running: gate.running_transactions(reads)?,
+                            horizon: gate.heap_removal_horizon(reads)?,
                         })
                     })
                     .transpose()?;

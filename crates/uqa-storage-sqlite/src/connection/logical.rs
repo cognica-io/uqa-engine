@@ -56,6 +56,10 @@ impl MultiXactStore for ManagedConnection {
 }
 
 impl TupleVersionDirectory for ManagedConnection {
+    fn history(&self, control: &StorageReadControl) -> StorageBackendResult<Option<DatabaseId>> {
+        self.with_tuple_header_store(control, |store| store.history(control))
+    }
+
     fn install_record(
         &self,
         table: DocumentIdNamespace,

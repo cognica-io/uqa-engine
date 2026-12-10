@@ -306,9 +306,13 @@ impl Engine {
                 let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
                     SQLError::Internal("persistent table has no catalog session".into())
                 })?;
+                let history = state
+                    .tuple_versions
+                    .retirement_history(&control)
+                    .map_err(storage_error)?;
                 let result = write()?;
                 uqa_storage::mvcc::HeapRetirementKeys::for_table(state.document_id_namespace())
-                    .record(catalog, location, retired.xid)
+                    .record(catalog, location, retired.xid, history)
                     .map_err(storage_error)?;
                 Ok(result)
             }

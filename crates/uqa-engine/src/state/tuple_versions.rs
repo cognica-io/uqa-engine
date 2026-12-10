@@ -55,6 +55,14 @@ impl TableTupleVersions {
         }
     }
 
+    pub(crate) fn retirement_history(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<uqa_storage::mvcc::DatabaseId>> {
+        self.installations()
+            .map_or(Ok(None), |directory| directory.history(control))
+    }
+
     pub(crate) fn read_mark(
         &self,
         table: DocumentIdNamespace,
@@ -98,6 +106,46 @@ impl TableTupleVersions {
 }
 
 impl crate::Engine {
+    pub(crate) fn reclaim_heap_retirements(
+        &self,
+        table: &crate::TableState,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        if table.tuple_versions.installations().is_none() {
+            return Ok(());
+        }
+        let namespace = table.document_id_namespace();
+        let directory = self.storage.tuple_mark_writer(&table.tuple_versions)?;
+        let pruned = |location| {
+            control.check()?;
+            Ok(matches!(
+                directory.read_record(namespace, location, control)?,
+                None | Some(uqa_storage::mvcc::TupleVersionRecord::Dead)
+            ))
+        };
+        match &table.tuple_versions {
+            TableTupleVersions::Memory(_) => {
+                let retained = table.heap_retirements.read().capture(control)?;
+                for (&location, _) in retained.iter() {
+                    if pruned(location)? {
+                        table
+                            .heap_retirements
+                            .write_with_control(control)?
+                            .remove(location)?;
+                    }
+                }
+                Ok(())
+            }
+            TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    StorageBackendError::Other("persistent table has no catalog session".into())
+                })?;
+                uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace)
+                    .reclaim(catalog, control, pruned)
+            }
+        }
+    }
+
     pub(crate) fn clear_heap_retirements(
         &self,
         table: &crate::TableState,

@@ -234,6 +234,14 @@ pub enum HeapPrune {
 
 /// Physical installations retain their origins after rollback and remain visible to maintenance and backup.
 pub trait TupleVersionDirectory: Send + Sync {
+    /// Database history that owns SQL XIDs written through this directory. Memory restores mark imported retirements at decode time.
+    fn history(
+        &self,
+        _control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<super::DatabaseId>> {
+        Ok(None)
+    }
+
     fn install_record(
         &self,
         table: DocumentIdNamespace,

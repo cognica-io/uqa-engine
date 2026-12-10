@@ -47,7 +47,10 @@ mod session;
 #[cfg(test)]
 mod test_support;
 mod tombstones;
-pub use heap_retirements::{CapturedHeapRetirements, HeapRetirementKeys, HeapRetirements};
+pub use heap_retirements::{
+    CapturedHeapRetirements, HeapRetirement, HeapRetirementKeys, HeapRetirementLocations,
+    HeapRetirements,
+};
 mod tuple_marks;
 pub use tuple_marks::{
     CapturedTupleVersions, HeapPrune, MemoryTupleVersions, PreparedTupleRetirement,

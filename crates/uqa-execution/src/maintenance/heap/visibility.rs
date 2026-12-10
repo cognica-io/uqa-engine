@@ -18,6 +18,7 @@ pub enum HeapRetirementView {
     Memory(Budgeted<CapturedHeapRetirements>),
     Catalog {
         keys: HeapRetirementKeys,
+        history: Option<uqa_storage::mvcc::DatabaseId>,
         catalog: Arc<dyn CatalogFacade>,
     },
 }
@@ -25,12 +26,13 @@ pub enum HeapRetirementView {
 pub struct HeapVisibility {
     pub documents: Arc<dyn DocumentStore>,
     pub retirements: HeapRetirementView,
+    pub horizon: crate::row_locks::HeapRemovalHorizon,
     pub running: BudgetedHashSet<u32>,
 }
 
 impl HeapVisibility {
-    /// An installed version can be absent from the committed rows while its transaction is running, after a committed retirement, or after rollback. Only the last case is removable regardless of older readers.
-    pub(super) fn aborted_installation(
+    /// An installed version can be absent from the committed rows while its transaction is running, after a committed retirement, or after rollback. Rollback is immediately removable. A committed retirement must precede the oldest protected transaction or snapshot.
+    pub(super) fn removable(
         &self,
         location: TupleLocation,
         record: TupleVersionRecord,
@@ -39,24 +41,28 @@ impl HeapVisibility {
         let Some(origin) = record.origin() else {
             return Ok(false);
         };
-        let Some(xmin) = origin.xmin else {
-            return Ok(false);
-        };
-        if self.running.contains(&xmin)
-            || self
-                .documents
-                .get_metadata(origin.document)?
-                .and_then(DocumentMetadata::tuple_location)
-                == Some(location)
+        if self
+            .documents
+            .get_metadata(origin.document)?
+            .and_then(DocumentMetadata::tuple_location)
+            == Some(location)
         {
             return Ok(false);
         }
         let retired = match &self.retirements {
             HeapRetirementView::Memory(root) => root.get(&location).copied(),
-            HeapRetirementView::Catalog { keys, catalog } => {
-                keys.read(catalog.as_ref(), location, reads)?
-            }
+            HeapRetirementView::Catalog {
+                keys,
+                history,
+                catalog,
+            } => keys.read(catalog.as_ref(), location, *history, reads)?,
         };
-        Ok(retired.is_none())
+        Ok(match retired {
+            Some(uqa_storage::mvcc::HeapRetirement::Restored(_)) => true,
+            Some(uqa_storage::mvcc::HeapRetirement::Current(xid)) => self.horizon.permits(xid),
+            None => origin
+                .xmin
+                .is_some_and(|xmin| !self.running.contains(&xmin)),
+        })
     }
 }

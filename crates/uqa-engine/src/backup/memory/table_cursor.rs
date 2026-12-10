@@ -270,7 +270,7 @@ impl TableCursor {
             self.stage = Stage::Complete;
             return Ok(NativeImageStep::Complete);
         };
-        let reader = ImageReader::from_bytes(xid.get().to_le_bytes(), control)?
+        let reader = ImageReader::from_bytes(xid.xid().get().to_le_bytes(), control)?
             .with_source_control(Some(&self.table.control), control)?;
         self.tuple_location = Some(location);
         self.emit(

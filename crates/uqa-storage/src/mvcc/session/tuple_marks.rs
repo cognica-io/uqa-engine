@@ -54,6 +54,13 @@ fn write_conflict(error: &StorageBackendError) -> bool {
 }
 
 impl crate::mvcc::TupleVersionDirectory for VersionedKeyValueStore {
+    fn history(
+        &self,
+        _control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<crate::mvcc::DatabaseId>> {
+        Ok(Some(self.persistence.database_id()))
+    }
+
     fn install_record(
         &self,
         table: DocumentIdNamespace,

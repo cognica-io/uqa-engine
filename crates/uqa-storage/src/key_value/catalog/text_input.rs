@@ -130,7 +130,7 @@ pub(in crate::key_value) fn select_metadata(
     Ok(super::schema_table::metadata_key(key)?.starts_with(prefix))
 }
 
-fn decode_metadata(
+pub(super) fn decode_metadata(
     key: &[u8],
     value: &[u8],
     control: &StorageReadControl,

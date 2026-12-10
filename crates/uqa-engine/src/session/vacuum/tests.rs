@@ -497,3 +497,134 @@ fn vacuum_protects_released_savepoints_and_reads_the_current_committed_rows(
     assert_eq!(read(), Some(header));
     worker.sql("COMMIT", &[]).unwrap();
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn vacuum_defers_committed_deletes_until_the_last_old_snapshot_is_released(
+    #[case] provider: Provider,
+    #[values(false, true)] cursor: bool,
+) {
+    use uqa_storage::mvcc::TupleVersionRecord;
+    let dir = tempfile::tempdir().unwrap();
+    let worker = provider.open(&dir.path().join("db"));
+    worker.sql("CREATE TABLE pinned_heap(id int PRIMARY KEY); INSERT INTO pinned_heap VALUES (11),(22)", &[]).unwrap();
+    let name = worker
+        .lookup_visible_table_reference("pinned_heap")
+        .unwrap()
+        .unwrap();
+    let table = worker.require_table(&name).unwrap();
+    let slot = worker
+        .get_query_document_metadata(&name, 11)
+        .unwrap()
+        .unwrap()
+        .tuple_location()
+        .unwrap();
+    let snapshot = worker.new_session().unwrap();
+    snapshot.sql("SET track_activities=off", &[]).unwrap();
+    let select = "SELECT id FROM pinned_heap WHERE id=11";
+    if cursor {
+        snapshot
+            .sql(
+                "BEGIN; DECLARE old_row CURSOR FOR SELECT id FROM pinned_heap WHERE id=11",
+                &[],
+            )
+            .unwrap();
+    } else {
+        snapshot
+            .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+            .unwrap();
+        snapshot.sql(select, &[]).unwrap();
+    }
+    worker
+        .sql("DELETE FROM pinned_heap WHERE id=11", &[])
+        .unwrap();
+    let reads = StorageReadControl::with_limit(4 << 20);
+    let marks = worker
+        .storage
+        .tuple_mark_writer(&table.tuple_versions)
+        .unwrap();
+    let read = || {
+        marks
+            .read_record(table.document_id_namespace(), slot, &reads)
+            .unwrap()
+    };
+    let header = read().unwrap();
+    assert!(header.mark().is_some());
+    worker
+        .sql("VACUUM (INDEX_CLEANUP ON) pinned_heap", &[])
+        .unwrap();
+    assert_eq!(read(), Some(header));
+    assert_eq!(
+        snapshot
+            .sql(
+                if cursor {
+                    "FETCH NEXT FROM old_row"
+                } else {
+                    select
+                },
+                &[]
+            )
+            .unwrap()
+            .value_at(0, 0),
+        Some(&Value::Int(11))
+    );
+    snapshot
+        .sql(if cursor { "CLOSE old_row" } else { "COMMIT" }, &[])
+        .unwrap();
+    worker
+        .sql("VACUUM (INDEX_CLEANUP OFF) pinned_heap", &[])
+        .unwrap();
+    assert_eq!(read(), Some(TupleVersionRecord::Dead));
+    worker
+        .sql("VACUUM (INDEX_CLEANUP ON) pinned_heap", &[])
+        .unwrap();
+    assert_eq!(read(), None);
+    if cursor {
+        snapshot.sql("COMMIT", &[]).unwrap();
+    }
+    assert_eq!(
+        worker
+            .sql("SELECT id FROM pinned_heap", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&Value::Int(22))
+    );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn full_vacuum_keeps_rows_visible_to_a_snapshot_taken_on_another_table(#[case] provider: Provider) {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = provider.open(&dir.path().join("db"));
+    worker.sql("CREATE TABLE source_rows(id int PRIMARY KEY); INSERT INTO source_rows VALUES (1),(2),(3); CREATE TABLE anchor(id int); INSERT INTO anchor VALUES (1)", &[]).unwrap();
+    let previous = worker.new_session().unwrap();
+    previous
+        .sql(
+            "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT id FROM anchor",
+            &[],
+        )
+        .unwrap();
+    worker
+        .sql("DELETE FROM source_rows WHERE id <= 2", &[])
+        .unwrap();
+    worker.sql("VACUUM FULL source_rows", &[]).unwrap();
+    let count = "SELECT count(*) FROM source_rows";
+    assert_eq!(
+        worker.sql(count, &[]).unwrap().value_at(0, 0),
+        Some(&Value::Int(1))
+    );
+    assert_eq!(
+        previous.sql(count, &[]).unwrap().value_at(0, 0),
+        Some(&Value::Int(3))
+    );
+    previous.sql("COMMIT", &[]).unwrap();
+    worker.sql("VACUUM FULL source_rows", &[]).unwrap();
+    assert_eq!(
+        previous.sql(count, &[]).unwrap().value_at(0, 0),
+        Some(&Value::Int(1))
+    );
+}
