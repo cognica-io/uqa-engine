@@ -11,7 +11,7 @@ use uqa_engine::backup::{
 
 fn repository(database: &Path, control: &StorageReadControl) -> LocalRepository {
     LocalRepository::create(
-        &database.with_extension("repository"),
+        database.with_extension("repository"),
         Protection::Plaintext,
         BackupLimits::default(),
         control,
