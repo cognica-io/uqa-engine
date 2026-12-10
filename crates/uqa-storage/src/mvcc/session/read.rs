@@ -78,9 +78,9 @@ impl KeyValueRead for RecordRead<'_> {
                 private = private.max(Some(record.revision()));
             }
         }
-        Ok(KeyValueReadRevision::records(
+        Ok(KeyValueReadRevision::at_snapshot(
             self.database,
-            self.view.sequence(),
+            self.view.committed(),
             private,
         ))
     }

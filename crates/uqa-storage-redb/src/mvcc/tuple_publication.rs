@@ -144,14 +144,14 @@ impl Group {
         let (mut encoding, _memory) = self.encoding.into_parts();
         for entry in self.entries.iter() {
             let id = receipts::stage_allocation(self.identity, &transaction, true, |_| Ok(()))?;
-            let (receipt, _) = RedbRecordStore::prepare_commit(
+            let (publication, _) = RedbRecordStore::prepare_commit(
                 &transaction,
                 id,
                 entry.commit(),
                 &self.control,
                 Some(&mut encoding),
             )?;
-            first.get_or_insert(receipt.sequence);
+            first.get_or_insert(publication.receipt.sequence);
         }
         transaction
             .commit()

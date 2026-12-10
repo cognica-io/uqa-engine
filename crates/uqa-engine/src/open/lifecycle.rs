@@ -340,7 +340,7 @@ impl Engine {
             None => provider.open_session()?,
         };
         storage_session.validate_transaction_affinity()?;
-        let storage_version_before_restore = storage_session.backend.change_version()?;
+        let storage_version_before_restore = storage_session.backend.catalog_change_version()?;
         let shared = if share_catalog {
             self.session_from_shared_catalog(&storage_session, provider)?
         } else {
@@ -375,7 +375,7 @@ impl Engine {
                     "persistent session lost its storage backend during restore".into(),
                 )
             })?
-            .change_version()?;
+            .catalog_change_version()?;
         let epochs =
             Arc::get_mut(&mut session.epochs).expect("new session owns its catalog epoch state");
         if storage_version_before_restore == storage_version_after_restore {
@@ -652,7 +652,7 @@ impl Engine {
             restore_backend.migrate_document_storage()?;
             // A physical change monitor can advance independently of the pinned session.
             // Its value before BEGIN is a safe lower bound for the restored snapshot.
-            let version = restore_backend.change_version()?;
+            let version = restore_backend.catalog_change_version()?;
             // A clean restore remains read-only on backends that can promote a transaction, while backends without promotion reserve their writer before the atomic migration scan.
             restore_backend.begin_upgradeable_transaction()?;
             let restore_result = (|| {
@@ -703,9 +703,8 @@ impl Engine {
             engine.restore_model_caches(restore_catalog.as_ref())?;
             return Ok(engine);
         }
-        let own_read = !restore_backend.in_transaction();
-        let version_before_read = if own_read {
-            let version = restore_backend.change_version()?;
+        let version_before_read = if !restore_backend.in_transaction() {
+            let version = restore_backend.catalog_change_version()?;
             restore_backend.begin_read_transaction()?;
             restore_backend.pin_transaction_snapshot()?;
             Some(version)
@@ -727,23 +726,22 @@ impl Engine {
         engine.restore_model_caches(restore_catalog.as_ref())?;
         // Certify the generations visible to this load-only transaction.
         let cache_revisions_after = restore_catalog.cache_revisions()?;
-        let stable_restore = cache_revisions_before == cache_revisions_after;
-        if stable_restore {
+        if cache_revisions_before == cache_revisions_after {
             *engine.epochs.storage_cache_revisions.lock() = cache_revisions_after;
             let read_view_after = restore_backend.read_view_revision()?;
             if read_view_before == read_view_after {
                 *engine.epochs.seen_storage_read_view.lock() = read_view_after;
             }
-        }
-        if let Some(version) = restore_backend.change_version()?.filter(|_| stable_restore) {
-            engine
-                .epochs
-                .seen_storage_change_version
-                .store(version, std::sync::atomic::Ordering::Release);
+            if let Some(version) = restore_backend.catalog_change_version()? {
+                engine
+                    .epochs
+                    .seen_storage_change_version
+                    .store(version, std::sync::atomic::Ordering::Release);
+            }
         }
         if let Some(before) = version_before_read {
             restore_backend.rollback_transaction()?;
-            if restore_backend.change_version()? != before {
+            if restore_backend.catalog_change_version()? != before {
                 // The restored definitions belong to the pinned snapshot,
                 // even when the independent monitor saw a later commit.
                 engine.epochs.seen_storage_change_version.store(

@@ -90,6 +90,11 @@ pub(super) fn migrate(database: &Database, identity: DatabaseId) -> VersionResul
             metadata
                 .insert("sequence", sequence.to_be_bytes().as_slice())
                 .map_err(redb_error)?;
+            if sequence != current.as_u64() {
+                metadata
+                    .remove(super::codec::CATALOG_SEQUENCE)
+                    .map_err(redb_error)?;
+            }
             drop(versions);
             drop(heads);
             drop(table);

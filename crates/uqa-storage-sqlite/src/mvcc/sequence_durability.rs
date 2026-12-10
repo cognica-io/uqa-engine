@@ -4,11 +4,11 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Autonomous sequence visibility and the durable prefix required by its consumers.
+//! WAL durability shared by autonomous sequence values and physical tuple commands.
 
 use rusqlite::Connection;
 use uqa_storage::{
-    mvcc::{DatabaseId, PreparedRecordCommit},
+    mvcc::{CommitSequence, DatabaseId, PreparedRecordCommit},
     read_control::StorageReadControl,
 };
 
@@ -40,19 +40,20 @@ pub(super) fn synchronize(
     connection: &Connection,
     database: DatabaseId,
     namespace: Option<native::NativeRecordNamespace>,
+    through: Option<CommitSequence>,
     control: &StorageReadControl,
 ) -> PhysicalResult<()> {
     let current = admission::read_header(connection, database, namespace, control, |_, header| {
         Ok(header)
     })?;
-    if current.sequence_durable == current.sequence {
+    if current.sequence_durable >= through.unwrap_or(current.sequence) {
         return Ok(());
     }
     let _permit = admission::permit(connection, control)?;
     let transaction = admission::begin(connection, control)?;
     native::check_mapping(&transaction, namespace)?;
     let current = codec::header(&transaction, database)?;
-    if current.sequence_durable == current.sequence {
+    if current.sequence_durable >= through.unwrap_or(current.sequence) {
         return Ok(());
     }
     transaction.execute(

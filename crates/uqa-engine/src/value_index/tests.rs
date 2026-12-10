@@ -10,13 +10,8 @@ use uqa_storage::document_store::{Document, DocumentStore, StoredDocument};
 
 #[test]
 fn cold_scalar_constraint_probes_do_not_hydrate_indexes_after_session_refresh() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("scalar-probes.db");
-    let writer = crate::Engine::open(&path).unwrap();
-    writer.sql("CREATE TABLE probe_keys (id TEXT PRIMARY KEY, category TEXT, external_id INTEGER, UNIQUE(category, external_id))", &[]).unwrap();
-    writer.sql("INSERT INTO probe_keys SELECT 'key-' || g::text, 'group', g FROM generate_series(1, 256) AS g", &[]).unwrap();
-    let reader = writer.new_session().unwrap();
-    let assert_cold = |engine: &crate::Engine| {
+    #[track_caller]
+    fn assert_cold(engine: &crate::Engine) {
         let state = engine.try_table("probe_keys").unwrap().unwrap();
         let indexes = state.value_indexes.read();
         assert!(
@@ -24,7 +19,13 @@ fn cold_scalar_constraint_probes_do_not_hydrate_indexes_after_session_refresh() 
             "a scalar probe hydrated complete fields: {:?}",
             indexes.keys().collect::<Vec<_>>()
         );
-    };
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("scalar-probes.db");
+    let writer = crate::Engine::open(&path).unwrap();
+    writer.sql("CREATE TABLE probe_keys (id TEXT PRIMARY KEY, category TEXT, external_id INTEGER, UNIQUE(category, external_id))", &[]).unwrap();
+    writer.sql("INSERT INTO probe_keys SELECT 'key-' || g::text, 'group', g FROM generate_series(1, 256) AS g", &[]).unwrap();
+    let reader = writer.new_session().unwrap();
     assert_cold(&reader);
     reader
         .sql(

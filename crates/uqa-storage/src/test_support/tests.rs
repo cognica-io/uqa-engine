@@ -44,7 +44,7 @@ fn rejected_calls_do_not_execute_and_successful_calls_execute_once() {
     let expected = receipt();
     with_record_faults(reject, || {
         assert!(matches!(
-            commit(expected.transaction, || panic!("rejected commit ran")),
+            commit::<CommitReceipt>(expected.transaction, || panic!("rejected commit ran")),
             Err(CommitFailure::Rejected(VersionError::Memory(_)))
         ));
         assert!(matches!(
@@ -93,7 +93,7 @@ fn missing_replies_keep_identity_and_never_claim_rejection_after_execution() {
 fn native_errors_precede_reply_faults() {
     let expected = receipt();
     with_record_faults(lose_reply, || {
-        let error = commit(expected.transaction, || {
+        let error = commit::<CommitReceipt>(expected.transaction, || {
             Err(VersionError::IdentifiersExhausted.into())
         })
         .unwrap_err();

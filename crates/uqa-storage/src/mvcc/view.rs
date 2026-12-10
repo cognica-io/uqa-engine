@@ -94,6 +94,20 @@ pub trait RecordMetadataRequests {
 pub trait CommittedRecordSnapshot: Send + Sync {
     fn sequence(&self) -> CommitSequence;
 
+    /// Most recent commit that could change logical catalog or row data at this snapshot. Tuple headers and `MultiXact` members are observed independently. The default includes every record commit.
+    fn catalog_sequence(&self) -> CommitSequence {
+        self.sequence()
+    }
+
+    /// Complete durability of an observed physical tuple prefix before exposing it to a caller. Providers publishing every revision synchronously have already satisfied this boundary.
+    fn synchronize_tuple_observation(
+        &self,
+        _through: CommitSequence,
+        _control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        Ok(())
+    }
+
     /// Visit the first committed replacement of this key strictly after this retained boundary, if one exists when read. Its lease protects the intervening history. Catalog fields updated in place can consult that first replacement without following a later physical tuple. Ordinary snapshot reads and backups use the visible version.
     fn visit_following_value_bounded(
         &self,
@@ -343,6 +357,17 @@ impl<T: CommittedRecordSnapshot> CommittedRecordSnapshot for RetainedSnapshot<T>
     }
     fn sequence(&self) -> CommitSequence {
         self.snapshot.sequence()
+    }
+    fn catalog_sequence(&self) -> CommitSequence {
+        self.snapshot.catalog_sequence()
+    }
+    fn synchronize_tuple_observation(
+        &self,
+        through: CommitSequence,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        self.snapshot
+            .synchronize_tuple_observation(through, control)
     }
     fn reclamation_epoch(&self) -> Option<u64> {
         self.snapshot.reclamation_epoch()

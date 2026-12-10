@@ -98,6 +98,10 @@ impl PersistentStorageBackend for CommitDuringRestore {
         self.inner.change_version()
     }
 
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.inner.catalog_change_version()
+    }
+
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {
         self.inner.change_version_monitor_is_nonblocking()
     }
@@ -185,7 +189,7 @@ fn external_refresh_keeps_one_snapshot_when_a_writer_commits_during_restore() {
         .epochs
         .seen_storage_change_version
         .load(Ordering::Acquire);
-    assert_ne!(Some(observed), backend.change_version().unwrap());
+    assert_ne!(Some(observed), backend.catalog_change_version().unwrap());
     engine.synchronize_catalog_registries().unwrap();
     assert_eq!(
         Some(
@@ -194,7 +198,7 @@ fn external_refresh_keeps_one_snapshot_when_a_writer_commits_during_restore() {
                 .seen_storage_change_version
                 .load(Ordering::Acquire)
         ),
-        backend.change_version().unwrap(),
+        backend.catalog_change_version().unwrap(),
         "a commit racing restoration must still be observed on the next refresh"
     );
     engine.sql("INSERT INTO items VALUES (7)", &[]).unwrap();
@@ -251,7 +255,7 @@ fn initialized_session_restores_once_on_a_pinned_view_and_keeps_racing_commits_v
                 .seen_storage_change_version
                 .load(Ordering::Acquire)
         ),
-        backend.change_version().unwrap()
+        backend.catalog_change_version().unwrap()
     );
     restored.synchronize_catalog_registries().unwrap();
     assert_eq!(
@@ -261,7 +265,7 @@ fn initialized_session_restores_once_on_a_pinned_view_and_keeps_racing_commits_v
                 .seen_storage_change_version
                 .load(Ordering::Acquire)
         ),
-        backend.change_version().unwrap()
+        backend.catalog_change_version().unwrap()
     );
     assert_eq!(
         restored

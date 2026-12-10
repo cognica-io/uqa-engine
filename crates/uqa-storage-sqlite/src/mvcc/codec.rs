@@ -16,6 +16,7 @@ pub(super) struct Header {
     pub(super) receipt_limit: u64,
     pub(super) sequence: CommitSequence,
     pub(super) sequence_durable: CommitSequence,
+    pub(super) catalog_sequence: CommitSequence,
     pub(super) key_value_mapping: bool,
 }
 
@@ -66,6 +67,15 @@ pub(super) fn restoration_header(
         return Err(VersionError::InvalidRestoreIdentity.into());
     }
     let sequence = CommitSequence::from_u64(integer(bytes(row, 4)?)?);
+    let catalog_sequence = match row.get_ref(9)? {
+        ValueRef::Null => sequence,
+        _ => CommitSequence::from_u64(integer(bytes(row, 9)?)?),
+    };
+    if catalog_sequence > sequence {
+        return Err(
+            VersionError::InvalidEncoding("catalog sequence exceeds record sequence").into(),
+        );
+    }
     let sequence_durable = CommitSequence::from_u64(integer(bytes(row, 8)?)?);
     if sequence_durable > sequence {
         return Err(
@@ -84,6 +94,7 @@ pub(super) fn restoration_header(
                 ))?,
             sequence,
             sequence_durable,
+            catalog_sequence,
             key_value_mapping: match row.get::<_, i64>(5)? {
                 0 => false,
                 1 => true,

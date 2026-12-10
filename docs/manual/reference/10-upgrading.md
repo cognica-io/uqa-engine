@@ -4,6 +4,8 @@ This page covers unreleased changes alongside UQA Engine 0.7.0 and earlier relea
 
 ## Unreleased
 
+SQLite native and SQLite Key/Value use record format 71. redb uses record format 68. Opening an existing database upgrades its metadata to track SQL row and catalog revisions separately from physical tuple changes. Close other writers before upgrading and retain a pre-upgrade backup if the database must be reopened with an older binary.
+
 Applications that construct a physical SQLite catalog with `Catalog::open` and `SQLiteStorageBackend::new` keep row-lock headers and MultiXact members in a companion database named `<database>.uqa-tuple-headers-<id>`. Keep its files with the physical catalog when moving a closed database. An encrypted catalog derives a separate key for the companion. Finish active transactions before opening the database with `Engine::open`. Conversion imports row-lock headers, MultiXact membership and the allocation positions of table and system catalog rows in the same transaction. Subsequent full and incremental backups preserve these positions, including addresses covered by a retained lock.
 
 Rust callers that name privilege catalog types or enum variants must preserve `ACL` in compound identifiers. Stored catalogs and backups retain their serialized names.

@@ -36,16 +36,17 @@ use redb::{
 use uqa_storage::mvcc::{
     resolve_prepared_receipt, AutonomousRecordWriter, CommitFailure, CommitReceipt, CommitResult,
     CommitSequence, CommitStatus, CommittedRecordSnapshot, DatabaseId, PreparedRecordCommit,
-    ReceiptAcknowledgement, RetainedTransactionAllocation, StorageTransactionId, VersionError,
-    VersionResult, VersionedPersistence, DEFAULT_RECEIPT_RETENTION_LIMIT,
+    ReceiptAcknowledgement, RecordCommitPublication, RetainedTransactionAllocation,
+    StorageTransactionId, VersionError, VersionResult, VersionedPersistence,
+    DEFAULT_RECEIPT_RETENTION_LIMIT,
 };
 use uqa_storage::read_control::StorageReadControl;
 
 use crate::error::redb_error;
 use codec::{read_u64, receipt_bytes, status};
 
-/// New writers atomically publish record image digests alongside each immutable revision.
-const RECORD_FORMAT: u64 = 67;
+/// Writers distinguish logical catalog and row changes from autonomous physical tuple metadata.
+const RECORD_FORMAT: u64 = 68;
 
 const METADATA: TableDefinition<&str, &[u8]> = TableDefinition::new("uqa_mvcc_metadata");
 const HEADS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("uqa_mvcc_image_heads");
@@ -94,7 +95,7 @@ impl RedbRecordStore {
                     64 => 127,
                     65 => 255,
                     66 => 509,
-                    RECORD_FORMAT => 2045,
+                    67..=RECORD_FORMAT => 2045,
                     _ => return Err(VersionError::InvalidEncoding("unknown record format")),
                 };
                 if present != expected {
@@ -188,14 +189,14 @@ impl RedbRecordStore {
         prepared: &PreparedRecordCommit,
         control: &StorageReadControl,
         encoding: Option<&mut Vec<u8>>,
-    ) -> VersionResult<(CommitReceipt, bool)> {
+    ) -> VersionResult<(RecordCommitPublication, bool)> {
         let mut metadata = transaction.open_table(METADATA).map_err(redb_error)?;
         codec::validate_metadata(&metadata, id.database())?;
         let mut receipts = transaction.open_table(TRANSACTIONS).map_err(redb_error)?;
         if let Some(receipt) =
             resolve_prepared_receipt(status(&receipts, id)?, id, prepared.fingerprint())?
         {
-            return Ok((receipt, false));
+            return Ok((receipt.into(), false));
         }
         let mut heads = transaction.open_table(HEADS).map_err(redb_error)?;
         let current = CommitSequence::from_u64(read_u64(&metadata, "sequence")?);
@@ -231,11 +232,42 @@ impl RedbRecordStore {
         receipts
             .insert(id.allocation(), encoded_receipt.as_slice())
             .map_err(redb_error)?;
+        let previous_catalog = if sequence != current && !prepared.is_tuple_metadata() {
+            Some(codec::catalog_sequence(&metadata, current)?)
+        } else {
+            None
+        };
+        if sequence != current {
+            if prepared.is_tuple_metadata() {
+                if metadata
+                    .get(codec::CATALOG_SEQUENCE)
+                    .map_err(redb_error)?
+                    .is_none()
+                {
+                    metadata
+                        .insert(
+                            codec::CATALOG_SEQUENCE,
+                            current.as_u64().to_be_bytes().as_slice(),
+                        )
+                        .map_err(redb_error)?;
+                }
+            } else {
+                metadata
+                    .remove(codec::CATALOG_SEQUENCE)
+                    .map_err(redb_error)?;
+            }
+        }
         metadata
             .insert("sequence", sequence.as_u64().to_be_bytes().as_slice())
             .map_err(redb_error)?;
         control.cancellation().check()?;
-        Ok((receipt, true))
+        Ok((
+            RecordCommitPublication {
+                receipt,
+                previous_catalog,
+            },
+            true,
+        ))
     }
 
     fn validate_replacements(
@@ -293,11 +325,11 @@ impl AutonomousRecordWriter for RedbRecordStore {
         let transaction = self.writer()?;
         // No identity or lease leaves this native writer. Recovery can reclaim the terminal managed receipt as soon as the complete publication becomes visible.
         let id = receipts::stage_allocation(self.identity, &transaction, true, |_| Ok(()))?;
-        let (receipt, _) = Self::prepare_commit(&transaction, id, prepared, control, None)?;
+        let (publication, _) = Self::prepare_commit(&transaction, id, prepared, control, None)?;
         transaction
             .commit()
             .map_err(|error| VersionError::AutonomousCommitIndeterminate(redb_error(error)))?;
-        Ok(receipt.sequence)
+        Ok(publication.receipt.sequence)
     }
 }
 
@@ -386,6 +418,7 @@ impl VersionedPersistence for RedbRecordStore {
     ) -> VersionResult<Arc<dyn CommittedRecordSnapshot>> {
         control.cancellation().check()?;
         let mut reclamation_epoch = 0;
+        let mut catalog_sequence = CommitSequence::INITIAL;
         let lease = self.snapshots.capture(control, || {
             let transaction = self.database.begin_read().map_err(redb_error)?;
             let metadata = transaction.open_table(METADATA).map_err(redb_error)?;
@@ -395,13 +428,16 @@ impl VersionedPersistence for RedbRecordStore {
                     .open_table(identifiers::TABLE)
                     .map_err(redb_error)?,
             )?;
-            Ok(CommitSequence::from_u64(read_u64(&metadata, "sequence")?))
+            let raw = CommitSequence::from_u64(read_u64(&metadata, "sequence")?);
+            catalog_sequence = codec::catalog_sequence(&metadata, raw)?;
+            Ok(raw)
         })?;
         uqa_storage::mvcc::retain_record_snapshot(
             read::Snapshot {
                 database: Arc::clone(&self.database),
                 identity: self.identity,
                 reclamation_epoch,
+                catalog_sequence,
                 lease,
             },
             control,
@@ -465,12 +501,23 @@ impl VersionedPersistence for RedbRecordStore {
         prepared: &PreparedRecordCommit,
         control: &StorageReadControl,
     ) -> CommitResult {
+        self.commit_with_catalog_revision(id, prepared, control)
+            .map(|publication| publication.receipt)
+    }
+
+    fn commit_with_catalog_revision(
+        &self,
+        id: StorageTransactionId,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> Result<RecordCommitPublication, CommitFailure> {
         control.cancellation().check().map_err(VersionError::from)?;
         self.check_identity(id)?;
         let transaction = self.writer()?;
-        let (receipt, changed) = Self::prepare_commit(&transaction, id, prepared, control, None)?;
+        let (publication, changed) =
+            Self::prepare_commit(&transaction, id, prepared, control, None)?;
         if !changed {
-            return Ok(receipt);
+            return Ok(publication);
         }
         if let Err(error) = transaction.commit() {
             return Err(CommitFailure::Indeterminate {
@@ -478,7 +525,7 @@ impl VersionedPersistence for RedbRecordStore {
                 source: redb_error(error),
             });
         }
-        Ok(receipt)
+        Ok(publication)
     }
 
     fn commit_status(

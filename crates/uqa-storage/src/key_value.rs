@@ -704,8 +704,14 @@ pub trait KeyValueStore: Send + Sync {
     /// Report ordinary record and derived-index writes, excluding typed auxiliary notification effects. Ordinary writes remain forbidden in read-only transactions.
     fn transaction_has_written(&self) -> StorageBackendResult<bool>;
 
+    /// Generation of all committed byte records visible to this session.
     fn change_version(&self) -> StorageBackendResult<Option<u64>> {
         Ok(None)
+    }
+
+    /// Generation of the SQL data and catalog projected from those records. Providers can distinguish typed physical tuple writes from writes to this projection.
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        self.change_version()
     }
 
     /// Complete committed/private visibility identity, including savepoint undo. `None` requires consumers to use their existing refresh path. Tokens are process-local and do not replace transaction isolation or logical read observations.
@@ -716,6 +722,11 @@ pub trait KeyValueStore: Send + Sync {
     /// Receipt of this session's last successfully completed write transaction. This is not the latest database commit. A new transaction, rollback or read-only completion clears it; unsupported stores return `None`.
     fn completed_commit(&self) -> Option<crate::mvcc::CommitReceipt> {
         None
+    }
+
+    /// The completed receipt with any catalog predecessor observed by its physical writer.
+    fn completed_publication(&self) -> Option<crate::mvcc::RecordCommitPublication> {
+        self.completed_commit().map(Into::into)
     }
 
     fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {
@@ -734,6 +745,14 @@ pub trait KeyValueStore: Send + Sync {
         Err(StorageBackendError::Other(
             "transaction snapshot refresh is not supported by this KeyValue store".into(),
         ))
+    }
+
+    /// Refresh the committed rows, indexes and catalog used by SQL. Physical tuple observations have their own visibility boundary.
+    fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> StorageBackendResult<()> {
+        self.refresh_transaction_snapshot(cancellation)
     }
 
     /// Freeze transaction-private records and resolve immutable publication inputs without making them visible. The caller must finish all evaluated writes first. Repeated preparation retains the same batch; COMMIT still validates current heads and derived-effect versions, and ROLLBACK remains available. Providers without separate preparation keep their existing commit path.

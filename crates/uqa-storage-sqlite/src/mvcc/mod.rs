@@ -34,6 +34,7 @@ mod synchronization;
 #[cfg(test)]
 mod tests;
 mod tombstones;
+mod tuple_publication;
 mod version_metadata;
 mod write;
 
@@ -53,8 +54,9 @@ use std::sync::Arc;
 use rusqlite::Connection;
 use uqa_storage::mvcc::{
     AutonomousRecordWriter, CommitFailure, CommitReceipt, CommitResult, CommitSequence,
-    CommitStatus, CommittedRecordSnapshot, DatabaseId, PreparedRecordCommit, StorageTransactionId,
-    VersionError, VersionResult, VersionedPersistence,
+    CommitStatus, CommittedRecordSnapshot, DatabaseId, PreparedRecordCommit,
+    RecordCommitPublication, StorageTransactionId, VersionError, VersionResult,
+    VersionedPersistence,
 };
 use uqa_storage::read_control::StorageReadControl;
 
@@ -363,9 +365,9 @@ impl SQLiteRecordStore {
         &self,
         owner: write::CommitOwner,
         prepared: &PreparedRecordCommit,
-        deferred_sequence: bool,
+        durability: write::Durability,
         control: &StorageReadControl,
-    ) -> CommitResult {
+    ) -> Result<RecordCommitPublication, CommitFailure> {
         control.cancellation().check().map_err(VersionError::from)?;
         let _bindings = write::reserve_bindings(prepared, control)?;
         self.with_admission(control, |connection| {
@@ -375,33 +377,60 @@ impl SQLiteRecordStore {
                 owner,
                 prepared,
                 self.native,
-                deferred_sequence,
+                durability,
                 control,
                 |receipt| *self.data_commit.lock() = Some(receipt),
             ))
         })?
     }
-}
-
-impl AutonomousRecordWriter for SQLiteRecordStore {
-    fn publish(
+    fn publish_autonomous(
         &self,
         prepared: &PreparedRecordCommit,
+        durability: write::Durability,
         control: &StorageReadControl,
     ) -> VersionResult<CommitSequence> {
         self.publish_prepared(
             write::CommitOwner::Autonomous(self.identity),
             prepared,
-            false,
+            durability,
             control,
         )
-        .map(|receipt| receipt.sequence)
+        .map(|publication| publication.receipt.sequence)
         .map_err(|error| match error {
             CommitFailure::Rejected(error) => error,
             CommitFailure::Indeterminate { source, .. } => {
                 VersionError::AutonomousCommitIndeterminate(source)
             }
         })
+    }
+    fn synchronize_through(
+        &self,
+        through: Option<CommitSequence>,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        self.with_admission(control, |connection| {
+            sequence_durability::synchronize(
+                connection,
+                self.identity,
+                self.native,
+                through,
+                control,
+            )
+        })
+    }
+}
+
+impl AutonomousRecordWriter for SQLiteRecordStore {
+    fn begin_retirements(&self) -> Option<Arc<dyn uqa_storage::mvcc::TupleRetirementPublication>> {
+        Some(Arc::new(tuple_publication::Command::new(self.clone())))
+    }
+
+    fn publish(
+        &self,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> VersionResult<CommitSequence> {
+        self.publish_autonomous(prepared, write::Durability::Synchronous, control)
     }
 }
 
@@ -421,9 +450,7 @@ impl VersionedPersistence for SQLiteRecordStore {
     }
 
     fn synchronize_sequence_values(&self, control: &StorageReadControl) -> VersionResult<()> {
-        self.with_admission(control, |connection| {
-            sequence_durability::synchronize(connection, self.identity, self.native, control)
-        })
+        self.synchronize_through(None, control)
     }
 
     fn commit_preserves_catalog_definitions(&self, receipt: CommitReceipt) -> bool {
@@ -572,6 +599,8 @@ impl VersionedPersistence for SQLiteRecordStore {
         control.cancellation().check()?;
         // Read before the capture: a commit that lands in between changes the monitor and is in the snapshot, which then only looks older than it is.
         let monitor = self.commit_monitor_version()?;
+        let mut catalog_sequence = CommitSequence::INITIAL;
+        let mut durable = CommitSequence::INITIAL;
         let mut reclamation_epoch = 0;
         let lease = self.snapshots.capture(control, || {
             self.with_admission(control, |connection| {
@@ -581,6 +610,8 @@ impl VersionedPersistence for SQLiteRecordStore {
                     self.native,
                     control,
                     |read, header| {
+                        catalog_sequence = header.catalog_sequence;
+                        durable = header.sequence_durable;
                         reclamation_epoch = tombstones::epoch(read)?;
                         Ok(header.sequence)
                     },
@@ -591,6 +622,8 @@ impl VersionedPersistence for SQLiteRecordStore {
             read::Snapshot {
                 store: self.clone(),
                 sequence: lease.sequence(),
+                durable,
+                catalog_sequence,
                 reclamation_epoch,
                 monitor: monitor.map(std::sync::atomic::AtomicU64::new),
                 table_owners: read::table_owners::TableOwners::default(),
@@ -699,12 +732,26 @@ impl VersionedPersistence for SQLiteRecordStore {
         prepared: &PreparedRecordCommit,
         control: &StorageReadControl,
     ) -> CommitResult {
+        self.commit_with_catalog_revision(transaction, prepared, control)
+            .map(|publication| publication.receipt)
+    }
+
+    fn commit_with_catalog_revision(
+        &self,
+        transaction: StorageTransactionId,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> Result<RecordCommitPublication, CommitFailure> {
         self.check_transaction(transaction)?;
         let publish = |deferred| {
             self.publish_prepared(
                 write::CommitOwner::Issued(transaction),
                 prepared,
-                deferred,
+                if deferred {
+                    write::Durability::Sequence
+                } else {
+                    write::Durability::Synchronous
+                },
                 control,
             )
         };

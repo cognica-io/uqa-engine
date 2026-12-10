@@ -87,6 +87,22 @@ pub struct CommitReceipt {
     pub fingerprint: CommitFingerprint,
 }
 
+/// A confirmed receipt and the logical revision immediately before its physical publication, when the writer observed it. A replayed receipt can omit that observation.
+#[derive(Clone, Copy, Debug)]
+pub struct RecordCommitPublication {
+    pub receipt: CommitReceipt,
+    pub previous_catalog: Option<CommitSequence>,
+}
+
+impl From<CommitReceipt> for RecordCommitPublication {
+    fn from(receipt: CommitReceipt) -> Self {
+        Self {
+            receipt,
+            previous_catalog: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitStatus {
     /// No retained authoritative outcome exists. This is not proof of rollback.
@@ -373,6 +389,16 @@ pub trait VersionedPersistence: Send + Sync {
         prepared: &PreparedRecordCommit,
         control: &StorageReadControl,
     ) -> CommitResult;
+
+    /// Retain the preceding logical revision from the same physical transaction that writes this receipt. A provider can always return the ordinary receipt alone.
+    fn commit_with_catalog_revision(
+        &self,
+        transaction: StorageTransactionId,
+        prepared: &PreparedRecordCommit,
+        control: &StorageReadControl,
+    ) -> Result<RecordCommitPublication, CommitFailure> {
+        self.commit(transaction, prepared, control).map(Into::into)
+    }
 
     fn commit_status(
         &self,

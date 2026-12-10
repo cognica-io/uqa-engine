@@ -123,7 +123,7 @@ impl Engine {
             .begin_change_snapshot(&self.runtime.cancellation)?;
         if versioned {
             backend
-                .refresh_transaction_snapshot(&self.runtime.cancellation)
+                .refresh_sql_snapshot(&self.runtime.cancellation)
                 .map_err(|error| Self::storage_tx_error("refresh command snapshot", &error))?;
             self.refresh_command_catalog(backend.as_ref(), advance_statement_baseline)?;
         } else {

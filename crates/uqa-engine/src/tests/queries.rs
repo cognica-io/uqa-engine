@@ -620,42 +620,31 @@ mod unified_plan_tests {
             .expect("create table");
         let query = "SELECT id FROM items WHERE id = 1";
 
-        let version_before_query = observer
+        let storage = observer
             .storage
             .backend
             .as_ref()
-            .expect("persistent observer")
+            .expect("persistent observer");
+        let version_before_query = storage
             .change_version()
             .expect("read storage change version");
         observer.sql(query, &[]).expect("warm statement plan");
         assert_eq!(
-            observer
-                .storage
-                .backend
-                .as_ref()
-                .expect("persistent observer")
+            storage
                 .change_version()
                 .expect("read storage change version"),
             version_before_query,
             "a read-only statement persisted an alias-scoped value index"
         );
         assert_eq!(
-            observer
-                .storage
-                .backend
-                .as_ref()
-                .expect("persistent observer")
+            storage
                 .btree_index_fields("items")
                 .expect("read unqualified value-index fields")
                 .len(),
             0
         );
         assert_eq!(
-            observer
-                .storage
-                .backend
-                .as_ref()
-                .expect("persistent observer")
+            storage
                 .btree_index_fields("public.items")
                 .expect("read canonical value-index fields"),
             vec![uqa_storage::ValueIndexKey::from("id")]
@@ -681,14 +670,8 @@ mod unified_plan_tests {
                     .seen_storage_change_version
                     .load(std::sync::atomic::Ordering::Acquire)
             ),
-            observer
-                .storage
-                .backend
-                .as_ref()
-                .expect("persistent observer")
-                .change_version()
-                .expect("read storage change version"),
-            "the completed read statement left its SQLite data version stale"
+            storage.catalog_change_version().expect("read SQL revision"),
+            "the completed read statement left its SQL revision stale"
         );
         assert_eq!(observer.table_doc_count("items").expect("warm count"), 0);
         assert!(
@@ -700,13 +683,14 @@ mod unified_plan_tests {
             .table_data
             .published
             .load(std::sync::atomic::Ordering::Acquire);
-        let data_version_before_rollback = observer
-            .storage
-            .backend
-            .as_ref()
-            .expect("persistent observer")
-            .change_version()
-            .expect("read storage change version");
+        let catalog_before_rollback = storage.catalog_change_version().expect("read SQL revision");
+        let record_revision = || {
+            storage
+                .change_version()
+                .expect("read storage revision")
+                .expect("versioned SQLite")
+        };
+        let records_before_rollback = record_revision();
         assert_eq!(
             observer
                 .epochs
@@ -723,8 +707,8 @@ mod unified_plan_tests {
                     .seen_storage_change_version
                     .load(std::sync::atomic::Ordering::Acquire)
             ),
-            data_version_before_rollback,
-            "the warmed observer did not consume the current SQLite data version"
+            catalog_before_rollback,
+            "the warmed observer did not consume the current SQL revision"
         );
 
         writer.begin().expect("begin rolled-back write");
@@ -749,16 +733,14 @@ mod unified_plan_tests {
             epoch_before_rollback,
             "a rolled-back mutation published an in-process data generation"
         );
+        assert!(
+            record_revision() > records_before_rollback,
+            "the rolled-back row must retain its physical tuple header"
+        );
         assert_eq!(
-            observer
-                .storage
-                .backend
-                .as_ref()
-                .expect("persistent observer")
-                .change_version()
-                .expect("read storage change version"),
-            data_version_before_rollback,
-            "a rolled-back mutation changed SQLite's committed data version"
+            storage.catalog_change_version().expect("read SQL revision"),
+            catalog_before_rollback,
+            "a rolled-back mutation changed the committed SQL revision"
         );
         assert_eq!(
             observer
@@ -776,8 +758,8 @@ mod unified_plan_tests {
                     .seen_storage_change_version
                     .load(std::sync::atomic::Ordering::Acquire)
             ),
-            data_version_before_rollback,
-            "a rolled-back mutation changed the observer's consumed SQLite data version"
+            catalog_before_rollback,
+            "a rolled-back mutation changed the observer's consumed SQL revision"
         );
         assert!(
             observer.cached_sql_plans(query).is_some(),

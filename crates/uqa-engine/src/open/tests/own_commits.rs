@@ -47,10 +47,13 @@ fn own_commit_adoption_opens_no_read_transaction_and_keeps_later_writers_visible
         .committed_data_revision()
         .unwrap()
         .expect("adoption must retain the own commit receipt");
-    assert!(committed.revision.follows_by_one_commit(&before));
+    assert!(committed.follows_catalog_view(&before, backend.tuple_version_marks()));
     assert!(engine.epochs.seen_storage_read_view.lock().as_ref() == Some(&committed.revision));
 
     peer.sql("INSERT INTO receipts VALUES (2)", &[]).unwrap();
+    let peer_backend = peer.storage.backend.as_ref().unwrap();
+    let peer_commit = peer_backend.committed_data_revision().unwrap().unwrap();
+    assert!(!peer_commit.follows_catalog_view(&before, peer_backend.tuple_version_marks()));
     // Put adoption immediately after this racing peer commit. The own receipt must never advance the observed view to the peer's newer sequence.
     *engine.epochs.seen_storage_read_view.lock() = Some(before);
     engine.adopt_own_commit_revisions();

@@ -59,7 +59,7 @@ pub(super) fn initialize(
         let current = header.sequence;
         if let Some(sequence) = copy_records(&transaction, current, control)? {
             transaction.execute(
-                "UPDATE _uqa_mvcc_metadata SET sequence = ?1 WHERE singleton = 1",
+                "UPDATE _uqa_mvcc_metadata SET sequence = ?1, catalog_sequence = NULL WHERE singleton = 1",
                 params![sequence.as_u64().to_be_bytes().as_slice()],
             )?;
         }

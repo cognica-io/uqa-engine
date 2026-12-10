@@ -453,10 +453,23 @@ impl ManagedConnection {
     /// `SQLite` connection commits. In-memory databases have no independent
     /// connections and therefore return `None`.
     pub fn data_version(&self) -> Result<Option<u64>> {
+        self.visible_data_version(KeyValueStore::change_version)
+    }
+
+    pub(crate) fn catalog_change_version(&self) -> Result<Option<u64>> {
+        self.visible_data_version(KeyValueStore::catalog_change_version)
+    }
+
+    fn visible_data_version(
+        &self,
+        logical_version: impl FnOnce(
+            &VersionedKeyValueStore,
+        ) -> uqa_storage::StorageBackendResult<Option<u64>>,
+    ) -> Result<Option<u64>> {
         let _gate = self.session.gate.read();
         self.pool.check_source()?;
         if let Some(logical) = self.session.logical.get() {
-            return logical.change_version().map_err(Into::into);
+            return logical_version(logical).map_err(Into::into);
         }
         if matches!(&self.pool.spec, ConnectionSpec::Memory) {
             return Ok(None);
@@ -507,6 +520,15 @@ impl ManagedConnection {
                 "SQLite returned a negative PRAGMA data_version: {version}"
             ))
         })
+    }
+
+    pub(crate) fn catalog_monitor_version(&self) -> Result<Option<u64>> {
+        match self.session.logical.get() {
+            Some(store) => store
+                .catalog_monitor_version()
+                .map_err(|error| error.into_storage_error().into()),
+            None => self.commit_monitor_version(),
+        }
     }
 
     /// Complete logical record visibility, including the private root restored by savepoint undo. Legacy physical sessions retain their existing data-version refresh protocol.

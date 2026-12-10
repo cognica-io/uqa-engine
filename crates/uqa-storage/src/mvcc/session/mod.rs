@@ -43,6 +43,21 @@ use super::{
 };
 use transaction::Transaction;
 
+#[derive(Clone, Copy)]
+struct CommittedSequences {
+    records: super::CommitSequence,
+    catalog: super::CommitSequence,
+}
+
+impl CommittedSequences {
+    fn from_snapshot(snapshot: &dyn super::CommittedRecordSnapshot) -> Self {
+        Self {
+            records: snapshot.sequence(),
+            catalog: snapshot.catalog_sequence(),
+        }
+    }
+}
+
 /// Retention allowance for one logical session, including private history, savepoints, batches and retained views. Once more than half of it is used, the private changes of a transaction move into sorted runs in encrypted temporary files, so the size of a transaction is bounded by disk; a single value or batch that does not fit in it is still an error.
 #[derive(Debug, Clone, Copy)]
 pub struct VersionedSessionOptions {
@@ -68,9 +83,9 @@ pub struct VersionedKeyValueStore {
     retained: Option<MergedRecordSnapshot>,
     active: Mutex<Option<Transaction>>,
     observed: Mutex<observed::ObservedWatermarks>,
-    /// The commit monitor value and the committed sequence of this session's last capture. While the monitor returns that value nothing was committed since, so the sequence is still the latest and a caller that asks only for it needs no capture.
-    latest: Mutex<Option<(u64, super::CommitSequence)>>,
-    completed: Mutex<Option<super::CommitReceipt>>,
+    /// Record and SQL generations sampled together under the physical commit monitor.
+    latest: Mutex<Option<(u64, CommittedSequences)>>,
+    completed: Mutex<Option<super::RecordCommitPublication>>,
     tuple_metadata_commits: Mutex<Option<std::ops::RangeInclusive<super::CommitSequence>>>,
     /// Retained readers attribute sequence use to the original completion owner. Savepoints do not undo nontransactional sequence effects.
     sequence_durability: Arc<sequence_values::SequenceDurability>,
@@ -269,10 +284,10 @@ impl VersionedKeyValueStore {
 
     /// Native providers certify definition preservation using effects already observed during the physical commit.
     pub fn committed_data_revision(&self) -> Option<crate::CommittedDataRevision> {
-        let receipt = self.completed_commit()?;
+        let publication = self.completed_publication()?;
         self.persistence
-            .commit_preserves_catalog_definitions(receipt)
-            .then(|| crate::CommittedDataRevision::from_receipt(receipt))
+            .commit_preserves_catalog_definitions(publication.receipt)
+            .then(|| crate::CommittedDataRevision::from_publication(publication))
     }
 
     pub fn options(&self) -> VersionedSessionOptions {
@@ -289,6 +304,14 @@ impl VersionedKeyValueStore {
         &self,
         cancellation: &uqa_core::CancellationToken,
     ) -> StorageBackendResult<()> {
+        self.refresh_snapshot(cancellation, transaction::RefreshVisibility::Records)
+    }
+
+    fn refresh_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+        visibility: transaction::RefreshVisibility,
+    ) -> StorageBackendResult<()> {
         cancellation.check()?;
         let control = StorageReadControl::new(self.control.memory(), cancellation);
         let mut active = self.active.lock();
@@ -299,7 +322,7 @@ impl VersionedKeyValueStore {
         active
             .as_mut()
             .ok_or_else(no_transaction)?
-            .refresh(&*self.persistence, &control)
+            .refresh(&*self.persistence, &control, visibility)
             .map_err(VersionError::into_storage_error)
     }
 
@@ -384,25 +407,45 @@ impl VersionedKeyValueStore {
         Ok(())
     }
 
-    /// Begin a transaction at the latest commit, and remember what the capture found for [`Self::latest_sequence`].
+    /// Begin a transaction at the latest commit and retain the generations it observed.
     fn capture(&self, read_only: bool) -> VersionResult<Transaction> {
         let transaction = Transaction::new(&*self.persistence, read_only, &self.control)?;
         *self.latest.lock() = transaction.captured();
         Ok(transaction)
     }
 
-    /// The sequence of the latest commit, as a capture would read it. A capture is a physical read with a lease registration; the monitor is one counter read.
-    fn latest_sequence(&self) -> VersionResult<super::CommitSequence> {
-        if let Some(monitor) = self.persistence.commit_monitor_version()? {
-            if let Some((_, sequence)) = self
-                .latest
-                .lock()
-                .filter(|(captured_at, _)| *captured_at == monitor)
-            {
-                return Ok(sequence);
+    fn visible_sequences(&self) -> VersionResult<CommittedSequences> {
+        if let Some(view) = &self.retained {
+            return Ok(CommittedSequences::from_snapshot(view.committed()));
+        }
+        if let Some(active) = self.active.lock().as_ref() {
+            return Ok(CommittedSequences::from_snapshot(
+                &*active.committed_snapshot(),
+            ));
+        }
+        self.latest_sequences(self.persistence.commit_monitor_version()?)
+    }
+
+    /// Latest logical revision on a provider whose monitor is safe to read independently of a pinned transaction.
+    pub fn catalog_monitor_version(&self) -> VersionResult<Option<u64>> {
+        self.persistence
+            .commit_monitor_version()?
+            .map(|monitor| {
+                self.latest_sequences(Some(monitor))
+                    .map(|sequences| sequences.catalog.as_u64())
+            })
+            .transpose()
+    }
+
+    fn latest_sequences(&self, monitor: Option<u64>) -> VersionResult<CommittedSequences> {
+        if let (Some(monitor), Some((captured, sequences))) = (monitor, *self.latest.lock()) {
+            if monitor == captured {
+                return Ok(sequences);
             }
         }
-        Ok(self.capture(true)?.view()?.sequence())
+        Ok(CommittedSequences::from_snapshot(
+            &*self.capture(true)?.committed_snapshot(),
+        ))
     }
 
     fn view(&self) -> VersionResult<MergedRecordSnapshot> {
@@ -451,10 +494,10 @@ impl VersionedKeyValueStore {
             .as_ref()
             .expect("retained attempt")
             .acknowledge_completion(&*self.persistence, &self.control)?;
-        let receipt = active.as_ref().and_then(Transaction::committed_receipt);
-        *self.completed.lock() = receipt;
+        let publication = active.as_ref().and_then(Transaction::committed_publication);
+        *self.completed.lock() = publication;
         *active = None;
-        Ok((result, receipt))
+        Ok((result, publication.map(|outcome| outcome.receipt)))
     }
 
     fn savepoint_action(
@@ -595,6 +638,13 @@ impl KeyValueStore for VersionedKeyValueStore {
         cancellation: &uqa_core::CancellationToken,
     ) -> StorageBackendResult<()> {
         Self::refresh_transaction_snapshot(self, cancellation)
+    }
+
+    fn refresh_sql_snapshot(
+        &self,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> StorageBackendResult<()> {
+        self.refresh_snapshot(cancellation, transaction::RefreshVisibility::SQL)
     }
 
     fn identifier_allocator(&self) -> Option<&dyn super::IdentifierAllocator> {
@@ -845,38 +895,39 @@ impl KeyValueStore for VersionedKeyValueStore {
         }))
     }
     fn change_version(&self) -> StorageBackendResult<Option<u64>> {
-        let pinned = match self.retained.as_ref() {
-            Some(view) => Some(view.sequence()),
-            None => self
-                .active
-                .lock()
-                .as_ref()
-                .map(Transaction::view)
-                .transpose()
+        Ok(Some(
+            self.visible_sequences()
                 .map_err(VersionError::into_storage_error)?
-                .map(|view| view.sequence()),
-        };
-        let sequence = match pinned {
-            Some(sequence) => sequence,
-            None => self
-                .latest_sequence()
-                .map_err(VersionError::into_storage_error)?,
-        };
-        Ok(Some(sequence.as_u64()))
+                .records
+                .as_u64(),
+        ))
+    }
+
+    fn catalog_change_version(&self) -> StorageBackendResult<Option<u64>> {
+        Ok(Some(
+            self.visible_sequences()
+                .map_err(VersionError::into_storage_error)?
+                .catalog
+                .as_u64(),
+        ))
     }
 
     fn read_view_revision(
         &self,
     ) -> StorageBackendResult<Option<crate::key_value::KeyValueReadRevision>> {
         let view = self.view().map_err(VersionError::into_storage_error)?;
-        Ok(Some(crate::key_value::KeyValueReadRevision::records(
+        Ok(Some(crate::key_value::KeyValueReadRevision::at_snapshot(
             self.persistence.database_id(),
-            view.sequence(),
+            view.committed(),
             view.private_revision(),
         )))
     }
 
     fn completed_commit(&self) -> Option<super::CommitReceipt> {
+        self.completed_publication().map(|outcome| outcome.receipt)
+    }
+
+    fn completed_publication(&self) -> Option<super::RecordCommitPublication> {
         let active = self.active.lock();
         if active.is_some() {
             None
@@ -913,7 +964,7 @@ impl KeyValueStore for VersionedKeyValueStore {
             .as_ref()
             .expect("completed attempt")
             .acknowledge_completion(&*self.persistence, &self.control)?;
-        *self.completed.lock() = active.as_ref().and_then(Transaction::committed_receipt);
+        *self.completed.lock() = active.as_ref().and_then(Transaction::committed_publication);
         *active = None;
         if sequence_completion.is_some() {
             self.sequence_durability.clear();

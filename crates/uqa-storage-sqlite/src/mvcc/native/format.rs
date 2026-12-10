@@ -283,7 +283,7 @@ pub(in crate::mvcc) fn initialize_from_catalog(
         })?;
     }
     transaction.execute(
-        "UPDATE _uqa_mvcc_metadata SET sequence = ?1 WHERE singleton = 1",
+        "UPDATE _uqa_mvcc_metadata SET sequence = ?1, catalog_sequence = NULL WHERE singleton = 1",
         params![baseline.as_u64().to_be_bytes().as_slice()],
     )?;
     insert_format(transaction, identity)?;

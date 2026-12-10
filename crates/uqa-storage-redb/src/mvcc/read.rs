@@ -32,6 +32,7 @@ pub(super) struct Snapshot {
     pub(super) database: Arc<Database>,
     pub(super) identity: DatabaseId,
     pub(super) reclamation_epoch: u64,
+    pub(super) catalog_sequence: CommitSequence,
     pub(super) lease: Arc<uqa_storage::mvcc::SnapshotLease>,
 }
 
@@ -49,6 +50,9 @@ impl Snapshot {
 }
 
 impl CommittedRecordSnapshot for Snapshot {
+    fn catalog_sequence(&self) -> CommitSequence {
+        self.catalog_sequence
+    }
     fn reclamation_epoch(&self) -> Option<u64> {
         Some(self.reclamation_epoch)
     }

@@ -88,6 +88,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Restored rollback and savepoint handling for heap tuple replacements on all four storage backends. Persistent SQL sessions retain their row and index caches across autonomous tuple-header writes and continue to observe concurrent SQL commits.
+
+- On macOS, database access now checks pending file replacement notifications immediately, avoiding a timed wait on every check of an unchanged path.
+
 - `pg_get_viewdef` now preserves the output columns of table functions, including partial column aliases, grouped functions and ordinality.
 
 - `COMMENT ON` resolves supported catalog targets, including tables and event triggers. Dropping a column removes its description and preserves comments on the table and its other columns.

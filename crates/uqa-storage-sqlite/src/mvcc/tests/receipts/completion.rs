@@ -54,11 +54,7 @@ fn autonomous_tuple_publication_commits_a_changed_header_once(#[case] native: bo
     assert_eq!(commits.lock().as_slice(), [false]);
     drop((session, store));
     let connection = open(&path, 0);
-    let reopened = Arc::new(if native {
-        SQLiteRecordStore::for_native(&connection, &control).unwrap()
-    } else {
-        SQLiteRecordStore::new(&connection).unwrap()
-    });
+    let reopened = Arc::new(reopen_records(&connection, native, &control));
     let peer =
         VersionedKeyValueStore::new(reopened.clone(), None, VersionedSessionOptions::default());
     assert_eq!(

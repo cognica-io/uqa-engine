@@ -204,7 +204,12 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
                 })?;
             let state = engine.require_table(table)?;
             let retired = engine.retire_document_version(
-                table, &state, doc_id, metadata, operation, retirements,
+                table,
+                &state,
+                doc_id,
+                metadata,
+                operation,
+                retirements,
             )?;
             engine.with_heap_retirement(&state, Some(retired), || Ok(retired.header))
         })

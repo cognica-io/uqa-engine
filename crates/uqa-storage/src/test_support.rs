@@ -12,10 +12,7 @@ pub use encrypted_files::assert_no_plaintext;
 use std::cell::Cell;
 
 use crate::{
-    mvcc::{
-        CommitFailure, CommitResult, CommitStatus, StorageTransactionId, VersionError,
-        VersionResult,
-    },
+    mvcc::{CommitFailure, CommitStatus, StorageTransactionId, VersionError, VersionResult},
     StorageBackendError,
 };
 
@@ -98,10 +95,10 @@ fn observe(event: RecordEvent) -> Option<RecordFault> {
     OBSERVER.with(|observer| observer.get().and_then(|observer| observer(event)))
 }
 
-pub(crate) fn commit(
+pub(crate) fn commit<T>(
     transaction: StorageTransactionId,
-    operation: impl FnOnce() -> CommitResult,
-) -> CommitResult {
+    operation: impl FnOnce() -> Result<T, CommitFailure>,
+) -> Result<T, CommitFailure> {
     let mut event = RecordEvent {
         transaction,
         operation: RecordOperation::Commit,

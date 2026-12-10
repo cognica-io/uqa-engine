@@ -305,8 +305,17 @@ enum Revision {
     Records {
         database: DatabaseId,
         committed: CommitSequence,
+        catalog: CatalogSequence,
         private: Option<PrivateRecordRevision>,
     },
+}
+
+#[derive(Clone, Copy)]
+enum CatalogSequence {
+    /// Latest logical change visible in a captured record snapshot.
+    AtSnapshot(CommitSequence),
+    /// Latest logical change immediately before the owner's own commit.
+    BeforeCommit(CommitSequence),
 }
 
 impl KeyValueReadRevision {
@@ -360,6 +369,7 @@ impl KeyValueReadRevision {
             return false;
         }
         through == after
+            || matches!(&self.0, Revision::Records { catalog: CatalogSequence::AtSnapshot(latest), .. } if *latest <= after)
             || marks
                 .and_then(|marks| marks.committed_tuple_metadata(database))
                 .is_some_and(|known| {
@@ -373,7 +383,19 @@ impl KeyValueReadRevision {
             return None;
         };
         let previous = CommitSequence::from_u64(committed.as_u64().checked_sub(1)?);
-        Some(Self::records(database, previous, None))
+        let catalog = match self.0 {
+            Revision::Records {
+                catalog: CatalogSequence::BeforeCommit(known),
+                ..
+            } if known <= previous => known,
+            _ => previous,
+        };
+        Some(Self(Revision::Records {
+            database,
+            committed: previous,
+            catalog: CatalogSequence::AtSnapshot(catalog),
+            private: None,
+        }))
     }
 
     /// Whether a record-set view includes this commit from the same database.
@@ -393,6 +415,7 @@ impl KeyValueReadRevision {
                 database,
                 committed,
                 private,
+                ..
             } => Some((*database, *committed, private.is_some())),
             Revision::Memory(_) => None,
         }
@@ -427,6 +450,32 @@ impl KeyValueReadRevision {
         Self(Revision::Record(revision))
     }
 
+    pub(crate) fn at_snapshot(
+        database: DatabaseId,
+        snapshot: &dyn crate::mvcc::CommittedRecordSnapshot,
+        private: Option<PrivateRecordRevision>,
+    ) -> Self {
+        Self(Revision::Records {
+            database,
+            committed: snapshot.sequence(),
+            catalog: CatalogSequence::AtSnapshot(snapshot.catalog_sequence()),
+            private,
+        })
+    }
+
+    pub(crate) fn from_publication(publication: crate::mvcc::RecordCommitPublication) -> Self {
+        let receipt = publication.receipt;
+        Self(Revision::Records {
+            database: receipt.transaction.database(),
+            committed: receipt.sequence,
+            catalog: publication.previous_catalog.map_or(
+                CatalogSequence::AtSnapshot(receipt.sequence),
+                CatalogSequence::BeforeCommit,
+            ),
+            private: None,
+        })
+    }
+
     pub(crate) fn records(
         database: DatabaseId,
         committed: CommitSequence,
@@ -435,6 +484,7 @@ impl KeyValueReadRevision {
         Self(Revision::Records {
             database,
             committed,
+            catalog: CatalogSequence::AtSnapshot(committed),
             private,
         })
     }
@@ -450,11 +500,13 @@ impl PartialEq for KeyValueReadRevision {
                     database: a,
                     committed: ac,
                     private: ap,
+                    ..
                 },
                 Revision::Records {
                     database: b,
                     committed: bc,
                     private: bp,
+                    ..
                 },
             ) => a == b && ac == bc && ap == bp,
             _ => false,

@@ -47,6 +47,8 @@ fn history_test_connection() -> Connection {
 pub(super) struct Snapshot {
     pub(super) store: SQLiteRecordStore,
     pub(super) sequence: CommitSequence,
+    pub(super) catalog_sequence: CommitSequence,
+    pub(super) durable: CommitSequence,
     pub(super) reclamation_epoch: u64,
     /// The commit monitor's value before this snapshot, or a later one of the same sequence, was captured.
     pub(super) monitor: Option<std::sync::atomic::AtomicU64>,
@@ -64,14 +66,15 @@ impl Snapshot {
         self.store.read(control, operation)
     }
 
-    /// Run `operation` in one physical read when this snapshot's boundary is the database's latest commit, so the native projections, which each commit materializes in its own transaction, hold exactly this snapshot's committed records. Returns `None` when a newer commit exists.
-    pub(super) fn read_latest<T>(
+    /// Read the current native SQL projections only while every intervening commit is certified to have left those rows and indexes unchanged. Raw records and tuple headers retain their exact sequence boundary.
+    pub(super) fn read_latest_sql_projection<T>(
         &self,
         control: &StorageReadControl,
         operation: impl FnOnce(&Connection) -> PhysicalResult<Option<T>>,
     ) -> VersionResult<Option<T>> {
         self.read(control, |connection| {
-            if codec::header(connection, self.store.identity)?.sequence != self.sequence {
+            let current = codec::header(connection, self.store.identity)?;
+            if current.catalog_sequence > self.sequence || current.sequence < self.sequence {
                 return Ok(None);
             }
             operation(connection)
@@ -95,6 +98,21 @@ impl Snapshot {
 }
 
 impl CommittedRecordSnapshot for Snapshot {
+    fn catalog_sequence(&self) -> CommitSequence {
+        self.catalog_sequence
+    }
+
+    fn synchronize_tuple_observation(
+        &self,
+        through: CommitSequence,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        if through > self.durable {
+            self.store.synchronize_through(Some(through), control)?;
+        }
+        Ok(())
+    }
+
     fn read_value_chunk(
         &self,
         key: &[u8],
