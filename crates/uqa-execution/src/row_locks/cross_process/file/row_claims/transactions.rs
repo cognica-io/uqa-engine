@@ -120,6 +120,43 @@ impl FileLockCoordinator {
         Ok(Some(LiveBackend { xid: assigned }))
     }
 
+    /// A cursor can outlive the session that selected its snapshot. Its process attachment owns the published horizon.
+    pub(in crate::row_locks) fn publish_heap_xmin(&self, xmin: Option<u32>) -> Result<(), String> {
+        let mut state = self.state.lock();
+        let _claims = self.lock_row_claim_table(&mut state.rows)?;
+        let (slot, _) = state.rows.attachment();
+        super::table::write_process_xmin(&self.claim_file, slot, xmin)
+            .map_err(|error| table_error("publish snapshot horizon in", &error))
+    }
+
+    pub(in crate::row_locks) fn oldest_heap_xmin(
+        &self,
+        mut oldest: u32,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<u32> {
+        use uqa_storage::StorageBackendError;
+        let mut state = self.state.lock();
+        let claims = self
+            .lock_row_claim_table(&mut state.rows)
+            .map_err(StorageBackendError::Other)?;
+        let table = claims.table();
+        let read_error = |error| StorageBackendError::backend("read SQL snapshot horizon", error);
+        for slot in 0..super::table::PROCESS_SLOT_COUNT {
+            control.check()?;
+            let Some((owner, xmin)) = table.process_xmin(slot).map_err(read_error)? else {
+                break;
+            };
+            if xmin != 0
+                && self
+                    .row_claim_owner_alive(&mut state.rows, owner)
+                    .map_err(read_error)?
+            {
+                oldest = crate::row_locks::transaction_locks::older_xid(oldest, xmin);
+            }
+        }
+        Ok(oldest)
+    }
+
     /// Capture only XIDs whose frame or released savepoint still has a live native owner. A crashed backend can leave both kinds of SQL registration behind.
     pub(in crate::row_locks) fn collect_running_xids(
         &self,

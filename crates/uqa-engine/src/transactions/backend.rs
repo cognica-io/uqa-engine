@@ -83,7 +83,7 @@ impl Engine {
         };
         let versioned = transaction.backend_mode == BackendTransactionMode::Versioned;
         let fixed_snapshot_already_set = transaction.fixed_snapshot.is_some();
-        let current_snapshot = Some(transaction.snapshot_baseline.snapshot);
+        let current_snapshot = Some(transaction.snapshot_baseline.snapshot.clone());
         if !versioned
             && (fixed_snapshot_already_set
                 || transaction.backend_mode != BackendTransactionMode::Deferred
@@ -116,7 +116,7 @@ impl Engine {
                 == uqa_sql::ast::TransactionIsolationLevel::Serializable
         {
             self.retain_serializable_transaction_snapshot(&mut stack, backend.as_ref())?;
-            return Ok(Some(stack[0].snapshot_baseline.snapshot));
+            return Ok(Some(stack[0].snapshot_baseline.snapshot.clone()));
         }
         let snapshot_gate = self
             .row_locks
@@ -137,13 +137,13 @@ impl Engine {
             self.retain_fixed_transaction_snapshot(&mut stack, backend.as_ref())?;
         }
         let baseline = if advance_statement_baseline && !fixed_snapshot_already_set {
-            snapshot_gate.transaction_baseline()
+            snapshot_gate.transaction_baseline(sets_transaction_snapshot)
         } else {
             // Refreshing row-lock rechecks may advance the command's row-change journal position. The statement keeps its original XID horizon.
             snapshot_gate.baseline().map(|row_changes| {
                 crate::row_locks::TransactionSnapshotBaseline {
                     row_changes,
-                    snapshot: stack[0].snapshot_baseline.snapshot,
+                    snapshot: stack[0].snapshot_baseline.snapshot.clone(),
                 }
             })
         };
@@ -161,7 +161,7 @@ impl Engine {
             stack[0].snapshot_baseline = baseline.clone();
             self.update_statement_row_lock_baseline(baseline.row_changes);
         }
-        Ok(Some(stack[0].snapshot_baseline.snapshot))
+        Ok(Some(stack[0].snapshot_baseline.snapshot.clone()))
     }
 
     fn refresh_command_catalog(
@@ -215,7 +215,7 @@ impl Engine {
                         .begin_change_snapshot(&self.runtime.cancellation)
                         .map_err(|error| StorageBackendError::backend("snapshot gate", error))?;
                     drop(candidate.take());
-                    let baseline = gate.transaction_baseline().map_err(|error| {
+                    let baseline = gate.transaction_baseline(true).map_err(|error| {
                         StorageBackendError::backend("snapshot baseline", error)
                     })?;
                     let snapshot = self
@@ -223,7 +223,7 @@ impl Engine {
                         .activate_transaction_snapshot(
                             self.session_id,
                             None,
-                            Some(baseline.snapshot),
+                            Some(baseline.snapshot.clone()),
                         )
                         .map_err(|error| StorageBackendError::backend("snapshot horizon", error))?;
                     capture()?;

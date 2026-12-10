@@ -152,7 +152,7 @@ impl Engine {
                         .transactions
                         .lock()
                         .first()
-                        .map(|frame| frame.snapshot_baseline.snapshot);
+                        .map(|frame| frame.snapshot_baseline.snapshot.clone());
                     let _snapshot = engine
                         .activate_selected_statement_snapshot(selected)
                         .map_err(&map_transaction_error)?;

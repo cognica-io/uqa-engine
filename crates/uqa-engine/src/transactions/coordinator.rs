@@ -451,7 +451,10 @@ impl Engine {
                 .map_err(|err| Self::storage_tx_error("BEGIN registry refresh", &err))?;
             return Ok((
                 FrameDataSnapshot::outer(self, kind)?,
-                snapshot_gate.transaction_baseline()?,
+                snapshot_gate.transaction_baseline(matches!(
+                    kind,
+                    TransactionFrameKind::ImplicitRead | TransactionFrameKind::ImplicitStatement
+                ))?,
             ));
         };
         let snapshot_gate = if backend.transaction_model().is_versioned() {
@@ -495,7 +498,12 @@ impl Engine {
                 before_refresh = Some(self.snapshot_session_state());
             })
             .map_err(|error| Self::storage_tx_error("BEGIN pinned snapshot refresh", &error))
-            .and_then(|()| snapshot_gate.transaction_baseline())
+            .and_then(|()| {
+                snapshot_gate.transaction_baseline(matches!(
+                    kind,
+                    TransactionFrameKind::ImplicitRead | TransactionFrameKind::ImplicitStatement
+                ))
+            })
             .and_then(|baseline| {
                 FrameDataSnapshot::outer(self, kind).map(|snapshot| (snapshot, baseline))
             });

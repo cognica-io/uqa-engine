@@ -33,10 +33,13 @@ pub struct RowChangePublication<'manager> {
 
 impl RowChangeSnapshot<'_> {
     /// Capture an SQL data view's XID horizon while commits are still excluded by its snapshot gate.
-    pub fn transaction_baseline(&self) -> Result<super::TransactionSnapshotBaseline, SQLError> {
+    pub fn transaction_baseline(
+        &self,
+        protect: bool,
+    ) -> Result<super::TransactionSnapshotBaseline, SQLError> {
         Ok(super::TransactionSnapshotBaseline {
             row_changes: self.baseline()?,
-            snapshot: self.manager.sample_transaction_snapshot()?,
+            snapshot: self.manager.sample_transaction_snapshot(protect)?,
         })
     }
 
@@ -65,6 +68,13 @@ impl RowChangeSnapshot<'_> {
             }
         }
         Ok(running)
+    }
+
+    pub fn heap_removal_horizon(
+        &self,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> uqa_storage::StorageBackendResult<super::HeapRemovalHorizon> {
+        self.manager.heap_removal_horizon(control)
     }
 
     pub fn baseline(&self) -> Result<RowChangeBaseline, SQLError> {
