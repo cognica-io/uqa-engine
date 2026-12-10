@@ -159,7 +159,14 @@ fn vacuum_counts_declared_indexes_through_cleanup_and_cancellation(
 fn the_first_heap_pass_reports_an_entirely_deleted_table(#[case] provider: Provider) {
     let root = tempfile::tempdir().unwrap();
     let worker = provider.open(&root.path().join("db"));
-    worker.sql("CREATE TABLE discarded(n integer); INSERT INTO discarded VALUES(1); DELETE FROM discarded; BEGIN; INSERT INTO discarded VALUES(2); ROLLBACK", &[]).unwrap();
+    worker
+        .sql(
+            "BEGIN; CREATE TABLE discarded(n integer); INSERT INTO discarded VALUES(1);
+             DELETE FROM discarded; COMMIT;
+             BEGIN; INSERT INTO discarded VALUES(2); ROLLBACK",
+            &[],
+        )
+        .unwrap();
     assert!(worker
         .sql("SELECT n FROM discarded", &[])
         .unwrap()
