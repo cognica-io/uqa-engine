@@ -121,3 +121,43 @@ fn a_view_follows_only_the_immediately_preceding_commit_of_its_database() {
     assert!(!committed(1, 8).follows_by_one_commit(&unversioned));
     assert!(!unversioned.same_committed_state(&unversioned));
 }
+
+#[test]
+fn own_catalog_publication_distinguishes_tuple_writes_from_intervening_logical_commits() {
+    use super::{CatalogSequence, Revision};
+    use crate::mvcc::{CommitReceipt, RecordCommitPublication, StorageTransactionId};
+
+    let database = DatabaseId::from_bytes([1; 16]);
+    let sequence = CommitSequence::from_u64;
+    let cached = committed(1, 7);
+    let publication = RecordCommitPublication {
+        receipt: CommitReceipt {
+            transaction: StorageTransactionId::new(database, 1).unwrap(),
+            sequence: sequence(10),
+            fingerprint: [0; 32],
+        },
+        previous_catalog: Some(sequence(7)),
+    };
+    let snapshot = |catalog, private| {
+        KeyValueReadRevision(Revision::Records {
+            database,
+            committed: sequence(12),
+            catalog: CatalogSequence::AtSnapshot(sequence(catalog)),
+            private,
+        })
+    };
+
+    let observed = snapshot(10, None);
+    assert!(observed.follows_own_catalog_commit(&cached, Some(publication), None));
+    assert!(!observed.follows_own_catalog_commit(&cached, None, None));
+    assert!(!observed.follows_own_catalog_commit(&committed(2, 7), Some(publication), None));
+    assert!(!committed(1, 9).follows_own_catalog_commit(&cached, Some(publication), None));
+    assert!(!snapshot(11, None).follows_own_catalog_commit(&cached, Some(publication), None));
+    let foreign_predecessor = RecordCommitPublication {
+        previous_catalog: Some(sequence(8)),
+        ..publication
+    };
+    assert!(!observed.follows_own_catalog_commit(&cached, Some(foreign_predecessor), None));
+    let private = snapshot(10, Some(crate::mvcc::PrivateRecordRevision::for_tests()));
+    assert!(!private.follows_own_catalog_commit(&cached, Some(publication), None));
+}

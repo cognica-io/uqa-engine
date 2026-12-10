@@ -774,6 +774,10 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         Ok(self.conn.committed_data_revision())
     }
 
+    fn completed_publication(&self) -> Option<uqa_storage::mvcc::RecordCommitPublication> {
+        self.conn.completed_publication()
+    }
+
     fn commit_monitor_version(&self) -> StorageBackendResult<Option<u64>> {
         Ok(self.conn.commit_monitor_version()?)
     }
