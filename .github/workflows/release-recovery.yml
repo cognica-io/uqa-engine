@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
     paths:
+      - pyproject.toml
       - .github/actions/setup-python/**
       - .github/workflows/release-recovery.yml
       - .github/workflows/release-assets.yml
@@ -15,6 +16,7 @@ on:
       - .github/workflows/c-packages.yml
       - scripts/c-bindings-release.py
       - scripts/resolve-release-recovery.py
+      - scripts/check-release-licenses.py
       - scripts/check-published-crate.py
       - scripts/package-publishable-crates.sh
       - scripts/publish-crates.sh
@@ -37,6 +39,7 @@ jobs:
       commit: ${{ steps.source.outputs.commit }}
       run_id: ${{ steps.source.outputs.run_id }}
       python_repair: ${{ steps.source.outputs.python_repair }}
+      repair_sdist: ${{ steps.source.outputs.repair_sdist }}
       repair_matrix: ${{ steps.source.outputs.repair_matrix }}
       retained_repair_run_id: ${{ steps.source.outputs.retained_repair_run_id }}
       repair_directory: ${{ steps.source.outputs.repair_directory }}
@@ -53,10 +56,11 @@ jobs:
   python:
     name: repair Python artifacts
     needs: [resolve]
-    if: ${{ needs.resolve.outputs.ready == 'true' && needs.resolve.outputs.python_repair == 'true' }}
+    if: ${{ needs.resolve.outputs.ready == 'true' && (needs.resolve.outputs.python_repair == 'true' || needs.resolve.outputs.repair_sdist == 'true') }}
     uses: ./.github/workflows/python-wheels.yml
     with:
-      full_matrix: true
+      full_matrix: ${{ needs.resolve.outputs.python_repair == 'true' }}
+      repair_sdist: ${{ needs.resolve.outputs.repair_sdist == 'true' }}
       source_ref: ${{ needs.resolve.outputs.commit }}
       repair_matrix: ${{ needs.resolve.outputs.repair_matrix }}
       artifacts_run_id: ${{ contains(needs.resolve.outputs.repair_matrix, 'x86_64-unknown-linux-gnu') && github.run_id || needs.resolve.outputs.run_id }}
@@ -64,7 +68,10 @@ jobs:
   verify:
     name: verify recovered artifacts
     needs: [resolve, python]
-    if: ${{ !cancelled() && needs.resolve.outputs.ready == 'true' && (needs.python.result == 'success' || (needs.resolve.outputs.python_repair == 'false' && needs.python.result == 'skipped')) }}
+    if: >-
+      ${{ !cancelled() && needs.resolve.outputs.ready == 'true'
+      && (needs.python.result == 'success' || (needs.resolve.outputs.python_repair == 'false'
+      && needs.resolve.outputs.repair_sdist == 'false' && needs.python.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -118,7 +125,7 @@ jobs:
           bash release-tools/scripts/publish-crates.sh --live --retry-rate-limits
 
   release:
-    needs: [resolve, crates]
+    needs: [resolve, crates, python]
     if: ${{ !cancelled() && needs.resolve.outputs.ready == 'true' && needs.crates.result == 'success' }}
     uses: ./.github/workflows/release-assets.yml
     permissions:
@@ -129,3 +136,4 @@ jobs:
       artifacts_run_id: ${{ needs.resolve.outputs.run_id }}
       supplemental_artifacts_run_id: ${{ needs.resolve.outputs.repair_matrix != '[]' && (needs.resolve.outputs.retained_repair_run_id || github.run_id) || '' }}
       supplemental_artifact_directory: ${{ needs.resolve.outputs.repair_directory }}
+      recovered_sdist_sha256: ${{ needs.python.outputs.sdist_sha256 }}

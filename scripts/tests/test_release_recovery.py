@@ -12,7 +12,9 @@ import importlib.util
 import json
 import os
 import pathlib
+import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -162,7 +164,7 @@ class RecoverySourceTest(unittest.TestCase):
                      {"object": {"type": "commit", "sha": COMMIT}},
                  ]) as api:
                 RECOVERY.main()
-            self.assertEqual(output.read_text(), f"ready=true\ntag={TAG}\ncommit={COMMIT}\nrun_id=123\npython_repair=false\nrepair_matrix=[]\nretained_repair_run_id=\nrepair_directory=\n")
+            self.assertEqual(output.read_text(), f"ready=true\ntag={TAG}\ncommit={COMMIT}\nrun_id=123\npython_repair=false\nrepair_sdist=false\nrepair_matrix=[]\nretained_repair_run_id=\nrepair_directory=\n")
             self.assertIn(f"/git/tags/{'b' * 40}", api.call_args.args[0])
 
     def test_active_successful_absent_or_already_recovered_runs_do_not_start_publication(self):
@@ -202,10 +204,10 @@ class PythonArtifactRecoveryTest(unittest.TestCase):
                                  allow_python_repair=True)
 
     def test_failed_diagnostic_transport_rebuilds_only_the_missing_verified_wheel(self):
-        self.assertEqual(self.validate(), [RECOVERY.WHEEL_MATRIX["python / macos aarch64"]])
+        self.assertEqual(self.validate(), ([RECOVERY.WHEEL_MATRIX["python / macos aarch64"]], False))
         _, _, complete = fixture()
         # The already-retained original wheel is never replaced; only minimum-Python validation remains.
-        self.assertEqual(self.validate(artifacts=complete), [])
+        self.assertEqual(self.validate(artifacts=complete), ([], False))
 
     def test_failed_skipped_or_missing_product_validation_never_qualifies(self):
         _, jobs, _ = self.fixture()
@@ -244,7 +246,7 @@ class PythonArtifactRecoveryTest(unittest.TestCase):
             self.validate(jobs=jobs)
 
     def test_recovered_bytes_are_bound_to_original_commit_version_and_target(self):
-        matrix = self.validate()
+        matrix, _ = self.validate()
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             artifact = root / ("python-wheel-" + matrix[0]["target"])
@@ -269,6 +271,68 @@ class PythonArtifactRecoveryTest(unittest.TestCase):
                 RECOVERY.verify_repaired_artifacts(root, COMMIT, TAG, matrix)
             with self.assertRaises(ValueError):
                 RECOVERY.verify_repaired_artifacts(root, COMMIT, TAG, [])
+
+
+class SourceDistributionRecoveryTest(unittest.TestCase):
+    def test_source_repair_is_independent_of_wheel_repair(self):
+        run, jobs, artifacts = fixture()
+        source = next(job for job in jobs if job["name"] == RECOVERY.SOURCE_JOB)
+        source.update(conclusion="failure", steps=[
+            {"name": "Build sdist", "conclusion": "success"},
+            {"name": "Check sdist license contents", "conclusion": "failure"},
+            {"name": "Validate the sdist Cargo workspace", "conclusion": "skipped"},
+        ])
+        missing_source = [item for item in artifacts if item["name"] != "python-sdist"]
+
+        def plan(inventory):
+            return RECOVERY.validate(run, TAG, COMMIT, REPOSITORY, jobs, inventory, allow_python_repair=True)
+
+        self.assertEqual(plan(missing_source), (None, True))
+        with self.assertRaisesRegex(ValueError, "retained original"):
+            plan(artifacts)
+        with self.assertRaisesRegex(ValueError, "artifacts"):
+            plan([item for item in missing_source if item["name"] != "wasm-package"])
+        source["steps"].append({"name": "Additional check", "conclusion": "failure"})
+        with self.assertRaisesRegex(ValueError, "build must have passed"):
+            plan(missing_source)
+        source["steps"].pop()
+        wheel = next(job for job in jobs if job["name"] == "python / macos aarch64")
+        wheel.update(conclusion="failure", steps=[
+            *({"name": name, "conclusion": "success"} for name in RECOVERY.WHEEL_CHECKS),
+            {"name": "Retain verified wheel", "conclusion": "failure"},
+        ])
+        missing_both = [item for item in missing_source if item["name"] != "python-wheel-aarch64-apple-darwin"]
+        self.assertEqual(plan(missing_both), ([RECOVERY.WHEEL_MATRIX[wheel["name"]]], True))
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), "the Maturin packaging job uses tomllib")
+    def test_recovery_only_adds_referenced_sources_to_the_original_manifest(self):
+        check_inputs = runpy.run_path(str(ROOT / "scripts/check-release-licenses.py"))["check_sdist_inputs"]
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            source = directory / "source"
+            source.mkdir()
+            for name in ("bench.rs", "helper.rs", "other.rs"):
+                (source / name).touch()
+            manifest = source / "pyproject.toml"
+            recipe = directory / "pyproject.toml"
+            original = '[project]\nname = "example"\n[tool.maturin]\ninclude = ["bench.rs", {path="helper.rs", format="wheel"}]\n'
+            corrected = original.replace('format="wheel"', 'format=["sdist", "wheel"]')
+            required = {"bench.rs", "helper.rs"}
+            manifest.write_text(original)
+            with self.assertRaisesRegex(RuntimeError, "helper.rs"):
+                check_inputs(source, required)
+            for invalid in (corrected.replace("example", "changed"), original,
+                            corrected.replace('["sdist", "wheel"]', '"sdist"'),
+                            corrected.replace('"bench.rs"', '"other.rs"'),
+                            corrected.replace('"bench.rs"', '"*.rs"')):
+                recipe.write_text(invalid)
+                with self.subTest(recipe=invalid), self.assertRaises(RuntimeError):
+                    check_inputs(source, required, recipe)
+                self.assertEqual(manifest.read_text(), original)
+            recipe.write_text(corrected)
+            check_inputs(source, required, recipe)
+            self.assertEqual(manifest.read_text(), corrected)
+            check_inputs(source, required)
 
 
 class RetainedRepairTest(unittest.TestCase):

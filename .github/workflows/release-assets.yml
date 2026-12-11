@@ -3,6 +3,10 @@ name: Publish verified release assets
 on:
   workflow_call:
     inputs:
+      recovered_sdist_sha256:
+        description: SHA-256 produced by the source distribution job in this recovery run
+        type: string
+        default: ""
       tag:
         required: true
         type: string
@@ -64,6 +68,20 @@ jobs:
           path: artifacts/${{ inputs.supplemental_artifact_directory }}
           github-token: ${{ github.token }}
           run-id: ${{ inputs.supplemental_artifacts_run_id }}
+
+      - name: Download the verified source distribution from this recovery run
+        if: inputs.recovered_sdist_sha256 != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: python-sdist
+          path: artifacts/python-sdist
+
+      - name: Verify the recovered source distribution digest
+        if: inputs.recovered_sdist_sha256 != ''
+        env:
+          TAG: ${{ inputs.tag }}
+          DIGEST: ${{ inputs.recovered_sdist_sha256 }}
+        run: printf '%s  %s\n' "$DIGEST" "artifacts/python-sdist/uqa-${TAG#v}.tar.gz" | sha256sum --check
 
       - name: Collect release assets
         shell: bash

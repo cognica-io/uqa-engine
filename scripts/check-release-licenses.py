@@ -524,15 +524,16 @@ def check_embedded_dictionary(path: pathlib.Path, members: dict[str, bytes], lan
     raise RuntimeError(f"{path} has no {language} runtime or source bundle")
 
 
-def benchmark_inputs() -> set[str]:
+def benchmark_inputs(root: pathlib.Path | None = None) -> set[str]:
     """Follow literal Rust source/data references from every included benchmark."""
-    pending = list(ROOT.glob("crates/*/benches/**/*.rs"))
+    root = (root if root is not None else ROOT).resolve()
+    pending = list(root.glob("crates/*/benches/**/*.rs"))
     visited = set()
     references = re.compile(r'(?:include(?:_str|_bytes)?!\s*\(\s*|#\[path\s*=\s*)"([^"\n]+)"')
     while pending:
         path = pending.pop().resolve()
         try:
-            relative = path.relative_to(ROOT.resolve()).as_posix()
+            relative = path.relative_to(root).as_posix()
         except ValueError as error:
             raise RuntimeError("benchmark source inputs must stay inside the repository") from error
         if relative in visited:
@@ -543,6 +544,52 @@ def benchmark_inputs() -> set[str]:
         if path.suffix == ".rs":
             pending.extend(path.parent / item for item in references.findall(path.read_text()))
     return visited
+
+
+def maturin_selected_files(root: pathlib.Path, entries: list, distribution: str) -> set[str]:
+    files = set()
+    for entry in entries:
+        if isinstance(entry, str):
+            pattern = entry
+        else:
+            formats = entry.get("format", ["sdist", "wheel"])
+            if isinstance(formats, str):
+                formats = [formats]
+            if distribution not in formats:
+                continue
+            pattern = entry["path"]
+        for match in root.glob(pattern):
+            paths = match.rglob("*") if match.is_dir() else (match,)
+            files.update(path.relative_to(root).as_posix() for path in paths if path.is_file())
+    return files
+
+
+def check_sdist_inputs(root: pathlib.Path, required: set[str], reviewed_manifest: pathlib.Path | None = None) -> None:
+    import tomllib
+    path = root / "pyproject.toml"
+    project = tomllib.loads(path.read_text(encoding="utf-8"))
+    maturin = project["tool"]["maturin"]
+    original_entries = maturin["include"]
+    selected = maturin_selected_files(root, original_entries, "sdist")
+    missing = required - selected
+    if reviewed_manifest is None:
+        if missing:
+            raise RuntimeError(f"Python source distribution omits benchmark inputs: {sorted(missing)}")
+        return
+
+    # Apply only file selection to the original checkout. The package metadata,
+    # existing files and every newly included source must match the tagged input.
+    reviewed_bytes = reviewed_manifest.read_bytes()
+    reviewed = tomllib.loads(reviewed_bytes.decode("utf-8"))
+    reviewed_entries = reviewed["tool"]["maturin"]["include"]
+    maturin["include"] = reviewed_entries
+    if project != reviewed:
+        raise RuntimeError("the recovery manifest changes more than tool.maturin.include")
+    if maturin_selected_files(root, original_entries, "wheel") != maturin_selected_files(root, reviewed_entries, "wheel"):
+        raise RuntimeError("the recovery manifest changes wheel file selection")
+    if not missing or maturin_selected_files(root, reviewed_entries, "sdist") != selected | required:
+        raise RuntimeError("the recovery manifest must add exactly the missing benchmark inputs")
+    path.write_bytes(reviewed_bytes)
 
 
 def check_benchmark_sources(path: pathlib.Path, members: dict[str, bytes]) -> None:
@@ -557,11 +604,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("archives", nargs="*", type=pathlib.Path)
     parser.add_argument("--require-nori", action="store_true", help="require the exact embedded Nori bundle in binding release artifacts")
     parser.add_argument("--require-kuromoji", action="store_true", help="require the exact embedded Kuromoji bundle in binding release artifacts")
-    return parser.parse_args()
+    parser.add_argument("--check-sdist-inputs", type=pathlib.Path, metavar="SOURCE", help="check Maturin file selection in a source checkout (Python 3.11 or newer)")
+    parser.add_argument("--reviewed-manifest", type=pathlib.Path, help="apply a verified source-only packaging correction in the specified checkout")
+    args = parser.parse_args()
+    if args.reviewed_manifest is not None and args.check_sdist_inputs is None:
+        parser.error("--reviewed-manifest requires --check-sdist-inputs")
+    if args.check_sdist_inputs is not None and (args.archives or args.require_nori or args.require_kuromoji):
+        parser.error("file selection and built archive checks require separate invocations")
+    return args
 
 
 def main() -> int:
     args = parse_args()
+    if args.check_sdist_inputs is not None:
+        root = args.check_sdist_inputs.resolve()
+        required = benchmark_inputs(root)
+        check_sdist_inputs(root, required, args.reviewed_manifest)
+        print(f"Python source distribution covers {len(required)} benchmark inputs")
+        return 0
     payloads = canonical_payloads()
     check_npm_sources(payloads)
     check_maturin_sources()
