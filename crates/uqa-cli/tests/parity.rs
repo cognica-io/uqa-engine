@@ -45,7 +45,11 @@ fn banner_matches_expected_usql_shape() {
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let out = stdout(&output);
     assert!(
-        out.contains("usql 0.7.0 -- UQA interactive SQL shell"),
+        out.contains(concat!(
+            "usql ",
+            env!("CARGO_PKG_VERSION"),
+            " -- UQA interactive SQL shell"
+        )),
         "{out}"
     );
     assert!(out.contains("Database: :memory:"), "{out}");

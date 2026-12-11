@@ -23,13 +23,13 @@ It is designed for applications that need more than a relational table but do no
 - Use the same SQL result and parameter shapes against a local or Cloud UQA node through authenticated Rust, Python, Node.js, and browser HTTP engines.
 - Embed the engine in Rust or C/C++, or use the Python, Node.js, and browser WASM bindings included in the workspace.
 
-## New in 0.7.0
+## New in 0.7.5
 
-Capture a full or incremental backup while an embedded database stays open. Rust, C, Python, Node.js and the `usql` CLI can verify and restore backups from memory, native SQLite, SQLite Key/Value and redb. Each incremental backup can be restored after its parent is retired. [Backup commands and examples](docs/manual/reference/03-cli.md#back-up-and-restore-a-database)
+Row security policies can restrict which rows a role can read or change. SQL large objects support sparse reads and writes, and event triggers can run PL/pgSQL handlers at login and at the start and end of DDL commands. [Row security policies](docs/manual/sql/02-ddl.md#row-security-policies)
 
-SQL gains user-defined range and multirange types, `ALTER DEFAULT PRIVILEGES` and role-list support for `DROP OWNED BY`. Null-safe comparisons in parameterized updates and deletes infer their operand types. This release also reduces repeated work in query planning, cursor fetching and ranked retrieval. [Release history](HISTORY.md#070---2026-11-29)
+Use the PostgreSQL progress views to inspect an active `COPY`, `ANALYZE`, ordinary `VACUUM` or index build, and to follow full and incremental backups. [Release history](HISTORY.md#075---2026-12-11)
 
-Before opening an existing persistent database with 0.7.0, close all database owners and retain a consistent pre-upgrade copy. SQLite uses record format 70, native SQLite uses mapping 18, and redb uses record format 67. [Upgrade guide](docs/manual/reference/10-upgrading.md#070)
+Before upgrading from 0.7.0, close all processes using the database and retain a consistent copy of its files. After opening the database with 0.7.5, take a new full backup to start its incremental chain. [Upgrade guide](docs/manual/reference/10-upgrading.md#075)
 
 ## Mathematical foundation
 
@@ -42,7 +42,7 @@ The manuscript consolidates and revises the published work on [unified query alg
 Install the prebuilt Python package to get both the Python binding and the `usql` command:
 
 ```sh
-python -m pip install uqa==0.7.0
+python -m pip install uqa==0.7.5
 usql
 ```
 
@@ -94,10 +94,10 @@ cargo run -p uqa-cli --bin usql -- -c "SELECT 1 AS ready"
 Add the released package to your application:
 
 ```sh
-cargo add uqa@0.7.0
+cargo add uqa@0.7.5
 ```
 
-Korean and Japanese text analysis are separate optional features that this command does not enable: `nori` adds the Korean analyzer with its embedded dictionary, and `kuromoji` the Japanese one. Enable the ones an application uses, for example `cargo add uqa@0.7.0 --features nori,kuromoji` or `features = ["nori", "kuromoji"]` on the dependency in `Cargo.toml`; `uqa-engine` takes the same features. A build without them rejects requests for those analyzers. The `usql` CLI and the Python, Node.js, and browser WASM packages enable both by default.
+Korean and Japanese text analysis are separate optional features that this command does not enable: `nori` adds the Korean analyzer with its embedded dictionary, and `kuromoji` the Japanese one. Enable the ones an application uses, for example `cargo add uqa@0.7.5 --features nori,kuromoji` or `features = ["nori", "kuromoji"]` on the dependency in `Cargo.toml`; `uqa-engine` takes the same features. A build without them rejects requests for those analyzers. The `usql` CLI and the Python, Node.js, and browser WASM packages enable both by default.
 
 `uqa` is the primary Rust package on crates.io. It is a thin facade over `uqa-engine` that also re-exports the core `Value` type; applications that need the implementation package directly can depend on `uqa-engine`. Public component crates including `uqa-engine`, `uqa-client`, `uqa-api`, and `uqa-cli` are also published independently. The following example creates an in-memory engine, inserts data, and runs SQL through the same interface used by a persistent engine.
 
@@ -303,7 +303,7 @@ export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="--target=arm64-apple-ios$
 
 ```toml
 [dependencies]
-uqa = { version = "0.7.0", features = ["nori", "kuromoji"] }
+uqa = { version = "0.7.5", features = ["nori", "kuromoji"] }
 ```
 
 Build from your application's directory with `cargo build --release --target aarch64-apple-ios`, or select `aarch64-apple-ios-sim` for the simulator. To build the Rust facade from this repository instead:
