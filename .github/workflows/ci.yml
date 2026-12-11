@@ -34,7 +34,6 @@ on:
       - "!scripts/fixtures/usql-release/**"
       - "!scripts/tests/test_usql_release.py"
       - "!scripts/check-release-licenses.py"
-      - "!scripts/check-sdist-inputs.py"
       - "!scripts/resolve-release-recovery.py"
       - "!scripts/tests/test_release_recovery.py"
       - "benchmarks/**"

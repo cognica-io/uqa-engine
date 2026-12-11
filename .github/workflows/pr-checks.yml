@@ -39,8 +39,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check Python source distribution inputs
         run: |
-          python3 scripts/check-sdist-inputs.py
-          python3 -m unittest scripts.tests.test_release_recovery
+          python3 scripts/check-release-licenses.py --check-sdist-inputs .
+          python3 -m unittest scripts.tests.test_release_recovery.SourceDistributionRecoveryTest
       - uses: actions/setup-python@v7
         with:
           python-version: "3.9"

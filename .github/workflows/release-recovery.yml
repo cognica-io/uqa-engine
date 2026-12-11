@@ -16,7 +16,7 @@ on:
       - .github/workflows/c-packages.yml
       - scripts/c-bindings-release.py
       - scripts/resolve-release-recovery.py
-      - scripts/check-sdist-inputs.py
+      - scripts/check-release-licenses.py
       - scripts/check-published-crate.py
       - scripts/package-publishable-crates.sh
       - scripts/publish-crates.sh

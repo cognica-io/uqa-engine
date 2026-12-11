@@ -306,7 +306,7 @@ class SourceDistributionRecoveryTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.version_info >= (3, 11), "the Maturin packaging job uses tomllib")
     def test_recovery_only_adds_referenced_sources_to_the_original_manifest(self):
-        check_inputs = runpy.run_path(str(ROOT / "scripts/check-sdist-inputs.py"))["check_inputs"]
+        check_inputs = runpy.run_path(str(ROOT / "scripts/check-release-licenses.py"))["check_sdist_inputs"]
         with tempfile.TemporaryDirectory() as temporary:
             directory = pathlib.Path(temporary)
             source = directory / "source"
@@ -319,14 +319,14 @@ class SourceDistributionRecoveryTest(unittest.TestCase):
             corrected = original.replace('format="wheel"', 'format=["sdist", "wheel"]')
             required = {"bench.rs", "helper.rs"}
             manifest.write_text(original)
-            with self.assertRaisesRegex(ValueError, "helper.rs"):
+            with self.assertRaisesRegex(RuntimeError, "helper.rs"):
                 check_inputs(source, required)
             for invalid in (corrected.replace("example", "changed"), original,
                             corrected.replace('["sdist", "wheel"]', '"sdist"'),
                             corrected.replace('"bench.rs"', '"other.rs"'),
                             corrected.replace('"bench.rs"', '"*.rs"')):
                 recipe.write_text(invalid)
-                with self.subTest(recipe=invalid), self.assertRaises(ValueError):
+                with self.subTest(recipe=invalid), self.assertRaises(RuntimeError):
                     check_inputs(source, required, recipe)
                 self.assertEqual(manifest.read_text(), original)
             recipe.write_text(corrected)

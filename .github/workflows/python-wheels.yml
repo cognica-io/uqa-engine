@@ -304,7 +304,7 @@ jobs:
         if: inputs.repair_sdist
         run: |
           mkdir "$RUNNER_TEMP/sdist-recipe"
-          cp pyproject.toml scripts/check-sdist-inputs.py "$RUNNER_TEMP/sdist-recipe/"
+          git archive HEAD pyproject.toml scripts | tar -x -C "$RUNNER_TEMP/sdist-recipe"
 
       - name: Check out the original release source
         if: inputs.repair_sdist
@@ -319,7 +319,7 @@ jobs:
 
       - name: Verify the source distribution inputs
         if: ${{ !inputs.repair_sdist }}
-        run: python scripts/check-sdist-inputs.py
+        run: python scripts/check-release-licenses.py --check-sdist-inputs .
 
       - name: Apply the verified file selection to the original source
         if: inputs.repair_sdist
@@ -328,7 +328,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
-          python "$RUNNER_TEMP/sdist-recipe/check-sdist-inputs.py" --reviewed-manifest "$RUNNER_TEMP/sdist-recipe/pyproject.toml"
+          python "$RUNNER_TEMP/sdist-recipe/scripts/check-release-licenses.py" --check-sdist-inputs . --reviewed-manifest "$RUNNER_TEMP/sdist-recipe/pyproject.toml"
 
       - uses: dtolnay/rust-toolchain@stable
 
