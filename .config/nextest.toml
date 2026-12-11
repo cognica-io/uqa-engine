@@ -20,3 +20,9 @@ threads-required = "num-test-threads"
 # Each child requires a new, distinct passing fixture within five minutes and owns process cleanup.
 # The round retains all 138 executions; its deadline follows fixture progress instead of their sum.
 slow-timeout = "30s"
+
+# Persistent database tests can spill, checkpoint or rewrite files on the shared macOS disk.
+[[profile.ci.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = 'binary_id(=uqa-engine::integration) & test(/^storage::/)'
+threads-required = 4
