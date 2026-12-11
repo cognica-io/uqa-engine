@@ -11,6 +11,10 @@ on:
   # release.yml calls this workflow and attaches its full matrix to the release.
   # Manual dispatch can verify the same full matrix without publishing.
   workflow_call:
+    outputs:
+      sdist_sha256:
+        description: SHA-256 of the verified Python source distribution
+        value: ${{ jobs.build-sdist.outputs.sha256 }}
     inputs:
       full_matrix:
         description: Build every release wheel and the source distribution
@@ -21,6 +25,10 @@ on:
         required: false
         default: ""
         type: string
+      repair_sdist:
+        description: Rebuild the source distribution with verified file selection
+        type: boolean
+        default: false
       repair_matrix:
         description: Validated missing wheel matrix; empty uses the normal full matrix
         required: false
@@ -49,7 +57,7 @@ env:
 jobs:
   smoke:
     name: Python bindings
-    if: ${{ inputs.repair_matrix == '' }}
+    if: ${{ inputs.repair_matrix == '' && !inputs.repair_sdist }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -283,14 +291,44 @@ jobs:
 
   build-sdist:
     name: source distribution
-    if: ${{ inputs.full_matrix && inputs.repair_matrix == '' }}
+    if: ${{ (inputs.full_matrix && inputs.repair_matrix == '') || inputs.repair_sdist }}
     runs-on: ubuntu-24.04
+    outputs:
+      sha256: ${{ steps.archive.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Retain the reviewed source packaging recipe
+        if: inputs.repair_sdist
+        run: |
+          mkdir "$RUNNER_TEMP/sdist-recipe"
+          cp pyproject.toml scripts/check-sdist-inputs.py "$RUNNER_TEMP/sdist-recipe/"
+
+      - name: Check out the original release source
+        if: inputs.repair_sdist
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
+
+      - name: Verify the source distribution inputs
+        if: ${{ !inputs.repair_sdist }}
+        run: python scripts/check-sdist-inputs.py
+
+      - name: Apply the verified file selection to the original source
+        if: inputs.repair_sdist
+        env:
+          RELEASE_COMMIT: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          python "$RUNNER_TEMP/sdist-recipe/check-sdist-inputs.py" --reviewed-manifest "$RUNNER_TEMP/sdist-recipe/pyproject.toml"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -305,6 +343,7 @@ jobs:
         run: python scripts/check-release-licenses.py --require-nori --require-kuromoji dist/*.tar.gz
 
       - name: Validate the sdist Cargo workspace
+        id: archive
         shell: bash
         run: |
           set -euo pipefail
@@ -318,6 +357,10 @@ jobs:
             --format-version 1 \
             --manifest-path "$sdist_root/crates/uqa-python/Cargo.toml" \
             > /dev/null
+          archives=(dist/*.tar.gz)
+          test "${#archives[@]}" -eq 1
+          digest=$(sha256sum "${archives[0]}")
+          echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:

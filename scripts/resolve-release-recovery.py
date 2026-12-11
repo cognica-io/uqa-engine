@@ -24,8 +24,9 @@ TARGETS = (
     "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc",
 )
 PLATFORMS = ("linux x86_64", "linux aarch64", "macos aarch64", "windows x86_64", "windows aarch64")
+SOURCE_JOB = "python / source distribution"
 BUILD_JOBS = {
-    "resolve tag", "python / source distribution", "python / Python bindings",
+    "resolve tag", SOURCE_JOB, "python / Python bindings",
     "python / minimum supported python", "javascript packages / wasm package",
     "javascript packages / node npm packages", "release benchmarks / record release benchmarks",
     *("python / " + platform for platform in PLATFORMS),
@@ -56,6 +57,16 @@ def transport_only_wheel_failure(job: dict) -> bool:
     return (
         job["conclusion"] == "failure" and WHEEL_CHECKS <= passed
         and bool(failures) and failures <= UPLOAD_STEPS
+        and all(step["conclusion"] in {"success", "failure", "skipped"} for step in steps)
+    )
+
+
+def source_archive_check_failed(job: dict) -> bool:
+    steps = job.get("steps", [])
+    failed = {step["name"] for step in steps if step["conclusion"] == "failure"}
+    return (
+        job["conclusion"] == "failure" and failed == {"Check sdist license contents"}
+        and any(step["name"] == "Build sdist" and step["conclusion"] == "success" for step in steps)
         and all(step["conclusion"] in {"success", "failure", "skipped"} for step in steps)
     )
 
@@ -107,7 +118,7 @@ def publication_complete(repository: str, tag: str, source_run_id: int) -> bool:
     )
 
 
-def validate(run: dict, tag: str, commit: str, repository: str, jobs: list[dict], artifacts: list[dict], *, allow_python_repair: bool = False) -> list[dict] | None:
+def validate(run: dict, tag: str, commit: str, repository: str, jobs: list[dict], artifacts: list[dict], *, allow_python_repair: bool = False) -> tuple[list[dict] | None, bool]:
     if (
         run["status"] != "completed" or run["conclusion"] != "failure"
         or run["event"] not in {"push", "workflow_dispatch"}
@@ -130,6 +141,13 @@ def validate(run: dict, tag: str, commit: str, repository: str, jobs: list[dict]
         if allow_python_repair and job["name"] in WHEEL_MATRIX and transport_only_wheel_failure(job)
     }
     deferred = set(repairable)
+    repair_sdist = allow_python_repair and any(
+        job["name"] == SOURCE_JOB and source_archive_check_failed(job) for job in jobs
+    )
+    if repair_sdist:
+        if any(artifact["name"] == "python-sdist" for artifact in artifacts):
+            raise ValueError("cannot replace a retained original Python source distribution")
+        deferred.add(SOURCE_JOB)
     minimum = "python / minimum supported python"
     if repairable and statuses.get(minimum) == "skipped":
         deferred.add(minimum)
@@ -156,11 +174,14 @@ def validate(run: dict, tag: str, commit: str, repository: str, jobs: list[dict]
         required |= {"usql-" + target for target in targets}
     available = {artifact["name"] for artifact in artifacts if artifact["expired"] is False and artifact["workflow_run"]["head_sha"] == commit and artifact["workflow_run"]["id"] == run["id"]}
     missing = required - available
+    if repair_sdist:
+        missing.remove("python-sdist")
     rebuild = {"python-wheel-" + item["target"]: item for item in repairable.values()}
     if missing - rebuild.keys():
         raise ValueError(f"missing, expired or wrong-source artifacts: {sorted(missing - rebuild.keys())}")
     # None means no Python repair; [] still rechecks the skipped minimum-Python job.
-    return [rebuild[name] for name in sorted(missing)] if repairable else None
+    wheels = [rebuild[name] for name in sorted(missing)] if repairable else None
+    return wheels, repair_sdist
 
 
 def reusable_repair(run: dict, source_run: dict, repository: str, matrix: list[dict], jobs: list[dict], artifacts: list[dict]) -> bool:
@@ -267,12 +288,13 @@ def main() -> None:
         raise ValueError("invalid release commit")
     jobs = pages(f"repos/{repository}/actions/runs/{run['id']}/jobs", "jobs")
     artifacts = pages(f"repos/{repository}/actions/runs/{run['id']}/artifacts", "artifacts")
-    matrix = validate(run, tag, commit, repository, jobs, artifacts, allow_python_repair=True)
+    matrix, repair_sdist = validate(run, tag, commit, repository, jobs, artifacts, allow_python_repair=True)
     retained_run = previous_repair(repository, run, matrix)
-    print(f"Recover {tag} from run {run['id']} at {commit}; missing wheels: {matrix}; retained repair run: {retained_run}.")
+    print(f"Recover {tag} from run {run['id']} at {commit}; missing wheels: {matrix}; source distribution repair: {repair_sdist}; retained wheel run: {retained_run}.")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"ready=true\ntag={tag}\ncommit={commit}\nrun_id={run['id']}\n")
         output.write(f"python_repair={str(matrix is not None and retained_run is None).lower()}\n")
+        output.write(f"repair_sdist={str(repair_sdist).lower()}\n")
         output.write("repair_matrix=" + json.dumps(matrix or [], separators=(",", ":")) + "\n")
         output.write(f"retained_repair_run_id={retained_run or ''}\n")
         output.write(f"repair_directory={repair_directory(matrix or [])}\n")

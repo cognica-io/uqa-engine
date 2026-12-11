@@ -37,6 +37,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Check Python source distribution inputs
+        run: |
+          python3 scripts/check-sdist-inputs.py
+          python3 -m unittest scripts.tests.test_release_recovery
       - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
