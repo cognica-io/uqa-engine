@@ -22,9 +22,17 @@ impl Engine {
         wrote_records: bool,
     ) -> Result<(), SQLError> {
         committed.release_relation_writes(0);
-        if committed.storage_savepoint.is_none() {
+        if stack.is_empty() {
+            // Include the just-committed heap writes when transaction completion
+            // consumes a pending statistics flush.
             std::mem::take(&mut committed.relation_writes)
                 .commit(&self.session.cumulative, &self.statistics.cumulative);
+            // Storage has confirmed publication. Later cache/notification cleanup
+            // may fail, but cannot change this commit into a rollback.
+            self.record_transaction_completion(super::ExecutionCompletion::Committed);
+            self.session.release_transaction_object_state();
+        }
+        if committed.storage_savepoint.is_none() {
             committed.prepared_changes.invalidate_with_routines(
                 self.session.prepared.write().values_mut(),
                 &self.session.routine_bodies,

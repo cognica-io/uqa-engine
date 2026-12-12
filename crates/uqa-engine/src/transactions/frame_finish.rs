@@ -118,12 +118,6 @@ impl Engine {
         let committed = stack
             .pop()
             .ok_or_else(|| SQLError::Internal("COMMIT lost its transaction frame".into()))?;
-        if stack.is_empty() {
-            // Storage has confirmed publication. Later cache/notification cleanup
-            // may fail, but cannot change this commit into a rollback.
-            self.record_transaction_completion(super::ExecutionCompletion::Committed);
-            self.session.release_transaction_object_state();
-        }
         self.publish_committed_transaction_frame(
             stack,
             committed,
