@@ -21,6 +21,7 @@ struct Table {
     value: Value,
     reads: AtomicUsize,
     fail_after: bool,
+    index_available: bool,
 }
 
 impl TableRead for Table {
@@ -41,6 +42,9 @@ impl TableRead for Table {
         visitor: &mut dyn FnMut(DocId, bool, &[&Value]) -> bool,
     ) -> Result<Option<usize>, SQLError> {
         assert_eq!(fields, ["key"]);
+        if !self.index_available {
+            return Ok(None);
+        }
         let _guard = self.guard.read();
         let mut count = 0;
         for &id in ids {
@@ -72,6 +76,7 @@ fn fixture(fail_after: bool) -> (Arc<Table>, ScoredDocumentSource) {
         value: Value::Str("x".repeat(8192)),
         reads: AtomicUsize::new(0),
         fail_after,
+        index_available: true,
     });
     let source = ScoredDocumentSource::new(
         "indexed",
@@ -187,4 +192,55 @@ fn selected_identity_recheck_propagates_cursor_errors() {
         .err()
         .expect("cancelled recheck");
     assert_eq!(error.sqlstate(), Some("57014"));
+}
+
+#[test]
+fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
+    use crate::cumulative::{access::ScanSource, DatabaseStatistics, SessionStatistics};
+    use crate::{query::SelectedIds, RowSource};
+    use uqa_core::catalog_identity::CatalogObjectIdentity;
+    use uqa_sql::semantics::parameters::statistics::StatisticsFetch;
+
+    let owner = CatalogObjectIdentity {
+        oid: 73,
+        object_id: [2; 16],
+    };
+    for available in [true, false] {
+        let (mut table, _) = fixture(false);
+        let state = Arc::get_mut(&mut table).unwrap();
+        state.index_available = available;
+        let mut documents = MemoryDocumentStore::new();
+        documents
+            .put(1, [("key".into(), state.value.clone())].into())
+            .unwrap();
+        *state.documents.write() = uqa_storage::StorageHandle::new(Box::new(documents));
+        let session = SessionStatistics::default();
+        let database = DatabaseStatistics::default();
+        let scan = session
+            .relation_scan(&database, owner, ScanSource::Index(owner))
+            .unwrap();
+        let control = uqa_core::CancellationToken::new();
+        let ids = SelectedIds::capture([Ok(1)].into_iter(), 64 * 1024, &control).unwrap();
+        let mut source = ScoredDocumentSource::new(
+            "indexed",
+            table.clone(),
+            ScoredInput::Candidates(ids),
+            vec!["key".into()],
+            None,
+            None,
+        )
+        .with_index_only(true)
+        .with_scan_statistics(scan);
+
+        assert_eq!(source.next_row().unwrap().unwrap()["key"], table.value);
+        assert!(source.next_row().unwrap().is_none());
+        let counts = session
+            .view(&database, StatisticsFetch::None)
+            .pending_access(u32::try_from(owner.oid).unwrap());
+        assert_eq!(table.reads.load(Ordering::Relaxed), usize::from(available));
+        assert_eq!(
+            (counts.scans, counts.returned, counts.fetched),
+            (1, 1, i64::from(!available))
+        );
+    }
 }

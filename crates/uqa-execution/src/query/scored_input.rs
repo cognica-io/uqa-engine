@@ -853,7 +853,7 @@ impl ScoredDocumentSource {
             return Ok(Vec::new());
         }
         self.statistics.begin();
-        let entries: Result<Vec<ScoredEntry>, SQLError> = match &mut self.input {
+        match &mut self.input {
             ScoredInputCursor::Captured(entries) => entries
                 .by_ref()
                 .take(max_rows)
@@ -898,10 +898,7 @@ impl ScoredDocumentSource {
                     .map(|doc_id| ScoredEntry { doc_id, score: 0.0 })
                     .collect())
             }
-        };
-        let entries = entries?;
-        self.statistics.visited(entries.len());
-        Ok(entries)
+        }
     }
 }
 

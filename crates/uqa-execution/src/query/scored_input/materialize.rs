@@ -321,6 +321,7 @@ impl ScoredDocumentSource {
         visitor: &mut KeptEntryVisitor<'_>,
     ) -> ExecResult<()> {
         if self.recheck_pinned {
+            self.statistics.visited(entries.len());
             return self.for_each_pinned_entry(entries, visitor);
         }
         self.for_each_snapshot_entry(entries, allow_borrowed, visitor)
@@ -342,6 +343,7 @@ impl ScoredDocumentSource {
             .map(String::as_str)
             .collect::<Vec<_>>();
         if fields.is_empty() && self.input_guarantees_presence {
+            self.statistics.visited(entries.len());
             for entry in entries {
                 if let Some(predicate) = self.predicate.as_ref() {
                     if !predicate.keep(&[])? {
@@ -355,6 +357,7 @@ impl ScoredDocumentSource {
         let doc_ids = entries.iter().map(|entry| entry.doc_id).collect::<Vec<_>>();
         let store = self.table.read_documents();
         if self.requires_materialization() {
+            self.statistics.visited(entries.len());
             let mut documents =
                 store
                     .get_stored_many(&doc_ids)
@@ -428,9 +431,13 @@ impl ScoredDocumentSource {
             Ok(None)
         };
         let read = match indexed {
-            Ok(Some(count)) => Ok(Some(count)),
+            Ok(Some(count)) => {
+                self.statistics.index_only(count);
+                Ok(Some(count))
+            }
             Err(error) => Err(error),
             Ok(None) => {
+                self.statistics.visited(entries.len());
                 let borrowed = if allow_borrowed {
                     store.for_each_fields_multi_borrowed(&doc_ids, &fields, &mut consume)
                 } else {

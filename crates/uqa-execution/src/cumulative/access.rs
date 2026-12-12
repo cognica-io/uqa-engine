@@ -161,6 +161,15 @@ impl RelationScan {
 
     /// Count the rows seen by the scan, before applying any residual condition.
     pub(crate) fn visited(&self, rows: usize) {
+        self.record_visits(rows, rows);
+    }
+
+    /// The covering index supplied the values without reading a heap tuple.
+    pub(crate) fn index_only(&self, rows: usize) {
+        self.record_visits(rows, 0);
+    }
+
+    fn record_visits(&self, rows: usize, fetched: usize) {
         let Some(read) = &self.0 else { return };
         let rows = i64::try_from(rows).expect("a row batch fits in a signed address");
         if rows != 0 {
@@ -174,7 +183,7 @@ impl RelationScan {
                 fetched: if read.method == AccessMethod::Sequential {
                     0
                 } else {
-                    rows
+                    i64::try_from(fetched).expect("a row batch fits in a signed address")
                 },
             });
         }
