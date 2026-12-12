@@ -166,40 +166,69 @@ fn collation_volatility_follows_only_its_operand() {
 
 #[test]
 fn builtin_constants_preserve_postgresql_statement_and_session_inputs() {
-    // Checked against PostgreSQL 18.4 pg_proc.provolatile before enabling bound built-in constant folding.
-    for name in [
-        "concat",
-        "concat_ws",
-        "format",
-        "pg_typeof",
-        "row_to_json",
-        "to_json",
-        "to_jsonb",
-        "json_build_object",
-        "jsonb_build_array",
-        "to_char",
-        "to_date",
-        "to_number",
-        "has_table_privilege",
-        "has_column_privilege",
+    // PostgreSQL 18.4 pg_proc.provolatile, using valid calls for each signature.
+    use FunctionVolatility::{Immutable, Stable, Volatile};
+    for (name, arity, expected) in [
+        ("concat", 2, Stable),
+        ("concat_ws", 2, Stable),
+        ("format", 2, Stable),
+        ("pg_typeof", 1, Stable),
+        ("row_to_json", 2, Stable),
+        ("to_json", 1, Stable),
+        ("to_jsonb", 1, Stable),
+        ("json_build_object", 2, Stable),
+        ("jsonb_build_array", 2, Stable),
+        ("to_char", 2, Stable),
+        ("to_date", 2, Stable),
+        ("to_number", 2, Stable),
+        ("has_table_privilege", 2, Stable),
+        ("has_table_privilege", 3, Stable),
+        ("has_column_privilege", 3, Stable),
+        ("has_column_privilege", 4, Stable),
+        ("repeat", 2, Immutable),
+        ("upper", 1, Immutable),
+        ("nextval", 1, Volatile),
     ] {
         assert_eq!(
-            super::builtin_function_volatility(name, None, 2),
-            FunctionVolatility::Stable,
-            "{name}"
+            super::builtin_function_volatility(name, None, arity),
+            expected,
+            "{name}/{arity}"
         );
     }
-    for name in ["repeat", "upper"] {
+}
+
+#[test]
+fn catalog_scalar_volatility_follows_the_selected_overload() {
+    use crate::catalog::builtin_routines::{CatalogScalar, PG18_BUILTIN_ROUTINE_GROUPS};
+    for routine in PG18_BUILTIN_ROUTINE_GROUPS.iter().copied().flatten() {
+        if CatalogScalar::by_oid(routine.oid).is_none() {
+            continue;
+        }
+        let arity = routine.argument_types.len();
+        let expected = FunctionVolatility::from_catalog_code(routine.volatility).unwrap();
+        let mut binding = FunctionBinding::builtin_with_oid(
+            "other.label",
+            Some(routine.identity().nonzero_oid()),
+            None,
+        );
         assert_eq!(
-            super::builtin_function_volatility(name, None, 2),
-            FunctionVolatility::Immutable,
-            "{name}"
+            super::builtin_function_volatility("other.label", Some(&binding), arity),
+            expected,
+            "selected OID {}",
+            routine.oid
         );
+        let qualified = format!("pg_catalog.{}", routine.name);
+        assert_eq!(
+            super::builtin_function_volatility(&qualified, None, arity),
+            expected,
+            "{qualified}/{arity}"
+        );
+        binding.builtin = false;
+        binding.object_id = Some([42; 16]);
+        assert!(CatalogScalar::signature(routine.name, Some(&binding), arity).is_none());
     }
-    assert_eq!(
-        super::builtin_function_volatility("nextval", None, 1),
-        FunctionVolatility::Volatile
-    );
+    assert!(CatalogScalar::signature("has_column_privilege", None, 2).is_none());
+    assert!(CatalogScalar::signature("other.has_column_privilege", None, 3).is_none());
 }
 
 #[test]
