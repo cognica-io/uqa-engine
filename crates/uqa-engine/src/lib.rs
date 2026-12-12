@@ -192,6 +192,9 @@ use state::{
     SessionContext, StorageContext, StoredView, StoredViewKind,
 };
 use statement_cache::{PreparedStatementPlan, SQLStatementCache};
+pub use uqa_sql::catalog::server_configuration::{
+    ServerConfiguration, ServerConfigurationFiles, ServerInstallation,
+};
 
 #[cfg(test)]
 use uqa_execution::catalog::sequence::restoration::SEQUENCES_METADATA_KEY;

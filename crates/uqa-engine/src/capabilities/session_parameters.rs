@@ -6,12 +6,15 @@
 
 //! The configuration parameters a session sees: what a name refers to, the setting it holds, and the values `SHOW`, `current_setting`, `SHOW ALL` and `pg_settings` report.
 
+use std::sync::LazyLock;
 use uqa_sql::catalog::roles::{memberships::role_is_superuser, RoleReference};
 use uqa_sql::semantics::parameters::catalog::{
     current_parameter_name, find_parameter, parameter_definitions,
 };
 use uqa_sql::semantics::parameters::custom::unrecognized_parameter;
-use uqa_sql::semantics::parameters::definition::{ParameterDefinition, ParameterFlags};
+use uqa_sql::semantics::parameters::definition::{
+    ParameterBehavior, ParameterDefinition, ParameterFlags,
+};
 use uqa_sql::semantics::parameters::setting::ParameterSetting;
 use uqa_sql::semantics::parameters::value::show_setting;
 use uqa_sql::SQLError;
@@ -28,11 +31,11 @@ pub(crate) enum SessionParameter {
 
 /// The setting the engine starts a session with where it differs from `PostgreSQL`'s boot value: the encodings of the database, the server's time zone, and the engine's working memory.
 pub(crate) fn engine_default(definition: &ParameterDefinition) -> Option<&'static str> {
-    match definition.name {
-        "client_encoding" | "server_encoding" => Some("UTF8"),
-        "TimeZone" => Some("UTC"),
-        "timezone_abbreviations" => Some("Default"),
-        "work_mem" => Some("65536"),
+    match definition.behavior {
+        ParameterBehavior::ClientEncoding | ParameterBehavior::ServerEncoding => Some("UTF8"),
+        ParameterBehavior::TimeZone => Some("UTC"),
+        ParameterBehavior::TimeZoneAbbreviations => Some("Default"),
+        ParameterBehavior::WorkMem => Some("65536"),
         _ => None,
     }
 }
@@ -46,6 +49,37 @@ pub(crate) fn setting_key(name: &str) -> String {
 pub(crate) fn parameter_key(name: &str) -> String {
     setting_key(current_parameter_name(name))
 }
+
+/// Cache the canonical session key and initial value for frequently read temporal settings.
+struct TemporalSetting {
+    key: String,
+    initial: String,
+}
+
+impl TemporalSetting {
+    fn new(behavior: ParameterBehavior) -> Self {
+        let definition = parameter_definitions()
+            .iter()
+            .find(|definition| definition.behavior == behavior)
+            .expect("declared temporal parameter");
+        Self {
+            key: setting_key(definition.name),
+            initial: engine_default(definition)
+                .map_or_else(|| definition.boot_setting(), String::from),
+        }
+    }
+
+    fn read<T>(&self, session: &SessionContext, read: impl FnOnce(&str) -> T) -> T {
+        session.read_setting_override(&self.key, |setting| read(setting.unwrap_or(&self.initial)))
+    }
+}
+
+static TIME_ZONE: LazyLock<TemporalSetting> =
+    LazyLock::new(|| TemporalSetting::new(ParameterBehavior::TimeZone));
+static ABBREVIATIONS: LazyLock<TemporalSetting> =
+    LazyLock::new(|| TemporalSetting::new(ParameterBehavior::TimeZoneAbbreviations));
+static INTERVAL_STYLE: LazyLock<TemporalSetting> =
+    LazyLock::new(|| TemporalSetting::new(ParameterBehavior::IntervalStyle));
 
 impl SessionContext {
     fn read_setting_override<T>(&self, key: &str, read: impl FnOnce(Option<&str>) -> T) -> T {
@@ -98,27 +132,25 @@ impl SessionContext {
 
     /// Borrow the validated session zone without allocating a setting string for each operation.
     pub(crate) fn time_zone(&self) -> uqa_core::TemporalTimeZone {
-        self.read_setting_override("timezone", |setting| {
-            uqa_core::TemporalTimeZone::named(setting.unwrap_or("UTC"))
-                .expect("validated session TimeZone")
+        TIME_ZONE.read(self, |setting| {
+            uqa_core::TemporalTimeZone::named(setting).expect("validated session TimeZone")
         })
     }
 
     pub(crate) fn time_zone_abbreviations(&self) -> uqa_core::TimeZoneAbbreviations {
-        let set = self.read_setting_override("timezone_abbreviations", |setting| {
-            uqa_core::TimeZoneAbbreviationSet::from_setting(setting.unwrap_or("Default"))
+        let set = ABBREVIATIONS.read(self, |setting| {
+            uqa_core::TimeZoneAbbreviationSet::from_setting(setting)
                 .expect("validated abbreviation set")
         });
-        self.read_setting_override("timezone", |name| {
-            uqa_core::TimeZoneAbbreviations::new(set, name.unwrap_or("UTC"))
-                .expect("validated session TimeZone")
+        TIME_ZONE.read(self, |name| {
+            uqa_core::TimeZoneAbbreviations::new(set, name).expect("validated session TimeZone")
         })
     }
 
     /// Borrow the validated interval setting without allocating a SHOW result for each converted value.
     pub(crate) fn interval_style(&self) -> uqa_core::TemporalIntervalStyle {
-        self.read_setting_override("intervalstyle", |setting| {
-            uqa_sql::semantics::parameters::intervalstyle::style(setting.unwrap_or("postgres"))
+        INTERVAL_STYLE.read(self, |setting| {
+            uqa_sql::semantics::parameters::intervalstyle::style(setting)
                 .expect("validated session IntervalStyle")
         })
     }
@@ -202,16 +234,18 @@ impl SessionExecutionView<'_> {
         &self,
         definition: &ParameterDefinition,
     ) -> (String, &'static str) {
-        if let Some((setting, assigned)) = self.transaction_parameter_setting(definition.name) {
+        if let Some((setting, assigned)) = self.transaction_parameter_setting(definition.behavior) {
             return (setting, if assigned { "session" } else { "override" });
         }
         let state = self.session.state.read();
-        match definition.name {
-            "role" => return (state.authorization.show_role().to_owned(), "default"),
-            "session_authorization" => {
+        match definition.behavior {
+            ParameterBehavior::Role => {
+                return (state.authorization.show_role().to_owned(), "default")
+            }
+            ParameterBehavior::SessionAuthorization => {
                 return (state.authorization.session().name.clone(), "default");
             }
-            "is_superuser" => {
+            ParameterBehavior::IsSuperuser => {
                 let outer = RoleReference::Bound(state.authorization.outer().clone());
                 let superuser = role_is_superuser(&self.durable.roles.read(), &outer);
                 return (if superuser { "on" } else { "off" }.into(), "default");

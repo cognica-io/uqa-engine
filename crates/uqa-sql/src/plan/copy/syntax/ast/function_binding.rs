@@ -127,7 +127,11 @@ syntax_enum!(crate::catalog::lock_observation::LockObservation {
     SharedMemoryAllocationsNUMA,
     BackendMemoryContexts,
     ActiveIO,
-    Progress
+    Progress,
+    Config,
+    FileSettings,
+    HBAFileRules,
+    IdentFileMappings
 });
 
 syntax_enum!(crate::catalog::builtin_routines::BackendFunction {

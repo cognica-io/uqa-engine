@@ -323,7 +323,20 @@ fn lock_observation_rows(
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::operators::OperandType;
+    use uqa_sql::catalog::server_configuration::ConfigurationView;
     match (operation, arguments) {
+        (LockObservation::Config, []) => context
+            .session
+            .configuration_rows(ConfigurationView::Build, control),
+        (LockObservation::FileSettings, []) => context
+            .session
+            .configuration_rows(ConfigurationView::FileSettings, control),
+        (LockObservation::HBAFileRules, []) => context
+            .session
+            .configuration_rows(ConfigurationView::HBAFileRules, control),
+        (LockObservation::IdentFileMappings, []) => context
+            .session
+            .configuration_rows(ConfigurationView::IdentFileMappings, control),
         (LockObservation::BackendMemoryContexts, []) => {
             context.session.backend_memory_rows(control)
         }

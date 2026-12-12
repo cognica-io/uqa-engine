@@ -177,6 +177,10 @@ virtual_relations! {
     PgStatProgressCreateIndex => ("pg_catalog", "pg_stat_progress_create_index", View, 12324, 136, 2721; 12_326, 12_325, 0x0),
     PgStatProgressBaseBackup => ("pg_catalog", "pg_stat_progress_basebackup", View, 12329, 137, 2737; 12_331, 12_330, 0x0),
     PgStatProgressCluster => ("pg_catalog", "pg_stat_progress_cluster", View, 12319, 138, 2753; 12_321, 12_320, 0x0),
+    PgConfig => ("pg_catalog", "pg_config", View, 12130, 139, 2765; 12_132, 12_131, 0x0),
+    PgFileSettings => ("pg_catalog", "pg_file_settings", View, 12110, 140, 2767; 12_112, 12_111, 0x0),
+    PgHBAFileRules => ("pg_catalog", "pg_hba_file_rules", View, 12114, 141, 2774; 12_116, 12_115, 0x0),
+    PgIdentFileMappings => ("pg_catalog", "pg_ident_file_mappings", View, 12118, 142, 2785; 12_120, 12_119, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -365,6 +369,19 @@ impl VirtualRelation {
         self.relation_kind().description()
     }
 
+    pub const fn configuration_view(
+        self,
+    ) -> Option<super::server_configuration::ConfigurationView> {
+        use super::server_configuration::ConfigurationView;
+        match self {
+            Self::PgConfig => Some(ConfigurationView::Build),
+            Self::PgFileSettings => Some(ConfigurationView::FileSettings),
+            Self::PgHBAFileRules => Some(ConfigurationView::HBAFileRules),
+            Self::PgIdentFileMappings => Some(ConfigurationView::IdentFileMappings),
+            _ => None,
+        }
+    }
+
     pub const fn shared_memory_view(self) -> Option<super::shared_memory::SharedMemoryView> {
         use super::shared_memory::SharedMemoryView;
         match self {
@@ -384,6 +401,15 @@ impl VirtualRelation {
                     .split_at(super::backend_progress::ROUTINE.argument_types.len())
                     .1,
                 projection: RecordProjection::Progress(view),
+            });
+        }
+        if let Some(view) = self.configuration_view() {
+            let fields = view.fields();
+            return Some(RecordFunctionView {
+                routine: fields.routine,
+                alias: view.alias(),
+                columns: fields.names,
+                projection: RecordProjection::Fields,
             });
         }
         if let Some(fields) = self.observation_fields() {

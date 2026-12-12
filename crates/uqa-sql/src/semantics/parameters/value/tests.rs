@@ -19,6 +19,7 @@ fn defined(name: &str) -> &'static ParameterDefinition {
 fn timeout() -> ParameterDefinition {
     ParameterDefinition {
         name: "statement_timeout",
+        behavior: super::ParameterBehavior::Plain,
         kind: ParameterKind::Integer {
             boot: 0,
             min: 0,
@@ -194,4 +195,17 @@ fn parameter_keys_resolve_former_names_and_borrow_normalized_input() {
     assert!(parameter_key_with_control("EXT.Mixed", &limited).is_err());
     token.cancel();
     assert!(parameter_key_with_control("ext.lower", &limited).is_err());
+}
+
+#[test]
+fn parameter_hooks_follow_the_selected_definition_even_if_the_name_changes() {
+    let mut zone = *defined("TimeZone");
+    let mut application = *defined("application_name");
+    std::mem::swap(&mut zone.name, &mut application.name);
+    let raw = "a\nb";
+    assert!(super::checked_setting(&zone, raw, "", "").is_err());
+    assert_eq!(
+        super::checked_setting(&application, raw, "", "").unwrap(),
+        r"a\x0ab"
+    );
 }

@@ -45,6 +45,7 @@ pub mod query_layout;
 pub mod regobject;
 pub mod resolution;
 pub mod result_type;
+pub mod server_configuration;
 pub mod shared_memory;
 pub mod table_definition;
 pub mod table_metadata;
@@ -848,6 +849,18 @@ impl VirtualRelation {
             Self::PgShmemAllocations | Self::PgShmemAllocationsNUMA | Self::PgAIOs => {
                 let descriptor = self.observation_fields().expect("observation view");
                 for (&name, ty) in descriptor.names.iter().zip(descriptor.types) {
+                    visit(name, Inline(ty.clone()));
+                }
+            }
+            Self::PgConfig
+            | Self::PgFileSettings
+            | Self::PgHBAFileRules
+            | Self::PgIdentFileMappings => {
+                let fields = self
+                    .configuration_view()
+                    .expect("configuration view")
+                    .fields();
+                for (&name, ty) in fields.names.iter().zip((fields.types)()) {
                     visit(name, Inline(ty.clone()));
                 }
             }

@@ -1,0 +1,1980 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts,c.relacl::text FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_config','pg_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relnatts",
+            "relacl"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21,
+            25
+          ],
+          "rows": [
+            [
+              "12110",
+              "pg_file_settings",
+              "v",
+              "12112",
+              "12111",
+              "7",
+              "{uqa=arwdDxtm/uqa}"
+            ],
+            [
+              "12114",
+              "pg_hba_file_rules",
+              "v",
+              "12116",
+              "12115",
+              "11",
+              "{uqa=arwdDxtm/uqa}"
+            ],
+            [
+              "12118",
+              "pg_ident_file_mappings",
+              "v",
+              "12120",
+              "12119",
+              "7",
+              "{uqa=arwdDxtm/uqa}"
+            ],
+            [
+              "12130",
+              "pg_config",
+              "v",
+              "12132",
+              "12131",
+              "2",
+              "{uqa=arwdDxtm/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT a.attrelid,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON a.attrelid=c.oid WHERE c.relname IN ('pg_config','pg_file_settings','pg_hba_file_rules','pg_ident_file_mappings') AND a.attnum>0 ORDER BY a.attrelid,a.attnum",
+      "command_tags": [
+        "SELECT 27"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attrelid",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "atttypmod",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            26,
+            21,
+            19,
+            26,
+            21,
+            23,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "12110",
+              "1",
+              "sourcefile",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12110",
+              "2",
+              "sourceline",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12110",
+              "3",
+              "seqno",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12110",
+              "4",
+              "name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12110",
+              "5",
+              "setting",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12110",
+              "6",
+              "applied",
+              "16",
+              "1",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12110",
+              "7",
+              "error",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "1",
+              "rule_number",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12114",
+              "2",
+              "file_name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "3",
+              "line_number",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12114",
+              "4",
+              "type",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "5",
+              "database",
+              "1009",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "6",
+              "user_name",
+              "1009",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "7",
+              "address",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "8",
+              "netmask",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "9",
+              "auth_method",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "10",
+              "options",
+              "1009",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12114",
+              "11",
+              "error",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12118",
+              "1",
+              "map_number",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12118",
+              "2",
+              "file_name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12118",
+              "3",
+              "line_number",
+              "23",
+              "4",
+              "-1",
+              "f",
+              "0"
+            ],
+            [
+              "12118",
+              "4",
+              "map_name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12118",
+              "5",
+              "sys_name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12118",
+              "6",
+              "pg_username",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12118",
+              "7",
+              "error",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12130",
+              "1",
+              "name",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ],
+            [
+              "12130",
+              "2",
+              "setting",
+              "25",
+              "-1",
+              "-1",
+              "f",
+              "100"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT p.oid,p.proname,p.prorettype,p.proisstrict,p.proretset,p.provolatile,p.proparallel,p.procost,p.prorows,p.proallargtypes::text,p.proargnames::text,p.proargmodes::text,p.proacl::text FROM pg_catalog.pg_proc p WHERE p.proname IN ('pg_config','pg_show_all_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY p.oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proisstrict",
+            "proretset",
+            "provolatile",
+            "proparallel",
+            "procost",
+            "prorows",
+            "proallargtypes",
+            "proargnames",
+            "proargmodes",
+            "proacl"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            16,
+            18,
+            18,
+            700,
+            700,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "3329",
+              "pg_show_all_file_settings",
+              "2249",
+              "t",
+              "t",
+              "v",
+              "s",
+              "1",
+              "1000",
+              "{25,23,23,25,25,16,25}",
+              "{sourcefile,sourceline,seqno,name,setting,applied,error}",
+              "{o,o,o,o,o,o,o}",
+              "{uqa=X/uqa}"
+            ],
+            [
+              "3400",
+              "pg_config",
+              "2249",
+              "t",
+              "t",
+              "s",
+              "r",
+              "1",
+              "23",
+              "{25,25}",
+              "{name,setting}",
+              "{o,o}",
+              "{uqa=X/uqa}"
+            ],
+            [
+              "3401",
+              "pg_hba_file_rules",
+              "2249",
+              "t",
+              "t",
+              "v",
+              "s",
+              "1",
+              "1000",
+              "{23,25,23,25,1009,1009,25,25,25,1009,25}",
+              "{rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,options,error}",
+              "{o,o,o,o,o,o,o,o,o,o,o}",
+              "{uqa=X/uqa}"
+            ],
+            [
+              "6250",
+              "pg_ident_file_mappings",
+              "2249",
+              "t",
+              "t",
+              "v",
+              "s",
+              "1",
+              "1000",
+              "{23,25,23,25,25,25,25}",
+              "{map_number,file_name,line_number,map_name,sys_name,pg_username,error}",
+              "{o,o,o,o,o,o,o}",
+              "{uqa=X/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "metadata"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_config LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_unqualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_function"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_config'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT name,\n    setting\n   FROM pg_config() pg_config(name, setting);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_definition"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sourcefile",
+            "sourceline",
+            "seqno",
+            "name",
+            "setting",
+            "applied",
+            "error"
+          ],
+          "type_oids": [
+            25,
+            23,
+            23,
+            25,
+            25,
+            16,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_file_settings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sourcefile",
+            "sourceline",
+            "seqno",
+            "name",
+            "setting",
+            "applied",
+            "error"
+          ],
+          "type_oids": [
+            25,
+            23,
+            23,
+            25,
+            25,
+            16,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_unqualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_show_all_file_settings() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sourcefile",
+            "sourceline",
+            "seqno",
+            "name",
+            "setting",
+            "applied",
+            "error"
+          ],
+          "type_oids": [
+            25,
+            23,
+            23,
+            25,
+            25,
+            16,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_function"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_file_settings'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT sourcefile,\n    sourceline,\n    seqno,\n    name,\n    setting,\n    applied,\n    error\n   FROM pg_show_all_file_settings() a(sourcefile, sourceline, seqno, name, setting, applied, error);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_definition"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rule_number",
+            "file_name",
+            "line_number",
+            "type",
+            "database",
+            "user_name",
+            "address",
+            "netmask",
+            "auth_method",
+            "options",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            1009,
+            1009,
+            25,
+            25,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_hba_file_rules LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rule_number",
+            "file_name",
+            "line_number",
+            "type",
+            "database",
+            "user_name",
+            "address",
+            "netmask",
+            "auth_method",
+            "options",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            1009,
+            1009,
+            25,
+            25,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_unqualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rule_number",
+            "file_name",
+            "line_number",
+            "type",
+            "database",
+            "user_name",
+            "address",
+            "netmask",
+            "auth_method",
+            "options",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            1009,
+            1009,
+            25,
+            25,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_function"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_hba_file_rules'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT rule_number,\n    file_name,\n    line_number,\n    type,\n    database,\n    user_name,\n    address,\n    netmask,\n    auth_method,\n    options,\n    error\n   FROM pg_hba_file_rules() a(rule_number, file_name, line_number, type, database, user_name, address, netmask, auth_method, options, error);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_definition"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "map_number",
+            "file_name",
+            "line_number",
+            "map_name",
+            "sys_name",
+            "pg_username",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_ident_file_mappings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "map_number",
+            "file_name",
+            "line_number",
+            "map_name",
+            "sys_name",
+            "pg_username",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_unqualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "map_number",
+            "file_name",
+            "line_number",
+            "map_name",
+            "sys_name",
+            "pg_username",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_function"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_ident_file_mappings'::regclass,false) AS definition",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT map_number,\n    file_name,\n    line_number,\n    map_name,\n    sys_name,\n    pg_username,\n    error\n   FROM pg_ident_file_mappings() a(map_number, file_name, line_number, map_name, sys_name, pg_username, error);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_definition"
+    },
+    {
+      "sql": "SELECT name FROM pg_config ORDER BY name",
+      "command_tags": [
+        "SELECT 23"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "BINDIR"
+            ],
+            [
+              "CC"
+            ],
+            [
+              "CFLAGS"
+            ],
+            [
+              "CFLAGS_SL"
+            ],
+            [
+              "CONFIGURE"
+            ],
+            [
+              "CPPFLAGS"
+            ],
+            [
+              "DOCDIR"
+            ],
+            [
+              "HTMLDIR"
+            ],
+            [
+              "INCLUDEDIR"
+            ],
+            [
+              "INCLUDEDIR-SERVER"
+            ],
+            [
+              "LDFLAGS"
+            ],
+            [
+              "LDFLAGS_EX"
+            ],
+            [
+              "LDFLAGS_SL"
+            ],
+            [
+              "LIBDIR"
+            ],
+            [
+              "LIBS"
+            ],
+            [
+              "LOCALEDIR"
+            ],
+            [
+              "MANDIR"
+            ],
+            [
+              "PGXS"
+            ],
+            [
+              "PKGINCLUDEDIR"
+            ],
+            [
+              "PKGLIBDIR"
+            ],
+            [
+              "SHAREDIR"
+            ],
+            [
+              "SYSCONFDIR"
+            ],
+            [
+              "VERSION"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "build_keys"
+    },
+    {
+      "sql": "SELECT count(*) AS matches FROM pg_config c JOIN pg_config() f ON c.name=f.name AND c.setting IS NOT DISTINCT FROM f.setting",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matches"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "build_consistency"
+    },
+    {
+      "sql": "CREATE ROLE config_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_reader"
+    },
+    {
+      "sql": "GRANT pg_read_all_settings TO config_reader",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_settings"
+    },
+    {
+      "sql": "SET ROLE config_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader"
+    },
+    {
+      "sql": "SELECT c.relname,has_table_privilege(c.oid,'SELECT') AS allowed FROM pg_class c WHERE c.relname IN ('pg_config','pg_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "allowed"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_file_settings",
+              "f"
+            ],
+            [
+              "pg_hba_file_rules",
+              "f"
+            ],
+            [
+              "pg_ident_file_mappings",
+              "f"
+            ],
+            [
+              "pg_config",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "acl"
+    },
+    {
+      "sql": "SELECT p.proname,has_function_privilege(p.oid,'EXECUTE') AS allowed FROM pg_proc p WHERE p.proname IN ('pg_config','pg_show_all_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY p.oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "allowed"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_show_all_file_settings",
+              "f"
+            ],
+            [
+              "pg_config",
+              "f"
+            ],
+            [
+              "pg_hba_file_rules",
+              "f"
+            ],
+            [
+              "pg_ident_file_mappings",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "proc_acl"
+    },
+    {
+      "sql": "SELECT * FROM pg_config",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_config",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_config_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_config()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_config",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_config_function_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_file_settings",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_file_settings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_file_settings_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_show_all_file_settings()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_show_all_file_settings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_file_settings_function_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_hba_file_rules",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_hba_file_rules",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_hba_file_rules_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_hba_file_rules()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_hba_file_rules",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_hba_file_rules_function_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_ident_file_mappings",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_ident_file_mappings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_ident_file_mappings_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_ident_file_mappings()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_ident_file_mappings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_ident_file_mappings_function_denied"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_config,pg_catalog.pg_file_settings,pg_catalog.pg_hba_file_rules,pg_catalog.pg_ident_file_mappings TO config_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_views"
+    },
+    {
+      "sql": "SET ROLE config_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "limited"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_config",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_config_requires_execute"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_show_all_file_settings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_file_settings_requires_execute"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_hba_file_rules",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_hba_file_rules_requires_execute"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_ident_file_mappings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_ident_file_mappings_requires_execute"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_config(),pg_catalog.pg_show_all_file_settings(),pg_catalog.pg_hba_file_rules(),pg_catalog.pg_ident_file_mappings() TO config_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_functions"
+    },
+    {
+      "sql": "SET ROLE config_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "authorized"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_allowed"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sourcefile",
+            "sourceline",
+            "seqno",
+            "name",
+            "setting",
+            "applied",
+            "error"
+          ],
+          "type_oids": [
+            25,
+            23,
+            23,
+            25,
+            25,
+            16,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_allowed"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rule_number",
+            "file_name",
+            "line_number",
+            "type",
+            "database",
+            "user_name",
+            "address",
+            "netmask",
+            "auth_method",
+            "options",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            1009,
+            1009,
+            25,
+            25,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_allowed"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "map_number",
+            "file_name",
+            "line_number",
+            "map_name",
+            "sys_name",
+            "pg_username",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_allowed"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "back_to_owner"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_config,pg_catalog.pg_file_settings,pg_catalog.pg_hba_file_rules,pg_catalog.pg_ident_file_mappings FROM config_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_views"
+    },
+    {
+      "sql": "SET ROLE config_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "functions_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_config",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_config_still_restricted"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_show_all_file_settings() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sourcefile",
+            "sourceline",
+            "seqno",
+            "name",
+            "setting",
+            "applied",
+            "error"
+          ],
+          "type_oids": [
+            25,
+            23,
+            23,
+            25,
+            25,
+            16,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_file_settings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_file_settings_still_restricted"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rule_number",
+            "file_name",
+            "line_number",
+            "type",
+            "database",
+            "user_name",
+            "address",
+            "netmask",
+            "auth_method",
+            "options",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            1009,
+            1009,
+            25,
+            25,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_hba_file_rules",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_hba_file_rules_still_restricted"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "map_number",
+            "file_name",
+            "line_number",
+            "map_name",
+            "sys_name",
+            "pg_username",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_ident_file_mappings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_ident_file_mappings_still_restricted"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish_functions_only"
+    },
+    {
+      "sql": "DROP OWNED BY config_reader",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "DROP ROLE config_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_role"
+    },
+    {
+      "sql": "CREATE TABLE public.pg_config(own integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_table"
+    },
+    {
+      "sql": "SET search_path = public, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "search"
+    },
+    {
+      "sql": "SELECT * FROM pg_config LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "own"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadowed"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_path"
+    },
+    {
+      "sql": "DROP TABLE public.pg_config",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_shadow"
+    }
+  ]
+}

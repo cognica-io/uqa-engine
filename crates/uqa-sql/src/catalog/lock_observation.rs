@@ -13,6 +13,7 @@ use super::{
     builtin_routines::{BuiltinRoutineCatalogEntry, BuiltinRoutineIdentity},
     lock_status,
     operators::OperandType,
+    server_configuration::ConfigurationView,
     wait_events,
 };
 use crate::{
@@ -32,6 +33,10 @@ pub enum LockObservation {
     BackendMemoryContexts,
     ActiveIO,
     Progress,
+    Config,
+    FileSettings,
+    HBAFileRules,
+    IdentFileMappings,
 }
 
 const MEMBERS_OIDS: &[i64] = &[
@@ -49,12 +54,13 @@ impl LockObservation {
         use crate::ast::RoutineACLEntry;
         use uqa_core::catalog_role::RoleIdentity;
         const OWNER: RoleIdentity = RoleIdentity::BOOTSTRAP;
-        const ACL: &[RoutineACLEntry] = &[
-            RoutineACLEntry {
-                role: Some(OWNER),
-                grantor: OWNER,
-                grant_option: false,
-            },
+        const OWNER_EXECUTE: RoutineACLEntry = RoutineACLEntry {
+            role: Some(OWNER),
+            grantor: OWNER,
+            grant_option: false,
+        };
+        const STATISTICS: &[RoutineACLEntry] = &[
+            OWNER_EXECUTE,
             RoutineACLEntry {
                 role: Some(uqa_core::catalog_role::PredefinedRole::READ_ALL_STATS.identity),
                 grantor: OWNER,
@@ -65,12 +71,15 @@ impl LockObservation {
             Self::SharedMemoryAllocations
             | Self::SharedMemoryAllocationsNUMA
             | Self::BackendMemoryContexts
-            | Self::ActiveIO => Some(ACL),
+            | Self::ActiveIO => Some(STATISTICS),
+            Self::Config | Self::FileSettings | Self::HBAFileRules | Self::IdentFileMappings => {
+                Some(&[OWNER_EXECUTE])
+            }
             _ => None,
         }
     }
 
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -80,6 +89,10 @@ impl LockObservation {
         Self::BackendMemoryContexts,
         Self::ActiveIO,
         Self::Progress,
+        Self::Config,
+        Self::FileSettings,
+        Self::HBAFileRules,
+        Self::IdentFileMappings,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -87,6 +100,10 @@ impl LockObservation {
             Self::Activity => backend_activity::ROUTINE,
             Self::Progress => backend_progress::ROUTINE,
             Self::ActiveIO => fields::ACTIVE_IO.routine,
+            Self::Config => ConfigurationView::Build.fields().routine,
+            Self::FileSettings => ConfigurationView::FileSettings.fields().routine,
+            Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().routine,
+            Self::IdentFileMappings => ConfigurationView::IdentFileMappings.fields().routine,
             Self::Locks => lock_status::ROUTINE,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.routine,
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.routine,
@@ -106,6 +123,10 @@ impl LockObservation {
             Self::Activity => backend_activity::ALL_NAMES,
             Self::Progress => backend_progress::NAMES,
             Self::ActiveIO => fields::ACTIVE_IO.names,
+            Self::Config => ConfigurationView::Build.fields().names,
+            Self::FileSettings => ConfigurationView::FileSettings.fields().names,
+            Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().names,
+            Self::IdentFileMappings => ConfigurationView::IdentFileMappings.fields().names,
             Self::Locks => lock_status::NAMES,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.names,
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.names,
@@ -120,6 +141,10 @@ impl LockObservation {
             Self::Activity => backend_activity::ALL_OIDS,
             Self::Progress => backend_progress::OIDS,
             Self::ActiveIO => fields::ACTIVE_IO.oids,
+            Self::Config => ConfigurationView::Build.fields().oids,
+            Self::FileSettings => ConfigurationView::FileSettings.fields().oids,
+            Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().oids,
+            Self::IdentFileMappings => ConfigurationView::IdentFileMappings.fields().oids,
             Self::Locks => lock_status::OIDS,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.oids,
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.oids,
@@ -134,6 +159,10 @@ impl LockObservation {
             Self::Activity => backend_activity::MODES,
             Self::Progress => backend_progress::MODES,
             Self::ActiveIO => fields::ACTIVE_IO.modes,
+            Self::Config => ConfigurationView::Build.fields().modes,
+            Self::FileSettings => ConfigurationView::FileSettings.fields().modes,
+            Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().modes,
+            Self::IdentFileMappings => ConfigurationView::IdentFileMappings.fields().modes,
             Self::Locks => &["o"; lock_status::NAMES.len()],
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.modes,
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.modes,
@@ -154,6 +183,10 @@ impl LockObservation {
             Self::Activity => backend_activity::OUTPUT_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
             Self::ActiveIO => fields::ACTIVE_IO.types,
+            Self::Config => (ConfigurationView::Build.fields().types)(),
+            Self::FileSettings => (ConfigurationView::FileSettings.fields().types)(),
+            Self::HBAFileRules => (ConfigurationView::HBAFileRules.fields().types)(),
+            Self::IdentFileMappings => (ConfigurationView::IdentFileMappings.fields().types)(),
             Self::Locks => lock_status::TYPES,
             Self::SharedMemoryAllocations => super::shared_memory::ALLOCATIONS.types,
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.types,
@@ -170,14 +203,18 @@ impl LockObservation {
             name: identity.name,
             kind: "f",
             strict: !matches!(self, Self::Activity),
-            volatility: if matches!(self, Self::Activity | Self::Progress) {
+            volatility: if matches!(self, Self::Activity | Self::Progress | Self::Config) {
                 "s"
             } else {
                 "v"
             },
             parallel: if matches!(
                 self,
-                Self::Activity | Self::Progress | Self::BackendMemoryContexts | Self::ActiveIO
+                Self::Activity
+                    | Self::Progress
+                    | Self::BackendMemoryContexts
+                    | Self::ActiveIO
+                    | Self::Config
             ) {
                 "r"
             } else {
@@ -196,7 +233,12 @@ impl LockObservation {
     pub const fn rows(self) -> f64 {
         match self {
             Self::Activity | Self::Progress | Self::BackendMemoryContexts | Self::ActiveIO => 100.0,
-            Self::Locks | Self::MultiXactMembers => 1000.0,
+            Self::Config => super::server_configuration::BUILD_ROWS,
+            Self::FileSettings
+            | Self::HBAFileRules
+            | Self::IdentFileMappings
+            | Self::Locks
+            | Self::MultiXactMembers => 1000.0,
             Self::WaitEvents => 250.0,
             Self::SharedMemoryAllocations | Self::SharedMemoryAllocationsNUMA => 50.0,
         }
@@ -212,6 +254,10 @@ impl LockObservation {
             | Self::Locks
             | Self::MultiXactMembers
             | Self::SharedMemoryAllocations
+            | Self::Config
+            | Self::FileSettings
+            | Self::HBAFileRules
+            | Self::IdentFileMappings
             | Self::SharedMemoryAllocationsNUMA => 1.0,
         }
     }

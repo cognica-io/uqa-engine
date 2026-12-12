@@ -6,10 +6,89 @@
 
 //! Parameter values read and shown as `PostgreSQL`'s `parse_and_validate_value` and `ShowGUCOption` do. A setting is kept as the text `pg_settings.setting` reports: an integer in base units, `on` or `off`, the canonical name of an enumerated value, or the string itself.
 
-use super::definition::{EnumOption, ParameterDefinition, ParameterFlags, ParameterKind};
+use super::definition::{
+    EnumOption, ParameterBehavior, ParameterDefinition, ParameterFlags, ParameterKind,
+};
 use super::units::{parse_integer, show_integer_with_control};
 use crate::SQLError;
 use uqa_core::memory::{Produced, ProductionControl};
+
+use super::identifier_list::split_identifier_list;
+use crate::catalog::{access_methods::table_access_method, tablespaces::tablespace};
+
+fn invalid_value(definition: &ParameterDefinition, value: &str, detail: String) -> SQLError {
+    SQLError::Diagnostic {
+        sqlstate: "22023".into(),
+        message: invalid_value_message(definition, value),
+        detail: Some(detail),
+        hint: None,
+    }
+}
+
+/// `pg_clean_ascii`: every byte outside printable ASCII written as `\xNN`, as `application_name` keeps it.
+fn clean_ascii(value: &str) -> String {
+    use std::fmt::Write;
+    let mut cleaned = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if (32..127).contains(&byte) {
+            cleaned.push(char::from(byte));
+        } else {
+            write!(cleaned, "\\x{byte:02x}").expect("writing into a String cannot fail");
+        }
+    }
+    cleaned
+}
+
+/// Apply the definition's check hooks after parsing. File diagnostics retain the original text.
+pub fn checked_setting(
+    definition: &ParameterDefinition,
+    raw: &str,
+    current: &str,
+    reset: &str,
+) -> Result<String, SQLError> {
+    let setting = parse_setting_with_context(definition, raw, current, reset)?;
+    match definition.behavior {
+        ParameterBehavior::ApplicationName => Ok(clean_ascii(&setting)),
+        ParameterBehavior::SearchPath => {
+            if split_identifier_list(&setting, b',').is_none() {
+                return Err(invalid_value(
+                    definition,
+                    &setting,
+                    "List syntax is invalid.".into(),
+                ));
+            }
+            Ok(setting)
+        }
+        ParameterBehavior::DefaultWithOIDs if setting == "on" => Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: "tables declared WITH OIDS are not supported".into(),
+        }),
+        ParameterBehavior::DefaultTablespace => {
+            if !setting.is_empty() && tablespace(&setting).is_none() {
+                return Err(invalid_value(
+                    definition,
+                    &setting,
+                    format!("Tablespace \"{setting}\" does not exist."),
+                ));
+            }
+            Ok(setting)
+        }
+        ParameterBehavior::DefaultTableAccessMethod => match table_access_method(&setting)? {
+            Some(_) => Ok(setting),
+            None if setting.is_empty() => Err(invalid_value(
+                definition,
+                &setting,
+                format!("\"{}\" cannot be empty.", definition.name),
+            )),
+            None => Err(invalid_value(
+                definition,
+                &setting,
+                format!("Table access method \"{setting}\" does not exist."),
+            )),
+        },
+        _ => Ok(setting),
+    }
+}
 
 /// Read `raw` as a value of `definition` and return the setting it stands for, or the error `SET` reports for it.
 pub fn parse_setting(definition: &ParameterDefinition, raw: &str) -> Result<String, SQLError> {
@@ -28,13 +107,13 @@ pub fn parse_setting_with_context(
     current: &str,
     reset: &str,
 ) -> Result<String, SQLError> {
-    if definition.name == "DateStyle" {
+    if definition.behavior == ParameterBehavior::DateStyle {
         return super::datestyle::parse_setting(definition, raw, current, reset);
     }
-    if definition.name == "TimeZone" {
+    if definition.behavior == ParameterBehavior::TimeZone {
         return super::timezone::parse_setting(definition, raw);
     }
-    if definition.name == "timezone_abbreviations"
+    if definition.behavior == ParameterBehavior::TimeZoneAbbreviations
         && uqa_core::TimeZoneAbbreviationSet::from_setting(raw).is_none()
     {
         return Err(SQLError::Routine {

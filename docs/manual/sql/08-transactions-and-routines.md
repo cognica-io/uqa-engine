@@ -400,6 +400,35 @@ Sessions retain role OIDs and creation identities independently of names. Droppi
 
 `LOAD 'age'` (also `age.so`, `$libdir/age`, and `$libdir/age.so`) succeeds without side effects because the Apache AGE surface is embedded; any other library name fails as `could not access file "$libdir/name": No such file or directory` (`58P01`). See [Graph SQL and Cypher](07-graph.md) for the AGE session bootstrap.
 
+### Inspecting server configuration
+
+Query each view with `SELECT * FROM pg_catalog.view_name`. The corresponding functions take no arguments and return the same columns as their views. The function for `pg_file_settings` is `pg_show_all_file_settings()`. The other functions have the same names as their views.
+
+| View | Columns in result order |
+| --- | --- |
+| `pg_config` | `name text`, `setting text` |
+| `pg_file_settings` | `sourcefile text`, `sourceline integer`, `seqno integer`, `name text`, `setting text`, `applied boolean`, `error text` |
+| `pg_hba_file_rules` | `rule_number integer`, `file_name text`, `line_number integer`, `type text`, `database text[]`, `user_name text[]`, `address text`, `netmask text`, `auth_method text`, `options text[]`, `error text` |
+| `pg_ident_file_mappings` | `map_number integer`, `file_name text`, `line_number integer`, `map_name text`, `sys_name text`, `pg_username text`, `error text` |
+
+Use `pg_catalog.pg_config` to inspect the build and installation. The `VERSION` row identifies the UQA Engine build. The compiler, flags and link inputs describe the native SQL components. Installation paths come from the embedding application. A setting with no corresponding build option or registered path is NULL.
+
+`pg_catalog.pg_file_settings` lists assignments in file order, including nested files and overrides. Order by `seqno` to follow the expansion. An overridden assignment has `applied = false` and no error. A syntax error or an unknown parameter prevents application of the whole file. An invalid value affects its own assignment. The view reports whether the file entries can be applied. Use `pg_settings` to see effective session values.
+
+`pg_catalog.pg_hba_file_rules` reports client authentication rules. `pg_catalog.pg_ident_file_mappings` reports user name mappings. Inspect `file_name`, `line_number` and `error` to locate a malformed record. A row with an error has no rule or mapping number. These views and `pg_file_settings` start empty in an embedded engine. The [host supplies the files](../reference/02-rust-engine-api.md#publish-server-configuration) for inspection. Publishing a snapshot leaves authentication and effective settings unchanged.
+
+File contents can contain credentials. Access starts with the catalog owner. Granting `EXECUTE` on a function lets a role read its records directly, even without `SELECT` on the view. A query through a view requires both privileges. Membership in `pg_read_all_settings` alone grants neither privilege. Missing privileges produce `42501`.
+
+```sql execute
+SELECT name, setting FROM pg_catalog.pg_config ORDER BY name;
+SELECT sourcefile, sourceline, name, setting, applied, error
+FROM pg_catalog.pg_file_settings ORDER BY seqno;
+SELECT file_name, line_number, error
+FROM pg_catalog.pg_hba_file_rules WHERE error IS NOT NULL;
+SELECT map_name, sys_name, pg_username
+FROM pg_catalog.pg_ident_file_mappings ORDER BY map_number;
+```
+
 ## SQL cursors
 
 ```sql

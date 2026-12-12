@@ -435,6 +435,7 @@ mod row_security;
 mod rule_bindings;
 mod security_labels;
 mod sequence_catalog;
+mod server_configuration;
 mod shared_descriptions;
 mod shared_memory;
 mod statistics_and_catalogs;

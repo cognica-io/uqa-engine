@@ -1,0 +1,280 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts,c.relacl::text FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_config','pg_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY c.oid"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT a.attrelid,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON a.attrelid=c.oid WHERE c.relname IN ('pg_config','pg_file_settings','pg_hba_file_rules','pg_ident_file_mappings') AND a.attnum>0 ORDER BY a.attrelid,a.attnum"
+    },
+    {
+      "id": "metadata",
+      "sql": "SELECT p.oid,p.proname,p.prorettype,p.proisstrict,p.proretset,p.provolatile,p.proparallel,p.procost,p.prorows,p.proallargtypes::text,p.proargnames::text,p.proargmodes::text,p.proacl::text FROM pg_catalog.pg_proc p WHERE p.proname IN ('pg_config','pg_show_all_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY p.oid"
+    },
+    {
+      "id": "pg_config_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0"
+    },
+    {
+      "id": "pg_config_unqualified",
+      "sql": "SELECT * FROM pg_config LIMIT 0"
+    },
+    {
+      "id": "pg_config_function",
+      "sql": "SELECT * FROM pg_catalog.pg_config() LIMIT 0"
+    },
+    {
+      "id": "pg_config_definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_config'::regclass,false) AS definition"
+    },
+    {
+      "id": "pg_file_settings_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_unqualified",
+      "sql": "SELECT * FROM pg_file_settings LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_function",
+      "sql": "SELECT * FROM pg_catalog.pg_show_all_file_settings() LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_file_settings'::regclass,false) AS definition"
+    },
+    {
+      "id": "pg_hba_file_rules_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_unqualified",
+      "sql": "SELECT * FROM pg_hba_file_rules LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_function",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules() LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_hba_file_rules'::regclass,false) AS definition"
+    },
+    {
+      "id": "pg_ident_file_mappings_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_unqualified",
+      "sql": "SELECT * FROM pg_ident_file_mappings LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_function",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings() LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_ident_file_mappings'::regclass,false) AS definition"
+    },
+    {
+      "id": "build_keys",
+      "sql": "SELECT name FROM pg_config ORDER BY name"
+    },
+    {
+      "id": "build_consistency",
+      "sql": "SELECT count(*) AS matches FROM pg_config c JOIN pg_config() f ON c.name=f.name AND c.setting IS NOT DISTINCT FROM f.setting"
+    },
+    {
+      "id": "create_reader",
+      "sql": "CREATE ROLE config_reader"
+    },
+    {
+      "id": "grant_settings",
+      "sql": "GRANT pg_read_all_settings TO config_reader"
+    },
+    {
+      "id": "reader",
+      "sql": "SET ROLE config_reader"
+    },
+    {
+      "id": "acl",
+      "sql": "SELECT c.relname,has_table_privilege(c.oid,'SELECT') AS allowed FROM pg_class c WHERE c.relname IN ('pg_config','pg_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY c.oid"
+    },
+    {
+      "id": "proc_acl",
+      "sql": "SELECT p.proname,has_function_privilege(p.oid,'EXECUTE') AS allowed FROM pg_proc p WHERE p.proname IN ('pg_config','pg_show_all_file_settings','pg_hba_file_rules','pg_ident_file_mappings') ORDER BY p.oid"
+    },
+    {
+      "id": "pg_config_denied",
+      "sql": "SELECT * FROM pg_config"
+    },
+    {
+      "id": "pg_config_function_denied",
+      "sql": "SELECT * FROM pg_config()"
+    },
+    {
+      "id": "pg_file_settings_denied",
+      "sql": "SELECT * FROM pg_file_settings"
+    },
+    {
+      "id": "pg_file_settings_function_denied",
+      "sql": "SELECT * FROM pg_show_all_file_settings()"
+    },
+    {
+      "id": "pg_hba_file_rules_denied",
+      "sql": "SELECT * FROM pg_hba_file_rules"
+    },
+    {
+      "id": "pg_hba_file_rules_function_denied",
+      "sql": "SELECT * FROM pg_hba_file_rules()"
+    },
+    {
+      "id": "pg_ident_file_mappings_denied",
+      "sql": "SELECT * FROM pg_ident_file_mappings"
+    },
+    {
+      "id": "pg_ident_file_mappings_function_denied",
+      "sql": "SELECT * FROM pg_ident_file_mappings()"
+    },
+    {
+      "id": "owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_views",
+      "sql": "GRANT SELECT ON pg_catalog.pg_config,pg_catalog.pg_file_settings,pg_catalog.pg_hba_file_rules,pg_catalog.pg_ident_file_mappings TO config_reader"
+    },
+    {
+      "id": "limited",
+      "sql": "SET ROLE config_reader"
+    },
+    {
+      "id": "pg_config_requires_execute",
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_requires_execute",
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_requires_execute",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_requires_execute",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0"
+    },
+    {
+      "id": "restore",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_functions",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_config(),pg_catalog.pg_show_all_file_settings(),pg_catalog.pg_hba_file_rules(),pg_catalog.pg_ident_file_mappings() TO config_reader"
+    },
+    {
+      "id": "authorized",
+      "sql": "SET ROLE config_reader"
+    },
+    {
+      "id": "pg_config_allowed",
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_allowed",
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_allowed",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_allowed",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0"
+    },
+    {
+      "id": "back_to_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_views",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_config,pg_catalog.pg_file_settings,pg_catalog.pg_hba_file_rules,pg_catalog.pg_ident_file_mappings FROM config_reader"
+    },
+    {
+      "id": "functions_only",
+      "sql": "SET ROLE config_reader"
+    },
+    {
+      "id": "pg_config_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_config() LIMIT 0"
+    },
+    {
+      "id": "pg_config_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_show_all_file_settings() LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules() LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings() LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0"
+    },
+    {
+      "id": "finish_functions_only",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP OWNED BY config_reader"
+    },
+    {
+      "id": "remove_role",
+      "sql": "DROP ROLE config_reader"
+    },
+    {
+      "id": "shadow_table",
+      "sql": "CREATE TABLE public.pg_config(own integer)"
+    },
+    {
+      "id": "search",
+      "sql": "SET search_path = public, pg_catalog"
+    },
+    {
+      "id": "shadowed",
+      "sql": "SELECT * FROM pg_config LIMIT 0"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0"
+    },
+    {
+      "id": "restore_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "drop_shadow",
+      "sql": "DROP TABLE public.pg_config"
+    }
+  ]
+}

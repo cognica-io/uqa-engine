@@ -8,7 +8,10 @@ use super::{
     Engine, SQLError, TransactionCharacteristicsState, TransactionFrame, TransactionIntent,
 };
 use uqa_sql::ast::{TransactionCharacteristics, TransactionIsolationLevel};
-use uqa_sql::semantics::parameters::{catalog::find_parameter, value::parse_setting};
+use uqa_sql::semantics::parameters::{
+    definition::{ParameterBehavior, ParameterDefinition},
+    value::parse_setting,
+};
 
 fn isolation_level(setting: &str) -> TransactionIsolationLevel {
     match setting {
@@ -17,14 +20,6 @@ fn isolation_level(setting: &str) -> TransactionIsolationLevel {
         "serializable" => TransactionIsolationLevel::Serializable,
         _ => TransactionIsolationLevel::ReadCommitted,
     }
-}
-
-/// Read `value` as a setting of the transaction characteristic `name`.
-fn characteristic_setting(name: &str, value: &str) -> Result<String, SQLError> {
-    let definition = find_parameter(name).ok_or_else(|| {
-        SQLError::Internal(format!("{name:?} is not a transaction characteristic"))
-    })?;
-    parse_setting(definition, value)
 }
 
 fn transaction_error(message: impl Into<String>) -> SQLError {
@@ -193,26 +188,27 @@ impl Engine {
 
     pub(crate) fn set_transaction_parameter(
         &self,
-        name: &str,
+        definition: &ParameterDefinition,
         value: &str,
     ) -> Result<(), SQLError> {
-        let setting = characteristic_setting(name, value)?;
-        let options = match name {
-            "transaction_isolation" => TransactionCharacteristics {
+        let setting = parse_setting(definition, value)?;
+        let options = match definition.behavior {
+            ParameterBehavior::TransactionIsolation => TransactionCharacteristics {
                 isolation: Some(isolation_level(&setting)),
                 ..TransactionCharacteristics::default()
             },
-            "transaction_read_only" => TransactionCharacteristics {
+            ParameterBehavior::TransactionReadOnly => TransactionCharacteristics {
                 read_only: Some(setting == "on"),
                 ..TransactionCharacteristics::default()
             },
-            "transaction_deferrable" => TransactionCharacteristics {
+            ParameterBehavior::TransactionDeferrable => TransactionCharacteristics {
                 deferrable: Some(setting == "on"),
                 ..TransactionCharacteristics::default()
             },
             _ => {
                 return Err(SQLError::Internal(format!(
-                    "set_transaction_parameter called for {name:?}"
+                    "set_transaction_parameter called for {:?}",
+                    definition.name
                 )))
             }
         };

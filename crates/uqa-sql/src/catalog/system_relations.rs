@@ -175,6 +175,12 @@ impl SystemRelation {
             Self::PgSubscription
                 | Self::Projected(VirtualRelation::PgShadow)
                 | Self::Projected(VirtualRelation::PgUserMapping)
+                | Self::Projected(
+                    VirtualRelation::PgConfig
+                        | VirtualRelation::PgFileSettings
+                        | VirtualRelation::PgHBAFileRules
+                        | VirtualRelation::PgIdentFileMappings
+                )
                 | Self::Projected(VirtualRelation::PgStatistic)
                 | Self::Projected(VirtualRelation::PgLargeObject)
                 | Self::Projected(

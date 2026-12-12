@@ -108,7 +108,7 @@ pub(super) fn parse_integer(
     unit: Option<ParameterUnit>,
 ) -> Result<i32, Option<&'static str>> {
     let bytes = raw.as_bytes();
-    let (integer, integer_end, overflow) = c_strtol(bytes);
+    let (integer, integer_end, overflow) = c_strtol(bytes, Radix::Detect);
     let (mut value, mut end) = (integer as f64, integer_end);
     if overflow || matches!(bytes.get(integer_end), Some(b'.' | b'e' | b'E')) {
         let (double, double_end, out_of_range) = c_strtod(bytes);
@@ -197,8 +197,21 @@ fn skip_c_space(bytes: &[u8], mut index: usize) -> usize {
     index
 }
 
-/// C `strtol(text, &end, 0)` on a 64-bit `long`: the value, the offset where the conversion stopped (0 when nothing was converted) and whether the value overflowed. A leading `0x` selects hexadecimal and a leading `0` octal.
-fn c_strtol(bytes: &[u8]) -> (i64, usize, bool) {
+/// Decimal authentication options use the C integer prefix. URL ports additionally require the end pointer to reach the terminator.
+pub(crate) fn decimal_integer_prefix(text: &str) -> (i32, usize) {
+    let (value, end, _) = c_strtol(text.as_bytes(), Radix::Decimal);
+    // The parsed long is assigned to a C int, including when the input saturated the long.
+    #[allow(clippy::cast_possible_truncation)]
+    (value as i32, end)
+}
+
+enum Radix {
+    Detect,
+    Decimal,
+}
+
+/// C long conversion on a 64-bit host: the value, the offset where the conversion stopped (0 when nothing was converted) and whether the value overflowed. A leading `0x` selects hexadecimal and a leading `0` octal.
+fn c_strtol(bytes: &[u8], base: Radix) -> (i64, usize, bool) {
     let mut index = skip_c_space(bytes, 0);
     let negative = match bytes.get(index) {
         Some(b'-') => {
@@ -211,12 +224,14 @@ fn c_strtol(bytes: &[u8]) -> (i64, usize, bool) {
         }
         _ => false,
     };
-    let hexadecimal = matches!(bytes.get(index..index + 2), Some(b"0x" | b"0X"))
+    let detect = matches!(base, Radix::Detect);
+    let hexadecimal = detect
+        && matches!(bytes.get(index..index + 2), Some(b"0x" | b"0X"))
         && bytes.get(index + 2).is_some_and(u8::is_ascii_hexdigit);
     let radix = if hexadecimal {
         index += 2;
         16
-    } else if bytes.get(index) == Some(&b'0') {
+    } else if detect && bytes.get(index) == Some(&b'0') {
         8
     } else {
         10

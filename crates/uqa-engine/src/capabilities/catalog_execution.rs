@@ -30,6 +30,12 @@ impl SessionExecutionView<'_> {
 }
 
 impl Engine {
+    /// Publish a complete snapshot of the host's configuration for all sessions on this engine.
+    /// File contents are diagnostic input only. They do not change authentication or session settings.
+    pub fn set_server_configuration(&self, configuration: crate::ServerConfiguration) {
+        *self.extensions.configuration.write() = configuration;
+    }
+
     pub(crate) fn catalog_identity_reservation_context(
         &self,
     ) -> uqa_execution::catalog::identity::CatalogIdentityReservationContext<'_> {
@@ -105,6 +111,13 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn configuration_records(
+        &self,
+        view: uqa_sql::catalog::server_configuration::ConfigurationView,
+    ) -> uqa_sql::catalog::server_configuration::ConfigurationRecords {
+        self.session_execution_view().configuration_records(view)
+    }
+
     fn catalog_row_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
         Ok(self
             .query_retention_control()?
@@ -173,6 +186,16 @@ impl CatalogSession for Engine {
     }
 }
 impl CatalogSession for SessionExecutionView<'_> {
+    fn configuration_records(
+        &self,
+        view: uqa_sql::catalog::server_configuration::ConfigurationView,
+    ) -> uqa_sql::catalog::server_configuration::ConfigurationRecords {
+        let roles = std::cell::LazyCell::new(|| self.durable.roles.read());
+        self.configuration
+            .read()
+            .rows(view, |name| roles.contains_key(name))
+    }
+
     fn backend_memory_contexts(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

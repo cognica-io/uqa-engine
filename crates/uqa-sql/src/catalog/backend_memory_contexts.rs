@@ -9,7 +9,6 @@
 use super::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, type_metadata};
 use crate::ColumnType;
 use std::sync::LazyLock;
-use uqa_core::memory::ProductionControl;
 
 pub const ROUTINE: BuiltinRoutineIdentity = BuiltinRoutineIdentity {
     oid: 2282,
@@ -39,15 +38,5 @@ columns! {
 }
 
 pub const MODES: &[&str] = &["o"; NAMES.len()];
-pub static TYPES: LazyLock<[ColumnType; NAMES.len()]> = LazyLock::new(|| {
-    OIDS.map(|oid| {
-        type_metadata::builtin_routine_type_with_control(
-            u32::try_from(oid).expect("bootstrap type OID"),
-            &ProductionControl::uncontrolled(),
-        )
-        .expect("bootstrap field type")
-        .expect("known catalog type")
-        .into_uncontrolled()
-        .expect("static field type")
-    })
-});
+pub static TYPES: LazyLock<[ColumnType; NAMES.len()]> =
+    LazyLock::new(|| super::lock_observation::fields::column_types(*OIDS));

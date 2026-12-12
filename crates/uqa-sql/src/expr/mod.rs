@@ -41,6 +41,7 @@ mod random;
 mod range;
 pub(crate) use range::datum as range_datum;
 mod regex;
+pub(crate) use regex::validate_authentication_pattern;
 pub use regex::{check_constant_similar_translation, RegexMatches, RegexSplit};
 pub use regex::{current_regex_cache, RegexCache, RegexCacheScope};
 mod time;
