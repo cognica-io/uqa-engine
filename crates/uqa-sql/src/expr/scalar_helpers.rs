@@ -36,6 +36,9 @@ pub(super) fn typeof_value(v: &Value) -> String {
         Value::TupleIdentifier(_) => crate::catalog::operators::OperandType::Tid
             .catalog_name()
             .into(),
+        Value::LogSequenceNumber(_) => crate::catalog::operators::OperandType::LogSequenceNumber
+            .catalog_name()
+            .into(),
         Value::Temporal(value) => match value {
             TemporalValue::Date { .. } => "date".into(),
             TemporalValue::Time { .. } => "time without time zone".into(),

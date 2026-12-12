@@ -89,9 +89,14 @@ pub(super) struct ConvertedInput {
     pub(super) session_dependent: bool,
 }
 
+enum SelectedCall {
+    Routine(Produced<crate::ast::FunctionBinding>),
+    Coercion(AnalysisType),
+}
+
 pub(super) struct InputConstants(
     AnalysisMap<AnalysisIdentity<ScalarExpr>, ConvertedInput>,
-    AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<crate::ast::FunctionBinding>>,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, SelectedCall>,
     AnalysisMap<AnalysisIdentity<ScalarExpr>, super::membership::MembershipAnalysis>,
     collations::CollationInputs,
     results::SelectedResults,
@@ -693,6 +698,20 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         self.fixed_values.is_some()
     }
 
+    pub(super) fn retain_type_call(
+        &mut self,
+        expression: &ScalarExpr,
+        target: AnalysisType,
+    ) -> Result<(), SQLError> {
+        if let Some(constants) = &mut self.input_constants {
+            constants.1.insert(
+                AnalysisIdentity::from(expression),
+                SelectedCall::Coercion(target),
+            )?;
+        }
+        Ok(())
+    }
+
     /// Keep the declaration selected by analysis on the original call, without
     /// copying its arguments or repeating type inference before optimization.
     pub(super) fn retain_call(
@@ -722,7 +741,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             if let Some(constants) = &mut self.input_constants {
                 constants.1.insert(
                     AnalysisIdentity::from(expression),
-                    selected.clone_with_control(&control)?,
+                    SelectedCall::Routine(selected.clone_with_control(&control)?),
                 )?;
             }
         }
@@ -777,9 +796,10 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         selected: Produced<crate::ast::FunctionBinding>,
     ) -> Result<(), SQLError> {
         if let Some(constants) = &mut self.input_constants {
-            constants
-                .1
-                .insert(AnalysisIdentity::from(expression), selected)?;
+            constants.1.insert(
+                AnalysisIdentity::from(expression),
+                SelectedCall::Routine(selected),
+            )?;
         } else if let Some(calls) = &mut self.call_collations {
             calls.record_builtin(expression, selected)?;
         }

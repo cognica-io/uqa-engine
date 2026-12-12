@@ -457,6 +457,9 @@ fn explicit_expr_type(expr: &Expr) -> Option<&str> {
         Expr::Literal(Value::TupleIdentifier(_)) => {
             Some(crate::catalog::operators::OperandType::Tid.catalog_name())
         }
+        Expr::Literal(Value::LogSequenceNumber(_)) => {
+            Some(crate::catalog::operators::OperandType::LogSequenceNumber.catalog_name())
+        }
         _ => None,
     }
 }

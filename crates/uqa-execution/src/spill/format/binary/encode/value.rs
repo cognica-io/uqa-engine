@@ -128,6 +128,10 @@ fn write_value(writer: &mut impl ValueWriter, value: &Value, depth: usize) -> Ex
             write_tag(writer, 5)?;
             write_bytes(writer, value)
         }
+        Value::LogSequenceNumber(value) => {
+            write_tag(writer, super::super::LOG_SEQUENCE_NUMBER_TAG)?;
+            write_raw(writer, &value.0.to_le_bytes(), "log sequence number")
+        }
         Value::TupleIdentifier(value) => {
             write_tag(writer, super::super::TUPLE_IDENTIFIER_TAG)?;
             write_raw(writer, &value.to_le_bytes(), "tuple identifier")

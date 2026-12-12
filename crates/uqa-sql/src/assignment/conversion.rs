@@ -145,7 +145,8 @@ pub fn convert_declared_value_to_column_type(
                 Some(column_type_name(source)),
             )
         }
-        (ColumnType::TupleIdentifier, ColumnType::TupleIdentifier)
+        (ColumnType::LogSequenceNumber, ColumnType::LogSequenceNumber)
+        | (ColumnType::TupleIdentifier, ColumnType::TupleIdentifier)
         | (ColumnType::Xid, ColumnType::Xid)
         | (ColumnType::CommandId, ColumnType::CommandId) => Ok(value),
         (ColumnType::Bytea, ColumnType::Bytea) => Ok(value),
@@ -156,6 +157,7 @@ pub fn convert_declared_value_to_column_type(
             | ColumnType::Oid
             | ColumnType::Xid
             | ColumnType::CommandId
+            | ColumnType::LogSequenceNumber
             | ColumnType::TupleIdentifier
             | ColumnType::Bytea,
         ) => Err(SQLError::TypeMismatch(format!(

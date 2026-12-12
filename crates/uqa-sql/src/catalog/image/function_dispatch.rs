@@ -150,6 +150,10 @@ operation_tags!(
     Larger = 11,
     Hash = 12,
     ExtendedHash = 13,
+    FromNumeric = 14,
+    AddOffset = 15,
+    SubtractOffset = 16,
+    Difference = 17,
 );
 operation_tags!(
     crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction,

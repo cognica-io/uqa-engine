@@ -56,6 +56,7 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
     for (name, expected) in [
         (" _INT4 ", array(ColumnType::Integer)),
         ("pg_catalog._tid", array(ColumnType::TupleIdentifier)),
+        ("pg_catalog._pg_lsn", array(ColumnType::LogSequenceNumber)),
         ("_regnamespace", array(ColumnType::Regnamespace)),
         ("pg_catalog._regcollation", array(ColumnType::Regcollation)),
         ("_char", array(ColumnType::InternalChar)),

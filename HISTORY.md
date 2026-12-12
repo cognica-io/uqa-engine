@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added the `pg_lsn` type for log positions, with unsigned ordering, exact byte differences, numeric offsets and binary output. Columns, indexes and arrays retain these values across full and incremental backups.
 - Added publication DDL, the four publication catalogs, membership and eligibility functions, and replica identity checks for published changes. Full and incremental backups retain publication owners, options, column lists and row filters.
 - Added server and backend I/O and WAL statistics, SQLite checkpoint counts, archive, background writer, recovery prefetch and SLRU reports, and independent resets for shared and backend counters.
 - Added `pg_stat_database` and `pg_stat_database_conflicts` with per-database activity, snapshot reads, temporary file usage and privileged reset through `pg_stat_reset()`.

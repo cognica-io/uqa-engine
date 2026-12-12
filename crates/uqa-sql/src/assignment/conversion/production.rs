@@ -42,6 +42,7 @@ pub fn convert_value_to_column_type_from_with_control(
         | ColumnType::Oid
         | ColumnType::Xid
         | ColumnType::CommandId
+        | ColumnType::LogSequenceNumber
         | ColumnType::TupleIdentifier,
         Some(source),
     ) = (ty, source)
@@ -114,7 +115,7 @@ pub fn convert_value_to_column_type_with_control(
         ColumnType::BigInteger => cast_value_from_with_control(&value, "bigint", None, control),
         // `oidin` reads the text, so its diagnostics name `oid`.
         ColumnType::Oid => cast_value_from_with_control(&value, "oid", None, control),
-        ColumnType::TupleIdentifier => {
+        ColumnType::TupleIdentifier | ColumnType::LogSequenceNumber => {
             cast_value_from_with_control(&value, column_type_name(ty), None, control)
         }
         ColumnType::Xid | ColumnType::CommandId => {

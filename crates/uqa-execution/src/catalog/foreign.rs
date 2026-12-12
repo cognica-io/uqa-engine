@@ -231,6 +231,7 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
         ColumnType::Xid => ForeignColumnType::Xid,
         ColumnType::CommandId => ForeignColumnType::CommandId,
         ColumnType::TupleIdentifier => ForeignColumnType::TupleIdentifier,
+        ColumnType::LogSequenceNumber => ForeignColumnType::LogSequenceNumber,
         ColumnType::Real => ForeignColumnType::Real,
         ColumnType::DoublePrecision => ForeignColumnType::DoublePrecision,
         ColumnType::Numeric { precision, scale } => ForeignColumnType::Numeric {

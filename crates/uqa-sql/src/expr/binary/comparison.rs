@@ -414,6 +414,7 @@ fn compare_nullable_with_catalog(
         | (Value::FixedChar(_), Value::FixedChar(_))
         | (Value::BitString(_), Value::BitString(_))
         | (Value::TupleIdentifier(_), Value::TupleIdentifier(_))
+        | (Value::LogSequenceNumber(_), Value::LogSequenceNumber(_))
         | (Value::JsonB(_), Value::JsonB(_))
         | (Value::Bool(_), Value::Bool(_))
         | (Value::Array(_), Value::Array(_))

@@ -33,6 +33,7 @@ mod in_range;
 pub(crate) mod integer_input;
 mod json;
 mod json_strip;
+mod log_sequence_number;
 pub(crate) mod observations;
 pub mod text_size;
 pub(crate) mod tuple_identifier;

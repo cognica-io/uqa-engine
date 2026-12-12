@@ -125,6 +125,13 @@ pub(super) fn cast_named_oid(
     }
 }
 
+pub(super) fn invalid_identifier_input(text: &str, target: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "22P02".into(),
+        message: format!("invalid input syntax for type {target}: \"{text}\""),
+    }
+}
+
 pub(super) fn accepts_identifier_input(source: &str) -> bool {
     crate::ast::ExpressionPseudoType::from_name(source)
         == Some(crate::ast::ExpressionPseudoType::Unknown)
@@ -204,10 +211,7 @@ fn parse_uint32_input(text: &str, target: &str, control: &ProductionControl<'_>)
     parse_uint32(text)
         .map(|value| Value::Int(i64::from(value)))
         .map_err(|error| match error {
-            IntegerInputError::InvalidSyntax => SQLError::Routine {
-                sqlstate: "22P02".into(),
-                message: format!("invalid input syntax for type {target}: \"{text}\""),
-            },
+            IntegerInputError::InvalidSyntax => invalid_identifier_input(text, target),
             IntegerInputError::OutOfRange => SQLError::Routine {
                 sqlstate: "22003".into(),
                 message: format!("value \"{text}\" is out of range for type {target}"),

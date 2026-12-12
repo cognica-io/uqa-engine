@@ -210,6 +210,30 @@ fn stored_expression_receives_function_order_and_typed_inputs_at_their_own_sites
 }
 
 #[test]
+fn type_constructors_keep_the_argument_and_the_surrounding_cast_sites() {
+    for (written, resolved) in [
+        ("pg_catalog.pg_lsn('0/1')", "'0/1'::pg_catalog.pg_lsn"),
+        ("pg_lsn('0/2'::text)::text", "('0/2'::text)::pg_lsn::text"),
+        ("int4(int4('17'))", "('17'::int4)::int4"),
+    ] {
+        let mut syntax = expression(written);
+        let original = ExpressionPlan::lower(syntax.clone());
+        let bound = ExpressionPlan::lower(expression(resolved));
+        let sites = expression_syntax_sites(&original, &bound).unwrap();
+        assert!(sites.routines.is_empty());
+        assert!(bind_stored_expression_sites(&mut syntax, &sites).unwrap());
+        let restored = ExpressionPlan::lower(syntax.clone());
+        assert_eq!(
+            serde_json::to_value(&restored).unwrap(),
+            serde_json::to_value(&bound).unwrap(),
+            "{written}"
+        );
+        let retained = expression_syntax_sites(&restored, &bound).unwrap();
+        assert!(!bind_stored_expression_sites(&mut syntax, &retained).unwrap());
+    }
+}
+
+#[test]
 fn stored_query_order_sites_follow_ctes_and_scalar_subqueries() {
     let mut syntax = crate::compile(
         "WITH input AS (SELECT mode() WITHIN GROUP (ORDER BY lower('X')) AS value) SELECT value, (SELECT array_agg(1 ORDER BY 1)) FROM input",

@@ -67,6 +67,7 @@ pub enum ColumnType {
     Xid,
     CommandId,
     TupleIdentifier,
+    LogSequenceNumber,
     Real,
     DoublePrecision,
     Numeric {

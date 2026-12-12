@@ -134,11 +134,16 @@ fn native_type_support_images_preserve_operation_tags_and_type_identity() {
         S::Larger,
         S::Hash,
         S::ExtendedHash,
+        S::FromNumeric,
+        S::AddOffset,
+        S::SubtractOffset,
+        S::Difference,
     ];
     for (tag, operation) in operations.into_iter().enumerate() {
         for ty in [
             crate::catalog::operators::OperandType::Cid,
             crate::catalog::operators::OperandType::Tid,
+            crate::catalog::operators::OperandType::LogSequenceNumber,
         ] {
             let type_oid = ty as u32;
             let mut payload = vec![48, tag as u8];

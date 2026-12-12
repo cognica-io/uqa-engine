@@ -92,6 +92,8 @@ impl ObservedFunctionArguments {
 }
 
 pub(super) struct SelectedFunctionArguments {
+    /// An untyped runtime registration claims the name before overload lookup.
+    pub(super) runtime_callback: bool,
     fixed_parameters: Option<&'static [ColumnType]>,
     observation: Option<crate::type_resolution::ArgumentObservation>,
     pub(super) overload: Option<Produced<ResolvedFunctionOverload>>,
@@ -248,6 +250,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 super::super::ordered_calls::Kind::Ordinary
             };
             return Ok(SelectedFunctionArguments {
+                runtime_callback: true,
                 fixed_parameters: None,
                 observation: None,
                 overload: None,
@@ -323,10 +326,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 None,
             )
         };
-        if let Some(selected) = &overload {
-            self.scope.record_routine_dependency(&selected.binding)?;
-        }
         Ok(SelectedFunctionArguments {
+            runtime_callback: false,
             fixed_parameters,
             observation,
             overload,
@@ -352,8 +353,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.routines,
             &self.scope.control(),
         )? {
-            self.scope.record_routine_dependency(&selected.binding)?;
             Ok(SelectedFunctionArguments {
+                runtime_callback: false,
                 fixed_parameters: None,
                 observation: None,
                 overload: Some(selected),
@@ -444,11 +445,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<FunctionResult, SQLError> {
         use crate::ast::FunctionDispatch;
 
-        if binding.is_none()
-            && self
-                .routines
-                .has_untyped_function_with_control(name, &self.scope.control())?
-        {
+        // Record the routine only after a competing type conversion has
+        // been ruled out. All call forms consume their chosen signature here.
+        if let Some(selected) = &selection.overload {
+            self.scope.record_routine_dependency(&selected.binding)?;
+        }
+        if selection.runtime_callback {
             return Ok(FunctionResult::Selected(None));
         }
         if let Some(dispatch @ (FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct)) =

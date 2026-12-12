@@ -35,7 +35,8 @@ impl ObserveAllocations for Value {
             | Self::Int(_)
             | Self::Float(_)
             | Self::Temporal(_)
-            | Self::TupleIdentifier(_) => Ok(()),
+            | Self::TupleIdentifier(_)
+            | Self::LogSequenceNumber(_) => Ok(()),
         }
     }
 }

@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE SCHEMA position_test"
+    },
+    {
+      "id": "f1",
+      "sql": "CREATE FUNCTION position_test.pg_lsn(text) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'text/' || $1 $$"
+    },
+    {
+      "id": "f2",
+      "sql": "CREATE FUNCTION position_test.pg_lsn(integer) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'int/' || $1::text $$"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=position_test,pg_catalog"
+    },
+    {
+      "id": "literal",
+      "sql": "SELECT pg_lsn('0/10'),pg_lsn(2),pg_catalog.pg_lsn('A/B'),position_test.pg_lsn('B/C')"
+    },
+    {
+      "id": "typed",
+      "sql": "SELECT pg_lsn('0/1'::text),pg_lsn('1/A'::pg_lsn)"
+    },
+    {
+      "id": "typedText",
+      "sql": "SELECT pg_catalog.pg_lsn('0/1'::text)"
+    },
+    {
+      "id": "nullarg",
+      "sql": "SELECT pg_typeof(pg_lsn(NULL)),pg_typeof(pg_catalog.pg_lsn(NULL))"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT pg_lsn('12')"
+    },
+    {
+      "id": "dom",
+      "sql": "CREATE DOMAIN position_test.pg_lsn AS text"
+    },
+    {
+      "id": "domain_literal",
+      "sql": "SELECT pg_lsn('0/10'),pg_catalog.pg_lsn('0/10'),position_test.pg_lsn('0/10')"
+    },
+    {
+      "id": "domain_typed",
+      "sql": "SELECT pg_lsn('0/10'::text),pg_lsn(4),pg_catalog.pg_lsn(4)"
+    },
+    {
+      "id": "dropdom",
+      "sql": "DROP DOMAIN position_test.pg_lsn"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "dropfn",
+      "sql": "DROP FUNCTION position_test.pg_lsn(text),position_test.pg_lsn(integer)"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP SCHEMA position_test"
+    }
+  ]
+}

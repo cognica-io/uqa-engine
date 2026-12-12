@@ -230,6 +230,7 @@ fn canonical_value(value: &Value) -> String {
         }
         Value::Int(value) => value.to_string(),
         Value::TupleIdentifier(value) => value.to_string(),
+        Value::LogSequenceNumber(value) => value.to_string(),
         Value::Float(value) => value.to_string(),
         Value::Decimal(value) => value.to_canonical_string(),
         Value::Str(value) | Value::FixedChar(value) | Value::Json(value) | Value::JsonB(value) => {

@@ -43,6 +43,7 @@ pub(crate) fn encode_bits(value: &Value, ty: &ColumnType) -> Option<u64> {
         (ColumnType::SmallInteger, Value::Int(value)) => u64::from(*value as u16),
         (ColumnType::Integer, Value::Int(value)) => u64::from(*value as u32),
         (ColumnType::BigInteger, Value::Int(value)) => *value as u64,
+        (ColumnType::LogSequenceNumber, Value::LogSequenceNumber(value)) => value.0,
         (ty, Value::Int(value)) if oid(ty) => u64::from(*value as u32),
         (ColumnType::Real, Value::Float(value)) => u64::from(real_bits(*value)),
         (ColumnType::DoublePrecision, Value::Float(value)) => value.to_bits(),
@@ -70,6 +71,9 @@ fn decode_inline_bits(bits: u64, ty: &ColumnType) -> Option<Value> {
         ColumnType::SmallInteger => Some(Value::Int(i64::from(bits as i16))),
         ColumnType::Integer => Some(Value::Int(i64::from(bits as i32))),
         ColumnType::BigInteger => Some(Value::Int(bits as i64)),
+        ColumnType::LogSequenceNumber => {
+            Some(Value::LogSequenceNumber(uqa_core::LogSequenceNumber(bits)))
+        }
         ty if oid(ty) => Some(Value::Int(i64::from(bits as u32))),
         ColumnType::Real => Some(Value::Float(real_value(bits as u32))),
         ColumnType::DoublePrecision => Some(Value::Float(f64::from_bits(bits))),

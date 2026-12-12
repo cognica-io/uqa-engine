@@ -78,7 +78,7 @@ impl StoredValue {
             ),
             Value::Enum(value) => Self::Enum(value),
             Value::Datum(value) => Self::Datum(value),
-            Value::TupleIdentifier(_) => Self::Native(value),
+            Value::TupleIdentifier(_) | Value::LogSequenceNumber(_) => Self::Native(value),
         }
     }
 

@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE SCHEMA offsets"
+    },
+    {
+      "id": "q3",
+      "sql": "SET LOCAL search_path = offsets, public"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TABLE changes (pos pg_catalog.pg_lsn PRIMARY KEY, last_pos pg_lsn DEFAULT '0/10', positions pg_lsn[])"
+    },
+    {
+      "id": "q5",
+      "sql": "INSERT INTO changes(pos,positions) VALUES ('0/f','{0/9,0/A,NULL}'), ('0/10','{}'), ('0/ff','{1/0}'), ('1/1',NULL),('80000000/0','{0/F,FFFFFFFF/FFFFFFFF}'),('FFFFFFFF/FFFFFFFF','{0/0}')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pos,last_pos,positions,pg_typeof(pos),pg_typeof(positions) FROM changes ORDER BY pos"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pos, pos-last_pos AS span FROM changes WHERE pos>='0/10' AND pos<'FFFFFFFF/FFFFFFFF' ORDER BY pos DESC"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pos FROM changes WHERE pos='80000000/0'"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT DISTINCT last_pos FROM changes ORDER BY last_pos"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT min(pos),max(pos),count(DISTINCT pos) FROM changes"
+    },
+    {
+      "id": "q11",
+      "sql": "UPDATE changes SET last_pos=pos+0.5 WHERE pos<'80000000/0'"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT pos,last_pos FROM changes ORDER BY 1"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT a.pos, b.pos FROM changes a JOIN changes b ON a.pos=b.pos ORDER BY a.pos"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT column_name, data_type,udt_name FROM information_schema.columns WHERE table_schema='offsets' AND table_name='changes' ORDER BY ordinal_position"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='offsets.changes'::regclass"
+    },
+    {
+      "id": "q16",
+      "sql": "CREATE DOMAIN log_position AS pg_lsn CHECK (VALUE>'0/0')"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT '0/11'::log_position + 1, '1/1'::log_position - '0/2'::pg_lsn"
+    },
+    {
+      "id": "q18",
+      "sql": "CREATE FUNCTION offsets.pg_lsn_cmp(pg_lsn, pg_lsn) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT 41 $$"
+    },
+    {
+      "id": "q19",
+      "sql": "SET LOCAL search_path=offsets,pg_catalog"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT pg_lsn_cmp('1/0'::pg_lsn,'2/1'::pg_lsn),pg_catalog.pg_lsn_cmp('1/0','2/1')"
+    },
+    {
+      "id": "q21",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

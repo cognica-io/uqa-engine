@@ -129,6 +129,13 @@ pub(in crate::expr) fn utf8_lossy_with_control(
     Ok(output.finish()?)
 }
 
+fn parsed_or_string(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
+    Ok(match parsed::parse_optional(text, control)? {
+        Some(value) => value,
+        None => Node::String(control.copy_text(text)?),
+    })
+}
+
 fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>) -> Result<Node> {
     control.check()?;
     Ok(match value {
@@ -168,13 +175,11 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
                 Node::Number(text)
             }
         }
-        Value::Str(value) if core_carrier => match parsed::parse_optional(value, control)? {
-            Some(value) => value,
-            None => Node::String(control.copy_text(value)?),
-        },
+        Value::Str(value) if core_carrier => parsed_or_string(value, control)?,
         Value::Str(value) => Node::String(control.copy_text(value)?),
         Value::FixedChar(value) => Node::String(control.copy_text(value.trim_end_matches(' '))?),
         Value::TupleIdentifier(value) => Node::String(control.format(format_args!("{value}"))?),
+        Value::LogSequenceNumber(value) => Node::String(control.format(format_args!("{value}"))?),
         Value::BitString(value) => Node::String(crate::expr::bit_string::output_with_control(
             value, control,
         )?),
@@ -191,10 +196,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
                 control,
             )?)
         }
-        Value::Json(text) | Value::JsonB(text) => match parsed::parse_optional(text, control)? {
-            Some(value) => value,
-            None => Node::String(control.copy_text(text)?),
-        },
+        Value::Json(text) | Value::JsonB(text) => parsed_or_string(text, control)?,
         Value::Array(array) => array_node(
             array.elements(),
             core_carrier,

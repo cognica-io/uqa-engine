@@ -108,6 +108,14 @@ fn hash_bytes_with_check<E>(
     Ok((u64::from(b) << 32) | u64::from(c))
 }
 
+/// Fold the two halves of a signed integer as `PostgreSQL` does for its cross-width integer hash family.
+pub(crate) fn hash_int8_extended(value: i64, seed: u64) -> u64 {
+    let low = value as u32;
+    let high = (value >> u32::BITS) as u32;
+    let folded = low ^ if value >= 0 { high } else { !high };
+    hash_bytes_uint32_extended(folded, seed)
+}
+
 /// `hash_bytes_uint32_extended`: the same hash over one 32-bit word. With seed 0 its low half equals `hash_bytes_uint32`, the 32-bit hash of `hash_uint32`.
 pub(crate) fn hash_bytes_uint32_extended(value: u32, seed: u64) -> u64 {
     let mut a = 0x9e37_79b9_u32

@@ -124,6 +124,9 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::TupleIdentifier => {
                 f.write_str(crate::catalog::operators::OperandType::Tid.catalog_name())
             }
+            ColumnType::LogSequenceNumber => f.write_str(
+                crate::catalog::operators::OperandType::LogSequenceNumber.catalog_name(),
+            ),
             ColumnType::CommandId => {
                 f.write_str(crate::catalog::operators::OperandType::Cid.catalog_name())
             }

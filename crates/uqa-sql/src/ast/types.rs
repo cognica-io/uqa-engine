@@ -173,6 +173,8 @@ pub enum ColumnType {
     CommandId,
     /// `PostgreSQL` tuple identifier (`pg_catalog.tid`).
     TupleIdentifier,
+    /// A `PostgreSQL` write-ahead log sequence number.
+    LogSequenceNumber,
 }
 
 impl ColumnType {

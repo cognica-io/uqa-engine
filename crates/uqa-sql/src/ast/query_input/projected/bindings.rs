@@ -110,7 +110,11 @@ projected_enum!(TypeSupportOperation {
     Smaller,
     Larger,
     Hash,
-    ExtendedHash
+    ExtendedHash,
+    FromNumeric,
+    AddOffset,
+    SubtractOffset,
+    Difference
 });
 
 projected_enum!(TextOutputFunction {

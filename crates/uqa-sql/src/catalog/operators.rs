@@ -74,7 +74,7 @@ operand_types! {
     AnyElement = 2283 => "anyelement",
     AnyNonArray = 2776 => "anynonarray",
     Uuid = 2950 => "uuid",
-    PgLsn = 3220 => "pg_lsn",
+    LogSequenceNumber = 3220 => "pg_lsn",
     AnyEnum = 3500 => "anyenum",
     TsVector = 3614 => "tsvector",
     TsQuery = 3615 => "tsquery",

@@ -28,6 +28,7 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::Xid, "U", false, "b"),
     (ColumnType::CommandId, "U", false, "b"),
     (ColumnType::TupleIdentifier, "U", false, "b"),
+    (ColumnType::LogSequenceNumber, "U", false, "b"),
     (ColumnType::OidVector, "A", false, "b"),
     (ColumnType::Json, "U", false, "b"),
     (ColumnType::Xml, "U", false, "b"),

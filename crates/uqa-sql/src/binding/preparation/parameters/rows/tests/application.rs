@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::binding::preparation::parameters::SelectedCall;
 use crate::{ast::FunctionDispatch, ColumnType};
 
 fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
@@ -41,7 +42,10 @@ fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
     drop(selected);
     constants
         .1
-        .insert(AnalysisIdentity::from(&*fields[1]), binding)
+        .insert(
+            AnalysisIdentity::from(&*fields[1]),
+            SelectedCall::Routine(binding),
+        )
         .unwrap();
     let mut nested = RowExpansion::new(control);
     nested.push((0, fields), control).unwrap();

@@ -34,6 +34,7 @@ UQA Engine maps PostgreSQL 18 type identities to the value carriers implemented 
 | `JSONB` | Canonical JSON value with JSONB operations |
 | `XML` | Validated XML document or content with its original stored spelling and a distinct SQL type identity |
 | `BYTEA` | Byte string |
+| `PG_LSN` | Unsigned 64-bit [write-ahead log position](#log-sequence-numbers) |
 | `BIT(n)`, `BIT VARYING(n)`, `VARBIT(n)` | Packed bit sequence with an exact logical length; [bit-string support](#bit-strings) |
 | `REFCURSOR` | PostgreSQL cursor-name identity over a text-compatible carrier for PL/pgSQL session portals |
 | `type[]`, `ARRAY` | Homogeneous array of a supported element type |
@@ -59,6 +60,19 @@ PostgreSQL's internal `"char"` differs from `CHAR(n)`: empty text denotes byte z
 Text input to an integer type reads what PostgreSQL's `int2in`, `int4in` and `int8in` read: surrounding whitespace, an optional sign, and decimal digits or `0x`, `0o` and `0b` digits that single underscores may separate, so `'0x1F'::integer` is 31 and `' 1_000 '::bigint` is 1000. A text outside the type's range reports `22003`, `value "40000" is out of range for type smallint`, and any other text `22P02`.
 
 Serial declarations allocate generated integer values through an owned sequence. `GENERATED { ALWAYS | BY DEFAULT } AS IDENTITY` creates an identity-owned sequence; `ALTER TABLE ... ALTER COLUMN` can add, change, restart or remove that identity declaration. Sequence functions `nextval`, `currval`, `lastval`, and `setval` and standalone sequences are available. See [sequence and identity behavior](02-ddl.md#sequences) for options, write rules and transaction effects.
+
+## Log sequence numbers
+
+A `pg_lsn` value identifies a byte position in a write-ahead log. Input consists of two hexadecimal words separated by a slash. Each word accepts one to eight digits. Output uses uppercase digits and omits leading zeroes. Positions sort in unsigned order, including the range above the largest signed 64-bit integer.
+
+Subtracting two positions returns their signed byte distance as an exact `numeric`. Adding or subtracting a numeric offset rounds the resulting position to the nearest byte. A result outside the unsigned range raises `22023`.
+
+```sql execute
+SELECT '0/FFFFFFFF'::pg_lsn + 1 AS next_position,
+       '1/0'::pg_lsn - '0/FFFFFFFF'::pg_lsn AS bytes;
+```
+
+The result is `1/0` and `1`. Rust represents the position as `Value::LogSequenceNumber(LogSequenceNumber(u64))`. C reports `UQA_TYPE_PG_LSN`. Use `uqa_value_format_sql` to read its text or `pg_lsn_send` to produce eight bytes in network order.
 
 ## Bit strings
 

@@ -104,7 +104,8 @@ fn scalar_parameter(value: &Value) -> Result<SQLParameter, HttpEngineError> {
         | Value::Enum(_)
         | Value::Datum(_)
         | Value::BitString(_)
-        | Value::TupleIdentifier(_) => {
+        | Value::TupleIdentifier(_)
+        | Value::LogSequenceNumber(_) => {
             return Err(HttpEngineError::InvalidParameter);
         }
         Value::Str(value) => SQLParameter::Text {
@@ -134,7 +135,10 @@ fn scalar_parameter(value: &Value) -> Result<SQLParameter, HttpEngineError> {
 
 fn finite_value(value: &Value) -> bool {
     match value {
-        Value::Datum(_) | Value::BitString(_) | Value::TupleIdentifier(_) => false,
+        Value::Datum(_)
+        | Value::BitString(_)
+        | Value::TupleIdentifier(_)
+        | Value::LogSequenceNumber(_) => false,
         Value::Float(value) => value.is_finite(),
         Value::Array(value) => value.elements().iter().all(finite_value),
         Value::List(values) => values.iter().all(finite_value),

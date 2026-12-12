@@ -566,6 +566,9 @@ fn arith(
             return Ok(value);
         }
     }
+    if matches!(a, Value::LogSequenceNumber(_)) || matches!(b, Value::LogSequenceNumber(_)) {
+        return super::log_sequence_number::arithmetic(op, a, b, control);
+    }
     if matches!(a, Value::Temporal(_)) || matches!(b, Value::Temporal(_)) {
         let value = time::temporal_arith_with_control(a, b, op, engine, control)?;
         return control
@@ -592,7 +595,7 @@ fn arith(
         .map_err(Into::into)
 }
 
-fn decimal_arith(
+pub(super) fn decimal_arith(
     a: &Value,
     b: &Value,
     op: BinaryOp,

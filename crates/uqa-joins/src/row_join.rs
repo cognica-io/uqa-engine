@@ -103,6 +103,10 @@ fn hash_value<H: Hasher>(value: &Value, state: &mut H) {
             7_u8.hash(state);
             value.trim_end_matches(' ').hash(state);
         }
+        Value::LogSequenceNumber(value) => {
+            19_u8.hash(state);
+            value.hash(state);
+        }
         Value::TupleIdentifier(value) => {
             18_u8.hash(state);
             value.hash(state);

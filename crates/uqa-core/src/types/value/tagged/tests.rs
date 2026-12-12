@@ -305,6 +305,20 @@ fn array_normalization_preserves_arrays_inside_composite_values() {
     );
 }
 #[test]
+fn log_positions_round_trip_without_loss_in_json_numbers() {
+    let value = Value::LogSequenceNumber(crate::LogSequenceNumber(u64::MAX));
+    let encoded = serde_json::to_string(&value).unwrap();
+    assert!(encoded.contains("FFFFFFFF/FFFFFFFF"));
+    assert_eq!(serde_json::from_str::<Value>(&encoded).unwrap(), value);
+    for invalid in [
+        r#"{"$uqa_type":"pg_lsn","value":"0/100000000"}"#,
+        r#"{"$uqa_type":"pg_lsn","value":1}"#,
+    ] {
+        assert!(serde_json::from_str::<Value>(invalid).is_err());
+    }
+}
+
+#[test]
 fn tuple_identifiers_round_trip_the_full_sql_domain() {
     let value = Value::TupleIdentifier(crate::TupleIdentifier {
         block: u32::MAX,

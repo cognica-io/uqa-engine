@@ -142,6 +142,7 @@ impl<'a> Walker<'a> {
             | ColumnType::Xid
             | ColumnType::CommandId
             | ColumnType::TupleIdentifier
+            | ColumnType::LogSequenceNumber
             | ColumnType::Boolean
             | ColumnType::Void
             | ColumnType::Text

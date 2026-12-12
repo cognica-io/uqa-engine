@@ -204,6 +204,7 @@ impl ColumnType {
             "xid" => Ok(Self::Xid),
             "cid" => Ok(Self::CommandId),
             "tid" => Ok(Self::TupleIdentifier),
+            "pg_lsn" => Ok(Self::LogSequenceNumber),
             "boolean" | "bool" => Ok(Self::Boolean),
             "void" => Ok(Self::Void),
             "text" => Ok(Self::Text),

@@ -18,6 +18,7 @@ use crate::type_resolution::BinaryOperatorInput;
 use uqa_core::Value;
 
 mod nodes;
+mod type_calls;
 
 struct SubqueryComparison<'a> {
     op: BinaryOperatorInput<'a>,
@@ -860,7 +861,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             unreachable!("function expression");
         };
         let binding = binding.as_ref();
-        let ordered: &[crate::ScalarOrder] = if within_group { order_by } else { &[] };
         let additional = self.function_modifier_collations(
             if within_group { &[] } else { order_by },
             filter.as_deref(),
@@ -873,9 +873,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return Ok(field);
         }
         let selected = if within_group || super::super::ordered_calls::is_ordered_set(name) {
+            let ordered: &[crate::ScalarOrder] = if within_group { order_by } else { &[] };
             self.select_ordered_function_arguments(name, binding, args, ordered, &arguments)?
         } else {
-            self.select_function_arguments(name, binding, args, &arguments)?
+            let selected = self.select_function_arguments(name, binding, args, &arguments);
+            if let Some(target) = self.type_call_target(expression, &arguments, &selected)? {
+                let argument = arguments.values.into_iter().next().expect("one type input");
+                self.parameters
+                    .retain_type_call(expression, target.clone())?;
+                return self.finish_cast(&args[0], argument, &target, None);
+            }
+            selected?
         };
         selected.validate_call_modifiers(expression, within_group, &arguments)?;
         // Pure name/signature validation must finish before implicit input

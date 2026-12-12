@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA applied"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE applied.logpos (id integer PRIMARY KEY, sent pg_lsn DEFAULT pg_catalog.pg_lsn('0/10'))"
+    },
+    {
+      "id": "row",
+      "sql": "INSERT INTO applied.logpos(id) VALUES (1)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW applied.overview AS SELECT id, sent, pg_lsn('0/A') AS mark, sent-pg_catalog.pg_lsn('0/1') AS behind FROM applied.logpos"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION applied.startpos() RETURNS pg_lsn LANGUAGE SQL IMMUTABLE AS $$ SELECT pg_lsn('2/3') $$"
+    },
+    {
+      "id": "observed",
+      "sql": "SELECT *,applied.startpos() AS initial FROM applied.overview ORDER BY id"
+    },
+    {
+      "id": "prepare",
+      "sql": "PREPARE read_position(text) AS SELECT pg_catalog.pg_lsn($1)"
+    },
+    {
+      "id": "execute",
+      "sql": "EXECUTE read_position('ff/ABC')"
+    },
+    {
+      "id": "finish",
+      "sql": "DEALLOCATE read_position"
+    },
+    {
+      "id": "inputs",
+      "sql": "SELECT pg_catalog.int4('14'),pg_catalog.int4('14'::text),pg_catalog.text('A'),pg_catalog.pg_lsn(NULL)"
+    },
+    {
+      "id": "join",
+      "sql": "SELECT l.id,r.id FROM applied.logpos l JOIN applied.logpos r ON pg_catalog.pg_lsn(l.sent::text)=r.sent ORDER BY l.id,r.id"
+    },
+    {
+      "id": "dropview",
+      "sql": "DROP VIEW applied.overview"
+    },
+    {
+      "id": "dropfunc",
+      "sql": "DROP FUNCTION applied.startpos()"
+    },
+    {
+      "id": "droptable",
+      "sql": "DROP TABLE applied.logpos"
+    },
+    {
+      "id": "dropschema",
+      "sql": "DROP SCHEMA applied"
+    }
+  ]
+}

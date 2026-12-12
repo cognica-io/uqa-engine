@@ -311,6 +311,7 @@ fn independent_value(value: &Value) -> bool {
         | Value::Bytes(_)
         | Value::BitString(_)
         | Value::TupleIdentifier(_)
+        | Value::LogSequenceNumber(_)
         | Value::Decimal(_)
         | Value::Json(_)
         | Value::JsonB(_) => true,

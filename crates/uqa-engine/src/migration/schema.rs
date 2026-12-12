@@ -256,6 +256,7 @@ pub(super) fn rust_scalar_column_type(
         "xid" => Ok(ColumnType::Xid),
         "cid" => Ok(ColumnType::CommandId),
         "tid" => Ok(ColumnType::TupleIdentifier),
+        "pg_lsn" => Ok(ColumnType::LogSequenceNumber),
         "regclass" => Ok(ColumnType::Regclass),
         "regcollation" => Ok(ColumnType::Regcollation),
         "regnamespace" => Ok(ColumnType::Regnamespace),

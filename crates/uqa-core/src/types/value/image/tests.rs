@@ -31,6 +31,7 @@ fn fixtures() -> Vec<Value> {
         Value::Void,
         Value::Bool(true),
         Value::Bool(false),
+        Value::LogSequenceNumber(crate::LogSequenceNumber(u64::MAX)),
         Value::Int(i64::MIN),
         Value::Int(i64::MAX),
         Value::TupleIdentifier(crate::TupleIdentifier {

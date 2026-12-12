@@ -64,6 +64,7 @@ impl Fields<'_> {
             TypeTag::Xid => ColumnType::Xid,
             TypeTag::CommandId => ColumnType::CommandId,
             TypeTag::TupleIdentifier => ColumnType::TupleIdentifier,
+            TypeTag::LogSequenceNumber => ColumnType::LogSequenceNumber,
             TypeTag::Boolean => ColumnType::Boolean,
             TypeTag::Void => ColumnType::Void,
             TypeTag::Text => ColumnType::Text,

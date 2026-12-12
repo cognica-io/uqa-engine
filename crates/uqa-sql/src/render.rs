@@ -744,6 +744,10 @@ pub fn value_sql(value: &Value) -> Result<String, SQLError> {
             "'{value}'::{}",
             crate::catalog::operators::OperandType::Tid.catalog_name()
         ),
+        Value::LogSequenceNumber(value) => format!(
+            "'{value}'::{}",
+            crate::catalog::operators::OperandType::LogSequenceNumber.catalog_name()
+        ),
         Value::Int(value) => value.to_string(),
         Value::Float(value) if value.is_finite() => value.to_string(),
         Value::Float(value) => format!("{}::double precision", string_literal(&value.to_string())),

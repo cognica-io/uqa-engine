@@ -418,6 +418,7 @@ mod index_bindings;
 mod large_objects;
 mod legacy_graph_path_indexes;
 mod lock_status;
+mod log_sequence_numbers;
 mod memory_rows;
 mod models;
 mod ordering;

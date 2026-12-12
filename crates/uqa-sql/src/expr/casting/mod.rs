@@ -190,24 +190,39 @@ pub fn cast_value_from_with_control(
         let oid = crate::catalog::type_metadata::pg_type_oid(&element) as u32;
         return Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?);
     }
-    let value = match &**base {
-        name if name == crate::catalog::operators::OperandType::Tid.catalog_name() => {
-            let source = canonical_cast_source_with_control(source_ty, v, control)?;
-            match v {
-                Value::TupleIdentifier(_)
-                    if crate::catalog::type_metadata::builtin_scalar_type_by_name(&source)
-                        == Some(&crate::ColumnType::TupleIdentifier) =>
-                {
-                    return Ok(control.copy_value(v)?)
-                }
-                Value::Str(text) | Value::FixedChar(text)
-                    if binary_oid::accepts_identifier_input(&source) =>
-                {
-                    super::tuple_identifier::input(text, control).map(Value::TupleIdentifier)
-                }
-                _ => Err(undefined_cast(postgres_type_display_name(&source), name)),
+    use crate::catalog::type_metadata::builtin_scalar_type_by_name;
+    use crate::ColumnType;
+    if let Some(target @ (ColumnType::TupleIdentifier | ColumnType::LogSequenceNumber)) =
+        builtin_scalar_type_by_name(&base)
+    {
+        let source = canonical_cast_source_with_control(source_ty, v, control)?;
+        if builtin_scalar_type_by_name(&source) == Some(target)
+            && matches!(
+                (v, target),
+                (Value::TupleIdentifier(_), ColumnType::TupleIdentifier)
+                    | (Value::LogSequenceNumber(_), ColumnType::LogSequenceNumber)
+            )
+        {
+            return Ok(control.copy_value(v)?);
+        }
+        if let Value::Str(text) | Value::FixedChar(text) = v {
+            if binary_oid::accepts_identifier_input(&source) {
+                let value = match target {
+                    ColumnType::TupleIdentifier => {
+                        Value::TupleIdentifier(super::tuple_identifier::input(text, control)?)
+                    }
+                    ColumnType::LogSequenceNumber => Value::LogSequenceNumber(
+                        uqa_core::LogSequenceNumber::parse(text)
+                            .ok_or_else(|| binary_oid::invalid_identifier_input(text, &base))?,
+                    ),
+                    _ => unreachable!(),
+                };
+                return Ok(control.finish(value, control.empty_reservation())?);
             }
         }
+        return Err(undefined_cast(postgres_type_display_name(&source), &base));
+    }
+    let value = match &**base {
         "void" | "pg_catalog.void" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             if matches!(
@@ -712,6 +727,9 @@ fn canonical_cast_source_with_control(
         Value::Bytes(_) => "bytea",
         Value::BitString(_) => "bit",
         Value::TupleIdentifier(_) => crate::catalog::operators::OperandType::Tid.catalog_name(),
+        Value::LogSequenceNumber(_) => {
+            crate::catalog::operators::OperandType::LogSequenceNumber.catalog_name()
+        }
         Value::Temporal(TemporalValue::Date { .. }) => "date",
         Value::Temporal(TemporalValue::Time { .. }) => "time without time zone",
         Value::Temporal(TemporalValue::TimeTz { .. }) => "time with time zone",
