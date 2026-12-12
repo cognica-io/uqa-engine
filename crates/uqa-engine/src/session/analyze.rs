@@ -315,32 +315,42 @@ impl Engine {
         } else {
             stats_out
         };
-        if persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary {
-            if let Some(catalog) = self.storage.catalog.as_ref() {
-                Self::persist_column_stats(
-                    catalog.as_ref(),
-                    canonical_table_name,
-                    &stats_out,
-                    t.object_id(),
-                    row_count,
-                    sampled_at,
-                )?;
-            }
-        }
-        *t.column_stats.write() = stats_out;
-        *t.column_stats_loaded.write() = true;
-        *t.column_stats_dirty.write() = false;
-        let mut maintenance = t.statistics_maintenance.write();
+        let catalog =
+            self.storage.catalog.as_deref().filter(|_| {
+                persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary
+            });
+        let mut maintenance = if let Some(catalog) = catalog {
+            Self::persist_column_stats_rows(
+                catalog,
+                canonical_table_name,
+                t.object_id(),
+                &stats_out,
+            )?;
+            crate::statistics::MaintenanceState::load_for(
+                catalog,
+                canonical_table_name,
+                t.object_id(),
+            )?
+        } else {
+            t.statistics_maintenance.read().clone()
+        };
         maintenance.analyzed(
             t.object_id(),
             row_count,
             crate::statistics::value_size::FORMAT_VERSION,
-            None,
+            catalog.and(sampled_at),
         )?;
         if persist {
-            maintenance.record_relation_rows(t.object_id(), row_count);
+            let pages = self.heap_population_pages(t, &retained)?;
+            maintenance.record_relation_size(t.object_id(), row_count, pages);
         }
-        drop(maintenance);
+        if let Some(catalog) = catalog {
+            maintenance.save(catalog, canonical_table_name)?;
+        }
+        *t.column_stats.write() = stats_out;
+        *t.column_stats_loaded.write() = true;
+        *t.column_stats_dirty.write() = false;
+        *t.statistics_maintenance.write() = maintenance;
         self.clear_pending_statistics_changes(canonical_table_name, t.object_id());
         self.retain_statistics_sample(canonical_table_name, t.object_id(), sampled_generations);
         Ok(())
@@ -607,27 +617,7 @@ impl Engine {
         Ok(stats)
     }
 
-    /// `sampled_at` is the commit sequence the statistics were sampled at, or `None` when it is not known.
-    pub(crate) fn persist_column_stats(
-        catalog: &dyn CatalogFacade,
-        table_name: &str,
-        stats: &ColumnStatistics,
-        object_id: [u8; 16],
-        row_count: u64,
-        sampled_at: Option<u64>,
-    ) -> StorageBackendResult<()> {
-        Self::persist_column_stats_rows(catalog, table_name, object_id, stats)?;
-        crate::statistics::MaintenanceState::analyzed_for(
-            catalog,
-            table_name,
-            object_id,
-            row_count,
-            crate::statistics::value_size::FORMAT_VERSION,
-            sampled_at,
-        )
-    }
-
-    fn persist_column_stats_rows(
+    pub(crate) fn persist_column_stats_rows(
         catalog: &dyn CatalogFacade,
         table_name: &str,
         object_id: [u8; 16],

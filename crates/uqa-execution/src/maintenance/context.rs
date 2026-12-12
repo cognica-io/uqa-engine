@@ -46,7 +46,7 @@ pub trait VacuumTable {
         name: &str,
         rebuilt: &mut dyn FnMut() -> StorageBackendResult<()>,
     ) -> StorageBackendResult<()>;
-    fn publish_rewrite(&self);
+    fn publish_rewrite(&self, name: &str, rows: u64) -> StorageBackendResult<()>;
 }
 pub trait VacuumRelations {
     fn require_table(&self, name: &str) -> Result<Box<dyn VacuumTable + '_>, SQLError>;

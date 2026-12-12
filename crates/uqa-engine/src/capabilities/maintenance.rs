@@ -166,17 +166,11 @@ impl VacuumStatistics for SavedVacuumStatistics<'_> {
     }
     fn persist(&self, table: &str) -> StorageBackendResult<()> {
         if let Some(catalog) = self.engine.storage.catalog.as_ref() {
-            Engine::persist_column_stats(
+            Engine::persist_column_stats_rows(
                 catalog.as_ref(),
                 table,
-                &self.statistics,
                 self.table.object_id(),
-                self.statistics
-                    .values()
-                    .next()
-                    .map_or(0, |stats| stats.row_count),
-                // Statistics saved from before are no new sample.
-                None,
+                &self.statistics,
             )?;
         }
         Ok(())
@@ -267,9 +261,12 @@ impl VacuumTable for VacuumTableBinding<'_> {
         self.engine
             .rebuild_rewritten_indexes(name, &self.table, rebuilt)
     }
-    fn publish_rewrite(&self) {
+    fn publish_rewrite(&self, name: &str, rows: u64) -> StorageBackendResult<()> {
         self.table.discard_document_count();
+        self.engine
+            .record_rewritten_statistics(name, &self.table, rows)?;
         self.engine.note_table_data_changed();
+        Ok(())
     }
 }
 impl VacuumStorage for Engine {

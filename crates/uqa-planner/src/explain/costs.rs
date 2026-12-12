@@ -6,13 +6,14 @@
 
 //! Explain the native cost model using SQL-owned output types without evaluating rows.
 
+use crate::cardinality::type_width;
 use crate::statement_planning::{estimate_plan_nodes_with_control, StatementStatisticsContext};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
     binding::statements::StatementAnalysisContext,
     plan::UnifiedPlan,
     result::explain::{ExplainNodeEstimate, ExplainPlanEstimate},
-    ColumnType, SQLError, SQLParam,
+    SQLError, SQLParam,
 };
 
 mod nodes;
@@ -82,41 +83,10 @@ fn row_width(
     Ok(bytes)
 }
 
-/// Use the SQL physical width where fixed, then declared bounds or the conventional variable-width estimate. These are plan estimates, never measured Rust allocations.
-fn type_width(ty: &ColumnType) -> u64 {
-    if let ColumnType::Domain { base, .. } = ty {
-        return type_width(base);
-    }
-    if matches!(ty, ColumnType::Named(_)) {
-        return 32;
-    }
-    let fixed = uqa_sql::catalog::type_metadata::pg_type_len(ty);
-    if fixed > 0 {
-        return fixed as u64;
-    }
-    let maximum = match ty {
-        ColumnType::Character(characters) => return u64::from(*characters) * 4 + 4,
-        ColumnType::Varchar(Some(characters)) => u64::from(*characters) * 4 + 4,
-        ColumnType::Bit(Some(bits)) | ColumnType::VarBit(Some(bits)) => {
-            u64::from(*bits).div_ceil(8) + 8
-        }
-        ColumnType::Numeric {
-            precision: Some(precision),
-            ..
-        } => (u64::from(*precision) + 6) / 4 * 2 + 8,
-        ColumnType::Vector(dimensions) => return u64::from(*dimensions) * 4,
-        _ => return 32,
-    };
-    if maximum <= 32 {
-        maximum
-    } else {
-        32 + (maximum.min(1000) - 32) / 2
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uqa_sql::ColumnType;
 
     #[test]
     fn row_widths_use_sql_widths_and_declared_bounds() {

@@ -10,6 +10,7 @@ use crate::SQLError;
 mod diskann;
 mod relational;
 pub use diskann::{parse_diskann_index_options, DiskANNIndexOptions};
+pub use relational::BTreeFillFactor;
 
 #[derive(Default)]
 pub struct IVFIndexOptions {

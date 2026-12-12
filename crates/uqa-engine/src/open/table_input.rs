@@ -244,6 +244,7 @@ async fn hydrate(
     )
     .map_err(|error| StorageBackendError::backend("stored foreign-key identities", error))?;
     let scalars = PersistentTableScalars {
+        storage_generation,
         catalog: sources.catalog.as_ref(),
         name: &name,
         object_id,
@@ -254,21 +255,9 @@ async fn hydrate(
     }
     .read_from(&mut reader.input())
     .await?;
-    let row_generation = uqa_storage::catalog::input::metadata::read_from(
-        sources.catalog.as_ref(),
-        &crate::state::TableGeneration::key(object_id),
-        "",
-        limits,
-        control,
-        &mut reader.input(),
-    )
-    .await?;
     let contents = TableContents {
         object_id,
-        storage_generation: crate::state::TableGeneration::from_catalog(
-            storage_generation,
-            row_generation.as_ref().map(|v| v.as_str()),
-        )?,
+        storage_generation: scalars.generation,
         security: TableMetadata::from_admitted(security, control.cancellation())
             .map_err(sql_error)?,
         documents,
@@ -308,6 +297,7 @@ async fn read_vectors(
 }
 
 struct PersistentTableScalars<'a> {
+    storage_generation: [u8; 16],
     catalog: &'a dyn CatalogFacade,
     name: &'a str,
     object_id: [u8; 16],
@@ -318,6 +308,7 @@ struct PersistentTableScalars<'a> {
 }
 
 struct ScalarState {
+    generation: crate::state::TableGeneration,
     statistics: uqa_planner::ColumnStatistics,
     statistics_dirty: bool,
     next_id: u128,
@@ -330,6 +321,7 @@ impl PersistentTableScalars<'_> {
             catalog,
             name,
             object_id,
+            storage_generation,
             columns,
             documents,
             limits,
@@ -385,7 +377,20 @@ impl PersistentTableScalars<'_> {
             } else {
                 true
             };
+        let row_generation = uqa_storage::catalog::input::metadata::read_from(
+            catalog,
+            &crate::state::TableGeneration::key(object_id),
+            "",
+            limits,
+            control,
+            input,
+        )
+        .await?;
         Ok(ScalarState {
+            generation: crate::state::TableGeneration::from_catalog(
+                storage_generation,
+                row_generation.as_ref().map(|v| v.as_str()),
+            )?,
             statistics,
             statistics_dirty,
             next_id: identifiers::restored_document_id_watermark(max_id, persisted_next_id),

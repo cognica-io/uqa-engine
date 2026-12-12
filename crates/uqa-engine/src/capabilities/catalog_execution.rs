@@ -234,6 +234,17 @@ impl RelationCounts for Engine {
         Engine::table_doc_count(self, name)
     }
 
+    fn heap_estimate(
+        &self,
+        table: &str,
+    ) -> Result<uqa_execution::catalog::services::RelationEstimate, SQLError> {
+        let sample = self.measured_relation_size(table)?.unwrap_or_default();
+        Ok(uqa_execution::catalog::services::RelationEstimate {
+            tuples: sample.relation_rows().map_or(-1.0, |n| n as f64),
+            pages: sample.relation_pages().unwrap_or_default(),
+        })
+    }
+
     fn table_column_statistics(
         &self,
         name: &str,
@@ -241,12 +252,23 @@ impl RelationCounts for Engine {
         Engine::table_column_statistics(self, name)
     }
 
-    fn index_row_estimate(
+    fn index_estimate(
         &self,
         table: &str,
         identity: &[u8; 16],
-    ) -> Result<Option<u64>, SQLError> {
-        self.read_index_statistics(table, identity, |index| index.rows)
+        layout: Option<uqa_execution::catalog::services::BTreeLayout<'_>>,
+    ) -> Result<Option<uqa_execution::catalog::services::RelationEstimate>, SQLError> {
+        let rows = self.read_index_statistics(table, identity, |index| index.rows)?;
+        rows.map(|rows| {
+            let pages = layout.map_or(Ok(0), |tree| {
+                uqa_planner::cardinality::btree_pages(rows, tree.attributes, tree.keys, tree.fill)
+            })?;
+            Ok(uqa_execution::catalog::services::RelationEstimate {
+                tuples: rows as f64,
+                pages,
+            })
+        })
+        .transpose()
     }
 
     fn index_column_statistics(

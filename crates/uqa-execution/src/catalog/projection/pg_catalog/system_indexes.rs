@@ -112,6 +112,7 @@ impl SystemIndex {
                 is_partition: false,
                 has_children: false,
                 parent_index_oid: None,
+                btree_fill: None,
             },
         }
     }

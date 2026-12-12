@@ -2591,6 +2591,398 @@
       "id": "check_preference"
     },
     {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "choose_other_begin"
+    },
+    {
+      "sql": "CLUSTER rewritten USING renamed_key",
+      "command_tags": [
+        "CLUSTER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "choose_other"
+    },
+    {
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "location"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "(0,1)"
+            ],
+            [
+              "2",
+              "(0,2)"
+            ],
+            [
+              "3",
+              "(0,3)"
+            ],
+            [
+              "4",
+              "(0,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pending_order"
+    },
+    {
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "chosen",
+            "indisclustered"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ],
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pending_mark"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_rewrite"
+    },
+    {
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "location"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "(0,3)"
+            ],
+            [
+              "2",
+              "(0,2)"
+            ],
+            [
+              "3",
+              "(0,1)"
+            ],
+            [
+              "4",
+              "(0,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "restored_order"
+    },
+    {
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "chosen",
+            "indisclustered"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ],
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "restored_mark"
+    },
+    {
+      "sql": "CREATE FUNCTION sort_value(k int) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RETURN k; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index_function"
+    },
+    {
+      "sql": "CREATE INDEX failing_key ON rewritten(sort_value(k))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index_function_key"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION sort_value(k int) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RAISE EXCEPTION 'invalid sort value'; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fail_during_index"
+    },
+    {
+      "sql": "CLUSTER rewritten USING failing_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "P0001",
+        "message": "invalid sort value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "fail_sort"
+    },
+    {
+      "sql": "CLUSTER rewritten USING renamed_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "P0001",
+        "message": "invalid sort value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "fail_rebuild"
+    },
+    {
+      "sql": "SELECT count(*) AS active FROM pg_stat_progress_cluster WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "active"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleanup_after_error"
+    },
+    {
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "location"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "(0,3)"
+            ],
+            [
+              "2",
+              "(0,2)"
+            ],
+            [
+              "3",
+              "(0,1)"
+            ],
+            [
+              "4",
+              "(0,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "failed_order"
+    },
+    {
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "chosen",
+            "indisclustered"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ],
+            [
+              "f",
+              "f"
+            ],
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "failed_mark"
+    },
+    {
+      "sql": "DROP INDEX failing_key",
+      "command_tags": [
+        "DROP INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_failing"
+    },
+    {
+      "sql": "DROP FUNCTION sort_value(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_sort_function"
+    },
+    {
       "sql": "DROP INDEX ordered_key",
       "command_tags": [
         "DROP INDEX"
@@ -2915,6 +3307,214 @@
       ],
       "notices": [],
       "id": "partition_cleanup"
+    },
+    {
+      "sql": "CREATE TABLE cluster_samples(k integer PRIMARY KEY, live boolean)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_table"
+    },
+    {
+      "sql": "INSERT INTO cluster_samples SELECT i,i%3=0 FROM generate_series(1,14) g(i)",
+      "command_tags": [
+        "INSERT 0 14"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_input"
+    },
+    {
+      "sql": "CREATE INDEX sampled_partial ON cluster_samples(k) WHERE live",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_partial"
+    },
+    {
+      "sql": "DELETE FROM cluster_samples WHERE k<4",
+      "command_tags": [
+        "DELETE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_delete"
+    },
+    {
+      "sql": "CLUSTER cluster_samples USING cluster_samples_pkey",
+      "command_tags": [
+        "CLUSTER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_rewrite"
+    },
+    {
+      "sql": "SELECT relname, reltuples,relpages FROM pg_class WHERE oid IN ('cluster_samples'::regclass,'cluster_samples_pkey'::regclass,'sampled_partial'::regclass) ORDER BY relname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "reltuples",
+            "relpages"
+          ],
+          "type_oids": [
+            19,
+            700,
+            23
+          ],
+          "rows": [
+            [
+              "cluster_samples",
+              "11",
+              "1"
+            ],
+            [
+              "cluster_samples_pkey",
+              "11",
+              "2"
+            ],
+            [
+              "sampled_partial",
+              "3",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "population_cluster_counts"
+    },
+    {
+      "sql": "DELETE FROM cluster_samples WHERE k<10",
+      "command_tags": [
+        "DELETE 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_delete_again"
+    },
+    {
+      "sql": "VACUUM FULL cluster_samples",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_full"
+    },
+    {
+      "sql": "SELECT relname, reltuples,relpages FROM pg_class WHERE oid IN ('cluster_samples'::regclass,'cluster_samples_pkey'::regclass,'sampled_partial'::regclass) ORDER BY relname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "reltuples",
+            "relpages"
+          ],
+          "type_oids": [
+            19,
+            700,
+            23
+          ],
+          "rows": [
+            [
+              "cluster_samples",
+              "5",
+              "1"
+            ],
+            [
+              "cluster_samples_pkey",
+              "5",
+              "2"
+            ],
+            [
+              "sampled_partial",
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "population_full_counts"
+    },
+    {
+      "sql": "DROP TABLE cluster_samples",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "population_drop"
     }
   ]
 }

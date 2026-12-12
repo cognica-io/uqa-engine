@@ -50,6 +50,12 @@ fn restore_clustering_preference_positions_and_progress_view(#[case] provider: P
             let summary = db
                 .sql(
                     "SELECT (SELECT count(*) FROM progress) AS active,
+                        (SELECT reltuples::bigint FROM pg_class WHERE oid='tracked'::regclass) AS heap_rows,
+                        (SELECT relpages FROM pg_class WHERE oid='tracked'::regclass) AS heap_pages,
+                        (SELECT c.reltuples::bigint FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+                         WHERE i.indrelid='tracked'::regclass AND i.indisclustered) AS index_rows,
+                        (SELECT c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+                         WHERE i.indrelid='tracked'::regclass AND i.indisclustered) AS index_pages,
                         has_table_privilege('reader','progress','SELECT') AS granted,
                         to_regclass('initial_key') IS NOT NULL AS old_key,
                         to_regclass('replacement') IS NOT NULL AS new_key,
@@ -78,6 +84,10 @@ fn restore_clustering_preference_positions_and_progress_view(#[case] provider: P
         ),
     ] {
         assert_eq!(summary["active"], Value::Int(0));
+        assert_eq!(summary["heap_rows"], Value::Int(3));
+        assert_eq!(summary["heap_pages"], Value::Int(1));
+        assert_eq!(summary["index_rows"], Value::Int(3));
+        assert_eq!(summary["index_pages"], Value::Int(2));
         assert_eq!(summary["granted"], Value::Bool(granted));
         assert_eq!(summary["old_key"], Value::Bool(granted));
         assert_eq!(summary["new_key"], Value::Bool(!granted));

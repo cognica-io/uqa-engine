@@ -46,6 +46,9 @@ pub struct StatisticsMaintenance {
     /// Heap population observed by CREATE INDEX or a published ANALYZE. It is independent of the maintenance worker's dirty counters.
     #[serde(skip_serializing_if = "Option::is_none")]
     relation_rows: Option<u64>,
+    /// Logical pages in the same heap sample as the tuple estimate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relation_pages: Option<u32>,
 }
 
 impl StatisticsMaintenance {
@@ -65,6 +68,7 @@ impl StatisticsMaintenance {
                 analyzed_at: self.analyzed_at,
                 analysis_generation: self.analysis_generation,
                 relation_rows: self.relation_rows,
+                relation_pages: self.relation_pages,
             },
             control.empty_reservation(),
         )
@@ -112,6 +116,16 @@ impl StatisticsMaintenance {
     pub fn record_relation_rows(&mut self, object_id: [u8; 16], rows: u64) {
         self.object_id = Some(object_id);
         self.relation_rows = Some(rows);
+        self.relation_pages = None;
+    }
+
+    pub fn record_relation_size(&mut self, object_id: [u8; 16], rows: u64, pages: u32) {
+        self.record_relation_rows(object_id, rows);
+        self.relation_pages = Some(pages);
+    }
+
+    pub fn relation_pages(&self) -> Option<u32> {
+        self.relation_pages
     }
 
     pub fn dirty(&self) -> bool {
@@ -311,6 +325,13 @@ impl StatisticsMaintenance {
         let changed_estimate = after.statistics_format != 0
             && (after.analyzed_rows != before.analyzed_rows
                 || after.statistics_format != before.statistics_format);
+        let population = if (after.relation_rows, after.relation_pages)
+            == (before.relation_rows, before.relation_pages)
+        {
+            current
+        } else {
+            after
+        };
         Ok(Some(Self {
             object_id: after.object_id,
             generation,
@@ -334,11 +355,8 @@ impl StatisticsMaintenance {
             } else {
                 current.statistics_format
             },
-            relation_rows: if after.relation_rows == before.relation_rows {
-                current.relation_rows
-            } else {
-                after.relation_rows
-            },
+            relation_rows: population.relation_rows,
+            relation_pages: population.relation_pages,
             // An analysis of the merged transaction is the one whose statistics it publishes.
             analyzed_at: if after.analyzed_at == before.analyzed_at {
                 current.analyzed_at

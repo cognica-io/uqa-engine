@@ -102,8 +102,31 @@ pub struct CatalogColumnStatistic {
     pub mcv_frequencies: Vec<f64>,
 }
 
+/// Planner estimates reported together in one `pg_class` row. A relation without its own storage has no heap pages.
+#[derive(Clone, Copy)]
+pub struct RelationEstimate {
+    pub tuples: f64,
+    pub pages: u32,
+}
+
+impl From<f64> for RelationEstimate {
+    fn from(tuples: f64) -> Self {
+        Self { tuples, pages: 0 }
+    }
+}
+
+pub struct BTreeLayout<'a> {
+    pub fill: uqa_sql::schema::indexes::options::BTreeFillFactor,
+    pub attributes: &'a [uqa_sql::ast::ColumnDef],
+    pub keys: usize,
+}
+
 pub trait RelationCounts: Sync {
     fn table_doc_count(&self, table: &str) -> Result<u64, SQLError>;
+
+    fn heap_estimate(&self, table: &str) -> Result<RelationEstimate, SQLError> {
+        Ok(RelationEstimate::from(self.table_doc_count(table)? as f64))
+    }
 
     fn table_column_statistics(
         &self,
@@ -112,11 +135,12 @@ pub trait RelationCounts: Sync {
         Ok(Vec::new())
     }
 
-    fn index_row_estimate(
+    fn index_estimate(
         &self,
         _table: &str,
         _identity: &[u8; 16],
-    ) -> Result<Option<u64>, SQLError> {
+        _layout: Option<BTreeLayout<'_>>,
+    ) -> Result<Option<RelationEstimate>, SQLError> {
         Ok(None)
     }
 

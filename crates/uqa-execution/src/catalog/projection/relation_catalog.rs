@@ -66,9 +66,9 @@ pub fn build_pg_class(
                         ))
                     })?;
             }
-            total
+            crate::catalog::services::RelationEstimate::from(total as f64)
         } else {
-            context.table_doc_count(&name)?
+            context.counts.heap_estimate(&name)?
         };
         let mut row = pg_class_row_with_lifecycle(
             catalog,
@@ -79,7 +79,7 @@ pub fn build_pg_class(
                 columns.len() + table_snapshot.dropped_attributes.len(),
                 "pg_class column count",
             )?,
-            tuples as f64,
+            tuples,
             catalog_indexes.iter().any(|index| index.table_name == name),
             table_snapshot.persistence,
             true,
@@ -285,12 +285,27 @@ pub fn build_pg_class(
         .iter()
         .chain(super::pg_catalog::system_indexes::indexes())
     {
+        let table = super::pg_catalog::system_indexes::index_table(index, catalog, resolution)?;
         let tuples = if let Some(binding) = &index.definition.catalog {
+            let attributes;
+            let layout = if let Some(fill) = index.btree_fill.filter(|_| {
+                index.relkind == uqa_sql::catalog::resolution::CatalogRelationKind::Index
+            }) {
+                attributes = index.attributes(table.columns, table.declared)?;
+                Some(crate::catalog::services::BTreeLayout {
+                    fill,
+                    attributes: &attributes,
+                    keys: index.columns.len(),
+                })
+            } else {
+                None
+            };
             context
-                .index_row_estimate(&index.table_name, &binding.identity.object_id)?
-                .map_or(0.0, |rows| rows as f64)
+                .counts
+                .index_estimate(&index.table_name, &binding.identity.object_id, layout)?
+                .unwrap_or_else(|| crate::catalog::services::RelationEstimate::from(0.0))
         } else {
-            0.0
+            crate::catalog::services::RelationEstimate::from(0.0)
         };
         let mut index_row = pg_class_row(
             catalog,
@@ -309,7 +324,6 @@ pub fn build_pg_class(
             "relam".into(),
             int_value(index_access_method_oid(&index.index_type)),
         );
-        let table = super::pg_catalog::system_indexes::index_table(index, catalog, resolution)?;
         index_row.insert("relowner".into(), int_value(table.owner));
         index_row.insert("relispartition".into(), bool_value(index.is_partition));
         index_row.insert("relhassubclass".into(), bool_value(index.has_children));

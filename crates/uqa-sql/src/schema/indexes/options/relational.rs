@@ -10,11 +10,45 @@ use crate::SQLError;
 
 mod values;
 
+const FILL_FACTOR: &str = "fillfactor";
+const MINIMUM_FILL: i32 = 10;
+const MAXIMUM_FILL: i32 = 100;
+
+/// The leaf-page fill target stored with a B-tree declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BTreeFillFactor(u8);
+
+impl Default for BTreeFillFactor {
+    fn default() -> Self {
+        // BTREE_DEFAULT_FILLFACTOR in the PostgreSQL B-tree access method.
+        Self(90)
+    }
+}
+
+impl BTreeFillFactor {
+    pub const fn percent(self) -> u8 {
+        self.0
+    }
+
+    pub fn from_parameters(parameters: &str) -> Result<Self, SQLError> {
+        let options: std::collections::BTreeMap<String, String> = serde_json::from_str(parameters)
+            .map_err(|error| SQLError::Internal(format!("stored B-tree parameters: {error}")))?;
+        let Some(value) = options.get(FILL_FACTOR) else {
+            return Ok(Self::default());
+        };
+        let percent = values::integer(value)
+            .filter(|value| (MINIMUM_FILL..=MAXIMUM_FILL).contains(value))
+            .and_then(|value| u8::try_from(value).ok())
+            .ok_or_else(|| SQLError::Internal("invalid stored B-tree fill factor".into()))?;
+        Ok(Self(percent))
+    }
+}
+
 pub(super) fn validate(options: &[(String, String)], gin: bool) -> Result<(), SQLError> {
     let mut seen = std::collections::BTreeSet::new();
     for (name, value) in options {
         let kind = match (gin, name.as_str()) {
-            (false, "fillfactor") => Kind::Integer(10, 100),
+            (false, FILL_FACTOR) => Kind::Integer(MINIMUM_FILL, MAXIMUM_FILL),
             (false, "deduplicate_items") | (true, "fastupdate") => Kind::Boolean,
             (false, "vacuum_cleanup_index_scale_factor") => Kind::Real,
             (true, "gin_pending_list_limit") => Kind::Integer(64, i32::MAX),

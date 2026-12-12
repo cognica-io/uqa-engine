@@ -20,6 +20,7 @@ fn index(keys: Vec<IndexKey>, definition: IndexDefinition) -> CatalogIndexRelati
         is_partition: false,
         has_children: false,
         parent_index_oid: None,
+        btree_fill: None,
     }
 }
 

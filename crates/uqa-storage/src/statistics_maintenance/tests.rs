@@ -18,6 +18,7 @@ fn captured_statistics_maintenance_keeps_all_inline_state_without_payload_alloca
         analyzed_at: Some(13),
         analysis_generation: Some(14),
         relation_rows: Some(15),
+        relation_pages: Some(u32::MAX),
     };
     let memory = uqa_core::memory::MemoryBudget::new(0);
     let cancellation = uqa_core::CancellationToken::new();
@@ -269,4 +270,23 @@ fn merged_changes_reject_overflow_and_incompatible_object_replacements() {
     assert!(StatisticsMaintenance::merge(&before, &replacement, &before)
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn concurrent_statistics_merge_keeps_pages_and_rows_of_the_same_sample() {
+    let mut baseline = StatisticsMaintenance::default();
+    let id = [5; 16];
+    baseline.record_relation_size(id, 90, 6);
+    let mut current = baseline.clone();
+    current.record_relation_size(id, 120, 8);
+    let mut rewritten = baseline.clone();
+    rewritten.record_relation_size(id, 90, 1);
+    let population = |after| {
+        let merged = StatisticsMaintenance::merge(&baseline, after, &current)
+            .unwrap()
+            .unwrap();
+        (merged.relation_rows(), merged.relation_pages())
+    };
+    assert_eq!(population(&baseline), (Some(120), Some(8)));
+    assert_eq!(population(&rewritten), (Some(90), Some(1)));
 }

@@ -10,6 +10,7 @@
 mod tests;
 
 use uqa_core::{RelationIdentity, Value};
+use uqa_sql::catalog::resolution::CatalogRelationKind as Kind;
 use uqa_sql::{ResultRow, SQLError};
 
 use crate::catalog::{CatalogReadView, RelationNameResolution};
@@ -160,7 +161,7 @@ pub fn pg_class_row(
     name: &str,
     relkind: &str,
     natts: i64,
-    tuples: f64,
+    estimate: impl Into<crate::catalog::services::RelationEstimate>,
     has_index: bool,
 ) -> ResultRow {
     pg_class_row_with_lifecycle(
@@ -169,7 +170,7 @@ pub fn pg_class_row(
         name,
         relkind,
         natts,
-        tuples,
+        estimate,
         has_index,
         uqa_sql::ast::RelationPersistence::Permanent,
         true,
@@ -184,20 +185,30 @@ pub fn pg_class_row_with_lifecycle(
     name: &str,
     relkind: &str,
     natts: i64,
-    tuples: f64,
+    estimate: impl Into<crate::catalog::services::RelationEstimate>,
     has_index: bool,
     persistence: uqa_sql::ast::RelationPersistence,
     populated: bool,
     options: &[(String, String)],
 ) -> ResultRow {
     let oid = relation_oid(relkind, schema, name);
-    let reltype = if matches!(relkind, "r" | "v" | "m" | "c" | "f" | "p") {
+    let reltype = if matches!(
+        Kind::from_catalog_code(relkind),
+        Some(
+            Kind::Table
+                | Kind::View
+                | Kind::MaterializedView
+                | Kind::CompositeType
+                | Kind::ForeignTable
+                | Kind::PartitionedTable
+        )
+    ) {
         stable_oid("rowtype", &format!("{schema}.{name}"))
     } else {
         0
     };
     let mut row = pg_class_catalog_row(
-        catalog, oid, reltype, schema, name, relkind, natts, tuples, has_index,
+        catalog, oid, reltype, schema, name, relkind, natts, estimate, has_index,
     );
     row.insert(
         "relpersistence".into(),
@@ -226,19 +237,21 @@ pub fn pg_class_catalog_row(
     name: &str,
     relkind: &str,
     natts: i64,
-    tuples: f64,
+    estimate: impl Into<crate::catalog::services::RelationEstimate>,
     has_index: bool,
 ) -> ResultRow {
     use uqa_sql::catalog::{index::system::SystemKey, VirtualRelation};
-    let shared =
-        schema == "pg_catalog"
-            && match relkind {
-                "i" => SystemKey::named(schema, name)
-                    .is_some_and(|key| key.relation.is_shared_catalog()),
-                "r" => VirtualRelation::at(schema, name)
-                    .is_some_and(VirtualRelation::is_shared_catalog),
-                _ => false,
-            };
+    let estimate = estimate.into();
+    let kind = Kind::from_catalog_code(relkind);
+    let shared = match kind {
+        Some(Kind::Index) => {
+            SystemKey::named(schema, name).is_some_and(|key| key.relation.is_shared_catalog())
+        }
+        Some(Kind::Table) => {
+            VirtualRelation::at(schema, name).is_some_and(VirtualRelation::is_shared_catalog)
+        }
+        _ => false,
+    };
     row([
         ("oid", int_value(oid)),
         ("relname", str_value(name)),
@@ -248,11 +261,16 @@ pub fn pg_class_catalog_row(
         ("relowner", int_value(current_user_oid())),
         (
             "relam",
-            int_value(if matches!(relkind, "r" | "m" | "t") {
-                i64::from(uqa_sql::catalog::access_methods::HEAP.oid.0)
-            } else {
-                0
-            }),
+            int_value(
+                if matches!(
+                    kind,
+                    Some(Kind::Table | Kind::MaterializedView | Kind::TOASTTable)
+                ) {
+                    i64::from(uqa_sql::catalog::access_methods::HEAP.oid.0)
+                } else {
+                    0
+                },
+            ),
         ),
         ("relfilenode", int_value(0)),
         (
@@ -263,18 +281,24 @@ pub fn pg_class_catalog_row(
                 0
             }),
         ),
-        ("relpages", int_value(0)),
-        ("reltuples", Value::Float(tuples)),
+        ("relpages", int_value(i64::from(estimate.pages))),
+        ("reltuples", Value::Float(estimate.tuples)),
         ("relallvisible", int_value(0)),
         ("relallfrozen", int_value(0)),
         ("reltoastrelid", int_value(0)),
         ("relhasindex", bool_value(has_index)),
         ("relisshared", bool_value(shared)),
-        ("relpersistence", str_value("p")),
+        (
+            "relpersistence",
+            str_value(uqa_sql::ast::RelationPersistence::Permanent.catalog_code()),
+        ),
         ("relkind", str_value(relkind)),
         ("relnatts", int_value(natts)),
         ("relchecks", int_value(0)),
-        ("relhasrules", bool_value(matches!(relkind, "v" | "m"))),
+        (
+            "relhasrules",
+            bool_value(matches!(kind, Some(Kind::View | Kind::MaterializedView))),
+        ),
         ("relhastriggers", bool_value(false)),
         ("relhassubclass", bool_value(false)),
         ("relrowsecurity", bool_value(false)),
@@ -282,11 +306,16 @@ pub fn pg_class_catalog_row(
         ("relispopulated", bool_value(true)),
         (
             "relreplident",
-            str_value(if matches!(relkind, "r" | "m" | "p") {
-                "d"
-            } else {
-                "n"
-            }),
+            str_value(
+                if matches!(
+                    kind,
+                    Some(Kind::Table | Kind::MaterializedView | Kind::PartitionedTable)
+                ) {
+                    "d"
+                } else {
+                    "n"
+                },
+            ),
         ),
         ("relispartition", bool_value(false)),
         ("relrewrite", int_value(0)),

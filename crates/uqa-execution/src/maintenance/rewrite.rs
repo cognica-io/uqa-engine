@@ -9,14 +9,18 @@
 use super::{
     cluster,
     scan::{HeapBlockVisits, ROW_BATCH},
-    VacuumContext,
+    VacuumContext, VacuumTable,
 };
 use crate::{
     catalog::activity::CommandProgress,
-    mutation::constraints::index_keys::{index_key_values, IndexExpressionContext},
+    mutation::{
+        constraints::index_keys::{index_key_values, IndexExpressionContext},
+        publication::DocumentVectors,
+    },
     schema::indexes::IndexBuildKeys,
     storage_errors::catalog_read_error,
 };
+use uqa_core::DocId;
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::backend_progress::{
@@ -24,7 +28,9 @@ use uqa_sql::{
         ProgressCommand,
     },
 };
-use uqa_storage::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
+use uqa_storage::{
+    read_control::StorageReadControl, StorageBackendError, StorageBackendResult, StoredDocument,
+};
 
 pub fn begin(command: Command, relation: u32) -> CommandProgress {
     let mut report = CommandProgress::new(ProgressCommand::Cluster, relation);
@@ -69,6 +75,73 @@ impl Progress {
     }
 }
 
+struct HeapTuple {
+    id: DocId,
+    document: StoredDocument,
+    vectors: DocumentVectors,
+    rank: usize,
+}
+
+// A provider snapshot may share the writer connection. Finish the copy before replacing its source.
+fn copy_heap(
+    table: &dyn VacuumTable,
+    name: &str,
+    blocks: i64,
+    reads: &StorageReadControl,
+    preserve_order: bool,
+    report: &impl Fn(Progress),
+) -> StorageBackendResult<Vec<HeapTuple>> {
+    report(Progress::Scan(blocks));
+    let store = table.documents();
+    let mut visited = HeapBlockVisits::new(blocks, reads.production_control());
+    let mut rows = Vec::new();
+    let mut after = None;
+    let mut scanned = 0;
+    let mut count = 0;
+    loop {
+        reads.check()?;
+        let ids = store.next_doc_ids(after, ROW_BATCH)?;
+        let Some(&last) = ids.last() else { break };
+        after = Some(last);
+        let mut documents = store.get_stored_many(&ids)?;
+        if let Some(n) = visited.observe(&ids, |id| {
+            Ok(documents
+                .get(&id)
+                .and_then(|row| row.metadata().tuple_location()))
+        })? {
+            scanned = n;
+        }
+        for id in ids {
+            let document = documents.remove(&id).ok_or_else(|| {
+                StorageBackendError::Other(format!(
+                    "relation `{name}` listed document {id} but did not return it"
+                ))
+            })?;
+            let vectors = table
+                .document_vectors(document.fields())
+                .map_err(|error| catalog_read_error("copy heap vectors", error))?;
+            rows.push(HeapTuple {
+                id,
+                document,
+                vectors,
+                rank: 0,
+            });
+            count += 1;
+        }
+        report(Progress::Copied {
+            rows: count,
+            written: if preserve_order { count } else { 0 },
+            blocks: scanned,
+        });
+    }
+    report(Progress::Copied {
+        rows: count,
+        written: if preserve_order { count } else { 0 },
+        blocks,
+    });
+    Ok(rows)
+}
+
 pub fn rewrite_heap(
     context: &VacuumContext<'_>,
     name: &str,
@@ -82,55 +155,16 @@ pub fn rewrite_heap(
         .require_table(name)
         .map_err(|error| catalog_read_error("resolve rewrite relation", error))?;
     let stats = table.statistics();
-    report(Progress::Scan(blocks));
-    // A provider snapshot may share the writer connection. Finish the copy before replacing its source.
-    let mut documents = {
-        let store = table.documents();
-        let mut visited = HeapBlockVisits::new(blocks, reads.production_control());
-        let mut rows = Vec::new();
-        let mut after = None;
-        let mut scanned = 0;
-        let mut count = 0;
-        loop {
-            reads.check()?;
-            let ids = store.next_doc_ids(after, ROW_BATCH)?;
-            let Some(&last) = ids.last() else { break };
-            after = Some(last);
-            let mut documents = store.get_stored_many(&ids)?;
-            if let Some(n) = visited.observe(&ids, |id| {
-                Ok(documents
-                    .get(&id)
-                    .and_then(|row| row.metadata().tuple_location()))
-            })? {
-                scanned = n;
-            }
-            for id in ids {
-                let document = documents.remove(&id).ok_or_else(|| {
-                    StorageBackendError::Other(format!(
-                        "relation `{name}` listed document {id} but did not return it"
-                    ))
-                })?;
-                let vectors = table
-                    .document_vectors(document.fields())
-                    .map_err(|error| catalog_read_error("copy heap vectors", error))?;
-                rows.push((id, document, vectors, 0usize));
-                count += 1;
-            }
-            report(Progress::Copied {
-                rows: count,
-                written: if order.is_none() { count } else { 0 },
-                blocks: scanned,
-            });
-        }
-        report(Progress::Copied {
-            rows: count,
-            written: if order.is_none() { count } else { 0 },
-            blocks,
-        });
-        rows
-    };
+    let mut documents = copy_heap(
+        table.as_ref(),
+        name,
+        blocks,
+        reads,
+        order.is_none(),
+        &report,
+    )?;
     // Equal SQL keys keep their old heap order. Document IDs remain stable when their physical positions change.
-    documents.sort_unstable_by_key(|(id, row, _, _)| (row.metadata().tuple_location(), *id));
+    documents.sort_unstable_by_key(|row| (row.document.metadata().tuple_location(), row.id));
     if let Some((index, expressions)) = order {
         report(Progress::Phase(Phase::SortTuples));
         let mut sort = || -> Result<_, uqa_sql::SQLError> {
@@ -142,13 +176,13 @@ pub fn rewrite_heap(
                 &index.definition.column_order,
                 reads.memory().limit(),
             )?;
-            for (_, row, _, _) in &documents {
+            for row in &documents {
                 expressions.control.check()?;
                 keys.push(index_key_values(
                     expressions,
                     name,
                     &index.keys,
-                    row.fields(),
+                    row.document.fields(),
                 )?)?;
             }
             let mut rank = 0;
@@ -157,7 +191,7 @@ pub fn rewrite_heap(
                 expressions.values,
                 |position| {
                     expressions.control.check()?;
-                    documents[position].3 = rank;
+                    documents[position].rank = rank;
                     rank += 1;
                     Ok(())
                 },
@@ -167,8 +201,8 @@ pub fn rewrite_heap(
         report(Progress::Phase(Phase::WriteHeap));
         for position in 0..documents.len() {
             reads.check()?;
-            while documents[position].3 != position {
-                let destination = documents[position].3;
+            while documents[position].rank != position {
+                let destination = documents[position].rank;
                 documents.swap(position, destination);
             }
             report(Progress::Written(i64::try_from(position + 1).map_err(
@@ -184,7 +218,15 @@ pub fn rewrite_heap(
     }
     context.storage.clear_btree_indexes(name)?;
     table.clear_value_indexes()?;
-    for (id, document, vectors, _) in documents {
+    let rows = u64::try_from(documents.len())
+        .map_err(|error| StorageBackendError::backend("rewritten relation population", error))?;
+    for HeapTuple {
+        id,
+        document,
+        vectors,
+        ..
+    } in documents
+    {
         reads.check()?;
         table
             .restore_document(name, id, document, vectors)
@@ -202,6 +244,5 @@ pub fn rewrite_heap(
     if stats.loaded() && !stats.dirty() && table.persistence() != RelationPersistence::Temporary {
         stats.persist(name)?;
     }
-    table.publish_rewrite();
-    Ok(())
+    table.publish_rewrite(name, rows)
 }

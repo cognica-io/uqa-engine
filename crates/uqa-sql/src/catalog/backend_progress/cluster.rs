@@ -11,7 +11,7 @@ use super::{
     ProgressCommand,
 };
 
-/// Backend progress slots in PostgreSQL's commands/progress.h.
+/// Backend progress slots in the `PostgreSQL` header `commands/progress.h`.
 #[derive(Clone, Copy)]
 #[repr(usize)]
 pub enum Parameter {

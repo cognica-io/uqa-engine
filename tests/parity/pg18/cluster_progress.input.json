@@ -269,6 +269,74 @@
       "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
     },
     {
+      "id": "choose_other_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "choose_other",
+      "sql": "CLUSTER rewritten USING renamed_key"
+    },
+    {
+      "id": "pending_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "pending_mark",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "rollback_rewrite",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restored_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "restored_mark",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "index_function",
+      "sql": "CREATE FUNCTION sort_value(k int) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RETURN k; END $$"
+    },
+    {
+      "id": "index_function_key",
+      "sql": "CREATE INDEX failing_key ON rewritten(sort_value(k))"
+    },
+    {
+      "id": "fail_during_index",
+      "sql": "CREATE OR REPLACE FUNCTION sort_value(k int) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RAISE EXCEPTION 'invalid sort value'; END $$"
+    },
+    {
+      "id": "fail_sort",
+      "sql": "CLUSTER rewritten USING failing_key"
+    },
+    {
+      "id": "fail_rebuild",
+      "sql": "CLUSTER rewritten USING renamed_key"
+    },
+    {
+      "id": "cleanup_after_error",
+      "sql": "SELECT count(*) AS active FROM pg_stat_progress_cluster WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "failed_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "failed_mark",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "drop_failing",
+      "sql": "DROP INDEX failing_key"
+    },
+    {
+      "id": "drop_sort_function",
+      "sql": "DROP FUNCTION sort_value(integer)"
+    },
+    {
       "id": "drop_selected",
       "sql": "DROP INDEX ordered_key"
     },
@@ -339,6 +407,46 @@
     {
       "id": "partition_cleanup",
       "sql": "DROP TABLE parts"
+    },
+    {
+      "id": "population_table",
+      "sql": "CREATE TABLE cluster_samples(k integer PRIMARY KEY, live boolean)"
+    },
+    {
+      "id": "population_input",
+      "sql": "INSERT INTO cluster_samples SELECT i,i%3=0 FROM generate_series(1,14) g(i)"
+    },
+    {
+      "id": "population_partial",
+      "sql": "CREATE INDEX sampled_partial ON cluster_samples(k) WHERE live"
+    },
+    {
+      "id": "population_delete",
+      "sql": "DELETE FROM cluster_samples WHERE k<4"
+    },
+    {
+      "id": "population_rewrite",
+      "sql": "CLUSTER cluster_samples USING cluster_samples_pkey"
+    },
+    {
+      "id": "population_cluster_counts",
+      "sql": "SELECT relname, reltuples,relpages FROM pg_class WHERE oid IN ('cluster_samples'::regclass,'cluster_samples_pkey'::regclass,'sampled_partial'::regclass) ORDER BY relname"
+    },
+    {
+      "id": "population_delete_again",
+      "sql": "DELETE FROM cluster_samples WHERE k<10"
+    },
+    {
+      "id": "population_full",
+      "sql": "VACUUM FULL cluster_samples"
+    },
+    {
+      "id": "population_full_counts",
+      "sql": "SELECT relname, reltuples,relpages FROM pg_class WHERE oid IN ('cluster_samples'::regclass,'cluster_samples_pkey'::regclass,'sampled_partial'::regclass) ORDER BY relname"
+    },
+    {
+      "id": "population_drop",
+      "sql": "DROP TABLE cluster_samples"
     }
   ]
 }

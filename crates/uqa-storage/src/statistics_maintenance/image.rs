@@ -35,6 +35,7 @@ const TAG_STATISTICS_FORMAT: u16 = 6;
 const TAG_ANALYZED_AT: u16 = 7;
 const TAG_ANALYSIS_GENERATION: u16 = 8;
 const TAG_RELATION_ROWS: u16 = 9;
+const TAG_RELATION_PAGES: u16 = 10;
 
 enum State {
     Active,
@@ -62,7 +63,8 @@ impl StatisticsMaintenance {
             + u64::from(self.analyzed_rows.is_some())
             + u64::from(self.analyzed_at.is_some())
             + u64::from(self.analysis_generation.is_some())
-            + u64::from(self.relation_rows.is_some());
+            + u64::from(self.relation_rows.is_some())
+            + u64::from(self.relation_pages.is_some());
         let mut buf = TaggedBuf::<BUFFER_CAPACITY>::new();
         buf.put_raw(&MAGIC);
         buf.put_count(field_count);
@@ -84,6 +86,9 @@ impl StatisticsMaintenance {
         }
         if let Some(relation_rows) = self.relation_rows {
             buf.put_u64(TAG_RELATION_ROWS, false, relation_rows);
+        }
+        if let Some(pages) = self.relation_pages {
+            buf.put_u32(TAG_RELATION_PAGES, false, pages);
         }
         Ok(StatisticsMaintenanceImageReader {
             buf,
@@ -129,6 +134,7 @@ impl StatisticsMaintenance {
         let mut analyzed_at = None;
         let mut analysis_generation = None;
         let mut relation_rows = None;
+        let mut relation_pages = None;
         for _ in 0..field_count {
             let header = read_field_header(&mut input, previous_tag).await?;
             previous_tag = Some(header.tag);
@@ -148,6 +154,7 @@ impl StatisticsMaintenance {
                     analysis_generation = Some(read_u64(&mut input, header).await?);
                 }
                 TAG_RELATION_ROWS => relation_rows = Some(read_u64(&mut input, header).await?),
+                TAG_RELATION_PAGES => relation_pages = Some(read_u32(&mut input, header).await?),
                 _ => skip_unknown_field(&mut input, header, 0).await?,
             }
         }
@@ -167,6 +174,7 @@ impl StatisticsMaintenance {
             analyzed_at,
             analysis_generation,
             relation_rows,
+            relation_pages,
         })
     }
 }

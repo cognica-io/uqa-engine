@@ -989,6 +989,8 @@ SELECT id, priority, ctid FROM deliveries ORDER BY ctid;
 
 A later `CLUSTER deliveries` uses the same index, even after it is renamed. Inserts and updates can change the physical order. To choose the index without rewriting rows, use `ALTER TABLE deliveries CLUSTER ON by_priority`. To clear the choice, use `ALTER TABLE deliveries SET WITHOUT CLUSTER`. The `indisclustered` column of `pg_index` identifies the selected index.
 
+After a rewrite, `pg_class.reltuples` reports the number of rows copied into the heap or admitted to each index. Heap `relpages` records the logical tuple blocks at the time of measurement. B-tree `relpages` is a planning estimate based on the indexed types, included columns and fill factor. Variable-length values, duplicate keys and compression can change actual space usage. Use storage-specific tools to measure file sizes or physical I/O.
+
 Run `CLUSTER` without a table to process tables with a selected index. On a partitioned table, specify the partitioned index to rewrite the leaf partitions. These two forms use separate transactions for each heap and must run outside a transaction block. A named, nonpartitioned table can be clustered inside a transaction.
 
 ## Full-text GIN indexes

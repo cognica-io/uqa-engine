@@ -25,6 +25,9 @@ use uqa_sql::ast::{BinaryOp, Expr};
 
 pub mod analyze;
 mod ast_helpers;
+mod index_pages;
+pub use index_pages::btree_pages;
+pub(crate) use index_pages::type_width;
 mod config;
 mod cross_paradigm;
 mod entropy;

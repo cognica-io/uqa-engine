@@ -29,7 +29,7 @@ fn pause_next_index_key(
     use std::sync::{mpsc, Arc, Mutex};
     use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
     let (entered, paused) = mpsc::channel();
-    let (sample, sampled) = mpsc::sync_channel(1);
+    let (report, observation) = mpsc::sync_channel(1);
     let observer = sampler.map(|db| Value::Int(i64::from(db.backend_process_id())));
     let receiver = Arc::new(Mutex::new(None::<mpsc::Receiver<()>>));
     let resume = Arc::clone(&receiver);
@@ -49,7 +49,7 @@ fn pause_next_index_key(
                             .expect("release index build");
                     }
                 } else if observer.as_ref() == Some(&args[1]) {
-                    let _ = sample.try_send(());
+                    let _ = report.try_send(());
                 }
                 Ok(args[0].clone())
             },
@@ -73,7 +73,7 @@ fn pause_next_index_key(
     *receiver.lock().unwrap() = Some(resume);
     if let Some(sampler) = sampler {
         sampler.sql("ANALYZE target", &[]).unwrap();
-        sampled
+        observation
             .try_recv()
             .expect("statistics sampled the same index expression in another backend");
     }
