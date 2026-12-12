@@ -117,7 +117,7 @@ fn statistic_fields(
     ]
 }
 
-/// Expression statistics have a pg_statistic row layout, without an owning
+/// Expression statistics have a `pg_statistic` row layout, without an owning
 /// attribute. Their identity comes from the surrounding expression array.
 pub fn expression_statistic(
     ty: &ColumnType,

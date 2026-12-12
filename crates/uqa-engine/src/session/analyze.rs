@@ -48,6 +48,14 @@ impl<'a> AnalyzeScan<'a> {
         }
     }
 
+    fn collect_index_expressions(self) -> bool {
+        match self {
+            Self::Explicit { all_columns, .. } => all_columns,
+            Self::Automatic(_) => true,
+            Self::Lazy => false,
+        }
+    }
+
     /// The explicit command writes its sample in this transaction. The automatic worker
     /// admits its writer separately when it checks and publishes the captured generation.
     fn prepare_writer(self, engine: &Engine) -> StorageBackendResult<()> {
@@ -410,13 +418,7 @@ impl Engine {
             .map(|command| LocalIndexes {
                 table: canonical_table_name,
                 previous: &previous,
-                collect_expressions: !matches!(
-                    scan,
-                    AnalyzeScan::Explicit {
-                        all_columns: false,
-                        ..
-                    }
-                ),
+                collect_expressions: scan.collect_index_expressions(),
                 reads: command.reads,
             });
         let local = if partitioned {

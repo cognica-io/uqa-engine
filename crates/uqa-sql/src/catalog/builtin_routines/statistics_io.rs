@@ -30,12 +30,23 @@ macro_rules! statistics_types {
             pub(crate) const fn routines(self) -> PgTypeRoutineOids {
                 match self {$( Self::$kind => PgTypeRoutineOids::new($input,$output,$receive,$send), )+}
             }
+            pub(crate) const fn input_routine(self) -> BuiltinRoutineCatalogEntry {
+                match self {$(Self::$kind => strict_scalar($input,concat!($name,"_in"),&[ExpressionPseudoType::CString as i64],$oid,"i",false),)+}
+            }
+
+            pub(crate) const fn output_routine(self) -> BuiltinRoutineCatalogEntry {
+                match self {$(Self::$kind => strict_scalar($output,concat!($name,"_out"),&[$oid],ExpressionPseudoType::CString as i64,"i",false),)+}
+            }
+
+            pub(crate) const fn send_routine(self) -> BuiltinRoutineCatalogEntry {
+                match self {$(Self::$kind => strict_scalar($send,concat!($name,"_send"),&[$oid],OperandType::Bytea as i64,"s",false),)+}
+            }
         }
         pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry]=&[$(
-            strict_scalar($input,concat!($name,"_in"),&[ExpressionPseudoType::CString as i64],$oid,"i",false),
-            strict_scalar($output,concat!($name,"_out"),&[$oid],ExpressionPseudoType::CString as i64,"i",false),
+            StatisticsKind::$kind.input_routine(),
+            StatisticsKind::$kind.output_routine(),
             strict_scalar($receive,concat!($name,"_recv"),&[2281],$oid,"s",false),
-            strict_scalar($send,concat!($name,"_send"),&[$oid],OperandType::Bytea as i64,"s",false),
+            StatisticsKind::$kind.send_routine(),
         )+ crate::catalog::record_function::CatalogRecord::MCVListItems.entry()];
     };
 }

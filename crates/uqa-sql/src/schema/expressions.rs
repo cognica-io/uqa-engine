@@ -22,6 +22,34 @@ pub struct AnalyzedSchemaExpression {
     pub schema: RowSchema,
 }
 
+impl AnalyzedSchemaExpression {
+    /// Binary relabels and XML validation can pass an existing column datum
+    /// through unchanged, including its packed header. Evaluated arguments
+    /// already have a newly constructed datum.
+    pub fn returns_column_datum(
+        &self,
+        ty: &ColumnType,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        let Expr::Cast { expr, .. } = &self.expression else {
+            return Ok(false);
+        };
+        let (Expr::Column(name) | Expr::QualifiedColumn { column: name, .. }) = expr.as_ref()
+        else {
+            return Ok(false);
+        };
+        let Some(source) = self.schema.exact_type(name.as_str()) else {
+            return Ok(false);
+        };
+        use crate::type_resolution::{cast_catalog_entry_with_control, CastMethod};
+        let method =
+            cast_catalog_entry_with_control(source, ty, control)?.map(|entry| entry.method);
+        Ok(matches!(method, Some(CastMethod::Binary))
+            || (matches!(method, Some(CastMethod::Function { .. }))
+                && matches!(ty, ColumnType::Xml)))
+    }
+}
+
 /// Bind a declaring relation's whole row while preserving column-name precedence.
 pub(super) fn bind_relation_row_references(
     expression: &Expr,

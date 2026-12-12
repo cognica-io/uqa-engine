@@ -16,7 +16,7 @@ use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
-use uqa_sql::{ast::ColumnType, catalog, expr::SQLValueCatalog, postgres_sort::sort_by, SQLError};
+use uqa_sql::{catalog, expr::SQLValueCatalog, postgres_sort::sort_by, SQLError};
 
 pub struct ExpressionStatistics {
     pub distribution: Produced<ColumnStats>,
@@ -24,19 +24,31 @@ pub struct ExpressionStatistics {
 }
 
 pub fn collect_expression(
-    values: &[Value],
-    ty: &ColumnType,
-    collation: u32,
+    input: &super::StatisticsInput<'_>,
     target: usize,
     catalog: Option<&dyn SQLValueCatalog>,
     control: ProductionControl<'_>,
 ) -> Result<ExpressionStatistics, SQLError> {
+    let super::StatisticsInput {
+        values,
+        ty,
+        collation,
+        stored_datum,
+        ..
+    } = *input;
+    let datum_width = if stored_datum {
+        catalog::pg_typed_value_storage_width_with_control
+    } else {
+        catalog::pg_expression_width_with_control
+    };
     let order = ValueOrder::SQL { collation, catalog };
     let mut counts = ColumnObservationCounts {
         ordered: catalog::pg_type_supports_scalar_histogram(ty),
         fixed_width: catalog::pg_fixed_type_width(ty),
         ..Default::default()
     };
+    let equality = catalog::index::operator_classes::has_default_btree_operator_class(ty)
+        || catalog::index::operator_classes::has_default_hash_operator_class(ty);
     let mut width = 0u64;
     let mut rows = ProductionVec::new(control);
     for (i, value) in values.iter().enumerate() {
@@ -46,10 +58,13 @@ pub fn collect_expression(
             continue;
         }
         width = width
-            .checked_add(catalog::pg_expression_width_with_control(
-                value, ty, &control,
-            )?)
+            .checked_add(datum_width(value, ty, &control)?)
             .ok_or_else(overflow)?;
+        // A type without equality uses the minimal statistics algorithm.
+        // Only its width and null fraction contribute to the distribution.
+        if !equality {
+            continue;
+        }
         if !limits::accepts_with_control(value, &control)? {
             counts.omitted += 1;
             continue;
@@ -58,6 +73,20 @@ pub fn collect_expression(
         rows.push_copy((i, rows.len()))?;
     }
     counts.total_width = Some(width);
+    if !equality {
+        let row_count = values.len() as u64;
+        let stats = ColumnStats {
+            row_count,
+            null_count: counts.nulls,
+            avg_width: super::distribution::compute_avg_width(row_count, counts),
+            pg_stadistinct: Some(0.0),
+            ..ColumnStats::default()
+        };
+        return Ok(ExpressionStatistics {
+            distribution: control.finish(stats, control.empty_reservation())?,
+            correlation: None,
+        });
+    }
     sort_by(rows.as_mut_slice(), &control, &|(left, a), (right, b)| {
         Ok(order
             .compare(&values[*left], &values[*right], &control)?

@@ -25,6 +25,20 @@ pub fn has_default_btree_operator_class(ty: &ColumnType) -> bool {
     }
 }
 
+/// A scalar without a B-tree class can still supply equality through its
+/// default hash class. Domains use the base type's operator classes.
+pub fn has_default_hash_operator_class(mut ty: &ColumnType) -> bool {
+    while let ColumnType::Domain { base, .. } = ty {
+        ty = base;
+    }
+    let oid = crate::catalog::type_metadata::pg_type_oid(ty);
+    builtin_operator_classes().any(|class| {
+        class.default
+            && class.method == crate::catalog::access_methods::HASH.oid.0
+            && i64::from(class.input) == oid
+    })
+}
+
 /// Validate default B-tree selection while retaining the declared type's visible name in diagnostics, including a domain whose base has no class.
 pub fn require_default_btree_operator_class(ty: &ColumnType) -> Result<(), SQLError> {
     if has_default_btree_operator_class(ty) {

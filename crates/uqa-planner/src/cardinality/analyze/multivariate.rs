@@ -177,7 +177,7 @@ impl<'a> Sample<'a> {
         dependencies: &mut ProductionVec<'_, Dependency>,
         kinds: &[StatisticsKind],
     ) -> Result<(), SQLError> {
-        let mut groups = 0;
+        let mut groups = 0_usize;
         let mut singletons = 0;
         let mut support = [0_usize; MAX_DIMENSIONS];
         let columns = projection.positions();

@@ -197,6 +197,13 @@ pub const BTREE: AccessMethod = index(
     "bthandler",
 );
 
+pub const HASH: AccessMethod = index(
+    AccessMethodOID(405),
+    "hash",
+    HandlerRoutineOID(331),
+    "hashhandler",
+);
+
 pub const GIST: AccessMethod = index(
     AccessMethodOID(783),
     "gist",
@@ -236,12 +243,7 @@ pub const DISKANN: AccessMethod = index(
 pub const ACCESS_METHODS: &[AccessMethod] = &[
     HEAP,
     BTREE,
-    index(
-        AccessMethodOID(405),
-        "hash",
-        HandlerRoutineOID(331),
-        "hashhandler",
-    ),
+    HASH,
     GIST,
     GIN,
     index(

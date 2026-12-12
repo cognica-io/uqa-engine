@@ -299,6 +299,37 @@ static void nulls_text_and_vectors(uqa_engine engine, uqa_result result) {
     }
 }
 
+static void statistics_values(uqa_engine engine, uqa_result result, int create) {
+    const uqa_type_kind expected[] = {
+        UQA_TYPE_PG_NDISTINCT, UQA_TYPE_PG_DEPENDENCIES, UQA_TYPE_PG_MCV_LIST
+    };
+    const uint32_t count = (uint32_t)(sizeof(expected) / sizeof(expected[0]));
+    if (create) {
+        CHECK(uqa_engine_execute(engine, "CREATE TABLE c_stats(a integer, b integer)", result));
+        CHECK(uqa_engine_execute(engine, "CREATE STATISTICS pairs ON a,b FROM c_stats", result));
+        CHECK(uqa_engine_execute(engine, "INSERT INTO c_stats VALUES(1,2),(1,2),(2,3),(3,4)", result));
+        CHECK(uqa_engine_execute(engine, "ANALYZE c_stats", result));
+    }
+    CHECK(uqa_engine_execute(engine,
+        "SELECT stxdndistinct, stxddependencies, stxdmcv, pg_ndistinct_send(stxdndistinct), "
+        "pg_dependencies_send(stxddependencies), pg_mcv_list_send(stxdmcv) "
+        "FROM pg_statistic_ext_data JOIN pg_statistic_ext ON stxoid=oid WHERE stxrelid='c_stats'::regclass",
+        result));
+    for (uint32_t column = 0; column < count; ++column) {
+        uqa_bytes_view actual = {NULL, 0};
+        uqa_bytes_view sent = {NULL, 0};
+        uqa_value copy = NULL;
+        kind(cell(result, column), expected[column]);
+        CHECK(uqa_value_create_copy(cell(result, column), &copy));
+        kind(copy, expected[column]);
+        CHECK(uqa_value_get_bytes(copy, &actual));
+        CHECK(uqa_value_get_bytes(cell(result, count + column), &sent));
+        assert(actual.size > 0 && actual.size == sent.size);
+        assert(memcmp(actual.data, sent.data, actual.size) == 0);
+        CHECK(uqa_value_destroy(&copy));
+    }
+}
+
 static void stored_values(uqa_engine engine, uqa_result result, int create) {
     const char *exact = "123456789012345678901234567890.0012300";
     const uint8_t payload[] = {0, 1, 255};
@@ -365,12 +396,14 @@ int main(void) {
     json_values(engine, result);
     nulls_text_and_vectors(engine, result);
     stored_values(engine, result, 1);
+    statistics_values(engine, result, 1);
     CHECK(uqa_result_destroy(&result));
     CHECK(uqa_engine_close(&engine));
     if (test_database_flags() != UQA_OPEN_MEMORY) {
         CHECK(test_database_open_path(path, NULL, &engine));
         CHECK(uqa_result_create(&result));
         stored_values(engine, result, 0);
+        statistics_values(engine, result, 0);
         CHECK(uqa_result_destroy(&result));
         CHECK(uqa_engine_close(&engine));
     }

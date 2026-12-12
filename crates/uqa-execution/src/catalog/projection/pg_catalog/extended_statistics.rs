@@ -92,19 +92,35 @@ fn expression_names(
     catalog: &CatalogReadView,
     resolution: &crate::catalog::RelationNameResolution,
     keys: &uqa_sql::catalog::statistics::StatisticsKeys,
+    definition: bool,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Vec<String>, SQLError> {
     keys.expressions
         .iter()
         .map(|expression| {
             control.check()?;
-            super::super::helpers::index_definitions::expression_key_definition(
-                Some(&super::super::CatalogOutput(*context)),
-                catalog,
-                resolution,
-                expression,
-                true,
-            )
+            let output = super::super::CatalogOutput(*context);
+            if uqa_sql::schema::indexes::unknown_key_literal(expression) {
+                let sql = uqa_sql::render::expression_sql(expression)?;
+                return Ok(if definition { format!("({sql})") } else { sql });
+            }
+            if definition {
+                super::super::helpers::index_definitions::expression_key_definition(
+                    Some(&output),
+                    catalog,
+                    resolution,
+                    expression,
+                    true,
+                )
+            } else {
+                super::super::view_definition::stored_expression_definition(
+                    Some(&output),
+                    catalog,
+                    resolution,
+                    expression,
+                    false,
+                )
+            }
         })
         .collect()
 }
@@ -152,7 +168,14 @@ pub(crate) fn statistics_value(
     let resolution = context
         .session
         .relation_name_resolution_with_control(control)?;
-    let expressions = expression_names(context, &catalog, &resolution, keys, control)?;
+    let expressions = expression_names(
+        context,
+        &catalog,
+        &resolution,
+        keys,
+        operation != CatalogScalar::StatisticsExpressions,
+        control,
+    )?;
     if operation == CatalogScalar::StatisticsExpressions {
         return if expressions.is_empty() {
             Ok(Value::Null)

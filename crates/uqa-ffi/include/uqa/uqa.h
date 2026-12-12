@@ -642,6 +642,8 @@ UQA_API uqa_status UQA_CALL uqa_value_get_uuid_bytes(uqa_value_view value, uqa_b
 UQA_API uqa_status UQA_CALL uqa_value_get_uuid(uqa_value_view value, uqa_string_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_bit(uqa_value_view value, uqa_bits_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_varbit(uqa_value_view value, uqa_bits_view *out);
+/* Borrow the BYTEA payload or the binary send representation of a
+ * PG_NDISTINCT, PG_DEPENDENCIES or PG_MCV_LIST value. */
 UQA_API uqa_status UQA_CALL uqa_value_get_bytes(uqa_value_view value, uqa_bytes_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_text(
     uqa_value_view value, uqa_string_view *out);

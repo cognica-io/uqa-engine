@@ -74,7 +74,7 @@ pub(in crate::catalog::projection) fn collected_rows(
                 )),
             ),
         ]);
-        let names = expression_names(context, catalog, resolution, &object.keys, &control)?;
+        let names = expression_names(context, catalog, resolution, &object.keys, false, &control)?;
         if expr_view {
             expression_rows(&mut output, &base, object, &names)?;
         } else {

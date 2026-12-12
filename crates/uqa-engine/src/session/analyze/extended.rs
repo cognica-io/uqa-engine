@@ -55,6 +55,7 @@ impl AnalyzePopulation<'_> {
                         .iter()
                         .map(|key| StatisticsInput {
                             attribute: key.attribute,
+                            stored_datum: key.stored_datum,
                             ty: &key.ty,
                             collation: key.collation,
                             values: &key.values,

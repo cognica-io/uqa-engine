@@ -92,6 +92,12 @@ pub(crate) const TID_IO: crate::catalog::type_metadata::PgTypeRoutineOids =
         TID_SEND.oid,
     );
 
+pub(crate) const BYTEA_SEND: BuiltinRoutineCatalogEntry =
+    routine(2413, "byteasend", &[17], 17, "i", false);
+
+pub(crate) const INT4_SEND: BuiltinRoutineCatalogEntry =
+    routine(2407, "int4send", &[23], 17, "i", false);
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(31, "byteaout", &[17], 2275, "i", false),
     routine(34, "namein", &[2275], 19, "i", false),
@@ -194,13 +200,13 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2404, "int2recv", &[2281], 21, "i", false),
     routine(2405, "int2send", &[21], 17, "i", false),
     routine(2406, "int4recv", &[2281], 23, "i", false),
-    routine(2407, "int4send", &[23], 17, "i", false),
+    INT4_SEND,
     routine(2408, "int8recv", &[2281], 20, "i", false),
     routine(2409, "int8send", &[20], 17, "i", false),
     routine(2410, "int2vectorrecv", &[2281], 22, "i", false),
     routine(2411, "int2vectorsend", &[22], 17, "i", false),
     routine(2412, "bytearecv", &[2281], 17, "i", false),
-    routine(2413, "byteasend", &[17], 17, "i", false),
+    BYTEA_SEND,
     routine(2414, "textrecv", &[2281], 25, "s", false),
     routine(2415, "textsend", &[25], 17, "s", false),
     routine(2418, "oidrecv", &[2281], 26, "i", false),

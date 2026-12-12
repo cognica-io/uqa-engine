@@ -1235,6 +1235,663 @@
       ],
       "notices": [],
       "id": "inherit_drop_parent"
+    },
+    {
+      "sql": "CREATE TABLE sx_no_order(i integer,s text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_create"
+    },
+    {
+      "sql": "INSERT INTO sx_no_order VALUES(1,'{}'),(2,'{}'),(3,NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_insert"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_unknown ON ('x') FROM sx_no_order",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_unknown"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_json ON (s::json) FROM sx_no_order",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_json"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_xml ON (s::xml) FROM sx_no_order",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_xml"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_xml_expr ON ((s || '')::xml) FROM sx_no_order",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_materialized"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_varchar ON (s::varchar) FROM sx_no_order",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_varchar"
+    },
+    {
+      "sql": "ANALYZE sx_no_order",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_analyze"
+    },
+    {
+      "sql": "SELECT statistics_name,expr,round(null_frac::numeric,3),avg_width,n_distinct,most_common_vals::text,histogram_bounds::text,correlation FROM pg_stats_ext_exprs WHERE tablename='sx_no_order' ORDER BY 1",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name",
+            "expr",
+            "round",
+            "avg_width",
+            "n_distinct",
+            "most_common_vals",
+            "histogram_bounds",
+            "correlation"
+          ],
+          "type_oids": [
+            19,
+            25,
+            1700,
+            23,
+            700,
+            25,
+            25,
+            700
+          ],
+          "rows": [
+            [
+              "sx_json",
+              "(s)::json",
+              "0.333",
+              "6",
+              "0",
+              null,
+              null,
+              null
+            ],
+            [
+              "sx_unknown",
+              "'x'",
+              "0.000",
+              "2",
+              "0",
+              null,
+              null,
+              null
+            ],
+            [
+              "sx_varchar",
+              "(s)::character varying",
+              "0.333",
+              "3",
+              "-0.33333334",
+              "{\"{}\"}",
+              null,
+              "1"
+            ],
+            [
+              "sx_xml",
+              "(s)::xml",
+              "0.333",
+              "3",
+              "0",
+              null,
+              null,
+              null
+            ],
+            [
+              "sx_xml_expr",
+              "((s || ''::text))::xml",
+              "0.333",
+              "6",
+              "0",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unordered_result"
+    },
+    {
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid),pg_get_statisticsobjdef_expressions(oid)::text FROM pg_statistic_ext WHERE stxrelid='sx_no_order'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "pg_get_statisticsobjdef",
+            "pg_get_statisticsobjdef_expressions"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "sx_json",
+              "CREATE STATISTICS public.sx_json ON (s::json) FROM sx_no_order",
+              "{(s)::json}"
+            ],
+            [
+              "sx_unknown",
+              "CREATE STATISTICS public.sx_unknown ON ('x') FROM sx_no_order",
+              "{'x'}"
+            ],
+            [
+              "sx_varchar",
+              "CREATE STATISTICS public.sx_varchar ON (s::character varying) FROM sx_no_order",
+              "{\"(s)::character varying\"}"
+            ],
+            [
+              "sx_xml",
+              "CREATE STATISTICS public.sx_xml ON (s::xml) FROM sx_no_order",
+              "{(s)::xml}"
+            ],
+            [
+              "sx_xml_expr",
+              "CREATE STATISTICS public.sx_xml_expr ON ((s || ''::text)::xml) FROM sx_no_order",
+              "{\"((s || ''::text))::xml\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unordered_definitions"
+    },
+    {
+      "sql": "DROP TABLE sx_no_order",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unordered_drop"
+    },
+    {
+      "sql": "CREATE TABLE tx_sample(a integer,b integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_table"
+    },
+    {
+      "sql": "INSERT INTO tx_sample VALUES(1,2),(1,2),(2,3),(3,4)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_insert"
+    },
+    {
+      "sql": "CREATE STATISTICS tx_pairs ON a,b FROM tx_sample",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_ddl"
+    },
+    {
+      "sql": "ANALYZE tx_sample",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_run"
+    },
+    {
+      "sql": "SELECT pg_ndistinct_send(stxdndistinct)=stxdndistinct::bytea AS nd,pg_dependencies_send(stxddependencies)=stxddependencies::bytea AS deps,pg_mcv_list_send(stxdmcv)=stxdmcv::bytea AS mcv FROM pg_statistic_ext_data",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nd",
+            "deps",
+            "mcv"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io_compare"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_ndistinct_out(stxdndistinct)::text=stxdndistinct::text AS nd,pg_dependencies_out(stxddependencies)::text=stxddependencies::text AS deps,pg_mcv_list_out(stxdmcv)::text=stxdmcv::text AS mcv FROM pg_statistic_ext_data",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nd",
+            "deps",
+            "mcv"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io_out"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_ndistinct_send(NULL::pg_ndistinct),pg_dependencies_send(NULL::pg_dependencies),pg_mcv_list_send(NULL::pg_mcv_list)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_ndistinct_send",
+            "pg_dependencies_send",
+            "pg_mcv_list_send"
+          ],
+          "type_oids": [
+            17,
+            17,
+            17
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io_null"
+    },
+    {
+      "sql": "SELECT pg_ndistinct_in('abc')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type pg_ndistinct",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "io_nd"
+    },
+    {
+      "sql": "SELECT pg_dependencies_in('abc')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type pg_dependencies",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "io_dep"
+    },
+    {
+      "sql": "SELECT pg_mcv_list_in('abc')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot accept a value of type pg_mcv_list",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "io_mcv"
+    },
+    {
+      "sql": "SELECT pg_catalog.int4send(4),byteasend('x'::bytea)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4send",
+            "byteasend"
+          ],
+          "type_oids": [
+            17,
+            17
+          ],
+          "rows": [
+            [
+              "\\x00000004",
+              "\\x78"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io_other"
+    },
+    {
+      "sql": "CREATE SCHEMA tx_types",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION tx_types.pg_ndistinct_send(pg_ndistinct) RETURNS bytea AS $$ SELECT 't'::bytea $$ LANGUAGE SQL",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION tx_types.pg_ndistinct_send(integer) RETURNS integer AS $$ SELECT $1 + 2 $$ LANGUAGE SQL",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_overload"
+    },
+    {
+      "sql": "SET search_path=tx_types,public,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_path"
+    },
+    {
+      "sql": "SELECT pg_ndistinct_send(stxdndistinct) AS shadow,pg_catalog.pg_ndistinct_send(stxdndistinct)=stxdndistinct::bytea AS builtin,pg_ndistinct_send(3) AS overloaded FROM pg_statistic_ext_data",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "shadow",
+            "builtin",
+            "overloaded"
+          ],
+          "type_oids": [
+            17,
+            16,
+            23
+          ],
+          "rows": [
+            [
+              "\\x74",
+              "t",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io_compare_shadow"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_reset"
+    },
+    {
+      "sql": "DROP FUNCTION tx_types.pg_ndistinct_send(pg_ndistinct),tx_types.pg_ndistinct_send(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_cleanup"
+    },
+    {
+      "sql": "DROP SCHEMA tx_types",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_del"
+    },
+    {
+      "sql": "DROP TABLE tx_sample",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "io_drop"
     }
   ]
 }

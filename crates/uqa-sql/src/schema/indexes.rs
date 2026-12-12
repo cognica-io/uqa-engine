@@ -160,16 +160,27 @@ pub(super) fn bind_key_expression(
     crate::catalog::stored_ast::bind_stored_expression_sites(expression, &sites)?;
     // Bare literals retain their source type until the key selects an
     // operator class. A predicate supplies its own Boolean context.
-    if matches!(
-        site,
-        ExpressionSite::IndexKey | ExpressionSite::Statistics(_)
-    ) && crate::type_resolution::is_unknown_literal(&lowered.scalar)
-    {
-        return Ok(Some(ColumnType::Pseudo(
+    Ok(match site {
+        ExpressionSite::IndexPredicate => ty,
+        ExpressionSite::IndexKey | ExpressionSite::Statistics(_) => {
+            key_expression_type(expression, ty)
+        }
+    })
+}
+
+/// Bare strings and NULL in stored keys have no coercion context.
+pub fn unknown_key_literal(expression: &Expr) -> bool {
+    matches!(expression, Expr::Literal(value) if crate::type_resolution::unknown_literal_value(value))
+}
+
+pub fn key_expression_type(expression: &Expr, ty: Option<ColumnType>) -> Option<ColumnType> {
+    if unknown_key_literal(expression) {
+        Some(ColumnType::Pseudo(
             crate::ast::ExpressionPseudoType::Unknown,
-        )));
+        ))
+    } else {
+        ty
     }
-    Ok(ty)
 }
 
 pub(super) fn plan_index_expression(

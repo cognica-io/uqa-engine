@@ -26,6 +26,7 @@ use uqa_sql::{
 #[derive(Clone, Copy)]
 pub struct StatisticsInput<'a> {
     pub attribute: i16,
+    pub stored_datum: bool,
     pub collation: u32,
     pub ty: &'a ColumnType,
     pub values: &'a [Value],
@@ -102,14 +103,7 @@ pub fn build_sample(
     if !object.keys.expressions.is_empty() {
         let mut rows = ProductionVec::new(control);
         for input in inputs.iter().filter(|input| input.attribute < 0) {
-            let stats = collect_expression(
-                input.values,
-                input.ty,
-                input.collation,
-                target,
-                catalog,
-                control,
-            )?;
+            let stats = collect_expression(input, target, catalog, control)?;
             let row = project(input.ty, input.collation, stats)?;
             rows.push_produced(control.retain_external_value(row)?)?;
         }

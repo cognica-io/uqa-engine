@@ -358,7 +358,7 @@ impl<'a> Distribution<'a> {
     }
 }
 
-fn compute_avg_width(row_count: u64, counts: ColumnObservationCounts) -> Option<i32> {
+pub(super) fn compute_avg_width(row_count: u64, counts: ColumnObservationCounts) -> Option<i32> {
     if let Some(fixed) = counts.fixed_width {
         return Some(fixed);
     }

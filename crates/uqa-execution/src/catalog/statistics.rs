@@ -33,7 +33,7 @@ use uqa_sql::{
         dependencies::{ObjectAddress, STATISTIC_EXT_CLASS},
         named_definitions::StoredDefinition,
         roles::identity::RoleBinding,
-        statistics::{StatisticsObject, StatisticsObjects},
+        statistics::{StatisticsObject, StatisticsObjects, StatisticsSamples},
     },
     schema::{
         statistics::{self, BoundStatisticsKeys},
@@ -225,7 +225,7 @@ impl StatisticsContext<'_> {
                 temporary: relation.temporary(),
                 target: None,
                 keys,
-                samples: Default::default(),
+                samples: StatisticsSamples::default(),
             },
         )
     }

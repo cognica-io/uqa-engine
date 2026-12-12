@@ -28,6 +28,7 @@ pub struct ObservedDimension<'a> {
     pub attribute: i16,
     pub ty: ColumnType,
     pub collation: u32,
+    pub stored_datum: bool,
     pub values: ProductionVec<'a, Value>,
 }
 
@@ -69,6 +70,7 @@ impl<'a> ObservationSource<'a> {
             dimensions.push(ObservedDimension {
                 attribute,
                 ty: column.ty.clone(),
+                stored_datum: true,
                 collation: schema.column_collation(position).unwrap_or_default(),
                 values: ProductionVec::new(control),
             });
@@ -77,13 +79,13 @@ impl<'a> ObservationSource<'a> {
         for (position, expr) in keys.expressions.iter().enumerate() {
             control.check()?;
             let analyzed = analyze_schema_expression(context, expr, &schema)?;
-            let ty = analyzed
-                .ty
+            let ty = uqa_sql::schema::indexes::key_expression_type(expr, analyzed.ty.clone())
                 .ok_or_else(|| SQLError::Internal("unknown statistics expression type".into()))?;
             dimensions.push(ObservedDimension {
                 attribute: -uqa_sql::catalog::relation_attributes::consecutive_number(position)?,
-                ty,
                 collation: analyzed.collation,
+                stored_datum: analyzed.returns_column_datum(&ty, &control)?,
+                ty,
                 values: ProductionVec::new(control),
             });
             fields.push(IndexKey::Expression(Box::new(analyzed.expression)));

@@ -415,6 +415,12 @@ fn typed_width(
     if declared_len > 0 {
         return Ok(declared_len as u64);
     }
+    if declared_len == -2 {
+        if let uqa_core::Value::Str(text) = value {
+            // C strings include their terminator and have no varlena header.
+            return Ok(text.len() as u64 + 1);
+        }
+    }
     let can_pack = packed && can_pack_varlena(ty);
     match (value, ty) {
         (

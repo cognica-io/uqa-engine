@@ -195,6 +195,130 @@
     {
       "id": "inherit_drop_parent",
       "sql": "DROP TABLE xs_parent"
+    },
+    {
+      "id": "unordered_create",
+      "sql": "CREATE TABLE sx_no_order(i integer,s text)"
+    },
+    {
+      "id": "unordered_insert",
+      "sql": "INSERT INTO sx_no_order VALUES(1,'{}'),(2,'{}'),(3,NULL)"
+    },
+    {
+      "id": "unordered_unknown",
+      "sql": "CREATE STATISTICS sx_unknown ON ('x') FROM sx_no_order"
+    },
+    {
+      "id": "unordered_json",
+      "sql": "CREATE STATISTICS sx_json ON (s::json) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_xml",
+      "sql": "CREATE STATISTICS sx_xml ON (s::xml) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_materialized",
+      "sql": "CREATE STATISTICS sx_xml_expr ON ((s || '')::xml) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_varchar",
+      "sql": "CREATE STATISTICS sx_varchar ON (s::varchar) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_analyze",
+      "sql": "ANALYZE sx_no_order"
+    },
+    {
+      "id": "unordered_result",
+      "sql": "SELECT statistics_name,expr,round(null_frac::numeric,3),avg_width,n_distinct,most_common_vals::text,histogram_bounds::text,correlation FROM pg_stats_ext_exprs WHERE tablename='sx_no_order' ORDER BY 1"
+    },
+    {
+      "id": "unordered_definitions",
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid),pg_get_statisticsobjdef_expressions(oid)::text FROM pg_statistic_ext WHERE stxrelid='sx_no_order'::regclass ORDER BY 1"
+    },
+    {
+      "id": "unordered_drop",
+      "sql": "DROP TABLE sx_no_order"
+    },
+    {
+      "id": "io_table",
+      "sql": "CREATE TABLE tx_sample(a integer,b integer)"
+    },
+    {
+      "id": "io_insert",
+      "sql": "INSERT INTO tx_sample VALUES(1,2),(1,2),(2,3),(3,4)"
+    },
+    {
+      "id": "io_ddl",
+      "sql": "CREATE STATISTICS tx_pairs ON a,b FROM tx_sample"
+    },
+    {
+      "id": "io_run",
+      "sql": "ANALYZE tx_sample"
+    },
+    {
+      "id": "io_compare",
+      "sql": "SELECT pg_ndistinct_send(stxdndistinct)=stxdndistinct::bytea AS nd,pg_dependencies_send(stxddependencies)=stxddependencies::bytea AS deps,pg_mcv_list_send(stxdmcv)=stxdmcv::bytea AS mcv FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "io_out",
+      "sql": "SELECT pg_catalog.pg_ndistinct_out(stxdndistinct)::text=stxdndistinct::text AS nd,pg_dependencies_out(stxddependencies)::text=stxddependencies::text AS deps,pg_mcv_list_out(stxdmcv)::text=stxdmcv::text AS mcv FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "io_null",
+      "sql": "SELECT pg_catalog.pg_ndistinct_send(NULL::pg_ndistinct),pg_dependencies_send(NULL::pg_dependencies),pg_mcv_list_send(NULL::pg_mcv_list)"
+    },
+    {
+      "id": "io_nd",
+      "sql": "SELECT pg_ndistinct_in('abc')"
+    },
+    {
+      "id": "io_dep",
+      "sql": "SELECT pg_dependencies_in('abc')"
+    },
+    {
+      "id": "io_mcv",
+      "sql": "SELECT pg_mcv_list_in('abc')"
+    },
+    {
+      "id": "io_other",
+      "sql": "SELECT pg_catalog.int4send(4),byteasend('x'::bytea)"
+    },
+    {
+      "id": "io_schema",
+      "sql": "CREATE SCHEMA tx_types"
+    },
+    {
+      "id": "io_shadow",
+      "sql": "CREATE FUNCTION tx_types.pg_ndistinct_send(pg_ndistinct) RETURNS bytea AS $$ SELECT 't'::bytea $$ LANGUAGE SQL"
+    },
+    {
+      "id": "io_overload",
+      "sql": "CREATE FUNCTION tx_types.pg_ndistinct_send(integer) RETURNS integer AS $$ SELECT $1 + 2 $$ LANGUAGE SQL"
+    },
+    {
+      "id": "io_path",
+      "sql": "SET search_path=tx_types,public,pg_catalog"
+    },
+    {
+      "id": "io_compare_shadow",
+      "sql": "SELECT pg_ndistinct_send(stxdndistinct) AS shadow,pg_catalog.pg_ndistinct_send(stxdndistinct)=stxdndistinct::bytea AS builtin,pg_ndistinct_send(3) AS overloaded FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "io_reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "io_cleanup",
+      "sql": "DROP FUNCTION tx_types.pg_ndistinct_send(pg_ndistinct),tx_types.pg_ndistinct_send(integer)"
+    },
+    {
+      "id": "io_del",
+      "sql": "DROP SCHEMA tx_types"
+    },
+    {
+      "id": "io_drop",
+      "sql": "DROP TABLE tx_sample"
     }
   ]
 }
