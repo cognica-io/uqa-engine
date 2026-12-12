@@ -176,8 +176,10 @@ mod tests {
 
     #[test]
     fn reserved_and_truncated_ids_cannot_enter_a_durable_registry() {
-        let mut origins = ReplicationOrigins::new();
-        let control = ProductionControl::uncontrolled();
+        let memory = MemoryBudget::new(1 << 16);
+        let cancellation = CancellationToken::new();
+        let mut origins = ReplicationOrigins::with_budget(&memory);
+        let control = ProductionControl::new(&memory, &cancellation, &cancellation);
         for invalid in [0, u32::from(u16::MAX), u32::from(u16::MAX) + 2, u32::MAX] {
             assert!(origins
                 .read_origin("bad", &invalid.to_string(), &control)
@@ -187,6 +189,8 @@ mod tests {
         origins.read_origin("", "1", &control).unwrap();
         assert!(origins.read_origin("", "2", &control).is_err());
         assert_eq!(origins.get("").unwrap().oid().get(), 1);
+        drop(origins);
+        assert_eq!(memory.used(), 0);
     }
 
     #[test]
