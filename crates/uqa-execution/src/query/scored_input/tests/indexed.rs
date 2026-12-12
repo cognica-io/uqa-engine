@@ -220,7 +220,7 @@ fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
             .relation_scan(&database, owner, ScanSource::Index(owner))
             .unwrap();
         let control = uqa_core::CancellationToken::new();
-        let ids = SelectedIds::capture([Ok(1)].into_iter(), 64 * 1024, &control).unwrap();
+        let ids = SelectedIds::capture([Ok(1)], 64 * 1024, &control).unwrap();
         let mut source = ScoredDocumentSource::new(
             "indexed",
             table.clone(),

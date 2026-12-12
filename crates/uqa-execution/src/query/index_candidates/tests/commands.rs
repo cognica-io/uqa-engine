@@ -9,6 +9,7 @@ use crate::catalog::index::value::ColumnValueIndex;
 use crate::mutation::overlay::CommandMutationOverlay;
 use parking_lot::Mutex;
 use std::{collections::BTreeMap, sync::Arc};
+use uqa_sql::ast::BinaryOp;
 use uqa_storage::{read_control::StorageReadControl, DocumentMetadata, StoredDocument};
 
 struct View {
@@ -199,7 +200,6 @@ fn selected_index_candidates_freeze_newest_command_and_fixed_versions() {
         }
         // Both sides must restrict the captured identities before the residual runs.
         // Reversed comparisons also exercise the stored-column side of both bounds.
-        use uqa_sql::ast::BinaryOp;
         let column = || ScalarExpr::Column("v".into());
         let predicate = |lhs, op, rhs| ScalarExpr::Binary {
             op,
