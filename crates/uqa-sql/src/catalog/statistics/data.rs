@@ -90,6 +90,24 @@ fn dimensions(length: usize) -> Result<i16, SQLError> {
     Ok(length as i16)
 }
 
+pub(super) fn valid_header(kind: StatisticsKind, bytes: &[u8], width: usize) -> bool {
+    let mut input = Input(bytes);
+    let Ok(count) = input.count(kind) else {
+        return false;
+    };
+    if count == 0 {
+        return false;
+    }
+    match kind {
+        StatisticsKind::NDistinct | StatisticsKind::Dependencies => {
+            count <= input.0.len() / (size_of::<f64>() + 3 * size_of::<i16>())
+        }
+        StatisticsKind::MCV => input
+            .field()
+            .is_ok_and(|field| usize::from(u16::from_le_bytes(field)) == width),
+    }
+}
+
 struct Input<'a>(&'a [u8]);
 
 impl<'a> Input<'a> {

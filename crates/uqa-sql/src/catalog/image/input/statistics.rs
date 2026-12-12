@@ -9,7 +9,9 @@
 use super::{continuation, expressions::payload, invalid, Fields};
 use crate::{
     ast::StatisticsKind,
-    catalog::statistics::{StatisticsKeys, StatisticsObject, StatisticsObjects},
+    catalog::statistics::{
+        StatisticsKeys, StatisticsObject, StatisticsObjects, StatisticsSample, StatisticsSamples,
+    },
     schema::statistics::MAX_DIMENSIONS,
     SQLError,
 };
@@ -74,10 +76,27 @@ impl continuation::CatalogEntries for StatisticsObjects {
                 kinds.push(kind)?;
             }
         }
+        let local = input.flag().await?;
+        let inherited = input.flag().await?;
         let (kinds, mut memory) = kinds.into_parts();
         let columns = payload(input.image_values::<i16>(column_count).await?, &mut memory);
         let expressions = input.expressions(expression_count, &mut memory).await?;
+        let mut samples = StatisticsSamples::default();
+        for (is_inherited, present) in [(false, local), (true, inherited)] {
+            if present {
+                samples.replace(
+                    is_inherited,
+                    StatisticsSample {
+                        ndistinct: payload(input.scalar_value().await?, &mut memory),
+                        dependencies: payload(input.scalar_value().await?, &mut memory),
+                        mcv: payload(input.scalar_value().await?, &mut memory),
+                        expressions: payload(input.scalar_value().await?, &mut memory),
+                    },
+                );
+            }
+        }
         let row = StatisticsObject {
+            samples,
             oid,
             owner,
             table_oid,

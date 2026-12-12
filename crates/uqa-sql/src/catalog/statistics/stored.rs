@@ -6,7 +6,9 @@
 
 //! Stream statistics catalog records through the ordinary stored-expression reader.
 
-use super::{StatisticsKeys, StatisticsObject, StatisticsObjects};
+use super::{
+    StatisticsKeys, StatisticsObject, StatisticsObjects, StatisticsSample, StatisticsSamples,
+};
 use crate::{
     ast::{
         stored_input::{invalid, number, Input, Parts, Values},
@@ -27,6 +29,11 @@ impl StatisticsObject {
             &self.keys.columns,
             &self.keys.expressions,
             &self.keys.kinds,
+            self.samples.local.as_ref().map(StatisticsSample::fields),
+            self.samples
+                .inherited
+                .as_ref()
+                .map(StatisticsSample::fields),
         ))
         .map_err(|error| SQLError::Internal(format!("serialize statistics object: {error}")))
     }
@@ -99,6 +106,35 @@ impl StatisticsObjects {
                 .control
                 .finish(kind, input.control.empty_reservation())?)
         })?);
+        let mut samples = StatisticsSamples::default();
+        for inherited in [false, true] {
+            let Some(token) = fields.next(&mut input)? else {
+                if inherited {
+                    return Err(invalid().into());
+                }
+                break;
+            };
+            if token == JsonToken::Null {
+                continue;
+            }
+            let mut sample = input.array_cursor(token)?;
+            let mut read = || -> Result<_, SQLError> {
+                let token = sample.next(&mut input)?.ok_or_else(invalid)?;
+                Ok(parts.take(values.value(&mut input, token)?))
+            };
+            samples.replace(
+                inherited,
+                StatisticsSample {
+                    ndistinct: read()?,
+                    dependencies: read()?,
+                    mcv: read()?,
+                    expressions: read()?,
+                },
+            );
+            if sample.next(&mut input)?.is_some() {
+                return Err(invalid().into());
+            }
+        }
         if fields.next(&mut input)?.is_some() {
             return Err(invalid().into());
         }
@@ -108,6 +144,7 @@ impl StatisticsObjects {
             owner,
             table_oid,
             temporary: false,
+            samples,
             target,
             keys: StatisticsKeys {
                 columns,

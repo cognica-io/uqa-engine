@@ -33,6 +33,7 @@ mod metadata;
 mod native;
 mod retention;
 mod sequences;
+mod statistics;
 mod text_search;
 mod validation;
 

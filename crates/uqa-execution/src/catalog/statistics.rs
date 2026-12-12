@@ -213,6 +213,7 @@ impl StatisticsContext<'_> {
                 temporary: relation.temporary(),
                 target: None,
                 keys,
+                samples: Default::default(),
             },
         )
     }
