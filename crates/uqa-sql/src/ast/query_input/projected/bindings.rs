@@ -136,21 +136,12 @@ projected_enum!(CatalogRecord {
     IdentFileMappings
 });
 
-projected_enum!(BackendFunction {
-    CurrentPID,
-    BlockingPIDs,
-    ClearStatisticsSnapshot,
-    ForceStatisticsFlush,
-    StatisticsSnapshotTimestamp,
-    ResetFunctionCounters,
-    FunctionCalls,
-    FunctionTotalTime,
-    FunctionSelfTime,
-    TransactionFunctionCalls,
-    TransactionFunctionTotalTime,
-    TransactionFunctionSelfTime,
-    NUMAAvailable
-});
+macro_rules! backend_operations {
+    ($($operation:ident => $signature:expr,)*) => {
+        projected_enum!(BackendFunction { $($operation),* });
+    };
+}
+crate::catalog::builtin_routines::backend_routines!(backend_operations);
 
 projected_enum!(ObjectPrivilegeFunction {
     LargeObject,

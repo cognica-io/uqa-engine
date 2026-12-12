@@ -135,21 +135,12 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     IdentFileMappings
 });
 
-syntax_enum!(crate::catalog::builtin_routines::BackendFunction {
-    CurrentPID,
-    BlockingPIDs,
-    ClearStatisticsSnapshot,
-    ForceStatisticsFlush,
-    StatisticsSnapshotTimestamp,
-    ResetFunctionCounters,
-    FunctionCalls,
-    FunctionTotalTime,
-    FunctionSelfTime,
-    TransactionFunctionCalls,
-    TransactionFunctionTotalTime,
-    TransactionFunctionSelfTime,
-    NUMAAvailable
-});
+macro_rules! backend_operations {
+    ($($operation:ident => $signature:expr,)*) => {
+        syntax_enum!(crate::catalog::builtin_routines::BackendFunction { $($operation),* });
+    };
+}
+crate::catalog::builtin_routines::backend_routines!(backend_operations);
 
 syntax_enum!(crate::ast::ConditionalExpression {
     Coalesce,

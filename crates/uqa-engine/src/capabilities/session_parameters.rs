@@ -124,14 +124,23 @@ impl SessionContext {
         self.cumulative.view(database, fetch)
     }
 
+    pub(crate) fn track_counts(&self) -> bool {
+        use uqa_sql::semantics::parameters::catalog::{TRACK_COUNTS_DEFAULT, TRACK_COUNTS_SETTING};
+        self.tracking_enabled(TRACK_COUNTS_SETTING, TRACK_COUNTS_DEFAULT)
+    }
+
     pub(crate) fn track_activities(&self) -> bool {
-        use uqa_sql::semantics::parameters::{
-            catalog::{TRACK_ACTIVITIES_DEFAULT, TRACK_ACTIVITIES_SETTING},
-            value::parse_bool,
+        use uqa_sql::semantics::parameters::catalog::{
+            TRACK_ACTIVITIES_DEFAULT, TRACK_ACTIVITIES_SETTING,
         };
-        self.read_setting_override(TRACK_ACTIVITIES_SETTING, |setting| {
-            setting.map_or(TRACK_ACTIVITIES_DEFAULT, |value| {
-                parse_bool(value).expect("validated session track_activities")
+        self.tracking_enabled(TRACK_ACTIVITIES_SETTING, TRACK_ACTIVITIES_DEFAULT)
+    }
+
+    fn tracking_enabled(&self, name: &str, default: bool) -> bool {
+        use uqa_sql::semantics::parameters::value::parse_bool;
+        self.read_setting_override(name, |setting| {
+            setting.map_or(default, |value| {
+                parse_bool(value).expect("validated tracking setting")
             })
         })
     }

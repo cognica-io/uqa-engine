@@ -1,0 +1,203 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::*;
+use crate::cumulative::DatabaseStatistics;
+
+#[test]
+fn aborted_changes_count_attempts_without_adding_live_rows() {
+    let database = DatabaseStatistics::default();
+    let session = SessionStatistics::default();
+    let view = session.view(&database, StatisticsFetch::None);
+    let mut writes = RelationWrites::default();
+    let oid = 42;
+    for change in [
+        HeapChange::Insert,
+        HeapChange::Insert,
+        HeapChange::Insert,
+        HeapChange::Update,
+        HeapChange::Delete,
+    ] {
+        writes.record(oid, [1; 16], change);
+    }
+    let attempts = TupleCounts {
+        inserted: 3,
+        updated: 1,
+        deleted: 1,
+    };
+    assert_eq!(view.pending_tuples(oid, writes.current(oid)), attempts);
+    assert_eq!(view.relation(oid), RelationUsage::default());
+    writes.abort(&session, &database);
+    assert_eq!(view.pending_tuples(oid, TupleCounts::default()), attempts);
+    session.disconnect(&database);
+    assert_eq!(
+        view.relation(oid),
+        RelationUsage {
+            tuples: attempts,
+            live: 0,
+            dead: 4,
+            modified: 0,
+            inserted_since_vacuum: 3,
+        }
+    );
+    let mut parent = RelationWrites::default();
+    parent.record(oid, [1; 16], HeapChange::Insert);
+    parent.record(oid, [1; 16], HeapChange::Insert);
+    let mut child = RelationWrites::default();
+    child.record(oid, [1; 16], HeapChange::Insert);
+    child.record(oid, [1; 16], HeapChange::Update);
+    child.record(oid, [1; 16], HeapChange::Delete);
+    child.abort(&session, &database);
+    assert_eq!(view.pending_tuples(oid, parent.current(oid)), attempts);
+    parent.commit(&session, &database);
+    session.disconnect(&database);
+    assert_eq!(
+        view.relation(oid),
+        RelationUsage {
+            tuples: TupleCounts {
+                inserted: 6,
+                updated: 2,
+                deleted: 2
+            },
+            live: 2,
+            dead: 6,
+            modified: 2,
+            inserted_since_vacuum: 6,
+        }
+    );
+}
+
+#[test]
+fn truncation_uses_the_first_saved_counts_on_abort_and_the_last_heap_on_commit() {
+    let database = DatabaseStatistics::default();
+    let session = SessionStatistics::default();
+    let view = session.view(&database, StatisticsFetch::None);
+    let oid = 61;
+    let mut seed = RelationWrites::default();
+    seed.record(oid, [1; 16], HeapChange::Insert);
+    seed.record(oid, [1; 16], HeapChange::Insert);
+    seed.commit(&session, &database);
+    session.disconnect(&database);
+    let mut outer = RelationWrites::default();
+    outer.record(oid, [1; 16], HeapChange::Update);
+    outer.record(oid, [1; 16], HeapChange::Truncate);
+    outer.record(oid, [1; 16], HeapChange::Insert);
+    let mut child = RelationWrites::default();
+    child.record(oid, [1; 16], HeapChange::Truncate);
+    child.record(oid, [1; 16], HeapChange::Delete);
+    outer.release(child);
+    assert_eq!(
+        outer.current(oid),
+        TupleCounts {
+            deleted: 1,
+            ..TupleCounts::default()
+        }
+    );
+    outer.abort(&session, &database);
+    session.disconnect(&database);
+    assert_eq!(
+        view.relation(oid),
+        RelationUsage {
+            tuples: TupleCounts {
+                inserted: 2,
+                updated: 1,
+                deleted: 0
+            },
+            live: 2,
+            dead: 1,
+            modified: 2,
+            inserted_since_vacuum: 2,
+        }
+    );
+    let mut committed = RelationWrites::default();
+    committed.record(oid, [1; 16], HeapChange::Delete);
+    committed.record(oid, [1; 16], HeapChange::Truncate);
+    committed.record(oid, [1; 16], HeapChange::Insert);
+    committed.commit(&session, &database);
+    session.disconnect(&database);
+    assert_eq!(
+        view.relation(oid),
+        RelationUsage {
+            tuples: TupleCounts {
+                inserted: 3,
+                updated: 1,
+                deleted: 0
+            },
+            live: 1,
+            dead: 0,
+            modified: 3,
+            inserted_since_vacuum: 1,
+        }
+    );
+}
+
+#[test]
+fn function_and_relation_reads_share_one_snapshot() {
+    let database = DatabaseStatistics::default();
+    let writer = SessionStatistics::default();
+    let observer = SessionStatistics::default();
+    let view = observer.view(&database, StatisticsFetch::Snapshot);
+    let oid = 87;
+    assert!(view.function(33).is_none());
+    let mut transaction = RelationWrites::default();
+    transaction.record(oid, [1; 16], HeapChange::Insert);
+    transaction.commit(&writer, &database);
+    writer.disconnect(&database);
+    assert_eq!(view.relation(oid).live, 0);
+    view.clear_snapshot();
+    assert_eq!(view.relation(oid).live, 1);
+    view.reset_relation(oid);
+    assert_eq!(view.relation(oid).live, 1);
+    view.clear_snapshot();
+    assert_eq!(view.relation(oid).live, 0);
+}
+
+#[test]
+fn dropping_a_relation_discards_late_reports_from_its_previous_owner() {
+    let database = DatabaseStatistics::default();
+    let writer = SessionStatistics::default();
+    let remover = SessionStatistics::default();
+    let oid = 131;
+    let mut old = RelationWrites::default();
+    old.record(oid, [1; 16], HeapChange::Insert);
+    old.commit(&writer, &database);
+
+    let mut removal = RelationWrites::default();
+    removal.record(oid, [1; 16], HeapChange::Drop);
+    removal.commit(&remover, &database);
+    let before = writer.view(&database, StatisticsFetch::None);
+    assert_eq!(
+        before.pending_tuples(oid, TupleCounts::default()).inserted,
+        1
+    );
+    assert_eq!(before.relation(oid), RelationUsage::default());
+
+    let mut next = RelationWrites::default();
+    next.record(oid, [2; 16], HeapChange::Create);
+    next.record(oid, [2; 16], HeapChange::Insert);
+    next.commit(&remover, &database);
+    writer.disconnect(&database);
+    assert_eq!(
+        before.pending_tuples(oid, TupleCounts::default()).inserted,
+        0
+    );
+    assert_eq!(before.relation(oid), RelationUsage::default());
+    remover.disconnect(&database);
+    assert_eq!(before.relation(oid).live, 1);
+}
+
+#[test]
+fn a_rolled_back_creation_does_not_publish_dead_rows() {
+    let database = DatabaseStatistics::default();
+    let writer = SessionStatistics::default();
+    let oid = 54;
+    let mut created = RelationWrites::default();
+    created.record(oid, [2; 16], HeapChange::Create);
+    created.record(oid, [2; 16], HeapChange::Insert);
+    created.abort(&writer, &database);
+    writer.disconnect(&database);
+    assert!(!database.relations.lock().contains_key(&oid));
+}

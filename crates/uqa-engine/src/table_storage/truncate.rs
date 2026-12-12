@@ -199,6 +199,11 @@ impl Engine {
             }
         }
         self.value_indexes_truncate(table_name, &t)?;
+        self.session.record_heap_change(
+            &self.statistics.cumulative,
+            &t,
+            uqa_execution::cumulative::relations::HeapChange::Truncate,
+        );
         self.mark_column_stats_dirty_by_count(table_name, &t, removed_count)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         Ok(())

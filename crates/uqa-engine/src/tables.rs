@@ -357,6 +357,17 @@ impl Engine {
             row_type_array_name: crate::state::TableMetadataCell::new(Some(row_type_array_name)),
             dropped_attributes: crate::state::TableMetadataCell::new(Vec::new()),
         };
+        self.publish_created_table(name, relation, table, default_revision)
+    }
+
+    fn publish_created_table(
+        &self,
+        name: &str,
+        relation: RelationIdentity,
+        table: TableState,
+        default_revision: Option<std::sync::Arc<uqa_analysis::CompiledAnalyzer>>,
+    ) -> StorageBackendResult<()> {
+        let persistence = table.persistence;
         let table_arc = self.storage.table_state(table, None)?;
         if self.is_persistent() && persistence != uqa_sql::ast::RelationPersistence::Temporary {
             self.try_save_table_schema(name, &table_arc)?;
@@ -364,7 +375,15 @@ impl Engine {
         let analyzer_bindings =
             self.initialize_table_analyzer_bindings(name, &table_arc, default_revision)?;
         self.note_prepared_table_change(&table_arc);
-        self.storage.tables.write().insert(relation, table_arc)?;
+        self.storage
+            .tables
+            .write()
+            .insert(relation, std::sync::Arc::clone(&table_arc))?;
+        self.session.record_heap_change(
+            &self.statistics.cumulative,
+            &table_arc,
+            uqa_execution::cumulative::relations::HeapChange::Create,
+        );
         *self.durable.table_field_analyzers.write() = analyzer_bindings;
         self.clear_regtype_output_cache();
         if persistence == uqa_sql::ast::RelationPersistence::Temporary {

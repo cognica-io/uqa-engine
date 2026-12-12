@@ -21,6 +21,7 @@ pub(crate) use completion::CompletionCounters;
 pub use completion::{ExecutionCompletion, ExecutionOutcome};
 mod control;
 mod coordinator;
+mod cumulative;
 mod error;
 pub(crate) use error::TransactionError;
 mod failure;

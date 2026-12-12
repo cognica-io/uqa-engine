@@ -47,6 +47,7 @@ pub trait MutationCommandRows {
         table: &str,
         doc_id: DocId,
         metadata: DocumentMetadata,
+        previous: Option<DocumentMetadata>,
         command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError>;
 
@@ -74,7 +75,7 @@ pub trait MutationCommandRows {
     ) -> Result<(), SQLError> {
         let document = document
             .map(|(fields, metadata)| {
-                self.install_tuple(table, doc_id, metadata, None)?;
+                self.install_tuple(table, doc_id, metadata, None, None)?;
                 self.index_command_row(table, fields, metadata)
             })
             .transpose()?;
@@ -109,16 +110,21 @@ impl MutationStagingContext<'_> {
         id: DocId,
         fields: std::sync::Arc<Document>,
         metadata: DocumentMetadata,
-        previous: Option<(DocId, &Document)>,
+        previous: Option<(DocId, &Document, DocumentMetadata)>,
     ) -> Result<CommandStoredDocument, SQLError> {
-        self.commands
-            .install_tuple(table, id, metadata, self.retirements)?;
+        self.commands.install_tuple(
+            table,
+            id,
+            metadata,
+            previous.map(|(_, _, header)| header),
+            self.retirements,
+        )?;
         validate_key_constraints_with_previous(
             self.constraints,
             table,
             &fields,
-            previous.map(|(id, _)| id),
-            previous.map(|(_, row)| row),
+            previous.map(|(id, _, _)| id),
+            previous.map(|(_, row, _)| row),
         )?;
         self.commands.index_command_row(table, fields, metadata)
     }
@@ -239,7 +245,7 @@ pub(crate) fn stage_rewrite_with_header(
         rewritten_doc_id,
         std::sync::Arc::new(prepared.new_document.clone()),
         prepared.new_metadata,
-        same_table.then_some((prepared.doc_id, &prepared.old_document)),
+        same_table.then_some((prepared.doc_id, &prepared.old_document, old_metadata)),
     )?;
     check_view(prepared, destination_table, rewritten_doc_id)?;
     prepared.index_values = row.capture_index_values();

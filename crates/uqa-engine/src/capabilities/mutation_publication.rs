@@ -8,6 +8,7 @@
 use crate::Engine;
 use std::collections::BTreeMap;
 use uqa_core::{DocId, FieldName};
+use uqa_execution::cumulative::relations::HeapChange;
 use uqa_execution::mutation::{
     identity::MutationIdentifiers,
     publication::{
@@ -203,6 +204,10 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
                     ))
                 })?;
             let state = engine.require_table(table)?;
+            let deleted = matches!(
+                operation,
+                uqa_execution::mutation::staging::TupleRetirement::Delete
+            );
             let retired = engine.retire_document_version(
                 table,
                 &state,
@@ -211,7 +216,16 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
                 operation,
                 retirements,
             )?;
-            engine.with_heap_retirement(&state, Some(retired), || Ok(retired.header))
+            let header =
+                engine.with_heap_retirement(&state, Some(retired), || Ok(retired.header))?;
+            if deleted {
+                engine.session.record_heap_change(
+                    &engine.statistics.cumulative,
+                    &state,
+                    HeapChange::Delete,
+                );
+            }
+            Ok(header)
         })
     }
 
@@ -220,6 +234,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         table: &str,
         doc_id: DocId,
         metadata: uqa_storage::DocumentMetadata,
+        previous: Option<uqa_storage::DocumentMetadata>,
         command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError> {
         let state = self.require_table(table)?;
@@ -230,7 +245,15 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
             command,
             &self.query_retention_control()?,
             || Ok(()),
-        )
+        )?;
+        let change = if previous.is_some() {
+            HeapChange::Update
+        } else {
+            HeapChange::Insert
+        };
+        self.session
+            .record_heap_change(&self.statistics.cumulative, &state, change);
+        Ok(())
     }
 
     fn index_command_row(

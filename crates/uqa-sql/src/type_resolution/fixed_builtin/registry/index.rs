@@ -92,6 +92,7 @@ const GROUPS: &[&[Declaration]] = &[
     super::privileges::DECLARATIONS,
     super::type_support::DECLARATIONS,
     super::catalog::DECLARATIONS,
+    super::catalog::BACKEND,
     super::LOCAL,
 ];
 

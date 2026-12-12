@@ -94,6 +94,11 @@ impl TableRemovalPublication for Engine {
         let removed = self.storage.tables.write().remove(relation)?;
         if let Some(table) = removed {
             self.note_prepared_table_change(&table);
+            self.session.record_heap_change(
+                &self.statistics.cumulative,
+                &table,
+                uqa_execution::cumulative::relations::HeapChange::Drop,
+            );
         }
         self.forget_constraint_transaction_relation(relation);
         self.clear_regtype_output_cache();

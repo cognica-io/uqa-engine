@@ -390,6 +390,9 @@ impl Engine {
                 Err(error) => return error,
             };
         let outer_notification_transaction = !stack.is_empty();
+        for frame in stack.iter_mut() {
+            frame.abort_relation_writes(&self.session.cumulative, &self.statistics.cumulative);
+        }
         stack.clear();
         self.row_locks.release_transaction(self.session_id);
         if let Some(snapshot) = session_snapshot.as_ref() {
@@ -599,7 +602,7 @@ impl Engine {
             .last()
             .is_some_and(|frame| frame.status == TransactionStatus::FailedBackendAborted);
         self.rollback_backend_transaction_frame(stack, storage_savepoint, backend_aborted)?;
-        let frame = stack.last().ok_or_else(|| {
+        let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("ROLLBACK lost its checked transaction frame".into())
         })?;
         drop(frame.pending_notification_commit.lock().take());
@@ -611,10 +614,7 @@ impl Engine {
                 cleanup_errors.push(format!("memory restore: {error}"));
             }
         }
-        let dirty_at_begin = stack
-            .last()
-            .map_or_else(TransactionDirtyState::default, |frame| frame.dirty_at_begin);
-        self.restore_transaction_dirty_state(dirty_at_begin);
+        self.restore_transaction_dirty_state(frame.dirty_at_begin);
         if let Err(error) = self.drop_persistent_value_indexes() {
             cleanup_errors.push(format!("value-index retirement: {error}"));
         }
@@ -639,6 +639,7 @@ impl Engine {
         }
         let begin_lock_mark = frame.begin_lock_mark;
         let first_snapshot_set = frame.first_snapshot_set;
+        frame.abort_relation_writes(&self.session.cumulative, &self.statistics.cumulative);
         stack.pop();
         if stack.is_empty() {
             self.session.release_transaction_object_state();

@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Cumulative and not-yet-reported routine statistics, keyed by the retained `pg_proc` identity.
+//! Read pending or published statistics through the selected catalog operation and object OID.
 
 use super::helpers::{oids::oid_argument, rows::timestamp};
 use crate::catalog::context::CatalogContext;
@@ -58,7 +58,12 @@ pub(crate) fn scalar(
         Op::TransactionFunctionCalls
         | Op::TransactionFunctionTotalTime
         | Op::TransactionFunctionSelfTime => stats.pending_function(oid),
-        _ => stats.function(oid),
+        Op::FunctionCalls | Op::FunctionTotalTime | Op::FunctionSelfTime => stats.function(oid),
+        _ => {
+            let oid = u32::try_from(oid)
+                .map_err(|_| SQLError::TypeMismatch(format!("{name} requires an oid")))?;
+            return relation_value(context, stats, function, oid);
+        }
     };
     let Some(usage) = usage else {
         return Ok(Value::Null);
@@ -73,7 +78,39 @@ pub(crate) fn scalar(
     }
 }
 
-pub(super) fn rows(
+fn relation_value(
+    context: &CatalogContext<'_>,
+    stats: crate::cumulative::StatisticsView<'_>,
+    operation: BackendFunction,
+    oid: u32,
+) -> Result<Value, SQLError> {
+    use BackendFunction as Op;
+    let current = || stats.pending_tuples(oid, context.session.active_tuples(oid));
+    Ok(Value::Int(match operation {
+        Op::ResetTableCounters => {
+            stats.reset_relation(oid);
+            return Ok(Value::Void);
+        }
+        Op::TransactionTuplesInserted => current().inserted,
+        Op::TransactionTuplesUpdated => current().updated,
+        Op::TransactionTuplesDeleted => current().deleted,
+        Op::TuplesInserted => stats.relation(oid).tuples.inserted,
+        Op::TuplesUpdated => stats.relation(oid).tuples.updated,
+        Op::TuplesDeleted => stats.relation(oid).tuples.deleted,
+        Op::LiveTuples => stats.relation(oid).live,
+        Op::DeadTuples => stats.relation(oid).dead,
+        Op::ModificationsSinceAnalyze => stats.relation(oid).modified,
+        Op::InsertsSinceVacuum => stats.relation(oid).inserted_since_vacuum,
+        _ => {
+            return Err(SQLError::Internal(format!(
+                "{} is not a relation statistic",
+                operation.entry().name
+            )))
+        }
+    }))
+}
+
+pub(super) fn function_rows(
     catalog: &crate::catalog::CatalogReadView,
     session: &dyn crate::catalog::services::CatalogSession,
     relation: super::VirtualRelation,
