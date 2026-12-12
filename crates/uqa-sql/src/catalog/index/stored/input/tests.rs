@@ -80,8 +80,8 @@ fn index_state_and_storage_address_agree_across_readers() {
     ] {
         for file_node in [None, std::num::NonZeroU32::new(20417)] {
             let index = IndexDefinition {
-                state,
                 file_node,
+                state,
                 ..definition()
             };
             let text = serde_json::to_string(&index).unwrap();
