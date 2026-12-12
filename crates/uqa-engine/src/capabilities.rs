@@ -91,22 +91,29 @@ impl SessionExecutionView<'_> {
         }
     }
 
-    /// The setting of a transaction characteristic `name`, and whether the transaction assigned it itself.
-    pub(crate) fn transaction_parameter_setting(&self, name: &str) -> Option<(String, bool)> {
+    /// The setting of a transaction characteristic, and whether the transaction assigned it itself.
+    pub(crate) fn transaction_parameter_setting(
+        &self,
+        behavior: uqa_sql::semantics::parameters::definition::ParameterBehavior,
+    ) -> Option<(String, bool)> {
+        use uqa_sql::semantics::parameters::definition::ParameterBehavior;
+        if !behavior.transaction_characteristic() {
+            return None;
+        }
         let current = self.session.transactions.lock().last().map_or_else(
             || default_transaction_characteristics(self.session),
             |frame| frame.characteristics,
         );
-        let (setting, flag) = match name {
-            "transaction_isolation" => (
+        let (setting, flag) = match behavior {
+            ParameterBehavior::TransactionIsolation => (
                 current.isolation.as_str().to_string(),
                 super::TransactionCharacteristicsState::ISOLATION_ASSIGNED,
             ),
-            "transaction_read_only" => (
+            ParameterBehavior::TransactionReadOnly => (
                 if current.read_only { "on" } else { "off" }.to_string(),
                 super::TransactionCharacteristicsState::READ_ONLY_ASSIGNED,
             ),
-            "transaction_deferrable" => (
+            ParameterBehavior::TransactionDeferrable => (
                 if current.deferrable { "on" } else { "off" }.to_string(),
                 super::TransactionCharacteristicsState::DEFERRABLE_ASSIGNED,
             ),

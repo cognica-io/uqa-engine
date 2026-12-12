@@ -125,11 +125,51 @@ impl ParameterFlags {
     }
 }
 
+/// Checking, assignment and reporting hooks selected when the name is resolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParameterBehavior {
+    Plain,
+    ApplicationName,
+    ClientEncoding,
+    ServerEncoding,
+    ClientMinMessages,
+    DateStyle,
+    IntervalStyle,
+    TimeZone,
+    TimeZoneAbbreviations,
+    SearchPath,
+    SessionReplicationRole,
+    RowSecurity,
+    DefaultTablespace,
+    DefaultTableAccessMethod,
+    DefaultWithOIDs,
+    Role,
+    SessionAuthorization,
+    IsSuperuser,
+    LockTimeout,
+    TrackIOTiming,
+    IdleDeadline,
+    TransactionIsolation,
+    TransactionDeferrable,
+    TransactionReadOnly,
+    WorkMem,
+}
+
+impl ParameterBehavior {
+    pub const fn transaction_characteristic(self) -> bool {
+        matches!(
+            self,
+            Self::TransactionIsolation | Self::TransactionReadOnly | Self::TransactionDeferrable
+        )
+    }
+}
+
 /// One configuration parameter.
 #[derive(Clone, Copy, Debug)]
 pub struct ParameterDefinition {
     /// The canonical spelling, which `SHOW` reports as its column name.
     pub name: &'static str,
+    pub behavior: ParameterBehavior,
     pub kind: ParameterKind,
     pub context: ParameterContext,
     pub category: &'static str,
@@ -141,6 +181,11 @@ pub struct ParameterDefinition {
 }
 
 impl ParameterDefinition {
+    pub(super) const fn with_behavior(mut self, behavior: ParameterBehavior) -> Self {
+        self.behavior = behavior;
+        self
+    }
+
     pub fn has_flag(&self, flag: ParameterFlags) -> bool {
         self.flags.contains(flag)
     }

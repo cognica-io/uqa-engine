@@ -7,7 +7,8 @@
 //! The configuration parameters the engine defines, with the types, bounds, contexts and descriptions of `PostgreSQL` 18's `guc_tables.c`, in the case-insensitive name order of `SHOW ALL`.
 
 use super::definition::{
-    EnumOption, ParameterContext, ParameterDefinition, ParameterFlags, ParameterKind,
+    EnumOption, ParameterBehavior, ParameterContext, ParameterDefinition, ParameterFlags,
+    ParameterKind,
 };
 use super::units::ParameterUnit;
 
@@ -121,6 +122,7 @@ const fn define(
 ) -> ParameterDefinition {
     ParameterDefinition {
         name,
+        behavior: ParameterBehavior::Plain,
         kind,
         context,
         category,
@@ -174,7 +176,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the application name to be reported in statistics and logs.",
         None,
         ParameterFlags::IS_NAME.union(ParameterFlags::REPORT),
-    ),
+    ).with_behavior(ParameterBehavior::ApplicationName),
     define(
         "backslash_quote",
         enumerated(2, BACKSLASH_QUOTE_OPTIONS),
@@ -201,7 +203,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the client's character set encoding.",
         None,
         ParameterFlags::IS_NAME.union(ParameterFlags::REPORT),
-    ),
+    ).with_behavior(ParameterBehavior::ClientEncoding),
     define(
         "client_min_messages",
         enumerated(message_levels::NOTICE, CLIENT_MESSAGE_LEVELS),
@@ -210,7 +212,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the message levels that are sent to the client.",
         Some("Each level includes all the levels that follow it. The later the level, the fewer messages are sent."),
         ParameterFlags::NONE,
-    ),
+    ).with_behavior(ParameterBehavior::ClientMinMessages),
     define(
         "DateStyle",
         string("ISO, MDY"),
@@ -219,7 +221,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the display format for date and time values.",
         Some("Also controls interpretation of ambiguous date inputs."),
         ParameterFlags::LIST_INPUT.union(ParameterFlags::REPORT),
-    ),
+    ).with_behavior(ParameterBehavior::DateStyle),
     define(
         DEFAULT_TABLE_ACCESS_METHOD_SETTING,
         string(crate::catalog::access_methods::HEAP.name),
@@ -228,7 +230,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the default table access method for new tables.",
         None,
         ParameterFlags::IS_NAME,
-    ),
+    ).with_behavior(ParameterBehavior::DefaultTableAccessMethod),
     define(
         DEFAULT_TABLESPACE_SETTING,
         string(""),
@@ -237,7 +239,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the default tablespace to create tables and indexes in.",
         Some("An empty string means use the database's default tablespace."),
         ParameterFlags::IS_NAME,
-    ),
+    ).with_behavior(ParameterBehavior::DefaultTablespace),
     define(
         "default_transaction_deferrable",
         boolean(false),
@@ -273,7 +275,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "WITH OIDS is no longer supported; this can only be false.",
         None,
         ParameterFlags::NO_SHOW_ALL,
-    ),
+    ).with_behavior(ParameterBehavior::DefaultWithOIDs),
     define(
         "enable_indexonlyscan",
         boolean(true),
@@ -304,11 +306,11 @@ static PARAMETERS: &[ParameterDefinition] = &[
     timeout(
         "idle_in_transaction_session_timeout",
         "Sets the maximum allowed idle time between queries, when in a transaction.",
-    ),
+    ).with_behavior(ParameterBehavior::IdleDeadline),
     timeout(
         "idle_session_timeout",
         "Sets the maximum allowed idle time between queries, when not in a transaction.",
-    ),
+    ).with_behavior(ParameterBehavior::IdleDeadline),
     define(
         "in_hot_standby",
         boolean(false),
@@ -335,7 +337,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the display format for interval values.",
         None,
         ParameterFlags::REPORT,
-    ),
+    ).with_behavior(ParameterBehavior::IntervalStyle),
     define(
         "is_superuser",
         boolean(false),
@@ -346,7 +348,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         ParameterFlags::REPORT
             .union(ParameterFlags::NO_SHOW_ALL)
             .union(ParameterFlags::NO_RESET_ALL),
-    ),
+    ).with_behavior(ParameterBehavior::IsSuperuser),
     define(
         "lo_compat_privileges", boolean(false), ParameterContext::Superuser, PREVIOUS_VERSIONS,
         "Enables backward compatibility mode for privilege checks on large objects.",
@@ -356,7 +358,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
     timeout(
         "lock_timeout",
         "Sets the maximum allowed duration of any wait for a lock.",
-    ),
+    ).with_behavior(ParameterBehavior::LockTimeout),
     define(
         MAINTENANCE_WORK_MEM_SETTING,
         ParameterKind::Integer { boot: 65_536, min: 64, max: i32::MAX, unit: Some(ParameterUnit::Kilobytes) },
@@ -415,7 +417,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the current role.",
         None,
         AUTHORIZATION,
-    ),
+    ).with_behavior(ParameterBehavior::Role),
     define(
         ROW_SECURITY_SETTING,
         boolean(ROW_SECURITY_DEFAULT),
@@ -424,7 +426,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Enables row security.",
         Some("When enabled, row security will be applied to all users."),
         ParameterFlags::NONE,
-    ),
+    ).with_behavior(ParameterBehavior::RowSecurity),
     define(
         "scram_iterations", ParameterKind::Integer { boot: 4096, min: 1, max: i32::MAX, unit: None },
         ParameterContext::User, AUTHENTICATION, "Sets the iteration count for SCRAM secret generation.", None, ParameterFlags::REPORT,
@@ -440,7 +442,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
             .union(ParameterFlags::LIST_QUOTE)
             .union(ParameterFlags::REPORT)
             .union(ParameterFlags::EXPLAIN),
-    ),
+    ).with_behavior(ParameterBehavior::SearchPath),
     define(
         "server_encoding",
         string("SQL_ASCII"),
@@ -449,7 +451,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Shows the server (database) character set encoding.",
         None,
         ParameterFlags::IS_NAME.union(ParameterFlags::REPORT),
-    ),
+    ).with_behavior(ParameterBehavior::ServerEncoding),
     define(
         "server_version",
         string("18.0-uqa"),
@@ -461,6 +463,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
     ),
     ParameterDefinition {
         name: "server_version_num",
+        behavior:ParameterBehavior::Plain,
         kind: ParameterKind::Integer {
             boot: SERVER_VERSION_NUM,
             min: SERVER_VERSION_NUM,
@@ -482,7 +485,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the session user name.",
         None,
         AUTHORIZATION.union(ParameterFlags::REPORT),
-    ),
+    ).with_behavior(ParameterBehavior::SessionAuthorization),
     define(
         "session_replication_role",
         enumerated(0, REPLICATION_ROLES),
@@ -491,7 +494,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the session's behavior for triggers and rewrite rules.",
         None,
         ParameterFlags::NONE,
-    ),
+    ).with_behavior(ParameterBehavior::SessionReplicationRole),
     define(
         "standard_conforming_strings",
         boolean(true),
@@ -522,7 +525,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the time zone for displaying and interpreting time stamps.",
         None,
         ParameterFlags::REPORT,
-    ),
+    ).with_behavior(ParameterBehavior::TimeZone),
     define(
         "timezone_abbreviations",
         ParameterKind::String { boot: None },
@@ -531,7 +534,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Selects a file of time zone abbreviations.",
         None,
         ParameterFlags::NONE,
-    ),
+    ).with_behavior(ParameterBehavior::TimeZoneAbbreviations),
     define(
         TRACK_ACTIVITIES_SETTING,
         boolean(TRACK_ACTIVITIES_DEFAULT),
@@ -563,7 +566,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Collects timing statistics for database I/O activity.",
         None,
         ParameterFlags::NONE,
-    ),
+    ).with_behavior(ParameterBehavior::TrackIOTiming),
     define(
         "transaction_deferrable",
         boolean(false),
@@ -572,7 +575,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Whether to defer a read-only serializable transaction until it can be executed with no possible serialization failures.",
         None,
         NO_RESET,
-    ),
+    ).with_behavior(ParameterBehavior::TransactionDeferrable),
     define(
         "transaction_isolation",
         enumerated(1, ISOLATION_LEVELS),
@@ -581,7 +584,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the current transaction's isolation level.",
         None,
         NO_RESET,
-    ),
+    ).with_behavior(ParameterBehavior::TransactionIsolation),
     define(
         "transaction_read_only",
         boolean(false),
@@ -590,13 +593,14 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the current transaction's read-only status.",
         None,
         NO_RESET,
-    ),
+    ).with_behavior(ParameterBehavior::TransactionReadOnly),
     timeout(
         "transaction_timeout",
         "Sets the maximum allowed duration of any transaction within a session (not a prepared transaction).",
-    ),
+    ).with_behavior(ParameterBehavior::IdleDeadline),
     ParameterDefinition {
         name: "work_mem",
+        behavior:ParameterBehavior::WorkMem,
         kind: ParameterKind::Integer {
             boot: 4096,
             min: 64,
