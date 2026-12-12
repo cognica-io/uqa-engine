@@ -16,6 +16,31 @@ fn one(sql: &str) -> UnifiedPlan {
 }
 
 #[test]
+fn command_names_group_analyze_inputs_and_keep_distinct_wire_variants() {
+    for (sql, label) in [
+        ("ANALYZE", "Analyze"),
+        ("ANALYZE t (a)", "Analyze"),
+        ("ANALYZE (SKIP_LOCKED) t", "Analyze"),
+        ("REINDEX TABLE t", "Reindex"),
+        ("CREATE STATISTICS st ON a,b FROM t", "Statistics"),
+    ] {
+        let plan = one(sql);
+        assert_eq!(plan.name(), label, "{sql}");
+        let encoded = serde_json::to_vec(&plan).unwrap();
+        let restored: UnifiedPlan = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(restored.name(), label);
+        let (UnifiedPlan::Command(original), UnifiedPlan::Command(round_trip)) = (plan, restored)
+        else {
+            panic!("expected a command for {sql}")
+        };
+        assert_eq!(
+            std::mem::discriminant(&*original),
+            std::mem::discriminant(&*round_trip)
+        );
+    }
+}
+
+#[test]
 fn qualified_aggregates_keep_aggregate_compute_during_lowering() {
     for sql in [
         "SELECT pg_catalog.count(*) FROM t",
