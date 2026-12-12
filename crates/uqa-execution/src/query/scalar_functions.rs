@@ -34,6 +34,11 @@ use uqa_sql::{
     SQLError, ScalarExpr,
 };
 pub trait ScalarSession {
+    fn replication_origin_command(
+        &self,
+        command: crate::catalog::replication_origins::progress::Command<'_>,
+    ) -> Result<Value, SQLError>;
+
     fn change_replication_origin(
         &self,
         change: crate::catalog::replication_origins::OriginChange,
@@ -226,6 +231,22 @@ fn backend_value(
             context
                 .session
                 .change_replication_origin(change, name, control)
+        }
+        BackendFunction::SetupReplicationOriginSession
+        | BackendFunction::ResetReplicationOriginSession
+        | BackendFunction::ReplicationOriginSessionIsSetup
+        | BackendFunction::ReplicationOriginSessionProgress
+        | BackendFunction::SetupReplicationOriginTransaction
+        | BackendFunction::ResetReplicationOriginTransaction
+        | BackendFunction::AdvanceReplicationOrigin
+        | BackendFunction::ReplicationOriginProgress => {
+            control.check()?;
+            match crate::catalog::replication_origins::progress::Command::from_call(
+                function, arguments,
+            )? {
+                None => Ok(Value::Null),
+                Some(command) => context.session.replication_origin_command(command),
+            }
         }
         BackendFunction::CurrentPID => {
             no_scalar_arguments(function.entry().name, arguments)?;

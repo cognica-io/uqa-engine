@@ -864,6 +864,7 @@ impl VirtualRelation {
             | Self::PgHBAFileRules
             | Self::PgIdentFileMappings
             | Self::PgBackendMemoryContexts
+            | Self::PgReplicationOriginStatus
             | Self::PgWaitEvents => {
                 // Visit the signature without materializing its types. Schema production owns any nested allocations.
                 let view = self.record_function_view().expect("record projection");

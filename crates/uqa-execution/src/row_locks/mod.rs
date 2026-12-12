@@ -23,6 +23,7 @@ mod grants;
 mod identity;
 mod identity_registry;
 mod observation;
+pub mod origins;
 pub use activity_publication::BackendActivityPublisher;
 mod physical_changes;
 mod registry;

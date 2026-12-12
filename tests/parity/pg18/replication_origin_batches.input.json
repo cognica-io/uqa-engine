@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE origin_batch (n int); SELECT pg_replication_origin_create('batch_orders')>0; SELECT pg_replication_origin_session_setup('batch_orders'); SELECT pg_replication_origin_xact_setup('3/30', '2026-01-01 00:00:00+00'); INSERT INTO origin_batch VALUES (1)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_replication_origin_progress('batch_orders', true)"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_replication_origin_xact_setup('4/40', '2026-01-02 00:00:00+00'); INSERT INTO origin_batch VALUES (2); SELECT pg_replication_origin_session_reset(); SELECT pg_replication_origin_session_setup('batch_orders')"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_replication_origin_progress('batch_orders', true), count(*) FROM origin_batch"
+    },
+    {
+      "id": "q5",
+      "sql": "BEGIN; SELECT pg_replication_origin_xact_setup('4/40', '2026-01-02 00:00:00+00'); INSERT INTO origin_batch VALUES (3); COMMIT; SELECT pg_replication_origin_session_reset(); SELECT pg_replication_origin_session_setup('batch_orders')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_replication_origin_progress('batch_orders', true), count(*) FROM origin_batch"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_replication_origin_session_reset(); SELECT pg_replication_origin_drop('batch_orders'); DROP TABLE origin_batch"
+    }
+  ]
+}

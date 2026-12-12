@@ -181,6 +181,7 @@ impl SystemRelation {
                 | Self::Projected(
                     VirtualRelation::PgConfig
                         | VirtualRelation::PgFileSettings
+                        | VirtualRelation::PgReplicationOriginStatus
                         | VirtualRelation::PgHBAFileRules
                         | VirtualRelation::PgIdentFileMappings
                 )

@@ -993,6 +993,31 @@ SELECT pg_replication_origin_drop('orders_source');
 
 Creation and removal participate in the surrounding transaction. After a drop, the identifier can be assigned to a different origin. Keep the name when referring to the same source across databases. Names can contain up to 512 bytes. The lowercase prefix `pg_` is reserved, as are `any` and `none` in any letter case. A full or incremental restore preserves the names and identifiers at the backup snapshot.
 
+### Tracking applied changes
+
+A session can apply changes for one source at a time. Call `pg_replication_origin_session_setup` to claim an origin. A second session cannot claim, advance or drop that origin until the first session calls `pg_replication_origin_session_reset` or disconnects. The server setting `max_active_replication_origins` limits the number of origins with recorded progress. Releasing a session leaves its progress in place.
+
+```sql execute
+SELECT pg_replication_origin_create('orders_feed');
+CREATE TABLE received_orders (id integer PRIMARY KEY);
+SELECT pg_replication_origin_session_setup('orders_feed');
+BEGIN;
+SELECT pg_replication_origin_xact_setup('2/17A0', '2026-01-05 09:00:00+00');
+INSERT INTO received_orders VALUES (42);
+COMMIT;
+SELECT pg_replication_origin_session_progress(true);
+SELECT external_id, remote_lsn, local_lsn FROM pg_replication_origin_status
+WHERE external_id = 'orders_feed';
+SELECT pg_replication_origin_xact_reset();
+SELECT pg_replication_origin_session_reset();
+SELECT pg_replication_origin_drop('orders_feed');
+DROP TABLE received_orders;
+```
+
+`pg_replication_origin_xact_setup` records the source LSN and timestamp for the session. Set them before each source transaction. They remain set until replaced or reset. Commit the write before calling `pg_replication_origin_session_reset()`. Resetting the session in the same implicit transaction clears its source position before commit. Finishing a transaction with an assigned transaction ID records its progress, including when a write is rolled back. A read that obtains no transaction ID leaves progress unchanged. The view and `pg_show_replication_origin_status()` show the same positions. The remote LSN identifies the source position. The local LSN is the ending byte position of the transaction record in the local replication origin log.
+
+Use `pg_replication_origin_progress(name, flush)` to read progress by name. The lookup functions return `NULL` when no nonzero remote position is recorded. `pg_replication_origin_advance` sets the remote position of an unclaimed origin explicitly and can move it backwards. This operation survives a rollback. Dropping the origin releases its progress slot. Full and incremental backups preserve positions. A restored database has no active session claims.
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

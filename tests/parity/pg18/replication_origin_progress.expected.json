@@ -1,0 +1,746 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT name,setting,context,category,min_val,max_val,boot_val,reset_val,short_desc FROM pg_catalog.pg_settings WHERE name='max_active_replication_origins'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting",
+            "context",
+            "category",
+            "min_val",
+            "max_val",
+            "boot_val",
+            "reset_val",
+            "short_desc"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "max_active_replication_origins",
+              "10",
+              "postmaster",
+              "Replication / Subscribers",
+              "0",
+              "262143",
+              "10",
+              "10",
+              "Sets the maximum number of active replication origins."
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SET max_active_replication_origins=20",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55P02",
+        "message": "parameter \"max_active_replication_origins\" cannot be changed without restarting the server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_is_setup()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_is_setup"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_progress(true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "no replication origin is configured",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_reset()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "no replication origin is configured",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('F/0','2026-01-01 00:00:00+00')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "no replication origin is configured",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_reset()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_reset"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_setup('not-there')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication origin \"not-there\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_progress('not-there',false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication origin \"not-there\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_advance('not-there','A/0')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication origin \"not-there\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('orders')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin_status",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_progress('orders',false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_progress"
+          ],
+          "type_oids": [
+            3220
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_setup('orders')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_is_setup()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_is_setup"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_setup('orders')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot setup replication origin when one is already setup",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_setup('not-there')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication origin \"not-there\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_replication_origin_status WHERE external_id='orders'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1",
+              "orders",
+              "0/0",
+              "0/0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_show_replication_origin_status() WHERE external_id='orders'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1",
+              "orders",
+              "0/0",
+              "0/0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_progress(false),pg_replication_origin_session_progress(true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_reset()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_reset"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_is_setup()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_is_setup"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "BEGIN READ ONLY",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_advance('orders','2/ABC')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_advance"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "SELECT local_id,external_id,remote_lsn,local_lsn,pg_replication_origin_progress('orders',true) FROM pg_replication_origin_status",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn",
+            "pg_replication_origin_progress"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1",
+              "orders",
+              "2/ABC",
+              "0/0",
+              "2/ABC"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_advance('orders','1/44')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_advance"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_progress('orders',false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_progress"
+          ],
+          "type_oids": [
+            3220
+          ],
+          "rows": [
+            [
+              "1/44"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_advance('orders','0/0')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_advance"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_progress('orders',false),remote_lsn FROM pg_replication_origin_status",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_progress",
+            "remote_lsn"
+          ],
+          "type_oids": [
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              null,
+              "0/0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q30"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('orders')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q31"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin_status",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q32"
+    }
+  ]
+}

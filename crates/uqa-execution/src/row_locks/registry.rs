@@ -243,6 +243,10 @@ impl RowLockManager {
         }
     }
 
+    pub(super) fn origin_publication_key(&self) -> u64 {
+        self.relation_key(LockRelationIdentity::OriginPublication)
+    }
+
     pub fn backend_writer_key(&self) -> u64 {
         self.relation_key(LockRelationIdentity::BackendWriter)
     }

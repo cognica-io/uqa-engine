@@ -129,6 +129,8 @@ type CommentKey = uqa_storage::memory_capture::MemoryCaptureKey<
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) struct SnapshotCut {
     pub(crate) tables: super::SnapshotTableCut,
+    pub(crate) origin_progress:
+        std::sync::Arc<uqa_core::memory::Budgeted<uqa_storage::replication_origin::OriginImage>>,
     pub(crate) multi_xacts: uqa_storage::mvcc::CapturedMultiXacts,
     pub(crate) catalog_oids: uqa_execution::catalog::identity::CapturedCatalogOidPosition,
     pub(crate) namespace_tuple_end:
@@ -184,6 +186,19 @@ impl SnapshotSources {
             .memory_multi_xacts
             .as_ref()
             .expect("memory snapshot source");
+        // Hold the position through the table cut so autonomous changes cannot
+        // move the origin log across that snapshot boundary.
+        let origin = engine
+            .storage
+            .memory_origin_log
+            .as_deref()
+            .expect("memory snapshot source")
+            .read();
+        let origin_progress = uqa_core::memory::Budgeted::new(
+            origin.clone(),
+            control.memory().reserve(origin.as_ref().len())?,
+        )
+        .into_shared()?;
         let ((((tables, multi_xacts), catalog_oids), namespace_tuple_end), relation_tuple_ends) =
             locks.relation_heaps().capture_with(control, || {
                 locks.namespace_heap().capture_with(control, || {
@@ -192,7 +207,9 @@ impl SnapshotSources {
                     })
                 })
             })?;
+        drop(origin);
         Ok(SnapshotCut {
+            origin_progress,
             tables,
             multi_xacts,
             catalog_oids,

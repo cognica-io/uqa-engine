@@ -122,6 +122,12 @@ impl CatalogSession for Engine {
         self.session.active_tuples(oid)
     }
 
+    fn replication_origin_log(
+        &self,
+    ) -> Result<uqa_storage::replication_origin::OriginLog, SQLError> {
+        self.storage.origin_store().read(&self.runtime.cancellation)
+    }
+
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
         Some(
             self.session
@@ -225,6 +231,12 @@ impl CatalogSession for SessionExecutionView<'_> {
 
     fn active_tuples(&self, oid: u32) -> uqa_execution::cumulative::relations::TupleCounts {
         self.session.active_tuples(oid)
+    }
+
+    fn replication_origin_log(
+        &self,
+    ) -> Result<uqa_storage::replication_origin::OriginLog, SQLError> {
+        self.origin_store.read(self.cancellation)
     }
 
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {

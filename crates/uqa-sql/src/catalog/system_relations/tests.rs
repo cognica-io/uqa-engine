@@ -276,6 +276,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                                 | VirtualRelation::PgUserMapping
                                 | VirtualRelation::PgConfig
                                 | VirtualRelation::PgFileSettings
+                                | VirtualRelation::PgReplicationOriginStatus
                                 | VirtualRelation::PgHBAFileRules
                                 | VirtualRelation::PgIdentFileMappings
                                 | VirtualRelation::PgStatistic

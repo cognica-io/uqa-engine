@@ -162,9 +162,9 @@ impl DefinitionInput {
             MemoryCatalogSlot::ParameterGrants => input!(ParameterGrants, ParameterGrants),
             MemoryCatalogSlot::UserMappings => input!(UserMappings, UserMappings),
             MemoryCatalogSlot::SecurityLabels => input!(SecurityLabels, SecurityLabels),
-            MemoryCatalogSlot::SequenceMetadata | MemoryCatalogSlot::SequenceAuthority => {
-                return Err(invalid())
-            }
+            MemoryCatalogSlot::ReplicationOriginProgress
+            | MemoryCatalogSlot::SequenceMetadata
+            | MemoryCatalogSlot::SequenceAuthority => return Err(invalid()),
         })
     }
 

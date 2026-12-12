@@ -19,6 +19,17 @@ use uqa_sql::catalog::replication_origins::ReplicationOrigins;
 use uqa_sql::SQLError;
 use uqa_storage::{document_store::Document, StorageBackendResult};
 impl OriginRegistry for Engine {
+    fn origin_progress(
+        &self,
+    ) -> uqa_execution::catalog::replication_origins::progress::Progress<'_> {
+        uqa_execution::catalog::replication_origins::progress::Progress {
+            locks: &self.row_locks,
+            session: self.session_id,
+            cancel: &self.runtime.cancellation,
+            store: self.storage.origin_store(),
+        }
+    }
+
     fn origins(&self) -> ReplicationOrigins {
         self.durable.replication_origins.read().clone()
     }
@@ -34,6 +45,13 @@ impl OriginRegistry for Engine {
 }
 
 impl ScalarSession for Engine {
+    fn replication_origin_command(
+        &self,
+        command: uqa_execution::catalog::replication_origins::progress::Command<'_>,
+    ) -> Result<uqa_core::Value, SQLError> {
+        self.origin_progress().run(self, command)
+    }
+
     fn change_replication_origin(
         &self,
         change: OriginChange,

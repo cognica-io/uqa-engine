@@ -212,6 +212,26 @@ impl RowLockManager {
         Ok((grant, identity))
     }
 
+    pub(super) fn origin_publication_lock(
+        &self,
+        session_id: u64,
+        cancel: &uqa_core::CancellationToken,
+    ) -> Result<ScopedRelationLock<'_>, SQLError> {
+        self.scoped_mode(
+            RelationRequest {
+                session_id,
+                table: self.origin_publication_key(),
+                mode: RelationLockMode::AccessExclusive,
+                mark: 0,
+                cancel,
+                tuple_mark: false,
+            },
+            None,
+            true,
+        )
+        .map(|guard| guard.expect("blocking acquisition").across_transactions())
+    }
+
     pub fn acquire_scoped_relation(
         &self,
         session_id: u64,

@@ -8,6 +8,7 @@
 //! The name index and the catalog tuple participate in the calling transaction.
 
 pub mod persistence;
+pub mod progress;
 
 use super::named_tuples;
 use crate::row_locks::{
@@ -27,6 +28,7 @@ use uqa_sql::{
 use uqa_storage::PersistentStorageSession;
 
 pub trait OriginRegistry: RelationDefinitionSession + SharedObjectLockSession {
+    fn origin_progress(&self) -> progress::Progress<'_>;
     fn origins(&self) -> ReplicationOrigins;
     fn origin_storage(&self) -> Option<PersistentStorageSession>;
     fn publish_origins(&self, next: ReplicationOrigins);
@@ -44,6 +46,20 @@ fn missing(name: &str) -> SQLError {
     }
 }
 
+fn lock_catalog(
+    registry: &impl OriginRegistry,
+    mode: RelationLockMode,
+) -> Result<crate::row_locks::ScopedRelationLock<'_>, SQLError> {
+    let guard = acquire_relation(
+        registry,
+        &VirtualRelation::PgReplicationOrigin.qualified_name(),
+        mode,
+        false,
+    )?;
+    registry.refresh_shared_catalog()?;
+    Ok(guard)
+}
+
 impl OriginChange {
     pub fn apply(
         self,
@@ -59,13 +75,7 @@ impl OriginChange {
             }
             Self::Drop => RelationLockMode::RowExclusive,
         };
-        let _relation = acquire_relation(
-            registry,
-            &VirtualRelation::PgReplicationOrigin.qualified_name(),
-            mode,
-            false,
-        )?;
-        registry.refresh_shared_catalog()?;
+        let _relation = lock_catalog(registry, mode)?;
         let previous = match self {
             Self::Create => None,
             Self::Drop => {
@@ -93,6 +103,7 @@ impl OriginChange {
                 if current.get(name) != Some(&id) {
                     return Err(missing(name));
                 }
+                registry.origin_progress().retire(id)?;
                 (
                     named_tuples::changed(current, registry.origin_storage(), Some(name), None)?,
                     Value::Void,

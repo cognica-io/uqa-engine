@@ -1,0 +1,240 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE progress_transactions(n int)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_replication_origin_create('progress_report')>0"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_replication_origin_session_setup('progress_report')"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q5",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_replication_origin_xact_setup('1/11','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q7",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q8",
+      "sql": "INSERT INTO progress_transactions VALUES(-1)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q11",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT pg_replication_origin_xact_setup('1/11','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q13",
+      "sql": "INSERT INTO progress_transactions VALUES(0)"
+    },
+    {
+      "id": "q14",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q16",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q17",
+      "sql": "INSERT INTO progress_transactions VALUES(1)"
+    },
+    {
+      "id": "q18",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q20",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT pg_replication_origin_xact_setup('2/22','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q22",
+      "sql": "INSERT INTO progress_transactions VALUES(2)"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT pg_replication_origin_xact_reset()"
+    },
+    {
+      "id": "q24",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q26",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT pg_replication_origin_xact_setup('3/3','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT pg_replication_origin_xact_setup('4/44',now())"
+    },
+    {
+      "id": "q29",
+      "sql": "INSERT INTO progress_transactions VALUES(3)"
+    },
+    {
+      "id": "q30",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q31",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q32",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q33",
+      "sql": "SELECT pg_replication_origin_xact_setup('5/55','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q34",
+      "sql": "SAVEPOINT a"
+    },
+    {
+      "id": "q35",
+      "sql": "UPDATE progress_transactions SET n = 42"
+    },
+    {
+      "id": "q36",
+      "sql": "ROLLBACK TO a"
+    },
+    {
+      "id": "q37",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q38",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q39",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q40",
+      "sql": "SELECT pg_replication_origin_xact_setup('7/F','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q41",
+      "sql": "INSERT INTO progress_transactions VALUES (4)"
+    },
+    {
+      "id": "q42",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q43",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q44",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q45",
+      "sql": "SELECT pg_replication_origin_xact_setup('0/FF','2000-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q46",
+      "sql": "DELETE FROM progress_transactions"
+    },
+    {
+      "id": "q47",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q48",
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q49",
+      "sql": "SELECT pg_replication_origin_session_reset()"
+    },
+    {
+      "id": "q50",
+      "sql": "SELECT pg_replication_origin_advance('progress_report','1/AB')"
+    },
+    {
+      "id": "q51",
+      "sql": "SELECT remote_lsn, local_lsn > '0/0' AS advanced, pg_replication_origin_progress('progress_report',true) FROM pg_catalog.pg_replication_origin_status WHERE external_id='progress_report'"
+    },
+    {
+      "id": "q52",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q53",
+      "sql": "SELECT pg_replication_origin_drop('progress_report')"
+    },
+    {
+      "id": "q54",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q55",
+      "sql": "SELECT pg_replication_origin_oid('progress_report') IS NOT NULL,pg_replication_origin_progress('progress_report',false)"
+    },
+    {
+      "id": "q56",
+      "sql": "SELECT * FROM pg_replication_origin_status"
+    },
+    {
+      "id": "q57",
+      "sql": "SELECT pg_replication_origin_drop('progress_report')"
+    },
+    {
+      "id": "q58",
+      "sql": "DROP TABLE progress_transactions"
+    }
+  ]
+}

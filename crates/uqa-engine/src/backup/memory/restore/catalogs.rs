@@ -14,6 +14,7 @@ use uqa_storage::{
     backup::{MemoryCatalogSlot, OPTIONAL_CATALOG_SLOT_BIT},
     memory_capture::MemoryCaptureRegistry,
     read_control::StorageReadControl,
+    replication_origin::OriginImage,
     StorageBackendError, StorageBackendResult,
 };
 
@@ -28,6 +29,8 @@ const REQUIRED_CORE_CATALOGS: u16 = MemoryCatalogSlot::ScoringParameters.number(
 pub(super) struct CatalogInput {
     last_completed: u16,
     active_slot: Option<u16>,
+    progress_input: Option<uqa_core::image_io::ImageDecoder<OriginImage, StorageBackendError>>,
+    progress: OriginImage,
     sequence: Option<SequenceCatalogInput>,
     definition: Option<DefinitionInput>,
 }
@@ -50,6 +53,8 @@ impl CatalogInput {
         Self {
             last_completed: 0,
             active_slot: None,
+            progress_input: None,
+            progress: OriginImage::default(),
             sequence: None,
             definition: None,
         }
@@ -83,6 +88,20 @@ impl CatalogInput {
             self.active_slot = Some(slot);
         }
         match MemoryCatalogSlot::from_number(slot) {
+            Some(MemoryCatalogSlot::ReplicationOriginProgress) => {
+                let decoder = match self.progress_input.as_mut() {
+                    Some(input) => input,
+                    None => self.progress_input.insert(OriginImage::image_input(
+                        uqa_execution::catalog::replication_origins::progress::CAPACITY,
+                        control,
+                    )?),
+                };
+                let Some(image) = decoder.advance(reader, destination.window)? else {
+                    return Ok((self, false));
+                };
+                self.progress = image;
+                self.progress_input = None;
+            }
             Some(MemoryCatalogSlot::SequenceMetadata) => {
                 if self.sequence.is_none() {
                     self.sequence = Some(
@@ -145,15 +164,16 @@ impl CatalogInput {
         Ok((self, true))
     }
 
-    pub(super) fn finish(self) -> StorageBackendResult<()> {
+    pub(super) fn finish(self) -> StorageBackendResult<OriginImage> {
         if self.last_completed < REQUIRED_CORE_CATALOGS
             || self.active_slot.is_some()
             || self.sequence.is_some()
+            || self.progress_input.is_some()
             || self.definition.is_some()
         {
             return Err(invalid());
         }
-        Ok(())
+        Ok(self.progress)
     }
 }
 

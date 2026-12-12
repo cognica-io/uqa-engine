@@ -11,7 +11,8 @@ use super::named_definitions::{
     sealed, CapturedNamedDefinitions, NamedDefinitions, StoredDefinition,
 };
 use crate::SQLError;
-use std::num::{NonZeroU16, NonZeroU32};
+use std::num::NonZeroU32;
+use uqa_core::catalog_identity::ReplicationOriginNumber;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub const ORIGIN_NAME_INDEX: &str = "pg_replication_origin_roname_index";
@@ -19,10 +20,8 @@ pub const ORIGIN_NAME_INDEX: &str = "pg_replication_origin_roname_index";
 pub type ReplicationOrigins = NamedDefinitions<ReplicationOriginID>;
 pub type CapturedReplicationOrigins = CapturedNamedDefinitions<ReplicationOriginID>;
 
-/// The all-ones origin denotes a change that must not be replicated. Zero
-/// denotes a locally generated change. Neither can own a catalog row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ReplicationOriginID(NonZeroU16);
+pub struct ReplicationOriginID(ReplicationOriginNumber);
 
 impl ReplicationOriginID {
     /// The shared origin catalog stores names inline and measures UTF-8 bytes.
@@ -31,13 +30,17 @@ impl ReplicationOriginID {
     pub const NONE: &'static str = "none";
 
     pub fn from_oid(oid: u32) -> Option<Self> {
-        NonZeroU16::new(u16::try_from(oid).ok()?)
-            .filter(|id| id.get() != u16::MAX)
+        ReplicationOriginNumber::try_from(u16::try_from(oid).ok()?)
+            .ok()
             .map(Self)
     }
 
+    pub const fn number(self) -> ReplicationOriginNumber {
+        self.0
+    }
+
     pub fn oid(self) -> NonZeroU32 {
-        self.0.into()
+        self.0.oid()
     }
 
     pub fn valid_name(name: &str) -> bool {
@@ -86,7 +89,7 @@ impl ReplicationOrigins {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<Option<ReplicationOriginID>, SQLError> {
-        let limit = (self.len() + 1).min(usize::from(u16::MAX) - 1);
+        let limit = (self.len() + 1).min(usize::from(ReplicationOriginNumber::MAX));
         let bits = u64::BITS as usize;
         let words = limit.div_ceil(bits);
         let mut taken = ProductionVec::new(*control);

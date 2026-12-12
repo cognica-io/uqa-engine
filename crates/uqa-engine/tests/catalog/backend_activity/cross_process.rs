@@ -92,6 +92,17 @@ fn activity_client_process() {
                 }
                 std::fs::write(database.with_extension("released"), []).unwrap();
             }
+            "apply_origin" => {
+                owner
+                    .sql(
+                        "SELECT pg_replication_origin_session_setup('cross_process_feed');
+                     SELECT pg_replication_origin_xact_setup('9/B',now());
+                     INSERT INTO received VALUES (7)",
+                        &[],
+                    )
+                    .unwrap();
+                std::fs::write(database.with_extension("applied"), []).unwrap();
+            }
             "exit" => return,
             unexpected => panic!("unknown child command {unexpected}"),
         }
@@ -136,6 +147,15 @@ impl Client {
             );
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    fn finish(mut self, crash: bool) {
+        if crash {
+            self.0.kill().unwrap();
+        } else {
+            self.command("exit");
+        }
+        assert_eq!(self.0.wait().unwrap().success(), !crash);
     }
 
     fn command(&mut self, command: &str) {
@@ -247,17 +267,64 @@ fn observes_a_remote_backend_through_commit_disconnect_and_crash(
     let ended = &view(&observer)[0];
     assert_eq!(ended["backend_xid"], Value::Null);
     assert_eq!(ended["backend_xmin"], Value::Null);
-    if crash {
-        client.0.kill().unwrap();
-    } else {
-        client.command("exit");
-    }
-    assert_eq!(client.0.wait().unwrap().success(), !crash);
+    client.finish(crash);
     let departed = &view(&observer)[0];
     assert_eq!(departed["query"], ended["query"]);
     assert_eq!(departed["wait_event"], Value::Null);
     observer.sql("COMMIT", &[]).unwrap();
     assert!(view(&observer).is_empty());
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1, false)]
+#[case::sqlite_kv(2, false)]
+#[case::encrypted_sqlite(1, true)]
+fn replication_origin_claim_ends_with_its_backend_but_committed_progress_survives(
+    #[case] provider: usize,
+    #[case] encrypted: bool,
+    #[values(false, true)] crash: bool,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("origin.db");
+    let db = open_database(provider, &database, encrypted);
+    db.sql(
+        "CREATE ROLE reporter LOGIN;
+         CREATE TABLE received (id int);
+         SELECT pg_replication_origin_create('cross_process_feed')",
+        &[],
+    )
+    .unwrap();
+    let mut client = Client::start(provider, &database, encrypted);
+    client.wait_for(&database.with_extension("ready"));
+    client.command("apply_origin");
+    client.wait_for(&database.with_extension("applied"));
+
+    let attach = "SELECT pg_replication_origin_session_setup('cross_process_feed')";
+    let error = db.sql(attach, &[]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("55006"), "{error}");
+    let progress = |engine: &Engine| {
+        engine
+            .sql(
+                "SELECT local_lsn FROM pg_replication_origin_status
+             WHERE external_id='cross_process_feed' AND remote_lsn='9/B'
+             AND local_lsn>'0/0' AND (SELECT count(*) FROM received WHERE id=7)=1",
+                &[],
+            )
+            .unwrap()
+            .rows
+    };
+    let before = progress(&db);
+    assert_eq!(before.len(), 1);
+    client.finish(crash);
+    db.sql(attach, &[]).unwrap();
+    assert_eq!(progress(&db), before);
+    db.sql(
+        "SELECT pg_replication_origin_session_reset();
+            SELECT pg_replication_origin_drop('cross_process_feed')",
+        &[],
+    )
+    .unwrap();
+    assert!(progress(&db).is_empty());
 }
 
 fn check_remote_privileges(observer: &Engine, param: &[SQLParam]) {

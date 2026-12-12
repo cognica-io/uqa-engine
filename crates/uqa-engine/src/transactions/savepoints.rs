@@ -151,6 +151,7 @@ impl Engine {
                 .map_err(|err| Self::storage_tx_error("ROLLBACK TO SAVEPOINT", &err))?;
         }
         let mut cleanup_errors = Vec::new();
+        self.abort_origin_levels(frame, position + 1, &mut cleanup_errors);
         let savepoint = &frame.savepoints[position];
         self.restore_graph_transaction_overlay(&savepoint.session_snapshot);
         if let Some(snapshot) = savepoint.data_snapshot.as_ref() {

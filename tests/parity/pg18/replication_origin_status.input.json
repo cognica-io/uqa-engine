@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.oid, c.relname, c.relkind, c.reltype, t.typarray, c.relisshared, c.relpersistence, c.relhasindex, c.relhasrules, c.relrowsecurity FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_replication_origin_status'::regclass"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_replication_origin_status'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT oid,proname,prorettype,provolatile,proparallel,proisstrict,proretset,proleakproof,procost,prorows FROM pg_proc WHERE pronamespace='pg_catalog'::regnamespace AND (proname LIKE 'pg_replication_origin_%' OR proname='pg_show_replication_origin_status') ORDER BY oid"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT local_id, external_id, remote_lsn, local_lsn FROM pg_catalog.pg_replication_origin_status"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_show_replication_origin_status()"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE ROLE origin_reader"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT has_table_privilege('origin_reader', 'pg_replication_origin_status', 'SELECT')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT proname,has_function_privilege('origin_reader',oid,'EXECUTE') FROM pg_proc WHERE pronamespace='pg_catalog'::regnamespace AND (proname LIKE 'pg_replication_origin_%' OR proname='pg_show_replication_origin_status') ORDER BY oid"
+    },
+    {
+      "id": "q9",
+      "sql": "SET ROLE origin_reader"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT * FROM pg_replication_origin_status"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT * FROM pg_catalog.pg_show_replication_origin_status()"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT pg_replication_origin_session_is_setup()"
+    },
+    {
+      "id": "q13",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q14",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_show_replication_origin_status() TO origin_reader"
+    },
+    {
+      "id": "q15",
+      "sql": "SET ROLE origin_reader"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT * FROM pg_catalog.pg_show_replication_origin_status()"
+    },
+    {
+      "id": "q17",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q18",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_show_replication_origin_status() FROM origin_reader"
+    },
+    {
+      "id": "q19",
+      "sql": "DROP ROLE origin_reader"
+    }
+  ]
+}

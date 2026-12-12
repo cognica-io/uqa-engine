@@ -1,0 +1,660 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid, c.relname, c.relkind, c.reltype, t.typarray, c.relisshared, c.relpersistence, c.relhasindex, c.relhasrules, c.relrowsecurity FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_replication_origin_status'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "reltype",
+            "typarray",
+            "relisshared",
+            "relpersistence",
+            "relhasindex",
+            "relhasrules",
+            "relrowsecurity"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            16,
+            18,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "12343",
+              "pg_replication_origin_status",
+              "v",
+              "12345",
+              "12344",
+              "f",
+              "p",
+              "f",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_replication_origin_status'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "local_id",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "2",
+              "external_id",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "3",
+              "remote_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "4",
+              "local_lsn",
+              "3220",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,provolatile,proparallel,proisstrict,proretset,proleakproof,procost,prorows FROM pg_proc WHERE pronamespace='pg_catalog'::regnamespace AND (proname LIKE 'pg_replication_origin_%' OR proname='pg_show_replication_origin_status') ORDER BY oid",
+      "command_tags": [
+        "SELECT 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "proretset",
+            "proleakproof",
+            "procost",
+            "prorows"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            18,
+            18,
+            16,
+            16,
+            16,
+            700,
+            700
+          ],
+          "rows": [
+            [
+              "6003",
+              "pg_replication_origin_create",
+              "26",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6004",
+              "pg_replication_origin_drop",
+              "2278",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6005",
+              "pg_replication_origin_oid",
+              "26",
+              "s",
+              "s",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6006",
+              "pg_replication_origin_session_setup",
+              "2278",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6007",
+              "pg_replication_origin_session_reset",
+              "2278",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6008",
+              "pg_replication_origin_session_is_setup",
+              "16",
+              "v",
+              "r",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6009",
+              "pg_replication_origin_session_progress",
+              "3220",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6010",
+              "pg_replication_origin_xact_setup",
+              "2278",
+              "v",
+              "r",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6011",
+              "pg_replication_origin_xact_reset",
+              "2278",
+              "v",
+              "r",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6012",
+              "pg_replication_origin_advance",
+              "2278",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6013",
+              "pg_replication_origin_progress",
+              "3220",
+              "v",
+              "u",
+              "t",
+              "f",
+              "f",
+              "1",
+              "0"
+            ],
+            [
+              "6014",
+              "pg_show_replication_origin_status",
+              "2249",
+              "v",
+              "r",
+              "f",
+              "t",
+              "f",
+              "1",
+              "100"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT local_id, external_id, remote_lsn, local_lsn FROM pg_catalog.pg_replication_origin_status",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT * FROM pg_show_replication_origin_status()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE ROLE origin_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT has_table_privilege('origin_reader', 'pg_replication_origin_status', 'SELECT')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT proname,has_function_privilege('origin_reader',oid,'EXECUTE') FROM pg_proc WHERE pronamespace='pg_catalog'::regnamespace AND (proname LIKE 'pg_replication_origin_%' OR proname='pg_show_replication_origin_status') ORDER BY oid",
+      "command_tags": [
+        "SELECT 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "has_function_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_replication_origin_create",
+              "f"
+            ],
+            [
+              "pg_replication_origin_drop",
+              "f"
+            ],
+            [
+              "pg_replication_origin_oid",
+              "f"
+            ],
+            [
+              "pg_replication_origin_session_setup",
+              "f"
+            ],
+            [
+              "pg_replication_origin_session_reset",
+              "f"
+            ],
+            [
+              "pg_replication_origin_session_is_setup",
+              "f"
+            ],
+            [
+              "pg_replication_origin_session_progress",
+              "f"
+            ],
+            [
+              "pg_replication_origin_xact_setup",
+              "f"
+            ],
+            [
+              "pg_replication_origin_xact_reset",
+              "f"
+            ],
+            [
+              "pg_replication_origin_advance",
+              "f"
+            ],
+            [
+              "pg_replication_origin_progress",
+              "f"
+            ],
+            [
+              "pg_show_replication_origin_status",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SET ROLE origin_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin_status",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_replication_origin_status",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_show_replication_origin_status()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_show_replication_origin_status",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_is_setup()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_replication_origin_session_is_setup",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_show_replication_origin_status() TO origin_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SET ROLE origin_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_show_replication_origin_status()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_show_replication_origin_status() FROM origin_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "DROP ROLE origin_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    }
+  ]
+}

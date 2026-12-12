@@ -23,6 +23,7 @@ pub mod active_io;
 pub mod activity;
 pub mod configuration;
 pub(crate) mod cumulative_statistics;
+pub mod origin_status;
 use cumulative_statistics::relations::RelationView;
 mod identity_claims;
 mod locks;
@@ -175,6 +176,18 @@ fn select_relation_rows(
     let context = projection.context;
     let catalog = projection.catalog;
     let resolution = projection.resolution;
+    if let Some(view) = relation.configuration_view() {
+        return configuration::rows(projection.session, view).map(CatalogRows::Stream);
+    }
+    if let Some(view) = relation.progress_view() {
+        return progress::rows(context, catalog, view).map(CatalogRows::Materialized);
+    }
+    if let Some(view) = relation.activity_view() {
+        return activity::rows(projection, view).map(CatalogRows::Materialized);
+    }
+    if let Some(view) = relation.shared_memory_view() {
+        return shared_memory::rows(context, view).map(CatalogRows::Materialized);
+    }
     let output = CatalogOutput(*context);
     Ok(CatalogRows::Materialized(match relation {
         VirtualRelation::InformationSchemaCatalogName
@@ -229,40 +242,14 @@ fn select_relation_rows(
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(projection.session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(projection.session)?,
         VirtualRelation::PgLocks => locks::rows(context)?,
-        VirtualRelation::PgStatActivity
-        | VirtualRelation::PgStatSSL
-        | VirtualRelation::PgStatGSSAPI => activity::rows(projection, relation)?,
-        VirtualRelation::PgStatProgressCopy
-        | VirtualRelation::PgStatProgressAnalyze
-        | VirtualRelation::PgStatProgressCluster
-        | VirtualRelation::PgStatProgressVacuum
-        | VirtualRelation::PgStatProgressCreateIndex
-        | VirtualRelation::PgStatProgressBaseBackup => progress::rows(
-            context,
-            catalog,
-            relation.progress_view().expect("progress relation"),
-        )?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
-        VirtualRelation::PgConfig
-        | VirtualRelation::PgFileSettings
-        | VirtualRelation::PgHBAFileRules
-        | VirtualRelation::PgIdentFileMappings => {
-            return configuration::rows(
-                projection.session,
-                relation.configuration_view().expect("configuration view"),
-            )
-            .map(CatalogRows::Stream);
-        }
         VirtualRelation::PgBackendMemoryContexts => {
             super::backend_memory::catalog_rows(projection.session)?
         }
-        VirtualRelation::PgAIOs => return active_io::rows(context).map(CatalogRows::Stream),
-        VirtualRelation::PgShmemAllocations | VirtualRelation::PgShmemAllocationsNUMA => {
-            shared_memory::rows(
-                context,
-                relation.shared_memory_view().expect("shared memory view"),
-            )?
+        VirtualRelation::PgReplicationOriginStatus => {
+            return origin_status::rows(context).map(CatalogRows::Stream)
         }
+        VirtualRelation::PgAIOs => return active_io::rows(context).map(CatalogRows::Stream),
         VirtualRelation::PgCursors => cursors::rows(projection.session),
         VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),

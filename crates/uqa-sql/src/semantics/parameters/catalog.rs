@@ -23,6 +23,10 @@ pub const TRACK_COUNTS_SETTING: &str = "track_counts";
 pub const TRACK_COUNTS_DEFAULT: bool = true;
 pub const TRACK_ACTIVITIES_SETTING: &str = "track_activities";
 pub const TRACK_ACTIVITIES_DEFAULT: bool = true;
+pub const MAX_ACTIVE_REPLICATION_ORIGINS_SETTING: &str = "max_active_replication_origins";
+pub const DEFAULT_MAX_ACTIVE_REPLICATION_ORIGINS: i32 = 10;
+// PostgreSQL limits MAX_BACKENDS to the buffer reference count width (storage/procnumber.h).
+const MAX_BACKENDS: i32 = (1 << 18) - 1;
 pub const TRACK_ACTIVITY_QUERY_SIZE: i32 = 1024;
 pub const TRACK_ACTIVITY_QUERY_SIZE_SETTING: &str = "track_activity_query_size";
 
@@ -369,6 +373,15 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Resource Usage / Memory",
         "Sets the maximum memory to be used for maintenance operations.",
         Some("This includes operations such as VACUUM and CREATE INDEX."),
+        ParameterFlags::NONE,
+    ),
+    define(
+        MAX_ACTIVE_REPLICATION_ORIGINS_SETTING,
+        ParameterKind::Integer { boot: DEFAULT_MAX_ACTIVE_REPLICATION_ORIGINS, min: 0, max: MAX_BACKENDS, unit: None },
+        ParameterContext::Postmaster,
+        "Replication / Subscribers",
+        "Sets the maximum number of active replication origins.",
+        None,
         ParameterFlags::NONE,
     ),
     define(

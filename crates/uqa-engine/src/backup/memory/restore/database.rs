@@ -212,6 +212,18 @@ impl<'a> Input<'a> {
 }
 
 impl Candidate {
+    fn finish_catalogs(&mut self) -> StorageBackendResult<()> {
+        if let Some(catalogs) = self.catalogs.take() {
+            *self
+                .storage
+                .memory_origin_log
+                .as_deref()
+                .expect("private memory destination")
+                .write() = catalogs.finish()?;
+        }
+        Ok(())
+    }
+
     fn read(
         mut self,
         address: &DecodedMemoryImageAddress,
@@ -225,9 +237,7 @@ impl Candidate {
             let complete = self.read_catalog(*slot, reader, decode, control)?;
             return Ok((self, complete));
         }
-        if let Some(catalogs) = self.catalogs.take() {
-            catalogs.finish()?;
-        }
+        self.finish_catalogs()?;
         match address {
             DecodedMemoryImageAddress::MultiXact(id) => {
                 let input = match self.multi_xact.as_mut() {
@@ -386,9 +396,7 @@ impl Candidate {
         mut header: MemoryImageHeader,
         control: &StorageReadControl,
     ) -> StorageBackendResult<MemoryState> {
-        if let Some(catalogs) = self.catalogs {
-            catalogs.finish()?;
-        }
+        self.finish_catalogs()?;
         if let Some(table) = self.table {
             let (name, table) = table.finish(&self.storage, control)?;
             self.tables = self.tables.add_table(name, table)?;

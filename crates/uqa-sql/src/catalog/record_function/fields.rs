@@ -58,6 +58,13 @@ macro_rules! record {
 }
 pub(in crate::catalog) use record;
 
+pub const REPLICATION_ORIGIN_STATUS: Fields = record!(6014, "pg_show_replication_origin_status";
+    "local_id" => Oid(Oid),
+    "external_id" => Text(Text),
+    "remote_lsn" => LogSequenceNumber(LogSequenceNumber),
+    "local_lsn" => LogSequenceNumber(LogSequenceNumber),
+);
+
 pub const ACTIVE_IO: Fields = record!(6399, "pg_get_aios";
     "pid" => Integer(Int4),
     "io_id" => Integer(Int4),

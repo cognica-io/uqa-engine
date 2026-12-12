@@ -273,6 +273,7 @@ impl Engine {
             &mut cleanup_errors,
         );
         if let Some(frame) = stack.last_mut() {
+            self.abort_origin_levels(frame, frame.savepoints.len(), &mut cleanup_errors);
             if let Some(savepoint) = frame.savepoints.last().filter(|_| !backend_aborted) {
                 frame
                     .prepared_changes

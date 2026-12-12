@@ -12,6 +12,7 @@ use super::{
     TransactionIntent, TransactionStatus,
 };
 use crate::notifications::NotificationCommitGuard;
+use uqa_execution::catalog::replication_origins::{progress, OriginRegistry};
 use uqa_execution::row_locks::{
     temporary_roles::TemporaryRolePublication, RowChangePreparation, RowChangePublication,
 };
@@ -19,6 +20,7 @@ use uqa_storage::mvcc::TransactionOutcome;
 
 // Drop temporary additions before the notification and row-publication guards are released.
 struct TransactionPublication<'a> {
+    origin: Option<progress::Publication<'a>>,
     temporary_roles: Option<TemporaryRolePublication<'a>>,
     notifications: Option<NotificationCommitGuard<'a>>,
     changes: Option<RowChangePublication<'a>>,
@@ -30,22 +32,16 @@ impl Engine {
         stack: &mut Vec<TransactionFrame>,
         deferred_constraints_validated: bool,
     ) -> Result<(), SQLError> {
-        let storage_savepoint = stack
+        let frame = stack
             .last()
-            .ok_or_else(|| SQLError::Internal("COMMIT without an open transaction".into()))?
-            .storage_savepoint;
-        let resolving = matches!(
-            stack.last().map(|frame| frame.status),
-            Some(TransactionStatus::CommitPending(_))
-        );
+            .ok_or_else(|| SQLError::Internal("COMMIT without an open transaction".into()))?;
+        let storage_savepoint = frame.storage_savepoint;
+        let resolving = matches!(frame.status, TransactionStatus::CommitPending(_));
         if !deferred_constraints_validated && storage_savepoint.is_none() && !resolving {
             return Err(SQLError::Internal(
                 "outer COMMIT skipped deferred-constraint preparation".into(),
             ));
         }
-        let frame = stack
-            .last()
-            .ok_or_else(|| SQLError::Internal("COMMIT without an open transaction".into()))?;
         let read_only = frame.intent == TransactionIntent::ReadOnly;
         let statistics_changes =
             (storage_savepoint.is_none() && !resolving).then(|| frame.statistics_changes.clone());
@@ -66,7 +62,11 @@ impl Engine {
             }
         }
         if storage_savepoint.is_none() && !resolving {
-            if let Err(error) = self.prepare_commit_records(&mut publication, preparation.is_some())
+            let xid = stack
+                .first()
+                .and_then(|frame| frame.xid_levels.first()?.as_ref()?.assigned_xid());
+            if let Err(error) =
+                self.prepare_commit_records(&mut publication, preparation.is_some(), xid)
             {
                 drop(publication);
                 return Err(self.recover_failed_transaction_finish(stack, false, error));
@@ -112,6 +112,9 @@ impl Engine {
                 ));
             }
         }
+        if let Some(progress) = publication.origin.take() {
+            progress.commit();
+        }
         if let Some(temporary_roles) = publication.temporary_roles.take() {
             temporary_roles.commit();
         }
@@ -155,7 +158,13 @@ impl Engine {
         &'a self,
         publication: &mut TransactionPublication<'a>,
         serialized: bool,
+        xid: Option<u32>,
     ) -> Result<(), SQLError> {
+        if let Some(xid) = xid {
+            publication.origin = self
+                .origin_progress()
+                .prepare(xid, self.storage.catalog.as_deref())?;
+        }
         // Notification and temporary-catalog publication retain their established lock ordering. Ordinary data commits release the snapshot gate while preparing immutable records; the writer guard protects settled statistics counters.
         let admit_readers = serialized
             && publication.notifications.is_none()
@@ -254,6 +263,7 @@ impl Engine {
             None
         };
         Ok(TransactionPublication {
+            origin: None,
             temporary_roles,
             notifications: notification_commit,
             changes: change_publication,
@@ -384,7 +394,8 @@ impl Engine {
                 Err(error) => return error,
             };
         let outer_notification_transaction = !stack.is_empty();
-        for frame in stack.iter_mut() {
+        for frame in stack.iter_mut().rev() {
+            self.abort_origin_levels(frame, 0, &mut cleanup_errors);
             frame.abort_relation_writes(&self.session.cumulative, &self.statistics.cumulative);
         }
         stack.clear();
@@ -574,27 +585,51 @@ impl Engine {
         Some(Self::pending_completion_error(transaction, error))
     }
 
+    /// Each aborted subtransaction with an assigned XID has its own completion
+    /// record. Unwinding must finish even when the failing command was cancelled.
+    pub(super) fn abort_origin_levels(
+        &self,
+        frame: &TransactionFrame,
+        first: usize,
+        errors: &mut Vec<String>,
+    ) {
+        let mut xids = frame
+            .xid_levels
+            .iter()
+            .skip(first)
+            .rev()
+            .flatten()
+            .filter_map(crate::row_locks::TransactionLock::assigned_xid)
+            .peekable();
+        if xids.peek().is_none() {
+            return;
+        }
+        let cleanup = uqa_core::CancellationToken::new();
+        let progress = progress::Progress {
+            cancel: &cleanup,
+            ..self.origin_progress()
+        };
+        for xid in xids {
+            if let Err(error) = progress.abort(xid) {
+                errors.push(format!("replication origin rollback: {error}"));
+            }
+        }
+    }
+
     pub(super) fn rollback_transaction_frame(
         &self,
         stack: &mut Vec<TransactionFrame>,
     ) -> Result<(), SQLError> {
-        let nontransactional_sequence_values = stack
+        let frame = stack
             .last()
-            .map(|frame| {
-                frame
-                    .nontransactional_sequence_values
-                    .read()
-                    .values()
-                    .clone()
-            })
-            .unwrap_or_default();
-        let storage_savepoint = stack
-            .last()
-            .ok_or_else(|| SQLError::Internal("ROLLBACK without an open transaction".into()))?
-            .storage_savepoint;
-        let backend_aborted = stack
-            .last()
-            .is_some_and(|frame| frame.status == TransactionStatus::FailedBackendAborted);
+            .ok_or_else(|| SQLError::Internal("ROLLBACK without an open transaction".into()))?;
+        let nontransactional_sequence_values = frame
+            .nontransactional_sequence_values
+            .read()
+            .values()
+            .clone();
+        let storage_savepoint = frame.storage_savepoint;
+        let backend_aborted = frame.status == TransactionStatus::FailedBackendAborted;
         self.rollback_backend_transaction_frame(stack, storage_savepoint, backend_aborted)?;
         let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("ROLLBACK lost its checked transaction frame".into())
@@ -603,6 +638,7 @@ impl Engine {
         let session_snapshot = frame.session_snapshot.clone();
         self.restore_graph_transaction_overlay(&session_snapshot);
         let mut cleanup_errors = Vec::new();
+        self.abort_origin_levels(frame, 0, &mut cleanup_errors);
         if let Some(snapshot) = frame.data_snapshot.as_ref() {
             if let Err(error) = self.restore_transaction_data(snapshot) {
                 cleanup_errors.push(format!("memory restore: {error}"));

@@ -32,6 +32,11 @@ pub(super) fn attach(
         );
         CREATE INDEX IF NOT EXISTS lock_subtransactions_root ON lock_subtransactions(root);
         CREATE INDEX IF NOT EXISTS lock_subtransactions_backend ON lock_subtransactions(backend_number);
+        CREATE TABLE IF NOT EXISTS lock_backend_origins (
+            backend_number INTEGER PRIMARY KEY, origin INTEGER NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS retire_backend_origin AFTER DELETE ON lock_backends
+        BEGIN DELETE FROM lock_backend_origins WHERE backend_number=OLD.backend_number; END;
         CREATE TABLE IF NOT EXISTS lock_backend_xids (
             backend_number INTEGER PRIMARY KEY, xid INTEGER NOT NULL
         );
@@ -112,6 +117,55 @@ impl Backend {
 }
 
 impl FileLockCoordinator {
+    pub(in crate::row_locks) fn select_origin(
+        &self,
+        session: u64,
+        origin: Option<u16>,
+    ) -> Result<(), String> {
+        let state = self.state.lock();
+        let connection = state.relation_identities.connection();
+        let (slot, generation) = state.rows.attachment();
+        let number: u32 = connection.query_row(
+            "SELECT backend_number FROM lock_backends WHERE native_pid=?1 AND session=?2 AND owner_slot=?3 AND owner_generation=?4",
+            params![std::process::id(), session.cast_signed(), slot, generation],
+            |row| row.get(0),
+        ).map_err(registry_error)?;
+        if let Some(id) = origin {
+            connection.execute(
+                "INSERT INTO lock_backend_origins(backend_number,origin) VALUES(?1,?2)",
+                params![number, id],
+            )
+        } else {
+            connection.execute(
+                "DELETE FROM lock_backend_origins WHERE backend_number=?1",
+                [number],
+            )
+        }
+        .map_err(registry_error)?;
+        Ok(())
+    }
+
+    pub(in crate::row_locks) fn origin_owner(&self, origin: u16) -> Result<Option<i32>, String> {
+        let mut state = self.state.lock();
+        let owners = {
+            let mut query = state.relation_identities.connection().prepare_cached(
+                "SELECT b.pid,b.native_pid,b.owner_slot,b.owner_generation,b.session
+                 FROM lock_backend_origins o JOIN lock_backends b USING (backend_number) WHERE o.origin=?1"
+            ).map_err(registry_error)?;
+            let rows = query
+                .query_map([origin], Backend::from_row)
+                .map_err(registry_error)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(registry_error)?
+        };
+        for candidate in owners {
+            if let Some(owner) = self.live_backend(&mut state, Some(candidate))? {
+                return Ok(Some(owner.pid));
+            }
+        }
+        Ok(None)
+    }
+
     pub(super) fn register_backend_xid(&self, session: u64, xid: u32) -> Result<(), String> {
         let state = self.state.lock();
         let count = state
