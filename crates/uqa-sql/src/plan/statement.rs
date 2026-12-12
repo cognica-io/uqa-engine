@@ -348,6 +348,7 @@ impl UnifiedPlan {
                 skip_locked,
             })),
             Statement::Vacuum(vacuum) => Self::Command(Box::new(CommandPlan::Vacuum(vacuum))),
+            Statement::Cluster(cluster) => Self::Command(Box::new(CommandPlan::Cluster(cluster))),
             Statement::LockTable(lock) => Self::Command(Box::new(CommandPlan::LockTable(lock))),
             Statement::Truncate {
                 tables,
@@ -644,6 +645,7 @@ impl CommandPlan {
                 "Analyze"
             }
             Self::Vacuum(_) => "Vacuum",
+            Self::Cluster(_) => "Cluster",
             Self::LockTable(_) => "LockTable",
             Self::Truncate { .. } => "Truncate",
             Self::Transaction(_) => "Transaction",

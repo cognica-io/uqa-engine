@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Added `CLUSTER`, `ALTER TABLE ... CLUSTER ON`, and `ALTER TABLE ... SET WITHOUT CLUSTER`. The `pg_stat_progress_cluster` view reports heap copies and index rebuilds for `CLUSTER` and `VACUUM FULL`.
+
+### Fixed
+
+- Rebuild expression indexes after copying all rows during a full heap rewrite. Each index now sees the complete replacement heap.
+
 ## [0.7.5] - 2026-12-11
 
 This release adds row security policies, SQL large objects and event triggers for login and DDL. Progress views expose active maintenance, index builds, COPY operations and full or incremental backups. Before upgrading a persistent database, close all processes using it and retain a consistent copy. [Upgrade from 0.7.0](https://github.com/cognica-io/uqa-engine/blob/v0.7.5/docs/manual/reference/10-upgrading.md#075)

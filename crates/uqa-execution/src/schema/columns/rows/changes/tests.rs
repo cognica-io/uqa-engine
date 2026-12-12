@@ -17,7 +17,7 @@ struct Fixture {
 }
 
 impl RewriteRowChanges for Fixture {
-    fn storage_generation(&self, table: &str) -> Result<[u8; 16], SQLError> {
+    fn row_generation(&self, table: &str) -> Result<[u8; 16], SQLError> {
         match table {
             "target" => Ok(TABLE),
             _ => Err(SQLError::UnknownTable(table.into())),
@@ -102,7 +102,7 @@ fn surviving_changes_after_the_marker_keep_the_latest_presence() {
     let rows = capture_since(
         &owner,
         start,
-        owner.storage_generation("target").unwrap(),
+        owner.row_generation("target").unwrap(),
         &memory,
         &cancellation,
     )

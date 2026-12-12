@@ -727,6 +727,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::AnalyzeTargets(_)
         | CommandPlan::AnalyzeWithOptions { .. }
         | CommandPlan::Vacuum(_)
+        | CommandPlan::Cluster(_)
         | CommandPlan::LockTable(_)
         | CommandPlan::Truncate { .. }
         | CommandPlan::Transaction(_)

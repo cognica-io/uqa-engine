@@ -27,6 +27,12 @@ pub(crate) struct IndexBuildKeys {
     pushed: i64,
 }
 
+struct OrderedKeys<'a> {
+    sorted: Sort<'a>,
+    keys: Vec<SortKey>,
+    types: crate::relational::SortKeyTypes,
+}
+
 impl IndexBuildKeys {
     /// Preserve the index declaration through both run sorting and duplicate comparison.
     pub(crate) fn for_index<'a>(
@@ -132,18 +138,16 @@ impl IndexBuildKeys {
         }
     }
 
-    /// Sort the keys, which fails on a comparison that fails, and find the key a unique build reports as duplicated: the key of the first row, in the order the rows were pushed, that repeats the key of an earlier row. A key holding a NULL repeats nothing unless NULLs are not distinct.
-    pub(crate) fn first_duplicate(
+    fn ordered<'a>(
         self,
-        unique: bool,
-        nulls_not_distinct: bool,
-        catalog: Option<&(dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
-    ) -> Result<Option<Vec<Value>>, SQLError> {
+        declared: &[IndexColumnOrder],
+        catalog: Option<&'a (dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
+    ) -> Result<OrderedKeys<'a>, SQLError> {
         let width = self.width;
         let column = |index| SortKey {
             expr: ScalarExpr::InternalColumn(self.relation.column(index)),
-            descending: false,
-            nulls_first: Some(false),
+            descending: declared.get(index).is_some_and(|key| key.descending),
+            nulls_first: Some(declared.get(index).is_some_and(|key| key.nulls_first)),
         };
         let keys = (0..width).map(column).collect::<Vec<_>>();
         let evaluator = std::sync::Arc::new(evaluator::IndexKeyEvaluator(catalog));
@@ -160,6 +164,51 @@ impl IndexBuildKeys {
             self.budget,
         );
         sorted.open().map_err(physical_exec_error)?;
+        Ok(OrderedKeys {
+            sorted,
+            keys,
+            types,
+        })
+    }
+
+    /// Consume heap offsets in the selected index's SQL order, retaining input order for ties.
+    pub(crate) fn visit_order(
+        self,
+        declared: &[IndexColumnOrder],
+        catalog: Option<&(dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
+        mut visit: impl FnMut(usize) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let width = self.width;
+        let mut sorted = self.ordered(declared, catalog)?.sorted;
+        while let Some(batch) = sorted.next().map_err(physical_exec_error)? {
+            for row in batch.rows {
+                let Some(Value::Int(position)) = row.value(width) else {
+                    return Err(SQLError::Internal(
+                        "index build key lost its position".into(),
+                    ));
+                };
+                visit(
+                    usize::try_from(*position)
+                        .map_err(|error| SQLError::Internal(error.to_string()))?,
+                )?;
+            }
+        }
+        sorted.close().map_err(physical_exec_error)
+    }
+
+    /// Sort the keys, which fails on a comparison that fails, and find the key a unique build reports as duplicated: the key of the first row, in the order the rows were pushed, that repeats the key of an earlier row. A key holding a NULL repeats nothing unless NULLs are not distinct.
+    pub(crate) fn first_duplicate(
+        self,
+        unique: bool,
+        nulls_not_distinct: bool,
+        catalog: Option<&(dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
+    ) -> Result<Option<Vec<Value>>, SQLError> {
+        let width = self.width;
+        let OrderedKeys {
+            mut sorted,
+            keys,
+            types,
+        } = self.ordered(&[], catalog)?;
         let mut previous: Option<PhysicalRow> = None;
         let mut repeated = false;
         let mut first: Option<(i64, Vec<Value>)> = None;

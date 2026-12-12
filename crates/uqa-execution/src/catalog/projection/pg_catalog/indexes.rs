@@ -284,7 +284,7 @@ pub fn build_pg_index(
             ("indisprimary", bool_value(index.primary)),
             ("indisexclusion", bool_value(false)),
             ("indimmediate", bool_value(true)),
-            ("indisclustered", bool_value(false)),
+            ("indisclustered", bool_value(index.definition.clustered)),
             ("indisvalid", bool_value(true)),
             ("indcheckxmin", bool_value(false)),
             ("indisready", bool_value(true)),

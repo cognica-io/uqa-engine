@@ -286,12 +286,12 @@ impl Engine {
         )
     }
 
-    pub(super) fn rebuild_persistent_value_indexes(
+    pub(super) fn rebuild_value_indexes(
         &self,
         table_name: &str,
         table: &TableState,
         fields: &[ValueIndexKey],
-        backend: &dyn uqa_storage::PersistentStorageBackend,
+        backend: Option<&dyn uqa_storage::PersistentStorageBackend>,
         target: Option<(&ValueIndexKey, &dyn IndexBuildProgress)>,
     ) -> StorageBackendResult<()> {
         if fields.is_empty() {
@@ -303,12 +303,14 @@ impl Engine {
         let ids = table.document_store.read().doc_ids()?;
         let values =
             self.project_value_index_rows_many(table, table_name, fields, &ids, progress)?;
-        let replacements = fields
-            .iter()
-            .zip(&values)
-            .map(|(field, values)| (field, values.as_slice()))
-            .collect::<Vec<_>>();
-        backend.replace_btree_indexes(table_name, &replacements)?;
+        if let Some(backend) = backend {
+            let replacements = fields
+                .iter()
+                .zip(&values)
+                .map(|(field, values)| (field, values.as_slice()))
+                .collect::<Vec<_>>();
+            backend.replace_btree_indexes(table_name, &replacements)?;
+        }
         let carried = self.value_index_carried_fields(table_name, table)?;
         let mut indexes = table.value_indexes.write();
         for (field, values) in fields.iter().zip(values) {

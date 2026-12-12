@@ -158,6 +158,7 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
         | CommandPlan::AnalyzeWithOptions { .. } => CommandTag::Analyze,
         CommandPlan::LockTable(_) => CommandTag::LockTable,
         CommandPlan::Vacuum(_) => CommandTag::Vacuum,
+        CommandPlan::Cluster(_) => CommandTag::Cluster,
         CommandPlan::Truncate { .. } => CommandTag::TruncateTable,
         CommandPlan::DeclareCursor { .. } => CommandTag::DeclareCursor,
         CommandPlan::CloseCursor { name } => {

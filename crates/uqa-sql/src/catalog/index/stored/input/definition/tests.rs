@@ -50,6 +50,7 @@ fn fixture() -> IndexDefinition {
         )))))),
         unique: true,
         nulls_not_distinct: true,
+        clustered: true,
     }
 }
 

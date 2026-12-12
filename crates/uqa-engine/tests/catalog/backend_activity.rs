@@ -15,10 +15,70 @@ mod cross_process;
 mod analyze_progress;
 #[path = "backend_activity/base_backup_progress.rs"]
 mod base_backup_progress;
+#[path = "backend_activity/cluster_progress.rs"]
+mod cluster_progress;
 #[path = "backend_activity/create_index_progress.rs"]
 mod create_index_progress;
 #[path = "backend_activity/vacuum_progress.rs"]
 mod vacuum_progress;
+
+fn pause_next_index_key(
+    worker: &uqa_engine::Engine,
+    sampler: Option<&uqa_engine::Engine>,
+) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+    use std::sync::{mpsc, Arc, Mutex};
+    use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
+    let (entered, paused) = mpsc::channel();
+    let (sample, sampled) = mpsc::sync_channel(1);
+    let observer = sampler.map(|db| Value::Int(i64::from(db.backend_process_id())));
+    let receiver = Arc::new(Mutex::new(None::<mpsc::Receiver<()>>));
+    let resume = Arc::clone(&receiver);
+    let pid = Value::Int(i64::from(worker.backend_process_id()));
+    worker
+        .register_scalar_function_with_options(
+            "pause_index_row",
+            SQLFunctionOptions::read_only(SQLFunctionVolatility::Immutable),
+            move |args: &[Value]| {
+                // The statistics worker shares the function registry and can sample the same expression.
+                if args[1] == pid {
+                    let armed = resume.lock().unwrap().take();
+                    if let Some(resume) = armed {
+                        let _ = entered.send(());
+                        resume
+                            .recv_timeout(std::time::Duration::from_secs(60))
+                            .expect("release index build");
+                    }
+                } else if observer.as_ref() == Some(&args[1]) {
+                    let _ = sample.try_send(());
+                }
+                Ok(args[0].clone())
+            },
+        )
+        .unwrap();
+    worker
+        .sql(
+            "CREATE TABLE target(k integer PRIMARY KEY);
+        INSERT INTO target SELECT i FROM generate_series(1,64) AS g(i);
+        CREATE FUNCTION gated_key(i integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$
+        BEGIN PERFORM pause_index_row(i,pg_backend_pid()); RETURN i; END $$",
+            &[],
+        )
+        .unwrap();
+    if sampler.is_some() {
+        worker
+            .sql("CREATE INDEX target_gate ON target(gated_key(k))", &[])
+            .unwrap();
+    }
+    let (release, resume) = mpsc::channel();
+    *receiver.lock().unwrap() = Some(resume);
+    if let Some(sampler) = sampler {
+        sampler.sql("ANALYZE target", &[]).unwrap();
+        sampled
+            .try_recv()
+            .expect("statistics sampled the same index expression in another backend");
+    }
+    (paused, release)
+}
 
 #[rstest::rstest]
 #[case::memory(0)]

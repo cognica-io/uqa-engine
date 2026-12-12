@@ -871,6 +871,7 @@ impl VirtualRelation {
             }
             Self::PgStatProgressCopy
             | Self::PgStatProgressAnalyze
+            | Self::PgStatProgressCluster
             | Self::PgStatProgressVacuum
             | Self::PgStatProgressCreateIndex
             | Self::PgStatProgressBaseBackup => {

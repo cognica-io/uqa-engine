@@ -12,13 +12,16 @@ use std::sync::Arc;
 use uqa_execution::{
     catalog::activity::CommandProgress,
     maintenance::{
+        cluster,
         heap::{HeapRetirementView, HeapVisibility, VacuumHeap, VacuumProgress},
+        rewrite,
         scan::ScanProgress,
     },
 };
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::backend_progress::{
+        cluster::Command,
         vacuum::{Parameter, Phase},
         ProgressCommand,
     },
@@ -122,34 +125,19 @@ impl Engine {
         name: &str,
         options: &VacuumOptions,
     ) -> StorageBackendResult<()> {
+        if options.full() {
+            return self.rewrite_table(name, None);
+        }
         let table = self
             .require_table(name)
             .map_err(|error| StorageBackendError::backend("resolve VACUUM relation", error))?;
-        let retained = self
-            .query_retention_control()
-            .map_err(|error| StorageBackendError::backend("VACUUM resources", error))?;
-        let limit = self
-            .session
-            .kilobyte_setting_bytes(MAINTENANCE_WORK_MEM_SETTING)
-            .map_err(|error| StorageBackendError::backend("VACUUM memory setting", error))?;
-        let reads = retained.with_memory_limit(limit);
-        // A rewrite replaces every index. All dead index references must be retired before their heap slots are released.
-        let (index_cleanup, progress) = if options.full() {
-            (IndexCleanup::On, None)
-        } else {
-            (
-                options.index_cleanup,
-                SessionVacuumProgress::begin(
-                    &self.session,
-                    table.relation_oids().relation,
-                    &reads,
-                )?,
-            )
-        };
+        let reads = self.maintenance_reads()?;
+        let progress =
+            SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?;
         let rows = self.collect_vacuum_heap(
             name,
             &table,
-            index_cleanup,
+            options.index_cleanup,
             progress
                 .as_ref()
                 .map(|observer| observer as &dyn VacuumProgress),
@@ -157,14 +145,76 @@ impl Engine {
         )?;
         self.prepare_storage_maintenance_writer()?;
         self.reclaim_heap_retirements(&table, &reads)?;
-        if options.full() {
-            uqa_execution::maintenance::rewrite_full_vacuum_table(
-                &self.vacuum_execution_context(),
-                name,
-            )
-        } else {
-            self.record_relation_population(name, &table, rows, &reads)
+        self.record_relation_population(name, &table, rows, &reads)
+    }
+
+    fn maintenance_reads(&self) -> StorageBackendResult<StorageReadControl> {
+        let retained = self
+            .query_retention_control()
+            .map_err(|error| StorageBackendError::backend("heap maintenance resources", error))?;
+        let limit = self
+            .session
+            .kilobyte_setting_bytes(MAINTENANCE_WORK_MEM_SETTING)
+            .map_err(|error| {
+                StorageBackendError::backend("heap maintenance memory setting", error)
+            })?;
+        Ok(retained.with_memory_limit(limit))
+    }
+
+    pub(crate) fn cluster_heap(
+        &self,
+        index: &cluster::Index,
+        verbose: bool,
+    ) -> StorageBackendResult<()> {
+        if verbose {
+            self.push_sql_notice(index.scan_notice());
         }
+        self.rewrite_table(&index.table, Some(index))
+    }
+
+    fn rewrite_table(
+        &self,
+        name: &str,
+        index: Option<&cluster::Index>,
+    ) -> StorageBackendResult<()> {
+        let table = self
+            .require_table(name)
+            .map_err(|error| StorageBackendError::backend("resolve rewrite relation", error))?;
+        let reads = self.maintenance_reads()?;
+        let command = if index.is_some() {
+            Command::Cluster
+        } else {
+            Command::VacuumFull
+        };
+        let activity = self
+            .session
+            .begin_progress(rewrite::begin(command, table.relation_oids().relation));
+        self.prepare_storage_maintenance_writer()?;
+        if let Some(index) = index {
+            index
+                .mark(&self.index_registry_context())
+                .map_err(|error| StorageBackendError::backend("select clustering index", error))?;
+        }
+        let blocks = self.table_heap_blocks(&table, &reads)?;
+        rewrite::rewrite_heap(
+            &self.vacuum_execution_context(),
+            name,
+            blocks,
+            &reads,
+            index.map(|index| {
+                (
+                    index,
+                    self.constraint_execution_context()
+                        .index_expressions()
+                        .with_control(reads.production_control()),
+                )
+            }),
+            |event| {
+                if let Some(activity) = &activity {
+                    activity.update(|report| event.publish(report));
+                }
+            },
+        )
     }
 
     fn collect_vacuum_heap(

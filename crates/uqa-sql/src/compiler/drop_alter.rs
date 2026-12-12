@@ -405,6 +405,10 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     cmd.subtype() == AlterTableType::AtForceRowSecurity,
                 ))
             }
+            AlterTableType::AtClusterOn => AlterTableAction::SetClusterIndex {
+                index: Some(cmd.name.clone()),
+            },
+            AlterTableType::AtDropCluster => AlterTableAction::SetClusterIndex { index: None },
             AlterTableType::AtSetLogged => AlterTableAction::SetPersistence {
                 persistence: RelationPersistence::Permanent,
             },

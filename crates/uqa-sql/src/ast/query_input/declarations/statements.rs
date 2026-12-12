@@ -8,9 +8,9 @@ use super::special::read_explain;
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::stored_input::{boolean, optional};
 use crate::ast::{
-    AlterForeignServer, CreateForeignServer, CreateForeignTable, CreateIndex, CursorDirection,
-    DeclareCursorStmt, DeferredCreateForeignTable, DiscardTarget, DropKind, DropStmt,
-    FetchCursorStmt, ForeignOptionChange, ForeignServerVersion, GeneratedColumn,
+    AlterForeignServer, ClusterStmt, CreateForeignServer, CreateForeignTable, CreateIndex,
+    CursorDirection, DeclareCursorStmt, DeferredCreateForeignTable, DiscardTarget, DropKind,
+    DropStmt, FetchCursorStmt, ForeignOptionChange, ForeignServerVersion, GeneratedColumn,
     GeneratedColumnKind, IndexColumnOrder, SetConstraintName, Statement,
     TransactionCharacteristics, TransactionIsolationLevel, TransactionStmt, TruncateTarget,
     UserMappingAction, UserMappingStmt, VacuumOption, VacuumOptionValue, VacuumStmt, VacuumTarget,
@@ -294,6 +294,7 @@ stored_enum!(Statement {
     AnalyzeTargets (value),
     AnalyzeWithOptions { targets: required, skip_locked: required },
     Vacuum (value),
+    Cluster (value),
     LockTable (value),
     Truncate {
         tables: required,
@@ -426,6 +427,12 @@ stored_enum!(VacuumOptionValue {
     Boolean (value),
     Integer (value),
     String (value),
+});
+
+stored_struct!(ClusterStmt {
+    relation: optional,
+    index: optional,
+    verbose: required,
 });
 
 stored_struct!(VacuumStmt {

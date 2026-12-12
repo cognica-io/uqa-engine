@@ -975,6 +975,22 @@ SELECT pg_get_indexdef('active_email'::regclass) AS definition;
 
 The complete expression-type, type-change, predicate-implication, optimizer, operator-class, collation, concurrent-build, index-administration, and partition-index lifecycle matrices remain open compatibility work. Expression keys for access methods other than B-tree remain open compatibility bugs.
 
+## CLUSTER
+
+`CLUSTER table_name USING index_name` rewrites a table in the order of a B-tree index. The index must cover the whole table. The command requires the `MAINTAIN` privilege and holds an exclusive lock that blocks other readers and writers. The index name belongs to the table’s schema. The rewrite preserves document IDs and assigns fresh tuple locations. Use `ORDER BY` when a query requires a particular result order.
+
+```sql execute
+CREATE TABLE deliveries (id integer PRIMARY KEY, priority integer);
+INSERT INTO deliveries VALUES (1, 3), (2, 8), (3, 5);
+CREATE INDEX by_priority ON deliveries (priority DESC, id);
+CLUSTER deliveries USING by_priority;
+SELECT id, priority, ctid FROM deliveries ORDER BY ctid;
+```
+
+A later `CLUSTER deliveries` uses the same index, even after it is renamed. Inserts and updates can change the physical order. To choose the index without rewriting rows, use `ALTER TABLE deliveries CLUSTER ON by_priority`. To clear the choice, use `ALTER TABLE deliveries SET WITHOUT CLUSTER`. The `indisclustered` column of `pg_index` identifies the selected index.
+
+Run `CLUSTER` without a table to process tables with a selected index. On a partitioned table, specify the partitioned index to rewrite the leaf partitions. These two forms use separate transactions for each heap and must run outside a transaction block. A named, nonpartitioned table can be clustered inside a transaction.
+
 ## Full-text GIN indexes
 
 ```sql

@@ -94,6 +94,8 @@ fn command_targets(action: &AlterTableAction) -> Option<(&'static str, &'static 
             trigger_label(*mode, name.is_some(), *user_only),
             WITH_FOREIGN,
         ),
+        Action::SetClusterIndex { index: Some(_) } => ("CLUSTER ON", TABLES),
+        Action::SetClusterIndex { index: None } => ("SET WITHOUT CLUSTER", TABLES),
         Action::SetRowSecurity(setting) => (setting.command_label(), TABLES),
         Action::SetRuleEnableMode { mode, .. } => (
             match mode {

@@ -21,8 +21,8 @@ use uqa_sql::{ast::EventEnableMode, SQLError, SQLResult};
 use uqa_storage::StorageBackendResult;
 
 impl uqa_execution::schema::columns::rows::changes::RewriteRowChanges for Engine {
-    fn storage_generation(&self, table: &str) -> Result<[u8; 16], SQLError> {
-        Ok(self.require_table(table)?.storage_generation())
+    fn row_generation(&self, table: &str) -> Result<[u8; 16], SQLError> {
+        Ok(self.require_table(table)?.row_generation())
     }
 
     fn visit_changes(

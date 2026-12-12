@@ -111,7 +111,7 @@ impl Engine {
             security: crate::state::TableMetadataCell::from_generation(
                 source.security.generation(),
             ),
-            storage_generation: crate::state::CatalogCell::new(source.storage_generation()),
+            storage_generation: crate::state::CatalogCell::new(*source.storage_generation.read()),
             document_store: uqa_storage::memory_capture::MemoryCaptureCell::new(
                 storage.backend.document_store(name).into(),
             ),

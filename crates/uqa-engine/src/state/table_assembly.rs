@@ -29,7 +29,7 @@ use uqa_storage::{
 /// Definitions and physical owners are complete before the surrounding table is published. Each native field keeps its own allocation lifetime through future snapshots and mutations.
 pub(crate) struct TableContents {
     pub object_id: [u8; 16],
-    pub storage_generation: [u8; 16],
+    pub storage_generation: super::TableGeneration,
     pub security: TableMetadata<BoundTableSecurity>,
     pub documents: StorageHandle<dyn DocumentStore>,
     pub text: StorageHandle<dyn InvertedIndex>,

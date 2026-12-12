@@ -16,7 +16,7 @@ use uqa_storage::{
 
 /// Borrow the current transaction's surviving row changes in outer-to-inner frame order and append order within each frame. The slices and their order must remain stable for one visit; committing an inner frame appends its changes to its parent, while rollback removes them.
 pub trait RewriteRowChanges {
-    fn storage_generation(&self, table: &str) -> Result<[u8; 16], SQLError>;
+    fn row_generation(&self, table: &str) -> Result<[u8; 16], SQLError>;
     fn visit_changes(
         &self,
         visit: &mut dyn FnMut(&[TransactionRowChange]) -> Result<(), SQLError>,
@@ -41,7 +41,7 @@ pub struct ChangedRows {
     control: StorageReadControl,
 }
 
-/// Index only changes still present after `marker`. A rewrite removes its source identity and adds its successor in their respective storage generations; repeated changes retain only the final presence. No row payload or complete change log is copied.
+/// Index only changes still present after `marker`. A rewrite removes its source identity and adds its successor in their respective row generations; repeated changes retain only the final presence. No row payload or complete change log is copied.
 pub fn capture_since(
     owner: &dyn RewriteRowChanges,
     marker: usize,

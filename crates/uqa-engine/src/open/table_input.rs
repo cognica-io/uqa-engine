@@ -254,9 +254,21 @@ async fn hydrate(
     }
     .read_from(&mut reader.input())
     .await?;
+    let row_generation = uqa_storage::catalog::input::metadata::read_from(
+        sources.catalog.as_ref(),
+        &crate::state::TableGeneration::key(object_id),
+        "",
+        limits,
+        control,
+        &mut reader.input(),
+    )
+    .await?;
     let contents = TableContents {
         object_id,
-        storage_generation,
+        storage_generation: crate::state::TableGeneration::from_catalog(
+            storage_generation,
+            row_generation.as_ref().map(|v| v.as_str()),
+        )?,
         security: TableMetadata::from_admitted(security, control.cancellation())
             .map_err(sql_error)?,
         documents,

@@ -81,12 +81,8 @@ fn independent_session_reads_a_paused_index_build(
     #[case] provider: usize,
     #[values(false, true)] cancel: bool,
 ) {
-    use std::{
-        sync::{mpsc, Arc, Mutex},
-        time::Duration,
-    };
+    use std::{sync::Arc, time::Duration};
     use uqa_core::Value;
-    use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
     use uqa_sql::SQLParam;
 
     let directory = tempfile::tempdir().unwrap();
@@ -97,31 +93,7 @@ fn independent_session_reads_a_paused_index_build(
     let owner = worker.new_session().unwrap();
     let limited = worker.new_session().unwrap();
     limited.sql("SET ROLE pg_read_all_data", &[]).unwrap();
-    let (entered, paused) = mpsc::channel();
-    let (release, resume) = mpsc::channel();
-    let resume = Mutex::new(Some(resume));
-    worker
-        .register_scalar_function_with_options(
-            "pause_index_row",
-            SQLFunctionOptions::read_only(SQLFunctionVolatility::Immutable),
-            move |args: &[Value]| {
-                if let Some(resume) = resume.lock().unwrap().take() {
-                    let _ = entered.send(());
-                    let _ = resume.recv();
-                }
-                Ok(args[0].clone())
-            },
-        )
-        .unwrap();
-    worker
-        .sql(
-            "CREATE TABLE target(k integer);
-        INSERT INTO target SELECT i FROM generate_series(1,64) AS g(i);
-        CREATE FUNCTION gated_key(i integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$
-        BEGIN PERFORM pause_index_row(i); RETURN i; END $$",
-            &[],
-        )
-        .unwrap();
+    let (paused, release) = super::pause_next_index_key(&worker, None);
     let pid = [SQLParam::Scalar(Value::Int(i64::from(
         worker.backend_process_id(),
     )))];

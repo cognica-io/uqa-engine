@@ -313,7 +313,7 @@ impl Engine {
             .tables
             .read()
             .values()
-            .find(|table| table.storage_generation() == generation)
+            .find(|table| table.row_generation() == generation)
             .cloned()
             .ok_or_else(|| {
                 SQLError::Internal(format!(
@@ -364,7 +364,7 @@ impl Engine {
             .tables
             .read()
             .values()
-            .find(|table| table.storage_generation() == *generation)
+            .find(|table| table.row_generation() == *generation)
             .cloned()
             .ok_or_else(|| {
                 SQLError::Internal(format!(
@@ -398,7 +398,7 @@ impl Engine {
             .and_then(|snapshots| snapshots.get(&relation))
             .cloned()
             .or_else(|| self.storage.tables.read().get(&relation).cloned());
-        Ok(query_table.map(|table| table.storage_generation()))
+        Ok(query_table.map(|table| table.row_generation()))
     }
 
     /// Visit the rows of relation generation `generation` that this transaction changed and a read of a fixed snapshot merges, each with whether it is live afterwards, while `visit` returns true. Returns false without visiting a row when the transaction's reads see its changes in storage.

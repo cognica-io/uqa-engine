@@ -160,6 +160,9 @@ pub enum AlterTableAction {
         to: String,
     },
     SetRowSecurity(RowSecuritySetting),
+    SetClusterIndex {
+        index: Option<String>,
+    },
     SetPersistence {
         persistence: RelationPersistence,
     },

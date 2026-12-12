@@ -7,8 +7,8 @@
 //! Parser entry point and exhaustive statement-family dispatch.
 
 use super::administrative::{
-    compile_analyze, compile_explain, compile_set_constraints, compile_transaction,
-    compile_truncate, compile_variable_set, discard_target,
+    compile_analyze, compile_cluster, compile_explain, compile_set_constraints,
+    compile_transaction, compile_truncate, compile_variable_set, discard_target,
 };
 use super::cursors::{compile_close_cursor, compile_declare_cursor, compile_fetch_cursor};
 use super::dml::{compile_delete, compile_update};
@@ -250,6 +250,7 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::CreateSchemaStmt(stmt) => compile_create_schema(stmt),
         NodeEnum::ExplainStmt(stmt) => compile_explain(stmt),
         NodeEnum::VacuumStmt(stmt) => compile_analyze(stmt),
+        NodeEnum::ClusterStmt(stmt) => compile_cluster(stmt),
         NodeEnum::TruncateStmt(stmt) => compile_truncate(stmt),
         NodeEnum::LockStmt(stmt) => super::locking::compile_lock_table(stmt),
         NodeEnum::TransactionStmt(stmt) => compile_transaction(stmt),

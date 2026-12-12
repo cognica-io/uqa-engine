@@ -33,11 +33,11 @@ mod recheck;
 pub(super) mod schema;
 pub(crate) mod validation;
 
-/// Renaming an index or a bound composite field preserves analyzed SQL identities. Definition changes invalidate the indexed relation's analysis.
+/// Names and the clustering preference preserve analyzed SQL identities. Definition changes invalidate the indexed relation's analysis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndexPublicationKind {
     Definition,
-    Names,
+    Metadata,
 }
 
 pub trait IndexRegistryPublication {
@@ -268,9 +268,9 @@ impl PreparedIndexNameChange {
         }
         for (previous, renamed) in &self.changes {
             if previous.relation != renamed.relation {
-                publication.erase_index(previous, IndexPublicationKind::Names)?;
+                publication.erase_index(previous, IndexPublicationKind::Metadata)?;
             }
-            publication.persist_index(renamed, IndexPublicationKind::Names)?;
+            publication.persist_index(renamed, IndexPublicationKind::Metadata)?;
         }
         publication.publish_indexes(self.candidate);
         for (_, renamed) in &self.changes {

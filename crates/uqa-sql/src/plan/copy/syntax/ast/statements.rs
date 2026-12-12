@@ -323,6 +323,7 @@ syntax_enum!(observe crate::ast::Statement {
     AnalyzeTargets(value0),
     AnalyzeWithOptions { targets, skip_locked },
     Vacuum(value0),
+    Cluster(value0),
     LockTable(value0),
     Truncate { tables, cascade, restart_identity },
     Transaction(value0),
@@ -435,6 +436,7 @@ syntax_enum!(observe crate::ast::VacuumOptionValue {
     String(value0)
 });
 
+syntax_struct!(observe crate::ast::ClusterStmt { relation, index, verbose });
 syntax_struct!(observe crate::ast::VacuumStmt { options, targets });
 
 syntax_struct!(observe crate::ast::VacuumTarget {

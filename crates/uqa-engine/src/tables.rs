@@ -321,7 +321,9 @@ impl Engine {
             lifecycle_id: std::sync::atomic::AtomicU64::new(crate::next_table_lifecycle_id()),
             object_id: crate::new_table_object_id()?,
             security: TableMetadataCell::new(security),
-            storage_generation: CatalogCell::new(storage_generation),
+            storage_generation: CatalogCell::new(crate::state::TableGeneration::new(
+                storage_generation,
+            )),
             document_store: uqa_storage::memory_capture::MemoryCaptureCell::new(docs.into()),
             inverted_index: uqa_storage::memory_capture::MemoryCaptureCell::new(inv.into()),
             vector_indexes: self.storage.memory_vector_indexes(persistence),
@@ -861,10 +863,7 @@ impl Engine {
     ) -> Result<(), SQLError> {
         self.validate_vector_values(table, &vectors)?;
         self.add_document_impl(table, doc_id, document, inserted)?;
-        for (field, vectors) in vectors {
-            self.add_vector_values_inner(table, doc_id, &field, vectors)?;
-        }
-        Ok(())
+        self.publish_document_vectors(table, doc_id, vectors)
     }
 
     pub(crate) fn add_prepared_document_with_vector_values(
@@ -894,6 +893,15 @@ impl Engine {
     ) -> Result<(), SQLError> {
         self.validate_vector_values(table, &vectors)?;
         self.add_prepared_stored_document_impl(table, doc_id, document, inserted, index_fts)?;
+        self.publish_document_vectors(table, doc_id, vectors)
+    }
+
+    pub(crate) fn publish_document_vectors(
+        &self,
+        table: &str,
+        doc_id: DocId,
+        vectors: BTreeMap<FieldName, Vec<Vec<f32>>>,
+    ) -> Result<(), SQLError> {
         for (field, vectors) in vectors {
             self.add_vector_values_inner(table, doc_id, &field, vectors)?;
         }

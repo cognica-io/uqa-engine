@@ -528,6 +528,13 @@ fn run_alter_table_action<S: Clone + 'static>(
         AlterTableAction::SetRowSecurity(setting) => {
             row_security::set_flags(&context.constraints.publication, &stmt.table, setting)?;
         }
+        AlterTableAction::SetClusterIndex { index } => {
+            crate::maintenance::cluster::set_cluster_index(
+                &context.schema_moves.indexes,
+                &stmt.table,
+                index.as_deref(),
+            )?;
+        }
         AlterTableAction::SetPersistence { persistence } => {
             return Err(SQLError::Unsupported(format!(
                 "ALTER TABLE SET {} is not supported for tables",

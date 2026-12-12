@@ -83,6 +83,7 @@ pub struct AccessMethod {
 
 struct IndexHandler {
     unique: bool,
+    clusterable: bool,
     build_steps: &'static [IndexBuildStep],
 }
 
@@ -92,6 +93,7 @@ impl AccessMethod {
         match self.handler_oid {
             oid if oid == BTREE.handler_oid => IndexHandler {
                 unique: true,
+                clusterable: true,
                 build_steps: &[
                     Step::Initialize,
                     Step::ScanTable,
@@ -102,6 +104,7 @@ impl AccessMethod {
             },
             oid if oid == GIN.handler_oid => IndexHandler {
                 unique: false,
+                clusterable: false,
                 build_steps: &[
                     Step::Initialize,
                     Step::ScanTable,
@@ -113,9 +116,14 @@ impl AccessMethod {
             },
             _ => IndexHandler {
                 unique: false,
+                clusterable: false,
                 build_steps: &[],
             },
         }
+    }
+
+    pub fn supports_clustering(self) -> bool {
+        self.index_handler().clusterable
     }
 
     pub fn supports_unique_indexes(self) -> bool {

@@ -82,6 +82,7 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::AnalyzeWithOptions { .. }
         | CommandPlan::LockTable(_)
         | CommandPlan::Vacuum(_)
+        | CommandPlan::Cluster(_)
         | CommandPlan::SetVariable { .. }
         | CommandPlan::Notify { .. }
         | CommandPlan::Listen { .. }

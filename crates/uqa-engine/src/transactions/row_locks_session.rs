@@ -475,7 +475,7 @@ impl Engine {
             table: self.row_locks.table_key(&canonical),
             doc_id,
         };
-        let source_generation = self.require_table(&canonical)?.storage_generation();
+        let source_generation = self.require_table(&canonical)?.row_generation();
         let mut stack = self.session.transactions.lock();
         let pending = crate::row_locks::PendingRowChange { key, kind };
         if let Some(frame) = stack.last_mut() {
@@ -654,8 +654,8 @@ impl Engine {
             table: self.row_locks.table_key(&new_table),
             doc_id: new_doc_id,
         };
-        let source_generation = self.require_table(&old_table)?.storage_generation();
-        let successor_generation = self.require_table(&new_table)?.storage_generation();
+        let source_generation = self.require_table(&old_table)?.row_generation();
+        let successor_generation = self.require_table(&new_table)?.row_generation();
         let mut stack = self.session.transactions.lock();
         let pending = crate::row_locks::PendingRowChange {
             key: old,
