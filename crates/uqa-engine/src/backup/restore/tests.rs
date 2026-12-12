@@ -412,6 +412,7 @@ mod foreign_bindings;
 mod foreign_callbacks;
 mod foreign_user_mappings;
 mod function_origins;
+mod function_statistics;
 mod graph_path_indexes;
 mod index_bindings;
 mod large_objects;

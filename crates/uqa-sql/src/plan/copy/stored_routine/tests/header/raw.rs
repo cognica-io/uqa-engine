@@ -24,7 +24,7 @@ fn raw_definition() -> CreateFunction {
         text.clone(),
     ));
     d.return_written_type = Some(text.clone());
-    d.language.clone_from(&text);
+    d.language = text.clone().into();
     d.support = Some(text.clone());
     d.config_actions = vec![
         RoutineConfigAction::ResetAll,
@@ -64,7 +64,7 @@ fn fields(d: &CreateFunction) -> [&str; 13] {
         &reference.relation,
         &reference.column,
         d.return_written_type.as_deref().unwrap(),
-        &d.language,
+        d.language.as_str(),
         d.support.as_deref().unwrap(),
         current,
         setting.0,

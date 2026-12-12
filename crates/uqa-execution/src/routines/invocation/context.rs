@@ -18,6 +18,12 @@ pub trait RoutineInvocationState {
     fn finish(&mut self);
 }
 pub trait RoutineInvocationSession {
+    fn function_statistics(
+        &self,
+    ) -> Option<(
+        crate::cumulative::StatisticsView<'_>,
+        uqa_sql::semantics::parameters::statistics::FunctionTracking,
+    )>;
     fn plpgsql_body(
         &self,
         function: &uqa_sql::routines::SQLUserFunction,

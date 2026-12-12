@@ -36,6 +36,7 @@ pub(crate) use uqa_execution::catalog::{CatalogReadView, RelationResolution};
 /// Read-only session values visible to statement execution. Durable registries and storage backends are intentionally absent.
 #[derive(Clone, Copy)]
 pub(crate) struct SessionExecutionView<'a> {
+    cumulative: &'a uqa_execution::cumulative::DatabaseStatistics,
     configuration: &'a parking_lot::RwLock<crate::ServerConfiguration>,
     session: &'a SessionContext,
     /// The roles, which decide whether the session's role is a superuser (`is_superuser`).
@@ -318,6 +319,7 @@ impl Engine {
 
     pub(crate) fn session_execution_view(&self) -> SessionExecutionView<'_> {
         SessionExecutionView {
+            cumulative: &self.statistics.cumulative,
             configuration: &self.extensions.configuration,
             session: self.session.as_ref(),
             durable: self.durable.as_ref(),

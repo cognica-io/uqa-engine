@@ -180,6 +180,19 @@ impl Engine {
             && setting.is_none())
         .then(|| self.session_execution_view().reset_setting(definition));
         let key = setting_key(definition.name);
+        if definition.behavior == ParameterBehavior::StatisticsFetch {
+            let old = self.session.setting(definition.name);
+            let reset;
+            let current = if let Some(value) = setting.as_deref() {
+                value
+            } else {
+                reset = self.session.reset_setting(definition);
+                &reset
+            };
+            if old != current {
+                self.session.cumulative.clear_snapshot();
+            }
+        }
         let mut state = self.session.state.write();
         match definition.behavior {
             ParameterBehavior::SearchPath => {

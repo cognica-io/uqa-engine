@@ -139,6 +139,15 @@ syntax_enum!(crate::catalog::builtin_routines::BackendFunction {
     CurrentPID,
     BlockingPIDs,
     ClearStatisticsSnapshot,
+    ForceStatisticsFlush,
+    StatisticsSnapshotTimestamp,
+    ResetFunctionCounters,
+    FunctionCalls,
+    FunctionTotalTime,
+    FunctionSelfTime,
+    TransactionFunctionCalls,
+    TransactionFunctionTotalTime,
+    TransactionFunctionSelfTime,
     NUMAAvailable
 });
 

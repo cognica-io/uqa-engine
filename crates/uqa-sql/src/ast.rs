@@ -842,7 +842,7 @@ pub enum Statement {
     DropRule(DropRule),
     /// `DO [LANGUAGE lang] $$ ... $$` - anonymous code block.
     DoBlock {
-        language: String,
+        language: crate::catalog::languages::RoutineLanguage,
         body: String,
     },
     /// `CALL proc(args)` - procedure invocation. `OUT` / `INOUT`

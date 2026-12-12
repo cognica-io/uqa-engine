@@ -10,10 +10,11 @@ use crate::routines::{
     transaction::{nonatomic_routine_entry_allowed, RoutineTransactionGuard},
     Interpreter,
 };
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{SQLError, SQLResult};
 pub fn run_do_block(
     context: &AnonymousBlockContext<'_>,
-    language: &str,
+    language: &RoutineLanguage,
     body: &str,
     nested_statement: bool,
 ) -> Result<SQLResult, SQLError> {

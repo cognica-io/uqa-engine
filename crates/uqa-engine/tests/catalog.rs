@@ -38,6 +38,8 @@ mod extended_statistics;
 mod foreign_user_mappings;
 #[path = "catalog/function_sqlbody.rs"]
 mod function_sqlbody;
+#[path = "catalog/function_statistics.rs"]
+mod function_statistics;
 #[path = "catalog/large_objects.rs"]
 mod large_objects;
 #[path = "catalog/legacy_type_names.rs"]

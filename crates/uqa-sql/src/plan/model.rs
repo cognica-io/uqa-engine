@@ -933,7 +933,7 @@ pub enum CommandPlan {
     RowPolicy(crate::ast::RowPolicyStmt),
     DropRule(crate::ast::DropRule),
     DoBlock {
-        language: String,
+        language: crate::catalog::languages::RoutineLanguage,
         body: String,
     },
     Call {

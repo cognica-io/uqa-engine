@@ -9,6 +9,12 @@
 use uqa_core::{ArrayValue, Value};
 use uqa_sql::{ResultRow, SQLError};
 
+pub(in crate::catalog::projection) fn timestamp(micros: i64) -> Value {
+    Value::Temporal(uqa_core::TemporalValue::TimestampTz {
+        postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,
+    })
+}
+
 pub fn catalog_name() -> Value {
     Value::Str(uqa_sql::catalog::DATABASE_NAME.into())
 }

@@ -7,6 +7,7 @@
 //! Logical-session search path, PRNG, runtime variables, and DISCARD.
 
 use super::{Engine, SQLError, StorageBackendResult};
+use uqa_sql::catalog::languages::RoutineLanguage;
 
 impl Engine {
     /// Return the current `search_path`.
@@ -18,8 +19,11 @@ impl Engine {
     pub fn load_library(&self, library: &str) -> Result<(), SQLError> {
         let requested = library.strip_prefix("$libdir/").unwrap_or(library);
         let base = requested.strip_suffix(".so").unwrap_or(requested);
-        if matches!(base, "age" | "plpgsql") && !requested.contains('/') {
-            self.load_language(base);
+        if base == "age" {
+            return Ok(());
+        }
+        if base == RoutineLanguage::PLpgSQL.as_str() {
+            self.load_language(&RoutineLanguage::PLpgSQL);
             return Ok(());
         }
         let path = if library.contains('/') {
@@ -34,9 +38,9 @@ impl Engine {
     }
 
     /// Load the library of `language` into the session, which defines its parameters: `PL/pgSQL` is the only embedded language whose library defines any.
-    pub(crate) fn load_language(&self, language: &str) {
-        if language == "plpgsql" {
-            self.load_parameter_library("plpgsql");
+    pub(crate) fn load_language(&self, language: &RoutineLanguage) {
+        if let Some(library) = language.parameter_library() {
+            self.load_parameter_library(library);
         }
     }
 

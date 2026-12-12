@@ -14,6 +14,7 @@ use uqa_execution::routines::{
     transaction::RoutineSessionId,
     RoutineContext,
 };
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     assignment::routines::RoutineValueContext,
     ast::{ColumnType, Expr, FetchCursorStmt, Statement},
@@ -302,7 +303,7 @@ impl RoutineStatements for Engine {
     fn assertions_enabled(&self) -> bool {
         self.plpgsql_asserts_enabled()
     }
-    fn load_language_library(&self, language: &str) {
+    fn load_language_library(&self, language: &RoutineLanguage) {
         self.load_language(language);
     }
     fn with_statement_scope(

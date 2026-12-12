@@ -19,7 +19,7 @@ fn damage(definition: &mut CreateFunction, kind: &str) {
         "rows" => definition.rows = Some(0.0),
         "scalar_rows" => definition.rows = Some(2.0),
         "support" => definition.support = Some("missing_support".into()),
-        "missing_language" => definition.language.clear(),
+        "missing_language" => definition.language = "".into(),
         "missing_transform" => definition.transform_type_oids = vec![3802],
         "language" => definition.language = "missing_language".into(),
         "duplicate" => definition.params[1].name = definition.params[0].name.clone(),

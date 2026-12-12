@@ -1,0 +1,101 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::*;
+use uqa_sql::routines::{RoutineBody, SQLUserFunction};
+
+fn function(oid: u32, identity: FunctionID) -> SQLUserFunction {
+    let uqa_sql::Statement::CreateFunction(mut def) = uqa_sql::compile(
+        "CREATE FUNCTION f() RETURNS integer LANGUAGE plpgsql AS $$BEGIN RETURN 1; END$$",
+    )
+    .unwrap()
+    .remove(0) else {
+        unreachable!()
+    };
+    def.object_id = Some(identity);
+    def.catalog_oid = Some(oid);
+    SQLUserFunction::new(*def, RoutineBody::Source)
+}
+
+#[test]
+fn publication_interval_and_requested_report_share_pending_counters() {
+    let db = DatabaseStatistics::default();
+    let session = SessionStatistics::default();
+    let view = session.view(&db, StatisticsFetch::None);
+    let routine = function(73, [8; 16]);
+    let start = Instant::now();
+    session.report(&db, start, false);
+    let call = || {
+        view.invoke(FunctionTracking::Procedural, &routine, || Ok(()))
+            .unwrap();
+    };
+    call();
+    session.report(&db, start + REPORT_INTERVAL / 2, false);
+    assert_eq!(view.function(73).unwrap().calls, 0);
+    assert_eq!(view.pending_function(73).unwrap().calls, 1);
+    session.report(&db, start + REPORT_INTERVAL, false);
+    assert_eq!(view.function(73).unwrap().calls, 1);
+    assert!(view.pending_function(73).is_none());
+    call();
+    view.force_next_flush();
+    assert_eq!(view.function(73).unwrap().calls, 1);
+    session.report(&db, start + REPORT_INTERVAL, false);
+    assert_eq!(view.function(73).unwrap().calls, 2);
+    call();
+    session.report(&db, start + REPORT_INTERVAL, false);
+    assert_eq!(view.pending_function(73).unwrap().calls, 1);
+    session.disconnect(&db);
+    assert_eq!(view.function(73).unwrap().calls, 3);
+}
+
+#[test]
+fn recursion_charges_each_interval_once_and_counts_successful_returns_only() {
+    let db = DatabaseStatistics::default();
+    let session = SessionStatistics::default();
+    let view = session.view(&db, StatisticsFetch::None);
+    let outer = function(73, [8; 16]);
+    let nested = function(74, [9; 16]);
+    let mode = FunctionTracking::All;
+    view.invoke(mode, &outer, || {
+        view.invoke(mode, &outer, || view.invoke(mode, &nested, || Ok(())))
+    })
+    .unwrap();
+    let recursive = view.pending_function(73).unwrap();
+    let inner = view.pending_function(74).unwrap();
+    assert_eq!(inner.total, inner.own);
+    assert_eq!(recursive.calls, 2);
+    assert_eq!(recursive.total, recursive.own + inner.total);
+    let error = view.invoke(mode, &outer, || {
+        view.invoke(mode, &nested, || Ok(()))?;
+        Err::<(), _>(uqa_sql::SQLError::Internal("outer failure".into()))
+    });
+    assert!(error.is_err());
+    assert_eq!(view.pending_function(73), Some(recursive));
+    assert_eq!(view.pending_function(74).unwrap().calls, 2);
+}
+
+#[test]
+fn retiring_an_identity_discards_reports_for_an_earlier_occupant_of_its_oid() {
+    let db = DatabaseStatistics::default();
+    let writer = SessionStatistics::default();
+    let remover = SessionStatistics::default();
+    let before = writer.view(&db, StatisticsFetch::None);
+    before
+        .invoke(FunctionTracking::All, &function(71, [3; 16]), || Ok(()))
+        .unwrap();
+    remover.routine_changed([3; 16]);
+    let registry = uqa_sql::routines::registry::RoutineRegistry::new();
+    remover.finish_transaction(&db, || &registry);
+    let after = remover.view(&db, StatisticsFetch::None);
+    assert!(after.function(71).is_none());
+    after
+        .invoke(FunctionTracking::All, &function(71, [4; 16]), || Ok(()))
+        .unwrap();
+    writer.disconnect(&db);
+    assert_eq!(after.function(71).unwrap().calls, 0);
+    remover.disconnect(&db);
+    assert_eq!(after.function(71).unwrap().calls, 1);
+}

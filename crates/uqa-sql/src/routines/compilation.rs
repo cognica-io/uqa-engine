@@ -8,6 +8,7 @@
 
 mod ownership;
 mod standard;
+use crate::catalog::languages::RoutineLanguage;
 pub use ownership::bind_analyzed_sql_body_types_owned;
 pub use standard::SQLStandardBodyCompilation;
 
@@ -230,8 +231,8 @@ fn compile_body(
         return Ok(compilation.into_ordinary());
     }
     let stored_regrole_constants = validate_routine_signature(context, def)?;
-    match def.language.as_str() {
-        "plpgsql" => {
+    match def.language {
+        RoutineLanguage::PLpgSQL => {
             stored_regrole_constants.reject_with(context.regroles)?;
             reject_trigger_function_arguments(def)?;
             let catalog = context.parsers.plpgsql_catalog()?;
@@ -240,7 +241,7 @@ fn compile_body(
             resolve_plpgsql_datum_types(context.types, &mut function)?;
             Ok(CompiledFunctionBody::PLpgSQL(function))
         }
-        "sql" => {
+        RoutineLanguage::SQL => {
             let FunctionBody::Source(source) = &def.body else {
                 unreachable!("SQL-standard body compiled above")
             };

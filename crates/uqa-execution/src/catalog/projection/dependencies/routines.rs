@@ -14,6 +14,7 @@ use uqa_sql::ast::{CreateFunction, Expr, FunctionBinding, FunctionBody, Statemen
 use uqa_sql::catalog::dependencies::{
     DependencyKind, ObjectAddress, LANGUAGE_CLASS, PROCEDURE_CLASS,
 };
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::catalog::stored_ast::StoredASTVisitor;
 use uqa_sql::SQLError;
 
@@ -36,7 +37,7 @@ impl DependencyBuilder<'_> {
                         .routine_dependency(definition, type_oid)?,
                 );
             }
-            if definition.language.eq_ignore_ascii_case("plpgsql") {
+            if definition.language == RoutineLanguage::PLpgSQL {
                 signature.add(ObjectAddress::whole(
                     LANGUAGE_CLASS,
                     super::objects::PLPGSQL_LANGUAGE,

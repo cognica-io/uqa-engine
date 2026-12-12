@@ -185,6 +185,8 @@ virtual_relations! {
     PgStatisticExtData => ("pg_catalog", "pg_statistic_ext_data", Table, 3429, 147, 2805; 10_033, 10_032, 0x03),
     PgStatsExt => ("pg_catalog", "pg_stats_ext", View, 12058, 148, 2811; 12_060, 12_059, 0x0),
     PgStatsExtExprs => ("pg_catalog", "pg_stats_ext_exprs", View, 12063, 149, 2826; 12_065, 12_064, 0x0),
+    PgStatUserFunctions => ("pg_catalog", "pg_stat_user_functions", View, 12279, 151, 2845; 12_281, 12_280, 0x0),
+    PgStatXactUserFunctions => ("pg_catalog", "pg_stat_xact_user_functions", View, 12284, 152, 2851; 12_286, 12_285, 0x0),
 }
 
 #[derive(Clone, Copy)]

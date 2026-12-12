@@ -147,6 +147,7 @@ pub enum ParameterBehavior {
     SessionAuthorization,
     IsSuperuser,
     LockTimeout,
+    StatisticsFetch,
     TrackIOTiming,
     IdleDeadline,
     TransactionIsolation,

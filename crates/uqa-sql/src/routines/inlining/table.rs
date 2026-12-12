@@ -8,6 +8,7 @@
 
 use super::{CreateFunction, FunctionBinding, RoutineInliningContext, SQLError, ScalarExpr};
 use crate::ast::FunctionVolatility;
+use crate::catalog::languages::RoutineLanguage;
 use crate::plan::QueryPlan;
 
 mod owned;
@@ -92,7 +93,7 @@ impl RoutineInliningContext<'_> {
 }
 
 pub(super) fn eligible_definition(definition: &CreateFunction) -> bool {
-    definition.language == "sql"
+    definition.language == RoutineLanguage::SQL
         && definition.returns_set()
         && definition.volatility != FunctionVolatility::Volatile
         && !definition.strict

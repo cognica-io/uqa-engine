@@ -10,6 +10,7 @@ use super::definition::{
     EnumOption, ParameterBehavior, ParameterContext, ParameterDefinition, ParameterFlags,
     ParameterKind,
 };
+use super::statistics::{FunctionTracking, StatisticsFetch};
 use super::units::ParameterUnit;
 
 pub const MAINTENANCE_WORK_MEM_SETTING: &str = "maintenance_work_mem";
@@ -18,6 +19,8 @@ pub const EVENT_TRIGGERS_SETTING: &str = "event_triggers";
 pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
 pub const ROW_SECURITY_SETTING: &str = "row_security";
 pub const ROW_SECURITY_DEFAULT: bool = true;
+pub const TRACK_COUNTS_SETTING: &str = "track_counts";
+pub const TRACK_COUNTS_DEFAULT: bool = true;
 pub const TRACK_ACTIVITIES_SETTING: &str = "track_activities";
 pub const TRACK_ACTIVITIES_DEFAULT: bool = true;
 pub const TRACK_ACTIVITY_QUERY_SIZE: i32 = 1024;
@@ -509,14 +512,14 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the maximum allowed duration of any statement.",
     ),
     define(
-        "stats_fetch_consistency",
-        enumerated(1, &[EnumOption::listed("none", 0), EnumOption::listed("cache", 1), EnumOption::listed("snapshot", 2)]),
+        StatisticsFetch::NAME,
+        StatisticsFetch::KIND,
         ParameterContext::User,
         CUMULATIVE_STATISTICS,
         "Sets the consistency of accesses to statistics data.",
         None,
         ParameterFlags::NONE,
-    ),
+    ).with_behavior(ParameterBehavior::StatisticsFetch),
     define(
         "TimeZone",
         string("GMT"),
@@ -555,6 +558,24 @@ static PARAMETERS: &[ParameterDefinition] = &[
         ParameterContext::Postmaster,
         CUMULATIVE_STATISTICS,
         "Sets the size reserved for pg_stat_activity.query, in bytes.",
+        None,
+        ParameterFlags::NONE,
+    ),
+    define(
+        TRACK_COUNTS_SETTING,
+        boolean(TRACK_COUNTS_DEFAULT),
+        ParameterContext::Superuser,
+        CUMULATIVE_STATISTICS,
+        "Collects statistics on database activity.",
+        None,
+        ParameterFlags::NONE,
+    ),
+    define(
+        FunctionTracking::NAME,
+        FunctionTracking::KIND,
+        ParameterContext::Superuser,
+        CUMULATIVE_STATISTICS,
+        "Collects function-level statistics on database activity.",
         None,
         ParameterFlags::NONE,
     ),

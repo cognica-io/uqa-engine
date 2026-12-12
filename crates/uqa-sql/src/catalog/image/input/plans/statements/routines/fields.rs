@@ -10,15 +10,21 @@ use crate::ast::{
     FunctionReturns, FunctionVolatility, ObjectACLEntry, RoutineAttributeClauses,
     RoutineColumnTypeReference, RoutineDefaultType, RoutineSecurityAttributes, SQLBodyForm,
 };
+use crate::catalog::languages::RoutineLanguage;
 use uqa_core::catalog_role::RoleIdentity;
 
 empty! {
+    RoutineLanguage => RoutineLanguage::Unresolved(String::new()),
     u32 => 0, f32 => 0.0, [u8; 16] => [0; 16], RoleIdentity => RoleIdentity::BOOTSTRAP,
     FunctionParamMode => FunctionParamMode::In, FunctionReturns => FunctionReturns::None,
     FunctionVolatility => FunctionVolatility::Volatile, FunctionParallel => FunctionParallel::Unsafe,
     SQLBodyForm => SQLBodyForm::Return, RoutineSecurityAttributes => RoutineSecurityAttributes::default(),
     RoutineAttributeClauses => RoutineAttributeClauses::default(),
 }
+leaf!(RoutineLanguage, |input, memory, read| read!(
+    input.plan_text(memory)
+)
+.map(RoutineLanguage::from));
 leaf!(u32, |input, _memory, read| Ok::<_, SQLError>(
     u32::from_le_bytes(read!(input.binary.array())?)
 ));

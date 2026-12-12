@@ -7,6 +7,7 @@
 //! Range declarations own their generated routine OIDs, source symbols and signatures.
 
 use super::StoredRange;
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     ast::{
         CreateFunction, FunctionBody, FunctionParamMode, FunctionReturns, UserTypeIdentity,
@@ -116,7 +117,7 @@ impl RangeConstructor {
 
     /// Replacing a constructor with a SQL routine retains its OID and releases its internal type dependency.
     pub fn owns_routine(&self, range: &StoredRange, routine: &CreateFunction) -> bool {
-        routine.language == "internal"
+        routine.language == RoutineLanguage::Internal
             && constructor_result_oid(routine) == Some(self.result_oid(range))
     }
 }
@@ -193,7 +194,7 @@ impl CapturedRangeConstructor {
         else {
             return Err(mismatch());
         };
-        if routine.language != "internal"
+        if routine.language != RoutineLanguage::Internal
             || routine.is_procedure
             || symbol != declaration.symbol
             || type_name != self.types.result(declaration)
@@ -300,6 +301,6 @@ impl RangeConstructorOwners {
     pub(crate) fn take(&mut self, routine: &CreateFunction) -> Option<CapturedRangeConstructor> {
         let key = (routine.catalog_oid?, constructor_result_oid(routine)?);
         let constructor = self.routines.remove(&key)?;
-        (routine.language == "internal").then_some(constructor)
+        (routine.language == RoutineLanguage::Internal).then_some(constructor)
     }
 }

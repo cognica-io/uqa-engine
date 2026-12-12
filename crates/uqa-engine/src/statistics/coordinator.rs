@@ -17,6 +17,7 @@ pub(crate) struct StatisticsCoordinator {
     pub(super) automatic_statistics: AutomaticStatistics,
     pub(super) diskann: Mutex<uqa_execution::maintenance::diskann::DiskANNMaintenanceStatus>,
     pub(super) diskann_policy: Mutex<uqa_execution::maintenance::diskann::DiskANNRebuildPolicy>,
+    pub(crate) cumulative: uqa_execution::cumulative::DatabaseStatistics,
     pub(crate) statistics_snapshots: StatisticsSnapshots,
 }
 
@@ -36,6 +37,7 @@ pub(crate) fn shared_statistics(identity: &Arc<RowLockManager>) -> Arc<Statistic
         automatic_statistics: AutomaticStatistics::default(),
         diskann: Mutex::default(),
         diskann_policy: Mutex::default(),
+        cumulative: uqa_execution::cumulative::DatabaseStatistics::default(),
         statistics_snapshots: StatisticsSnapshots::default(),
     });
     coordinators.insert(key, Arc::downgrade(&coordinator));

@@ -140,6 +140,15 @@ projected_enum!(BackendFunction {
     CurrentPID,
     BlockingPIDs,
     ClearStatisticsSnapshot,
+    ForceStatisticsFlush,
+    StatisticsSnapshotTimestamp,
+    ResetFunctionCounters,
+    FunctionCalls,
+    FunctionTotalTime,
+    FunctionSelfTime,
+    TransactionFunctionCalls,
+    TransactionFunctionTotalTime,
+    TransactionFunctionSelfTime,
     NUMAAvailable
 });
 

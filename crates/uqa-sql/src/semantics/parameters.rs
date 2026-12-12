@@ -17,6 +17,7 @@ pub mod explain;
 pub mod identifier_list;
 pub mod intervalstyle;
 pub mod setting;
+pub mod statistics;
 pub(crate) mod timezone;
 pub mod units;
 pub mod value;

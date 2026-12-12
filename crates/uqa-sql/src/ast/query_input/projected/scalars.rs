@@ -27,6 +27,19 @@ impl Projected for uqa_core::Value {
     }
 }
 
+impl Projected for crate::catalog::languages::RoutineLanguage {
+    fn read_value<'i, 'a>(
+        input: Input<'i>,
+        work: &'a mut crate::ast::query_input::projected::Work<'i>,
+    ) -> Result<Read<'a, Self>> {
+        frame(input.control, async move {
+            let mut parts = Parts::new(input.control);
+            let name: String = parts.take(input.read::<String>(work).await?);
+            finish(parts, name.into())
+        })
+    }
+}
+
 impl Projected for String {
     fn read_value<'i, 'a>(
         input: Input<'i>,

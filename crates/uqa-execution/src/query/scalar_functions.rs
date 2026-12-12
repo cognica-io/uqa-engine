@@ -191,7 +191,21 @@ fn backend_value(
                 .catalog
                 .locks
                 .clear_activity_snapshot(context.catalog.session.backend_session_id());
+            if let Some(statistics) = context.catalog.session.statistics() {
+                statistics.clear_snapshot();
+            }
             Ok(Value::Void)
+        }
+        BackendFunction::ForceStatisticsFlush
+        | BackendFunction::StatisticsSnapshotTimestamp
+        | BackendFunction::ResetFunctionCounters
+        | BackendFunction::FunctionCalls
+        | BackendFunction::FunctionTotalTime
+        | BackendFunction::FunctionSelfTime
+        | BackendFunction::TransactionFunctionCalls
+        | BackendFunction::TransactionFunctionTotalTime
+        | BackendFunction::TransactionFunctionSelfTime => {
+            projection::function_statistics::scalar(&context.catalog, function, arguments)
         }
     }
 }

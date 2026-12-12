@@ -5,6 +5,7 @@
 //
 
 //! Compile an anonymous procedural block against the caller's current catalog.
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     ast::{CreateFunction, FunctionReturns},
     plpgsql::PLpgSQLFunction,
@@ -14,10 +15,10 @@ use crate::{
 pub fn compile_do_block(
     types: &dyn RoutineTypeCatalog,
     parsers: &dyn RoutineParserCatalog,
-    language: &str,
+    language: &RoutineLanguage,
     body: &str,
 ) -> Result<(CreateFunction, PLpgSQLFunction), SQLError> {
-    if language != "plpgsql" {
+    if *language != RoutineLanguage::PLpgSQL {
         return Err(SQLError::Routine {
             sqlstate: "42704".into(),
             message: format!("language \"{language}\" does not exist"),
@@ -41,7 +42,7 @@ pub fn compile_do_block(
         },
         return_type_reference: None,
         return_written_type: None,
-        language: "plpgsql".into(),
+        language: RoutineLanguage::PLpgSQL,
         body: crate::ast::FunctionBody::Source(body.to_string()),
         body_origin: None,
         sql_body_form: None,
