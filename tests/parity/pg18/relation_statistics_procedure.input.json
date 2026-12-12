@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA counts"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE counts.items(id integer)"
+    },
+    {
+      "id": "observers",
+      "sql": "CREATE TABLE counts.seen(phase text,xact bigint,reported bigint)"
+    },
+    {
+      "id": "run",
+      "sql": "CREATE PROCEDURE counts.change() LANGUAGE plpgsql AS $$ DECLARE x bigint; p bigint; BEGIN INSERT INTO counts.items VALUES(1); PERFORM pg_stat_force_next_flush(); COMMIT; SELECT pg_stat_get_xact_tuples_inserted('counts.items'::regclass),pg_stat_get_tuples_inserted('counts.items'::regclass) INTO x,p; INSERT INTO counts.items VALUES(2); PERFORM pg_stat_force_next_flush(); ROLLBACK; INSERT INTO counts.seen VALUES ('commit',x,p); INSERT INTO counts.seen SELECT 'rollback',pg_stat_get_xact_tuples_inserted('counts.items'::regclass),pg_stat_get_tuples_inserted('counts.items'::regclass); END $$"
+    },
+    {
+      "id": "call",
+      "sql": "CALL counts.change()"
+    },
+    {
+      "id": "inside",
+      "sql": "SELECT * FROM counts.seen ORDER BY phase"
+    },
+    {
+      "id": "outside",
+      "sql": "SELECT pg_stat_get_xact_tuples_inserted('counts.items'::regclass),pg_stat_get_tuples_inserted('counts.items'::regclass)"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT id FROM counts.items ORDER BY id"
+    },
+    {
+      "id": "dropproc",
+      "sql": "DROP PROCEDURE counts.change()"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE counts.seen,counts.items"
+    },
+    {
+      "id": "clean",
+      "sql": "DROP SCHEMA counts"
+    }
+  ]
+}
