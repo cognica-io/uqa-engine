@@ -103,6 +103,36 @@ fn arithmetic_and_window_are_relational_compute_nodes() {
 }
 
 #[test]
+fn query_statements_lower_scalar_subqueries_on_a_small_stack() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            for sql in [
+                "SELECT 1 WINDOW w AS (PARTITION BY 1 ORDER BY (SELECT 99))",
+                "VALUES ((SELECT 1)), ((SELECT 2))",
+            ] {
+                let UnifiedPlan::Query(query) = one(sql) else {
+                    panic!("expected a query for {sql}");
+                };
+                match &query.root {
+                    RelationalPlan::QueryBlock(block) => {
+                        assert_eq!(block.windows.len(), 1);
+                        assert_eq!(block.subqueries.len(), 1);
+                    }
+                    RelationalPlan::Values { rows, subqueries } => {
+                        assert_eq!(rows.len(), 2);
+                        assert_eq!(subqueries.len(), rows.len());
+                    }
+                    RelationalPlan::SetOp { .. } => panic!("unexpected set operation"),
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn from_and_scalar_subqueries_own_query_children() {
     let plan = one("SELECT (SELECT max(x) FROM inner_t) AS m FROM (SELECT y FROM outer_t) AS s");
     let UnifiedPlan::Query(query) = plan else {
