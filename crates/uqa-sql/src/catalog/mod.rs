@@ -955,7 +955,7 @@ impl VirtualRelation {
                     "toast_blks_hit" => Inline(ColumnType::BigInteger),
                     "tidx_blks_read" => Inline(ColumnType::BigInteger),
                     "tidx_blks_hit" => Inline(ColumnType::BigInteger),
-                ]
+                ];
             }
             Self::PgStatIOAllIndexes | Self::PgStatIOSysIndexes | Self::PgStatIOUserIndexes => {
                 columns![
@@ -966,7 +966,7 @@ impl VirtualRelation {
                     "indexrelname" => Inline(ColumnType::Name),
                     "idx_blks_read" => Inline(ColumnType::BigInteger),
                     "idx_blks_hit" => Inline(ColumnType::BigInteger),
-                ]
+                ];
             }
             Self::PgStatIOAllSequences
             | Self::PgStatIOSysSequences

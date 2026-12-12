@@ -255,7 +255,7 @@ pub trait VectorIndex: Send + Sync {
     fn physical_configuration(&self) -> Option<VectorIndexSpec> {
         None
     }
-    /// Whether the selected physical index owns a DiskANN generation.
+    /// Whether the selected physical index owns a `DiskANN` generation.
     fn is_diskann(&self) -> bool {
         matches!(
             self.physical_configuration(),
