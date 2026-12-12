@@ -51,6 +51,8 @@ fn fixture() -> IndexDefinition {
         unique: true,
         nulls_not_distinct: true,
         clustered: true,
+        file_node: std::num::NonZeroU32::new(84219),
+        state: crate::catalog::index::IndexState::Ready,
     }
 }
 
@@ -87,6 +89,12 @@ fn stored_index_definition_preserves_complete_fields_and_legacy_absence() {
 fn stored_index_definition_preserves_positional_forms_and_column_order() {
     for text in [
         r"[null,[],[],[],[],[],null,false,true]",
+        r"[null,[],[],[],[],[],null,false,true,true]",
+        r"[null,[],[],[],[],[],null,false,true,true,40501]",
+        r"[null,[],[],[],[],[],null,false,true,false,null,0]",
+        r"[null,[],[],[],[],[],null,true,false,true,40502,1]",
+        r"[null,[],[],[],[],[],null,true,false,false,40503,2]",
+        r"[null,[],[],[],[],[],null,true,false,false,null,3]",
         r#"{"column_order":[[true,false],[false,true]],"relationships":[null],"unique":false,"nulls_not_distinct":true}"#,
         r#"{"column_order":[[true,false,950],[false,true,null],[true,true,951,true]],"unique":false,"nulls_not_distinct":false}"#,
         r#"{"catalog":[[[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],40001],[2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"physical"],"unique":true,"nulls_not_distinct":false}"#,
@@ -96,6 +104,13 @@ fn stored_index_definition_preserves_positional_forms_and_column_order() {
     assert!(!compare(
         r#"{"column_order":[[true]],"unique":false,"nulls_not_distinct":false}"#
     ));
+    for text in [
+        r"[null,[],[],[],[],[],null,false,true,false,0]",
+        r"[null,[],[],[],[],[],null,false,true,false,null,4]",
+        r"[null,[],[],[],[],[],null,false,true,false,null,1,true]",
+    ] {
+        assert!(!compare(text));
+    }
     let mut native = fixture();
     for sql in [
         "SELECT abs(-7)",

@@ -56,8 +56,9 @@ pub fn registration(
     context: &IndexRegistryContext<'_>,
     requested: &str,
     target: &str,
+    mode: RelationLockMode,
 ) -> StorageBackendResult<(RelationIdentity, RelationIdentity)> {
-    let table = table(context, target, RelationLockMode::Share)?;
+    let table = table(context, target, mode)?;
     let (schema, name) = RelationIdentity::parse_reference(requested).map_err(invalid)?;
     if schema.is_some_and(|schema| schema != table.schema) {
         return Err(invalid("index and table must belong to the same schema"));

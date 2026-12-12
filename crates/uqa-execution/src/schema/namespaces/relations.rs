@@ -210,7 +210,7 @@ impl RelationCreationContext<'_> {
         let (schema, _) = RelationIdentity::parse_reference(name).map_err(SQLError::Unsupported)?;
         let temporary_schema = self.state.temporary_schema_name();
         match schema.as_deref() {
-            Some("pg_temp") => Ok(true),
+            Some(uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS) => Ok(true),
             Some(schema) => {
                 Ok(schema == temporary_schema && self.schemas.temporary_namespace_allocated())
             }
@@ -232,6 +232,13 @@ impl RelationCreationContext<'_> {
     }
     /// `AccessTempTableNamespace`: the session's first temporary object creates the session's temporary namespace, and later ones find it.
     fn access_temporary_namespace(&self) -> Result<(), SQLError> {
+        if self.names.security_restricted() {
+            return Err(SQLError::Routine {
+                sqlstate: "42501".into(),
+                message: "cannot create temporary table within security-restricted operation"
+                    .into(),
+            });
+        }
         if self.schemas.temporary_namespace_allocated() {
             return Ok(());
         }
@@ -269,7 +276,7 @@ impl RelationCreationContext<'_> {
     ) -> Result<RelationIdentity, SQLError> {
         let temporary = self.state.temporary_schema_name();
         let mut target = target.clone();
-        if target.schema == "pg_temp" {
+        if target.schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             if !self.schemas.temporary_namespace_allocated() {
                 self.ensure_temporary_privilege()?;
                 self.access_temporary_namespace()?;

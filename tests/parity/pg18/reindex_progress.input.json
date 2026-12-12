@@ -1,0 +1,472 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA ri"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path TO ri,public"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE source(a int PRIMARY KEY,k int,v text)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO source VALUES(1,32,'hello'),(2,30,'world'),(3,NULL,'third')"
+    },
+    {
+      "id": "key",
+      "sql": "CREATE INDEX by_key ON source(k DESC) INCLUDE (v) WHERE k IS NOT NULL"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE companion(a int)"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION ri.meter(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$DECLARE r record; BEGIN PERFORM pg_catalog.pg_stat_clear_snapshot(); SELECT * INTO r FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid(); IF FOUND THEN RAISE NOTICE 'key=% as=% sess=% sp=% command=% heap=% index=% phase=% blocks=%/% tuples=%/% partitions=%/%',k,current_user,session_user,current_setting('search_path'),r.command,r.relid='ri.source'::regclass,r.index_relid=(SELECT oid FROM pg_catalog.pg_class WHERE relname='renamed' AND relnamespace='ri'::regnamespace),r.phase,r.blocks_done,r.blocks_total,r.tuples_done,r.tuples_total,r.partitions_done,r.partitions_total; END IF; RETURN k; END$$"
+    },
+    {
+      "id": "mk_exp",
+      "sql": "CREATE INDEX by_meter ON source(ri.meter(a))"
+    },
+    {
+      "id": "ren",
+      "sql": "ALTER INDEX by_meter RENAME TO renamed"
+    },
+    {
+      "id": "stored",
+      "sql": "CREATE TABLE old_id AS SELECT oid AS identity_oid,relfilenode AS physical_oid FROM pg_class WHERE oid='renamed'::regclass"
+    },
+    {
+      "id": "regular",
+      "sql": "REINDEX INDEX renamed"
+    },
+    {
+      "id": "same",
+      "sql": "SELECT identity_oid=oid AS kept,physical_oid<>relfilenode AS rebuilt FROM old_id,pg_class WHERE oid='renamed'::regclass"
+    },
+    {
+      "id": "notindex",
+      "sql": "REINDEX INDEX source"
+    },
+    {
+      "id": "nottable",
+      "sql": "REINDEX TABLE ri.by_key"
+    },
+    {
+      "id": "absent",
+      "sql": "REINDEX INDEX missing"
+    },
+    {
+      "id": "missing",
+      "sql": "REINDEX TABLE ri.missing"
+    },
+    {
+      "id": "empty",
+      "sql": "REINDEX TABLE companion"
+    },
+    {
+      "id": "wrong_option",
+      "sql": "REINDEX (other) INDEX by_key"
+    },
+    {
+      "id": "ro",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "ro_index",
+      "sql": "REINDEX INDEX by_key"
+    },
+    {
+      "id": "ro_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "save_storage",
+      "sql": "CREATE TEMP TABLE original_files AS SELECT c.oid, c.relfilenode FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname='source'"
+    },
+    {
+      "id": "tx",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "txidx",
+      "sql": "REINDEX INDEX by_key"
+    },
+    {
+      "id": "txtbl",
+      "sql": "REINDEX TABLE source"
+    },
+    {
+      "id": "tx_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "compare_storage",
+      "sql": "SELECT c.relname, p.relfilenode<>c.relfilenode AS rebuilt FROM original_files p JOIN pg_class c ON c.oid=p.oid ORDER BY c.relname"
+    },
+    {
+      "id": "txc",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cidx",
+      "sql": "REINDEX INDEX CONCURRENTLY by_key"
+    },
+    {
+      "id": "txc_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "idx",
+      "sql": "REINDEX INDEX ri.by_key"
+    },
+    {
+      "id": "tbl",
+      "sql": "REINDEX TABLE ri.source"
+    },
+    {
+      "id": "nsc",
+      "sql": "REINDEX SCHEMA ri"
+    },
+    {
+      "id": "miss_ns",
+      "sql": "REINDEX SCHEMA missing"
+    },
+    {
+      "id": "wrong_db",
+      "sql": "REINDEX DATABASE nowhere"
+    },
+    {
+      "id": "batched",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tx_nsc",
+      "sql": "REINDEX SCHEMA ri"
+    },
+    {
+      "id": "rbs",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "mkt",
+      "sql": "CREATE TABLE part(k int, v text) PARTITION BY RANGE(k)"
+    },
+    {
+      "id": "mkp",
+      "sql": "CREATE TABLE left_part PARTITION OF part FOR VALUES FROM (1) TO (11)"
+    },
+    {
+      "id": "mkp2",
+      "sql": "CREATE TABLE right_part PARTITION OF part FOR VALUES FROM (11) TO (21)"
+    },
+    {
+      "id": "mkix",
+      "sql": "CREATE INDEX part_key ON part(k)"
+    },
+    {
+      "id": "pbegin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pi",
+      "sql": "REINDEX INDEX part_key"
+    },
+    {
+      "id": "prb",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "pbegin2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pt",
+      "sql": "REINDEX TABLE part"
+    },
+    {
+      "id": "prb2",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "clear_storage",
+      "sql": "DELETE FROM original_files"
+    },
+    {
+      "id": "partition_storage",
+      "sql": "INSERT INTO original_files SELECT c.oid, c.relfilenode FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('left_part','right_part')"
+    },
+    {
+      "id": "pindex",
+      "sql": "REINDEX INDEX part_key"
+    },
+    {
+      "id": "compare_partition_index",
+      "sql": "SELECT c.relname, p.relfilenode<>c.relfilenode AS rebuilt FROM original_files p JOIN pg_class c ON c.oid=p.oid ORDER BY c.relname"
+    },
+    {
+      "id": "reset_partition_files",
+      "sql": "DELETE FROM original_files"
+    },
+    {
+      "id": "part_table_files",
+      "sql": "INSERT INTO original_files SELECT c.oid, c.relfilenode FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('left_part','right_part')"
+    },
+    {
+      "id": "ptable",
+      "sql": "REINDEX TABLE ri.part"
+    },
+    {
+      "id": "compare_partition_table",
+      "sql": "SELECT c.relname, p.relfilenode<>c.relfilenode AS rebuilt FROM original_files p JOIN pg_class c ON c.oid=p.oid ORDER BY c.relname"
+    },
+    {
+      "id": "release_storage",
+      "sql": "DROP TABLE original_files"
+    },
+    {
+      "id": "mk_role",
+      "sql": "CREATE ROLE ri_user"
+    },
+    {
+      "id": "grant",
+      "sql": "GRANT USAGE ON SCHEMA ri TO ri_user"
+    },
+    {
+      "id": "set",
+      "sql": "SET ROLE ri_user"
+    },
+    {
+      "id": "deny_idx",
+      "sql": "REINDEX INDEX by_key"
+    },
+    {
+      "id": "deny_tbl",
+      "sql": "REINDEX TABLE ri.source"
+    },
+    {
+      "id": "deny_sch",
+      "sql": "REINDEX SCHEMA ri"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "maintain",
+      "sql": "GRANT MAINTAIN ON source TO ri_user"
+    },
+    {
+      "id": "set2",
+      "sql": "SET ROLE ri_user"
+    },
+    {
+      "id": "permit_idx",
+      "sql": "REINDEX INDEX by_key"
+    },
+    {
+      "id": "permit_tbl",
+      "sql": "REINDEX TABLE source"
+    },
+    {
+      "id": "caller",
+      "sql": "SELECT current_user AS caller, current_schema() AS namespace"
+    },
+    {
+      "id": "reset2",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "check",
+      "sql": "SELECT indexrelid::regclass::text,indisready,indisvalid,indislive,indisclustered FROM pg_index WHERE indrelid = 'source'::regclass ORDER BY 1"
+    },
+    {
+      "id": "space",
+      "sql": "REINDEX (TABLESPACE pg_default) INDEX by_key"
+    },
+    {
+      "id": "invalid_space",
+      "sql": "REINDEX (TABLESPACE nonexistent) INDEX by_key"
+    },
+    {
+      "id": "bad_verbose",
+      "sql": "REINDEX (VERBOSE bad) TABLE source"
+    },
+    {
+      "id": "missing_space",
+      "sql": "REINDEX (TABLESPACE) TABLE source"
+    },
+    {
+      "id": "idle",
+      "sql": "SELECT count(*) AS remaining FROM pg_stat_progress_create_index WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "leave",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "test_table",
+      "sql": "CREATE TABLE owner_check(i int)"
+    },
+    {
+      "id": "test_insert",
+      "sql": "INSERT INTO owner_check VALUES(1)"
+    },
+    {
+      "id": "test_function",
+      "sql": "CREATE FUNCTION owner_test(int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN PERFORM public.owner_operation(); RETURN $1; END $$"
+    },
+    {
+      "id": "initial_action",
+      "sql": "CREATE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "prebuilt_owner",
+      "sql": "CREATE INDEX owner_recheck ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "access_owner",
+      "sql": "GRANT MAINTAIN ON owner_check TO ri_user"
+    },
+    {
+      "id": "function_role",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN SET ROLE NONE; END $$"
+    },
+    {
+      "id": "reject_role",
+      "sql": "CREATE INDEX owner_test_role ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_auth",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN SET SESSION AUTHORIZATION DEFAULT; END $$"
+    },
+    {
+      "id": "reject_auth",
+      "sql": "CREATE INDEX owner_test_auth ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_guc",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN PERFORM set_config('role','none',false); END $$"
+    },
+    {
+      "id": "reject_guc",
+      "sql": "CREATE INDEX owner_test_guc ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_temp",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN CREATE TEMP TABLE restricted(t int); END $$"
+    },
+    {
+      "id": "reject_temp",
+      "sql": "CREATE INDEX owner_test_temp ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_listen",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN LISTEN restricted; END $$"
+    },
+    {
+      "id": "reject_listen",
+      "sql": "CREATE INDEX owner_test_listen ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "owner_caller",
+      "sql": "SET ROLE ri_user"
+    },
+    {
+      "id": "restricted_rebuild",
+      "sql": "REINDEX INDEX owner_recheck"
+    },
+    {
+      "id": "identity_after_error",
+      "sql": "SELECT current_user AS caller,current_schema() AS namespace"
+    },
+    {
+      "id": "reset_caller",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "function_discard",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN DISCARD PLANS; END $$"
+    },
+    {
+      "id": "reject_discard",
+      "sql": "CREATE INDEX owner_test_discard ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_prepared",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN PREPARE restricted_stmt AS SELECT 1; END $$"
+    },
+    {
+      "id": "reject_prepared",
+      "sql": "CREATE INDEX owner_test_prepared ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_unlisten",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN UNLISTEN *; END $$"
+    },
+    {
+      "id": "reject_unlisten",
+      "sql": "CREATE INDEX owner_test_unlisten ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_deallocate",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN DEALLOCATE ALL; END $$"
+    },
+    {
+      "id": "reject_deallocate",
+      "sql": "CREATE INDEX owner_test_deallocate ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_close",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN EXECUTE 'CLOSE ALL'; END $$"
+    },
+    {
+      "id": "reject_close",
+      "sql": "CREATE INDEX owner_test_close ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "function_hold",
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN EXECUTE 'DECLARE hidden CURSOR WITH HOLD FOR SELECT 1'; END $$"
+    },
+    {
+      "id": "reject_hold",
+      "sql": "CREATE INDEX owner_test_hold ON owner_check(owner_test(i))"
+    },
+    {
+      "id": "no_portal",
+      "sql": "SELECT count(*) FROM pg_cursors WHERE name='hidden'"
+    },
+    {
+      "id": "after_errors",
+      "sql": "SELECT current_user AS caller, current_schema() AS namespace"
+    },
+    {
+      "id": "test_drop",
+      "sql": "DROP TABLE owner_check CASCADE"
+    },
+    {
+      "id": "function_drop",
+      "sql": "DROP FUNCTION owner_test(int)"
+    },
+    {
+      "id": "action_drop",
+      "sql": "DROP FUNCTION owner_operation()"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP SCHEMA ri CASCADE"
+    },
+    {
+      "id": "dropuser",
+      "sql": "DROP ROLE ri_user"
+    }
+  ]
+}

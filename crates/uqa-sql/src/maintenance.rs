@@ -52,6 +52,7 @@ pub enum MaintenanceCommand {
     Analyze,
     Vacuum,
     Cluster,
+    Reindex,
 }
 
 #[derive(Clone, Copy)]
@@ -79,6 +80,7 @@ impl MaintenanceCommand {
             Self::Analyze => "analyze",
             Self::Vacuum => "vacuum",
             Self::Cluster => "cluster",
+            Self::Reindex => "reindex",
         }
     }
 
@@ -216,6 +218,38 @@ pub(crate) fn analyze_skip_locked(options: &[VacuumOption]) -> Result<bool, SQLE
         }
     }
     Ok(skip_locked)
+}
+
+pub(crate) fn reindex_options(
+    target: crate::ast::ReindexTarget,
+    options: Vec<VacuumOption>,
+) -> Result<crate::ast::ReindexStmt, SQLError> {
+    let mut command = crate::ast::ReindexStmt {
+        target,
+        mode: crate::ast::IndexBuildMode::Ordinary,
+        verbose: false,
+        tablespace: None,
+    };
+    for option in options {
+        match option.name.as_str() {
+            "verbose" => command.verbose = boolean_option(&option)?,
+            "concurrently" => command.mode = boolean_option(&option)?.into(),
+            "tablespace" => {
+                command.tablespace = Some(match option.value {
+                    Some(VacuumOptionValue::String(name)) => name,
+                    Some(VacuumOptionValue::Integer(value)) => value.to_string(),
+                    Some(VacuumOptionValue::Boolean(value)) => value.to_string(),
+                    None => return Err(vacuum_syntax_error("tablespace requires a parameter")),
+                });
+            }
+            name => {
+                return Err(vacuum_syntax_error(format!(
+                    "unrecognized REINDEX option \"{name}\""
+                )))
+            }
+        }
+    }
+    Ok(command)
 }
 
 pub(crate) fn cluster_verbose(options: &[VacuumOption]) -> Result<bool, SQLError> {

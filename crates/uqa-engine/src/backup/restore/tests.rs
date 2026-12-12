@@ -424,6 +424,7 @@ mod partition_bindings;
 mod persistent;
 mod predefined_roles;
 mod providers;
+mod reindex;
 mod role_ownership;
 mod role_settings;
 mod routine_bindings;

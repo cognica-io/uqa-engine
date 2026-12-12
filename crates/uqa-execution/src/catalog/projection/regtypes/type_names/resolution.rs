@@ -36,7 +36,9 @@ fn schemas(
     qualified: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
-    if let Some(schema) = qualified.filter(|schema| *schema != "pg_temp") {
+    if let Some(schema) = qualified
+        .filter(|schema| *schema != uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS)
+    {
         let mut names = ProductionVec::new(*control);
         names.push_produced(control.copy_text(schema)?)?;
         return Ok(names.finish()?);

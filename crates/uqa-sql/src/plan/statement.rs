@@ -349,6 +349,7 @@ impl UnifiedPlan {
             })),
             Statement::Vacuum(vacuum) => Self::Command(Box::new(CommandPlan::Vacuum(vacuum))),
             Statement::Cluster(cluster) => Self::Command(Box::new(CommandPlan::Cluster(cluster))),
+            Statement::Reindex(reindex) => Self::Command(Box::new(CommandPlan::Reindex(reindex))),
             Statement::LockTable(lock) => Self::Command(Box::new(CommandPlan::LockTable(lock))),
             Statement::Truncate {
                 tables,
@@ -646,6 +647,7 @@ impl CommandPlan {
             }
             Self::Vacuum(_) => "Vacuum",
             Self::Cluster(_) => "Cluster",
+            Self::Reindex(_) => "Reindex",
             Self::LockTable(_) => "LockTable",
             Self::Truncate { .. } => "Truncate",
             Self::Transaction(_) => "Transaction",

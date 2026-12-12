@@ -8,10 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `CREATE INDEX CONCURRENTLY` and `REINDEX CONCURRENTLY`. The progress view reports writer waits, key construction, validation and waits for old snapshots. Full and incremental backups retain the committed index state after a failed build.
+- Added `REINDEX` for individual indexes, tables, partition trees, schemas and the current database. The `pg_stat_progress_create_index` view identifies the index being rebuilt. Rebuilding a local index changes its `pg_class.relfilenode` and preserves its OID.
 - Added `CLUSTER`, `ALTER TABLE ... CLUSTER ON`, and `ALTER TABLE ... SET WITHOUT CLUSTER`. The `pg_stat_progress_cluster` view reports heap copies and index rebuilds for `CLUSTER` and `VACUUM FULL`.
 
 ### Fixed
 
+- Fixed a spurious `tuple concurrently updated` error when `GRANT` or `REVOKE` waited across a catalog refresh after `VACUUM FULL`.
 - Refresh heap and index populations in `pg_class` after a rewrite. Preserve the rows visible to a repeatable-read transaction across heap rewrites.
 - Rebuild expression indexes after copying all rows during a full heap rewrite. Each index now sees the complete replacement heap.
 

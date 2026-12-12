@@ -51,27 +51,93 @@ impl super::collations::KeyCollations {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct IndexDefinition {
+/// Durable states of one index incarnation. During concurrent publication a live index can receive writes before it can answer reads. During retirement the same ordering is reversed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum IndexState {
+    Building,
+    Ready,
+    #[default]
+    Valid,
+    Dead,
+}
+
+impl IndexState {
+    pub const fn valid(&self) -> bool {
+        matches!(self, Self::Valid)
+    }
+
+    pub const fn ready(self) -> bool {
+        matches!(self, Self::Ready | Self::Valid)
+    }
+
+    pub const fn live(self) -> bool {
+        !matches!(self, Self::Dead)
+    }
+}
+
+impl From<IndexState> for u8 {
+    fn from(state: IndexState) -> Self {
+        state as Self
+    }
+}
+
+impl TryFrom<u8> for IndexState {
+    type Error = &'static str;
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        [Self::Building, Self::Ready, Self::Valid, Self::Dead]
+            .into_iter()
+            .find(|state| u8::from(*state) == value)
+            .ok_or("invalid index state")
+    }
+}
+
+// The Serde sequence layout, the controlled decoder and the metadata
+// projection share the same field order. Append optional fields at the end.
+macro_rules! index_definition {
+    ($($(#[$attr:meta])* $field:ident => $name:ident: $ty:ty,)+) => {
+        #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct IndexDefinition {
+            $($(#[$attr])* pub $name: $ty,)+
+        }
+
+        #[derive(Clone, Copy)]
+        enum IndexField { $($field,)+ }
+
+        impl IndexField {
+            const ORDER: &'static [Self] = &[$(Self::$field,)+];
+            const NAMES: &'static [&'static str] = &[$(stringify!($name),)+];
+            const REQUIRED: u16 = (1 << Self::Unique as u16) | (1 << Self::NullsNotDistinct as u16);
+        }
+    };
+}
+
+index_definition! {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub catalog: Option<IndexCatalogIdentity>,
+    Catalog => catalog: Option<IndexCatalogIdentity>,
     #[serde(default, skip_serializing_if = "IndexRelationships::is_empty")]
-    pub relationships: IndexRelationships,
+    Relationships => relationships: IndexRelationships,
     #[serde(default)]
-    pub included_columns: Vec<String>,
+    IncludedColumns => included_columns: Vec<String>,
     #[serde(default)]
-    pub column_order: Vec<crate::ast::IndexColumnOrder>,
+    ColumnOrder => column_order: Vec<crate::ast::IndexColumnOrder>,
     #[serde(default)]
-    pub key_names: Vec<String>,
+    KeyNames => key_names: Vec<String>,
     #[serde(default)]
-    pub key_types: Vec<crate::ast::ColumnType>,
+    KeyTypes => key_types: Vec<crate::ast::ColumnType>,
     #[serde(default)]
-    pub predicate: Option<Box<Expr>>,
-    pub unique: bool,
-    pub nulls_not_distinct: bool,
+    Predicate => predicate: Option<Box<Expr>>,
+    Unique => unique: bool,
+    NullsNotDistinct => nulls_not_distinct: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub clustered: bool,
+    Clustered => clustered: bool,
+    /// A new index starts with its own OID as the storage address. REINDEX changes storage without changing the index's identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    FileNode => file_node: Option<std::num::NonZeroU32>,
+    #[serde(default, skip_serializing_if = "IndexState::valid")]
+    State => state: IndexState,
 }
 
 impl IndexDefinition {

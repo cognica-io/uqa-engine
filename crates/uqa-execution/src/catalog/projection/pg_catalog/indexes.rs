@@ -29,7 +29,8 @@ pub struct CatalogIndexRelation {
     pub index_type: String,
     pub columns: Vec<uqa_sql::ast::IndexKey>,
     pub definition: IndexDefinition,
-    pub primary: bool,
+    pub constraint_kind: Option<uqa_sql::ast::TableKeyConstraintKind>,
+    pub exclusion: bool,
     pub relkind: CatalogRelationKind,
     pub is_partition: bool,
     pub has_children: bool,
@@ -38,6 +39,10 @@ pub struct CatalogIndexRelation {
 }
 
 impl CatalogIndexRelation {
+    fn is_primary(&self) -> bool {
+        self.constraint_kind == Some(uqa_sql::ast::TableKeyConstraintKind::PrimaryKey)
+    }
+
     pub fn oid(&self) -> i64 {
         self.definition.catalog.as_ref().map_or_else(
             || {
@@ -182,21 +187,7 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 .relationships
                 .validate(identity.identity.object_id)
                 .map_err(|error| SQLError::Internal(error.to_string()))?;
-            let primary = if let Some(owner) = definition.relationships.owning_constraint {
-                let key = table
-                    .keys
-                    .iter()
-                    .find(|key| key.catalog_identity.is_some_and(|id| id.object_id == owner))
-                    .ok_or_else(|| {
-                        SQLError::Internal(format!(
-                            "index `{}` has no owning constraint",
-                            row.relation.qualified_name()
-                        ))
-                    })?;
-                key.kind == uqa_sql::ast::TableKeyConstraintKind::PrimaryKey
-            } else {
-                false
-            };
+            let key = crate::catalog::index::owning_key(table, row, &definition)?;
             let parent_index_oid = definition
                 .relationships
                 .parent_index
@@ -214,7 +205,8 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 table_name: row.table_name.clone(),
                 index_type: row.index_type.clone(),
                 columns: index_columns(&row.columns_json)?,
-                primary,
+                constraint_kind: key.map(|key| key.kind),
+                exclusion: key.is_some_and(|key| key.without_overlaps),
                 relkind: RelationKind::Index.catalog_kind(table.hierarchy.partition_spec.is_some()),
                 is_partition: parent_index_oid.is_some(),
                 has_children: parents.contains(&identity.identity.object_id),
@@ -297,14 +289,14 @@ pub fn build_pg_index(
                 "indnullsnotdistinct",
                 bool_value(index.definition.nulls_not_distinct),
             ),
-            ("indisprimary", bool_value(index.primary)),
-            ("indisexclusion", bool_value(false)),
+            ("indisprimary", bool_value(index.is_primary())),
+            ("indisexclusion", bool_value(index.exclusion)),
             ("indimmediate", bool_value(true)),
             ("indisclustered", bool_value(index.definition.clustered)),
-            ("indisvalid", bool_value(true)),
+            ("indisvalid", bool_value(index.definition.state.valid())),
             ("indcheckxmin", bool_value(false)),
-            ("indisready", bool_value(true)),
-            ("indislive", bool_value(true)),
+            ("indisready", bool_value(index.definition.state.ready())),
+            ("indislive", bool_value(index.definition.state.live())),
             ("indisreplident", bool_value(false)),
             (
                 "indkey",
@@ -410,7 +402,7 @@ pub fn build_pg_indexes(
         let qualified_table = format!(
             "{}.{}",
             uqa_sql::expr::quote_ident(if schema.starts_with("pg_temp_") {
-                "pg_temp"
+                uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
             } else {
                 &schema
             }),

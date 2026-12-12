@@ -403,6 +403,8 @@ pub fn prepare_index_definition(
         unique: c.unique,
         nulls_not_distinct: c.nulls_not_distinct,
         clustered: false,
+        file_node: None,
+        state: crate::catalog::index::IndexState::Valid,
     })
 }
 

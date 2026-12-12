@@ -121,6 +121,7 @@ impl<'a> Catalog<'a> {
         if input.compare(&*index_table, &target.name).await?.is_ne()
             || address.table_object_id != target.object_id
             || !address.identity.is_valid()
+            || !index.metadata.state.valid()
             || !index.metadata.unique
             || index.metadata.predicate.is_some()
         {

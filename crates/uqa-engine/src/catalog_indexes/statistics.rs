@@ -57,7 +57,7 @@ impl Engine {
     }
 
     /// A single build retains the other populations. A heap swap refreshes every local index, preserving the last sampled expression distributions.
-    fn record_index_populations(
+    pub(crate) fn record_index_populations(
         &self,
         name: &str,
         state: &crate::TableState,
@@ -80,42 +80,39 @@ impl Engine {
             .index_statistics()
             .filter(|(id, _)| built.is_some_and(|new| new != **id))
             .map(|(id, stats)| Ok((*id, stats.clone())));
-        let measured = physical
-            .analyze_indexes(name)
-            .filter(|index| built.is_none_or(|new| new == index.identity()))
-            .map(|index| {
-                let id = index.identity();
-                let rows = if partitioned {
-                    0
-                } else if let Some(key) = index.partial_key() {
-                    let stored = state
-                        .value_indexes
-                        .read()
-                        .get(&ValueIndexKey::Index(key.to_owned()))
-                        .map(|index| index.physical_tuple_count(&reads))
-                        .transpose()?;
-                    if let Some(count) = stored {
-                        u64::try_from(count).map_err(|_| {
-                            uqa_sql::SQLError::Internal("index population exceeds bigint".into())
-                        })?
-                    } else {
-                        let snapshot = state.document_store.read().snapshot().map_err(|error| {
-                            uqa_execution::storage_errors::storage_error(
-                                "partial index population",
-                                &error,
-                            )
-                        })?;
-                        index.matching_rows(LocalSample::All(&snapshot), expressions, &reads)?
-                    }
+        let measured = physical.built_indexes(name, built).map(|index| {
+            let id = index.identity();
+            let rows = if partitioned {
+                0
+            } else if let Some(key) = index.partial_key() {
+                let stored = state
+                    .value_indexes
+                    .read()
+                    .get(&ValueIndexKey::Index(key.to_owned()))
+                    .map(|index| index.physical_tuple_count(&reads))
+                    .transpose()?;
+                if let Some(count) = stored {
+                    u64::try_from(count).map_err(|_| {
+                        uqa_sql::SQLError::Internal("index population exceeds bigint".into())
+                    })?
                 } else {
-                    table_rows
-                };
-                let columns = previous
-                    .index_statistics_for(&id)
-                    .map(|stats| stats.columns.clone())
-                    .unwrap_or_default();
-                Ok((id, IndexColumnStatistics { rows, columns }))
-            });
+                    let snapshot = state.document_store.read().snapshot().map_err(|error| {
+                        uqa_execution::storage_errors::storage_error(
+                            "partial index population",
+                            &error,
+                        )
+                    })?;
+                    index.matching_rows(LocalSample::All(&snapshot), expressions, &reads)?
+                }
+            } else {
+                table_rows
+            };
+            let columns = previous
+                .index_statistics_for(&id)
+                .map(|stats| stats.columns.clone())
+                .unwrap_or_default();
+            Ok((id, IndexColumnStatistics { rows, columns }))
+        });
         let statistics = previous
             .clone()
             .with_index_statistics(retained.chain(measured), control)

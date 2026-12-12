@@ -256,8 +256,9 @@ impl<'a> CrossWaitGuard<'a> {
             (None, _) => state.conflicting_row_xid(request),
             _ => None,
         };
+        let xid = xid.map(super::TransactionLockId::Assigned);
         if let Some(backend) = state.backends.get_mut(&request.session_id) {
-            backend.wait_for_xid(xid);
+            backend.wait_for_transaction(xid);
         }
         self.register(
             state,

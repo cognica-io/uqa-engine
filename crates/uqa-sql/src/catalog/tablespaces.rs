@@ -34,3 +34,38 @@ pub fn tablespaces() -> impl Iterator<Item = Tablespace> {
 pub fn tablespace(name: &str) -> Option<Tablespace> {
     tablespaces().find(|space| space.name == name)
 }
+
+impl Tablespace {
+    pub fn require(name: &str) -> Result<Self, crate::SQLError> {
+        tablespace(name).ok_or_else(|| crate::SQLError::Routine {
+            sqlstate: "42704".into(),
+            message: format!(r#"tablespace "{name}" does not exist"#),
+        })
+    }
+
+    pub fn authorize_creation(
+        self,
+        can_create: impl FnOnce(Self) -> bool,
+    ) -> Result<(), crate::SQLError> {
+        if self.oid != DEFAULT_TABLESPACE && !can_create(self) {
+            return Err(crate::SQLError::Routine {
+                sqlstate: "42501".into(),
+                message: format!("permission denied for tablespace {}", self.name),
+            });
+        }
+        Ok(())
+    }
+
+    pub fn validate_local_storage(self) -> Result<(), crate::SQLError> {
+        if self.oid == GLOBAL_TABLESPACE {
+            return Err(crate::SQLError::Routine {
+                sqlstate: "22023".into(),
+                message: format!(
+                    "only shared relations can be placed in {} tablespace",
+                    self.name
+                ),
+            });
+        }
+        Ok(())
+    }
+}

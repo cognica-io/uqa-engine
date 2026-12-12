@@ -27,7 +27,9 @@ pub fn relation_lookup_candidates_with_control(
     })?;
     let mut output = ProductionVec::new(*control);
     if let Some(schema) = reference.schema {
-        if schema == RelationName::decoded("pg_temp") {
+        if schema
+            == RelationName::decoded(crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS)
+        {
             let temporary = state.temporary_schema_name_with_control(control)?;
             let reference = RelationReference {
                 schema: None,
@@ -48,7 +50,8 @@ pub fn relation_lookup_candidates_with_control(
         for index in 0..path.len() {
             control.check()?;
             let schema = path.schema(index);
-            has_temporary |= schema == "pg_temp" || schema == temporary.as_str();
+            has_temporary |= schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+                || schema == temporary.as_str();
             has_catalog |= schema == "pg_catalog";
         }
         let mut append = |schema: &str| -> Result<(), SQLError> {
@@ -66,11 +69,13 @@ pub fn relation_lookup_candidates_with_control(
         for index in 0..path.len() {
             control.check()?;
             let schema = path.schema(index);
-            append(if schema == "pg_temp" {
-                &temporary
-            } else {
-                schema
-            })?;
+            append(
+                if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
+                    &temporary
+                } else {
+                    schema
+                },
+            )?;
         }
         Ok(())
     })?;

@@ -10,7 +10,7 @@ use crate::{
     ast::{ColumnDef, RelationPersistence, RelationPlacement},
     catalog::{
         access_methods::{table_access_method, AccessMethodOID},
-        tablespaces::{tablespace, Tablespace, DEFAULT_TABLESPACE, GLOBAL_TABLESPACE},
+        tablespaces::{tablespace, Tablespace, DEFAULT_TABLESPACE},
     },
     type_resolution::FunctionTypeResolver,
     SQLError,
@@ -32,10 +32,7 @@ impl RelationPlacementDefaults {
         can_create: impl FnOnce(Tablespace) -> bool,
     ) -> Result<(), SQLError> {
         let selected = match declaration.tablespace.as_deref() {
-            Some(name) => Some(tablespace(name).ok_or_else(|| SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("tablespace \"{name}\" does not exist"),
-            })?),
+            Some(name) => Some(Tablespace::require(name)?),
             None if persistence == RelationPersistence::Temporary => None,
             None => tablespace(&self.tablespace),
         };
@@ -52,19 +49,8 @@ impl RelationPlacementDefaults {
                 Ok(())
             };
         }
-        if !can_create(space) {
-            return Err(SQLError::Routine {
-                sqlstate: "42501".into(),
-                message: format!("permission denied for tablespace {}", space.name),
-            });
-        }
-        if space.oid == GLOBAL_TABLESPACE {
-            return Err(SQLError::Routine {
-                sqlstate: "22023".into(),
-                message: "only shared relations can be placed in pg_global tablespace".into(),
-            });
-        }
-        Ok(())
+        space.authorize_creation(can_create)?;
+        space.validate_local_storage()
     }
 }
 

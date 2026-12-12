@@ -19,6 +19,10 @@ pub struct TransactionSnapshot {
 }
 
 impl TransactionSnapshot {
+    pub(crate) fn includes_horizon(&self, xmin: u32) -> bool {
+        super::transaction_locks::older_xid(xmin, self.xmin) == xmin
+    }
+
     /// Once the statement or cursor owns its registration, the command baseline retains only the selected XID.
     pub fn release_handoff(&mut self) {
         self.handoff = None;
@@ -305,7 +309,7 @@ impl RowLockManager {
         }
     }
 
-    pub(super) fn sample_transaction_snapshot(
+    pub(crate) fn sample_transaction_snapshot(
         &self,
         protect: bool,
     ) -> Result<TransactionSnapshot, SQLError> {

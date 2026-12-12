@@ -320,6 +320,15 @@ pub fn build_pg_class(
             false,
         );
         index_row.insert("oid".into(), int_value(index.oid()));
+        if index.definition.catalog.is_some()
+            && index.relkind == uqa_sql::catalog::resolution::CatalogRelationKind::Index
+        {
+            let storage = index
+                .definition
+                .file_node
+                .map_or_else(|| index.oid(), |number| i64::from(number.get()));
+            index_row.insert("relfilenode".into(), int_value(storage));
+        }
         index_row.insert(
             "relam".into(),
             int_value(index_access_method_oid(&index.index_type)),

@@ -12,6 +12,28 @@ pub fn index_definition(index: &CatalogIndexRow) -> StorageBackendResult<IndexDe
         .map_err(|error| StorageBackendError::backend("index definition", error))
 }
 
+/// The index-to-constraint edge identifies the declared key even after a rename or a concurrent swap.
+pub(crate) fn owning_key<'a>(
+    table: &'a super::CatalogTableSnapshot,
+    index: &CatalogIndexRow,
+    definition: &IndexDefinition,
+) -> Result<Option<&'a uqa_sql::ast::TableKeyConstraint>, uqa_sql::SQLError> {
+    let Some(owner) = definition.relationships.owning_constraint else {
+        return Ok(None);
+    };
+    table
+        .keys
+        .iter()
+        .find(|key| key.catalog_identity.is_some_and(|id| id.object_id == owner))
+        .map(Some)
+        .ok_or_else(|| {
+            uqa_sql::SQLError::Internal(format!(
+                "index `{}` has no owning constraint",
+                index.relation.qualified_name()
+            ))
+        })
+}
+
 pub fn index_references_column(
     index: &CatalogIndexRow,
     column: &str,

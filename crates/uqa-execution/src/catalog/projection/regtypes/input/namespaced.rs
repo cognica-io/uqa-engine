@@ -155,7 +155,10 @@ impl NamespacedObject {
         let catalog = context.catalog.refreshed_catalog_snapshot()?;
         if let Some(requested) = qualified {
             let temporary = &resolution.temporary_schema;
-            let schema = if requested == "pg_temp" && resolution.temporary_namespace_allocated {
+            let schema = if requested
+                == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+                && resolution.temporary_namespace_allocated
+            {
                 temporary.as_str()
             } else {
                 requested

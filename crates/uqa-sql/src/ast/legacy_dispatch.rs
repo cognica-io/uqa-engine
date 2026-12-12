@@ -339,6 +339,7 @@ impl Statement {
             | Self::AnalyzeWithOptions { .. }
             | Self::Vacuum(_)
             | Self::Cluster(_)
+            | Self::Reindex(_)
             | Self::LockTable(_)
             | Self::Truncate { .. }
             | Self::Transaction(_)

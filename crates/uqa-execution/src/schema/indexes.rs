@@ -118,9 +118,10 @@ impl IndexBuildContext<'_> {
     }
 }
 
-mod binding;
+pub(crate) mod binding;
 pub(crate) mod build_keys;
 pub(crate) use build_keys::IndexBuildKeys;
+pub mod concurrent;
 pub mod constraint_names;
 pub mod creation;
 #[cfg(test)]

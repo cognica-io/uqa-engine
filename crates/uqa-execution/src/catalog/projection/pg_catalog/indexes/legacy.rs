@@ -25,7 +25,8 @@ pub(crate) fn catalog_index_relations(
             columns: index_columns(&index.columns_json)?,
             definition: index_definition(index)
                 .map_err(|error| SQLError::Internal(error.to_string()))?,
-            primary: false,
+            constraint_kind: None,
+            exclusion: false,
             relkind: CatalogRelationKind::Index,
             is_partition: false,
             has_children: false,
@@ -64,7 +65,8 @@ pub(crate) fn catalog_index_relations(
                     included_columns: key.included_columns.clone(),
                     ..IndexDefinition::default()
                 },
-                primary: key.kind == uqa_sql::ast::TableKeyConstraintKind::PrimaryKey,
+                constraint_kind: Some(key.kind),
+                exclusion: key.without_overlaps,
                 relkind: CatalogRelationKind::Index,
                 is_partition: false,
                 has_children: false,
@@ -163,7 +165,8 @@ fn append_index_tree(
 
 fn equivalent_index(left: &CatalogIndexRelation, right: &CatalogIndexRelation) -> bool {
     uqa_sql::catalog::index::same_index_keys(&left.columns, &right.columns)
-        && left.primary == right.primary
+        && left.constraint_kind == right.constraint_kind
+        && left.exclusion == right.exclusion
         && left.index_type == right.index_type
         && left.definition.unique == right.definition.unique
         && left.definition.nulls_not_distinct == right.definition.nulls_not_distinct

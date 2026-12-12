@@ -16,6 +16,7 @@ pub(crate) use uqa_execution::catalog::index::value::ValueIndexCache;
 use uqa_storage::ValueIndexKey;
 
 mod keys;
+mod rebuild;
 
 use crate::{SQLError, StorageBackendError, StorageBackendResult, TableState};
 
@@ -65,7 +66,7 @@ fn unqualified_relation_key(qualified: &str) -> Option<&str> {
 }
 
 impl crate::Engine {
-    fn persistent_value_index_backend(
+    pub(crate) fn persistent_value_index_backend(
         &self,
         table: &TableState,
     ) -> Option<&dyn uqa_storage::PersistentStorageBackend> {
@@ -598,6 +599,9 @@ impl crate::Engine {
         table: &TableState,
         rebuilt: &mut dyn FnMut() -> StorageBackendResult<()>,
     ) -> StorageBackendResult<()> {
+        let _owner = self.index_owner_guard(table).map_err(|error| {
+            uqa_execution::storage_errors::catalog_read_error("index owner", error)
+        })?;
         let backend = self.persistent_value_index_backend(table);
         self.physical_index_definitions()?.rebuild_relation(
             name,

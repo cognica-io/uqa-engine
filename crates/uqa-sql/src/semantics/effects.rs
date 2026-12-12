@@ -11,6 +11,31 @@ use crate::{ast::RelationPersistence, catalog::domain::StoredDomain, plan::Query
 use crate::{expr::EngineHook, routines::RoutineResolution, SQLError};
 use std::collections::BTreeSet;
 
+/// Commands that alter session resources outside the enclosing restricted operation.
+pub fn validate_restricted_command(command: &crate::plan::CommandPlan) -> Result<(), SQLError> {
+    use crate::plan::CommandPlan;
+    let action = match command {
+        CommandPlan::DeclareCursor { hold: true, .. } => {
+            return Err(SQLError::Routine {
+                sqlstate: "42501".into(),
+                message: "cannot create a cursor WITH HOLD within security-restricted operation"
+                    .into(),
+            });
+        }
+        CommandPlan::CloseCursor { .. } => "CLOSE",
+        CommandPlan::Prepare { .. } => "PREPARE",
+        CommandPlan::Deallocate { .. } => "DEALLOCATE",
+        CommandPlan::Listen { .. } => "LISTEN",
+        CommandPlan::Unlisten { .. } => "UNLISTEN",
+        CommandPlan::Discard { .. } => "DISCARD",
+        _ => return Ok(()),
+    };
+    Err(SQLError::Routine {
+        sqlstate: "42501".into(),
+        message: format!("cannot execute {action} within security-restricted operation"),
+    })
+}
+
 /// Read-only definitions required to classify plan effects before execution.
 pub trait QueryEffectCatalog: RoutineResolution + EngineHook {
     fn registered_runtime_function_may_mutate_engine(&self, name: &str) -> bool;

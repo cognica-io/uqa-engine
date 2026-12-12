@@ -7,7 +7,7 @@
 //! Parser entry point and exhaustive statement-family dispatch.
 
 use super::administrative::{
-    compile_analyze, compile_cluster, compile_explain, compile_set_constraints,
+    compile_analyze, compile_cluster, compile_explain, compile_reindex, compile_set_constraints,
     compile_transaction, compile_truncate, compile_variable_set, discard_target,
 };
 use super::cursors::{compile_close_cursor, compile_declare_cursor, compile_fetch_cursor};
@@ -248,12 +248,6 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::AlterObjectSchemaStmt(stmt) => compile_alter_object_schema_statement(stmt),
         NodeEnum::ViewStmt(stmt) => compile_create_view(stmt),
         NodeEnum::CreateSchemaStmt(stmt) => compile_create_schema(stmt),
-        NodeEnum::ExplainStmt(stmt) => compile_explain(stmt),
-        NodeEnum::VacuumStmt(stmt) => compile_analyze(stmt),
-        NodeEnum::ClusterStmt(stmt) => compile_cluster(stmt),
-        NodeEnum::TruncateStmt(stmt) => compile_truncate(stmt),
-        NodeEnum::LockStmt(stmt) => super::locking::compile_lock_table(stmt),
-        NodeEnum::TransactionStmt(stmt) => compile_transaction(stmt),
         NodeEnum::CreateSeqStmt(stmt) => {
             compile_create_sequence(stmt).map(Statement::CreateSequence)
         }
@@ -316,12 +310,19 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::AlterOwnerStmt(stmt) => compile_alter_owner_statement(stmt),
         NodeEnum::GrantStmt(stmt) => compile_grant_statement(stmt),
-        other => compile_role_or_session_statement(other),
+        other => compile_utility_statement(other),
     }
 }
 
-fn compile_role_or_session_statement(node: &NodeEnum) -> Result<Statement> {
+fn compile_utility_statement(node: &NodeEnum) -> Result<Statement> {
     match node {
+        NodeEnum::ExplainStmt(stmt) => compile_explain(stmt),
+        NodeEnum::VacuumStmt(stmt) => compile_analyze(stmt),
+        NodeEnum::ClusterStmt(stmt) => compile_cluster(stmt),
+        NodeEnum::ReindexStmt(stmt) => compile_reindex(stmt),
+        NodeEnum::TruncateStmt(stmt) => compile_truncate(stmt),
+        NodeEnum::LockStmt(stmt) => super::locking::compile_lock_table(stmt),
+        NodeEnum::TransactionStmt(stmt) => compile_transaction(stmt),
         NodeEnum::DeclareCursorStmt(stmt) => compile_declare_cursor(stmt),
         NodeEnum::FetchStmt(stmt) => compile_fetch_cursor(stmt),
         NodeEnum::ClosePortalStmt(stmt) => Ok(compile_close_cursor(stmt)),

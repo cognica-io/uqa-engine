@@ -53,6 +53,43 @@ fn wait_until_registered(manager: &RowLockManager, session_id: u64) {
 }
 
 #[test]
+fn command_grants_survive_their_transactions_and_release_with_the_outer_guard() {
+    let manager = RowLockManager::new();
+    let table = manager.table_key("public.heap");
+    let mode = RelationLockMode::ShareUpdateExclusive;
+    let cancel = uqa_core::CancellationToken::new();
+    let acquire = || {
+        manager
+            .acquire_scoped_relation(1, table, mode, (1, 2), &cancel)
+            .unwrap()
+    };
+    let peer = || {
+        manager
+            .try_acquire_relation(2, table, mode, 1, &cancel)
+            .unwrap()
+    };
+    acquire().retain();
+    let command = acquire().across_transactions();
+    drop(acquire().across_transactions());
+    manager.release_mark_above(1, 0);
+    manager.release_transaction(1);
+    assert!(!peer());
+    acquire().retain();
+    manager.release_transaction(1);
+    assert!(!peer());
+    drop(command);
+    assert!(peer());
+    manager.release_session(2);
+    let command = acquire().across_transactions();
+    manager.release_session(1);
+    assert!(peer());
+    drop(command);
+    assert!(manager
+        .try_acquire_relation(1, table, mode, 1, &cancel)
+        .is_ok_and(|grant| !grant));
+}
+
+#[test]
 fn index_incarnations_keep_stable_locks_and_release_at_savepoints() {
     let manager = RowLockManager::new();
     let peer = RowLockManager::new();

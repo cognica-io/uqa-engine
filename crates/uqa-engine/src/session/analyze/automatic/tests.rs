@@ -432,30 +432,31 @@ fn insert_rows_survive_statistics_publication_during_input_evaluation(
 
     let (_directory, writer, worker) = sessions_for(provider);
     writer.sql("TRUNCATE t", &[]).unwrap();
-    let (request, requested) = mpsc::sync_channel(1);
-    let (completion, completed) = mpsc::sync_channel(1);
-    let completed = parking_lot::Mutex::new(completed);
-    let task = std::thread::spawn(move || {
-        requested.recv_timeout(Duration::from_secs(30)).unwrap();
-        assert!(worker.run_automatic_analyze("public.t").unwrap());
-        let catalog = worker.storage.catalog.as_ref().unwrap();
-        assert_eq!(
-            catalog.load_column_stats("public.t").unwrap()[0].row_count,
-            0
-        );
-        completion.send(()).unwrap();
-        worker
-    });
+    let worker = Arc::new(worker);
+    let maintenance = Arc::downgrade(&worker);
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&calls);
     writer
         .register_scalar_function("publish_statistics", move |arguments: &[Value]| {
             if observed.fetch_add(1, Ordering::AcqRel) == 2047 {
-                request.send(()).unwrap();
-                completed
-                    .lock()
-                    .recv_timeout(Duration::from_secs(30))
-                    .unwrap();
+                // Only the publication races the paused INSERT. The worker must not time out while earlier input rows are still being evaluated.
+                let worker = maintenance.upgrade().unwrap();
+                let (completion, completed) = mpsc::sync_channel(1);
+                let task = std::thread::spawn(move || {
+                    assert!(worker.run_automatic_analyze("public.t").unwrap());
+                    let catalog = worker.storage.catalog.as_ref().unwrap();
+                    assert_eq!(
+                        catalog.load_column_stats("public.t").unwrap()[0].row_count,
+                        0
+                    );
+                    completion.send(()).unwrap();
+                });
+                let result = completed.recv_timeout(Duration::from_secs(30));
+                if matches!(result, Err(mpsc::RecvTimeoutError::Timeout)) {
+                    panic!("statistics publication blocked behind the paused INSERT");
+                }
+                task.join().unwrap();
+                result.unwrap();
             }
             Ok::<_, uqa_sql::SQLError>(arguments[0].clone())
         })
@@ -466,7 +467,6 @@ fn insert_rows_survive_statistics_publication_during_input_evaluation(
             &[],
         )
         .unwrap();
-    let worker = task.join().unwrap();
     assert_eq!(calls.load(Ordering::Acquire), 5000);
     let rows = writer.sql("SELECT count(*) AS n FROM t", &[]).unwrap();
     assert_eq!(rows.rows[0]["n"], Value::Int(5000));

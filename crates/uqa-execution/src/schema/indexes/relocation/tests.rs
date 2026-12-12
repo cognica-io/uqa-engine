@@ -19,6 +19,14 @@ struct Publication {
 }
 
 impl IndexRegistryPublication for Publication {
+    fn rebuild_index(
+        &self,
+        _: &uqa_storage::CatalogIndexRow,
+        _: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        _: crate::schema::indexes::creation::IndexBuildCommand<'_>,
+    ) -> uqa_storage::StorageBackendResult<()> {
+        panic!("relocation must preserve stored keys")
+    }
     fn refresh_index_build(
         &self,
         _: &CatalogIndexRow,

@@ -71,7 +71,7 @@ pub struct TypeObjectBinding<'a> {
 
 impl TypeObjectBinding<'_> {
     pub(crate) fn namespace<'a>(&self, name: &'a str) -> std::borrow::Cow<'a, str> {
-        if name == "pg_temp" {
+        if name == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             if let Some(schema) = self.catalog.temporary_schema() {
                 return std::borrow::Cow::Owned(schema);
             }

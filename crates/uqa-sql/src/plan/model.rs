@@ -803,6 +803,7 @@ pub enum CommandPlan {
     },
     Vacuum(crate::ast::VacuumStmt),
     Cluster(crate::ast::ClusterStmt),
+    Reindex(crate::ast::ReindexStmt),
     LockTable(crate::ast::LockTableStmt),
     Truncate {
         tables: Vec<crate::ast::TruncateTarget>,

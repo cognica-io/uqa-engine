@@ -212,6 +212,18 @@ Each index completion is published after its fields have been accepted. By induc
 
 For each logical backup key the restored value is the last replacement in the chain, absent after deletion, or inherited when unchanged. Applied to the catalog index, generation, document and tuple metadata keys, this is exactly the map captured by a full backup at the same snapshot. The views and grants follow the same rule. Progress belongs to active sessions and supplies no backup key. Hence observing either restore gives the same clustering selection, live rows, tuple locations and idle progress view.
 
+### Index replacement
+
+An ordinary `REINDEX` holds a share lock on the heap and an exclusive lock that also excludes readers of the selected index. For each visible row identity $d$, let $P(d)$ be its stored predicate and $K(d)$ its ordered key with the declared collations. The replacement contains one entry for each $d$ for which $P(d)$ is true. A missing predicate admits every row. The original declaration supplies the key comparison and null semantics. The uniqueness check can retain the computed keys for installation. Reusing those keys preserves their multiplicities and avoids a second visit to an expression with observable effects.
+
+The table lock keeps the input fixed during construction. Binding the stored expressions to the owner and restricting the search path makes their evaluation independent of the rebuilding role's path. A successful publication replaces the file number and selected physical keys together with their population, retaining the catalog object, its references and other index definitions. Failure restores the transaction's previous state. A multi-table operation retains identities between transactions and rechecks them under lock. A relation created later under the same name cannot take the place of the selected object.
+
+A concurrent build retains relation locks across independent transactions. The first transaction commits the declaration with `indislive` true and both `indisready` and `indisvalid` false. A writer barrier records the conflicting virtual transactions once, so transactions that start later cannot extend that wait. During B-tree key projection the session retains its read view. At publication, it compares the tuple location for every document identity with the write snapshot, removing deleted versions and projecting new and changed versions. A change to the input of a unique index requires a new comparison against the retained population. The keys and the transition to ready commit together.
+
+The second writer barrier precedes validation. Validation reads persisted postings or the memory index and compares their document identities with the heap. A successful build waits for older snapshots before making the index valid. A concurrent replacement transfers the original name, constraints, referencing index identities and clustering choice in one transaction. The original leaves planner use first, then stops receiving writes, then loses its catalog entry. The two waits between these commits drain earlier table users. Each error rolls back only the active transaction. Recovery and incremental restore use the committed state, including an invalid index left by a failed build.
+
+Only the current builder publishes progress. Its guard ends on success, failure or cancellation. The index definition and keys are durable. Following the most recent replacement or deletion of each key in a backup chain therefore yields the same definition and indexed rows as a full backup of that snapshot. An active progress record belongs to neither archive.
+
 ## Conflict handling and isolation
 
 | SQL mode | Required snapshot and conflict behavior |

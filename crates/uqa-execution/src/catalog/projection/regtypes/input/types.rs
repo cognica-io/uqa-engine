@@ -37,7 +37,7 @@ pub(super) fn parsed_oid(
         .session
         .relation_name_resolution_with_control(control)?;
     let qualified = qualified.map(|schema| {
-        if schema == "pg_temp" {
+        if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             resolution.temporary_schema.as_str()
         } else {
             schema

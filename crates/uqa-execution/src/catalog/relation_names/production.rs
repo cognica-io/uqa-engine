@@ -35,7 +35,9 @@ impl RelationNameCatalog<'_> {
             })?;
             if let Some(schema) = reference.schema {
                 let requested = control.format(format_args!("{schema}"))?;
-                let resolved = if requested.as_str() == "pg_temp" {
+                let resolved = if requested.as_str()
+                    == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+                {
                     resolution.temporary_schema.as_str()
                 } else {
                     requested.as_str()
@@ -102,7 +104,10 @@ impl RelationNameCatalog<'_> {
             })?;
             output.push_produced(identity(schema, reference.name, control)?)?;
         } else if let Some(schema) = reference.schema {
-            let schema = if schema == RelationName::decoded("pg_temp") {
+            let schema = if schema
+                == RelationName::decoded(
+                    uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS,
+                ) {
                 RelationName::decoded(&resolution.temporary_schema)
             } else {
                 schema
@@ -113,9 +118,10 @@ impl RelationNameCatalog<'_> {
             }
         } else {
             let path = resolution.search_path();
-            let temporary = (!path
-                .iter()
-                .any(|schema| schema == "pg_temp" || schema == &resolution.temporary_schema))
+            let temporary = (!path.iter().any(|schema| {
+                schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+                    || schema == &resolution.temporary_schema
+            }))
             .then_some(resolution.temporary_schema.as_str());
             let catalog =
                 (!path.iter().any(|schema| schema == "pg_catalog")).then_some("pg_catalog");
@@ -123,7 +129,7 @@ impl RelationNameCatalog<'_> {
                 .into_iter()
                 .chain(catalog)
                 .chain(path.iter().map(|schema| {
-                    if schema == "pg_temp" {
+                    if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
                         resolution.temporary_schema.as_str()
                     } else {
                         schema.as_str()

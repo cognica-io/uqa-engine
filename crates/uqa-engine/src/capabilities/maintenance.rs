@@ -14,7 +14,7 @@ use uqa_execution::{
         AnalyzeTarget, SelectedAnalyzeTarget,
     },
     maintenance::{
-        cluster, RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations,
+        cluster, reindex, RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations,
         VacuumStatistics, VacuumStorage, VacuumTable, VacuumTransactions, VacuumVectorIndexes,
     },
     mutation::publication::DocumentVectors,
@@ -298,6 +298,53 @@ impl VacuumStorage for Engine {
     }
 }
 impl RelationMaintenance for Engine {
+    fn reindex_target(
+        &self,
+        command: &uqa_sql::ast::ReindexStmt,
+        selected: Option<reindex::Selection>,
+    ) -> StorageBackendResult<Vec<reindex::Selection>> {
+        use uqa_execution::schema::indexes::concurrent::{ConcurrentBuild, PendingIndex};
+        let in_block = self.transaction_depth() != 0;
+        let (targets, build) = self.with_storage_maintenance_scope(|_| {
+            let registry = self.index_registry_context();
+            let analyze = self.analyze_execution_context(false);
+            let plan = reindex::prepare(&registry, &analyze, command, selected, in_block).map_err(
+                |error| {
+                    uqa_execution::storage_errors::catalog_read_error(
+                        "select REINDEX target",
+                        error,
+                    )
+                },
+            )?;
+            match plan {
+                reindex::Plan::Batch(targets) => Ok((targets, None)),
+                reindex::Plan::Rebuild { rows, mode } => {
+                    if rows.is_empty() {
+                        return Ok((Vec::new(), None));
+                    }
+                    self.prepare_storage_maintenance_writer()?;
+                    let creation = self.index_creation_context();
+                    if mode.concurrent() {
+                        let report = reindex::ConcurrentReport::begin(command, &rows)?;
+                        let pending = PendingIndex::replacements(&registry, &creation, &rows)?;
+                        return Ok((
+                            Vec::new(),
+                            Some((ConcurrentBuild::new(self, pending)?, report)),
+                        ));
+                    }
+                    reindex::rebuild(&registry, &creation, &rows, command)?;
+                    Ok((Vec::new(), None))
+                }
+            }
+        })?;
+        if let Some((build, report)) = build {
+            self.finish_concurrent_build(build)?;
+            if let Some(report) = report {
+                report.complete(self.index_creation_context().notices);
+            }
+        }
+        Ok(targets)
+    }
     fn cluster_target(
         &self,
         task: cluster::Task,

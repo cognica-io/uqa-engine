@@ -6,7 +6,7 @@
 
 //! Admitted projection of stored index addresses and ownership, without materializing expression trees.
 
-use super::super::{IndexCatalogIdentity, IndexRelationships};
+use super::super::{IndexCatalogIdentity, IndexField, IndexRelationships};
 use crate::{
     catalog::work::{compare_text, inline, Work},
     SQLError,
@@ -33,6 +33,8 @@ pub struct IndexMetadata<'a> {
     pub unique: bool,
     pub nulls_not_distinct: bool,
     pub clustered: bool,
+    pub state: crate::catalog::index::IndexState,
+    pub file_node: Option<std::num::NonZeroU32>,
 }
 
 pub fn metadata<'a>(
@@ -53,36 +55,40 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
         return Ok(IndexMetadata::default());
     };
     let mut result = IndexMetadata::default();
-    let mut seen = FieldSet::new(&[
-        "catalog",
-        "relationships",
-        "included_columns",
-        "column_order",
-        "key_names",
-        "key_types",
-        "predicate",
-        "unique",
-        "nulls_not_distinct",
-        "clustered",
-    ]);
+    let mut seen = FieldSet::new(IndexField::NAMES);
     let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
-        match seen.field(&key)? {
-            0 if value != "null" => result.catalog = Some(catalog(value, control, work).await?),
-            1 => result.relationships = relationships(value, control, work).await?,
-            2 => {
+        match IndexField::ORDER[seen.field(&key)?] {
+            IndexField::Catalog if value != "null" => {
+                result.catalog = Some(catalog(value, control, work).await?);
+            }
+            IndexField::Relationships => {
+                result.relationships = relationships(value, control, work).await?;
+            }
+            IndexField::IncludedColumns => {
                 json::require_array(value)?;
                 result.included_columns = Some(value);
             }
-            3..=5 => json::require_array(value)?,
-            6 if value != "null" => result.predicate = Some(value),
-            7 => result.unique = json::boolean(value)?,
-            8 => result.nulls_not_distinct = json::boolean(value)?,
-            9 => result.clustered = json::boolean(value)?,
-            _ => {}
+            IndexField::ColumnOrder | IndexField::KeyNames | IndexField::KeyTypes => {
+                json::require_array(value)?;
+            }
+            IndexField::Predicate if value != "null" => result.predicate = Some(value),
+            IndexField::Unique => result.unique = json::boolean(value)?,
+            IndexField::NullsNotDistinct => result.nulls_not_distinct = json::boolean(value)?,
+            IndexField::Clustered => result.clustered = json::boolean(value)?,
+            IndexField::FileNode if value != "null" => {
+                result.file_node = Some(value.parse().map_err(|_| invalid())?);
+            }
+            IndexField::State => {
+                result.state = crate::catalog::index::IndexState::try_from(
+                    value.parse::<u8>().map_err(|_| invalid())?,
+                )
+                .map_err(|_| invalid())?;
+            }
+            IndexField::Catalog | IndexField::Predicate | IndexField::FileNode => {}
         }
     }
-    seen.require((1 << 7) | (1 << 8))?;
+    seen.require(IndexField::REQUIRED)?;
     Ok(result)
 }
 

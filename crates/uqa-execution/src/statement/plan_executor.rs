@@ -373,6 +373,9 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
 
     fn execute_command(&self, command: &CommandPlan) -> Result<SQLResult, SQLError> {
         use uqa_sql::catalog::events::DatabaseEvent;
+        if self.context.roles.analysis.names.security_restricted() {
+            uqa_sql::semantics::effects::validate_restricted_command(command)?;
+        }
         self.validate_command_target(command)?;
         let Some(tag) = uqa_sql::result::completion::event_trigger_tag(command) else {
             return self.execute_command_body(command);
@@ -793,6 +796,10 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 self.context.schemas.inputs.table_lock_context(),
                 statement,
                 self.nested_statement,
+            ),
+            CommandPlan::Reindex(statement) => crate::maintenance::reindex::run(
+                &self.context.schemas.inputs.vacuum_execution_context(),
+                statement,
             ),
             CommandPlan::Cluster(statement) => crate::maintenance::cluster::run(
                 &self.context.schemas.inputs.vacuum_execution_context(),

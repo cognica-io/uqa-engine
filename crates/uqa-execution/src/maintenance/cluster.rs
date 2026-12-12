@@ -13,7 +13,7 @@ use super::{
 use crate::{
     catalog::{index::index_definition, security::table_authorization::TableAuthorizationContext},
     row_locks::RelationLockMode,
-    schema::indexes::registry::{binding, lifecycle, IndexPublicationKind, IndexRegistryContext},
+    schema::indexes::registry::{binding, lifecycle, IndexRegistryContext},
     storage_errors::storage_error,
 };
 use uqa_core::RelationIdentity;
@@ -159,7 +159,6 @@ pub fn mark(
     selected: Option<[u8; 16]>,
 ) -> Result<(), SQLError> {
     let rows = context.publication.index_catalog();
-    let mut candidate = rows.as_ref().clone();
     let mut changed = Vec::new();
     for row in rows.values().filter(|row| row.table_name == table) {
         let mut definition = index_definition(row).map_err(failed)?;
@@ -171,20 +170,12 @@ pub fn mark(
                 serde_json::to_string(&definition)
                     .map_err(|error| SQLError::Internal(error.to_string()))?,
             );
-            candidate.replace(row.clone()).map_err(failed)?;
             changed.push(row);
         }
     }
-    if !changed.is_empty() {
-        for row in changed {
-            context
-                .publication
-                .persist_index(&row, IndexPublicationKind::Metadata)
-                .map_err(failed)?;
-        }
-        context.publication.publish_indexes(candidate);
-    }
-    Ok(())
+    crate::schema::indexes::references::PreparedIndexMetadata::from_updates(rows.as_ref(), changed)
+        .and_then(|changes| changes.publish(context.publication))
+        .map_err(failed)
 }
 
 pub fn set_cluster_index(

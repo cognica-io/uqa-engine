@@ -80,7 +80,8 @@ fn bind_one(
         let keys = IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(|error| {
             uqa_storage::StorageBackendError::backend("foreign key index keys", error)
         })?;
-        if !definition.unique
+        if !definition.state.valid()
+            || !definition.unique
             || definition.predicate.is_some()
             || keys.len() != columns.len()
             || !keys.iter().all(|key| {

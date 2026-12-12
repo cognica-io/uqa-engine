@@ -72,7 +72,7 @@ pub fn is_unique_column<'a>(
             |error| SQLError::Internal(format!("decode stored index for equality lookup: {error}"));
         let definition =
             super::stored::index_definition(index.definition_json.as_deref()).map_err(decode)?;
-        if definition.unique && definition.predicate.is_none() {
+        if definition.state.valid() && definition.unique && definition.predicate.is_none() {
             let keys = IndexKey::read_stored_uncontrolled(&index.columns_json).map_err(decode)?;
             if matches!(&keys[..], [key] if key.column() == Some(field)) {
                 return Ok(true);

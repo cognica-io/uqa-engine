@@ -25,11 +25,19 @@ pub trait IndexCreationNamespace {
     fn relation_exists(&self, name: &str) -> Result<bool, SQLError>;
 }
 /// Physical publication joins the caller's active statement or initial-restoration transaction.
-pub trait IndexCreationPublication {
+pub trait IndexCreationPublication: super::registry::IndexRegistryPublication {
+    fn create_concurrent_index(&self, statement: CreateIndex) -> Result<(), SQLError>;
+    /// Run stored expressions as the heap owner, independently of progress tracking.
+    fn index_owner_scope(
+        &self,
+        table: &str,
+    ) -> Result<Box<dyn crate::routines::configuration::RoutineConfigurationGuard + '_>, SQLError>;
     fn begin_index_build(
         &self,
         _table: &str,
         _builder: IndexBuilder,
+        _command: uqa_sql::catalog::backend_progress::create_index::Command,
+        _index: Option<i64>,
     ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
         Ok(None)
     }
@@ -106,8 +114,21 @@ pub struct IndexCreationContext<'a> {
 }
 pub fn run_create_index(
     context: &IndexCreationContext<'_>,
-    mut c: CreateIndex,
+    c: CreateIndex,
 ) -> Result<SQLResult, SQLError> {
+    if c.mode.concurrent() {
+        context.publication.create_concurrent_index(c)?;
+    } else {
+        create(context, c)?;
+    }
+    Ok(SQLResult::empty())
+}
+
+/// An ordinary command installs its keys here. A concurrent command commits the same declaration first and returns the new relation for the build transaction.
+pub fn create(
+    context: &IndexCreationContext<'_>,
+    mut c: CreateIndex,
+) -> Result<Option<uqa_core::RelationIdentity>, SQLError> {
     c.table = context
         .creation
         .resolve_index_table(&c.table)?
@@ -117,6 +138,24 @@ pub fn run_create_index(
 
     let table_relation = uqa_core::RelationIdentity::from_legacy_name(&c.table)
         .map_err(|error| SQLError::Internal(format!("resolve index table: {error}")))?;
+    let hierarchy = context.unique.catalog.table_hierarchy(&c.table)?;
+    if c.mode.concurrent() {
+        // Reject partitioned parents before selecting the local build strategy.
+        if hierarchy.partition_spec.is_some() {
+            return Err(SQLError::Routine {
+                sqlstate: "0A000".into(),
+                message: format!(
+                    r#"cannot create index on partitioned table "{}" concurrently"#,
+                    table_relation.name
+                ),
+            });
+        }
+        let persistence = context
+            .publication
+            .index_table_persistence(&c.table)
+            .map_err(|error| crate::storage_errors::storage_error("CREATE INDEX", &error))?;
+        c.mode = c.mode.for_table(persistence);
+    }
     let name = if let Some(name) = c.name.as_ref() {
         name.clone()
     } else {
@@ -133,12 +172,7 @@ pub fn run_create_index(
             .schema_expression_columns(&c.table)?
             .unwrap_or_default(),
         &c,
-        context
-            .unique
-            .catalog
-            .table_hierarchy(&c.table)?
-            .partition_spec
-            .as_ref(),
+        hierarchy.partition_spec.as_ref(),
         |expression| {
             let binding = context.bindings.binding_scope()?;
             uqa_sql::schema::indexes::prepare_index_expression(
@@ -149,7 +183,7 @@ pub fn run_create_index(
             )
         },
     )?;
-    let definition = uqa_sql::schema::indexes::keys::prepare_index_definition(
+    let mut definition = uqa_sql::schema::indexes::keys::prepare_index_definition(
         context.schema,
         context.bindings,
         &mut c,
@@ -171,8 +205,18 @@ pub fn run_create_index(
         IndexBuilder::BTree => {}
     }
 
-    let progress = context.publication.begin_index_build(&c.table, builder)?;
-    publish_prepared(
+    let progress = if c.mode.concurrent() {
+        definition.state = uqa_sql::catalog::index::IndexState::Building;
+        None
+    } else {
+        context.publication.begin_index_build(
+            &c.table,
+            builder,
+            uqa_sql::catalog::backend_progress::create_index::Command::Create,
+            None,
+        )?
+    };
+    let published = publish_prepared(
         context,
         &c,
         &relation,
@@ -180,7 +224,7 @@ pub fn run_create_index(
         builder,
         progress.as_deref(),
     )?;
-    Ok(SQLResult::empty())
+    Ok((published && c.mode.concurrent()).then_some(relation))
 }
 
 /// Recreate an index selected by an authorized type alteration, after its old address is removed. The caller retains the table lock and its exact identity; an index has its table's owner.
@@ -196,7 +240,7 @@ pub(crate) fn rebuild_index(
     )?;
     let builder = IndexBuilder::resolve(&statement)?;
     super::validate_index_declaration(context.unique.catalog, &statement)?;
-    publish_prepared(context, &statement, relation, &definition, builder, None)
+    publish_prepared(context, &statement, relation, &definition, builder, None).map(|_| ())
 }
 
 fn publish_prepared(
@@ -206,7 +250,7 @@ fn publish_prepared(
     definition: &IndexDefinition,
     builder: IndexBuilder,
     progress: Option<&dyn IndexBuildProgress>,
-) -> Result<(), SQLError> {
+) -> Result<bool, SQLError> {
     let name = &relation.name;
     if context
         .namespace
@@ -217,7 +261,7 @@ fn publish_prepared(
                 uqa_sql::SQLNotice::notice(format!("relation \"{name}\" already exists, skipping"))
                     .with_sqlstate("42P07"),
             );
-            return Ok(());
+            return Ok(false);
         }
         return Err(SQLError::Routine {
             sqlstate: "42P07".into(),
@@ -232,7 +276,8 @@ fn publish_prepared(
     }
 
     context.creation.reserve_name(&relation.qualified_name())?;
-    if builder != IndexBuilder::DiskANN {
+    let _owner = context.publication.index_owner_scope(&c.table)?;
+    if definition.state.ready() && builder != IndexBuilder::DiskANN {
         build_physical_index(context.vectors, context.publication, c, builder, progress)?;
     }
     context.publication.publish_create_index(
@@ -245,7 +290,7 @@ fn publish_prepared(
             progress,
         },
     )?;
-    Ok(())
+    Ok(true)
 }
 
 pub(super) fn build_physical_index(

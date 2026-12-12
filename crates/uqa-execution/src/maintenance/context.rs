@@ -63,6 +63,11 @@ pub trait VacuumStorage {
     fn clear_btree_indexes(&self, table: &str) -> StorageBackendResult<()>;
 }
 pub trait RelationMaintenance {
+    fn reindex_target(
+        &self,
+        statement: &uqa_sql::ast::ReindexStmt,
+        selected: Option<super::reindex::Selection>,
+    ) -> StorageBackendResult<Vec<super::reindex::Selection>>;
     fn cluster_target(
         &self,
         task: super::cluster::Task,

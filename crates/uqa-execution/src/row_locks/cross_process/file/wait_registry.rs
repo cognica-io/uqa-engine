@@ -235,10 +235,7 @@ impl FileLockCoordinator {
         Ok(waits
             .into_iter()
             .filter_map(|wait| {
-                let target = if let Some(ClaimIdentity::Transaction(
-                    crate::row_locks::TransactionLockId::Assigned(xid),
-                )) = wait.claim.row
-                {
+                let target = if let Some(ClaimIdentity::Transaction(xid)) = wait.claim.row {
                     WaitTarget::Transaction(xid)
                 } else {
                     let (_, mode) = super::super::requested_relation(wait.claim.offset)?;
@@ -293,7 +290,7 @@ impl FileLockCoordinator {
 }
 
 pub(super) enum WaitTarget {
-    Transaction(u32),
+    Transaction(crate::row_locks::TransactionLockId),
     Relation {
         generation: u64,
         mode: crate::row_locks::RelationLockMode,

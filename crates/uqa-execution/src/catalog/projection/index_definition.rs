@@ -76,7 +76,7 @@ pub fn pg_get_indexdef_value(
         quote_ident(&relation.name)
     } else {
         let schema = if relation.schema.starts_with("pg_temp_") {
-            "pg_temp"
+            uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
         } else {
             &relation.schema
         };

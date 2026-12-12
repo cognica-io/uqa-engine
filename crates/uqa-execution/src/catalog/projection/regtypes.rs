@@ -195,7 +195,7 @@ fn parsed_regtype_oid(
     let (schema, local) = object_name(&parsed.names)?;
     if let Some(schema) = schema {
         let temporary_schema;
-        let schema = if schema == "pg_temp" {
+        let schema = if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             temporary_schema = context.session.temporary_schema_name();
             temporary_schema.as_str()
         } else {

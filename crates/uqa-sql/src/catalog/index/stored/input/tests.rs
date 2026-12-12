@@ -67,6 +67,34 @@ fn stored_index_metadata_preserves_original_addresses_and_column_order() {
 }
 
 #[test]
+fn index_state_and_storage_address_agree_across_readers() {
+    use crate::catalog::index::IndexState;
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(1 << 20);
+    let control = ProductionControl::new(&memory, &token, &token);
+    for state in [
+        IndexState::Building,
+        IndexState::Ready,
+        IndexState::Valid,
+        IndexState::Dead,
+    ] {
+        for file_node in [None, std::num::NonZeroU32::new(20417)] {
+            let index = IndexDefinition {
+                file_node,
+                state,
+                ..definition()
+            };
+            let text = serde_json::to_string(&index).unwrap();
+            let full = super::definition(Some(&text), &memory, &token, &token).unwrap();
+            let selected = metadata(Some(&text), &control).unwrap();
+            assert_eq!((full.state, full.file_node), (state, file_node));
+            assert_eq!((selected.state, selected.file_node), (state, file_node));
+        }
+    }
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn stored_index_metadata_borrows_large_expression_payloads_and_admits_copied_text() {
     let mut definition = definition();
     definition.predicate = Some(Box::new(Expr::Literal(Value::Str("x".repeat(4 << 20)))));
@@ -103,6 +131,8 @@ fn stored_index_metadata_rejects_missing_duplicate_and_malformed_ownership_field
         r#"{"unique":false,"nulls_not_distinct":false,"unique":true}"#,
         r#"{"unique":false,"nulls_not_distinct":false,"unknown":1}"#,
         r#"{"unique":0,"nulls_not_distinct":false}"#,
+        r#"{"unique":false,"nulls_not_distinct":false,"state":4}"#,
+        r#"{"unique":false,"nulls_not_distinct":false,"file_node":0}"#,
         r#"{"unique":false,"nulls_not_distinct":null}"#,
         r#"{"unique":false,"nulls_not_distinct":false,"catalog":{}}"#,
         r#"{"unique":false,"nulls_not_distinct":false,"relationships":null}"#,

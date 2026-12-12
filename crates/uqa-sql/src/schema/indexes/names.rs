@@ -110,23 +110,14 @@ impl<'a> ConstraintIndexNamer<'a> {
         } else {
             super::keys::key_names(&constraint_index_attributes(key)).join("_")
         };
-        for number in 0_u64.. {
-            let label = if number == 0 {
-                suffix.into()
-            } else {
-                format!("{suffix}{number}")
-            };
-            let candidate = object_name(&self.relation.name, &component, &label);
-            if !self.used.contains(&candidate)
-                && !self.occupied.contains(&candidate)
-                && !self.automatic.contains(&candidate)
-                && available(self.catalog, &self.relation, &candidate)?
-            {
-                self.used.insert(candidate.clone());
-                key.name = Some(candidate);
-                break;
-            }
-        }
+        let candidate =
+            allocate_derived_name(self.catalog, &self.relation, &component, suffix, |name| {
+                !self.used.contains(name)
+                    && !self.occupied.contains(name)
+                    && !self.automatic.contains(name)
+            })?;
+        self.used.insert(candidate.clone());
+        key.name = Some(candidate);
         Ok(())
     }
 }
@@ -194,15 +185,25 @@ pub fn allocate_index_name_from_attributes(
     table: &RelationIdentity,
     names: &[String],
 ) -> Result<String, SQLError> {
-    let component = names.join("_");
+    allocate_derived_name(catalog, table, &names.join("_"), "idx", |_| true)
+}
+
+/// Reserve the suffix and any collision digits before clipping the source identifier.
+pub fn allocate_derived_name(
+    catalog: &dyn IndexNameCatalog,
+    table: &RelationIdentity,
+    component: &str,
+    suffix: &str,
+    available_in_batch: impl Fn(&str) -> bool,
+) -> Result<String, SQLError> {
     for number in 0_u64.. {
         let label = if number == 0 {
-            "idx".to_owned()
+            suffix.to_owned()
         } else {
-            format!("idx{number}")
+            format!("{suffix}{number}")
         };
-        let candidate = object_name(&table.name, &component, &label);
-        if available(catalog, table, &candidate)? {
+        let candidate = object_name(&table.name, component, &label);
+        if available_in_batch(&candidate) && available(catalog, table, &candidate)? {
             return Ok(candidate);
         }
     }

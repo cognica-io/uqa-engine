@@ -18,7 +18,7 @@ pub fn bind_grant_schemas(
     let temporary_schema = namespace.temporary_schema_name();
     let mut resolved_schemas = Vec::with_capacity(schemas.len());
     for schema in schemas {
-        let resolved = if schema == "pg_temp" {
+        let resolved = if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             temporary_schema.clone()
         } else {
             schema.clone()

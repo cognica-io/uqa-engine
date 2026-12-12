@@ -76,10 +76,10 @@ pub fn temporary_creation_parts(
     let (schema, relation) =
         RelationIdentity::parse_reference(name).map_err(SQLError::Unsupported)?;
     let temporary_schema = state.temporary_schema_name();
-    if schema
-        .as_deref()
-        .is_some_and(|schema| schema != "pg_temp" && schema != temporary_schema)
-    {
+    if schema.as_deref().is_some_and(|schema| {
+        schema != crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+            && schema != temporary_schema
+    }) {
         return Err(SQLError::Unsupported(
             "temporary relations cannot specify a schema name".into(),
         ));
@@ -146,7 +146,7 @@ pub fn relation_creation_schema(
     let temporary = state.temporary_schema_name();
     let search_path = state.search_path().clone();
     search_path.into_iter().find_map(|schema| {
-        if schema == "pg_temp" {
+        if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             return Some(temporary.clone());
         }
         (privileges.schema_security_for_privilege(&schema).is_some()
@@ -241,7 +241,9 @@ pub fn resolve_index_table_name(
     let (qualified_schema, _) =
         RelationIdentity::parse_reference(name).map_err(SQLError::Unsupported)?;
     if let Some(schema) = qualified_schema.as_deref() {
-        if schema != "pg_temp" && schema != state.temporary_schema_name() {
+        if schema != crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+            && schema != state.temporary_schema_name()
+        {
             if privileges.schema_security_for_privilege(schema).is_none() {
                 return Err(SQLError::Routine {
                     sqlstate: "3F000".into(),

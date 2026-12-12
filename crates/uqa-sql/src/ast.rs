@@ -152,8 +152,41 @@ pub struct IndexColumnOrder {
     pub overrides_collation: bool,
 }
 
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IndexBuildMode {
+    #[default]
+    Ordinary,
+    Concurrent,
+}
+
+impl IndexBuildMode {
+    /// A session-local table has no concurrent readers or writers in another backend.
+    pub const fn for_table(self, persistence: RelationPersistence) -> Self {
+        match persistence {
+            RelationPersistence::Temporary => Self::Ordinary,
+            _ => self,
+        }
+    }
+
+    pub const fn concurrent(self) -> bool {
+        matches!(self, Self::Concurrent)
+    }
+}
+
+impl From<bool> for IndexBuildMode {
+    fn from(concurrent: bool) -> Self {
+        if concurrent {
+            Self::Concurrent
+        } else {
+            Self::Ordinary
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateIndex {
+    #[serde(default)]
+    pub mode: IndexBuildMode,
     #[serde(default)]
     pub included_columns: Vec<String>,
     #[serde(default)]
@@ -477,6 +510,24 @@ impl CatalogObjectName {
     }
 }
 
+/// Target declared by REINDEX. Resolve object identities with the session search path at execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReindexTarget {
+    Index(CatalogObjectName),
+    Table(CatalogObjectName),
+    Schema(String),
+    Database { name: Option<String> },
+    System { name: Option<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReindexStmt {
+    pub target: ReindexTarget,
+    pub mode: IndexBuildMode,
+    pub verbose: bool,
+    pub tablespace: Option<String>,
+}
+
 /// A named or database-wide heap rewrite. Resolve the requested index in the locked table's namespace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClusterStmt {
@@ -673,6 +724,7 @@ pub enum Statement {
     /// `VACUUM [options] [relations]`. Execution validates options, rejects transaction blocks, then resolves targets and dispatches storage maintenance in `PostgreSQL` order.
     Vacuum(VacuumStmt),
     Cluster(ClusterStmt),
+    Reindex(ReindexStmt),
     /// `LOCK [TABLE] [ONLY] name [IN mode MODE] [NOWAIT]`.
     LockTable(LockTableStmt),
     /// `TRUNCATE TABLE t1, t2 ...`. Wipes the listed table hierarchies unless

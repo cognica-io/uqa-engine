@@ -7,7 +7,12 @@
 //! Metadata and publication adapters for SQL-owned index declarations and execution-owned builds.
 use crate::{capabilities::RelationResolution, Engine};
 use uqa_core::memory::RetainedValue;
+use uqa_execution::row_locks::RelationLockMode;
+use uqa_execution::schema::indexes::concurrent::{
+    self, ConcurrentBuild, Participants, PendingIndex, Transactions,
+};
 use uqa_execution::schema::indexes::progress::IndexBuildProgress;
+use uqa_execution::schema::indexes::registry::binding;
 use uqa_execution::schema::indexes::registry::{
     IndexPublicationKind, IndexRegistryContext, IndexRegistryPublication,
 };
@@ -16,11 +21,14 @@ use uqa_execution::schema::indexes::renaming::{
 };
 use uqa_execution::schema::indexes::{
     creation::{
-        IndexBuildCommand, IndexCreationContext, IndexCreationNamespace, IndexCreationPublication,
+        self, IndexBuildCommand, IndexCreationContext, IndexCreationNamespace,
+        IndexCreationPublication,
     },
     IndexBuildContext,
 };
-use uqa_execution::storage_errors::storage_error;
+use uqa_execution::storage_errors::{catalog_read_error, storage_error};
+use uqa_sql::ast::CreateIndex;
+use uqa_sql::catalog::backend_progress::create_index::Command;
 use uqa_sql::schema::indexes::options::IndexBuilder;
 use uqa_sql::{
     ast::ColumnType, catalog::index::IndexDefinition, schema::indexes::vectors::VectorIndexCatalog,
@@ -207,6 +215,15 @@ impl IndexRegistryPublication for Engine {
         self.refresh_value_indexes_for_table(table)
     }
 
+    fn rebuild_index(
+        &self,
+        index: &CatalogIndexRow,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        command: IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()> {
+        self.rebuild_index_values(index, binding, command)
+    }
+
     fn refresh_index_build(
         &self,
         index: &CatalogIndexRow,
@@ -299,12 +316,32 @@ impl VectorIndexCatalog for Engine {
     }
 }
 impl IndexCreationPublication for Engine {
+    fn create_concurrent_index(
+        &self,
+        statement: uqa_sql::ast::CreateIndex,
+    ) -> Result<(), SQLError> {
+        self.build_concurrent_index(statement)
+    }
+
+    fn index_owner_scope(
+        &self,
+        table: &str,
+    ) -> Result<
+        Box<dyn uqa_execution::routines::configuration::RoutineConfigurationGuard + '_>,
+        SQLError,
+    > {
+        let table = self.require_table(table)?;
+        Ok(Box::new(self.index_owner_guard(&table)?))
+    }
+
     fn begin_index_build(
         &self,
         table: &str,
         builder: IndexBuilder,
+        command: uqa_sql::catalog::backend_progress::create_index::Command,
+        index: Option<i64>,
     ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
-        self.begin_index_progress(table, builder.method())
+        self.begin_index_command(table, builder.method(), command, index)
     }
 
     fn publish_create_index(
@@ -322,7 +359,7 @@ impl IndexCreationPublication for Engine {
                 options: &command.statement.options,
                 definition,
             },
-            Some(command),
+            definition.state.ready().then_some(command),
         )
         .map_err(|error| storage_error("CREATE INDEX", &error))
     }
@@ -368,5 +405,161 @@ impl IndexCreationPublication for Engine {
         self.prepare_explicit_transaction_writer()?;
         self.rebuild_vector_field_in_transaction(table, column, dimensions, spec)
             .map_err(|error| storage_error("CREATE INDEX vector field", &error))
+    }
+}
+
+fn failure(error: SQLError) -> StorageBackendError {
+    catalog_read_error("concurrent index build", error)
+}
+
+impl Engine {
+    fn build_concurrent_index(&self, mut statement: CreateIndex) -> Result<(), SQLError> {
+        if self.transaction_depth() != 0 {
+            return Err(SQLError::Routine {
+                sqlstate: "25001".into(),
+                message: "CREATE INDEX CONCURRENTLY cannot run inside a transaction block".into(),
+            });
+        }
+        let begin = self.with_storage_maintenance_scope(|_| {
+            let registry = self.index_registry_context();
+            let creation = self.index_creation_context();
+            let name = creation
+                .creation
+                .resolve_index_table(&statement.table)
+                .map_err(failure)?
+                .ok_or_else(|| failure(SQLError::UnknownTable(statement.table.clone())))?;
+            let table = binding::table(&registry, &name, RelationLockMode::ShareUpdateExclusive)?;
+            statement.table = table.qualified_name();
+            self.prepare_storage_maintenance_writer()?;
+            let relation = creation::create(&creation, statement).map_err(failure)?;
+            if let Some(relation) = relation {
+                let pending = PendingIndex::created(&registry, &relation)?;
+                return ConcurrentBuild::new(self, vec![pending]).map(Some);
+            }
+            Ok(None)
+        });
+        begin
+            .and_then(|build| match build {
+                Some(build) => self.finish_concurrent_build(build),
+                None => Ok(()),
+            })
+            .map_err(|error| storage_error("CREATE INDEX", &error))
+    }
+
+    pub(super) fn finish_concurrent_build(
+        &self,
+        build: ConcurrentBuild<'_>,
+    ) -> StorageBackendResult<()> {
+        let first = build.first();
+        let table = &first.row.table_name;
+        let command = if first.original.is_some() {
+            Command::ReindexConcurrently
+        } else {
+            Command::CreateConcurrently
+        };
+        let progress = self
+            .begin_index_command(table, first.method, command, Some(first.initial_oid))
+            .map_err(failure)?;
+        let heap = self
+            .require_table(table)
+            .map_err(failure)?
+            .relation_oids()
+            .relation;
+        build.run(
+            self,
+            &Participants {
+                locks: &self.row_locks,
+                session: self.session_id,
+                pid: self.backend_process_id(),
+                cancel: &self.runtime.cancellation,
+                progress: progress.as_deref(),
+            },
+            heap,
+        )
+    }
+
+    fn index_write<T>(
+        &self,
+        operation: impl FnOnce(&IndexRegistryContext<'_>) -> StorageBackendResult<T>,
+    ) -> StorageBackendResult<T> {
+        self.with_implicit_storage_definition_transaction(|engine| {
+            operation(&engine.index_registry_context())
+        })
+    }
+}
+
+impl Transactions for Engine {
+    fn build(
+        &self,
+        index: &PendingIndex,
+        progress: Option<&dyn IndexBuildProgress>,
+    ) -> StorageBackendResult<()> {
+        self.with_storage_maintenance_scope(|engine| {
+            if !index.projects_before_write() {
+                engine.prepare_storage_maintenance_writer()?;
+            }
+            index.build(
+                &engine.index_registry_context(),
+                &engine.index_creation_context(),
+                progress,
+            )
+        })
+    }
+
+    fn validate(
+        &self,
+        index: &PendingIndex,
+        participants: &Participants<'_>,
+    ) -> StorageBackendResult<uqa_execution::row_locks::TransactionSnapshot> {
+        self.with_storage_maintenance_scope(|engine| {
+            // Retain the horizon of the validation snapshot. Sampling again after commit could include later transactions.
+            let mut snapshot = engine
+                .session
+                .transactions
+                .lock()
+                .first()
+                .ok_or_else(|| {
+                    StorageBackendError::Other(
+                        "index validation has no transaction snapshot".into(),
+                    )
+                })?
+                .snapshot_baseline
+                .snapshot
+                .clone();
+            snapshot.release_handoff();
+            let state = engine
+                .require_table(&index.row.table_name)
+                .map_err(failure)?;
+            let fields = engine.physical_index_definitions()?.fields_for_index(
+                &index.row.table_name,
+                &index.binding,
+                &state.columns.snapshot(),
+            )?;
+            let control = engine.query_retention_control().map_err(failure)?;
+            let indexes = state.value_indexes.read();
+            index.validate(
+                participants,
+                &fields,
+                &indexes,
+                engine.persistent_value_index_backend(&state),
+                &control,
+                || state.document_store.read().doc_ids(),
+            )?;
+            Ok(snapshot)
+        })
+    }
+
+    fn publish(&self, indexes: &[PendingIndex]) -> StorageBackendResult<Vec<CatalogIndexRow>> {
+        self.index_write(|registry| {
+            concurrent::validate_or_swap(registry, &self.index_creation_context(), indexes)
+        })
+    }
+
+    fn retire(&self, former: &[CatalogIndexRow]) -> StorageBackendResult<()> {
+        self.index_write(|registry| concurrent::retire(registry, former))
+    }
+
+    fn remove(&self, former: &[CatalogIndexRow]) -> StorageBackendResult<()> {
+        self.index_write(|registry| concurrent::remove(registry, former))
     }
 }

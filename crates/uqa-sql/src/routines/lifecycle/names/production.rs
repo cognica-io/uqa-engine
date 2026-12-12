@@ -32,7 +32,7 @@ pub fn routine_lookup_keys_with_control(
     let mut keys = ProductionVec::new(*control);
     if let Some(schema) = reference.schema {
         let mut schema = control.format(format_args!("{schema}"))?;
-        if schema.as_str() == "pg_temp" {
+        if schema.as_str() == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             if let Some(temporary) = catalog.temporary_schema_with_control(control)? {
                 schema = temporary;
             }
@@ -74,7 +74,7 @@ pub fn routine_lookup_keys_with_control(
         .chain(search_path.iter().map(String::as_str))
     {
         control.check()?;
-        if schema == "pg_temp"
+        if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
             || crate::catalog::temporary_namespace::is_temporary_schema_name(schema)
             || !catalog.schema_exists_with_control(schema, control)?
             || !catalog.schema_has_usage_with_control(schema, &current_user, control)?

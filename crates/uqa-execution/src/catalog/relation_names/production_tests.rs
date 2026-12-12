@@ -77,7 +77,9 @@ fn admitted_relation_resolution_preserves_namespace_usage_and_bound_identity_ord
         ),
         (
             "pg_temp.temporary",
-            RelationResolution::MissingSchema("pg_temp".into()),
+            RelationResolution::MissingSchema(
+                uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS.into(),
+            ),
         ),
         ("public.absent", RelationResolution::MissingRelation),
         (

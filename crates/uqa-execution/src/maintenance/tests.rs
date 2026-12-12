@@ -57,6 +57,13 @@ impl VacuumStorage for Fixture {
     }
 }
 impl RelationMaintenance for Fixture {
+    fn reindex_target(
+        &self,
+        _: &uqa_sql::ast::ReindexStmt,
+        _: Option<super::reindex::Selection>,
+    ) -> StorageBackendResult<Vec<super::reindex::Selection>> {
+        panic!("VACUUM must not issue REINDEX")
+    }
     fn cluster_target(
         &self,
         _: cluster::Task,
