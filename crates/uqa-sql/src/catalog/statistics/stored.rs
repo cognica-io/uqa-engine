@@ -117,23 +117,10 @@ impl StatisticsObjects {
             if token == JsonToken::Null {
                 continue;
             }
-            let mut sample = input.array_cursor(token)?;
-            let mut read = || -> Result<_, SQLError> {
-                let token = sample.next(&mut input)?.ok_or_else(invalid)?;
-                Ok(parts.take(values.value(&mut input, token)?))
-            };
             samples.replace(
                 inherited,
-                StatisticsSample {
-                    ndistinct: read()?,
-                    dependencies: read()?,
-                    mcv: read()?,
-                    expressions: read()?,
-                },
+                StatisticsSample::read(&mut input, token, &values, &mut parts)?,
             );
-            if sample.next(&mut input)?.is_some() {
-                return Err(invalid().into());
-            }
         }
         if fields.next(&mut input)?.is_some() {
             return Err(invalid().into());
@@ -160,5 +147,30 @@ impl StatisticsObjects {
             parts.finish(row)?.into_budgeted().map_err(|_| invalid())?,
         )?;
         Ok(oid)
+    }
+}
+
+impl StatisticsSample {
+    fn read<'i, 'c>(
+        input: &mut Input<'i, 'c>,
+        token: JsonToken<'i>,
+        values: &Values<'c>,
+        parts: &mut Parts<'c>,
+    ) -> Result<Self, SQLError> {
+        let mut sample = input.array_cursor(token)?;
+        let mut read = || -> Result<_, SQLError> {
+            let token = sample.next(input)?.ok_or_else(invalid)?;
+            Ok(parts.take(values.value(input, token)?))
+        };
+        let row = Self {
+            ndistinct: read()?,
+            dependencies: read()?,
+            mcv: read()?,
+            expressions: read()?,
+        };
+        if sample.next(input)?.is_some() {
+            return Err(invalid().into());
+        }
+        Ok(row)
     }
 }

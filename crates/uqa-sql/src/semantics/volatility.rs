@@ -199,7 +199,7 @@ fn normalized_builtin_volatility(
             .expect("bootstrap procedure volatility");
     }
     if let Some(observation) =
-        crate::catalog::lock_observation::LockObservation::for_call(identity, binding)
+        crate::catalog::record_function::CatalogRecord::for_call(identity, binding)
     {
         return FunctionVolatility::from_catalog_code(observation.entry().volatility)
             .expect("bootstrap procedure volatility");

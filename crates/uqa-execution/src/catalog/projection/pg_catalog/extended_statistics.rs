@@ -84,6 +84,31 @@ pub(in crate::catalog::projection) fn rows(
         .collect()
 }
 
+mod samples;
+pub(in crate::catalog::projection) use samples::collected_rows;
+
+fn expression_names(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    resolution: &crate::catalog::RelationNameResolution,
+    keys: &uqa_sql::catalog::statistics::StatisticsKeys,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Vec<String>, SQLError> {
+    keys.expressions
+        .iter()
+        .map(|expression| {
+            control.check()?;
+            super::super::helpers::index_definitions::expression_key_definition(
+                Some(&super::super::CatalogOutput(*context)),
+                catalog,
+                resolution,
+                expression,
+                true,
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn statistics_value(
     context: &CatalogContext<'_>,
     operation: uqa_sql::catalog::builtin_routines::CatalogScalar,
@@ -127,20 +152,7 @@ pub(crate) fn statistics_value(
     let resolution = context
         .session
         .relation_name_resolution_with_control(control)?;
-    let expressions = keys
-        .expressions
-        .iter()
-        .map(|expression| {
-            control.check()?;
-            super::super::helpers::index_definitions::expression_key_definition(
-                Some(&super::super::CatalogOutput(*context)),
-                &catalog,
-                &resolution,
-                expression,
-                true,
-            )
-        })
-        .collect::<Result<Vec<_>, SQLError>>()?;
+    let expressions = expression_names(context, &catalog, &resolution, keys, control)?;
     if operation == CatalogScalar::StatisticsExpressions {
         return if expressions.is_empty() {
             Ok(Value::Null)

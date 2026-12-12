@@ -46,7 +46,12 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
                     table_acl_catalog_value(&security.role_owner, security.acl.as_ref())?,
                 );
             }
-            if relation == VirtualRelation::PgStats {
+            if matches!(
+                relation,
+                VirtualRelation::PgStats
+                    | VirtualRelation::PgStatsExt
+                    | VirtualRelation::PgStatsExtExprs
+            ) {
                 row.insert(
                     "reloptions".into(),
                     catalog_array(

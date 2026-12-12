@@ -33,7 +33,7 @@ use crate::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
     json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
     languages::{C_LANGUAGE, INTERNAL_LANGUAGE, SQL_LANGUAGE},
-    lock_observation::LockObservation,
+    record_function::CatalogRecord,
     security::privilege_inquiries::ObjectPrivilegeFunction::{LargeObject, Parameter},
 };
 
@@ -157,7 +157,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn all_argument_types(self) -> Option<&'static [i64]> {
-        if let Some(observation) = LockObservation::by_oid(self.oid) {
+        if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return Some(observation.all_types());
         }
         if let Some(aggregate) = self.aggregate() {
@@ -182,7 +182,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn argument_modes(self) -> Option<&'static [&'static str]> {
-        if let Some(observation) = LockObservation::by_oid(self.oid) {
+        if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return Some(observation.modes());
         }
         if let Some(aggregate) = self.aggregate() {
@@ -209,7 +209,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
-        LockObservation::by_oid(self.oid).is_some()
+        CatalogRecord::by_oid(self.oid).is_some()
             || matches!(self.oid, 1066..=1069 | 1293 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
     }
 
@@ -240,7 +240,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
-        if let Some(observation) = LockObservation::by_oid(self.oid) {
+        if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return observation.cost();
         }
         match self.oid {
@@ -250,7 +250,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn estimated_rows(self) -> f64 {
-        if let Some(observation) = LockObservation::by_oid(self.oid) {
+        if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             observation.rows()
         } else if matches!(self.oid, 1066..=1069 | 2765 | 2766) {
             1000.0

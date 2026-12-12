@@ -193,7 +193,8 @@ impl ConditionalExpression {
 pub enum FunctionDispatch {
     NumericOperator(NumericOperator),
     /// The selected set-returning lock observation procedure.
-    LockObservation(crate::catalog::lock_observation::LockObservation),
+    #[serde(rename = "LockObservation")]
+    CatalogRecord(crate::catalog::record_function::CatalogRecord),
     Backend(crate::catalog::builtin_routines::BackendFunction),
     /// The build subphase declared by an index access method.
     IndexBuildPhaseName,
@@ -443,7 +444,7 @@ impl FunctionDispatch {
     /// Operations with exactly one catalog procedure, including stored calls without explicit OIDs.
     pub(crate) fn fixed_procedure_oid(self) -> Option<std::num::NonZeroU32> {
         match self {
-            Self::LockObservation(operation) => Some(operation.identity().nonzero_oid()),
+            Self::CatalogRecord(operation) => Some(operation.identity().nonzero_oid()),
             Self::Backend(operation) => Some(operation.entry().identity().nonzero_oid()),
             Self::IndexBuildPhaseName => Some(
                 crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME
@@ -523,7 +524,7 @@ impl FunctionDispatch {
             Self::ValueNullTest { negated: false } => "IS NULL",
             Self::ValueNullTest { negated: true } => "IS NOT NULL",
             Self::ObjectPrivilege(function) => function.name(),
-            Self::LockObservation(observation) => observation.identity().name,
+            Self::CatalogRecord(observation) => observation.identity().name,
             Self::Backend(function) => function.entry().name,
             Self::BetweenSymmetric => "BETWEEN SYMMETRIC",
             Self::ToBinInt4 | Self::ToBinInt8 => "pg_catalog.to_bin",

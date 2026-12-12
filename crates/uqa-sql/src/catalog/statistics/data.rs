@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL 18's statistics datums use the host layout inside a varlena. The payload is also the binary and bytea output. Only ANALYZE constructs values.
+//! `PostgreSQL` 18's statistics datums use the host layout inside a varlena. The payload is also the binary and bytea output. Only ANALYZE constructs values.
 
 pub mod common;
 #[cfg(test)]
@@ -90,22 +90,53 @@ fn dimensions(length: usize) -> Result<i16, SQLError> {
     Ok(length as i16)
 }
 
-pub(super) fn valid_header(kind: StatisticsKind, bytes: &[u8], width: usize) -> bool {
+pub(super) fn validate(
+    kind: StatisticsKind,
+    bytes: &[u8],
+    keys: &super::StatisticsKeys,
+) -> Result<(), SQLError> {
+    let width = keys.columns.len() + keys.expressions.len();
+    dimensions(width)?;
+    if kind == StatisticsKind::MCV {
+        return common::validate(bytes, width);
+    }
     let mut input = Input(bytes);
-    let Ok(count) = input.count(kind) else {
-        return false;
+    let count = input.count(kind)?;
+    // Each subset has one ndistinct estimate or at most one dependency
+    // per possible dependent. The maximum width bounds this check.
+    let subsets = (1_usize << width) - width - 1;
+    let limit = if kind == StatisticsKind::Dependencies {
+        width * ((1_usize << (width - 1)) - 1)
+    } else {
+        subsets
     };
-    if count == 0 {
-        return false;
+    if count == 0 || count > limit {
+        return Err(invalid());
     }
-    match kind {
-        StatisticsKind::NDistinct | StatisticsKind::Dependencies => {
-            count <= input.0.len() / (size_of::<f64>() + 3 * size_of::<i16>())
+    for _ in 0..count {
+        let (_, attributes) = input.group(kind)?;
+        let mut seen = [false; MAX_DIMENSIONS];
+        for key in attributes {
+            let position = if key > 0 {
+                keys.columns
+                    .iter()
+                    .position(|n| *n == key)
+                    .ok_or_else(invalid)?
+            } else {
+                let expr = usize::from(key.unsigned_abs())
+                    .checked_sub(1)
+                    .ok_or_else(invalid)?;
+                keys.columns.len() + expr
+            };
+            if position >= width || std::mem::replace(&mut seen[position], true) {
+                return Err(invalid());
+            }
         }
-        StatisticsKind::MCV => input
-            .field()
-            .is_ok_and(|field| usize::from(u16::from_le_bytes(field)) == width),
     }
+    if !input.0.is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 struct Input<'a>(&'a [u8]);
@@ -133,44 +164,28 @@ impl<'a> Input<'a> {
     fn group(
         &mut self,
         kind: StatisticsKind,
-        text: &mut ProductionString<'_>,
-    ) -> Result<(), SQLError> {
+    ) -> Result<(f64, impl ExactSizeIterator<Item = i16> + 'a), SQLError> {
         let statistic = f64::from_le_bytes(self.field()?);
-        let dependency = match kind {
-            StatisticsKind::Dependencies => true,
-            StatisticsKind::NDistinct => false,
-            StatisticsKind::MCV => return Err(invalid()),
-        };
-        let length = if dependency {
-            u16::from_le_bytes(self.field()?) as usize
-        } else {
-            u32::from_le_bytes(self.field()?) as usize
+        let length = match kind {
+            StatisticsKind::Dependencies if (0.0..=1.0).contains(&statistic) => {
+                u16::from_le_bytes(self.field()?) as usize
+            }
+            StatisticsKind::NDistinct if statistic.is_finite() && statistic >= 0.0 => {
+                u32::from_le_bytes(self.field()?) as usize
+            }
+            _ => return Err(invalid()),
         };
         dimensions(length)?;
-        text.push('"')?;
-        for index in 0..length {
-            if index > 0 {
-                text.push_str(if dependency && index + 1 == length {
-                    " => "
-                } else {
-                    ", "
-                })?;
-            }
-            let key = i16::from_le_bytes(self.field()?);
-            let _ = write!(text, "{key}");
-        }
-        if dependency {
-            if !(0.0..=1.0).contains(&statistic) {
-                return Err(invalid());
-            }
-            let _ = write!(text, "\": {statistic:.6}");
-        } else {
-            if !statistic.is_finite() || statistic < 0.0 {
-                return Err(invalid());
-            }
-            let _ = write!(text, "\": {}", statistic as i32);
-        }
-        Ok(())
+        let attributes = self.take(length * size_of::<i16>())?;
+        Ok((
+            statistic,
+            attributes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(i16::from_le_bytes),
+        ))
     }
 }
 
@@ -194,7 +209,24 @@ pub(crate) fn output(
         if index > 0 {
             text.push_str(", ")?;
         }
-        input.group(kind, &mut text)?;
+        let (statistic, mut keys) = input.group(kind)?;
+        let dependency = kind == StatisticsKind::Dependencies;
+        text.push('"')?;
+        while let Some(key) = keys.next() {
+            let _ = write!(text, "{key}");
+            if keys.len() > 0 {
+                text.push_str(if dependency && keys.len() == 1 {
+                    " => "
+                } else {
+                    ", "
+                })?;
+            }
+        }
+        if dependency {
+            let _ = write!(text, "\": {statistic:.6}");
+        } else {
+            let _ = write!(text, "\": {}", statistic as i32);
+        }
     }
     if !input.0.is_empty() {
         return Err(invalid());

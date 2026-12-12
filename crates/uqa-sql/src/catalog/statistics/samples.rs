@@ -69,27 +69,41 @@ impl StatisticsSample {
     }
 
     pub fn valid_for(&self, keys: &StatisticsKeys) -> bool {
-        let width = keys.columns.len() + keys.expressions.len();
         for kind in StatisticsKind::ALL {
             let value = match kind {
                 StatisticsKind::NDistinct => &self.ndistinct,
                 StatisticsKind::Dependencies => &self.dependencies,
                 StatisticsKind::MCV => &self.mcv,
             };
-            match value {
-                Value::Null => (),
-                Value::Bytes(bytes)
-                    if keys.kinds.contains(&kind) && data::valid_header(kind, bytes, width) =>
-                {
-                    ()
+            let valid = match value {
+                Value::Null => true,
+                Value::Bytes(bytes) => {
+                    keys.kinds.contains(&kind) && data::validate(kind, bytes, keys).is_ok()
                 }
-                _ => return false,
+                _ => false,
+            };
+            if !valid {
+                return false;
             }
         }
-        match &self.expressions{
-            Value::Null=>keys.expressions.is_empty(),
-            Value::Array(array)=>!keys.expressions.is_empty() && array.element_type_oid()==Some(Self::expression_type_oid())&&array.elements().len()==keys.expressions.len()&&array.elements().iter().all(|item|matches!(item, Value::Record(record) if record.type_oid()==Some(Self::expression_type_oid()))),
-            _=>false,
-        }
+        let Value::Array(array) = &self.expressions else {
+            return keys.expressions.is_empty() && matches!(self.expressions, Value::Null);
+        };
+        let oid = Some(Self::expression_type_oid());
+        !keys.expressions.is_empty()
+            && array.element_type_oid() == oid
+            && array.dimensions() == [keys.expressions.len()]
+            && array.lower_bounds() == [1]
+            && array.elements().iter().all(|item| {
+                let Value::Record(record) = item else {
+                    return false;
+                };
+                let mut names = record.descriptor().field_names().iter();
+                let mut valid = record.type_oid() == oid;
+                VirtualRelation::PgStatistic.visit_columns(&mut |name, _| {
+                    valid &= names.next().is_some_and(|n| n == name);
+                });
+                valid && names.next().is_none()
+            })
     }
 }

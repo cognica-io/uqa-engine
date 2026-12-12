@@ -170,7 +170,7 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
         D::NumericOperator(_) => 0,
         D::CatalogBinary => CATALOG_BINARY_TAG,
         D::TextOutput(_) => TEXT_OUTPUT_TAG,
-        D::LockObservation(_) | D::Backend(_) | D::IndexBuildPhaseName => FIXED_PROCEDURE_TAG,
+        D::CatalogRecord(_) | D::Backend(_) | D::IndexBuildPhaseName => FIXED_PROCEDURE_TAG,
         D::TypeSupport { .. } => TYPE_SUPPORT_TAG,
         D::Pattern { .. } => 1,
         D::PatternEscape { .. } => 2,

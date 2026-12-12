@@ -15,9 +15,13 @@ use uqa_core::{
 use uqa_sql::SQLError;
 
 mod distribution;
+mod expression;
+pub use expression::{collect_expression, ExpressionStatistics};
 pub mod multivariate;
+mod statistics;
 use crate::scratch::Buffer;
 use distribution::{Distribution, ResidualHistogram};
+pub use statistics::{build_sample, StatisticsInput};
 
 #[cfg(test)]
 mod tests;
@@ -93,7 +97,35 @@ where
 }
 
 #[derive(Clone, Copy)]
-struct DistributionLimits {
+enum ValueOrder<'a> {
+    Core,
+    SQL {
+        collation: u32,
+        catalog: Option<&'a dyn uqa_sql::expr::SQLValueCatalog>,
+    },
+}
+
+impl ValueOrder<'_> {
+    fn compare(
+        self,
+        left: &Value,
+        right: &Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<Ordering, SQLError> {
+        match self {
+            Self::Core => Ok(left.cmp_with_control(right, control)?),
+            Self::SQL { collation, catalog } => {
+                uqa_sql::expr::compare_typed_values_with_catalog_and_collation(
+                    left, right, collation, control, catalog,
+                )
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DistributionLimits<'a> {
+    order: ValueOrder<'a>,
     histogram_values: usize,
     mcv_values: usize,
 }
@@ -114,6 +146,7 @@ pub fn collect_statistics_with_control(
         values,
         None::<fn() -> Result<std::iter::Empty<Result<(usize, Value), SQLError>>, SQLError>>,
         DistributionLimits {
+            order: ValueOrder::Core,
             histogram_values,
             mcv_values,
         },
@@ -143,6 +176,7 @@ where
         first_pass,
         Some(second_pass),
         DistributionLimits {
+            order: ValueOrder::Core,
             histogram_values,
             mcv_values,
         },
@@ -168,6 +202,7 @@ pub fn collect_named_statistics<'a>(
         values,
         None::<fn() -> Result<std::iter::Empty<Result<(usize, Value), SQLError>>, SQLError>>,
         DistributionLimits {
+            order: ValueOrder::Core,
             histogram_values,
             mcv_values,
         },
@@ -197,6 +232,7 @@ where
         first_pass,
         Some(second_pass),
         DistributionLimits {
+            order: ValueOrder::Core,
             histogram_values,
             mcv_values,
         },
@@ -211,7 +247,7 @@ fn fold_statistics_with_passes<N, I1, I2>(
     counts: impl IntoIterator<Item = (N, ColumnObservationCounts)>,
     first_pass: I1,
     second_pass: Option<impl FnOnce() -> Result<I2, SQLError>>,
-    limits: DistributionLimits,
+    limits: DistributionLimits<'_>,
     control: ProductionControl<'_>,
     mut retain: impl FnMut(N, Produced<ColumnStats>) -> Result<(), SQLError>,
 ) -> Result<(), SQLError>
@@ -226,16 +262,7 @@ where
     let mut columns = Buffer::new(control);
     for (name, counts) in counts {
         control.check()?;
-        columns.push((
-            name,
-            Distribution::new(
-                row_count,
-                counts,
-                limits.histogram_values,
-                limits.mcv_values,
-                control,
-            ),
-        ))?;
+        columns.push((name, Distribution::new(row_count, counts, limits, control)))?;
     }
     for item in first_pass {
         let (column, value) = item?;
@@ -260,6 +287,7 @@ where
                     spec.num_hist,
                     spec.ordered,
                     &pass1.stats.mcv_values,
+                    limits.order,
                     control,
                 )?)
             }

@@ -34,7 +34,7 @@ pub(in crate::catalog) fn column_types<const N: usize>(oids: [i64; N]) -> [Colum
 
 macro_rules! record {
     (from_oids $oid:literal, $function:literal; $($name:literal => $operand:ident),+ $(,)?) => {{
-        use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, lock_observation::fields};
+        use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, record_function::fields};
         const NAMES: &[&str] = &[$($name),+];
         const OIDS: [i64;NAMES.len()] = [$(OperandType::$operand as i64),+];
         static TYPES: std::sync::LazyLock<[$crate::ColumnType;NAMES.len()]> =
@@ -47,7 +47,7 @@ macro_rules! record {
     ($oid:literal, $function:literal; $($name:literal => $ty:ident($operand:ident)),+ $(,)?) => {{
         use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType};
         const NAMES: &[&str] = &[$($name),+];
-        $crate::catalog::lock_observation::fields::Fields {
+        $crate::catalog::record_function::fields::Fields {
             routine: BuiltinRoutineIdentity { oid: $oid, name: $function, kind: 'f', argument_types: &[] },
             names: NAMES,
             types: &[$($crate::ColumnType::$ty),+],

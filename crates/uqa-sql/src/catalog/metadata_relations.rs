@@ -55,6 +55,9 @@ pub(super) fn visit_columns(
         VirtualRelation::PgGroup => visit_pg_group_columns(visit),
         VirtualRelation::PgStatistic => visit_pg_statistic_columns(visit),
         VirtualRelation::PgStats => visit_pg_stats_columns(visit),
+        VirtualRelation::PgStatisticExtData
+        | VirtualRelation::PgStatsExt
+        | VirtualRelation::PgStatsExtExprs => visit_extended_statistics(relation, visit),
         VirtualRelation::PgTimezoneNames | VirtualRelation::PgTimezoneAbbrevs => {
             if relation == VirtualRelation::PgTimezoneNames {
                 visit("name", Inline(ColumnType::Text));
@@ -181,6 +184,52 @@ fn visit_pg_statistic_columns(visit: &mut dyn FnMut(&'static str, CatalogColumnT
     );
 }
 
+fn visit_extended_statistics(
+    relation: VirtualRelation,
+    visit: &mut dyn FnMut(&'static str, CatalogColumnType),
+) {
+    use crate::ast::StatisticsKind;
+    let statistics = |kind| Inline(ColumnType::Statistics(kind));
+    if relation == VirtualRelation::PgStatisticExtData {
+        emit_columns!(visit,
+            "stxoid"=>Inline(ColumnType::Oid),
+            "stxdinherit"=>Inline(ColumnType::Boolean),
+            "stxdndistinct"=>statistics(StatisticsKind::NDistinct),
+            "stxddependencies"=>statistics(StatisticsKind::Dependencies),
+            "stxdmcv"=>statistics(StatisticsKind::MCV),
+            "stxdexpr"=>CatalogColumnType::RowArray(VirtualRelation::PgStatistic),
+        );
+        return;
+    }
+    emit_columns!(visit,
+        "schemaname"=>Inline(ColumnType::Name),
+        "tablename"=>Inline(ColumnType::Name),
+        "statistics_schemaname"=>Inline(ColumnType::Name),
+        "statistics_name"=>Inline(ColumnType::Name),
+        "statistics_owner"=>Inline(ColumnType::Name),
+    );
+    if relation == VirtualRelation::PgStatsExtExprs {
+        emit_columns!(visit,
+            "expr"=>Inline(ColumnType::Text),
+            "inherited"=>Inline(ColumnType::Boolean),
+        );
+        visit_distribution(visit);
+        return;
+    }
+    emit_columns!(visit,
+        "attnames"=>Array(ColumnType::Name),
+        "exprs"=>Array(ColumnType::Text),
+        "kinds"=>Array(ColumnType::InternalChar),
+        "inherited"=>Inline(ColumnType::Boolean),
+        "n_distinct"=>statistics(StatisticsKind::NDistinct),
+        "dependencies"=>statistics(StatisticsKind::Dependencies),
+        "most_common_vals"=>Array(ColumnType::Text),
+        "most_common_val_nulls"=>Array(ColumnType::Boolean),
+        "most_common_freqs"=>Array(ColumnType::DoublePrecision),
+        "most_common_base_freqs"=>Array(ColumnType::DoublePrecision),
+    );
+}
+
 fn visit_pg_stats_columns(visit: &mut dyn FnMut(&'static str, CatalogColumnType)) {
     emit_columns!(
         visit,
@@ -188,6 +237,17 @@ fn visit_pg_stats_columns(visit: &mut dyn FnMut(&'static str, CatalogColumnType)
         "tablename" => Inline(ColumnType::Name),
         "attname" => Inline(ColumnType::Name),
         "inherited" => Inline(ColumnType::Boolean),
+    );
+    visit_distribution(visit);
+    emit_columns!(visit,
+        "range_length_histogram" => Inline(ColumnType::AnyArray),
+        "range_empty_frac" => Inline(ColumnType::Real),
+        "range_bounds_histogram" => Inline(ColumnType::AnyArray),
+    );
+}
+
+fn visit_distribution(visit: &mut dyn FnMut(&'static str, CatalogColumnType)) {
+    emit_columns!(visit,
         "null_frac" => Inline(ColumnType::Real),
         "avg_width" => Inline(ColumnType::Integer),
         "n_distinct" => Inline(ColumnType::Real),
@@ -198,9 +258,6 @@ fn visit_pg_stats_columns(visit: &mut dyn FnMut(&'static str, CatalogColumnType)
         "most_common_elems" => Inline(ColumnType::AnyArray),
         "most_common_elem_freqs" => Array(ColumnType::Real),
         "elem_count_histogram" => Array(ColumnType::Real),
-        "range_length_histogram" => Inline(ColumnType::AnyArray),
-        "range_empty_frac" => Inline(ColumnType::Real),
-        "range_bounds_histogram" => Inline(ColumnType::AnyArray),
     );
 }
 
@@ -272,8 +329,12 @@ pub fn is_histogram_comparable_value(value: &uqa_core::Value, ordered_type: bool
         )
 }
 
-fn pack_varlena(payload: usize, storage: &str) -> u64 {
-    let header = if payload <= 126 && storage != "p" {
+fn can_pack_varlena(ty: &ColumnType) -> bool {
+    crate::catalog::type_metadata::pg_type_storage(ty) != "p"
+}
+
+fn pack_varlena(payload: usize, can_pack: bool) -> u64 {
+    let header = if payload <= (i8::MAX as usize - 1) && can_pack {
         1
     } else {
         4
@@ -299,10 +360,18 @@ fn encode_datum_width_with_control(
     ty: &ColumnType,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<u64>, crate::SQLError> {
+    encoded_width(value, ty, can_pack_varlena(ty), control)
+}
+
+fn encoded_width(
+    value: &uqa_core::Value,
+    ty: &ColumnType,
+    can_pack: bool,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<u64>, crate::SQLError> {
     control.check()?;
-    let storage = crate::catalog::type_metadata::pg_type_storage(ty);
     match crate::expr::datums::encoding::encode(value, ty, None, control) {
-        Ok(encoded) => Ok(Some(pack_varlena(encoded.len(), storage))),
+        Ok(encoded) => Ok(Some(pack_varlena(encoded.len(), can_pack))),
         Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => Err(error),
         Err(_) => Ok(None),
     }
@@ -311,7 +380,25 @@ fn encode_datum_width_with_control(
 /// Compute `PostgreSQL` 18 on-disk datum storage width in bytes under active resource and cancellation controls.
 pub fn pg_typed_value_storage_width_with_control(
     value: &uqa_core::Value,
+    ty: &ColumnType,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<u64, crate::SQLError> {
+    typed_width(value, ty, true, control)
+}
+
+/// Evaluated expressions produce datums before short-header tuple packing.
+pub fn pg_expression_width_with_control(
+    value: &uqa_core::Value,
+    ty: &ColumnType,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<u64, crate::SQLError> {
+    typed_width(value, ty, false, control)
+}
+
+fn typed_width(
+    value: &uqa_core::Value,
     mut ty: &ColumnType,
+    packed: bool,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<u64, crate::SQLError> {
     control.check()?;
@@ -328,7 +415,7 @@ pub fn pg_typed_value_storage_width_with_control(
     if declared_len > 0 {
         return Ok(declared_len as u64);
     }
-    let storage = crate::catalog::type_metadata::pg_type_storage(ty);
+    let can_pack = packed && can_pack_varlena(ty);
     match (value, ty) {
         (
             uqa_core::Value::Str(text) | uqa_core::Value::FixedChar(text),
@@ -340,11 +427,11 @@ pub fn pg_typed_value_storage_width_with_control(
             | ColumnType::Xml
             | ColumnType::PgNodeTree,
         )
-        | (uqa_core::Value::Json(text), ColumnType::Json) => Ok(pack_varlena(text.len(), storage)),
+        | (uqa_core::Value::Json(text), ColumnType::Json) => Ok(pack_varlena(text.len(), can_pack)),
         (uqa_core::Value::Bytes(bytes), ColumnType::Bytea | ColumnType::Statistics(_)) => {
-            Ok(pack_varlena(bytes.len(), storage))
+            Ok(pack_varlena(bytes.len(), can_pack))
         }
-        _ => Ok(encode_datum_width_with_control(value, ty, control)?
+        _ => Ok(encoded_width(value, ty, can_pack, control)?
             .unwrap_or_else(|| fallback_value_storage_width(value))),
     }
 }
@@ -418,10 +505,10 @@ fn fallback_value_storage_width(value: &uqa_core::Value) -> u64 {
         uqa_core::Value::Str(text)
         | uqa_core::Value::FixedChar(text)
         | uqa_core::Value::Json(text)
-        | uqa_core::Value::JsonB(text) => pack_varlena(text.len(), "x"),
-        uqa_core::Value::Bytes(bytes) => pack_varlena(bytes.len(), "x"),
+        | uqa_core::Value::JsonB(text) => pack_varlena(text.len(), true),
+        uqa_core::Value::Bytes(bytes) => pack_varlena(bytes.len(), true),
         uqa_core::Value::BitString(bits) => {
-            pack_varlena(4usize.saturating_add(bits.as_bytes().len()), "x")
+            pack_varlena(4usize.saturating_add(bits.as_bytes().len()), true)
         }
         uqa_core::Value::Decimal(_) => 3,
         uqa_core::Value::Temporal(temporal) => match temporal {
@@ -434,7 +521,7 @@ fn fallback_value_storage_width(value: &uqa_core::Value) -> u64 {
         },
         uqa_core::Value::Array(array) => {
             let dims = array.dimensions().len();
-            pack_varlena(12usize.saturating_add(dims.saturating_mul(8)), "x")
+            pack_varlena(12usize.saturating_add(dims.saturating_mul(8)), true)
         }
         uqa_core::Value::LegacyVector(vector) => {
             let elem_width = match vector.kind() {

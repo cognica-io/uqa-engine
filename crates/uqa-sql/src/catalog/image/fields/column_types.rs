@@ -52,7 +52,7 @@ impl<'a> Fields<'a> {
             ColumnType::Regtype => self.scalar([TypeTag::Regtype as u8]),
             ColumnType::PgNodeTree => self.scalar([TypeTag::PgNodeTree as u8]),
             ColumnType::Statistics(kind) => {
-                self.scalar([TypeTag::Statistics as u8, kind.code() as u8])
+                self.scalar([TypeTag::Statistics as u8, kind.code() as u8]);
             }
             ColumnType::ACLItem => self.scalar([TypeTag::ACLItem as u8]),
             ColumnType::Int2Vector => self.scalar([TypeTag::Int2Vector as u8]),

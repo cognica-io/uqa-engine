@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL 18 statistics type identities and their pg_proc entries are one declaration.
+//! `PostgreSQL` 18 statistics type identities and their `pg_proc` entries are one declaration.
 
 use super::{strict_scalar, BuiltinRoutineCatalogEntry};
 use crate::{
@@ -36,7 +36,7 @@ macro_rules! statistics_types {
             strict_scalar($output,concat!($name,"_out"),&[$oid],ExpressionPseudoType::CString as i64,"i",false),
             strict_scalar($receive,concat!($name,"_recv"),&[2281],$oid,"s",false),
             strict_scalar($send,concat!($name,"_send"),&[$oid],OperandType::Bytea as i64,"s",false),
-        )+];
+        )+ crate::catalog::record_function::CatalogRecord::MCVListItems.entry()];
     };
 }
 

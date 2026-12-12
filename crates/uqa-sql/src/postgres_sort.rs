@@ -10,7 +10,7 @@ use crate::error::Result;
 use std::cmp::Ordering;
 use uqa_core::memory::ProductionControl;
 
-/// Order a slice in place using the same pivot and tie ordering as PostgreSQL.
+/// Order a slice in place using the same pivot and tie ordering as `PostgreSQL`.
 /// The comparator can report type, collation and resource failures.
 pub fn sort_by<T>(
     mut values: &mut [T],

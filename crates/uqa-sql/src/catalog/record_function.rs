@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Catalog signatures and OUT parameters of the set-returning backend observation routines.
+//! Catalog signatures and OUT parameters of the set-returning catalog routines.
 
 pub mod fields;
 
@@ -23,10 +23,11 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LockObservation {
+pub enum CatalogRecord {
     Locks,
     WaitEvents,
     MultiXactMembers,
+    MCVListItems,
     Activity,
     SharedMemoryAllocations,
     SharedMemoryAllocationsNUMA,
@@ -39,6 +40,24 @@ pub enum LockObservation {
     IdentFileMappings,
 }
 
+const MCV_OUTPUT: [i64; 5] = [
+    OperandType::Int4 as i64,
+    OperandType::TextArray as i64,
+    OperandType::BoolArray as i64,
+    OperandType::Float8 as i64,
+    OperandType::Float8 as i64,
+];
+const MCV_TYPES: &[i64] = &[
+    crate::ast::StatisticsKind::MCV.type_oid(),
+    MCV_OUTPUT[0],
+    MCV_OUTPUT[1],
+    MCV_OUTPUT[2],
+    MCV_OUTPUT[3],
+    MCV_OUTPUT[4],
+];
+static MCV_OUTPUT_TYPES: std::sync::LazyLock<[ColumnType; MCV_OUTPUT.len()]> =
+    std::sync::LazyLock::new(|| fields::column_types(MCV_OUTPUT));
+
 const MEMBERS_OIDS: &[i64] = &[
     OperandType::Xid as i64,
     OperandType::Xid as i64,
@@ -49,7 +68,7 @@ const MEMBER_PARAMETERS: usize = 1;
 const MEMBER_OUTPUT_TYPES: &[ColumnType] = &[ColumnType::Xid, ColumnType::Text];
 const WAIT_EVENT_OUTPUT_TYPES: &[ColumnType] = &wait_events::TYPES;
 
-impl LockObservation {
+impl CatalogRecord {
     pub const fn bootstrap_execute_acl(self) -> Option<&'static [crate::ast::RoutineACLEntry]> {
         use crate::ast::RoutineACLEntry;
         use uqa_core::catalog_role::RoleIdentity;
@@ -79,10 +98,11 @@ impl LockObservation {
         }
     }
 
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
+        Self::MCVListItems,
         Self::Activity,
         Self::SharedMemoryAllocations,
         Self::SharedMemoryAllocationsNUMA,
@@ -109,6 +129,12 @@ impl LockObservation {
             Self::SharedMemoryAllocationsNUMA => super::shared_memory::NUMA.routine,
             Self::BackendMemoryContexts => super::backend_memory_contexts::ROUTINE,
             Self::WaitEvents => wait_events::ROUTINE,
+            Self::MCVListItems => BuiltinRoutineIdentity {
+                oid: 3427,
+                name: "pg_mcv_list_items",
+                kind: 'f',
+                argument_types: MCV_TYPES.split_at(1).0,
+            },
             Self::MultiXactMembers => BuiltinRoutineIdentity {
                 oid: 3819,
                 name: "pg_get_multixact_members",
@@ -133,6 +159,14 @@ impl LockObservation {
             Self::BackendMemoryContexts => super::backend_memory_contexts::NAMES,
             Self::WaitEvents => &wait_events::NAMES,
             Self::MultiXactMembers => MEMBERS_NAMES,
+            Self::MCVListItems => &[
+                "mcv_list",
+                "index",
+                "values",
+                "nulls",
+                "frequency",
+                "base_frequency",
+            ],
         }
     }
 
@@ -151,6 +185,7 @@ impl LockObservation {
             Self::BackendMemoryContexts => super::backend_memory_contexts::OIDS,
             Self::WaitEvents => &[OperandType::Text as i64; wait_events::NAMES.len()],
             Self::MultiXactMembers => MEMBERS_OIDS,
+            Self::MCVListItems => MCV_TYPES,
         }
     }
 
@@ -169,6 +204,7 @@ impl LockObservation {
             Self::BackendMemoryContexts => super::backend_memory_contexts::MODES,
             Self::WaitEvents => &["o"; wait_events::NAMES.len()],
             Self::MultiXactMembers => &["i", "o", "o"],
+            Self::MCVListItems => &["i", "o", "o", "o", "o", "o"],
         }
     }
 
@@ -193,6 +229,7 @@ impl LockObservation {
             Self::BackendMemoryContexts => &*super::backend_memory_contexts::TYPES,
             Self::WaitEvents => WAIT_EVENT_OUTPUT_TYPES,
             Self::MultiXactMembers => MEMBER_OUTPUT_TYPES,
+            Self::MCVListItems => &*MCV_OUTPUT_TYPES,
         }
     }
 
@@ -203,7 +240,10 @@ impl LockObservation {
             name: identity.name,
             kind: "f",
             strict: !matches!(self, Self::Activity),
-            volatility: if matches!(self, Self::Activity | Self::Progress | Self::Config) {
+            volatility: if matches!(
+                self,
+                Self::Activity | Self::Progress | Self::Config | Self::MCVListItems
+            ) {
                 "s"
             } else {
                 "v"
@@ -226,7 +266,10 @@ impl LockObservation {
             argument_names: self.all_names(),
             default_arguments: 0,
             argument_defaults: None,
-            source: identity.name,
+            source: match self {
+                Self::MCVListItems => "pg_stats_ext_mcvlist_items",
+                _ => identity.name,
+            },
         }
     }
 
@@ -238,6 +281,7 @@ impl LockObservation {
             | Self::HBAFileRules
             | Self::IdentFileMappings
             | Self::Locks
+            | Self::MCVListItems
             | Self::MultiXactMembers => 1000.0,
             Self::WaitEvents => 250.0,
             Self::SharedMemoryAllocations | Self::SharedMemoryAllocationsNUMA => 50.0,
@@ -252,6 +296,7 @@ impl LockObservation {
             | Self::BackendMemoryContexts
             | Self::ActiveIO
             | Self::Locks
+            | Self::MCVListItems
             | Self::MultiXactMembers
             | Self::SharedMemoryAllocations
             | Self::Config
@@ -286,7 +331,7 @@ impl LockObservation {
     pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
         match binding {
             Some(binding) => match binding.dispatch {
-                Some(FunctionDispatch::LockObservation(operation)) => Some(operation),
+                Some(FunctionDispatch::CatalogRecord(operation)) => Some(operation),
                 _ => None,
             },
             None => Self::lookup(name),

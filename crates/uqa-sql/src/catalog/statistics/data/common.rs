@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL 18's MCV list stores sorted per-column dictionaries, then null flags, frequencies and dictionary positions for each group.
+//! `PostgreSQL` 18's MCV list stores sorted per-column dictionaries, then null flags, frequencies and dictionary positions for each group.
 
 use super::{dimensions, header, invalid, Input, StatisticsKind};
 use crate::{
@@ -20,7 +20,9 @@ use uqa_core::{
 };
 
 mod input;
+mod layout;
 pub use input::{CommonItem, CommonList};
+pub(super) use layout::validate;
 
 /// The sample row owns the representative values. Ranks preserve the comparison and collation decisions made during grouping.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,7 +42,7 @@ struct Positions {
 // DimensionInfo consists of four int32 fields, a bool and padding to int32 alignment.
 const INFO_BYTES: usize = 5 * size_of::<i32>();
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Storage {
     length: i32,
     by_value: bool,
@@ -49,13 +51,14 @@ struct Storage {
 impl Storage {
     fn new(ty: &ColumnType) -> Result<Self, SQLError> {
         let length = i32::try_from(pg_type_len(ty)).map_err(|_| invalid())?;
-        if length != -1 && length <= 0 {
+        Self::from_parts(length, pg_type_by_value(ty))
+    }
+
+    fn from_parts(length: i32, by_value: bool) -> Result<Self, SQLError> {
+        if (length != -1 && length <= 0) || (by_value && !matches!(length, 1 | 2 | 4 | 8)) {
             return Err(invalid());
         }
-        Ok(Self {
-            length,
-            by_value: pg_type_by_value(ty),
-        })
+        Ok(Self { length, by_value })
     }
 
     fn space(self, physical: usize) -> Result<usize, SQLError> {

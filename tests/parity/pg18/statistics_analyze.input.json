@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "make_schema",
+      "sql": "CREATE SCHEMA sx"
+    },
+    {
+      "id": "make_table",
+      "sql": "CREATE TABLE sx.events (id integer PRIMARY KEY, a integer, b integer, category text, flag boolean)"
+    },
+    {
+      "id": "make_empty",
+      "sql": "CREATE TABLE sx.empty (a integer, b integer)"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE STATISTICS sx.pair ON b,a FROM sx.events"
+    },
+    {
+      "id": "empty",
+      "sql": "CREATE STATISTICS sx.unpopulated ON a,b FROM sx.empty"
+    },
+    {
+      "id": "expr",
+      "sql": "CREATE STATISTICS sx.sums ON (a+b) FROM sx.events"
+    },
+    {
+      "id": "mixed",
+      "sql": "CREATE STATISTICS sx.categories (mcv, ndistinct) ON lower(category), (b + a), a FROM sx.events"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO sx.events VALUES (1,1,1,'One',true),(2,1,1,'One',true),(3,1,1,'Two',false),(4,2,4,'two',false),(5,2,4,'Three',true),(6,3,9,NULL,NULL),(7,NULL,NULL,'One',true),(8,NULL,NULL,'two',false)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE sx.events"
+    },
+    {
+      "id": "analyze_empty",
+      "sql": "ANALYZE sx.empty"
+    },
+    {
+      "id": "data",
+      "sql": "SELECT stxname,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='sx'::regnamespace ORDER BY stxname"
+    },
+    {
+      "id": "derived",
+      "sql": "SELECT statistics_name,attnames::text,exprs::text,kinds::text,inherited,n_distinct::text,dependencies::text,most_common_vals::text,most_common_val_nulls::text,most_common_freqs::text,most_common_base_freqs::text FROM pg_catalog.pg_stats_ext WHERE schemaname='sx' ORDER BY 1"
+    },
+    {
+      "id": "expr_results",
+      "sql": "SELECT statistics_name,expr,inherited,null_frac,avg_width,n_distinct,most_common_vals::text,most_common_freqs::text,histogram_bounds::text,correlation FROM pg_catalog.pg_stats_ext_exprs WHERE schemaname='sx' ORDER BY 1,2"
+    },
+    {
+      "id": "items",
+      "sql": "SELECT stxname,i.index,i.values::text,i.nulls::text,i.frequency,i.base_frequency FROM pg_statistic_ext JOIN pg_statistic_ext_data ON stxoid=oid CROSS JOIN LATERAL pg_mcv_list_items(stxdmcv) i WHERE stxnamespace='sx'::regnamespace ORDER BY 1,2"
+    },
+    {
+      "id": "disable",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 0"
+    },
+    {
+      "id": "stale",
+      "sql": "SELECT statistics_name FROM pg_catalog.pg_stats_ext WHERE schemaname='sx' ORDER BY 1"
+    },
+    {
+      "id": "refresh",
+      "sql": "ANALYZE sx.events"
+    },
+    {
+      "id": "after_change",
+      "sql": "SELECT statistics_name FROM pg_catalog.pg_stats_ext WHERE schemaname='sx' ORDER BY 1"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP STATISTICS sx.pair, sx.categories, sx.sums, sx.unpopulated"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE sx.events, sx.empty"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA sx"
+    }
+  ]
+}

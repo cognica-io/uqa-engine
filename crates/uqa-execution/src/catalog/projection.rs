@@ -390,6 +390,11 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
+        VirtualRelation::PgStatisticExtData
+        | VirtualRelation::PgStatsExt
+        | VirtualRelation::PgStatsExtExprs => pg_catalog::extended_statistics::collected_rows(
+            context, catalog, resolution, relation, request,
+        )?,
         VirtualRelation::PgStatisticExt => {
             pg_catalog::extended_statistics::rows(context, catalog, request)?
         }
@@ -459,6 +464,7 @@ pub use output::CatalogOutput;
 mod partitioning;
 mod pg_catalog;
 pub(crate) use pg_catalog::extended_statistics::statistics_value;
+pub use pg_catalog::statistics::expression_statistic;
 pub(crate) use pg_catalog::visit_table_constraint_tuples;
 #[cfg(test)]
 pub(crate) use pg_catalog::TYPE_PROJECTION_BUILDS;

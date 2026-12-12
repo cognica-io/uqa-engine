@@ -46,6 +46,10 @@ fn type_and_io_identities_match_postgresql() {
         assert_eq!(pg_type_align(&ty), fields[5]);
         assert_eq!(pg_type_storage(&ty), fields[6]);
         assert_eq!(pg_type_collation_oid(&ty).to_string(), fields[7]);
+        assert_eq!(
+            crate::schema::composites::type_is_collatable(&ty),
+            fields[7] != "0"
+        );
         let io = pg_type_routine_oids(&ty);
         assert_eq!(
             [io.input, io.output, io.receive, io.send].map(|oid| oid.to_string()),
@@ -174,6 +178,33 @@ fn structured_statistics_reject_truncation_trailing_bytes_wrong_tags_and_resourc
             .sqlstate(),
         Some("57014")
     );
+}
+
+#[test]
+fn restored_statistics_check_every_field_and_referenced_attribute() {
+    let keys = crate::catalog::statistics::StatisticsKeys {
+        columns: vec![1, 2],
+        expressions: vec![],
+        kinds: StatisticsKind::ALL.to_vec(),
+    };
+    for (value, kind) in sample().into_iter().zip(StatisticsKind::ALL) {
+        let Value::Bytes(mut bytes) = value else {
+            panic!()
+        };
+        validate(kind, &bytes, &keys).unwrap();
+        for length in 0..bytes.len() {
+            assert!(
+                validate(kind, &bytes[..length], &keys).is_err(),
+                "{kind:?} length {length}"
+            );
+        }
+        bytes.push(0);
+        assert!(validate(kind, &bytes, &keys).is_err());
+        bytes.pop();
+        let last = bytes.len() - size_of::<i16>();
+        bytes[last..].copy_from_slice(&i16::MAX.to_le_bytes());
+        assert!(validate(kind, &bytes, &keys).is_err());
+    }
 }
 
 fn groups() -> [common::CommonGroup; 3] {

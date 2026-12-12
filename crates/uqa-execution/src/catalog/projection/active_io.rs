@@ -12,7 +12,7 @@ use uqa_core::{
     memory::{MemoryError, ProductionControl},
     Value,
 };
-use uqa_sql::{catalog::lock_observation::LockObservation, SQLError};
+use uqa_sql::{catalog::record_function::CatalogRecord, SQLError};
 
 fn values(io: ActiveFileIO) -> Result<[Value; 15], SQLError> {
     let mut fields = [const { Value::Null }; 15];
@@ -92,7 +92,7 @@ pub(super) fn rows(context: &CatalogContext<'_>) -> Result<super::CatalogRowIter
     Ok(Box::new(snapshot(context, &resources.control())?.map(
         |fields| {
             Ok(super::helpers::rows::row(
-                LockObservation::ActiveIO
+                CatalogRecord::ActiveIO
                     .output_names()
                     .iter()
                     .copied()

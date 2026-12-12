@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "owner",
+      "sql": "CREATE ROLE xs_owner"
+    },
+    {
+      "id": "member",
+      "sql": "CREATE ROLE xs_member"
+    },
+    {
+      "id": "grant_member",
+      "sql": "GRANT xs_owner TO xs_member"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA xs_visibility AUTHORIZATION xs_owner"
+    },
+    {
+      "id": "set_role",
+      "sql": "SET ROLE xs_owner"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE xs_visibility.facts(a integer,b integer)"
+    },
+    {
+      "id": "stats",
+      "sql": "CREATE STATISTICS xs_visibility.sample ON a,(b+1) FROM xs_visibility.facts"
+    },
+    {
+      "id": "expression_before",
+      "sql": "SELECT statistics_name,expr,inherited,null_frac FROM pg_stats_ext_exprs WHERE schemaname='xs_visibility'"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO xs_visibility.facts VALUES(1,3),(1,3),(3,2),(4,5)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE xs_visibility.facts"
+    },
+    {
+      "id": "enable",
+      "sql": "ALTER TABLE xs_visibility.facts ENABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "member_role",
+      "sql": "SET ROLE xs_member"
+    },
+    {
+      "id": "inherited_owner",
+      "sql": "SELECT statistics_name,attnames::text,exprs::text FROM pg_stats_ext WHERE schemaname='xs_visibility'"
+    },
+    {
+      "id": "reset_owner",
+      "sql": "SET ROLE xs_owner"
+    },
+    {
+      "id": "force",
+      "sql": "ALTER TABLE xs_visibility.facts FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "hidden",
+      "sql": "SELECT count(*) FROM pg_stats_ext WHERE schemaname='xs_visibility'"
+    },
+    {
+      "id": "expr_hidden",
+      "sql": "SELECT count(*) FROM pg_stats_ext_exprs WHERE schemaname='xs_visibility'"
+    },
+    {
+      "id": "reset2",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "superuser",
+      "sql": "SELECT statistics_name,attnames::text,exprs::text FROM pg_stats_ext WHERE schemaname='xs_visibility'"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE xs_visibility.facts"
+    },
+    {
+      "id": "drop_schema",
+      "sql": "DROP SCHEMA xs_visibility"
+    },
+    {
+      "id": "drop_roles",
+      "sql": "DROP ROLE xs_member,xs_owner"
+    }
+  ]
+}

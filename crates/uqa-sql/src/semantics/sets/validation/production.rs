@@ -29,7 +29,7 @@ pub fn function_may_return_set_with_control(
     let engine = context.routines;
     let resolver = context.types;
     control.check()?;
-    if let Some(crate::ast::FunctionDispatch::LockObservation(_)) =
+    if let Some(crate::ast::FunctionDispatch::CatalogRecord(_)) =
         binding.and_then(|binding| binding.dispatch)
     {
         return Ok(true);

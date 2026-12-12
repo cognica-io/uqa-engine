@@ -722,7 +722,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 }
                 return inline(ColumnType::Boolean, control);
             }
-            FunctionDispatch::LockObservation(_)
+            FunctionDispatch::CatalogRecord(_)
             | FunctionDispatch::ToBinInt4
             | FunctionDispatch::ToBinInt8
             | FunctionDispatch::ToHexInt4

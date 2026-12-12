@@ -9,7 +9,7 @@
 use super::super::helpers::{
     oids::split_schema_name,
     rows::{bool_value, catalog_array, column_ordinal, int_value, row, str_value},
-    type_metadata::{pg_type_collation_oid, pg_type_len},
+    type_metadata::{pg_type_collation_oid, pg_type_len, pg_type_oid},
 };
 use super::table_relation_oid_from;
 use crate::catalog::{
@@ -74,43 +74,88 @@ pub(in crate::catalog::projection) fn build_pg_statistic(
     let entries = collect_table_statistics(context, catalog, resolution, false)?;
     Ok(entries
         .into_iter()
-        .map(|entry| {
-            let [s0, s1, s2, s3, s4] = entry.slots;
-            row([
-                ("starelid", int_value(entry.relid)),
-                ("staattnum", int_value(entry.attnum)),
-                ("stainherit", bool_value(entry.inherited)),
-                ("stanullfrac", Value::Float(entry.null_frac)),
-                ("stawidth", int_value(entry.avg_width)),
-                ("stadistinct", Value::Float(entry.n_distinct)),
-                ("stakind1", int_value(s0.kind)),
-                ("stakind2", int_value(s1.kind)),
-                ("stakind3", int_value(s2.kind)),
-                ("stakind4", int_value(s3.kind)),
-                ("stakind5", int_value(s4.kind)),
-                ("staop1", int_value(s0.operator)),
-                ("staop2", int_value(s1.operator)),
-                ("staop3", int_value(s2.operator)),
-                ("staop4", int_value(s3.operator)),
-                ("staop5", int_value(s4.operator)),
-                ("stacoll1", int_value(s0.collation)),
-                ("stacoll2", int_value(s1.collation)),
-                ("stacoll3", int_value(s2.collation)),
-                ("stacoll4", int_value(s3.collation)),
-                ("stacoll5", int_value(s4.collation)),
-                ("stanumbers1", s0.numbers),
-                ("stanumbers2", s1.numbers),
-                ("stanumbers3", s2.numbers),
-                ("stanumbers4", s3.numbers),
-                ("stanumbers5", s4.numbers),
-                ("stavalues1", s0.values),
-                ("stavalues2", s1.values),
-                ("stavalues3", s2.values),
-                ("stavalues4", s3.values),
-                ("stavalues5", s4.values),
-            ])
-        })
+        .map(|entry| row(statistic_fields(entry)))
         .collect())
+}
+
+fn statistic_fields(
+    entry: ProjectedColumnStatistic,
+) -> impl IntoIterator<Item = (&'static str, Value)> {
+    let [s0, s1, s2, s3, s4] = entry.slots;
+    [
+        ("starelid", int_value(entry.relid)),
+        ("staattnum", int_value(entry.attnum)),
+        ("stainherit", bool_value(entry.inherited)),
+        ("stanullfrac", Value::Float(entry.null_frac)),
+        ("stawidth", int_value(entry.avg_width)),
+        ("stadistinct", Value::Float(entry.n_distinct)),
+        ("stakind1", int_value(s0.kind)),
+        ("stakind2", int_value(s1.kind)),
+        ("stakind3", int_value(s2.kind)),
+        ("stakind4", int_value(s3.kind)),
+        ("stakind5", int_value(s4.kind)),
+        ("staop1", int_value(s0.operator)),
+        ("staop2", int_value(s1.operator)),
+        ("staop3", int_value(s2.operator)),
+        ("staop4", int_value(s3.operator)),
+        ("staop5", int_value(s4.operator)),
+        ("stacoll1", int_value(s0.collation)),
+        ("stacoll2", int_value(s1.collation)),
+        ("stacoll3", int_value(s2.collation)),
+        ("stacoll4", int_value(s3.collation)),
+        ("stacoll5", int_value(s4.collation)),
+        ("stanumbers1", s0.numbers),
+        ("stanumbers2", s1.numbers),
+        ("stanumbers3", s2.numbers),
+        ("stanumbers4", s3.numbers),
+        ("stanumbers5", s4.numbers),
+        ("stavalues1", s0.values),
+        ("stavalues2", s1.values),
+        ("stavalues3", s2.values),
+        ("stavalues4", s3.values),
+        ("stavalues5", s4.values),
+    ]
+}
+
+/// Expression statistics have a pg_statistic row layout, without an owning
+/// attribute. Their identity comes from the surrounding expression array.
+pub fn expression_statistic(
+    ty: &ColumnType,
+    collation: u32,
+    statistic: &CatalogColumnStatistic,
+    correlation: Option<f32>,
+) -> Result<Value, SQLError> {
+    use uqa_sql::catalog::statistics::StatisticsSample;
+    let mut column = ColumnDef::nullable(&statistic.column_name, ty.clone());
+    column.collation_oid = Some(collation);
+    let mut entry = project_column_statistic("", "", 0, 0, false, &column, statistic)?;
+    if let Some(correlation) = correlation {
+        let (_, lt) = comparison_operators(ty);
+        if lt != 0 {
+            let slot = entry
+                .slots
+                .iter_mut()
+                .find(|slot| slot.kind == 0)
+                .ok_or_else(|| SQLError::Internal("missing statistic correlation slot".into()))?;
+            *slot = StatisticSlot {
+                kind: STATISTIC_KIND_CORRELATION,
+                operator: lt,
+                collation: i64::from(collation),
+                numbers: catalog_array(
+                    vec![Value::Float(f64::from(correlation))],
+                    "pg_statistic.stanumbers",
+                )?,
+                values: Value::Null,
+            };
+        }
+    }
+    Ok(Value::Record(uqa_core::RecordValue::from_parts(
+        statistic_fields(entry)
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+        Some(StatisticsSample::expression_type_oid()),
+    )))
 }
 
 pub(in crate::catalog::projection) fn build_pg_stats(
@@ -122,57 +167,122 @@ pub(in crate::catalog::projection) fn build_pg_stats(
     Ok(entries
         .into_iter()
         .map(|entry| {
-            let slot_values = |kind: i64| {
-                entry
-                    .slots
-                    .iter()
-                    .find(|slot| slot.kind == kind)
-                    .map_or(Value::Null, |slot| slot.values.clone())
-            };
-            let slot_numbers = |kind: i64| {
-                entry
-                    .slots
-                    .iter()
-                    .find(|slot| slot.kind == kind)
-                    .map_or(Value::Null, |slot| slot.numbers.clone())
-            };
-            let slot_first_number = |kind: i64| match slot_numbers(kind) {
-                Value::Array(array) => array.elements().first().cloned().unwrap_or(Value::Null),
-                _ => Value::Null,
-            };
-            row([
+            let mut result = row([
                 ("schemaname", str_value(entry.schema)),
                 ("tablename", str_value(entry.table)),
                 ("attname", str_value(entry.attname)),
                 ("inherited", bool_value(entry.inherited)),
-                ("null_frac", Value::Float(entry.null_frac)),
-                ("avg_width", int_value(entry.avg_width)),
-                ("n_distinct", Value::Float(entry.n_distinct)),
-                ("most_common_vals", slot_values(STATISTIC_KIND_MCV)),
-                ("most_common_freqs", slot_numbers(STATISTIC_KIND_MCV)),
-                ("histogram_bounds", slot_values(STATISTIC_KIND_HISTOGRAM)),
-                ("correlation", slot_first_number(STATISTIC_KIND_CORRELATION)),
-                ("most_common_elems", slot_values(STATISTIC_KIND_MCELEM)),
-                (
-                    "most_common_elem_freqs",
-                    slot_numbers(STATISTIC_KIND_MCELEM),
-                ),
-                ("elem_count_histogram", slot_numbers(STATISTIC_KIND_DECHIST)),
-                (
-                    "range_length_histogram",
-                    slot_values(STATISTIC_KIND_RANGE_LENGTH_HISTOGRAM),
-                ),
-                (
-                    "range_empty_frac",
-                    slot_first_number(STATISTIC_KIND_RANGE_LENGTH_HISTOGRAM),
-                ),
-                (
-                    "range_bounds_histogram",
-                    slot_values(STATISTIC_KIND_BOUNDS_HISTOGRAM),
-                ),
-            ])
+            ]);
+            result.extend(distribution(
+                Value::Float(entry.null_frac),
+                int_value(entry.avg_width),
+                Value::Float(entry.n_distinct),
+                &entry.slots,
+                true,
+            ));
+            result
         })
         .collect())
+}
+
+fn distribution(
+    null_frac: Value,
+    width: Value,
+    distinct: Value,
+    slots: &[StatisticSlot],
+    ranges: bool,
+) -> ResultRow {
+    let slot_values = |kind: i64| {
+        slots
+            .iter()
+            .find(|slot| slot.kind == kind)
+            .map_or(Value::Null, |slot| slot.values.clone())
+    };
+    let slot_numbers = |kind: i64| {
+        slots
+            .iter()
+            .find(|slot| slot.kind == kind)
+            .map_or(Value::Null, |slot| slot.numbers.clone())
+    };
+    let slot_first_number = |kind: i64| match slot_numbers(kind) {
+        Value::Array(array) => array.elements().first().cloned().unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+
+    let mut result = row([
+        ("null_frac", null_frac),
+        ("avg_width", width),
+        ("n_distinct", distinct),
+        ("most_common_vals", slot_values(STATISTIC_KIND_MCV)),
+        ("most_common_freqs", slot_numbers(STATISTIC_KIND_MCV)),
+        ("histogram_bounds", slot_values(STATISTIC_KIND_HISTOGRAM)),
+        ("correlation", slot_first_number(STATISTIC_KIND_CORRELATION)),
+        ("most_common_elems", slot_values(STATISTIC_KIND_MCELEM)),
+        (
+            "most_common_elem_freqs",
+            slot_numbers(STATISTIC_KIND_MCELEM),
+        ),
+        ("elem_count_histogram", slot_numbers(STATISTIC_KIND_DECHIST)),
+    ]);
+    if ranges {
+        result.extend(row([
+            (
+                "range_length_histogram",
+                slot_values(STATISTIC_KIND_RANGE_LENGTH_HISTOGRAM),
+            ),
+            (
+                "range_empty_frac",
+                slot_first_number(STATISTIC_KIND_RANGE_LENGTH_HISTOGRAM),
+            ),
+            (
+                "range_bounds_histogram",
+                slot_values(STATISTIC_KIND_BOUNDS_HISTOGRAM),
+            ),
+        ]));
+    }
+    result
+}
+
+pub(super) fn expression_distribution(item: Option<&Value>) -> Result<ResultRow, SQLError> {
+    let Some(item) = item else {
+        return Ok(distribution(
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            &[],
+            false,
+        ));
+    };
+    let invalid = || SQLError::Internal("invalid pg_statistic expression row".into());
+    let Value::Record(record) = item else {
+        return Err(invalid());
+    };
+    let field = |name: &str| {
+        record
+            .iter()
+            .find(|(key, _)| key.as_str() == name)
+            .map(|(_, v)| v.clone())
+            .ok_or_else(invalid)
+    };
+    let mut slots = Vec::with_capacity(NUM_STATISTIC_SLOTS);
+    for number in 1..=NUM_STATISTIC_SLOTS {
+        let Value::Int(kind) = field(&format!("stakind{number}"))? else {
+            return Err(invalid());
+        };
+        slots.push(StatisticSlot {
+            kind,
+            numbers: field(&format!("stanumbers{number}"))?,
+            values: field(&format!("stavalues{number}"))?,
+            ..StatisticSlot::empty()
+        });
+    }
+    Ok(distribution(
+        field("stanullfrac")?,
+        field("stawidth")?,
+        field("stadistinct")?,
+        &slots,
+        false,
+    ))
 }
 
 fn collect_table_statistics(
@@ -329,11 +439,22 @@ fn project_column_statistic(
         StatisticSlot::empty(),
         StatisticSlot::empty(),
     ];
+    // stavalues is declared anyarray. Its physical array header carries the
+    // analyzed element identity even for an empty or all-null array.
+    let statistic_values = |values| -> Result<Value, SQLError> {
+        let element = column.ty.array_element_type().unwrap_or(&column.ty);
+        let oid = u32::try_from(pg_type_oid(element))
+            .map_err(|_| SQLError::Internal("statistics value type OID overflow".into()))?;
+        let Value::Array(array) = catalog_array(values, "pg_statistic.stavalues")? else {
+            unreachable!()
+        };
+        Ok(Value::Array(array.with_element_type_oid(Some(oid))))
+    };
     let mut next_slot = 0;
 
     let (mcv_values, mcv_frequencies) = effective_mcv(stat);
     if !mcv_values.is_empty() && mcv_values.len() == mcv_frequencies.len() {
-        if let Ok(values) = catalog_array(mcv_values, "pg_statistic.stavalues") {
+        if let Ok(values) = statistic_values(mcv_values) {
             let numbers = catalog_array(
                 mcv_frequencies
                     .iter()
@@ -353,7 +474,7 @@ fn project_column_statistic(
     }
 
     if stat.histogram.len() >= 2 && lt_op != 0 && next_slot < NUM_STATISTIC_SLOTS {
-        if let Ok(values) = catalog_array(stat.histogram.clone(), "pg_statistic.stavalues") {
+        if let Ok(values) = statistic_values(stat.histogram.clone()) {
             slots[next_slot] = StatisticSlot {
                 kind: STATISTIC_KIND_HISTOGRAM,
                 operator: lt_op,

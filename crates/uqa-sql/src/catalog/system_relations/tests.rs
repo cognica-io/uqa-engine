@@ -279,6 +279,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                                 | VirtualRelation::PgHBAFileRules
                                 | VirtualRelation::PgIdentFileMappings
                                 | VirtualRelation::PgStatistic
+                                | VirtualRelation::PgStatisticExtData
                                 | VirtualRelation::PgBackendMemoryContexts
                                 | VirtualRelation::PgShmemAllocations
                                 | VirtualRelation::PgShmemAllocationsNUMA

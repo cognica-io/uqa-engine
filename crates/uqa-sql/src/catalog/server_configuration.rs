@@ -6,7 +6,7 @@
 
 //! Server configuration records shared by the catalog views and their functions.
 
-use super::lock_observation::fields::{record, Fields};
+use super::record_function::fields::{record, Fields};
 use crate::ColumnType;
 use std::sync::Arc;
 use uqa_core::Value;

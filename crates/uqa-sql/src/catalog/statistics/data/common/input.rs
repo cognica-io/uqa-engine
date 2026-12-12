@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Checked views over a PostgreSQL MCV datum. Each item refers to at most one dictionary entry per dimension.
+//! Checked views over a `PostgreSQL` MCV datum. Each item refers to at most one dictionary entry per dimension.
 
-use super::{dimensions, invalid, item_count, Input, StatisticsKind, Storage, INFO_BYTES};
+use super::{invalid, layout::Items, Storage};
 use crate::{
     expr::{datums::inline, type_by_oid_with_control, SQLValueCatalog},
     ColumnType, SQLError,
@@ -23,8 +23,7 @@ struct Dictionary<'a> {
 
 pub struct CommonList<'a> {
     columns: Produced<Vec<Dictionary<'a>>>,
-    items: &'a [u8],
-    stride: usize,
+    items: Items<'a>,
 }
 
 pub struct CommonItem {
@@ -40,48 +39,79 @@ impl<'a> CommonList<'a> {
         control: ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        let mut input = Input(bytes);
-        let count = input.count(StatisticsKind::MCV)?;
-        item_count(count)?;
-        let width = usize::from(u16::from_le_bytes(input.field()?));
-        dimensions(width)?;
-        let mut types = Input(input.take(width * size_of::<u32>())?);
-        let mut descriptors = Input(input.take(width * INFO_BYTES)?);
         let mut columns = ProductionVec::new(control);
-        for _ in 0..width {
-            let oid = u32::from_le_bytes(types.field()?);
-            let ty = type_by_oid_with_control(oid, catalog, &control)?;
-            let storage = Storage::new(&ty)?;
-            let distinct = u32::from_le_bytes(descriptors.field()?) as usize;
-            let length = u32::from_le_bytes(descriptors.field()?) as usize;
-            let aligned = u32::from_le_bytes(descriptors.field()?) as usize;
-            if distinct > count
-                || i32::from_le_bytes(descriptors.field()?) != storage.length
-                || descriptors.field::<4>()?[0] != u8::from(storage.by_value)
-            {
+        let items = Items::read(bytes, |dictionary| {
+            let ty = type_by_oid_with_control(dictionary.oid, catalog, &control)?;
+            if dictionary.storage != Storage::new(&ty)? {
                 return Err(invalid());
             }
-            let values = storage.dictionary(input.take(length)?, distinct, aligned, control)?;
+            let mut values = ProductionVec::new(control);
+            dictionary.visit(|field| {
+                values.push_copy(field)?;
+                Ok(())
+            })?;
+            let values = values.finish()?;
             columns.push_produced(
                 control.finish(Dictionary { ty, values }, control.empty_reservation())?,
             )?;
-        }
-        let stride = 2 * size_of::<f64>() + width * (size_of::<u8>() + size_of::<u16>());
-        if input.0.len() != stride * count {
-            return Err(invalid());
-        }
+            Ok(())
+        })?;
         Ok(Self {
             columns: columns.finish()?,
-            items: input.0,
-            stride,
+            items,
         })
     }
 
     pub fn len(&self) -> usize {
-        self.items.len() / self.stride
+        self.items.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.len() == 0
+    }
+
+    /// The SQL set-returning function and `pg_stats_ext` use the same item
+    /// order, type output procedures, and null bitmap.
+    pub fn projected_item(
+        &self,
+        index: usize,
+        catalog: Option<&dyn SQLValueCatalog>,
+        control: ProductionControl<'_>,
+    ) -> Result<Produced<[Value; 4]>, SQLError> {
+        let item = self.item(index, catalog, control)?;
+        let mut texts = ProductionVec::new(control);
+        let mut nulls = ProductionVec::new(control);
+        for (value, column) in item.values.iter().zip(self.columns.iter()) {
+            let null = matches!(value, Value::Null);
+            nulls.push_produced(control.finish(Value::Bool(null), control.empty_reservation())?)?;
+            let text = if null {
+                control.finish(Value::Null, control.empty_reservation())?
+            } else {
+                let (text, memory) = crate::result::format_postgres_text_with_catalog_and_control(
+                    value, &column.ty, catalog, &control,
+                )?
+                .into_parts();
+                control.finish(Value::Str(text), memory)?
+            };
+            texts.push_produced(text)?;
+        }
+        let make = |values: ProductionVec<'_, Value>| -> Result<_, SQLError> {
+            Ok(
+                uqa_core::ArrayValue::try_new_with_control(values.finish()?, &control)?
+                    .ok_or_else(invalid)?
+                    .into_parts(),
+            )
+        };
+        let (texts, text_memory) = make(texts)?;
+        let (nulls, null_memory) = make(nulls)?;
+        Ok(control.finish(
+            [
+                Value::Array(texts),
+                Value::Array(nulls),
+                Value::Float(item.frequency),
+                Value::Float(item.base_frequency),
+            ],
+            control.combine(text_memory, null_memory),
+        )?)
     }
 
     pub fn item(
@@ -91,65 +121,20 @@ impl<'a> CommonList<'a> {
         control: ProductionControl<'_>,
     ) -> Result<CommonItem, SQLError> {
         control.check()?;
-        let mut input = Input(
-            self.items
-                .chunks_exact(self.stride)
-                .nth(index)
-                .ok_or_else(invalid)?,
-        );
-        let nulls = input.take(self.columns.len())?;
-        let frequency = f64::from_le_bytes(input.field()?);
-        let base_frequency = f64::from_le_bytes(input.field()?);
-        if !(0.0..=1.0).contains(&frequency) || !(0.0..=1.0).contains(&base_frequency) {
-            return Err(invalid());
-        }
+        let entry = self.items.get(index)?;
         let mut values = ProductionVec::new(control);
-        for (&null, column) in nulls.iter().zip(self.columns.iter()) {
-            let position = usize::from(u16::from_le_bytes(input.field()?));
-            let value = match null {
-                0 => {
-                    let bytes = column.values.get(position).ok_or_else(invalid)?;
-                    inline::read_field(bytes, &column.ty, catalog, &control)?
-                }
-                1 if position == 0 => control.finish(Value::Null, control.empty_reservation())?,
-                _ => return Err(invalid()),
+        for (position, column) in entry.positions.into_iter().zip(self.columns.iter()) {
+            let value = if let Some(position) = position {
+                inline::read_field(column.values[position], &column.ty, catalog, &control)?
+            } else {
+                control.finish(Value::Null, control.empty_reservation())?
             };
             values.push_produced(value)?;
         }
         Ok(CommonItem {
             values: values.finish()?,
-            frequency,
-            base_frequency,
+            frequency: entry.frequency,
+            base_frequency: entry.base_frequency,
         })
-    }
-}
-
-impl Storage {
-    fn dictionary<'a>(
-        self,
-        bytes: &'a [u8],
-        count: usize,
-        aligned: usize,
-        control: ProductionControl<'_>,
-    ) -> Result<Produced<Vec<&'a [u8]>>, SQLError> {
-        let mut input = Input(bytes);
-        let mut space = 0_usize;
-        let mut values = ProductionVec::new(control);
-        for _ in 0..count {
-            let before = input.0.len();
-            let length = if self.length == -1 {
-                u32::from_le_bytes(input.field()?) as usize
-            } else {
-                self.length as usize
-            };
-            values.push_copy(input.take(length)?)?;
-            space = space
-                .checked_add(self.space(before - input.0.len())?)
-                .ok_or_else(invalid)?;
-        }
-        if space != aligned || !input.0.is_empty() {
-            return Err(invalid());
-        }
-        Ok(values.finish()?)
     }
 }

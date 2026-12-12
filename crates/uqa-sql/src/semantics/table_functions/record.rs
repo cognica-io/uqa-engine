@@ -20,7 +20,7 @@ pub(crate) struct FixedRecordOutput {
 impl FixedRecordOutput {
     pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
         if let Some(operation) =
-            crate::catalog::lock_observation::LockObservation::for_call(name, binding)
+            crate::catalog::record_function::CatalogRecord::for_call(name, binding)
         {
             return Some(Self {
                 names: operation.output_names(),

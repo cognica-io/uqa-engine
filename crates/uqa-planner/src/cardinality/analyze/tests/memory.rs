@@ -107,7 +107,16 @@ fn maximum_and_losing_common_values_release_their_individual_leases() {
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     let first = Value::Str("a".repeat(1024 * 1024));
-    let mut distribution = Distribution::new(2, counts(2), 2, 0, control);
+    let mut distribution = Distribution::new(
+        2,
+        counts(2),
+        super::super::DistributionLimits {
+            histogram_values: 2,
+            mcv_values: 0,
+            order: super::super::ValueOrder::Core,
+        },
+        control,
+    );
     distribution.observe(&first).unwrap();
     let original = budget.used();
     distribution.observe(&Value::Str("z".into())).unwrap();
@@ -118,7 +127,16 @@ fn maximum_and_losing_common_values_release_their_individual_leases() {
     let first = Value::List(vec![Value::Str("a".repeat(1024 * 1024))]);
     let second = Value::List(vec![Value::Str("b".into())]);
     let third = Value::List(vec![Value::Str("c".into())]);
-    let mut distribution = Distribution::new(6, counts(0), 2, 1, control);
+    let mut distribution = Distribution::new(
+        6,
+        counts(0),
+        super::super::DistributionLimits {
+            histogram_values: 2,
+            mcv_values: 1,
+            order: super::super::ValueOrder::Core,
+        },
+        control,
+    );
     for _ in 0..2 {
         distribution.observe(&first).unwrap();
     }
@@ -335,7 +353,12 @@ fn single_pass_mcv_histogram_filtering_keeps_input_reservation_charged_while_cop
     let token = CancellationToken::new();
     let control = ProductionControl::new(&tight, &token, &token);
     let hist = build_input(&items, control);
-    let Err(error) = distribution::filter_mcv_from_histogram(hist, &mcv, control) else {
+    let Err(error) = distribution::filter_mcv_from_histogram(
+        hist,
+        &mcv,
+        super::super::ValueOrder::Core,
+        control,
+    ) else {
         panic!("expected tight budget to reject first filtered copy");
     };
     assert_eq!(error.sqlstate(), Some("53200"));
@@ -345,7 +368,12 @@ fn single_pass_mcv_histogram_filtering_keeps_input_reservation_charged_while_cop
     let one_copy = MemoryBudget::new(input_bytes + 4096 + 512);
     let control = ProductionControl::new(&one_copy, &token, &token);
     let hist = build_input(&items, control);
-    let Err(error) = distribution::filter_mcv_from_histogram(hist, &mcv, control) else {
+    let Err(error) = distribution::filter_mcv_from_histogram(
+        hist,
+        &mcv,
+        super::super::ValueOrder::Core,
+        control,
+    ) else {
         panic!("expected one-copy budget to reject second filtered copy while input is live");
     };
     assert_eq!(error.sqlstate(), Some("53200"));
@@ -355,7 +383,12 @@ fn single_pass_mcv_histogram_filtering_keeps_input_reservation_charged_while_cop
     let ample = MemoryBudget::new(input_bytes + 2 * 4096 + 4096);
     let control = ProductionControl::new(&ample, &token, &token);
     let hist = build_input(&items, control);
-    let filtered = match distribution::filter_mcv_from_histogram(hist, &mcv, control) {
+    let filtered = match distribution::filter_mcv_from_histogram(
+        hist,
+        &mcv,
+        super::super::ValueOrder::Core,
+        control,
+    ) {
         Ok(vec) => vec.finish().unwrap(),
         Err(error) => panic!("ample budget failed: {error}"),
     };

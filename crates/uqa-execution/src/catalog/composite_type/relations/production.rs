@@ -7,7 +7,7 @@
 //! Selected relation descriptors admit borrowed table fields and view outputs before publication.
 
 use super::{definitions, CatalogContext, CatalogReadView};
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{
     ast::ColumnDef,
     catalog::{relation_attributes::DroppedAttribute, CatalogWork},
@@ -24,7 +24,13 @@ pub fn descriptor_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Option<OwnedCompositeTypeDescriptor>, SQLError> {
     select(context, oid, control, std::convert::identity, |catalog| {
-        crate::catalog::selection_work::inline(produce(context, &catalog, oid, control, &mut ()))
+        crate::catalog::selection_work::inline(produce_owned(
+            context,
+            &catalog,
+            oid,
+            control,
+            &mut (),
+        ))
     })
 }
 
@@ -42,7 +48,7 @@ pub fn descriptor_input<'a>(
         |catalog| {
             let owner = control.capture();
             CompositeDescriptorInput::from_catalog(control, move |mut work| async move {
-                produce(&context, &catalog, oid, &owner.control(), &mut work).await
+                produce_owned(&context, &catalog, oid, &owner.control(), &mut work).await
             })
         },
     )
@@ -71,13 +77,26 @@ fn select<T>(
     cold(catalog)
 }
 
-async fn produce<W: CatalogWork + Send>(
+async fn produce_owned<W: CatalogWork + Send>(
     context: &CatalogContext<'_>,
     catalog: &CatalogReadView,
     oid: u32,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Option<OwnedCompositeTypeDescriptor>, SQLError> {
+    produce(context, catalog, oid, control, work)
+        .await?
+        .map(|descriptor| OwnedCompositeTypeDescriptor::from_produced(descriptor, control))
+        .transpose()
+}
+
+pub(super) async fn produce<W: CatalogWork + Send>(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    oid: u32,
+    control: &ProductionControl<'_>,
+    work: &mut W,
+) -> Result<Option<Produced<CompositeTypeDescriptor>>, SQLError> {
     let mut selected = None;
     for (identity, oids, _) in definitions(catalog) {
         work.checkpoint().await?;
@@ -143,10 +162,32 @@ async fn produce<W: CatalogWork + Send>(
             work,
         )
         .await?
+    } else if let Some(row) = super::CATALOG_ROWS
+        .iter()
+        .find(|row| row.descriptor.row_type == oid)
+    {
+        let relation = row.descriptor.relation;
+        let schema = relation.schema_with_control(control)?;
+        CompositeTypeDescriptor::from_metadata_with_work(
+            oid,
+            oids.relation,
+            (0..schema.len()).map(|index| {
+                let (name, ty) = &schema[index];
+                let collation =
+                    u32::try_from(relation.attribute_collation(name, ty)).map_err(|_| {
+                        SQLError::Internal("catalog attribute collation overflow".into())
+                    })?;
+                Ok((name.as_str(), ty, number(None, index)?, Some(collation)))
+            }),
+            std::iter::empty(),
+            control,
+            work,
+        )
+        .await?
     } else {
         return Ok(None);
     };
-    OwnedCompositeTypeDescriptor::from_produced(descriptor, control).map(Some)
+    Ok(Some(descriptor))
 }
 
 fn declared_field(

@@ -11,7 +11,7 @@ use crate::ast::{
     RoutineVariadicMode,
 };
 use crate::catalog::builtin_routines::{BackendFunction, TextOutputFunction};
-use crate::catalog::lock_observation::LockObservation;
+use crate::catalog::record_function::CatalogRecord;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
 projected_enum!(FunctionValueBinding {
@@ -44,7 +44,7 @@ projected_enum!(FunctionDispatch {
     CatalogBinary,
     TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
-    LockObservation(value),
+    CatalogRecord as "LockObservation"(value),
     Backend(value),
     IndexBuildPhaseName,
     TextOutput(value),
@@ -119,10 +119,11 @@ projected_enum!(TextOutputFunction {
     Format
 });
 
-projected_enum!(LockObservation {
+projected_enum!(CatalogRecord {
     Locks,
     WaitEvents,
     MultiXactMembers,
+    MCVListItems,
     Activity,
     SharedMemoryAllocations,
     SharedMemoryAllocationsNUMA,

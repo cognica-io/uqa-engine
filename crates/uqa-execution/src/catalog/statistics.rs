@@ -6,6 +6,7 @@
 
 //! Statistics object admission, ownership and publication.
 
+pub mod analyze;
 pub mod persistence;
 mod source;
 pub(crate) use source::Source;
@@ -115,6 +116,18 @@ impl StatisticsContext<'_> {
         row: StatisticsObject,
     ) -> Result<(), SQLError> {
         let mut objects = self.publication.statistics_objects();
+        self.stage(&mut objects, prior, name, row)?;
+        self.publication.publish_statistics_objects(objects);
+        Ok(())
+    }
+
+    fn stage(
+        &self,
+        objects: &mut StatisticsObjects,
+        prior: Option<&RelationIdentity>,
+        name: RelationIdentity,
+        row: StatisticsObject,
+    ) -> Result<(), SQLError> {
         if let Some(old) = prior.filter(|old| **old != name) {
             objects.remove(old)?;
         }
@@ -130,7 +143,6 @@ impl StatisticsContext<'_> {
                 )),
             )?;
         }
-        self.publication.publish_statistics_objects(objects);
         Ok(())
     }
 

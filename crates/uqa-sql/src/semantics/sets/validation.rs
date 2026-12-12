@@ -49,7 +49,7 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
 ];
 
 pub fn builtin_returns_set(name: &str) -> bool {
-    crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+    crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
         || SET_RETURNING_BUILTINS.binary_search(&name).is_ok()
 }
 
@@ -58,7 +58,7 @@ pub(super) fn bound_builtin_returns_set(name: &str) -> bool {
         Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
         _ => name,
     };
-    crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+    crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
         || SET_RETURNING_BUILTINS
             .binary_search_by(|candidate| {
                 candidate

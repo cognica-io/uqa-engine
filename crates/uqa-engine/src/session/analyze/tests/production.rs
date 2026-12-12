@@ -56,7 +56,7 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
         retained.cancellation(),
         &engine.runtime.cancellation,
     );
-    let (statistics, rows) = engine
+    let (statistics, rows, extended) = engine
         .collect_table_analyze_statistics(
             "public.distribution",
             &members,
@@ -65,6 +65,7 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
             AnalyzeScan::Lazy,
         )
         .unwrap();
+    assert!(extended.is_none());
     assert_eq!(rows, 128);
     assert_eq!(statistics["payload"].distinct_count, 128);
     assert_eq!(statistics["payload"].histogram.len(), 101);
