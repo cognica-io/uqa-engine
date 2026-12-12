@@ -93,32 +93,51 @@ impl TryFrom<u8> for IndexState {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct IndexDefinition {
-    #[serde(default, skip_serializing_if = "IndexState::valid")]
-    pub state: IndexState,
+// The Serde sequence layout, the controlled decoder and the metadata
+// projection share the same field order. Append optional fields at the end.
+macro_rules! index_definition {
+    ($($(#[$attr:meta])* $field:ident => $name:ident: $ty:ty,)+) => {
+        #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct IndexDefinition {
+            $($(#[$attr])* pub $name: $ty,)+
+        }
+
+        #[derive(Clone, Copy)]
+        enum IndexField { $($field,)+ }
+
+        impl IndexField {
+            const ORDER: &'static [Self] = &[$(Self::$field,)+];
+            const NAMES: &'static [&'static str] = &[$(stringify!($name),)+];
+            const REQUIRED: u16 = (1 << Self::Unique as u16) | (1 << Self::NullsNotDistinct as u16);
+        }
+    };
+}
+
+index_definition! {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub catalog: Option<IndexCatalogIdentity>,
+    Catalog => catalog: Option<IndexCatalogIdentity>,
     #[serde(default, skip_serializing_if = "IndexRelationships::is_empty")]
-    pub relationships: IndexRelationships,
+    Relationships => relationships: IndexRelationships,
     #[serde(default)]
-    pub included_columns: Vec<String>,
+    IncludedColumns => included_columns: Vec<String>,
     #[serde(default)]
-    pub column_order: Vec<crate::ast::IndexColumnOrder>,
+    ColumnOrder => column_order: Vec<crate::ast::IndexColumnOrder>,
     #[serde(default)]
-    pub key_names: Vec<String>,
+    KeyNames => key_names: Vec<String>,
     #[serde(default)]
-    pub key_types: Vec<crate::ast::ColumnType>,
+    KeyTypes => key_types: Vec<crate::ast::ColumnType>,
     #[serde(default)]
-    pub predicate: Option<Box<Expr>>,
-    pub unique: bool,
-    pub nulls_not_distinct: bool,
+    Predicate => predicate: Option<Box<Expr>>,
+    Unique => unique: bool,
+    NullsNotDistinct => nulls_not_distinct: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub clustered: bool,
+    Clustered => clustered: bool,
     /// A new index starts with its own OID as the storage address. REINDEX changes storage without changing the index's identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file_node: Option<std::num::NonZeroU32>,
+    FileNode => file_node: Option<std::num::NonZeroU32>,
+    #[serde(default, skip_serializing_if = "IndexState::valid")]
+    State => state: IndexState,
 }
 
 impl IndexDefinition {

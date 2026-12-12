@@ -6,6 +6,7 @@
 
 //! Complete stored index definitions retain the original syntax and allocation owners.
 
+use super::IndexField;
 use crate::{
     ast::stored_input::{boolean, Input, InputError, Parts, Values},
     catalog::index::{IndexCatalogIdentity, IndexDefinition, IndexRelationships},
@@ -57,43 +58,40 @@ impl<'a> Input<'a, '_> {
         let mut value = IndexDefinition::default();
         self.closed_fields(
             token,
-            &[
-                "catalog",
-                "relationships",
-                "included_columns",
-                "column_order",
-                "key_names",
-                "key_types",
-                "predicate",
-                "unique",
-                "nulls_not_distinct",
-                "clustered",
-                "file_node",
-                "state",
-            ],
-            [384, 384],
+            IndexField::NAMES,
+            [u64::from(IndexField::REQUIRED); 2],
             |input, index, token| {
-                match index {
-                    0 => value.catalog = parts.take(input.maybe(token, Self::index_catalog)?),
-                    1 => value.relationships = input.index_relationships(token)?,
-                    2 => value.included_columns = parts.take(input.texts(token)?),
-                    3 => {
+                match IndexField::ORDER[index] {
+                    IndexField::Catalog => {
+                        value.catalog = parts.take(input.maybe(token, Self::index_catalog)?);
+                    }
+                    IndexField::Relationships => {
+                        value.relationships = input.index_relationships(token)?;
+                    }
+                    IndexField::IncludedColumns => {
+                        value.included_columns = parts.take(input.texts(token)?);
+                    }
+                    IndexField::ColumnOrder => {
                         value.column_order =
                             parts.take(input.array(token, Self::index_column_order)?);
                     }
-                    4 => value.key_names = parts.take(input.texts(token)?),
-                    5 => value.key_types = parts.take(input.array(token, Self::column)?),
-                    6 => {
+                    IndexField::KeyNames => value.key_names = parts.take(input.texts(token)?),
+                    IndexField::KeyTypes => {
+                        value.key_types = parts.take(input.array(token, Self::column)?);
+                    }
+                    IndexField::Predicate => {
                         value.predicate = parts.take(input.maybe(token, |input, token| {
                             input
                                 .boxed(token, |input, token| input.schema_expression(token, values))
                         })?);
                     }
-                    7 => value.unique = boolean(token)?,
-                    8 => value.nulls_not_distinct = boolean(token)?,
-                    9 => value.clustered = boolean(token)?,
-                    10 => value.file_node = crate::ast::stored_input::optional(token)?,
-                    _ => value.state = crate::ast::stored_input::number(token)?,
+                    IndexField::Unique => value.unique = boolean(token)?,
+                    IndexField::NullsNotDistinct => value.nulls_not_distinct = boolean(token)?,
+                    IndexField::Clustered => value.clustered = boolean(token)?,
+                    IndexField::FileNode => {
+                        value.file_node = crate::ast::stored_input::optional(token)?;
+                    }
+                    IndexField::State => value.state = crate::ast::stored_input::number(token)?,
                 }
                 Ok(())
             },
