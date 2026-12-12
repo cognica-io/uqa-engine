@@ -19,6 +19,8 @@ mod base_backup_progress;
 mod cluster_progress;
 #[path = "backend_activity/create_index_progress.rs"]
 mod create_index_progress;
+#[path = "backend_activity/reindex.rs"]
+mod reindex;
 #[path = "backend_activity/vacuum_progress.rs"]
 mod vacuum_progress;
 

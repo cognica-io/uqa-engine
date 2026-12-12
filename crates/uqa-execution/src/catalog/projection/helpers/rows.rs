@@ -10,7 +10,7 @@ use uqa_core::{ArrayValue, Value};
 use uqa_sql::{ResultRow, SQLError};
 
 pub fn catalog_name() -> Value {
-    Value::Str("uqa".into())
+    Value::Str(uqa_sql::catalog::DATABASE_NAME.into())
 }
 
 pub fn catalog_usize(value: usize, label: &str) -> Result<i64, SQLError> {

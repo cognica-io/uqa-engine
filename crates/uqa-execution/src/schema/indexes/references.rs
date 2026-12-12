@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Prepare native index generations before the corresponding table or column rename writes.
+//! Publish metadata changes without rebuilding or removing the indexes that keep their catalog identities.
 
 use super::registry::{IndexPublicationKind, IndexRegistryPublication};
 use crate::catalog::index::{index_definition, index_references_column, registry::CatalogIndexes};
@@ -41,7 +41,7 @@ pub(super) fn table_rename(
     Ok(renamed)
 }
 
-pub struct PreparedIndexRename {
+pub struct PreparedIndexMetadata {
     rows: CatalogIndexes,
     updates: Vec<CatalogIndexRow>,
 }
@@ -51,7 +51,7 @@ pub fn column_rename(
     table: &str,
     from: &str,
     to: &str,
-) -> StorageBackendResult<PreparedIndexRename> {
+) -> StorageBackendResult<PreparedIndexMetadata> {
     let mut updates = Vec::new();
     for row in rows.values() {
         if row.table_name != table || !index_references_column(row, from)? {
@@ -72,11 +72,11 @@ pub fn column_rename(
         renamed.definition_json = Some(serde_json::to_string(&definition)?);
         updates.push(renamed);
     }
-    PreparedIndexRename::from_updates(rows, updates)
+    PreparedIndexMetadata::from_updates(rows, updates)
 }
 
-impl PreparedIndexRename {
-    pub(super) fn from_updates(
+impl PreparedIndexMetadata {
+    pub(crate) fn from_updates(
         rows: &CatalogIndexes,
         updates: Vec<CatalogIndexRow>,
     ) -> StorageBackendResult<Self> {

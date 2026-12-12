@@ -198,7 +198,7 @@ fn move_to_schema(
     resolved.require_domain_keyword(&context.binding, kind)?;
     let temporary = context.creation.state.temporary_schema_name();
     // LookupCreationNamespace: the destination must exist and allow CREATE before ownership is checked.
-    let destination = if schema == "pg_temp" {
+    let destination = if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
         temporary.clone()
     } else {
         context.creation.creation_namespace(schema)?

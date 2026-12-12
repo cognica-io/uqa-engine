@@ -121,13 +121,15 @@ async fn select(
         [schema, local] => (Some(schema.as_str()), local.as_str()),
         _ => return Ok(Selection::Missing),
     };
-    let resolution = if schema.is_none() || schema == Some("pg_temp") {
+    let resolution = if schema.is_none()
+        || schema == Some(uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS)
+    {
         Some(namespace.capture(control, input).await?)
     } else {
         None
     };
     let qualified = match schema {
-        Some("pg_temp") => Some(
+        Some(uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS) => Some(
             resolution
                 .as_deref()
                 .expect("temporary namespace")

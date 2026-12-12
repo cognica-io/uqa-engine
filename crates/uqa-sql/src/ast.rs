@@ -477,6 +477,24 @@ impl CatalogObjectName {
     }
 }
 
+/// Target declared by REINDEX. Resolve object identities with the session search path at execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReindexTarget {
+    Index(CatalogObjectName),
+    Table(CatalogObjectName),
+    Schema(String),
+    Database { name: Option<String> },
+    System { name: Option<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReindexStmt {
+    pub target: ReindexTarget,
+    pub concurrently: bool,
+    pub verbose: bool,
+    pub tablespace: Option<String>,
+}
+
 /// A named or database-wide heap rewrite. Resolve the requested index in the locked table's namespace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClusterStmt {
@@ -673,6 +691,7 @@ pub enum Statement {
     /// `VACUUM [options] [relations]`. Execution validates options, rejects transaction blocks, then resolves targets and dispatches storage maintenance in `PostgreSQL` order.
     Vacuum(VacuumStmt),
     Cluster(ClusterStmt),
+    Reindex(ReindexStmt),
     /// `LOCK [TABLE] [ONLY] name [IN mode MODE] [NOWAIT]`.
     LockTable(LockTableStmt),
     /// `TRUNCATE TABLE t1, t2 ...`. Wipes the listed table hierarchies unless

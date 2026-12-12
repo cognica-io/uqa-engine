@@ -22,7 +22,7 @@ use uqa_sql::{
 use uqa_storage::{CatalogIndexRow, StorageBackendError, StorageBackendResult};
 
 pub mod binding;
-pub(super) mod builds;
+pub(crate) mod builds;
 pub(super) mod constraints;
 pub(crate) mod foreign_keys;
 pub mod lifecycle;
@@ -58,6 +58,12 @@ pub trait IndexRegistryPublication {
     ) -> StorageBackendResult<()>;
     fn publish_indexes(&self, indexes: CatalogIndexes);
     fn refresh_index_table(&self, table: &str) -> StorageBackendResult<()>;
+    fn rebuild_index(
+        &self,
+        index: &CatalogIndexRow,
+        binding: &IndexCatalogIdentity,
+        command: super::creation::IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()>;
     fn refresh_index_build(
         &self,
         index: &CatalogIndexRow,

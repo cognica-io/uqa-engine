@@ -138,7 +138,7 @@ pub(in crate::catalog::projection) fn find(
             return Ok(Some(oid));
         }
     } else if let Some(schema) = schema {
-        let schema = if schema == "pg_temp" {
+        let schema = if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             resolution.temporary_schema.as_str()
         } else {
             schema
@@ -157,9 +157,10 @@ pub(in crate::catalog::projection) fn find(
         }
     } else {
         let path = resolution.search_path();
-        let temporary = (!path
-            .iter()
-            .any(|schema| schema == "pg_temp" || schema == &resolution.temporary_schema))
+        let temporary = (!path.iter().any(|schema| {
+            schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+                || schema == &resolution.temporary_schema
+        }))
         .then_some(resolution.temporary_schema.as_str());
         let pg_catalog =
             (!path.iter().any(|schema| schema == "pg_catalog")).then_some("pg_catalog");
@@ -167,7 +168,7 @@ pub(in crate::catalog::projection) fn find(
             .into_iter()
             .chain(pg_catalog)
             .chain(path.iter().map(|schema| {
-                if schema == "pg_temp" {
+                if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
                     resolution.temporary_schema.as_str()
                 } else {
                     schema.as_str()

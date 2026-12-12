@@ -362,6 +362,23 @@ impl PhysicalIndexDefinitions {
             .map(|index| index.index.for_analysis())
     }
 
+    /// Accelerators storing the selected index, including any column accelerators shared with siblings.
+    pub fn fields_for_index(
+        &self,
+        table: &str,
+        identity: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        columns: &[ColumnDef],
+    ) -> StorageBackendResult<Vec<ValueIndexKey>> {
+        let binding = self.selected_index(table, identity).ok_or_else(|| {
+            StorageBackendError::Other("selected index has no physical definition".into())
+        })?;
+        Ok(binding
+            .value_fields(columns)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect())
+    }
+
     /// The physical key that represents this logical B-tree's tuples. Included columns and accelerators for sibling indexes have independent populations.
     pub fn build_key(
         &self,

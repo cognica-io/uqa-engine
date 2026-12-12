@@ -975,6 +975,25 @@ SELECT pg_get_indexdef('active_email'::regclass) AS definition;
 
 The complete expression-type, type-change, predicate-implication, optimizer, operator-class, collation, concurrent-build, index-administration, and partition-index lifecycle matrices remain open compatibility work. Expression keys for access methods other than B-tree remain open compatibility bugs.
 
+## REINDEX
+
+Use `REINDEX INDEX` to rebuild a single index from the current table rows. Use `REINDEX TABLE` to rebuild every index on a table, including indexes that enforce constraints. The following example rebuilds an expression index and then all indexes on the same table.
+
+```sql execute
+CREATE TABLE order_rebuild (id integer PRIMARY KEY, reference text);
+INSERT INTO order_rebuild VALUES (1, 'ABC'), (2, 'XYZ');
+CREATE UNIQUE INDEX order_reference ON order_rebuild (lower(reference));
+REINDEX INDEX order_reference;
+REINDEX TABLE order_rebuild;
+DROP TABLE order_rebuild;
+```
+
+An ordinary rebuild preserves the index OID, constraint links and clustering choice. The new storage has a different `pg_class.relfilenode`. Readers can still scan the table. The rebuild excludes table writes and other uses of the index until the transaction ends. A rollback restores the prior index storage.
+
+The caller needs `MAINTAIN` on the table. Index expressions and predicates run as the table owner with `search_path` set to `pg_catalog, pg_temp`. The original role and search path resume when the operation ends, including after an error.
+
+Use `REINDEX SCHEMA schema_name` or `REINDEX DATABASE` to rebuild indexes across multiple tables. These forms and rebuilds of partitioned targets run outside a transaction block and commit each heap separately. A failure on a later table leaves earlier commits in place. A single nonpartitioned index or table can be rebuilt inside a transaction.
+
 ## CLUSTER
 
 `CLUSTER table_name USING index_name` rewrites a table in the order of a B-tree index. The index must cover the whole table. The command requires the `MAINTAIN` privilege and holds an exclusive lock that blocks other readers and writers. The index name belongs to the table’s schema. The rewrite preserves document IDs and assigns fresh tuple locations. Use `ORDER BY` when a query requires a particular result order.

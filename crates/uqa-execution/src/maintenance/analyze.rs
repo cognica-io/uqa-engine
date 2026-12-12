@@ -163,7 +163,7 @@ pub fn select_named_targets(
 }
 
 /// Lock the selected object, following a rename but never adopting a replacement with the same name. Transaction and savepoint adapters retain the acquisitions.
-fn lock_identity(
+pub(super) fn lock_identity(
     context: &AnalyzeContext<'_>,
     target: &AnalyzeTarget,
     mode: RelationLockMode,

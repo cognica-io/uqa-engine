@@ -410,7 +410,7 @@ pub fn build_pg_indexes(
         let qualified_table = format!(
             "{}.{}",
             uqa_sql::expr::quote_ident(if schema.starts_with("pg_temp_") {
-                "pg_temp"
+                uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
             } else {
                 &schema
             }),

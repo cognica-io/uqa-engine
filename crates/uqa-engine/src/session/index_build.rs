@@ -32,15 +32,20 @@ struct SessionIndexBuild<'a> {
 }
 
 impl Engine {
-    pub(crate) fn begin_index_progress(
+    pub(crate) fn begin_index_command(
         &self,
         table: &str,
         method: AccessMethod,
+        command: Command,
+        index: Option<i64>,
     ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
         let table = self.require_table(table)?;
         let mut record =
             CommandProgress::new(ProgressCommand::CreateIndex, table.relation_oids().relation);
-        record.parameters[Parameter::Command as usize] = Command::Create as i64;
+        record.parameters[Parameter::Command as usize] = command as i64;
+        if let Some(index) = index {
+            record.parameters[Parameter::IndexOID as usize] = index;
+        }
         record.parameters[Parameter::AccessMethodOID as usize] = i64::from(method.oid.0);
         let Some(activity) = self.session.begin_progress(record) else {
             return Ok(None);

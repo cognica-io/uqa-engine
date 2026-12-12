@@ -16,6 +16,7 @@ pub mod cluster;
 mod context;
 pub mod diskann;
 pub mod heap;
+pub mod reindex;
 pub mod rewrite;
 pub mod scan;
 #[cfg(test)]

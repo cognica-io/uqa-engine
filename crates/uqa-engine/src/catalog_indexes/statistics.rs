@@ -57,7 +57,7 @@ impl Engine {
     }
 
     /// A single build retains the other populations. A heap swap refreshes every local index, preserving the last sampled expression distributions.
-    fn record_index_populations(
+    pub(crate) fn record_index_populations(
         &self,
         name: &str,
         state: &crate::TableState,

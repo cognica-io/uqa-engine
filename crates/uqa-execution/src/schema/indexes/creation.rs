@@ -26,10 +26,17 @@ pub trait IndexCreationNamespace {
 }
 /// Physical publication joins the caller's active statement or initial-restoration transaction.
 pub trait IndexCreationPublication {
+    /// Run stored expressions as the heap owner, independently of progress tracking.
+    fn index_owner_scope(
+        &self,
+        table: &str,
+    ) -> Result<Box<dyn crate::routines::configuration::RoutineConfigurationGuard + '_>, SQLError>;
     fn begin_index_build(
         &self,
         _table: &str,
         _builder: IndexBuilder,
+        _command: uqa_sql::catalog::backend_progress::create_index::Command,
+        _index: Option<i64>,
     ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
         Ok(None)
     }
@@ -171,7 +178,12 @@ pub fn run_create_index(
         IndexBuilder::BTree => {}
     }
 
-    let progress = context.publication.begin_index_build(&c.table, builder)?;
+    let progress = context.publication.begin_index_build(
+        &c.table,
+        builder,
+        uqa_sql::catalog::backend_progress::create_index::Command::Create,
+        None,
+    )?;
     publish_prepared(
         context,
         &c,
@@ -232,6 +244,7 @@ fn publish_prepared(
     }
 
     context.creation.reserve_name(&relation.qualified_name())?;
+    let _owner = context.publication.index_owner_scope(&c.table)?;
     if builder != IndexBuilder::DiskANN {
         build_physical_index(context.vectors, context.publication, c, builder, progress)?;
     }

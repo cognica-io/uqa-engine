@@ -124,7 +124,7 @@ pub fn rename_index_attribute(
         updates.push(current);
     }
     let current = context.registry.publication.index_catalog();
-    super::references::PreparedIndexRename::from_updates(&current, updates)
+    super::references::PreparedIndexMetadata::from_updates(&current, updates)
         .and_then(|changes| changes.publish(context.registry.publication))
         .map_err(storage)
 }

@@ -125,6 +125,13 @@ impl uqa_execution::catalog::security::roles::RoleCatalogGuards for Engine {
     }
 }
 impl uqa_sql::catalog::roles::RoleReferenceNames for Engine {
+    fn security_restricted(&self) -> bool {
+        self.session
+            .state
+            .read()
+            .authorization
+            .security_restricted()
+    }
     fn outer_role(&self) -> RoleReference {
         RoleReference::Bound(self.session.state.read().authorization.outer().clone())
     }

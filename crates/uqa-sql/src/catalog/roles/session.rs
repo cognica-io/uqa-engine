@@ -15,6 +15,7 @@ pub struct SessionAuthorization {
     session: Arc<RoleBinding>,
     selected: Option<Arc<RoleBinding>>,
     effective: Arc<RoleBinding>,
+    security_restricted: bool,
 }
 
 impl uqa_core::memory::ObserveAllocations for SessionAuthorization {
@@ -46,6 +47,7 @@ impl SessionAuthorization {
             effective: authenticated.clone(),
             authenticated,
             selected: None,
+            security_restricted: false,
         }
     }
 
@@ -85,6 +87,16 @@ impl SessionAuthorization {
     pub fn set_session(&mut self, session: Arc<RoleBinding>) {
         self.restore_session(session);
         self.set_role(None);
+    }
+
+    /// The caller restores the enclosing authorization as a unit when the owner scope ends.
+    /// Nesting a routine or changing its effective user cannot shed the restriction.
+    pub fn restrict_operation(&mut self) {
+        self.security_restricted = true;
+    }
+
+    pub fn security_restricted(&self) -> bool {
+        self.security_restricted
     }
 
     pub fn set_effective(&mut self, role: Arc<RoleBinding>) {

@@ -119,6 +119,10 @@ impl Engine {
                 self.try_save_table_schema(name, table)
             },
         )?;
+        uqa_execution::maintenance::reindex::replace_table_storage(
+            &self.index_registry_context(),
+            name,
+        )?;
         if retain {
             self.persist_next_id(name)?;
         }

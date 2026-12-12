@@ -162,6 +162,23 @@ impl Engine {
         execute()
     }
 
+    /// Restrict a stored index expression to the table owner and the system search path. The same saved session state spans nested calls and unwinds on error and cancellation.
+    pub(crate) fn index_owner_guard(
+        &self,
+        table: &crate::TableState,
+    ) -> Result<RoutineSessionStateGuard<'_>, SQLError> {
+        use uqa_execution::routines::invocation::context::RoutineInvocationSession;
+        let guard = self.routine_session_state_guard();
+        self.set_current_user(table.role_owner())?;
+        self.session
+            .state
+            .write()
+            .authorization
+            .restrict_operation();
+        self.set_search_path(&uqa_sql::catalog::resolution::restricted_search_path())?;
+        Ok(guard)
+    }
+
     pub(crate) fn routine_session_state_guard(&self) -> RoutineSessionStateGuard<'_> {
         RoutineSessionStateGuard::capture(self)
     }

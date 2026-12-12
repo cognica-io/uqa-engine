@@ -679,6 +679,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                             | uqa_sql::plan::CommandPlan::Discard { .. }
                             | uqa_sql::plan::CommandPlan::Vacuum(_)
                             | uqa_sql::plan::CommandPlan::Cluster(_)
+                            | uqa_sql::plan::CommandPlan::Reindex(_)
                     )
             );
             let needs_implicit_transaction = !runs_outside_transaction

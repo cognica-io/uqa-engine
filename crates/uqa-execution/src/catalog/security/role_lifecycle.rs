@@ -32,7 +32,7 @@ pub fn set_role(
     context: &RoleExecutionContext<'_>,
     requested: Option<&str>,
 ) -> Result<(), SQLError> {
-    require_authorization_setting("role")?;
+    require_authorization_setting(context, "role")?;
     let Some(target) = requested.filter(|name| *name != "none") else {
         context.publication.set_current_role(None);
         return Ok(());
@@ -57,7 +57,7 @@ pub fn set_session_authorization(
     context: &RoleExecutionContext<'_>,
     requested: Option<&str>,
 ) -> Result<(), SQLError> {
-    require_authorization_setting("session_authorization")?;
+    require_authorization_setting(context, "session_authorization")?;
     let authenticated = context.analysis.names.authenticated_role();
     let roles = context.analysis.roles.role_definitions();
     let original = match &authenticated {
@@ -79,7 +79,18 @@ pub fn set_session_authorization(
     Ok(())
 }
 
-fn require_authorization_setting(parameter: &str) -> Result<(), SQLError> {
+fn require_authorization_setting(
+    context: &RoleExecutionContext<'_>,
+    parameter: &str,
+) -> Result<(), SQLError> {
+    if context.analysis.names.security_restricted() {
+        return Err(SQLError::Routine {
+            sqlstate: "42501".into(),
+            message: format!(
+                r#"cannot set parameter "{parameter}" within security-restricted operation"#
+            ),
+        });
+    }
     if crate::routines::invocation::scopes::security_definer_active() {
         return Err(SQLError::Routine {
             sqlstate: "42501".into(),

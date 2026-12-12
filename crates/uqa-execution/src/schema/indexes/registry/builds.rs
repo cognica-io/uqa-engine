@@ -52,31 +52,63 @@ pub(in crate::schema::indexes) fn new_physical_indexes(
     Ok(builds)
 }
 
-pub(super) fn build(
+pub(crate) fn build(
     context: &IndexRegistryContext<'_>,
     row: &CatalogIndexRow,
 ) -> StorageBackendResult<()> {
-    let method = stored_index_method(&row.index_type).ok_or_else(|| {
-        StorageBackendError::Other(format!("unknown stored access method {}", row.index_type))
-    })?;
-    if *method == GIST {
-        return Ok(());
+    if let Some(build) = PreparedBuild::select(row)? {
+        build.run(
+            context,
+            context.command.and_then(|command| command.progress),
+        )?;
     }
-    let statement = uqa_sql::catalog::index::stored::declaration(row)
-        .map_err(|error| StorageBackendError::backend("partition index declaration", error))?;
-    let builder = IndexBuilder::for_method(*method)
-        .map_err(|error| StorageBackendError::backend("partition index method", error))?;
-    if builder == IndexBuilder::DiskANN {
-        return super::super::diskann::build(context.vectors, context.builds, row);
+    Ok(())
+}
+
+/// A physical build is selected from a single stored declaration. Both initial partition publication and replacement use its resolved method.
+pub(crate) struct PreparedBuild<'a> {
+    row: &'a CatalogIndexRow,
+    pub(crate) statement: uqa_sql::ast::CreateIndex,
+    pub(crate) builder: IndexBuilder,
+}
+
+impl<'a> PreparedBuild<'a> {
+    pub(crate) fn select(row: &'a CatalogIndexRow) -> StorageBackendResult<Option<Self>> {
+        let method = stored_index_method(&row.index_type).ok_or_else(|| {
+            StorageBackendError::Other(format!("unknown stored access method {}", row.index_type))
+        })?;
+        if *method == GIST {
+            // WITHOUT OVERLAPS is enforced by the constraint, without an auxiliary stored search tree.
+            return Ok(None);
+        }
+        let statement = uqa_sql::catalog::index::stored::declaration(row)
+            .map_err(|error| StorageBackendError::backend("stored index declaration", error))?;
+        let builder = IndexBuilder::for_method(*method)
+            .map_err(|error| StorageBackendError::backend("stored index method", error))?;
+        Ok(Some(Self {
+            row,
+            statement,
+            builder,
+        }))
     }
-    super::super::creation::build_physical_index(
-        context.vectors,
-        context.builds,
-        &statement,
-        builder,
-        context.command.and_then(|command| command.progress),
-    )
-    .map_err(|error| StorageBackendError::backend("partition index build", error))
+
+    pub(crate) fn run(
+        &self,
+        context: &IndexRegistryContext<'_>,
+        progress: Option<&dyn crate::schema::indexes::progress::IndexBuildProgress>,
+    ) -> StorageBackendResult<()> {
+        if self.builder == IndexBuilder::DiskANN {
+            return super::super::diskann::build(context.vectors, context.builds, self.row);
+        }
+        super::super::creation::build_physical_index(
+            context.vectors,
+            context.builds,
+            &self.statement,
+            self.builder,
+            progress,
+        )
+        .map_err(|error| StorageBackendError::backend("physical index build", error))
+    }
 }
 
 /// A name or identity reservation can refresh the catalog between a physical build and its registry publication. Only the completed registry can select the live writer's final binding.

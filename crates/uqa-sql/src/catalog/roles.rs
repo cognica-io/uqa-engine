@@ -127,6 +127,10 @@ impl RoleDefinition {
 
 /// Selected identities used by SQL current-user, session-user and authenticated-role references.
 pub trait RoleReferenceNames {
+    /// Catalog-only name sources have no executing SQL operation.
+    fn security_restricted(&self) -> bool {
+        false
+    }
     fn current_role(&self) -> RoleReference;
     fn session_role(&self) -> RoleReference;
     /// Session-selected role before any SECURITY DEFINER substitution.

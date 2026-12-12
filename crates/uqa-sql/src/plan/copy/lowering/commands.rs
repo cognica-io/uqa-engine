@@ -198,6 +198,9 @@ impl Copying<'_> {
             Statement::Cluster(value) => {
                 CommandPlan::Cluster(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::Reindex(value) => {
+                CommandPlan::Reindex(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
             Statement::LockTable(value) => {
                 CommandPlan::LockTable(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

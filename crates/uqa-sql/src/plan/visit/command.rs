@@ -27,6 +27,15 @@ impl crate::plan::ExpressionPlan {
     }
 }
 
+/// The retained input of a utility command is distinct from its parsed, unplanned syntax.
+enum ScalarInputs<'a> {
+    Mutation,
+    Query(&'a QueryPlan),
+    Body(&'a crate::plan::UnifiedPlan),
+    Arguments(&'a [crate::plan::ExpressionPlan]),
+    None,
+}
+
 impl CommandPlan {
     /// Visit scalar roots without copying the plan or collecting its children. Mutations retain their analysis order: CTEs, direct expressions, query inputs, then source inputs. Query-bearing utilities share the scalar rewrite's ownership boundary.
     pub fn visit_scalar_expressions(&self, visit: &mut dyn FnMut(&ScalarExpr)) {
@@ -41,20 +50,30 @@ impl CommandPlan {
         &'a self,
         visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
     ) -> Result<(), E> {
+        match self.scalar_inputs() {
+            ScalarInputs::Mutation => self.try_visit_dml_expressions(visit),
+            ScalarInputs::Query(query) => query.try_visit_scalar_expressions(visit),
+            ScalarInputs::Body(plan) => plan.try_visit_scalar_expressions(visit),
+            ScalarInputs::Arguments(plans) => plans
+                .iter()
+                .try_for_each(|plan| plan.try_visit_scalar_expressions(visit)),
+            ScalarInputs::None => Ok(()),
+        }
+    }
+
+    fn scalar_inputs(&self) -> ScalarInputs<'_> {
         match self {
             Self::Insert(_) | Self::Update(_) | Self::Delete(_) | Self::Merge(_) => {
-                self.try_visit_dml_expressions(visit)
+                ScalarInputs::Mutation
             }
             Self::CreateView { query, .. }
             | Self::CreateMaterializedView { query, .. }
             | Self::CreateTableAs { query, .. }
-            | Self::DeclareCursor { query, .. } => query.try_visit_scalar_expressions(visit),
-            Self::Explain { body, .. } | Self::Prepare { body, .. } => {
-                body.try_visit_scalar_expressions(visit)
+            | Self::DeclareCursor { query, .. } => ScalarInputs::Query(query),
+            Self::Explain { body, .. } | Self::Prepare { body, .. } => ScalarInputs::Body(body),
+            Self::Execute { params, .. } | Self::Call { args: params, .. } => {
+                ScalarInputs::Arguments(params)
             }
-            Self::Execute { params, .. } | Self::Call { args: params, .. } => params
-                .iter()
-                .try_for_each(|plan| plan.try_visit_scalar_expressions(visit)),
             Self::CreateTable(_)
             | Self::CreateTableIfNotExists(_)
             | Self::CreateIndex(_)
@@ -82,6 +101,7 @@ impl CommandPlan {
             | Self::AnalyzeWithOptions { .. }
             | Self::Vacuum(_)
             | Self::Cluster(_)
+            | Self::Reindex(_)
             | Self::LockTable(_)
             | Self::Truncate { .. }
             | Self::Transaction(_)
@@ -139,7 +159,7 @@ impl CommandPlan {
             | Self::RowPolicy(_)
             | Self::DropRule(_)
             | Self::DoBlock { .. }
-            | Self::Empty => Ok(()),
+            | Self::Empty => ScalarInputs::None,
         }
     }
 

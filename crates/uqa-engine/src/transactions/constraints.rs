@@ -103,9 +103,10 @@ impl Engine {
         let configured = self.search_path();
         let temporary = self.temporary_schema_name();
         let has_temporary = self.temporary_namespace_allocated();
-        let temporary_is_explicit = configured
-            .iter()
-            .any(|schema| schema == "pg_temp" || schema == &temporary);
+        let temporary_is_explicit = configured.iter().any(|schema| {
+            schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+                || schema == &temporary
+        });
         let mut effective = Vec::new();
         if has_temporary && !temporary_is_explicit {
             effective.push(temporary.clone());
@@ -115,8 +116,10 @@ impl Engine {
         }
         for configured_schema in configured {
             let schema = match configured_schema.as_str() {
-                "pg_temp" if has_temporary => temporary.clone(),
-                "pg_temp" => continue,
+                uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS if has_temporary => {
+                    temporary.clone()
+                }
+                uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS => continue,
                 "$user" => match self.current_role().role_name(&self.durable.roles.read()) {
                     Some(name) => name.to_owned(),
                     None => continue,
@@ -162,11 +165,12 @@ impl Engine {
                 });
             }
             let explicit_schema = if let Some(schema) = requested_name.schema.as_deref() {
-                let resolved = if schema == "pg_temp" {
-                    self.temporary_schema_name()
-                } else {
-                    schema.to_string()
-                };
+                let resolved =
+                    if schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
+                        self.temporary_schema_name()
+                    } else {
+                        schema.to_string()
+                    };
                 if !self.constraint_namespace_exists(&resolved)? {
                     return Err(SQLError::Routine {
                         sqlstate: "3F000".into(),

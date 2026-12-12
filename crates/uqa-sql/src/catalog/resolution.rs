@@ -30,6 +30,14 @@ impl uqa_core::memory::ObserveAllocations for EffectiveSearchPath {
     }
 }
 
+/// `PostgreSQL`'s `RestrictSearchPath` explicitly puts the temporary namespace *after* the system catalog.
+pub fn restricted_search_path() -> Vec<String> {
+    vec![
+        super::PG_CATALOG_SCHEMA.into(),
+        super::temporary_namespace::TEMPORARY_SCHEMA_ALIAS.into(),
+    ]
+}
+
 /// Immutable session inputs used to resolve unqualified relation names during one statement.
 #[derive(Clone)]
 pub struct RelationNameResolution {
@@ -79,7 +87,8 @@ impl RelationNameResolution {
             SQLError::Internal(format!("resolve catalog relation `{name}`: {error}"))
         })?;
         Ok(schema.map(|schema| {
-            let resolved = if schema == "pg_temp" {
+            let resolved = if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS
+            {
                 self.temporary_schema.clone()
             } else {
                 schema.clone()
@@ -101,7 +110,7 @@ impl RelationNameResolution {
                 SQLError::Internal(format!("resolve catalog relation `{name}`: {error}"))
             })?;
         if let Some(schema) = schema {
-            let schema = if schema == "pg_temp" {
+            let schema = if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
                 self.temporary_schema.clone()
             } else {
                 schema
@@ -216,6 +225,21 @@ pub enum RelationResolution {
 }
 
 impl RelationResolution {
+    /// Require a relation with the original schema lookup diagnostic.
+    pub fn require(self, name: &str) -> Result<(String, RelationKind), SQLError> {
+        match self {
+            Self::Found(canonical, kind) => Ok((canonical, kind)),
+            Self::MissingSchema(schema) => Err(crate::SQLError::Routine {
+                sqlstate: "3F000".into(),
+                message: format!("schema \"{schema}\" does not exist"),
+            }),
+            Self::MissingRelation => Err(crate::SQLError::Routine {
+                sqlstate: "42P01".into(),
+                message: format!("relation \"{name}\" does not exist"),
+            }),
+        }
+    }
+
     /// Dropping an object attached to a relation distinguishes missing schemas from missing relations.
     pub fn for_attached_object_drop(
         self,
@@ -264,21 +288,11 @@ pub fn resolve_relation_rename_source(
     if_exists: bool,
     notice: &mut dyn FnMut(&str),
 ) -> Result<Option<(String, RelationKind)>, crate::SQLError> {
-    match resolution {
-        RelationResolution::Found(canonical, kind) => Ok(Some((canonical, kind))),
-        RelationResolution::MissingSchema(_) | RelationResolution::MissingRelation if if_exists => {
-            notice(&missing_relation_notice(name)?);
-            Ok(None)
-        }
-        RelationResolution::MissingSchema(schema) => Err(crate::SQLError::Routine {
-            sqlstate: "3F000".into(),
-            message: format!("schema \"{schema}\" does not exist"),
-        }),
-        RelationResolution::MissingRelation => Err(crate::SQLError::Routine {
-            sqlstate: "42P01".into(),
-            message: format!("relation \"{name}\" does not exist"),
-        }),
+    if if_exists && !matches!(resolution, RelationResolution::Found(..)) {
+        notice(&missing_relation_notice(name)?);
+        return Ok(None);
     }
+    resolution.require(name).map(Some)
 }
 
 pub mod candidates;

@@ -11,9 +11,10 @@ use crate::ast::{
     AlterForeignServer, ClusterStmt, CreateForeignServer, CreateForeignTable, CreateIndex,
     CursorDirection, DeclareCursorStmt, DeferredCreateForeignTable, DiscardTarget, DropKind,
     DropStmt, FetchCursorStmt, ForeignOptionChange, ForeignServerVersion, GeneratedColumn,
-    GeneratedColumnKind, IndexColumnOrder, SetConstraintName, Statement,
-    TransactionCharacteristics, TransactionIsolationLevel, TransactionStmt, TruncateTarget,
-    UserMappingAction, UserMappingStmt, VacuumOption, VacuumOptionValue, VacuumStmt, VacuumTarget,
+    GeneratedColumnKind, IndexColumnOrder, ReindexStmt, ReindexTarget, SetConstraintName,
+    Statement, TransactionCharacteristics, TransactionIsolationLevel, TransactionStmt,
+    TruncateTarget, UserMappingAction, UserMappingStmt, VacuumOption, VacuumOptionValue,
+    VacuumStmt, VacuumTarget,
 };
 use uqa_core::memory::Produced;
 
@@ -295,6 +296,7 @@ stored_enum!(Statement {
     AnalyzeWithOptions { targets: required, skip_locked: required },
     Vacuum (value),
     Cluster (value),
+    Reindex (value),
     LockTable (value),
     Truncate {
         tables: required,
@@ -427,6 +429,21 @@ stored_enum!(VacuumOptionValue {
     Boolean (value),
     Integer (value),
     String (value),
+});
+
+stored_enum!(ReindexTarget {
+    Index (value),
+    Table (value),
+    Schema (value),
+    Database { name: optional, },
+    System { name: optional, },
+});
+
+stored_struct!(ReindexStmt {
+    target: required,
+    concurrently: required,
+    verbose: required,
+    tablespace: optional,
 });
 
 stored_struct!(ClusterStmt {

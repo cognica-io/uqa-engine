@@ -33,6 +33,7 @@ pub struct IndexMetadata<'a> {
     pub unique: bool,
     pub nulls_not_distinct: bool,
     pub clustered: bool,
+    pub file_node: Option<std::num::NonZeroU32>,
 }
 
 pub fn metadata<'a>(
@@ -64,6 +65,7 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
         "unique",
         "nulls_not_distinct",
         "clustered",
+        "file_node",
     ]);
     let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
@@ -79,6 +81,7 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
             7 => result.unique = json::boolean(value)?,
             8 => result.nulls_not_distinct = json::boolean(value)?,
             9 => result.clustered = json::boolean(value)?,
+            10 if value != "null" => result.file_node = Some(value.parse().map_err(|_| invalid())?),
             _ => {}
         }
     }

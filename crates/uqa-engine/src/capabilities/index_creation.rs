@@ -207,6 +207,15 @@ impl IndexRegistryPublication for Engine {
         self.refresh_value_indexes_for_table(table)
     }
 
+    fn rebuild_index(
+        &self,
+        index: &CatalogIndexRow,
+        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        command: IndexBuildCommand<'_>,
+    ) -> StorageBackendResult<()> {
+        self.rebuild_index_values(index, binding, command)
+    }
+
     fn refresh_index_build(
         &self,
         index: &CatalogIndexRow,
@@ -299,12 +308,25 @@ impl VectorIndexCatalog for Engine {
     }
 }
 impl IndexCreationPublication for Engine {
+    fn index_owner_scope(
+        &self,
+        table: &str,
+    ) -> Result<
+        Box<dyn uqa_execution::routines::configuration::RoutineConfigurationGuard + '_>,
+        SQLError,
+    > {
+        let table = self.require_table(table)?;
+        Ok(Box::new(self.index_owner_guard(&table)?))
+    }
+
     fn begin_index_build(
         &self,
         table: &str,
         builder: IndexBuilder,
+        command: uqa_sql::catalog::backend_progress::create_index::Command,
+        index: Option<i64>,
     ) -> Result<Option<Box<dyn IndexBuildProgress + '_>>, SQLError> {
-        self.begin_index_progress(table, builder.method())
+        self.begin_index_command(table, builder.method(), command, index)
     }
 
     fn publish_create_index(

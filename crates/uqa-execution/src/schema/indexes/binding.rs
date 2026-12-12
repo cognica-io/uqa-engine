@@ -16,6 +16,20 @@ use uqa_storage::CatalogIndexRow;
 
 pub(super) fn bind_index_and_table(
     session: &dyn RelationLockSession,
+    resolve: impl FnMut() -> Result<Option<CatalogIndexRow>, SQLError>,
+    validate: impl FnMut(&CatalogIndexRow) -> Result<(), SQLError>,
+) -> Result<Option<CatalogIndexRow>, SQLError> {
+    bind_index_for_build(
+        session,
+        RelationLockMode::AccessExclusive,
+        resolve,
+        validate,
+    )
+}
+
+pub(crate) fn bind_index_for_build(
+    session: &dyn RelationLockSession,
+    heap_mode: RelationLockMode,
     mut resolve: impl FnMut() -> Result<Option<CatalogIndexRow>, SQLError>,
     mut validate: impl FnMut(&CatalogIndexRow) -> Result<(), SQLError>,
 ) -> Result<Option<CatalogIndexRow>, SQLError> {
@@ -24,12 +38,7 @@ pub(super) fn bind_index_and_table(
             return Ok(None);
         };
         validate(&initial)?;
-        let heap = acquire_relation(
-            session,
-            &initial.table_name,
-            RelationLockMode::AccessExclusive,
-            false,
-        )?;
+        let heap = acquire_relation(session, &initial.table_name, heap_mode, false)?;
         session.refresh_after_wait()?;
         let Some(current) = resolve()? else {
             return Ok(None);

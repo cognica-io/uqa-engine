@@ -1,0 +1,1723 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA ri",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "SET search_path TO ri,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "CREATE TABLE source(a int PRIMARY KEY,k int,v text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO source VALUES(1,32,'hello'),(2,30,'world'),(3,NULL,'third')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "CREATE INDEX by_key ON source(k DESC) INCLUDE (v) WHERE k IS NOT NULL",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "key"
+    },
+    {
+      "sql": "CREATE TABLE companion(a int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "CREATE FUNCTION ri.meter(k integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$DECLARE r record; BEGIN PERFORM pg_catalog.pg_stat_clear_snapshot(); SELECT * INTO r FROM pg_catalog.pg_stat_progress_create_index WHERE pid=pg_backend_pid(); IF FOUND THEN RAISE NOTICE 'key=% as=% sess=% sp=% command=% heap=% index=% phase=% blocks=%/% tuples=%/% partitions=%/%',k,current_user,session_user,current_setting('search_path'),r.command,r.relid='ri.source'::regclass,r.index_relid=(SELECT oid FROM pg_catalog.pg_class WHERE relname='renamed' AND relnamespace='ri'::regnamespace),r.phase,r.blocks_done,r.blocks_total,r.tuples_done,r.tuples_total,r.partitions_done,r.partitions_total; END IF; RETURN k; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "func"
+    },
+    {
+      "sql": "CREATE INDEX by_meter ON source(ri.meter(a))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=1 as=uqa sess=uqa sp=pg_catalog, pg_temp command=CREATE INDEX heap=t index=<NULL> phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 as=uqa sess=uqa sp=pg_catalog, pg_temp command=CREATE INDEX heap=t index=<NULL> phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=3 as=uqa sess=uqa sp=pg_catalog, pg_temp command=CREATE INDEX heap=t index=<NULL> phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "mk_exp"
+    },
+    {
+      "sql": "ALTER INDEX by_meter RENAME TO renamed",
+      "command_tags": [
+        "ALTER INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ren"
+    },
+    {
+      "sql": "CREATE TABLE old_id AS SELECT oid AS identity_oid,relfilenode AS physical_oid FROM pg_class WHERE oid='renamed'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored"
+    },
+    {
+      "sql": "REINDEX INDEX renamed",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=1 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=3 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "regular"
+    },
+    {
+      "sql": "SELECT identity_oid=oid AS kept,physical_oid<>relfilenode AS rebuilt FROM old_id,pg_class WHERE oid='renamed'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "kept",
+            "rebuilt"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "REINDEX INDEX source",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "\"source\" is not an index",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "notindex"
+    },
+    {
+      "sql": "REINDEX TABLE ri.by_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "\"by_key\" is not a table or materialized view",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nottable"
+    },
+    {
+      "sql": "REINDEX INDEX missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "absent"
+    },
+    {
+      "sql": "REINDEX TABLE ri.missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"ri.missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "REINDEX TABLE companion",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "table \"companion\" has no indexes to reindex",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "empty"
+    },
+    {
+      "sql": "REINDEX (other) INDEX by_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized REINDEX option \"other\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_option"
+    },
+    {
+      "sql": "BEGIN READ ONLY",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ro"
+    },
+    {
+      "sql": "REINDEX INDEX by_key",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ro_index"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ro_end"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tx"
+    },
+    {
+      "sql": "REINDEX INDEX by_key",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "txidx"
+    },
+    {
+      "sql": "REINDEX TABLE source",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=1 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=3 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "txtbl"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tx_end"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "txc"
+    },
+    {
+      "sql": "REINDEX INDEX CONCURRENTLY by_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "REINDEX CONCURRENTLY cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cidx"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "txc_end"
+    },
+    {
+      "sql": "REINDEX INDEX ri.by_key",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "idx"
+    },
+    {
+      "sql": "REINDEX TABLE ri.source",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=1 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=3 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "tbl"
+    },
+    {
+      "sql": "REINDEX SCHEMA ri",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=1 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=3 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "nsc"
+    },
+    {
+      "sql": "REINDEX SCHEMA missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "miss_ns"
+    },
+    {
+      "sql": "REINDEX DATABASE nowhere",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "can only reindex the currently open database",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_db"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "batched"
+    },
+    {
+      "sql": "REINDEX SCHEMA ri",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "REINDEX SCHEMA cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "tx_nsc"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rbs"
+    },
+    {
+      "sql": "CREATE TABLE part(k int, v text) PARTITION BY RANGE(k)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mkt"
+    },
+    {
+      "sql": "CREATE TABLE left_part PARTITION OF part FOR VALUES FROM (1) TO (11)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mkp"
+    },
+    {
+      "sql": "CREATE TABLE right_part PARTITION OF part FOR VALUES FROM (11) TO (21)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mkp2"
+    },
+    {
+      "sql": "CREATE INDEX part_key ON part(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mkix"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pbegin"
+    },
+    {
+      "sql": "REINDEX INDEX part_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "REINDEX INDEX cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pi"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "prb"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pbegin2"
+    },
+    {
+      "sql": "REINDEX TABLE part",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "REINDEX TABLE cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pt"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "prb2"
+    },
+    {
+      "sql": "REINDEX INDEX part_key",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pindex"
+    },
+    {
+      "sql": "REINDEX TABLE ri.part",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ptable"
+    },
+    {
+      "sql": "CREATE ROLE ri_user",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mk_role"
+    },
+    {
+      "sql": "GRANT USAGE ON SCHEMA ri TO ri_user",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant"
+    },
+    {
+      "sql": "SET ROLE ri_user",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set"
+    },
+    {
+      "sql": "REINDEX INDEX by_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for index by_key",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "deny_idx"
+    },
+    {
+      "sql": "REINDEX TABLE ri.source",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table source",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "deny_tbl"
+    },
+    {
+      "sql": "REINDEX SCHEMA ri",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of schema ri",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "deny_sch"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "GRANT MAINTAIN ON source TO ri_user",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "maintain"
+    },
+    {
+      "sql": "SET ROLE ri_user",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set2"
+    },
+    {
+      "sql": "REINDEX INDEX by_key",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "permit_idx"
+    },
+    {
+      "sql": "REINDEX TABLE source",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=1 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=2 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "key=3 as=uqa sess=uqa sp=pg_catalog, pg_temp command=REINDEX heap=t index=t phase=building index: scanning table blocks=1/1 tuples=0/0 partitions=0/0",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "permit_tbl"
+    },
+    {
+      "sql": "SELECT current_user AS caller, current_schema() AS namespace",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "caller",
+            "namespace"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "ri_user",
+              "ri"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "caller"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset2"
+    },
+    {
+      "sql": "SELECT indexrelid::regclass::text,indisready,indisvalid,indislive,indisclustered FROM pg_index WHERE indrelid = 'source'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelid",
+            "indisready",
+            "indisvalid",
+            "indislive",
+            "indisclustered"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "by_key",
+              "t",
+              "t",
+              "t",
+              "f"
+            ],
+            [
+              "renamed",
+              "t",
+              "t",
+              "t",
+              "f"
+            ],
+            [
+              "source_pkey",
+              "t",
+              "t",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check"
+    },
+    {
+      "sql": "REINDEX (TABLESPACE pg_default) INDEX by_key",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "space"
+    },
+    {
+      "sql": "REINDEX (TABLESPACE nonexistent) INDEX by_key",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"nonexistent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_space"
+    },
+    {
+      "sql": "REINDEX (VERBOSE bad) TABLE source",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "verbose requires a Boolean value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_verbose"
+    },
+    {
+      "sql": "REINDEX (TABLESPACE) TABLE source",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "tablespace requires a parameter",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_space"
+    },
+    {
+      "sql": "SELECT count(*) AS remaining FROM pg_stat_progress_create_index WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remaining"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "idle"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leave"
+    },
+    {
+      "sql": "CREATE TABLE owner_check(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "test_table"
+    },
+    {
+      "sql": "INSERT INTO owner_check VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "test_insert"
+    },
+    {
+      "sql": "CREATE FUNCTION owner_test(int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN PERFORM public.owner_operation(); RETURN $1; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "test_function"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN SET ROLE NONE; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_role"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_role ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot set parameter \"role\" within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_role"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN SET SESSION AUTHORIZATION DEFAULT; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_auth"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_auth ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot set parameter \"session_authorization\" within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_auth"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN PERFORM set_config('role','none',false); END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_guc"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_guc ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot set parameter \"role\" within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_guc"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN CREATE TEMP TABLE restricted(t int); END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_temp"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_temp ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot create temporary table within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_temp"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN LISTEN restricted; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_listen"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_listen ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute LISTEN within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_listen"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN DISCARD PLANS; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_discard"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_discard ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute DISCARD within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_discard"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN PREPARE restricted_stmt AS SELECT 1; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_prepared"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_prepared ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute PREPARE within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_prepared"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN UNLISTEN *; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_unlisten"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_unlisten ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute UNLISTEN within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_unlisten"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN DEALLOCATE ALL; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_deallocate"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_deallocate ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute DEALLOCATE within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_deallocate"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN EXECUTE 'CLOSE ALL'; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_close"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_close ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute CLOSE within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_close"
+    },
+    {
+      "sql": "SELECT current_user AS caller, current_schema() AS namespace",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "caller",
+            "namespace"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "uqa",
+              "public"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_errors"
+    },
+    {
+      "sql": "DROP TABLE owner_check CASCADE",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "test_drop"
+    },
+    {
+      "sql": "DROP FUNCTION owner_test(int)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_drop"
+    },
+    {
+      "sql": "DROP FUNCTION owner_operation()",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "action_drop"
+    },
+    {
+      "sql": "DROP SCHEMA ri CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 5 other objects",
+          "detail": "drop cascades to table ri.source\ndrop cascades to table ri.companion\ndrop cascades to function ri.meter(integer)\ndrop cascades to table ri.old_id\ndrop cascades to table ri.part",
+          "hint": null
+        }
+      ],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP ROLE ri_user",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dropuser"
+    }
+  ]
+}

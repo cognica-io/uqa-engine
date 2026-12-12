@@ -72,10 +72,9 @@ pub(super) fn unqualified_candidates(
     relation: &str,
 ) -> Vec<RelationIdentity> {
     let mut candidates = Vec::new();
-    if !path
-        .iter()
-        .any(|schema| schema == "pg_temp" || schema == temporary)
-    {
+    if !path.iter().any(|schema| {
+        schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS || schema == temporary
+    }) {
         candidates.push(RelationIdentity::new(temporary, relation));
     }
     if !path.iter().any(|schema| schema == "pg_catalog") {
@@ -83,7 +82,7 @@ pub(super) fn unqualified_candidates(
     }
     candidates.extend(path.iter().map(|schema| {
         RelationIdentity::new(
-            if schema == "pg_temp" {
+            if schema == crate::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
                 temporary
             } else {
                 schema

@@ -51,6 +51,7 @@ fn fixture() -> IndexDefinition {
         unique: true,
         nulls_not_distinct: true,
         clustered: true,
+        file_node: std::num::NonZeroU32::new(84219),
     }
 }
 

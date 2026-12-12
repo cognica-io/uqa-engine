@@ -70,7 +70,7 @@ fn explicit_schema_names(
 ) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for name in resolution.search_path() {
-        let name = if name == "pg_temp" {
+        let name = if name == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             &resolution.temporary_schema
         } else {
             name

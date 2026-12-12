@@ -14,7 +14,7 @@ use uqa_execution::{
         AnalyzeTarget, SelectedAnalyzeTarget,
     },
     maintenance::{
-        cluster, RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations,
+        cluster, reindex, RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations,
         VacuumStatistics, VacuumStorage, VacuumTable, VacuumTransactions, VacuumVectorIndexes,
     },
     mutation::publication::DocumentVectors,
@@ -298,6 +298,36 @@ impl VacuumStorage for Engine {
     }
 }
 impl RelationMaintenance for Engine {
+    fn reindex_target(
+        &self,
+        command: &uqa_sql::ast::ReindexStmt,
+        selected: Option<reindex::Selection>,
+    ) -> StorageBackendResult<Vec<reindex::Selection>> {
+        let in_block = self.transaction_depth() != 0;
+        self.with_storage_maintenance_scope(|engine| {
+            let registry = engine.index_registry_context();
+            let analyze = engine.analyze_execution_context(false);
+            let plan = reindex::prepare(&registry, &analyze, command, selected, in_block).map_err(
+                |error| {
+                    uqa_execution::storage_errors::catalog_read_error(
+                        "select REINDEX target",
+                        error,
+                    )
+                },
+            )?;
+            match plan {
+                reindex::Plan::Batch(targets) => Ok(targets),
+                reindex::Plan::Rebuild(rows) => {
+                    if !rows.is_empty() {
+                        engine.prepare_storage_maintenance_writer()?;
+                        let creation = engine.index_creation_context();
+                        reindex::rebuild(&registry, &creation, &rows, command)?;
+                    }
+                    Ok(Vec::new())
+                }
+            }
+        })
+    }
     fn cluster_target(
         &self,
         task: cluster::Task,

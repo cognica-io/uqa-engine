@@ -39,9 +39,9 @@ impl Engine {
         row: &uqa_storage::CatalogIndexRow,
         binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
         command: uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>,
-    ) -> StorageBackendResult<()> {
+    ) -> StorageBackendResult<Option<ValueIndexKey>> {
         let table = &row.table_name;
-        let install = || -> Result<(), SQLError> {
+        let install = || -> Result<Option<ValueIndexKey>, SQLError> {
             let state = self.require_table(table)?;
             let control = self.query_retention_control()?;
             let definitions = self.physical_index_definitions().map_err(|error| {
@@ -63,15 +63,16 @@ impl Engine {
                 state
                     .value_indexes
                     .write()
-                    .insert(values.field, cache)
+                    .insert(values.field.clone(), cache)
                     .map_err(|error| {
                         uqa_execution::storage_errors::storage_error(
                             "install checked index",
                             &error,
                         )
                     })?;
+                return Ok(Some(values.field));
             }
-            Ok(())
+            Ok(None)
         };
         install()
             .map_err(|error| uqa_storage::StorageBackendError::backend("build index keys", error))
@@ -314,15 +315,13 @@ impl Engine {
         let carried = self.value_index_carried_fields(table_name, table)?;
         let mut indexes = table.value_indexes.write();
         for (field, values) in fields.iter().zip(values) {
-            if !indexes.contains_key(field) {
-                let progress = target
-                    .filter(|(key, _)| *key == field)
-                    .map(|(_, progress)| progress);
-                indexes.insert(
-                    field.clone(),
-                    self.build_value_index_as(field, carried.contains(field), values, progress)?,
-                )?;
-            }
+            let progress = target
+                .filter(|(key, _)| *key == field)
+                .map(|(_, progress)| progress);
+            indexes.insert(
+                field.clone(),
+                self.build_value_index_as(field, carried.contains(field), values, progress)?,
+            )?;
         }
         Ok(())
     }

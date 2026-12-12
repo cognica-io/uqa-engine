@@ -66,6 +66,30 @@ fn maintenance_options(
     Ok(options)
 }
 
+pub(super) fn compile_reindex(stmt: &pg_query::protobuf::ReindexStmt) -> Result<Statement> {
+    use crate::ast::ReindexTarget;
+    use pg_query::protobuf::ReindexObjectType as Kind;
+    let relation = || {
+        stmt.relation
+            .as_ref()
+            .map(Into::into)
+            .ok_or_else(|| SQLError::Internal("REINDEX requires a relation".into()))
+    };
+    let database = || (!stmt.name.is_empty()).then(|| stmt.name.clone());
+    let target = match stmt.kind() {
+        Kind::ReindexObjectIndex => ReindexTarget::Index(relation()?),
+        Kind::ReindexObjectTable => ReindexTarget::Table(relation()?),
+        Kind::ReindexObjectSchema => ReindexTarget::Schema(stmt.name.clone()),
+        Kind::ReindexObjectSystem => ReindexTarget::System { name: database() },
+        Kind::ReindexObjectDatabase => ReindexTarget::Database { name: database() },
+        Kind::Undefined => return Err(SQLError::Internal("invalid REINDEX target".into())),
+    };
+    let options = maintenance_options(&stmt.params)?;
+    Ok(Statement::Reindex(crate::maintenance::reindex_options(
+        target, options,
+    )?))
+}
+
 pub(super) fn compile_cluster(stmt: &pg_query::protobuf::ClusterStmt) -> Result<Statement> {
     let options = maintenance_options(&stmt.params)?;
     Ok(Statement::Cluster(crate::ast::ClusterStmt {

@@ -72,6 +72,9 @@ pub struct IndexDefinition {
     pub nulls_not_distinct: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub clustered: bool,
+    /// A new index starts with its own OID as the storage address. REINDEX changes storage without changing the index's identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_node: Option<std::num::NonZeroU32>,
 }
 
 impl IndexDefinition {

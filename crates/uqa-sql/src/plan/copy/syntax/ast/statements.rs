@@ -324,6 +324,7 @@ syntax_enum!(observe crate::ast::Statement {
     AnalyzeWithOptions { targets, skip_locked },
     Vacuum(value0),
     Cluster(value0),
+    Reindex(value0),
     LockTable(value0),
     Truncate { tables, cascade, restart_identity },
     Transaction(value0),
@@ -437,6 +438,14 @@ syntax_enum!(observe crate::ast::VacuumOptionValue {
 });
 
 syntax_struct!(observe crate::ast::ClusterStmt { relation, index, verbose });
+syntax_enum!(observe crate::ast::ReindexTarget {
+    Index(value0),
+    Table(value0),
+    Schema(value0),
+    Database { name },
+    System { name }
+});
+syntax_struct!(observe crate::ast::ReindexStmt { target, concurrently, verbose, tablespace });
 syntax_struct!(observe crate::ast::VacuumStmt { options, targets });
 
 syntax_struct!(observe crate::ast::VacuumTarget {

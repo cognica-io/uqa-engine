@@ -62,7 +62,7 @@ pub fn current_user_oid() -> i64 {
 }
 
 pub fn current_user_name() -> &'static str {
-    "uqa"
+    uqa_core::catalog_role::INITIAL_ROLE_NAME
 }
 
 #[cfg(test)]

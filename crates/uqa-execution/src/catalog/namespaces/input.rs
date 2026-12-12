@@ -247,7 +247,7 @@ async fn select(
     let mut explicit = ProductionVec::new(*control);
     for name in resolution.search_path() {
         source.checkpoint(control).await?;
-        let name = if name == "pg_temp" {
+        let name = if name == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
             &resolution.temporary_schema
         } else {
             name

@@ -129,7 +129,7 @@ impl crate::schema::indexes::unique_build::IndexKeyDescription for ConstraintCon
         // PostgreSQL builds indexes under RestrictSearchPath; diagnostic type
         // names therefore qualify user schemas even when the caller sees them.
         let mut resolution = diagnostics.catalog.session.relation_name_resolution();
-        resolution.search_path = vec!["pg_catalog".into(), "pg_temp".into()];
+        resolution.search_path = uqa_sql::catalog::resolution::restricted_search_path();
         render_index_key(diagnostics.catalog, &resolution, keys, key_types, values).map(Some)
     }
 }
