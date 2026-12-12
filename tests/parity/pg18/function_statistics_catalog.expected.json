@@ -727,6 +727,22 @@
       "id": "grant"
     },
     {
+      "sql": "GRANT SET ON PARAMETER track_functions TO stats_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_tracking"
+    },
+    {
       "sql": "SET ROLE stats_reader",
       "command_tags": [
         "SET"
@@ -767,6 +783,62 @@
       "id": "allowed"
     },
     {
+      "sql": "SET track_functions='all'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "enable_tracking"
+    },
+    {
+      "sql": "SHOW track_functions",
+      "command_tags": [
+        "SHOW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "track_functions"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "all"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "show_tracking"
+    },
+    {
+      "sql": "RESET track_functions",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_tracking"
+    },
+    {
       "sql": "RESET ROLE",
       "command_tags": [
         "RESET"
@@ -797,6 +869,22 @@
       ],
       "notices": [],
       "id": "revoke"
+    },
+    {
+      "sql": "REVOKE SET ON PARAMETER track_functions FROM stats_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_tracking"
     },
     {
       "sql": "DROP ROLE stats_reader",

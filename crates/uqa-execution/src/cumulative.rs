@@ -124,6 +124,11 @@ impl SessionStatistics {
             }
         }
         self.clear_snapshot();
+    }
+
+    /// Publish at the end of a client request outside a transaction. A procedure may
+    /// finish several transactions before its outer call has finished charging time.
+    pub fn report_idle(&self, database: &DatabaseStatistics) {
         self.report(database, Instant::now(), false);
     }
 

@@ -344,9 +344,9 @@
       "id": "pending"
     },
     {
-      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>0 AS timed FROM pg_catalog.pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY funcname",
+      "sql": "SELECT funcname,calls,total_time=self_time AS one_interval FROM pg_catalog.pg_stat_xact_user_functions WHERE schemaname='funcstat' AND funcname='recurse'",
       "command_tags": [
-        "SELECT 3"
+        "SELECT 1"
       ],
       "error": null,
       "results": [
@@ -354,32 +354,17 @@
           "columns": [
             "funcname",
             "calls",
-            "inclusive",
-            "timed"
+            "one_interval"
           ],
           "type_oids": [
             19,
             20,
-            16,
             16
           ],
           "rows": [
             [
-              "fill",
-              "1",
-              "t",
-              "t"
-            ],
-            [
               "recurse",
               "4",
-              "t",
-              "t"
-            ],
-            [
-              "run",
-              "1",
-              "t",
               "t"
             ]
           ]

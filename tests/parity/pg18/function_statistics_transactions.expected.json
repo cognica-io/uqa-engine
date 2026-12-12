@@ -1,0 +1,298 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA callstats",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE callstats.visible(phase text, xid_calls bigint, visible_calls bigint)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "SET track_functions='pl'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "track"
+    },
+    {
+      "sql": "CREATE PROCEDURE callstats.measured(k int) LANGUAGE plpgsql AS $$ DECLARE xc bigint; vc bigint; BEGIN IF k=0 THEN PERFORM pg_sleep(0.003); RETURN; END IF; CALL callstats.measured(k-1); PERFORM pg_stat_force_next_flush(); COMMIT; SELECT pg_stat_get_xact_function_calls('callstats.measured(int)'::regprocedure),pg_stat_get_function_calls('callstats.measured(int)'::regprocedure) INTO xc,vc; PERFORM pg_stat_force_next_flush(); ROLLBACK; INSERT INTO callstats.visible VALUES ('commit',xc,vc); INSERT INTO callstats.visible SELECT 'rollback',pg_stat_get_xact_function_calls('callstats.measured(int)'::regprocedure),pg_stat_get_function_calls('callstats.measured(int)'::regprocedure); END $$",
+      "command_tags": [
+        "CREATE PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "procedure"
+    },
+    {
+      "sql": "CALL callstats.measured(1)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT * FROM callstats.visible ORDER BY phase",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "phase",
+            "xid_calls",
+            "visible_calls"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "commit",
+              "1",
+              "0"
+            ],
+            [
+              "rollback",
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inside"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>0 AS elapsed,total_time=self_time AS single FROM pg_stat_user_functions WHERE schemaname='callstats'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "elapsed",
+            "single"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "measured",
+              "2",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outside"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>0 AS elapsed,total_time=self_time AS single FROM pg_stat_user_functions WHERE schemaname='callstats'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "elapsed",
+            "single"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "measured",
+              "2",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "DROP PROCEDURE callstats.measured(int)",
+      "command_tags": [
+        "DROP PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_procedure"
+    },
+    {
+      "sql": "DROP TABLE callstats.visible",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "DROP SCHEMA callstats",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_schema"
+    },
+    {
+      "sql": "RESET track_functions",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    }
+  ]
+}

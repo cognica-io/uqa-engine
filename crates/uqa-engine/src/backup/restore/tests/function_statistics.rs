@@ -102,7 +102,13 @@ fn restored_statistics_bindings_observe_only_the_new_database(#[case] provider: 
                 _ => panic!("unexpected call count"),
             };
             assert_eq!(count, Value::Int(previous + 1));
-            (names, access, value)
+            let added = names.contains(&Value::Str("added".into())).then(|| {
+                db.sql("SELECT tracked.added() AS result", &[])
+                    .unwrap()
+                    .rows[0]["result"]
+                    .clone()
+            });
+            (names, access, value, added)
         },
     );
     assert_eq!(
@@ -117,4 +123,6 @@ fn restored_statistics_bindings_observe_only_the_new_database(#[case] provider: 
     assert_eq!(changed.1, [true, false, true].map(Value::Bool));
     assert_eq!(initial.2, Value::Int(14));
     assert_eq!(changed.2, Value::Int(17));
+    assert_eq!(initial.3, None);
+    assert_eq!(changed.3, Some(Value::Int(5)));
 }

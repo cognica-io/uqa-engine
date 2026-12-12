@@ -142,7 +142,26 @@ FROM pg_catalog.pg_stat_progress_basebackup;
 
 ### Tracking function calls
 
-Set `track_functions` to `pl` to collect PL/pgSQL calls or to `all` to include executed SQL functions. The default is `none`. Changing the setting requires superuser privileges. A call eliminated by inlining has no execution to count. A strict function given a null argument returns without entering the function.
+Set `track_functions` to `pl` to collect PL/pgSQL calls or to `all` to include executed SQL functions. The default is `none`. A superuser or a role with `SET` on the parameter can change it. For example, `GRANT SET ON PARAMETER track_functions TO analyst` delegates that permission. Inlined SQL functions and strict functions that return early on null input do not enter the routine.
+
+`pg_catalog.pg_stat_xact_user_functions` shows calls the current session has yet to report. `pg_catalog.pg_stat_user_functions` shows published counters shared by sessions of the same open database in one process. Other processes maintain independent counters, even when they open the same database file. Both views return one row per tracked overload with statistics.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `funcid` | `oid` | The overload's `pg_proc` OID. Use `regprocedure` with the argument types to select an overload. |
+| `schemaname` | `name` | Schema containing the routine |
+| `funcname` | `name` | Routine name |
+| `calls` | `bigint` | Successful returns, including each recursive return |
+| `total_time` | `double precision` | Milliseconds including tracked callees. Overlapping recursive intervals count once. |
+| `self_time` | `double precision` | Milliseconds excluding time charged to tracked callees |
+
+For one overload, `pg_stat_get_function_calls(oid)`, `pg_stat_get_function_total_time(oid)` and `pg_stat_get_function_self_time(oid)` return the corresponding published columns. Use `pg_stat_get_xact_function_calls(oid)`, `pg_stat_get_xact_function_total_time(oid)` and `pg_stat_get_xact_function_self_time(oid)` for pending values. Each returns null when the requested entry is absent.
+
+The session reports completed calls when it becomes idle outside a transaction, normally at most once per second, and when it closes. `pg_stat_force_next_flush()` requests publication at the next such idle point. A procedure can commit or roll back and keep running. Its pending counts stay local until control returns to the client outside a transaction. Rolling back a data change leaves completed calls intact. If an outer routine raises an error, successful inner calls still count.
+
+With the default `stats_fetch_consistency = 'cache'`, repeated reads of the same published function counters use the first result in the transaction. Choose `none` for a new read each time, or `snapshot` to capture the published counters together on first access. `pg_stat_get_snapshot_timestamp()` returns the capture time of a complete snapshot and otherwise returns null. Call `pg_stat_clear_snapshot()` to release the current snapshot or cached results.
+
+`pg_stat_reset_single_function_counters(oid)` clears the published counts and times for one function. By default only superusers can execute it. The owner can grant `EXECUTE` to other roles. A reset leaves pending calls and existing readers' snapshots intact. Renaming a function or replacing its body preserves its counters. A committed drop retires them. Full and incremental backups preserve functions, stored queries and grants. Restored databases collect their own runtime statistics.
 
 ```sql execute
 SET track_functions = 'pl';
@@ -162,14 +181,6 @@ WHERE funcid = 'doubled(integer)'::regprocedure;
 DROP FUNCTION doubled(integer);
 RESET track_functions;
 ```
-
-`pg_stat_xact_user_functions` shows calls that the current session has yet to report. `pg_stat_user_functions` reads published counters shared by sessions of the database. Both views identify each overload by its `pg_proc` OID. Times are in milliseconds. `total_time` includes other functions called by the routine. `self_time` excludes time charged to those functions. Recursive calls increment the count at every return while their overlapping time contributes once.
-
-The session reports completed calls at transaction boundaries, normally at most once per second, and when the session closes. `pg_stat_force_next_flush()` requests publication at the next transaction end. Rolling back a data change does not undo the work a function already performed. If an outer routine raises an error, successful inner calls still count.
-
-With the default `stats_fetch_consistency = 'cache'`, repeated reads of the same published function counters use the first result in the transaction. Choose `none` for a new read each time, or `snapshot` to capture the published counters together on first access. `pg_stat_get_snapshot_timestamp()` returns the capture time of a complete snapshot and otherwise returns null. Call `pg_stat_clear_snapshot()` to release the current snapshot or cached results.
-
-`pg_stat_reset_single_function_counters(oid)` clears the published counts and times for one function. The owner can grant permission to execute it. A reset leaves pending calls and existing readers' snapshots intact. Renaming a function or replacing its body preserves its counters. A committed drop retires them. Full and incremental backups preserve functions, stored queries and grants. Restored databases collect their own runtime statistics.
 
 ### Inspecting session memory
 
