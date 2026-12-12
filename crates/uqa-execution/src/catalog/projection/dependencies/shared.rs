@@ -22,6 +22,7 @@ impl DependencyBuilder<'_> {
         self.record_shared_namespaces(database);
         self.record_shared_relations(database)?;
         self.record_policies(database);
+        self.record_owners_without_acl(database);
         self.record_shared_objects(database)?;
         self.record_shared_memberships()
     }
@@ -213,6 +214,25 @@ impl DependencyBuilder<'_> {
     }
 
     /// Sequences, enums, domains, composite types and routines. A composite type's relation records no owner of its own: `heap_create_with_catalog` leaves ownership to the row type.
+    fn record_owners_without_acl(&mut self, database: u32) {
+        let definitions = &self.catalog.snapshot().definitions;
+        let publications = definitions
+            .publications
+            .values()
+            .map(|p| (PUBLICATION_CLASS, p.oid, p.owner));
+        let triggers = definitions
+            .event_triggers
+            .values()
+            .map(|t| (EVENT_TRIGGER_CLASS, t.oid, t.owner));
+        for (class, oid, owner) in publications.chain(triggers) {
+            self.record_owned(
+                (database, ObjectAddress::whole(class, oid.get())),
+                owner,
+                [],
+            );
+        }
+    }
+
     fn record_shared_objects(&mut self, database: u32) -> Result<(), SQLError> {
         let catalog = self.catalog;
         let snapshot = catalog.snapshot();
@@ -231,23 +251,6 @@ impl DependencyBuilder<'_> {
             );
         }
         self.record_shared_types(database);
-        let publications = snapshot
-            .definitions
-            .publications
-            .values()
-            .map(|p| (PUBLICATION_CLASS, p.oid, p.owner));
-        let triggers = snapshot
-            .definitions
-            .event_triggers
-            .values()
-            .map(|t| (EVENT_TRIGGER_CLASS, t.oid, t.owner));
-        for (class, oid, owner) in publications.chain(triggers) {
-            self.record_owned(
-                (database, ObjectAddress::whole(class, oid.get())),
-                owner,
-                [],
-            );
-        }
         for (oid, security) in snapshot.definitions.builtin_routine_security.iter() {
             self.record_owned(
                 (database, ObjectAddress::whole(PROCEDURE_CLASS, *oid)),

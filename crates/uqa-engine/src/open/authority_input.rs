@@ -416,7 +416,7 @@ impl PersistentAuthorityInput {
         control.check()?;
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let durable = &engine.durable;
-        let next = match self {
+        Ok(AuthorityProgress::Pending(match self {
             Self::Begin(domains) => Self::begin_system_authority(engine, domains, limits, control)?,
             Self::System { mut input, domains } => match input.advance(1)? {
                 None => Self::System { input, domains },
@@ -512,7 +512,6 @@ impl PersistentAuthorityInput {
                 }
                 None => Self::Builtins { input, retained },
             },
-        };
-        Ok(AuthorityProgress::Pending(next))
+        }))
     }
 }
