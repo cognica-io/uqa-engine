@@ -11280,14 +11280,24 @@
       "package": "uqa-engine",
       "kind": "lib",
       "test": "statistics_publication_keeps_the_private_document_count_clean",
-      "cases": 2,
+      "cases": 12,
       "source": "crates/uqa-engine/src/table_storage/document_count/tests.rs",
       "capability": "Transaction-local data caches",
-      "workload": "Private INSERT/UPDATE after an explicit peer ANALYZE, then a peer row insert and rollback.",
+      "workload": "On SQLite native, SQLite KV and redb, publish ANALYZE from a second session before or after the first private write. Apply an INSERT or UPDATE, a peer insert and rollback.",
       "invariant": "Statistics-only commits preserve the clean exact count; real peer rows refresh it and rollback removes only local changes.",
       "case_names": [
-        "case_1_insert",
-        "case_2_update"
+        "case_1_insert::provider_1_Provider__SQLiteNative::private_write_1_false",
+        "case_1_insert::provider_1_Provider__SQLiteNative::private_write_2_true",
+        "case_1_insert::provider_2_Provider__SQLiteKeyValue::private_write_1_false",
+        "case_1_insert::provider_2_Provider__SQLiteKeyValue::private_write_2_true",
+        "case_1_insert::provider_3_Provider__Redb::private_write_1_false",
+        "case_1_insert::provider_3_Provider__Redb::private_write_2_true",
+        "case_2_update::provider_1_Provider__SQLiteNative::private_write_1_false",
+        "case_2_update::provider_1_Provider__SQLiteNative::private_write_2_true",
+        "case_2_update::provider_2_Provider__SQLiteKeyValue::private_write_1_false",
+        "case_2_update::provider_2_Provider__SQLiteKeyValue::private_write_2_true",
+        "case_2_update::provider_3_Provider__Redb::private_write_1_false",
+        "case_2_update::provider_3_Provider__Redb::private_write_2_true"
       ]
     },
     {

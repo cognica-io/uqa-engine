@@ -357,6 +357,17 @@ pub trait CatalogFacade: Send + Sync {
         Ok(None)
     }
 
+    /// A full catalog reload can retain a known document count when the last committed
+    /// document change of this table incarnation was already observed. An unknown
+    /// revision requires a fresh count.
+    fn table_data_commit(
+        &self,
+        _object: [u8; 16],
+        _generation: [u8; 16],
+    ) -> StorageBackendResult<Option<(crate::mvcc::DatabaseId, crate::mvcc::CommitSequence)>> {
+        Ok(None)
+    }
+
     /// Read selected catalog-record identities from one committed/private boundary, in request order and without loading table data. An outer `None` means this provider has no exact record tracking; an inner `None` means the selected record is absent. Callers must not interpret unavailable tracking as an unchanged object.
     fn record_revisions(
         &self,

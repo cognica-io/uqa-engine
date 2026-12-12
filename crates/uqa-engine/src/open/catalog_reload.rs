@@ -79,6 +79,15 @@ impl Engine {
         table_epoch: Option<u64>,
         registry_epoch: Option<u64>,
     ) -> StorageBackendResult<()> {
+        self.reload_catalog_on_view(table_epoch, registry_epoch, None)
+    }
+
+    pub(super) fn reload_catalog_on_view(
+        &self,
+        table_epoch: Option<u64>,
+        registry_epoch: Option<u64>,
+        previous: Option<&uqa_storage::key_value::KeyValueReadRevision>,
+    ) -> StorageBackendResult<()> {
         let reload = CatalogReload::begin(self)?;
         if registry_epoch.is_some() && self.storage.catalog.is_some() {
             self.clear_persistent_table_bindings_for_catalog_reload();
@@ -89,6 +98,16 @@ impl Engine {
         }
         if let Some(epoch) = registry_epoch {
             self.reload_catalog_registries(epoch)?;
+        }
+        if let (Some(view), Some(tables), Some(catalog)) =
+            (previous, &reload.tables, &self.storage.catalog)
+        {
+            for (name, prior) in tables.tables().iter() {
+                let table = self.storage.tables.read().get(name).cloned();
+                if let Some(table) = table {
+                    table.inherit_document_count(prior, catalog.as_ref(), view)?;
+                }
+            }
         }
         reload.commit();
         Ok(())

@@ -345,6 +345,11 @@ impl Engine {
                 )
             })
         });
+        let data_base = previous_view.as_ref().filter(|previous| {
+            read_view
+                .as_ref()
+                .is_some_and(|current| current.retains_table_data_base(previous))
+        });
         // A failed partial restoration must not leave an older successful token eligible for reuse after undo.
         *self.epochs.seen_storage_read_view.lock() = None;
         if self.refresh_tracked_pinned_snapshot(
@@ -352,7 +357,7 @@ impl Engine {
             table_data_epoch,
             catalog_registry_epoch,
             committed_unchanged,
-            previous_view.as_ref(),
+            data_base,
             &mut before_refresh,
         )? {
             self.observe_read_view(read_view, stable_storage_version);
@@ -369,7 +374,11 @@ impl Engine {
             return Ok(());
         }
         before_refresh();
-        self.reload_catalog_snapshot(Some(table_catalog_epoch), Some(catalog_registry_epoch))?;
+        self.reload_catalog_on_view(
+            Some(table_catalog_epoch),
+            Some(catalog_registry_epoch),
+            data_base,
+        )?;
         // Newly restored table handles already include their statistics and
         // physical data snapshot. Do not decode the same statistics twice.
         self.epochs
