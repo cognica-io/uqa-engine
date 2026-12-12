@@ -131,3 +131,30 @@ fn malformed_authentication_fields_leave_subsequent_records_available() {
     }
     assert_eq!(rows[3].last(), Some(&Value::Null));
 }
+
+#[test]
+fn role_references_use_the_normalized_name_and_preserve_source_spelling() {
+    let name = "a".repeat(crate::catalog::name::MAX_BYTES);
+    let original = format!("{name}suffix");
+    let mut files = ServerConfigurationFiles::default();
+    files.settings = Some("settings".into());
+    files.insert(
+        "settings",
+        format!("role='{original}'\nsession_authorization='{original}'\n"),
+    );
+    let config = ServerConfiguration::from_files(&ServerInstallation::default(), &files).unwrap();
+    let rows = config.rows(ConfigurationView::FileSettings, |role| role == name);
+    assert_eq!(rows.indices().len(), 2);
+    for row in rows.iter() {
+        let fields = ConfigurationView::FileSettings
+            .fields()
+            .names
+            .iter()
+            .copied()
+            .zip(row)
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(fields["setting"], &Value::Str(original.clone()));
+        assert_eq!(fields["applied"], &Value::Bool(true));
+        assert_eq!(fields["error"], &Value::Null);
+    }
+}

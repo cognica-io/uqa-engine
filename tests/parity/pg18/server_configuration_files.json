@@ -499,5 +499,22 @@
       [],
       []
     ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "local all all trust\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusports=\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusidentifiers=\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusidentifiers= radiusports=\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=\nhost all all all radius radiusservers= radiussecrets=x\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":1,"rule_number":1},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=x","radiusports="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":2,"rule_number":2},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=x","radiusidentifiers="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":3,"rule_number":3},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=x","radiusidentifiers=","radiusports="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":4,"rule_number":4},
+        {"type":null,"error":"authentication method \"radius\" requires argument \"radiussecrets\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":5,"rule_number":null},
+        {"type":null,"error":"authentication method \"radius\" requires argument \"radiusservers\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":6,"rule_number":null}
+      ],
+      []
+    ]
   }
 ]

@@ -1613,6 +1613,232 @@
       "id": "back_to_owner"
     },
     {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_config,pg_catalog.pg_file_settings,pg_catalog.pg_hba_file_rules,pg_catalog.pg_ident_file_mappings FROM config_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_views"
+    },
+    {
+      "sql": "SET ROLE config_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "functions_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_config_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_config",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_config_still_restricted"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_show_all_file_settings() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sourcefile",
+            "sourceline",
+            "seqno",
+            "name",
+            "setting",
+            "applied",
+            "error"
+          ],
+          "type_oids": [
+            25,
+            23,
+            23,
+            25,
+            25,
+            16,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_file_settings_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_file_settings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_file_settings_still_restricted"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rule_number",
+            "file_name",
+            "line_number",
+            "type",
+            "database",
+            "user_name",
+            "address",
+            "netmask",
+            "auth_method",
+            "options",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            1009,
+            1009,
+            25,
+            25,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_hba_file_rules_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_hba_file_rules",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_hba_file_rules_still_restricted"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings() LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "map_number",
+            "file_name",
+            "line_number",
+            "map_name",
+            "sys_name",
+            "pg_username",
+            "error"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_ident_file_mappings_direct_only"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_ident_file_mappings",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "pg_ident_file_mappings_still_restricted"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish_functions_only"
+    },
+    {
       "sql": "DROP OWNED BY config_reader",
       "command_tags": [
         "DROP OWNED"

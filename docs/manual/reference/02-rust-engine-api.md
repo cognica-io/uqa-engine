@@ -331,7 +331,17 @@ Persistent DiskANN indexes use the database maintenance worker to prune covered 
 
 ## Publish server configuration
 
-Use `Engine::set_server_configuration` to replace the build paths and file records visible to [configuration queries](../sql/08-transactions-and-routines.md#inspecting-server-configuration). Each scan retains the snapshot it opened. Sessions created from the same engine share replacements.
+Construct a snapshot with `ServerConfiguration::from_files(&installation, &files)` and publish it with `engine.set_server_configuration(snapshot)`.
+
+Pass a `ServerInstallation` with the host's installation paths and a `ServerConfigurationFiles` with any of the `settings`, `overrides`, `hba` and `ident` roots. Register file contents with `insert` and empty include directories with `add_directory`. Includes resolve relative to the referring file within the supplied snapshot.
+
+`from_files` returns `std::io::Result<ServerConfiguration>`. The setter returns `()`. Read the published records through the [configuration views](../sql/08-transactions-and-routines.md#inspecting-server-configuration).
+
+Sessions created from the same engine share the new snapshot. Each scan retains the snapshot it opened. Publish a new snapshot when files change. The engine never opens these paths or reloads its session settings from them.
+
+Full and incremental backups retain stored views and access grants. The restored engine reads the destination host's build metadata and file snapshot. Source configuration files and secrets stay with the source host.
+
+A missing root returns an I/O error during construction. The views report errors within supplied files in their `error` columns.
 
 ```rust
 use uqa_engine::{Engine, ServerConfiguration, ServerConfigurationFiles, ServerInstallation};
@@ -346,10 +356,6 @@ db.set_server_configuration(snapshot);
 let result = db.sql("SELECT setting FROM pg_file_settings WHERE applied", &[])?;
 assert_eq!(result.rows.len(), 1);
 ```
-
-Supply `settings`, `overrides`, `hba` and `ident` roots as needed. Register file contents with `insert` and empty include directories with `add_directory`. Includes resolve relative to the referring file within the supplied snapshot. A missing root returns an error when constructing the snapshot. Errors inside files are available in the views. Publish a new snapshot when files change. The engine never opens these paths or reloads its session settings from them.
-
-Full and incremental backups retain stored views and access grants. The restored engine reads the destination host's build metadata and file snapshot. Source configuration files and secrets stay with the source host.
 
 ## Receive SQL notifications
 

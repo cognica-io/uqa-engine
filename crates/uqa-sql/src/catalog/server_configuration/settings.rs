@@ -72,40 +72,19 @@ pub(super) fn rows(files: &ServerConfigurationFiles) -> std::io::Result<Settings
             }
         }
     }
-    if entries.iter().all(|item| item.error.is_none()) {
-        validate(&mut entries);
-    }
     let mut roles = Vec::new();
+    if entries.iter().all(|item| item.error.is_none()) {
+        validate(&mut entries, &mut roles);
+    }
     let records = entries
         .into_iter()
         .enumerate()
-        .map(|(index, entry)| {
-            if entry.applied {
-                if let (Some(definition), Some((_, value))) =
-                    (entry.definition, entry.setting.as_ref())
-                {
-                    if matches!(
-                        definition.behavior,
-                        ParameterBehavior::Role | ParameterBehavior::SessionAuthorization
-                    ) && value != &definition.boot_setting()
-                    {
-                        let mut invalid = entry.clone();
-                        invalid.reject();
-                        roles.push(RoleSetting {
-                            index,
-                            role: value.clone(),
-                            rejected: invalid.values(index + 1).into(),
-                        });
-                    }
-                }
-            }
-            entry.values(index + 1)
-        })
+        .map(|(index, entry)| entry.values(index + 1))
         .collect();
     Ok(Settings { records, roles })
 }
 
-fn validate(entries: &mut [Entry<'_>]) {
+fn validate(entries: &mut [Entry<'_>], roles: &mut Vec<RoleSetting>) {
     for entry in entries.iter_mut() {
         if let Some((name, _)) = entry.setting {
             if entry.definition.is_none() && !valid_custom_name(name) {
@@ -117,7 +96,7 @@ fn validate(entries: &mut [Entry<'_>]) {
         return;
     }
     let mut seen = BTreeSet::new();
-    for entry in entries.iter_mut().rev() {
+    for (index, entry) in entries.iter_mut().enumerate().rev() {
         let Some((name, ref value)) = entry.setting else {
             continue;
         };
@@ -141,6 +120,19 @@ fn validate(entries: &mut [Entry<'_>]) {
             (_, ParameterBehavior::ClientEncoding) => {
                 parsed.is_ok_and(|v| crate::catalog::conversions::encoding_id(&v) >= 0)
             }
+            (_, ParameterBehavior::Role | ParameterBehavior::SessionAuthorization) => parsed
+                .is_ok_and(|role| {
+                    if role != boot {
+                        let mut invalid = entry.clone();
+                        invalid.reject();
+                        roles.push(RoleSetting {
+                            index,
+                            role,
+                            rejected: invalid.values(index + 1).into(),
+                        });
+                    }
+                    true
+                }),
             _ => parsed.is_ok(),
         };
         if !entry.applied {

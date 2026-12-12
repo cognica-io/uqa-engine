@@ -210,14 +210,19 @@ pub(super) fn parse(
     ))
 }
 
+fn required_option(method: Method, key: Key) -> String {
+    format!(
+        "authentication method \"{}\" requires argument \"{}\" to be set",
+        method.name(),
+        key.name()
+    )
+}
+
 fn require(options: &Options, method: Method, key: Key) -> Result<&str, String> {
-    options.get(&key).map(String::as_str).ok_or_else(|| {
-        format!(
-            "authentication method \"{}\" requires argument \"{}\" to be set",
-            method.name(),
-            key.name()
-        )
-    })
+    options
+        .get(&key)
+        .map(String::as_str)
+        .ok_or_else(|| required_option(method, key))
 }
 
 fn check_ldap(options: &Options) -> Result<(), String> {
@@ -253,7 +258,8 @@ fn check_radius(options: &Options) -> Result<bool, String> {
         (Key::RADIUSPorts, "ports"),
         (Key::RADIUSIdentifiers, "identifiers"),
     ] {
-        let value = if matches!(key, Key::RADIUSServers | Key::RADIUSSecrets) {
+        let required = matches!(key, Key::RADIUSServers | Key::RADIUSSecrets);
+        let value = if required {
             require(options, Method::RADIUS, key)?
         } else if let Some(value) = options.get(&key) {
             value
@@ -271,7 +277,10 @@ fn check_radius(options: &Options) -> Result<bool, String> {
         }
         let count = list.len();
         if count == 0 {
-            return Err(format!("list of RADIUS {kind} cannot be empty"));
+            if required {
+                return Err(required_option(Method::RADIUS, key));
+            }
+            continue;
         }
         if key == Key::RADIUSServers {
             servers = count;

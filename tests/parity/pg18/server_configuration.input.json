@@ -201,6 +201,50 @@
       "sql": "RESET ROLE"
     },
     {
+      "id": "revoke_views",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_config,pg_catalog.pg_file_settings,pg_catalog.pg_hba_file_rules,pg_catalog.pg_ident_file_mappings FROM config_reader"
+    },
+    {
+      "id": "functions_only",
+      "sql": "SET ROLE config_reader"
+    },
+    {
+      "id": "pg_config_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_config() LIMIT 0"
+    },
+    {
+      "id": "pg_config_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_config LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_show_all_file_settings() LIMIT 0"
+    },
+    {
+      "id": "pg_file_settings_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_file_settings LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules() LIMIT 0"
+    },
+    {
+      "id": "pg_hba_file_rules_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_hba_file_rules LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_direct_only",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings() LIMIT 0"
+    },
+    {
+      "id": "pg_ident_file_mappings_still_restricted",
+      "sql": "SELECT * FROM pg_catalog.pg_ident_file_mappings LIMIT 0"
+    },
+    {
+      "id": "finish_functions_only",
+      "sql": "RESET ROLE"
+    },
+    {
       "id": "cleanup",
       "sql": "DROP OWNED BY config_reader"
     },
