@@ -97,20 +97,29 @@ pub(super) fn security(
     }
 }
 
-pub(super) fn revision(
+/// A relation definition can absorb an ACL record on a heap rewrite. Its row
+/// keeps the same heap position until the next replacement. System overrides
+/// remain independent records for their entire lifetime.
+#[derive(PartialEq, Eq)]
+pub(super) enum GrantTuple {
+    Stored(uqa_core::TupleLocation),
+    System([u8; 16]),
+}
+
+pub(super) fn grant_tuple(
     context: &TableGrantContext<'_>,
     target: &ResolvedTableGrantTarget,
     column: Option<&str>,
-) -> Result<Option<[u8; 16]>, SQLError> {
+) -> Result<Option<GrantTuple>, SQLError> {
     if let Some(system) = system_target(target) {
-        return Ok(super::super::system_relations::tuple_revision(
-            context.system,
-            system,
-            column,
-        ));
+        return Ok(
+            super::super::system_relations::tuple_revision(context.system, system, column)
+                .map(GrantTuple::System),
+        );
     }
     Ok(security(context, target)?
         .security
-        .acl_revisions
-        .get(column))
+        .tuple_locations
+        .get(column)
+        .map(GrantTuple::Stored))
 }

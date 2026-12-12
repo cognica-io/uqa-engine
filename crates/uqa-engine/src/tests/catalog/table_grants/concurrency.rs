@@ -8,6 +8,22 @@
 
 use crate::tests::relation_lock_support::{after_tuple_wait, sessions, sql};
 use uqa_core::Value;
+use uqa_execution::row_locks::shared_objects::CatalogTupleKey;
+use uqa_sql::{catalog::VirtualRelation, SQLParam};
+
+fn attribute_lock_id(engine: &crate::Engine, relation: &str, column: &str) -> u64 {
+    let result = engine.sql("SELECT attrelid, attnum FROM pg_catalog.pg_attribute WHERE attrelid=$1::regclass AND attname=$2", &[SQLParam::Scalar(Value::Str(relation.into())),SQLParam::Scalar(Value::Str(column.into()))]).unwrap();
+    let [row] = result.rows.as_slice() else {
+        panic!("missing attribute {relation}.{column}");
+    };
+    let catalog = VirtualRelation::PgAttribute;
+    CatalogTupleKey::from_row(catalog, catalog.tuple_key_columns().unwrap(), row)
+        .unwrap()
+        .writable_row()
+        .unwrap()
+        .unwrap()
+        .1
+}
 
 #[test]
 fn ordinary_relation_acl_changes_wait_for_the_original_catalog_tuple() {
@@ -180,7 +196,10 @@ fn equal_acl_updates_and_grant_revoke_cycles_replace_the_catalog_tuple() {
             sql(&first, &format!("BEGIN; {holder}"));
             let oid = u64::try_from(oid).unwrap();
             let (catalog, key) = if attribute {
-                ("pg_catalog.pg_attribute", (oid << 16) | 1)
+                (
+                    "pg_catalog.pg_attribute",
+                    attribute_lock_id(&first, "t", "v"),
+                )
             } else {
                 ("pg_catalog.pg_class", oid)
             };
@@ -243,37 +262,28 @@ fn unrelated_acl_tuples_and_empty_attribute_updates_do_not_hold_each_other() {
 fn attribute_wait_refresh_only_visits_columns_that_follow_the_waited_tuple() {
     use crate::tests::relation_lock_support::after_tuple_wait_with_release;
     for provider in 0..3 {
-        for waiting_column in ["a", "b"] {
+        for wait_for_second in [false, true] {
             let (_directory, first, second) = sessions(provider);
             sql(&first, "CREATE ROLE reader; CREATE ROLE other; CREATE TABLE acl_columns(retired int, a int, b int); ALTER TABLE acl_columns DROP COLUMN retired; CREATE VIEW acl_view AS SELECT * FROM acl_columns; CREATE MATERIALIZED VIEW acl_mat AS SELECT * FROM acl_columns; CREATE SERVER remote FOREIGN DATA WRAPPER memory_fdw; CREATE FOREIGN TABLE acl_foreign(retired int, a int, b int) SERVER remote; ALTER FOREIGN TABLE acl_foreign DROP COLUMN retired");
             let mut second = second;
-            for relation in [
-                "acl_columns",
-                "acl_view",
-                "acl_mat",
-                "acl_foreign",
-                "pg_catalog.pg_class",
+            for (relation, [first_column, second_column]) in [
+                ("acl_columns", ["a", "b"]),
+                ("acl_view", ["a", "b"]),
+                ("acl_mat", ["a", "b"]),
+                ("acl_foreign", ["a", "b"]),
+                ("pg_catalog.pg_class", ["relname", "relnamespace"]),
             ] {
-                let (column, peer_column, attribute) = match (relation, waiting_column) {
-                    ("pg_catalog.pg_class", "a") => ("relname", "relnamespace", 2),
-                    ("pg_catalog.pg_class", _) => ("relnamespace", "relname", 3),
-                    ("acl_columns" | "acl_foreign", "a") => ("a", "b", 2),
-                    ("acl_columns" | "acl_foreign", _) => ("b", "a", 3),
-                    (_, "a") => ("a", "b", 1),
-                    _ => ("b", "a", 2),
+                let (column, peer_column) = if wait_for_second {
+                    (second_column, first_column)
+                } else {
+                    (first_column, second_column)
                 };
                 // System relations initially grant SELECT to PUBLIC; use UPDATE to isolate attribute grants.
                 sql(
                     &first,
                     &format!("GRANT UPDATE({column}) ON {relation} TO reader"),
                 );
-                let Value::Int(oid) = sql(
-                    &first,
-                    &format!("SELECT '{relation}'::regclass::oid AS oid"),
-                )
-                .rows[0]["oid"] else {
-                    panic!("missing relation OID")
-                };
+                let attribute = attribute_lock_id(&first, relation, column);
                 sql(
                     &first,
                     &format!("BEGIN; GRANT UPDATE({column}) ON {relation} TO other"),
@@ -284,7 +294,7 @@ fn attribute_wait_refresh_only_visits_columns_that_follow_the_waited_tuple() {
                     second,
                     &format!("REVOKE UPDATE ON {relation} FROM reader"),
                     "pg_catalog.pg_attribute",
-                    (u64::try_from(oid).unwrap() << 16) | attribute,
+                    attribute,
                     || {
                         sql(
                             &peer,
@@ -295,7 +305,7 @@ fn attribute_wait_refresh_only_visits_columns_that_follow_the_waited_tuple() {
                 );
                 second = worker;
                 result.unwrap();
-                for (name, expected) in [(column, false), (peer_column, waiting_column == "b")] {
+                for (name, expected) in [(column, false), (peer_column, wait_for_second)] {
                     let row = sql(&second, &format!("SELECT has_column_privilege('reader', '{relation}', '{name}', 'UPDATE') AS allowed"));
                     assert_eq!(
                         row.rows[0]["allowed"],
@@ -350,7 +360,7 @@ fn drop_owned_locks_newly_dependent_column_grants_after_wait(#[case] provider: u
     let lock = holder
         .lock_row(
             "pg_catalog.pg_attribute",
-            (oid << 16) | 2,
+            attribute_lock_id(&holder, "t", "v"),
             LockStrength::ForNoKeyUpdate,
             LockWait::SkipLocked,
             "t.v",
@@ -367,4 +377,62 @@ fn drop_owned_locks_newly_dependent_column_grants_after_wait(#[case] provider: u
         .rows[0]["allowed"],
         Value::Bool(false)
     );
+}
+
+#[rstest::rstest]
+#[case::native_sqlite(0)]
+#[case::sqlite_key_value(1)]
+#[case::redb(2)]
+fn refreshing_after_a_heap_rewrite_keeps_the_granted_tuple(
+    #[case] provider: usize,
+    #[values(false, true)] column: bool,
+) {
+    use uqa_sql::ast::{LockStrength, LockWait};
+
+    let (_directory, holder, worker) = sessions(provider);
+    sql(
+        &worker,
+        "CREATE ROLE reader; GRANT MAINTAIN, SELECT(v) ON t TO reader",
+    );
+    sql(&worker, "VACUUM (FULL, ANALYZE) t");
+    let (catalog, id, statement) = if column {
+        (
+            "pg_catalog.pg_attribute",
+            attribute_lock_id(&holder, "t", "v"),
+            "REVOKE SELECT(v) ON t FROM reader",
+        )
+    } else {
+        let Value::Int(oid) = sql(&holder, "SELECT 't'::regclass::oid AS oid").rows[0]["oid"]
+        else {
+            panic!("missing relation OID");
+        };
+        (
+            "pg_catalog.pg_class",
+            u64::try_from(oid).unwrap(),
+            "REVOKE MAINTAIN ON t FROM reader",
+        )
+    };
+    sql(&holder, "BEGIN");
+    holder
+        .lock_row(
+            catalog,
+            id,
+            LockStrength::ForNoKeyUpdate,
+            LockWait::Block,
+            "t",
+        )
+        .unwrap();
+    // The catalog changes while REVOKE waits. Neither the lock nor the new table replaces t's ACL tuple.
+    let (worker, result) = after_tuple_wait(
+        &holder,
+        worker,
+        statement,
+        catalog,
+        id,
+        "CREATE TABLE unrelated(i int); COMMIT",
+    );
+    result.unwrap();
+    let grants=sql(&worker,"SELECT has_table_privilege('reader','t','MAINTAIN') AS maintenance, has_column_privilege('reader','t','v','SELECT') AS reads");
+    assert_eq!(grants.rows[0]["maintenance"], Value::Bool(column));
+    assert_eq!(grants.rows[0]["reads"], Value::Bool(!column));
 }

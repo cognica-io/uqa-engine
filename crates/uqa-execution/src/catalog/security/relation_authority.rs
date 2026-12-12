@@ -26,6 +26,7 @@ pub fn merge_private(
     if catalog.metadata_has_private_changes(&relation_acl::key(relation, None))? {
         latest.acl.clone_from(&current.acl);
         latest.acl_revisions.relation = current.acl_revisions.relation;
+        latest.tuple_locations.relation = current.tuple_locations.relation;
     }
     for (column, revision) in &current.acl_revisions.columns {
         if catalog.metadata_has_private_changes(&relation_acl::key(relation, Some(column)))? {
@@ -33,6 +34,14 @@ pub fn merge_private(
                 latest.column_acls.insert(column.clone(), acl.clone());
             } else {
                 latest.column_acls.remove(column);
+            }
+            if let Some(location) = current.tuple_locations.columns.get(column) {
+                latest
+                    .tuple_locations
+                    .columns
+                    .insert(column.clone(), *location);
+            } else {
+                latest.tuple_locations.columns.remove(column);
             }
             latest
                 .acl_revisions

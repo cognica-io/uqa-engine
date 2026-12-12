@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Fixed a spurious `tuple concurrently updated` error when `GRANT` or `REVOKE` waited across a catalog refresh after `VACUUM FULL`.
 - Refresh heap and index populations in `pg_class` after a rewrite. Preserve the rows visible to a repeatable-read transaction across heap rewrites.
 - Rebuild expression indexes after copying all rows during a full heap rewrite. Each index now sees the complete replacement heap.
 

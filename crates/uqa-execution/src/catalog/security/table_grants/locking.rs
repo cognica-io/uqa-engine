@@ -115,7 +115,7 @@ pub(super) fn lock_tuple(
     column: Option<&str>,
     attribute: i16,
 ) -> Result<(), SQLError> {
-    let before = authority::revision(context, target, column)?;
+    let before = authority::grant_tuple(context, target, column)?;
     let oid =
         u32::try_from(oid).map_err(|_| SQLError::Internal("invalid ACL relation OID".into()))?;
     let (catalog, doc_id) = if column.is_some() {
@@ -141,7 +141,7 @@ pub(super) fn lock_tuple(
         }
     }
     context.locks.refresh_after_wait()?;
-    if authority::revision(context, target, column)? != before {
+    if authority::grant_tuple(context, target, column)? != before {
         return Err(SQLError::Routine {
             sqlstate: "XX000".into(),
             message: "tuple concurrently updated".into(),
