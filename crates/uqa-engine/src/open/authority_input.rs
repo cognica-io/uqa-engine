@@ -14,6 +14,7 @@ use uqa_execution::{
         collations::CollationCatalogInput, domain::DomainRestoreState,
         event_triggers::persistence::EventTriggerCatalogInput,
         publications::persistence::PublicationCatalogInput,
+        replication_origins::persistence::ReplicationOriginCatalogInput,
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultACLInput,
@@ -77,6 +78,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     Publications {
         input: PublicationCatalogInput,
+        domains: DomainRestoreState,
+    },
+    ReplicationOrigins {
+        input: ReplicationOriginCatalogInput,
         domains: DomainRestoreState,
     },
     TextSearchDefinitions {
@@ -324,6 +329,31 @@ impl PersistentAuthorityInput {
             .write()
             .replace_durable(publications);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = ReplicationOriginCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.replication_origins.read().budget(),
+            control,
+        )?;
+        Ok(Self::ReplicationOrigins { input, domains })
+    }
+
+    fn read_replication_origins(
+        mut input: ReplicationOriginCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(replication_origins) = input.advance(1)? else {
+            return Ok(Self::ReplicationOrigins { input, domains });
+        };
+        engine
+            .durable
+            .replication_origins
+            .write()
+            .replace_durable(replication_origins);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let input = TextSearchCatalogInput::new(
             Arc::clone(catalog),
             limits,
@@ -486,6 +516,9 @@ impl PersistentAuthorityInput {
             }
             Self::Publications { input, domains } => {
                 Self::read_publications(input, domains, engine, limits, control)?
+            }
+            Self::ReplicationOrigins { input, domains } => {
+                Self::read_replication_origins(input, domains, engine, limits, control)?
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?

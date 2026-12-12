@@ -1,0 +1,887 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('pg_reserved')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42939",
+        "message": "replication origin name \"pg_reserved\" is reserved",
+        "detail": "Origin names \"any\", \"none\", and names starting with \"pg_\" are reserved.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "low"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('ANY')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42939",
+        "message": "replication origin name \"ANY\" is reserved",
+        "detail": "Origin names \"any\", \"none\", and names starting with \"pg_\" are reserved.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reserved"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('NoNe')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42939",
+        "message": "replication origin name \"NoNe\" is reserved",
+        "detail": "Origin names \"any\", \"none\", and names starting with \"pg_\" are reserved.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reserved2"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('PG_')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upper"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty_name"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('remote''side')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "quote"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('origin_ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "long"
+    },
+    {
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "PG_"
+            ],
+            [
+              "2",
+              ""
+            ],
+            [
+              "3",
+              "remote'side"
+            ],
+            [
+              "4",
+              "origin_ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('PG_')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleanup1"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleanup2"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('remote''side')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleanup3"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('origin_ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleanup4"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('source')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication origin \"source\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create(NULL),pg_replication_origin_oid(NULL),pg_replication_origin_drop(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create",
+            "pg_replication_origin_oid",
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            26,
+            26,
+            2278
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "strict"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observe"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "abort"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "again"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('source')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"pg_replication_origin_roname_index\"",
+        "detail": "Key (roname)=(source) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "conflict"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove"
+    },
+    {
+      "sql": "SAVEPOINT before_drop",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mark"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check_absent"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('sibling')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "replacement"
+    },
+    {
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "sibling"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inspect"
+    },
+    {
+      "sql": "ROLLBACK TO before_drop",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undone"
+    },
+    {
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "source"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "back"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "confirmed"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_final"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "drop_again"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish"
+    },
+    {
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty_after"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create(repeat('é',256))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "boundary"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create(repeat('é',256)||'x')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "54000",
+        "message": "replication origin name is too long",
+        "detail": "Replication origin names must be no longer than 512 bytes.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "oversize"
+    },
+    {
+      "sql": "SELECT octet_length(roname),pg_replication_origin_oid(roname)=roident FROM pg_replication_origin",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "octet_length",
+            "?column?"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "512",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "held"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop(repeat('é',256))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    }
+  ]
+}

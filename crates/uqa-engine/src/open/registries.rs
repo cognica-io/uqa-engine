@@ -135,6 +135,16 @@ impl Engine {
             .publications
             .write()
             .replace_durable(publications);
+        let replication_origins =
+            uqa_execution::catalog::replication_origins::persistence::restore(
+                catalog,
+                self.durable.replication_origins.read().budget(),
+                &self.runtime.cancellation,
+            )?;
+        self.durable
+            .replication_origins
+            .write()
+            .replace_durable(replication_origins);
         let configurations = uqa_execution::catalog::text_search::persistence::restore(
             catalog,
             self.durable.text_search_definitions.read().budget(),

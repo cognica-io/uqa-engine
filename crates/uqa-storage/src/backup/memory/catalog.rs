@@ -72,6 +72,7 @@ catalog_slots! {
     EventTriggers = 34,
     StatisticsObjects = 35,
     Publications = 36,
+    ReplicationOrigins = 37,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

@@ -10,8 +10,10 @@ pub(crate) const STORAGE_BYTES: usize = 64;
 pub(crate) const MAX_BYTES: usize = STORAGE_BYTES - 1;
 
 /// `PostgreSQL` reserves this prefix for system roles and schemas after identifier parsing.
+pub(crate) const RESERVED_PREFIX: &str = "pg_";
+
 pub(crate) fn is_reserved(name: &str) -> bool {
-    name.starts_with("pg_")
+    name.starts_with(RESERVED_PREFIX)
 }
 
 pub(crate) fn valid_stored_identifier(name: &str) -> bool {

@@ -34,6 +34,12 @@ use uqa_sql::{
     SQLError, ScalarExpr,
 };
 pub trait ScalarSession {
+    fn change_replication_origin(
+        &self,
+        change: crate::catalog::replication_origins::OriginChange,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Value, SQLError>;
     fn backend_process_id(&self) -> i32;
     fn blocking_pids(&self, process_id: i32) -> Result<Vec<i32>, SQLError>;
     fn notify(&self, channel: &str, payload: &str) -> Result<(), SQLError>;
@@ -176,11 +182,51 @@ fn backend_value(
     context: &ScalarFunctionContext<'_>,
     function: BackendFunction,
     arguments: &[Value],
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Value, SQLError> {
+    use crate::catalog::replication_origins::OriginChange;
     if let Some(stats) = context.catalog.session.statistics() {
         stats.backend_routine(function.entry().oid);
     }
     match function {
+        BackendFunction::CreateReplicationOrigin
+        | BackendFunction::DropReplicationOrigin
+        | BackendFunction::ReplicationOriginOID => {
+            let [value] = arguments else {
+                return Err(SQLError::BadArity {
+                    name: function.entry().name.into(),
+                    expected: "1".into(),
+                    actual: arguments.len(),
+                });
+            };
+            let name = match value {
+                Value::Null => return Ok(Value::Null),
+                Value::Str(name) => name,
+                _ => {
+                    return Err(SQLError::TypeMismatch(format!(
+                        "{} requires text",
+                        function.entry().name
+                    )))
+                }
+            };
+            let change = match function {
+                BackendFunction::CreateReplicationOrigin => OriginChange::Create,
+                BackendFunction::DropReplicationOrigin => OriginChange::Drop,
+                BackendFunction::ReplicationOriginOID => {
+                    let view = context.catalog.catalog_read_view();
+                    return Ok(view
+                        .snapshot()
+                        .definitions
+                        .replication_origins
+                        .get(name.as_str())
+                        .map_or(Value::Null, |id| Value::Int(i64::from(id.oid().get()))));
+                }
+                _ => unreachable!("replication origin function"),
+            };
+            context
+                .session
+                .change_replication_origin(change, name, control)
+        }
         BackendFunction::CurrentPID => {
             no_scalar_arguments(function.entry().name, arguments)?;
             Ok(Value::Int(i64::from(context.session.backend_process_id())))
@@ -271,7 +317,7 @@ fn catalog_scalar_value_with_control(
 ) -> Option<Result<Value, SQLError>> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
     if let Some(function) = BackendFunction::lookup(&lower) {
-        return Some(backend_value(context, function, arguments));
+        return Some(backend_value(context, function, arguments, control));
     }
     if let Some(function) = ObjectPrivilegeFunction::named(&lower) {
         return Some(object_privilege_value(
@@ -436,7 +482,7 @@ pub fn call_bound_builtin_with_control(
     }
     if let Some(uqa_sql::ast::FunctionDispatch::Backend(function)) = binding.dispatch {
         return Some(evaluate_catalog_arguments(arguments, control, |values| {
-            backend_value(context, function, values)
+            backend_value(context, function, values, control)
         }));
     }
     if let Some(uqa_sql::ast::FunctionDispatch::ObjectPrivilege(function)) = binding.dispatch {

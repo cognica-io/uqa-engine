@@ -1,0 +1,20 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "keys",
+      "sql": "SELECT oid,conname,contype,conindid,conkey::text FROM pg_catalog.pg_constraint WHERE conrelid='pg_catalog.pg_replication_origin'::regclass ORDER BY oid"
+    },
+    {
+      "id": "idx",
+      "sql": "SELECT c.oid,c.relname,c.relisshared,c.reltablespace,c.relfilenode,c.relkind FROM pg_class c WHERE c.oid BETWEEN 6000 AND 6002 ORDER BY c.oid"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT attrelid,attname,attnotnull,attstorage,attcollation,attlen,attalign FROM pg_attribute WHERE attrelid BETWEEN 6000 AND 6002 AND attnum>0 ORDER BY attrelid,attnum"
+    }
+  ]
+}

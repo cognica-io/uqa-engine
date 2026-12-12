@@ -1,0 +1,203 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT oid,conname,contype,conindid,conkey::text FROM pg_catalog.pg_constraint WHERE conrelid='pg_catalog.pg_replication_origin'::regclass ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "conname",
+            "contype",
+            "conindid",
+            "conkey"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "10257",
+              "pg_replication_origin_roident_not_null",
+              "n",
+              "0",
+              "{1}"
+            ],
+            [
+              "10258",
+              "pg_replication_origin_roiident_index",
+              "p",
+              "6001",
+              "{1}"
+            ],
+            [
+              "10259",
+              "pg_replication_origin_roname_index",
+              "u",
+              "6002",
+              "{2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "keys"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relisshared,c.reltablespace,c.relfilenode,c.relkind FROM pg_class c WHERE c.oid BETWEEN 6000 AND 6002 ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relisshared",
+            "reltablespace",
+            "relfilenode",
+            "relkind"
+          ],
+          "type_oids": [
+            26,
+            19,
+            16,
+            26,
+            26,
+            18
+          ],
+          "rows": [
+            [
+              "6000",
+              "pg_replication_origin",
+              "t",
+              "1664",
+              "0",
+              "r"
+            ],
+            [
+              "6001",
+              "pg_replication_origin_roiident_index",
+              "t",
+              "1664",
+              "0",
+              "i"
+            ],
+            [
+              "6002",
+              "pg_replication_origin_roname_index",
+              "t",
+              "1664",
+              "0",
+              "i"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "idx"
+    },
+    {
+      "sql": "SELECT attrelid,attname,attnotnull,attstorage,attcollation,attlen,attalign FROM pg_attribute WHERE attrelid BETWEEN 6000 AND 6002 AND attnum>0 ORDER BY attrelid,attnum",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attrelid",
+            "attname",
+            "attnotnull",
+            "attstorage",
+            "attcollation",
+            "attlen",
+            "attalign"
+          ],
+          "type_oids": [
+            26,
+            19,
+            16,
+            18,
+            26,
+            21,
+            18
+          ],
+          "rows": [
+            [
+              "6000",
+              "roident",
+              "t",
+              "p",
+              "0",
+              "4",
+              "i"
+            ],
+            [
+              "6000",
+              "roname",
+              "t",
+              "x",
+              "950",
+              "-1",
+              "i"
+            ],
+            [
+              "6001",
+              "roident",
+              "f",
+              "p",
+              "0",
+              "4",
+              "i"
+            ],
+            [
+              "6002",
+              "roname",
+              "f",
+              "x",
+              "950",
+              "-1",
+              "i"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "columns"
+    }
+  ]
+}

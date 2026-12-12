@@ -1,0 +1,128 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Shared origin identities are allocated under the catalog relation lock.
+//! The name index and the catalog tuple participate in the calling transaction.
+
+pub mod persistence;
+
+use super::named_tuples;
+use crate::row_locks::{
+    binding::{acquire_relation, RelationDefinitionSession},
+    shared_objects::{SharedCatalogLock, SharedObjectLockSession},
+    RelationLockMode,
+};
+use uqa_core::{memory::ProductionControl, Value};
+use uqa_sql::{
+    catalog::{
+        dependencies::REPLICATION_ORIGIN_CLASS,
+        replication_origins::{ReplicationOriginID, ReplicationOrigins, ORIGIN_NAME_INDEX},
+        VirtualRelation,
+    },
+    SQLError,
+};
+use uqa_storage::PersistentStorageSession;
+
+pub trait OriginRegistry: RelationDefinitionSession + SharedObjectLockSession {
+    fn origins(&self) -> ReplicationOrigins;
+    fn origin_storage(&self) -> Option<PersistentStorageSession>;
+    fn publish_origins(&self, next: ReplicationOrigins);
+}
+
+pub enum OriginChange {
+    Create,
+    Drop,
+}
+
+fn missing(name: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "42704".into(),
+        message: format!("replication origin \"{name}\" does not exist"),
+    }
+}
+
+impl OriginChange {
+    pub fn apply(
+        self,
+        registry: &impl OriginRegistry,
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Value, SQLError> {
+        control.check()?;
+        let mode = match self {
+            Self::Create => {
+                ReplicationOriginID::validate_creation(name)?;
+                RelationLockMode::Exclusive
+            }
+            Self::Drop => RelationLockMode::RowExclusive,
+        };
+        let _relation = acquire_relation(
+            registry,
+            &VirtualRelation::PgReplicationOrigin.qualified_name(),
+            mode,
+            false,
+        )?;
+        registry.refresh_shared_catalog()?;
+        let previous = match self {
+            Self::Create => None,
+            Self::Drop => {
+                let id = registry
+                    .origins()
+                    .get(name)
+                    .copied()
+                    .ok_or_else(|| missing(name))?;
+                let guard = registry.acquire_shared_catalog(
+                    SharedCatalogLock::Object {
+                        class_id: REPLICATION_ORIGIN_CLASS,
+                        oid: id.oid().get(),
+                    },
+                    RelationLockMode::AccessExclusive,
+                )?;
+                registry.refresh_shared_catalog()?;
+                guard.retain();
+                Some(id)
+            }
+        };
+        registry.prepare_definition_write()?;
+        let current = registry.origins();
+        let (next, result) = match previous {
+            Some(id) => {
+                if current.get(name) != Some(&id) {
+                    return Err(missing(name));
+                }
+                (
+                    named_tuples::changed(current, registry.origin_storage(), Some(name), None)?,
+                    Value::Void,
+                )
+            }
+            None => {
+                if current.get(name).is_some() {
+                    return Err(named_tuples::duplicate(
+                        ORIGIN_NAME_INDEX,
+                        format!("Key (roname)=({name}) already exists."),
+                    ));
+                }
+                let id = current
+                    .first_available(control)?
+                    .ok_or_else(|| SQLError::Routine {
+                        sqlstate: "54000".into(),
+                        message: "could not find free replication origin ID".into(),
+                    })?;
+                (
+                    named_tuples::changed(
+                        current,
+                        registry.origin_storage(),
+                        None,
+                        Some((name, id)),
+                    )?,
+                    Value::Int(i64::from(id.oid().get())),
+                )
+            }
+        };
+        registry.publish_origins(next);
+        Ok(result)
+    }
+}

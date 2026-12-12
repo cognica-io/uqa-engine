@@ -29,6 +29,15 @@ use uqa_storage::{
     CatalogFacade, PersistentStorageSession, StorageBackendError, StorageBackendResult,
 };
 
+pub(super) fn duplicate(index: &str, detail: String) -> SQLError {
+    SQLError::Diagnostic {
+        sqlstate: "23505".into(),
+        message: format!("duplicate key value violates unique constraint \"{index}\""),
+        detail: Some(detail),
+        hint: None,
+    }
+}
+
 type Registry<R> = DefinitionRegistry<<R as NamedRow>::Key, R>;
 
 /// The storage and physical addresses are common to named tuple catalogs. Each owner supplies its name and row codec.

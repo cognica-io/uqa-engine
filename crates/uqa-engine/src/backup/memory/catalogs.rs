@@ -66,6 +66,9 @@ pub(super) fn image(
         MemoryCatalogSlot::Publications => {
             sql_definition!(&source.catalogs.publications)
         }
+        MemoryCatalogSlot::ReplicationOrigins => {
+            sql_definition!(&source.catalogs.replication_origins)
+        }
         MemoryCatalogSlot::Routines => sql_definition!(&source.catalogs.sql_user_functions),
         MemoryCatalogSlot::Roles => sql_catalog!(&source.catalogs.roles),
         MemoryCatalogSlot::RoleMemberships => sql_catalog!(&source.catalogs.role_memberships),

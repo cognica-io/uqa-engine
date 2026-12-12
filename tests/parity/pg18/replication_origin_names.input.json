@@ -1,0 +1,168 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT pg_replication_origin_oid('source')"
+    },
+    {
+      "id": "low",
+      "sql": "SELECT pg_replication_origin_create('pg_reserved')"
+    },
+    {
+      "id": "reserved",
+      "sql": "SELECT pg_replication_origin_create('ANY')"
+    },
+    {
+      "id": "reserved2",
+      "sql": "SELECT pg_replication_origin_create('NoNe')"
+    },
+    {
+      "id": "upper",
+      "sql": "SELECT pg_replication_origin_create('PG_')"
+    },
+    {
+      "id": "empty_name",
+      "sql": "SELECT pg_replication_origin_create('')"
+    },
+    {
+      "id": "quote",
+      "sql": "SELECT pg_replication_origin_create('remote''side')"
+    },
+    {
+      "id": "long",
+      "sql": "SELECT pg_replication_origin_create('origin_ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo')"
+    },
+    {
+      "id": "check",
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "cleanup1",
+      "sql": "SELECT pg_replication_origin_drop('PG_')"
+    },
+    {
+      "id": "cleanup2",
+      "sql": "SELECT pg_replication_origin_drop('')"
+    },
+    {
+      "id": "cleanup3",
+      "sql": "SELECT pg_replication_origin_drop('remote''side')"
+    },
+    {
+      "id": "cleanup4",
+      "sql": "SELECT pg_replication_origin_drop('origin_ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo')"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT pg_replication_origin_drop('source')"
+    },
+    {
+      "id": "strict",
+      "sql": "SELECT pg_replication_origin_create(NULL),pg_replication_origin_oid(NULL),pg_replication_origin_drop(NULL)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "create",
+      "sql": "SELECT pg_replication_origin_create('source')"
+    },
+    {
+      "id": "observe",
+      "sql": "SELECT pg_replication_origin_oid('source')"
+    },
+    {
+      "id": "abort",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_replication_origin_oid('source')"
+    },
+    {
+      "id": "again",
+      "sql": "SELECT pg_replication_origin_create('source')"
+    },
+    {
+      "id": "conflict",
+      "sql": "SELECT pg_replication_origin_create('source')"
+    },
+    {
+      "id": "remove",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "mark",
+      "sql": "SAVEPOINT before_drop"
+    },
+    {
+      "id": "drop",
+      "sql": "SELECT pg_replication_origin_drop('source')"
+    },
+    {
+      "id": "check_absent",
+      "sql": "SELECT pg_replication_origin_oid('source')"
+    },
+    {
+      "id": "replacement",
+      "sql": "SELECT pg_replication_origin_create('sibling')"
+    },
+    {
+      "id": "inspect",
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "undone",
+      "sql": "ROLLBACK TO before_drop"
+    },
+    {
+      "id": "back",
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "confirmed",
+      "sql": "SELECT pg_replication_origin_oid('source')"
+    },
+    {
+      "id": "begin_final",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "drop_again",
+      "sql": "SELECT pg_replication_origin_drop('source')"
+    },
+    {
+      "id": "finish",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "empty_after",
+      "sql": "SELECT roident,roname FROM pg_catalog.pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "boundary",
+      "sql": "SELECT pg_replication_origin_create(repeat('é',256))"
+    },
+    {
+      "id": "oversize",
+      "sql": "SELECT pg_replication_origin_create(repeat('é',256)||'x')"
+    },
+    {
+      "id": "held",
+      "sql": "SELECT octet_length(roname),pg_replication_origin_oid(roname)=roident FROM pg_replication_origin"
+    },
+    {
+      "id": "cleanup",
+      "sql": "SELECT pg_replication_origin_drop(repeat('é',256))"
+    }
+  ]
+}

@@ -351,7 +351,10 @@ fn function_may_mutate_engine(
     } else {
         false
     };
-    let mutates_database_directly = cypher_mutates
+    let origin_write = crate::catalog::builtin_routines::BackendFunction::for_call(name, binding)
+        .is_some_and(crate::catalog::builtin_routines::BackendFunction::modifies_origin_catalog);
+    let mutates_database_directly = origin_write
+        || cypher_mutates
         || matches!(
             dispatch_name.as_ref(),
             "create_analyzer"

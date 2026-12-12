@@ -342,6 +342,21 @@ fn project_pg_metadata_rows(
         return view.rows(catalog, resolution, session);
     }
     Ok(match relation {
+        VirtualRelation::PgReplicationOrigin => {
+            use helpers::rows::{int_value, row, str_value};
+            catalog
+                .snapshot()
+                .definitions
+                .replication_origins
+                .iter()
+                .map(|(name, id)| {
+                    row([
+                        ("roident", int_value(i64::from(id.oid().get()))),
+                        ("roname", str_value(name)),
+                    ])
+                })
+                .collect()
+        }
         VirtualRelation::PgNamespace => build_pg_namespace(catalog)?,
         VirtualRelation::PgClass => build_pg_class(context, catalog, resolution)?,
         VirtualRelation::PgInherits => build_pg_inherits(catalog, resolution)?,

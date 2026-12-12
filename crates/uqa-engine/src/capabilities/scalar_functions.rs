@@ -8,15 +8,41 @@
 use crate::{Engine, TableState};
 use std::{collections::BTreeMap, sync::Arc};
 use uqa_core::DocId;
+use uqa_execution::catalog::replication_origins::{OriginChange, OriginRegistry};
 use uqa_execution::query::{
     model_training::{ModelTrainingContext, TrainedModels, TrainingTable, TrainingTables},
     scalar_functions::{ScalarFunctionContext, ScalarSession},
     scalar_projection::AnalyzerRevisions,
 };
 use uqa_ml::DeepModel;
+use uqa_sql::catalog::replication_origins::ReplicationOrigins;
 use uqa_sql::SQLError;
 use uqa_storage::{document_store::Document, StorageBackendResult};
+impl OriginRegistry for Engine {
+    fn origins(&self) -> ReplicationOrigins {
+        self.durable.replication_origins.read().clone()
+    }
+
+    fn origin_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
+        self.persistent_catalog_session()
+    }
+
+    fn publish_origins(&self, next: ReplicationOrigins) {
+        *self.durable.replication_origins.write() = next;
+        self.note_catalog_registry_changed();
+    }
+}
+
 impl ScalarSession for Engine {
+    fn change_replication_origin(
+        &self,
+        change: OriginChange,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::Value, SQLError> {
+        self.with_definition_publication(|engine| change.apply(engine, name, control))
+    }
+
     fn backend_process_id(&self) -> i32 {
         self.backend_process_id()
     }

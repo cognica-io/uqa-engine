@@ -74,6 +74,8 @@ pub const DATABASE_CLASS: u32 = 1262;
 pub const TABLESPACE_CLASS: u32 = 1213;
 /// `pg_subscription`.
 pub const SUBSCRIPTION_CLASS: u32 = 6100;
+/// `pg_replication_origin`.
+pub const REPLICATION_ORIGIN_CLASS: u32 = 6000;
 /// `pg_publication`.
 pub const PUBLICATION_CLASS: u32 = 6104;
 /// `pg_publication_rel`.

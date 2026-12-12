@@ -481,6 +481,26 @@ impl SystemKey {
             constraint: None,
             columns: &[SystemKeyColumn::new("prpubid")],
         },
+        Self {
+            relation: VirtualRelation::PgReplicationOrigin,
+            name: "pg_replication_origin_roiident_index",
+            bootstrap_heap_offsets: (192, 3217),
+            index_oid: 6001,
+            constraint: Some(SystemKeyConstraint::Primary(10258)),
+            columns: &[SystemKeyColumn::required(
+                "roident",
+                10257,
+                "pg_replication_origin_roident_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgReplicationOrigin,
+            name: super::super::replication_origins::ORIGIN_NAME_INDEX,
+            bootstrap_heap_offsets: (193, 3218),
+            index_oid: 6002,
+            constraint: Some(SystemKeyConstraint::Unique(10259)),
+            columns: &[SystemKeyColumn::new("roname")],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

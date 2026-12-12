@@ -30,6 +30,7 @@ use uqa_sql::catalog::{
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
     publications::{CapturedPublications, Publications},
     range_type::StoredRange,
+    replication_origins::{CapturedReplicationOrigins, ReplicationOrigins},
     shell_type::StoredShellType,
     statistics::{CapturedStatisticsObjects, StatisticsObjects},
     text_search::definitions::{CapturedTextSearchDefinitions, TextSearchDefinitions},
@@ -90,6 +91,7 @@ catalog_sources! {
     event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
     statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture;
     publications: Publications => CapturedPublications, Publications::capture;
+    replication_origins: ReplicationOrigins => CapturedReplicationOrigins, ReplicationOrigins::capture;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;
     collation_definitions: CollationDefinitions => CapturedCollationDefinitions, CollationDefinitions::capture;

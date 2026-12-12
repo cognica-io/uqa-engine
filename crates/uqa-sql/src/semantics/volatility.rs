@@ -187,13 +187,7 @@ fn normalized_builtin_volatility(
         return FunctionVolatility::from_catalog_code(entry.volatility)
             .expect("bootstrap procedure volatility");
     }
-    let backend = match binding {
-        Some(binding) => match binding.dispatch {
-            Some(crate::ast::FunctionDispatch::Backend(op)) => Some(op),
-            _ => None,
-        },
-        None => crate::catalog::builtin_routines::BackendFunction::lookup(identity),
-    };
+    let backend = crate::catalog::builtin_routines::BackendFunction::for_call(identity, binding);
     if let Some(op) = backend {
         return FunctionVolatility::from_catalog_code(op.entry().volatility)
             .expect("bootstrap procedure volatility");

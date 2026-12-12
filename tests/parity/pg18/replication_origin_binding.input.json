@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA local_sync"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION local_sync.pg_replication_origin_create(text) RETURNS oid LANGUAGE sql IMMUTABLE AS 'SELECT 104::oid'"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION local_sync.pg_replication_origin_create(integer) RETURNS oid LANGUAGE sql IMMUTABLE AS 'SELECT $1::oid'"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = local_sync,pg_catalog"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT pg_replication_origin_create('local'::text), pg_replication_origin_create(77)"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT pg_replication_origin_oid('local') IS NULL AS unregistered"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT pg_catalog.pg_replication_origin_create('local')"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT pg_replication_origin_oid('local')"
+    },
+    {
+      "id": "prepared",
+      "sql": "PREPARE lookup_origin(text) AS SELECT pg_catalog.pg_replication_origin_oid($1)"
+    },
+    {
+      "id": "exists",
+      "sql": "EXECUTE lookup_origin('local')"
+    },
+    {
+      "id": "drop",
+      "sql": "SELECT pg_replication_origin_drop('local')"
+    },
+    {
+      "id": "missing",
+      "sql": "EXECUTE lookup_origin('local')"
+    },
+    {
+      "id": "clear",
+      "sql": "DEALLOCATE lookup_origin"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident"
+    }
+  ]
+}

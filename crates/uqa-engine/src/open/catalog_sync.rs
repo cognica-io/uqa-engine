@@ -326,6 +326,13 @@ impl Engine {
                 &snapshot.publications,
             )?,
         );
+        snapshot.replication_origins = CatalogGeneration::new(
+            uqa_execution::catalog::replication_origins::persistence::merge_private(
+                catalog,
+                &current.replication_origins,
+                &snapshot.replication_origins,
+            )?,
+        );
         snapshot.collation_definitions =
             CatalogGeneration::new(uqa_execution::catalog::collations::merge_private(
                 catalog,

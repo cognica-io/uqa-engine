@@ -39,6 +39,7 @@ mod metadata;
 mod parameters;
 mod plans;
 mod publications;
+mod replication_origins;
 mod role_settings;
 mod roles;
 mod scalars;

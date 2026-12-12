@@ -57,7 +57,10 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
     if matches!(
         BackendFunction::by_oid(i64::from(oid)),
         Some(
-            BackendFunction::ResetFunctionCounters
+            BackendFunction::CreateReplicationOrigin
+                | BackendFunction::DropReplicationOrigin
+                | BackendFunction::ReplicationOriginOID
+                | BackendFunction::ResetFunctionCounters
                 | BackendFunction::ResetTableCounters
                 | BackendFunction::ResetDatabaseCounters
                 | BackendFunction::ResetShared
