@@ -21,7 +21,10 @@ pub trait IndexBuildProgress {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildEvent {
+    Phase { phase: Phase, index: i64 },
+    Lockers { total: i64, done: i64, pid: i32 },
     Scan { blocks: i64 },
+    ValidationHeap { blocks: i64 },
     Visited { blocks: i64 },
     Sort { tuples: i64 },
     Load { tuples: i64 },
@@ -39,6 +42,23 @@ impl BuildEvent {
         let fields = &mut record.parameters;
         let mut step = None;
         match self {
+            Self::Phase { phase, index } => {
+                fields[Parameter::LockersTotal as usize..=Parameter::IndexOID as usize].fill(0);
+                if matches!(phase, Phase::Build | Phase::ValidateScanIndex) {
+                    fields[Parameter::Subphase as usize..].fill(0);
+                }
+                fields[Parameter::Phase as usize] = phase as i64;
+                fields[Parameter::IndexOID as usize] = index;
+            }
+            Self::Lockers { total, done, pid } => {
+                fields[Parameter::LockersTotal as usize] = total;
+                fields[Parameter::LockersDone as usize] = done;
+                fields[Parameter::CurrentLockerPID as usize] = i64::from(pid);
+            }
+            Self::ValidationHeap { blocks } => {
+                fields[Parameter::BlocksTotal as usize] = blocks;
+                fields[Parameter::BlocksDone as usize] = 0;
+            }
             Self::Scan { blocks } => {
                 fields[Parameter::BlocksTotal as usize] = blocks;
                 fields[Parameter::BlocksDone as usize] = 0;

@@ -22,6 +22,7 @@ pub fn declaration(
         serde_json::from_str(&row.parameters_json)
             .map_err(|error| crate::SQLError::Internal(error.to_string()))?;
     Ok(CreateIndex {
+        mode: crate::ast::IndexBuildMode::Ordinary,
         key_collations: Vec::new(),
         attribute_names: definition.key_names,
         name: Some(row.relation.name.clone()),

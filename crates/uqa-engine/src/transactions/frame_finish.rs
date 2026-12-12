@@ -391,7 +391,7 @@ impl Engine {
             };
         let outer_notification_transaction = !stack.is_empty();
         stack.clear();
-        self.row_locks.release_session(self.session_id);
+        self.row_locks.release_transaction(self.session_id);
         if let Some(snapshot) = session_snapshot.as_ref() {
             self.restore_graph_transaction_overlay(snapshot);
         }
@@ -645,7 +645,7 @@ impl Engine {
             if let Err(error) = self.rollback_notification_state() {
                 cleanup_errors.push(format!("notification state restore: {error}"));
             }
-            self.row_locks.release_session(self.session_id);
+            self.row_locks.release_transaction(self.session_id);
         } else {
             self.row_locks
                 .release_mark_above(self.session_id, begin_lock_mark.saturating_sub(1));

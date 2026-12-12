@@ -11,10 +11,10 @@ use crate::ast::{
     AlterForeignServer, ClusterStmt, CreateForeignServer, CreateForeignTable, CreateIndex,
     CursorDirection, DeclareCursorStmt, DeferredCreateForeignTable, DiscardTarget, DropKind,
     DropStmt, FetchCursorStmt, ForeignOptionChange, ForeignServerVersion, GeneratedColumn,
-    GeneratedColumnKind, IndexColumnOrder, ReindexStmt, ReindexTarget, SetConstraintName,
-    Statement, TransactionCharacteristics, TransactionIsolationLevel, TransactionStmt,
-    TruncateTarget, UserMappingAction, UserMappingStmt, VacuumOption, VacuumOptionValue,
-    VacuumStmt, VacuumTarget,
+    GeneratedColumnKind, IndexBuildMode, IndexColumnOrder, ReindexStmt, ReindexTarget,
+    SetConstraintName, Statement, TransactionCharacteristics, TransactionIsolationLevel,
+    TransactionStmt, TruncateTarget, UserMappingAction, UserMappingStmt, VacuumOption,
+    VacuumOptionValue, VacuumStmt, VacuumTarget,
 };
 use uqa_core::memory::Produced;
 
@@ -61,7 +61,13 @@ stored_struct!(CreateForeignTable {
     if_not_exists: required,
 });
 
+stored_enum!(IndexBuildMode {
+    Ordinary,
+    Concurrent
+});
+
 stored_struct!(CreateIndex {
+    mode: defaulted,
     included_columns: defaulted,
     column_order: defaulted,
     predicate: defaulted,
@@ -441,7 +447,7 @@ stored_enum!(ReindexTarget {
 
 stored_struct!(ReindexStmt {
     target: required,
-    concurrently: required,
+    mode: required,
     verbose: required,
     tablespace: optional,
 });

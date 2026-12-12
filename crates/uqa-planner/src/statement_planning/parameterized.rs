@@ -36,7 +36,7 @@ pub(super) fn parameterized_access(
                     SQLError::Internal(format!("payload serialization failed: {error}"))
                 })?;
         // A parameter cannot establish a partial index's predicate at planning time.
-        if definition.predicate.is_some() {
+        if !definition.state.valid() || definition.predicate.is_some() {
             continue;
         }
         let keys = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&index.columns_json).map_err(

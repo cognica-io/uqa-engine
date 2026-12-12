@@ -144,7 +144,7 @@ fn failed_conditional_upgrade_preserves_modes_marks_and_does_not_report_a_deadlo
             .unwrap();
         assert_eq!(grant.acquisitions.len(), 1);
         assert_eq!(grant.acquisitions[0].mode, RowExclusive);
-        assert_eq!(grant.acquisitions[0].mark, 0);
+        assert_eq!(grant.acquisitions[0].transaction_mark, Some(0));
     }
     manager.release_session(2);
     assert!(manager

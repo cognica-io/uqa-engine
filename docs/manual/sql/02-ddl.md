@@ -975,6 +975,12 @@ SELECT pg_get_indexdef('active_email'::regclass) AS definition;
 
 The complete expression-type, type-change, predicate-implication, optimizer, operator-class, collation, concurrent-build, index-administration, and partition-index lifecycle matrices remain open compatibility work. Expression keys for access methods other than B-tree remain open compatibility bugs.
 
+### Concurrent index creation
+
+Use `CREATE INDEX CONCURRENTLY` to let other sessions write to the table during a build. Run it as a separate statement outside a transaction block. A concurrent build first registers an invalid index, waits for earlier writers, builds the keys and begins maintaining them on writes. After validation and the wait for older snapshots, the planner can use the index. A concurrent unique build can therefore report a conflict to another session before the build finishes.
+
+A cancelled or failed build can leave an invalid index. Inspect `pg_index.indisvalid` and `pg_index.indisready`. An index with `indisready` set still receives writes. Drop the invalid index or correct the data and run `REINDEX INDEX` on it. Temporary tables use an ordinary build. For partitioned tables, create the individual partition indexes concurrently and attach them to the parent.
+
 ## REINDEX
 
 Use `REINDEX INDEX` to rebuild a single index from the current table rows. Use `REINDEX TABLE` to rebuild every index on a table, including indexes that enforce constraints. The following example rebuilds an expression index and then all indexes on the same table.
@@ -992,7 +998,9 @@ An ordinary rebuild preserves the index OID, constraint links and clustering cho
 
 The caller needs `MAINTAIN` on the table. Index expressions and predicates run as the table owner with `search_path` set to `pg_catalog, pg_temp`. The original role and search path resume when the operation ends, including after an error.
 
-Use `REINDEX SCHEMA schema_name` or `REINDEX DATABASE` to rebuild indexes across multiple tables. These forms and rebuilds of partitioned targets run outside a transaction block and commit each heap separately. A failure on a later table leaves earlier commits in place. A single nonpartitioned index or table can be rebuilt inside a transaction.
+Use `REINDEX SCHEMA schema_name` or `REINDEX DATABASE` to rebuild indexes across multiple tables. These forms and rebuilds of partitioned targets run outside a transaction block and commit each heap separately. A failure on a later table leaves earlier commits in place. An ordinary rebuild of a single nonpartitioned index or table can run inside a transaction.
+
+Use `REINDEX INDEX CONCURRENTLY index_name` or `REINDEX TABLE CONCURRENTLY table_name` outside a transaction block to keep the original indexes available during the build. Each replacement receives its own OID and takes the original name, constraints and clustering designation. The table form skips invalid indexes with a warning. The index form can rebuild an invalid index directly. If the operation stops before the swap, the original index remains in place and the attempted replacement can remain visible under a name ending in `_ccnew`.
 
 ## CLUSTER
 

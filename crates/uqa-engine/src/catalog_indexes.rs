@@ -127,6 +127,11 @@ impl Engine {
                 &self.index_registry_context(),
                 name,
                 table,
+                if definition.state.ready() {
+                    crate::row_locks::RelationLockMode::Share
+                } else {
+                    crate::row_locks::RelationLockMode::ShareUpdateExclusive
+                },
             )?;
         let table = table_relation.qualified_name();
         if let crate::capabilities::RelationResolution::Found(_, kind) = self
@@ -157,7 +162,10 @@ impl Engine {
         )?;
         self.advance_command_visibility()
             .map_err(|error| StorageBackendError::backend("index statistics visibility", error))?;
-        self.record_built_index_statistics(&relation)
+        if definition.state.ready() {
+            self.record_built_index_statistics(&relation)?;
+        }
+        Ok(())
     }
 
     pub fn drop_catalog_index(&self, name: &str) -> StorageBackendResult<Option<CatalogIndexRow>> {

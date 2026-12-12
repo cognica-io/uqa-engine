@@ -51,9 +51,53 @@ impl super::collations::KeyCollations {
     }
 }
 
+/// Durable states of one index incarnation. During concurrent publication a live index can receive writes before it can answer reads. During retirement the same ordering is reversed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum IndexState {
+    Building,
+    Ready,
+    #[default]
+    Valid,
+    Dead,
+}
+
+impl IndexState {
+    pub const fn valid(&self) -> bool {
+        matches!(self, Self::Valid)
+    }
+
+    pub const fn ready(self) -> bool {
+        matches!(self, Self::Ready | Self::Valid)
+    }
+
+    pub const fn live(self) -> bool {
+        !matches!(self, Self::Dead)
+    }
+}
+
+impl From<IndexState> for u8 {
+    fn from(state: IndexState) -> Self {
+        state as Self
+    }
+}
+
+impl TryFrom<u8> for IndexState {
+    type Error = &'static str;
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        [Self::Building, Self::Ready, Self::Valid, Self::Dead]
+            .into_iter()
+            .find(|state| u8::from(*state) == value)
+            .ok_or("invalid index state")
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IndexDefinition {
+    #[serde(default, skip_serializing_if = "IndexState::valid")]
+    pub state: IndexState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<IndexCatalogIdentity>,
     #[serde(default, skip_serializing_if = "IndexRelationships::is_empty")]

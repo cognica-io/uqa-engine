@@ -404,6 +404,7 @@ pub fn prepare_index_definition(
         nulls_not_distinct: c.nulls_not_distinct,
         clustered: false,
         file_node: None,
+        state: crate::catalog::index::IndexState::Valid,
     })
 }
 

@@ -106,10 +106,10 @@ impl ObservedLock {
         }
     }
 
-    pub(super) fn transaction_wait(pid: i32, xid: u32, started: i64) -> Self {
+    pub(super) fn transaction_wait(pid: i32, xid: TransactionLockId, started: i64) -> Self {
         Self {
             pid,
-            target: LockTarget::Transaction(TransactionLockId::Assigned(xid)),
+            target: LockTarget::Transaction(xid),
             mode: RelationLockMode::Share,
             fastpath: false,
             wait_started: Some(started),

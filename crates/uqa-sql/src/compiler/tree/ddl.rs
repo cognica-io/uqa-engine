@@ -647,11 +647,7 @@ pub(in crate::compiler) fn compile_create_index(
         column_order.push(index_column_order(idx));
         columns.push(key);
     }
-    let name = if stmt.idxname.is_empty() {
-        None
-    } else {
-        Some(stmt.idxname.clone())
-    };
+    let name = (!stmt.idxname.is_empty()).then(|| stmt.idxname.clone());
     let mut options = Vec::new();
     let mut option_namespaces = Vec::new();
     for opt in &stmt.options {
@@ -697,6 +693,7 @@ pub(in crate::compiler) fn compile_create_index(
         labels.into_iter().chain(included_columns.iter().cloned()),
     );
     Ok(CreateIndex {
+        mode: stmt.concurrent.into(),
         attribute_names,
         key_collations,
         included_columns,

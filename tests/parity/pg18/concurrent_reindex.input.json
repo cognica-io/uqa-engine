@@ -1,0 +1,208 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE TABLE attempts(k int, v int)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO attempts VALUES (1,1),(2,2),(3,2)"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE UNIQUE INDEX CONCURRENTLY attempts_v ON attempts(v)"
+    },
+    {
+      "id": "bad_state",
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisunique,c.reltuples,c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
+    },
+    {
+      "id": "skip_invalid",
+      "sql": "REINDEX TABLE CONCURRENTLY attempts"
+    },
+    {
+      "id": "skip_still_invalid",
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisunique,c.reltuples,c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO attempts VALUES (4,2)"
+    },
+    {
+      "id": "again",
+      "sql": "REINDEX INDEX attempts_v"
+    },
+    {
+      "id": "repair",
+      "sql": "DELETE FROM attempts WHERE k>2"
+    },
+    {
+      "id": "ordinary",
+      "sql": "REINDEX INDEX attempts_v"
+    },
+    {
+      "id": "post",
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisunique,c.reltuples,c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
+    },
+    {
+      "id": "reject",
+      "sql": "INSERT INTO attempts VALUES (5,2)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "in_tx",
+      "sql": "CREATE INDEX CONCURRENTLY tr ON attempts(k)"
+    },
+    {
+      "id": "rb",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "successful",
+      "sql": "CREATE INDEX CONCURRENTLY attempts_k ON attempts(k)"
+    },
+    {
+      "id": "ids",
+      "sql": "CREATE TABLE old_indices AS SELECT indexrelid,indrelid FROM pg_index WHERE indrelid='attempts'::regclass"
+    },
+    {
+      "id": "cl",
+      "sql": "ALTER TABLE attempts CLUSTER ON attempts_k"
+    },
+    {
+      "id": "rebuild",
+      "sql": "REINDEX INDEX CONCURRENTLY attempts_k"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisclustered,c.oid IN (SELECT indexrelid FROM old_indices) AS original FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
+    },
+    {
+      "id": "tbl",
+      "sql": "REINDEX TABLE CONCURRENTLY attempts"
+    },
+    {
+      "id": "again_tbl",
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisclustered,c.oid IN (SELECT indexrelid FROM old_indices) AS original FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE attempts,old_indices"
+    },
+    {
+      "id": "parent_table",
+      "sql": "CREATE TABLE rebuilt(k int PRIMARY KEY, v int)"
+    },
+    {
+      "id": "parent_rows",
+      "sql": "INSERT INTO rebuilt VALUES(1,4),(2,4)"
+    },
+    {
+      "id": "referencing_table",
+      "sql": "CREATE TABLE child(k int REFERENCES rebuilt(k))"
+    },
+    {
+      "id": "referencing_row",
+      "sql": "INSERT INTO child VALUES (1)"
+    },
+    {
+      "id": "replace_constraint",
+      "sql": "REINDEX INDEX CONCURRENTLY rebuilt_pkey"
+    },
+    {
+      "id": "constraint_owners",
+      "sql": "SELECT c.relname,i.indisvalid,i.indisready,i.indislive,i.indisprimary,con.conname FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid LEFT JOIN pg_constraint con ON con.conindid=c.oid WHERE i.indrelid='rebuilt'::regclass ORDER BY c.relname,con.conname"
+    },
+    {
+      "id": "enforced",
+      "sql": "DELETE FROM rebuilt WHERE k=1"
+    },
+    {
+      "id": "drop_constraint_tables",
+      "sql": "DROP TABLE child,rebuilt"
+    },
+    {
+      "id": "temporary_table",
+      "sql": "CREATE TEMPORARY TABLE attempts (k int primary key, v int)"
+    },
+    {
+      "id": "temporary_rows",
+      "sql": "INSERT INTO attempts VALUES (1,2),(2,2)"
+    },
+    {
+      "id": "temporary_failure",
+      "sql": "CREATE UNIQUE INDEX CONCURRENTLY failed_temp ON attempts(v)"
+    },
+    {
+      "id": "temporary_after_failure",
+      "sql": "SELECT count(*) FROM pg_index WHERE indrelid='attempts'::regclass"
+    },
+    {
+      "id": "temporary_create",
+      "sql": "CREATE INDEX CONCURRENTLY temp_attempts ON attempts(v)"
+    },
+    {
+      "id": "temporary_before",
+      "sql": "CREATE TEMP TABLE previous_temp AS SELECT indexrelid FROM pg_index WHERE indrelid='attempts'::regclass"
+    },
+    {
+      "id": "temporary_replace",
+      "sql": "REINDEX TABLE CONCURRENTLY attempts"
+    },
+    {
+      "id": "temporary_identity",
+      "sql": "SELECT count(*) FROM pg_index WHERE indrelid='attempts'::regclass AND indexrelid in (SELECT indexrelid FROM previous_temp)"
+    },
+    {
+      "id": "temporary_cleanup",
+      "sql": "DROP TABLE attempts,previous_temp"
+    },
+    {
+      "id": "partition_parent",
+      "sql": "CREATE TABLE measurements(k int PRIMARY KEY,v text) PARTITION BY RANGE (k)"
+    },
+    {
+      "id": "partition_january",
+      "sql": "CREATE TABLE jan PARTITION OF measurements FOR VALUES FROM (1) TO (10)"
+    },
+    {
+      "id": "partition_february",
+      "sql": "CREATE TABLE feb PARTITION OF measurements FOR VALUES FROM (10) TO (20)"
+    },
+    {
+      "id": "partition_rows",
+      "sql": "INSERT INTO measurements VALUES(1,'one'),(12,'two')"
+    },
+    {
+      "id": "partition_reject",
+      "sql": "CREATE INDEX CONCURRENTLY val_unsupported ON measurements(v)"
+    },
+    {
+      "id": "partition_index",
+      "sql": "CREATE INDEX val_ok ON measurements(v)"
+    },
+    {
+      "id": "partition_replace_index",
+      "sql": "REINDEX INDEX CONCURRENTLY val_ok"
+    },
+    {
+      "id": "partition_replace_table",
+      "sql": "REINDEX TABLE CONCURRENTLY measurements"
+    },
+    {
+      "id": "partition_ownership",
+      "sql": "SELECT t.relname,i.indisprimary,i.indisvalid,h.relname AS heap FROM pg_index i JOIN pg_class t ON t.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('jan','feb','measurements') ORDER BY t.relname"
+    },
+    {
+      "id": "partition_cleanup",
+      "sql": "DROP TABLE measurements"
+    }
+  ]
+}

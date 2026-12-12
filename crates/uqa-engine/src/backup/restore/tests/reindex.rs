@@ -64,3 +64,75 @@ fn restore_rebuilt_index_storage_and_identity(#[case] provider: Provider) {
         assert_eq!(state["active"], Value::Int(0));
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restore_concurrent_index_publication_and_replacement(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE tracked(k int PRIMARY KEY, v int);
+                INSERT INTO tracked VALUES(1,4),(2,4);
+                CREATE TABLE linked(k int REFERENCES tracked(k));
+                INSERT INTO linked VALUES(1);
+                CREATE INDEX kept ON tracked(v);
+                CREATE INDEX removed ON tracked(k)",
+                &[],
+            )
+            .unwrap();
+            let error = db
+                .sql(
+                    "CREATE UNIQUE INDEX CONCURRENTLY attempted ON tracked(v)",
+                    &[],
+                )
+                .unwrap_err();
+            assert_eq!(error.sqlstate(), Some("23505"));
+        },
+        |db| {
+            db.sql("DROP INDEX removed; UPDATE tracked SET v=7 WHERE k=2", &[])
+                .unwrap();
+            db.sql("REINDEX INDEX CONCURRENTLY tracked_pkey", &[])
+                .unwrap();
+            db.sql("REINDEX INDEX attempted", &[]).unwrap();
+            db.sql(
+                "CREATE INDEX CONCURRENTLY added ON tracked((v*2)) WHERE v>5",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let row=db.sql("SELECT i.indisvalid, i.indisready, i.indislive,
+                to_regclass('tracked_pkey')::oid AS primary_id, to_regclass('kept')::oid AS kept_id,
+                to_regclass('removed') IS NOT NULL AS removed, to_regclass('added') IS NOT NULL AS added,
+                (SELECT count(*) FROM tracked WHERE v>5 AND (v*2)=14) AS matches,
+                (SELECT count(*) FROM pg_stat_progress_create_index) AS active
+                FROM pg_index i WHERE i.indexrelid='attempted'::regclass",&[]).unwrap().rows.remove(0);
+            let referenced = db.sql("DELETE FROM tracked WHERE k=1", &[]).unwrap_err();
+            assert_eq!(referenced.sqlstate(), Some("23503"));
+            db.sql("BEGIN", &[]).unwrap();
+            let insert = db.sql("INSERT INTO tracked VALUES(3,4)", &[]);
+            db.sql("ROLLBACK", &[]).unwrap();
+            if row["indisready"] == Value::Bool(true) {
+                assert_eq!(insert.unwrap_err().sqlstate(), Some("23505"));
+            } else {
+                insert.unwrap();
+            }
+            row
+        },
+    );
+    assert_ne!(initial["primary_id"], changed["primary_id"]);
+    assert_eq!(initial["kept_id"], changed["kept_id"]);
+    for (state, updated) in [(&initial, false), (&changed, true)] {
+        assert_eq!(state["indisvalid"], Value::Bool(updated));
+        assert_eq!(state["indisready"], Value::Bool(updated));
+        assert_eq!(state["indislive"], Value::Bool(true));
+        assert_eq!(state["removed"], Value::Bool(!updated));
+        assert_eq!(state["added"], Value::Bool(updated));
+        assert_eq!(state["matches"], Value::Int(i64::from(updated)));
+        assert_eq!(state["active"], Value::Int(0));
+    }
+}

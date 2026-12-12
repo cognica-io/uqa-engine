@@ -16,6 +16,7 @@ pub(crate) use uqa_execution::catalog::index::value::ValueIndexCache;
 use uqa_storage::ValueIndexKey;
 
 mod keys;
+mod rebuild;
 
 use crate::{SQLError, StorageBackendError, StorageBackendResult, TableState};
 
@@ -65,7 +66,7 @@ fn unqualified_relation_key(qualified: &str) -> Option<&str> {
 }
 
 impl crate::Engine {
-    fn persistent_value_index_backend(
+    pub(crate) fn persistent_value_index_backend(
         &self,
         table: &TableState,
     ) -> Option<&dyn uqa_storage::PersistentStorageBackend> {
@@ -590,36 +591,6 @@ impl crate::Engine {
     /// PRIMARY KEY / UNIQUE / catalog-btree policy.
     pub(crate) fn refresh_value_indexes_for_table(&self, table: &str) -> StorageBackendResult<()> {
         self.refresh_value_indexes_for_build(table, None)
-    }
-
-    /// Replace only the selected physical keys. The SQL uniqueness pass can already have installed a captured tuple projection.
-    pub(crate) fn rebuild_index_values(
-        &self,
-        row: &uqa_storage::CatalogIndexRow,
-        binding: &uqa_sql::catalog::index::IndexCatalogIdentity,
-        command: uqa_execution::schema::indexes::creation::IndexBuildCommand<'_>,
-    ) -> StorageBackendResult<()> {
-        let table = &row.table_name;
-        let state = self
-            .require_table(table)
-            .map_err(|error| StorageBackendError::backend("reindex table", error))?;
-        let captured = self.install_checked_index(row, binding, command)?;
-        let physical = self.physical_index_definitions()?;
-        let columns = state.columns.snapshot();
-        let mut fields = physical.fields_for_index(table, binding, &columns)?;
-        fields.retain(|field| Some(field) != captured.as_ref());
-        let key = physical.build_key(table, binding, &columns);
-        self.rebuild_value_indexes(
-            table,
-            &state,
-            &fields,
-            self.persistent_value_index_backend(&state),
-            key.as_ref().zip(command.progress),
-        )?;
-        let rows = self
-            .table_doc_count(table)
-            .map_err(|error| StorageBackendError::backend("reindex population", error))?;
-        self.record_index_populations(table, &state, rows, Some(binding.identity.object_id))
     }
 
     pub(crate) fn rebuild_rewritten_indexes(

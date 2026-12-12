@@ -72,7 +72,7 @@ fn check_transaction(in_block: bool, kind: &str) -> Result<(), SQLError> {
     }
     Ok(())
 }
-fn address(row: &CatalogIndexRow) -> Result<IndexCatalogIdentity, SQLError> {
+pub(crate) fn address(row: &CatalogIndexRow) -> Result<IndexCatalogIdentity, SQLError> {
     index_definition(row)
         .map_err(failed)?
         .catalog
@@ -136,6 +136,14 @@ fn check_table(
     Ok(())
 }
 
+fn index_lock(mode: RelationLockMode) -> RelationLockMode {
+    if mode == RelationLockMode::ShareUpdateExclusive {
+        mode
+    } else {
+        RelationLockMode::AccessExclusive
+    }
+}
+
 fn named_index(
     context: &IndexRegistryContext<'_>,
     analyze: &AnalyzeContext<'_>,
@@ -146,6 +154,7 @@ fn named_index(
     let row = bind_index_for_build(
         context.locks,
         mode,
+        index_lock(mode),
         || {
             let index = require_relation(context, name, RelationKind::Index)?;
             let catalog = context.publication.index_catalog();
@@ -185,7 +194,7 @@ fn table_indexes(
     context: &IndexRegistryContext<'_>,
     analyze: &AnalyzeContext<'_>,
     table: &str,
-    concurrent: bool,
+    mode: RelationLockMode,
     named: bool,
 ) -> Result<Plan, SQLError> {
     let rows = context.publication.index_catalog();
@@ -197,21 +206,30 @@ fn table_indexes(
     indexes.sort_unstable_by_key(|id| id.oid);
     let mut locked = Vec::new();
     for identity in indexes {
-        if let Some(row) = binding::index_identity(
-            context,
-            identity.object_id,
-            RelationLockMode::AccessExclusive,
-        )
-        .map_err(failed)?
+        if let Some(row) = binding::index_identity(context, identity.object_id, index_lock(mode))
+            .map_err(failed)?
         {
-            locked.push(row);
+            if mode == RelationLockMode::ShareUpdateExclusive
+                && !index_definition(&row).map_err(failed)?.state.valid()
+            {
+                analyze.notices.notice(
+                    SQLNotice::warning(format!(
+                        r#"skipping reindex of invalid index "{}.{}""#,
+                        row.relation.schema, row.relation.name
+                    ))
+                    .with_sqlstate("55000")
+                    .with_hint("Use DROP INDEX or REINDEX INDEX."),
+                );
+            } else {
+                locked.push(row);
+            }
         }
     }
     if named && locked.is_empty() {
         let local = RelationIdentity::from_legacy_name(table)
             .map_err(SQLError::Internal)?
             .name;
-        let reason = if concurrent {
+        let reason = if mode == RelationLockMode::ShareUpdateExclusive {
             "that can be reindexed concurrently"
         } else {
             "to reindex"
@@ -280,7 +298,7 @@ fn batch(
                     format!("must be owner of database {DATABASE_NAME}"),
                 ));
             }
-            if system && command.concurrently {
+            if system && command.mode.concurrent() {
                 return Err(error(
                     "0A000",
                     "cannot reindex system catalogs concurrently",
@@ -335,7 +353,7 @@ fn select(
     selected: Option<Selection>,
     in_block: bool,
 ) -> Result<Plan, SQLError> {
-    let mode = if command.concurrently {
+    let mode = if command.mode.concurrent() {
         RelationLockMode::ShareUpdateExclusive
     } else {
         RelationLockMode::Share
@@ -352,17 +370,16 @@ fn select(
             return Ok(Plan::Batch(Vec::new()));
         };
         if let Some(id) = selection.index {
-            let row = binding::index_identity(context, id, RelationLockMode::AccessExclusive)
-                .map_err(failed)?;
+            let row = binding::index_identity(context, id, index_lock(mode)).map_err(failed)?;
             return Ok(Plan::Rebuild(
                 row.filter(|row| row.table_name == table.name)
                     .into_iter()
                     .collect(),
             ));
         }
-        return table_indexes(context, analyze, &table.name, command.concurrently, false);
+        return table_indexes(context, analyze, &table.name, mode, false);
     }
-    if command.concurrently {
+    if command.mode.concurrent() {
         check_transaction(in_block, "CONCURRENTLY")?;
     }
     match &command.target {
@@ -382,7 +399,7 @@ fn select(
                 check_transaction(in_block, "TABLE")?;
                 return Ok(tables(analyze.catalog.descendants(&table)?));
             }
-            table_indexes(context, analyze, &table, command.concurrently, true)
+            table_indexes(context, analyze, &table, mode, true)
         }
         _ => batch(context, analyze, command, in_block),
     }
@@ -429,13 +446,14 @@ pub fn rebuild(
             ));
         }
     }
-    replace_storage(registry, rows)
+    replace_storage(registry, rows, true)
 }
 
 /// Each physical replacement consumes a fresh relation file number from the transaction's OID allocator. Logical addresses, constraint links and stored key identities do not move.
 fn replace_storage(
     registry: &IndexRegistryContext<'_>,
     rows: &[CatalogIndexRow],
+    revalidated: bool,
 ) -> uqa_storage::StorageBackendResult<()> {
     use crate::schema::indexes::references::PreparedIndexMetadata;
     use uqa_sql::schema::constraint_metadata::CatalogOidClass;
@@ -455,6 +473,9 @@ fn replace_storage(
             .ok_or_else(|| StorageBackendError::Other("invalid index file number".into()))?;
         let mut definition = index_definition(row)?;
         definition.file_node = Some(file);
+        if revalidated {
+            definition.state = uqa_sql::catalog::index::IndexState::Valid;
+        }
         let mut replacement = row.clone();
         replacement.definition_json = Some(serde_json::to_string(&definition)?);
         changed.push(replacement);
@@ -474,5 +495,5 @@ pub fn replace_table_storage(
         .filter(|row| row.table_name == table)
         .cloned()
         .collect::<Vec<_>>();
-    replace_storage(context, &rows)
+    replace_storage(context, &rows, false)
 }

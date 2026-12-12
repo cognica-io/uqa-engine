@@ -33,6 +33,7 @@ pub struct IndexMetadata<'a> {
     pub unique: bool,
     pub nulls_not_distinct: bool,
     pub clustered: bool,
+    pub state: crate::catalog::index::IndexState,
     pub file_node: Option<std::num::NonZeroU32>,
 }
 
@@ -66,6 +67,7 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
         "nulls_not_distinct",
         "clustered",
         "file_node",
+        "state",
     ]);
     let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
@@ -82,6 +84,12 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
             8 => result.nulls_not_distinct = json::boolean(value)?,
             9 => result.clustered = json::boolean(value)?,
             10 if value != "null" => result.file_node = Some(value.parse().map_err(|_| invalid())?),
+            11 => {
+                result.state = crate::catalog::index::IndexState::try_from(
+                    value.parse::<u8>().map_err(|_| invalid())?,
+                )
+                .map_err(|_| invalid())?;
+            }
             _ => {}
         }
     }

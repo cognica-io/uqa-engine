@@ -291,8 +291,7 @@ impl PhysicalIndexDefinitions {
         &'a self,
         table: &'a str,
     ) -> impl Iterator<Item = crate::maintenance::analyze::indexes::AnalyzeIndex<'a>> {
-        self.local_indexes(table)
-            .map(|binding| binding.index.for_analysis())
+        self.built_indexes(table, None)
     }
 
     /// Rebuild each catalog index in relation OID order. Multiple indexes may share a physical accelerator.
@@ -335,10 +334,34 @@ impl PhysicalIndexDefinitions {
         &'a self,
         table: &'a str,
     ) -> impl Iterator<Item = LocalIndex<'a>> + Clone {
+        self.declarations(table)
+            .filter(|binding| binding.index.definition.state.ready())
+    }
+
+    fn declarations<'a>(&'a self, table: &'a str) -> impl Iterator<Item = LocalIndex<'a>> + Clone {
         self.indexes
             .range((table.to_owned(), String::new())..)
             .take_while(move |((owner, _), _)| owner == table)
             .map(|((_, key), index)| LocalIndex { key, index })
+    }
+
+    /// A build measures its own new storage before other statements can maintain or scan the index.
+    pub fn built_indexes<'a>(
+        &'a self,
+        table: &'a str,
+        built: Option<[u8; 16]>,
+    ) -> impl Iterator<Item = crate::maintenance::analyze::indexes::AnalyzeIndex<'a>> {
+        self.declarations(table)
+            .filter(move |binding| match built {
+                Some(id) => binding
+                    .index
+                    .definition
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|catalog| catalog.identity.object_id == id),
+                None => binding.index.definition.state.ready(),
+            })
+            .map(|binding| binding.index.for_analysis())
     }
 
     fn selected_index(
@@ -551,6 +574,7 @@ mod comparison;
 pub mod hydration;
 pub mod rebuild;
 mod update;
+pub mod versions;
 
 #[cfg(test)]
 mod tests;

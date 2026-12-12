@@ -33,7 +33,7 @@ impl Engine {
                 committed.row_changes.iter().map(|change| change.pending),
             );
             drop(change_publication);
-            self.row_locks.release_session(self.session_id);
+            self.row_locks.release_transaction(self.session_id);
             let data_only = wrote_records
                 && self.epochs.table_data.dirty.load(Ordering::Acquire)
                 && !self.epochs.table_catalog.dirty.load(Ordering::Acquire)

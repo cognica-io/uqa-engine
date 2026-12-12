@@ -226,14 +226,14 @@ pub(crate) fn reindex_options(
 ) -> Result<crate::ast::ReindexStmt, SQLError> {
     let mut command = crate::ast::ReindexStmt {
         target,
-        concurrently: false,
+        mode: crate::ast::IndexBuildMode::Ordinary,
         verbose: false,
         tablespace: None,
     };
     for option in options {
         match option.name.as_str() {
             "verbose" => command.verbose = boolean_option(&option)?,
-            "concurrently" => command.concurrently = boolean_option(&option)?,
+            "concurrently" => command.mode = boolean_option(&option)?.into(),
             "tablespace" => {
                 command.tablespace = Some(match option.value {
                     Some(VacuumOptionValue::String(name)) => name,

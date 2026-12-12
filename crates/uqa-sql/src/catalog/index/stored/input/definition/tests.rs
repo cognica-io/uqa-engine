@@ -52,6 +52,7 @@ fn fixture() -> IndexDefinition {
         nulls_not_distinct: true,
         clustered: true,
         file_node: std::num::NonZeroU32::new(84219),
+        state: crate::catalog::index::IndexState::Ready,
     }
 }
 

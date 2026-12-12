@@ -30,6 +30,7 @@ mod names;
 mod owners;
 pub(super) mod partitions;
 mod recheck;
+pub(super) mod rotation;
 pub(super) mod schema;
 pub(crate) mod validation;
 
@@ -99,6 +100,17 @@ pub struct IndexRegistryContext<'a> {
 }
 
 impl IndexRegistryContext<'_> {
+    fn refresh(&self, table: &str, row: Option<&CatalogIndexRow>) -> StorageBackendResult<()> {
+        if let Some((row, command)) = row.zip(self.command) {
+            let binding = index_definition(row)?
+                .catalog
+                .ok_or_else(|| invalid("built index has no identity"))?;
+            self.publication.refresh_index_build(row, &binding, command)
+        } else {
+            self.publication.refresh_index_table(table)
+        }
+    }
+
     pub fn name_constraint_indexes(
         &self,
         table: &str,
@@ -201,7 +213,9 @@ impl IndexRegistryChange {
         }
         for row in &self.upserts {
             publication.persist_index(row, IndexPublicationKind::Definition)?;
-            tables.insert(row.table_name.clone());
+            if index_definition(row)?.state.ready() {
+                tables.insert(row.table_name.clone());
+            }
         }
         for row in self
             .physical_builds
@@ -215,16 +229,6 @@ impl IndexRegistryChange {
             state.publish_constraints(change.columns, change.constraints)?;
         }
         publication.publish_indexes(candidate);
-        let refresh = |table: &str, row: Option<&CatalogIndexRow>| {
-            if let Some((row, command)) = row.zip(context.command) {
-                let binding = index_definition(row)?
-                    .catalog
-                    .ok_or_else(|| invalid("built index has no identity"))?;
-                publication.refresh_index_build(row, &binding, command)
-            } else {
-                publication.refresh_index_table(table)
-            }
-        };
         // A partitioned index finishes after its own children. An attached index already owns its physical data.
         for step in partition_builds {
             let (table, index) = match step {
@@ -242,7 +246,7 @@ impl IndexRegistryChange {
                 builds::build(context, index)?;
             }
             if tables.remove(&table) {
-                refresh(&table, index.as_ref())?;
+                context.refresh(&table, index.as_ref())?;
             }
             if let Some(progress) = context.command.and_then(|command| command.progress) {
                 progress.report(BuildEvent::PartitionDone);
@@ -251,10 +255,12 @@ impl IndexRegistryChange {
         let root =
             root.and_then(|relation| self.upserts.iter().find(|row| &row.relation == relation));
         for table in tables {
-            refresh(&table, root.filter(|row| row.table_name == table))?;
+            context.refresh(&table, root.filter(|row| row.table_name == table))?;
         }
         for row in &self.upserts {
-            builds::rebind(context, row)?;
+            if index_definition(row)?.state.ready() {
+                builds::rebind(context, row)?;
+            }
         }
         Ok(())
     }

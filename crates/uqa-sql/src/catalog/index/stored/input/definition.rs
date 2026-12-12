@@ -69,6 +69,7 @@ impl<'a> Input<'a, '_> {
                 "nulls_not_distinct",
                 "clustered",
                 "file_node",
+                "state",
             ],
             [384, 384],
             |input, index, token| {
@@ -91,7 +92,8 @@ impl<'a> Input<'a, '_> {
                     7 => value.unique = boolean(token)?,
                     8 => value.nulls_not_distinct = boolean(token)?,
                     9 => value.clustered = boolean(token)?,
-                    _ => value.file_node = crate::ast::stored_input::optional(token)?,
+                    10 => value.file_node = crate::ast::stored_input::optional(token)?,
+                    _ => value.state = crate::ast::stored_input::number(token)?,
                 }
                 Ok(())
             },

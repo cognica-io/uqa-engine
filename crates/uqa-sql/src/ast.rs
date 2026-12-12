@@ -152,8 +152,33 @@ pub struct IndexColumnOrder {
     pub overrides_collation: bool,
 }
 
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IndexBuildMode {
+    #[default]
+    Ordinary,
+    Concurrent,
+}
+
+impl IndexBuildMode {
+    pub const fn concurrent(self) -> bool {
+        matches!(self, Self::Concurrent)
+    }
+}
+
+impl From<bool> for IndexBuildMode {
+    fn from(concurrent: bool) -> Self {
+        if concurrent {
+            Self::Concurrent
+        } else {
+            Self::Ordinary
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateIndex {
+    #[serde(default)]
+    pub mode: IndexBuildMode,
     #[serde(default)]
     pub included_columns: Vec<String>,
     #[serde(default)]
@@ -490,7 +515,7 @@ pub enum ReindexTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReindexStmt {
     pub target: ReindexTarget,
-    pub concurrently: bool,
+    pub mode: IndexBuildMode,
     pub verbose: bool,
     pub tablespace: Option<String>,
 }

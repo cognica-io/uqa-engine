@@ -307,6 +307,7 @@ async fn ownership_edges<W: Work + Send>(
                 || key
                     .index_identity
                     .is_some_and(|identity| identity != catalog.identity)
+                || !index.metadata.state.valid()
                 || !index.metadata.unique
                 || index.metadata.predicate.is_some()
                 || index.metadata.nulls_not_distinct != key.nulls_not_distinct

@@ -58,7 +58,7 @@ pub(super) struct BackendLocks {
     assigned: BTreeSet<u32>,
     /// A released savepoint can still be named in a row until the outer transaction ends.
     subtransactions: HashMap<u32, Subtransaction>,
-    pub(super) wait: Option<(u32, i64)>,
+    pub(super) wait: Option<(TransactionLockId, i64)>,
 }
 
 #[derive(Clone, Copy)]
@@ -92,13 +92,9 @@ impl BackendLocks {
         )
     }
 
-    pub(super) fn owns_xid(&self, xid: u32) -> bool {
-        self.assigned.contains(&xid)
-    }
-
-    pub(super) fn wait_for_xid(&mut self, xid: Option<u32>) {
-        if self.wait.map(|(current, _)| current) != xid {
-            self.wait = xid.map(|id| (id, uqa_core::clock_timestamp_micros()));
+    pub(super) fn wait_for_transaction(&mut self, target: Option<TransactionLockId>) {
+        if self.wait.map(|(current, _)| current) != target {
+            self.wait = target.map(|id| (id, uqa_core::clock_timestamp_micros()));
         }
     }
 
@@ -175,12 +171,8 @@ pub(super) fn native_claim(id: TransactionLockId) -> super::ByteClaim {
     row_claim(ClaimIdentity::Transaction(id), RowByte::Row, true)
 }
 
-pub(super) fn wait_claim(xid: u32) -> super::ByteClaim {
-    row_claim(
-        ClaimIdentity::Transaction(TransactionLockId::Assigned(xid)),
-        RowByte::Row,
-        false,
-    )
+pub(super) fn wait_claim(transaction: TransactionLockId) -> super::ByteClaim {
+    row_claim(ClaimIdentity::Transaction(transaction), RowByte::Row, false)
 }
 
 impl RowLockManager {
@@ -294,6 +286,44 @@ impl RowLockManager {
             session,
             TransactionLockId::Assigned(xid),
         ))
+    }
+
+    /// Wait for exactly the captured virtual transaction. A new transaction in the same backend cannot extend the wait.
+    pub(crate) fn wait_for_virtual_transaction(
+        &self,
+        session_id: u64,
+        transaction: VirtualTransactionId,
+        cancel: &uqa_core::CancellationToken,
+    ) -> Result<(), SQLError> {
+        let id = TransactionLockId::Virtual(transaction);
+        let started = std::time::Instant::now();
+        let wait = super::CrossWaitGuard::new(self.coordinator()?, session_id);
+        let result = (|| loop {
+            cancel.check_lock_wait(started)?;
+            if !self
+                .transaction_locks()?
+                .iter()
+                .any(|(_, held)| *held == id)
+            {
+                return Ok(());
+            }
+            let mut state = self.state.lock();
+            if let Some(backend) = state.backends.get_mut(&session_id) {
+                backend.wait_for_transaction(Some(id));
+            }
+            if wait.register(&mut state, Some(wait_claim(id)))? {
+                self.wake.notify_all();
+            } else {
+                self.wake.wait_for(
+                    &mut state,
+                    cancel.lock_wait_slice(started, super::WAIT_SLICE),
+                );
+            }
+        })();
+        if let Some(backend) = self.state.lock().backends.get_mut(&session_id) {
+            backend.wait_for_transaction(None);
+        }
+        result
     }
 
     /// Take the transaction part of the heavyweight lock snapshot across all live SQL backends.

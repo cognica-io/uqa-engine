@@ -38,8 +38,9 @@ pub(in crate::schema::indexes) fn new_physical_indexes(
     let mut builds = Vec::new();
     for row in rows.values() {
         let definition = index_definition(row)?;
-        if (definition.relationships.parent_index.is_some()
-            || stored_index_method(&row.index_type) == Some(&DISKANN))
+        if definition.state.ready()
+            && (definition.relationships.parent_index.is_some()
+                || stored_index_method(&row.index_type) == Some(&DISKANN))
             && !identities.contains(
                 &definition
                     .catalog

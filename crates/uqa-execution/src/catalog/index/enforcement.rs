@@ -44,7 +44,7 @@ pub fn enforced_keys_for_columns(
             continue;
         }
         let definition = index_definition(index)?;
-        if !definition.unique {
+        if !definition.state.ready() || !definition.unique {
             continue;
         }
         if let Some(owner) = definition.relationships.owning_constraint {

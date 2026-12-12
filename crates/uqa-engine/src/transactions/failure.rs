@@ -328,7 +328,7 @@ impl Engine {
         if let Some(mark) = keep_mark {
             self.row_locks.release_mark_above(self.session_id, mark);
         } else {
-            self.row_locks.release_session(self.session_id);
+            self.row_locks.release_transaction(self.session_id);
         }
     }
 }

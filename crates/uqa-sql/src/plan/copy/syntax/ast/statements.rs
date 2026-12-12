@@ -49,7 +49,9 @@ syntax_struct!(observe crate::ast::CreateForeignTable {
     if_not_exists
 });
 
+syntax_enum!(observe crate::ast::IndexBuildMode { Ordinary, Concurrent });
 syntax_struct!(observe crate::ast::CreateIndex {
+    mode,
     included_columns,
     column_order,
     predicate,
@@ -445,7 +447,7 @@ syntax_enum!(observe crate::ast::ReindexTarget {
     Database { name },
     System { name }
 });
-syntax_struct!(observe crate::ast::ReindexStmt { target, concurrently, verbose, tablespace });
+syntax_struct!(observe crate::ast::ReindexStmt { target, mode, verbose, tablespace });
 syntax_struct!(observe crate::ast::VacuumStmt { options, targets });
 
 syntax_struct!(observe crate::ast::VacuumTarget {

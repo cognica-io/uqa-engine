@@ -482,12 +482,12 @@ impl Engine {
             {
                 Ok(gate) => gate,
                 Err(error) => {
-                    self.row_locks.release_session(self.session_id);
+                    self.row_locks.release_transaction(self.session_id);
                     return Err(error);
                 }
             };
             if let Err(err) = backend.begin_transaction() {
-                self.row_locks.release_session(self.session_id);
+                self.row_locks.release_transaction(self.session_id);
                 return Err(Self::storage_tx_error("BEGIN", &err));
             }
             gate
@@ -510,7 +510,7 @@ impl Engine {
         snapshot.map_err(|error| {
             let original = before_refresh.unwrap_or_else(|| self.snapshot_session_state());
             let recovered = self.recover_failed_begin_refresh(backend.as_ref(), &original, error);
-            self.row_locks.release_session(self.session_id);
+            self.row_locks.release_transaction(self.session_id);
             recovered
         })
     }

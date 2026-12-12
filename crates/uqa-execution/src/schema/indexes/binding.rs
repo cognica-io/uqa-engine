@@ -22,6 +22,7 @@ pub(super) fn bind_index_and_table(
     bind_index_for_build(
         session,
         RelationLockMode::AccessExclusive,
+        RelationLockMode::AccessExclusive,
         resolve,
         validate,
     )
@@ -30,6 +31,7 @@ pub(super) fn bind_index_and_table(
 pub(crate) fn bind_index_for_build(
     session: &dyn RelationLockSession,
     heap_mode: RelationLockMode,
+    index_mode: RelationLockMode,
     mut resolve: impl FnMut() -> Result<Option<CatalogIndexRow>, SQLError>,
     mut validate: impl FnMut(&CatalogIndexRow) -> Result<(), SQLError>,
 ) -> Result<Option<CatalogIndexRow>, SQLError> {
@@ -50,7 +52,7 @@ pub(crate) fn bind_index_for_build(
         let index = acquire_relation(
             session,
             &current.relation.qualified_name(),
-            RelationLockMode::AccessExclusive,
+            index_mode,
             false,
         )?;
         session.refresh_after_wait()?;

@@ -680,7 +680,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                             | uqa_sql::plan::CommandPlan::Vacuum(_)
                             | uqa_sql::plan::CommandPlan::Cluster(_)
                             | uqa_sql::plan::CommandPlan::Reindex(_)
-                    )
+                    ) || matches!(command.as_ref(), uqa_sql::plan::CommandPlan::CreateIndex(index) if index.mode.concurrent())
             );
             let needs_implicit_transaction = !runs_outside_transaction
                 && (context.needs_storage_read_snapshot()

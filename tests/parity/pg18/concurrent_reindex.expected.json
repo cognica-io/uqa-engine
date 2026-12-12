@@ -1,0 +1,1057 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE attempts(k int, v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "setup"
+    },
+    {
+      "sql": "INSERT INTO attempts VALUES (1,1),(2,2),(3,2)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX CONCURRENTLY attempts_v ON attempts(v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"attempts_v\"",
+        "detail": "Key (v)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisunique,c.reltuples,c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisready",
+            "indisvalid",
+            "indislive",
+            "indisunique",
+            "reltuples",
+            "relpages"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            700,
+            23
+          ],
+          "rows": [
+            [
+              "attempts_v",
+              "f",
+              "f",
+              "t",
+              "t",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bad_state"
+    },
+    {
+      "sql": "REINDEX TABLE CONCURRENTLY attempts",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "55000",
+          "message": "skipping reindex of invalid index \"public.attempts_v\"",
+          "detail": null,
+          "hint": "Use DROP INDEX or REINDEX INDEX."
+        },
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "table \"attempts\" has no indexes that can be reindexed concurrently",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "skip_invalid"
+    },
+    {
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisunique,c.reltuples,c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisready",
+            "indisvalid",
+            "indislive",
+            "indisunique",
+            "reltuples",
+            "relpages"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            700,
+            23
+          ],
+          "rows": [
+            [
+              "attempts_v",
+              "f",
+              "f",
+              "t",
+              "t",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "skip_still_invalid"
+    },
+    {
+      "sql": "INSERT INTO attempts VALUES (4,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "REINDEX INDEX attempts_v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"attempts_v\"",
+        "detail": "Key (v)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "again"
+    },
+    {
+      "sql": "DELETE FROM attempts WHERE k>2",
+      "command_tags": [
+        "DELETE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repair"
+    },
+    {
+      "sql": "REINDEX INDEX attempts_v",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary"
+    },
+    {
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisunique,c.reltuples,c.relpages FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisready",
+            "indisvalid",
+            "indislive",
+            "indisunique",
+            "reltuples",
+            "relpages"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            700,
+            23
+          ],
+          "rows": [
+            [
+              "attempts_v",
+              "t",
+              "t",
+              "t",
+              "t",
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "post"
+    },
+    {
+      "sql": "INSERT INTO attempts VALUES (5,2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"attempts_v\"",
+        "detail": "Key (v)=(2) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "CREATE INDEX CONCURRENTLY tr ON attempts(k)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "CREATE INDEX CONCURRENTLY cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "in_tx"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rb"
+    },
+    {
+      "sql": "CREATE INDEX CONCURRENTLY attempts_k ON attempts(k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "successful"
+    },
+    {
+      "sql": "CREATE TABLE old_indices AS SELECT indexrelid,indrelid FROM pg_index WHERE indrelid='attempts'::regclass",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ids"
+    },
+    {
+      "sql": "ALTER TABLE attempts CLUSTER ON attempts_k",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cl"
+    },
+    {
+      "sql": "REINDEX INDEX CONCURRENTLY attempts_k",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rebuild"
+    },
+    {
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisclustered,c.oid IN (SELECT indexrelid FROM old_indices) AS original FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisready",
+            "indisvalid",
+            "indislive",
+            "indisclustered",
+            "original"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "attempts_k",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f"
+            ],
+            [
+              "attempts_v",
+              "t",
+              "t",
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "REINDEX TABLE CONCURRENTLY attempts",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tbl"
+    },
+    {
+      "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisclustered,c.oid IN (SELECT indexrelid FROM old_indices) AS original FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisready",
+            "indisvalid",
+            "indislive",
+            "indisclustered",
+            "original"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "attempts_k",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f"
+            ],
+            [
+              "attempts_v",
+              "t",
+              "t",
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "again_tbl"
+    },
+    {
+      "sql": "DROP TABLE attempts,old_indices",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "CREATE TABLE rebuilt(k int PRIMARY KEY, v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent_table"
+    },
+    {
+      "sql": "INSERT INTO rebuilt VALUES(1,4),(2,4)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent_rows"
+    },
+    {
+      "sql": "CREATE TABLE child(k int REFERENCES rebuilt(k))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "referencing_table"
+    },
+    {
+      "sql": "INSERT INTO child VALUES (1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "referencing_row"
+    },
+    {
+      "sql": "REINDEX INDEX CONCURRENTLY rebuilt_pkey",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replace_constraint"
+    },
+    {
+      "sql": "SELECT c.relname,i.indisvalid,i.indisready,i.indislive,i.indisprimary,con.conname FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid LEFT JOIN pg_constraint con ON con.conindid=c.oid WHERE i.indrelid='rebuilt'::regclass ORDER BY c.relname,con.conname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisvalid",
+            "indisready",
+            "indislive",
+            "indisprimary",
+            "conname"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            19
+          ],
+          "rows": [
+            [
+              "rebuilt_pkey",
+              "t",
+              "t",
+              "t",
+              "t",
+              "child_k_fkey"
+            ],
+            [
+              "rebuilt_pkey",
+              "t",
+              "t",
+              "t",
+              "t",
+              "rebuilt_pkey"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "constraint_owners"
+    },
+    {
+      "sql": "DELETE FROM rebuilt WHERE k=1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "update or delete on table \"rebuilt\" violates foreign key constraint \"child_k_fkey\" on table \"child\"",
+        "detail": "Key (k)=(1) is still referenced from table \"child\".",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "enforced"
+    },
+    {
+      "sql": "DROP TABLE child,rebuilt",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_constraint_tables"
+    },
+    {
+      "sql": "CREATE TEMPORARY TABLE attempts (k int primary key, v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary_table"
+    },
+    {
+      "sql": "INSERT INTO attempts VALUES (1,2),(2,2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary_rows"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX CONCURRENTLY failed_temp ON attempts(v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"failed_temp\"",
+        "detail": "Key (v)=(2) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "temporary_failure"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_index WHERE indrelid='attempts'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "temporary_after_failure"
+    },
+    {
+      "sql": "CREATE INDEX CONCURRENTLY temp_attempts ON attempts(v)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary_create"
+    },
+    {
+      "sql": "CREATE TEMP TABLE previous_temp AS SELECT indexrelid FROM pg_index WHERE indrelid='attempts'::regclass",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary_before"
+    },
+    {
+      "sql": "REINDEX TABLE CONCURRENTLY attempts",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary_replace"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_index WHERE indrelid='attempts'::regclass AND indexrelid in (SELECT indexrelid FROM previous_temp)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "temporary_identity"
+    },
+    {
+      "sql": "DROP TABLE attempts,previous_temp",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary_cleanup"
+    },
+    {
+      "sql": "CREATE TABLE measurements(k int PRIMARY KEY,v text) PARTITION BY RANGE (k)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_parent"
+    },
+    {
+      "sql": "CREATE TABLE jan PARTITION OF measurements FOR VALUES FROM (1) TO (10)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_january"
+    },
+    {
+      "sql": "CREATE TABLE feb PARTITION OF measurements FOR VALUES FROM (10) TO (20)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_february"
+    },
+    {
+      "sql": "INSERT INTO measurements VALUES(1,'one'),(12,'two')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_rows"
+    },
+    {
+      "sql": "CREATE INDEX CONCURRENTLY val_unsupported ON measurements(v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot create index on partitioned table \"measurements\" concurrently",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partition_reject"
+    },
+    {
+      "sql": "CREATE INDEX val_ok ON measurements(v)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_index"
+    },
+    {
+      "sql": "REINDEX INDEX CONCURRENTLY val_ok",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_replace_index"
+    },
+    {
+      "sql": "REINDEX TABLE CONCURRENTLY measurements",
+      "command_tags": [
+        "REINDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_replace_table"
+    },
+    {
+      "sql": "SELECT t.relname,i.indisprimary,i.indisvalid,h.relname AS heap FROM pg_index i JOIN pg_class t ON t.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('jan','feb','measurements') ORDER BY t.relname",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisprimary",
+            "indisvalid",
+            "heap"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            19
+          ],
+          "rows": [
+            [
+              "feb_pkey",
+              "t",
+              "t",
+              "feb"
+            ],
+            [
+              "feb_v_idx",
+              "f",
+              "t",
+              "feb"
+            ],
+            [
+              "jan_pkey",
+              "t",
+              "t",
+              "jan"
+            ],
+            [
+              "jan_v_idx",
+              "f",
+              "t",
+              "jan"
+            ],
+            [
+              "measurements_pkey",
+              "t",
+              "t",
+              "measurements"
+            ],
+            [
+              "val_ok",
+              "f",
+              "t",
+              "measurements"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "partition_ownership"
+    },
+    {
+      "sql": "DROP TABLE measurements",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_cleanup"
+    }
+  ]
+}

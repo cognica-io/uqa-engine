@@ -301,10 +301,10 @@ pub fn build_pg_index(
             ("indisexclusion", bool_value(false)),
             ("indimmediate", bool_value(true)),
             ("indisclustered", bool_value(index.definition.clustered)),
-            ("indisvalid", bool_value(true)),
+            ("indisvalid", bool_value(index.definition.state.valid())),
             ("indcheckxmin", bool_value(false)),
-            ("indisready", bool_value(true)),
-            ("indislive", bool_value(true)),
+            ("indisready", bool_value(index.definition.state.ready())),
+            ("indislive", bool_value(index.definition.state.live())),
             ("indisreplident", bool_value(false)),
             (
                 "indkey",

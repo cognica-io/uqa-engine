@@ -194,14 +194,23 @@ pub fn allocate_index_name_from_attributes(
     table: &RelationIdentity,
     names: &[String],
 ) -> Result<String, SQLError> {
-    let component = names.join("_");
+    allocate_derived_name(catalog, table, &names.join("_"), "idx")
+}
+
+/// Reserve the suffix and any collision digits before clipping the source identifier.
+pub fn allocate_derived_name(
+    catalog: &dyn IndexNameCatalog,
+    table: &RelationIdentity,
+    component: &str,
+    suffix: &str,
+) -> Result<String, SQLError> {
     for number in 0_u64.. {
         let label = if number == 0 {
-            "idx".to_owned()
+            suffix.to_owned()
         } else {
-            format!("idx{number}")
+            format!("{suffix}{number}")
         };
-        let candidate = object_name(&table.name, &component, &label);
+        let candidate = object_name(&table.name, component, &label);
         if available(catalog, table, &candidate)? {
             return Ok(candidate);
         }

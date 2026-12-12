@@ -92,21 +92,38 @@ impl ScopedRelationLock<'_> {
     /// Retain this mode at an enclosing transaction mark without extending any other mode already held on the relation.
     pub fn retain_at(mut self, mark: u32) {
         let mark = mark.min(self.keep_mark);
-        let mut state = self.manager.state.lock();
-        if let Some(grant) = state.relations.get_mut(&self.table).and_then(|grants| {
-            grants
-                .iter_mut()
-                .find(|grant| grant.session_id == self.session_id)
-        }) {
-            for acquisition in &mut grant.acquisitions {
-                if acquisition.acquisition_id == self.acquisition_id
-                    && acquisition.mode == self.mode
-                {
-                    acquisition.mark = acquisition.mark.min(mark);
-                }
-            }
-        }
+        self.transfer(|previous| previous.map(|current| current.min(mark)));
         self.retained = true;
+    }
+
+    /// Hand a grant from the current transaction to this command guard. A nested acquisition borrows an enclosing command's grant. The first guard releases it on every exit.
+    #[must_use]
+    pub fn across_transactions(mut self) -> Self {
+        self.newly_acquired = self.transfer(|_| None);
+        self
+    }
+
+    fn transfer(&self, update: impl FnOnce(Option<u32>) -> Option<u32>) -> bool {
+        let mut state = self.manager.state.lock();
+        let Some(acquisition) = state
+            .relations
+            .get_mut(&self.table)
+            .and_then(|grants| {
+                grants
+                    .iter_mut()
+                    .find(|grant| grant.session_id == self.session_id)
+            })
+            .and_then(|grant| {
+                grant.acquisitions.iter_mut().find(|held| {
+                    held.acquisition_id == self.acquisition_id && held.mode == self.mode
+                })
+            })
+        else {
+            return false;
+        };
+        let previous = acquisition.transaction_mark;
+        acquisition.transaction_mark = update(previous);
+        previous != acquisition.transaction_mark
     }
 }
 
@@ -132,7 +149,8 @@ impl Drop for ScopedRelationLock<'_> {
 pub(super) struct MarkedRelationMode {
     pub(super) acquisition_id: u64,
     pub(super) mode: RelationLockMode,
-    pub(super) mark: u32,
+    /// None belongs to a command guard spanning multiple transactions.
+    pub(super) transaction_mark: Option<u32>,
     pub(super) fastpath: bool,
     pub(super) strong_partition: Option<u16>,
 }
@@ -650,7 +668,7 @@ impl RowLockManager {
         let acquisition = MarkedRelationMode {
             acquisition_id,
             mode,
-            mark,
+            transaction_mark: Some(mark),
             fastpath,
             strong_partition,
         };
