@@ -67,16 +67,11 @@ impl TableRemovalPublication for Engine {
                 catalog.drop_table_and_data(name)?;
                 Self::delete_table_stats_extensions(catalog.as_ref(), name)?;
                 if let Some(table) = &table {
-                    self.clear_heap_retirements(table)?;
+                    self.detach_heap_generation(table)?;
                     table
                         .storage_generation
                         .read()
                         .retire(Some(catalog.as_ref()), table.object_id())?;
-                    if let Some(catalog) = self.serialized_tuple_catalog(table) {
-                        table
-                            .document_id_namespace()
-                            .retire_serialized_tuple_end(catalog)?;
-                    }
                     uqa_execution::catalog::tuples::publication::queue_relation(
                         catalog.as_ref(),
                         relation,

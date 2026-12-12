@@ -93,9 +93,13 @@ fn relation_value(
         }
         Op::TransactionTuplesInserted => current().inserted,
         Op::TransactionTuplesUpdated => current().updated,
+        Op::TransactionTuplesHOTUpdated => current().heap_only,
+        Op::TransactionTuplesNewPageUpdated => current().new_page,
         Op::TransactionTuplesDeleted => current().deleted,
         Op::TuplesInserted => stats.relation(oid).tuples.inserted,
         Op::TuplesUpdated => stats.relation(oid).tuples.updated,
+        Op::TuplesHOTUpdated => stats.relation(oid).tuples.heap_only,
+        Op::TuplesNewPageUpdated => stats.relation(oid).tuples.new_page,
         Op::TuplesDeleted => stats.relation(oid).tuples.deleted,
         Op::LiveTuples => stats.relation(oid).live,
         Op::DeadTuples => stats.relation(oid).dead,

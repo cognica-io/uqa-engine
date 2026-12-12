@@ -29,6 +29,7 @@ pub use deferred::validate_deferred_foreign_key_checks;
 pub(crate) use diagnostics::enforced_key_description;
 use index_keys::EnforcedKeyExecution;
 pub(crate) use keys::validate_period_exclusion;
+pub(super) use keys::KeyChecks;
 pub use keys::{
     lock_document_key_dependencies, validate_key_constraints,
     validate_key_constraints_with_previous, without_overlaps_conflict,

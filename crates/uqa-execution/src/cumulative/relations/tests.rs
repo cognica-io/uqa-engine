@@ -18,7 +18,7 @@ fn aborted_changes_count_attempts_without_adding_live_rows() {
         HeapChange::Insert,
         HeapChange::Insert,
         HeapChange::Insert,
-        HeapChange::Update,
+        HeapChange::Update(UpdatePlacement::Indexed),
         HeapChange::Delete,
     ] {
         writes.record(oid, [1; 16], change);
@@ -27,6 +27,7 @@ fn aborted_changes_count_attempts_without_adding_live_rows() {
         inserted: 3,
         updated: 1,
         deleted: 1,
+        ..TupleCounts::default()
     };
     assert_eq!(view.pending_tuples(oid, writes.current(oid)), attempts);
     assert_eq!(view.relation(oid), RelationUsage::default());
@@ -48,7 +49,7 @@ fn aborted_changes_count_attempts_without_adding_live_rows() {
     parent.record(oid, [1; 16], HeapChange::Insert);
     let mut child = RelationWrites::default();
     child.record(oid, [1; 16], HeapChange::Insert);
-    child.record(oid, [1; 16], HeapChange::Update);
+    child.record(oid, [1; 16], HeapChange::Update(UpdatePlacement::Indexed));
     child.record(oid, [1; 16], HeapChange::Delete);
     child.abort(&session, &database);
     assert_eq!(view.pending_tuples(oid, parent.current(oid)), attempts);
@@ -60,7 +61,8 @@ fn aborted_changes_count_attempts_without_adding_live_rows() {
             tuples: TupleCounts {
                 inserted: 6,
                 updated: 2,
-                deleted: 2
+                deleted: 2,
+                ..TupleCounts::default()
             },
             live: 2,
             dead: 6,
@@ -82,7 +84,7 @@ fn truncation_uses_the_first_saved_counts_on_abort_and_the_last_heap_on_commit()
     seed.commit(&session, &database);
     session.disconnect(&database);
     let mut outer = RelationWrites::default();
-    outer.record(oid, [1; 16], HeapChange::Update);
+    outer.record(oid, [1; 16], HeapChange::Update(UpdatePlacement::Indexed));
     outer.record(oid, [1; 16], HeapChange::Truncate);
     outer.record(oid, [1; 16], HeapChange::Insert);
     let mut child = RelationWrites::default();
@@ -104,7 +106,8 @@ fn truncation_uses_the_first_saved_counts_on_abort_and_the_last_heap_on_commit()
             tuples: TupleCounts {
                 inserted: 2,
                 updated: 1,
-                deleted: 0
+                deleted: 0,
+                ..TupleCounts::default()
             },
             live: 2,
             dead: 1,
@@ -124,7 +127,8 @@ fn truncation_uses_the_first_saved_counts_on_abort_and_the_last_heap_on_commit()
             tuples: TupleCounts {
                 inserted: 3,
                 updated: 1,
-                deleted: 0
+                deleted: 0,
+                ..TupleCounts::default()
             },
             live: 1,
             dead: 0,
@@ -200,4 +204,45 @@ fn a_rolled_back_creation_does_not_publish_dead_rows() {
     created.abort(&writer, &database);
     writer.disconnect(&database);
     assert!(!database.relations.lock().contains_key(&oid));
+}
+
+#[test]
+fn physical_placements_survive_nested_truncation_regardless_of_the_outcome() {
+    use uqa_storage::DocumentMetadata;
+    let oid = 104;
+    let version = |block, offset| {
+        DocumentMetadata::with_tuple_xmin(2)
+            .with_tuple_location(uqa_core::TupleLocation::new(block, offset).unwrap())
+    };
+    let placement =
+        UpdatePlacement::between(version(1, 3), version(2, 3), || panic!("different blocks"))
+            .unwrap();
+    assert_eq!(placement, UpdatePlacement::NewPage);
+    let same = UpdatePlacement::between(version(1, 3), version(1, 4), || true).unwrap();
+    assert_eq!(same, UpdatePlacement::HeapOnly);
+    for committed in [false, true] {
+        let database = DatabaseStatistics::default();
+        let session = SessionStatistics::default();
+        let mut root = RelationWrites::default();
+        root.record(oid, [2; 16], HeapChange::Update(placement));
+        let mut child = RelationWrites::default();
+        child.record(oid, [2; 16], HeapChange::Update(same));
+        child.record(oid, [2; 16], HeapChange::Truncate);
+        child.record(oid, [2; 16], HeapChange::Truncate);
+        root.release(child);
+        let mut expected = TupleCounts {
+            heap_only: 1,
+            new_page: 1,
+            ..TupleCounts::default()
+        };
+        assert_eq!(root.current(oid), expected);
+        if committed {
+            root.commit(&session, &database);
+        } else {
+            root.abort(&session, &database);
+            expected.updated = 1;
+        }
+        session.disconnect(&database);
+        assert_eq!(database.relations.lock()[&oid].usage.tuples, expected);
+    }
 }

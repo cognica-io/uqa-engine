@@ -658,6 +658,13 @@ pub(super) struct SessionContext {
     /// Routine source bodies this session compiled, as `PostgreSQL`'s backend-local function cache keeps them. The cache is not transactional, and portal workers share it with their session.
     pub(crate) cumulative: uqa_execution::cumulative::SessionStatistics,
     pub(crate) routine_bodies: uqa_execution::routines::invocation::bodies::SessionRoutineBodies,
+    /// Physical blocks reserved by this session for heap generations that a rollback can still restore.
+    displaced_tuple_blocks: Mutex<
+        uqa_core::memory::OwnedMap<
+            uqa_storage::document_store::identifiers::DocumentIdNamespace,
+            uqa_storage::document_store::TupleLocationCursor,
+        >,
+    >,
     /// Row changes of this session's commits that no maintenance record counts yet.
     pub(crate) kept_statistics: Mutex<crate::statistics::StatisticsChanges>,
 }
@@ -677,6 +684,7 @@ impl SessionContext {
     pub(super) fn release_transaction_object_state(&self) {
         self.large_object_descriptors.lock().finish_transaction();
         self.uncommitted_enum_labels.lock().clear();
+        self.displaced_tuple_blocks.lock().clear();
     }
 
     pub(super) fn with_retention(
@@ -742,6 +750,7 @@ impl SessionContext {
             cumulative: uqa_execution::cumulative::SessionStatistics::default(),
             routine_bodies:
                 uqa_execution::routines::invocation::bodies::SessionRoutineBodies::default(),
+            displaced_tuple_blocks: Mutex::default(),
             kept_statistics: Mutex::new(BTreeMap::new()),
         }
     }

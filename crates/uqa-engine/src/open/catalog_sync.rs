@@ -15,20 +15,28 @@ struct CatalogVersions {
     storage: Option<u64>,
 }
 
-impl super::TableState {
-    /// A catalog rebind of the same table generation retains this session's identity and its reserved tuple block.
-    fn resume_session_generation(&self, previous: &Self) {
-        if !std::ptr::eq(self, previous) {
-            self.lifecycle_id.store(
+impl Engine {
+    /// Rebind an active table or recover this session's reserved block for a generation restored by rollback.
+    fn resume_session_generation(
+        &self,
+        table: &super::TableState,
+        previous: Option<&Arc<super::TableState>>,
+    ) {
+        let Some(previous) = previous else {
+            self.resume_tuple_block(table);
+            return;
+        };
+        if !std::ptr::eq(table, previous.as_ref()) {
+            table.lifecycle_id.store(
                 previous.lifecycle_id(),
                 std::sync::atomic::Ordering::Release,
             );
-            self.tuple_versions.resume_session(&previous.tuple_versions);
+            table
+                .tuple_versions
+                .resume_session(&previous.tuple_versions);
         }
     }
-}
 
-impl Engine {
     pub(crate) fn table_catalog_metadata_fingerprint(
         table: &super::TableState,
     ) -> StorageBackendResult<Vec<u8>> {
@@ -136,9 +144,12 @@ impl Engine {
             merged.insert(relation, table);
         }
         for (relation, table) in &merged {
-            if let Some(previous) = current_generations.get(&table.storage_generation()) {
-                table.resume_session_generation(previous);
-            }
+            self.resume_session_generation(
+                table,
+                current_generations
+                    .get(&table.storage_generation())
+                    .copied(),
+            );
             if let Some(previous) = current
                 .get(relation)
                 .filter(|previous| previous.object_id == table.object_id)
@@ -765,9 +776,10 @@ impl Engine {
             let relation = schema.relation.clone();
             let table =
                 self.load_session_table(catalog.as_ref(), backend, schema, security, &names)?;
-            if let Some(previous) = existing_generations.get(&table.storage_generation()) {
-                table.resume_session_generation(previous);
-            }
+            self.resume_session_generation(
+                &table,
+                existing_generations.get(&table.storage_generation()),
+            );
             rebound.insert(relation, table);
         }
         rebound.extend(

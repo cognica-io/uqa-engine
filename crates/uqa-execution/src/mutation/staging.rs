@@ -10,7 +10,7 @@ use super::triggers::events::AfterRowEventSink;
 use super::{
     constraints::{
         context::ConstraintContext, validate_document_non_key_constraints_with_old,
-        validate_insert_row, validate_key_constraints_with_previous, ConstraintStatement,
+        validate_insert_row, ConstraintStatement, KeyChecks,
     },
     prepared::{PreparedDocumentDelete, PreparedDocumentRewrite},
     triggers::context::TriggerContext,
@@ -27,6 +27,43 @@ pub enum TupleRetirement<'a> {
         new: &'a Document,
         header: &'a mut DocumentMetadata,
     },
+}
+
+/// Heap-only updates do not change an index input and stay on their source page.
+/// A move always needs a fresh index entry regardless of the values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdatePlacement {
+    HeapOnly,
+    Indexed,
+    NewPage,
+}
+
+impl UpdatePlacement {
+    pub(super) fn same_page(inputs_unchanged: bool) -> Self {
+        if inputs_unchanged {
+            Self::HeapOnly
+        } else {
+            Self::Indexed
+        }
+    }
+
+    pub(crate) fn between(
+        previous: DocumentMetadata,
+        next: DocumentMetadata,
+        inputs_unchanged: impl FnOnce() -> bool,
+    ) -> Result<Self, SQLError> {
+        let block = |header: DocumentMetadata| {
+            header
+                .tuple_location()
+                .map(uqa_core::TupleLocation::block)
+                .ok_or_else(|| SQLError::Internal("updated tuple has no heap location".into()))
+        };
+        if block(previous)? == block(next)? {
+            Ok(Self::same_page(inputs_unchanged()))
+        } else {
+            Ok(Self::NewPage)
+        }
+    }
 }
 
 pub trait MutationCommandRows {
@@ -47,7 +84,7 @@ pub trait MutationCommandRows {
         table: &str,
         doc_id: DocId,
         metadata: DocumentMetadata,
-        previous: Option<DocumentMetadata>,
+        update: Option<UpdatePlacement>,
         command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError>;
 
@@ -112,20 +149,15 @@ impl MutationStagingContext<'_> {
         metadata: DocumentMetadata,
         previous: Option<(DocId, &Document, DocumentMetadata)>,
     ) -> Result<CommandStoredDocument, SQLError> {
-        self.commands.install_tuple(
-            table,
-            id,
-            metadata,
-            previous.map(|(_, _, header)| header),
-            self.retirements,
-        )?;
-        validate_key_constraints_with_previous(
-            self.constraints,
-            table,
-            &fields,
-            previous.map(|(id, _, _)| id),
-            previous.map(|(_, row, _)| row),
-        )?;
+        let checks = KeyChecks::prepare(self.constraints, table, &fields)?;
+        let update = previous
+            .map(|(_, row, header)| {
+                UpdatePlacement::between(header, metadata, || checks.inputs_unchanged(row))
+            })
+            .transpose()?;
+        self.commands
+            .install_tuple(table, id, metadata, update, self.retirements)?;
+        checks.validate(previous.map(|(id, _, _)| id), update)?;
         self.commands.index_command_row(table, fields, metadata)
     }
 }

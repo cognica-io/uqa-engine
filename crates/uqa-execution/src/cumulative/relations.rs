@@ -8,6 +8,7 @@
 //! The owning transaction frame retains changes to the population until its outcome is known.
 
 use super::{DatabaseStatistics, ObjectEntry, SessionStatistics, StatisticsFetch, StatisticsView};
+use crate::mutation::staging::UpdatePlacement;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,6 +16,8 @@ pub struct TupleCounts {
     pub inserted: i64,
     pub updated: i64,
     pub deleted: i64,
+    pub heap_only: i64,
+    pub new_page: i64,
 }
 
 impl std::ops::AddAssign for TupleCounts {
@@ -22,6 +25,8 @@ impl std::ops::AddAssign for TupleCounts {
         self.inserted += rhs.inserted;
         self.updated += rhs.updated;
         self.deleted += rhs.deleted;
+        self.heap_only += rhs.heap_only;
+        self.new_page += rhs.new_page;
     }
 }
 
@@ -32,7 +37,7 @@ pub enum HeapChange {
     Create,
     Drop,
     Insert,
-    Update,
+    Update(UpdatePlacement),
     Delete,
     Truncate,
 }
@@ -46,16 +51,37 @@ struct TableWrites {
 }
 
 impl TableWrites {
-    fn truncate(&mut self) {
-        self.before_truncate.get_or_insert(self.current);
-        self.current = TupleCounts::default();
+    fn retire_heap(&mut self, dropping: bool) {
+        // PostgreSQL retains physical update counts even across TRUNCATE and its rollback.
+        // Only transactional row counts belong to the pre-truncation heap.
+        let previous = TupleCounts {
+            inserted: std::mem::take(&mut self.current.inserted),
+            updated: std::mem::take(&mut self.current.updated),
+            deleted: std::mem::take(&mut self.current.deleted),
+            ..TupleCounts::default()
+        };
+        if dropping || self.before_truncate.is_none() {
+            self.before_truncate = Some(previous);
+        }
+    }
+
+    fn aborted(self) -> TupleCounts {
+        if let Some(previous) = self.before_truncate {
+            TupleCounts {
+                heap_only: self.current.heap_only,
+                new_page: self.current.new_page,
+                ..previous
+            }
+        } else {
+            self.current
+        }
     }
 
     fn release(&mut self, child: Self) {
         self.created |= child.created;
         self.dropped |= child.dropped;
         if child.before_truncate.is_some() {
-            self.truncate();
+            self.retire_heap(false);
         }
         self.current += child.current;
     }
@@ -85,12 +111,19 @@ impl RelationWrites {
             HeapChange::Create => table.created = true,
             HeapChange::Drop => {
                 table.dropped = true;
-                table.before_truncate = Some(std::mem::take(&mut table.current));
+                table.retire_heap(true);
             }
             HeapChange::Insert => table.current.inserted += 1,
-            HeapChange::Update => table.current.updated += 1,
+            HeapChange::Update(placement) => {
+                table.current.updated += 1;
+                match placement {
+                    UpdatePlacement::HeapOnly => table.current.heap_only += 1,
+                    UpdatePlacement::NewPage => table.current.new_page += 1,
+                    UpdatePlacement::Indexed => {}
+                }
+            }
             HeapChange::Delete => table.current.deleted += 1,
-            HeapChange::Truncate => table.truncate(),
+            HeapChange::Truncate => table.retire_heap(false),
         }
     }
 
@@ -165,7 +198,7 @@ impl RelationWrites {
                 delta.dead += rows.updated + rows.deleted;
                 delta.modified += rows.inserted + rows.updated + rows.deleted;
             } else {
-                let rows = table.before_truncate.unwrap_or(table.current);
+                let rows = table.aborted();
                 delta.tuples += rows;
                 delta.dead += rows.inserted + rows.updated;
             }

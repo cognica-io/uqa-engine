@@ -13,6 +13,8 @@ const TRACK: &str =
 const CONSTRAINTS: &str =
     include_str!("../../../../tests/parity/pg18/relation_statistics_constraints.expected.json");
 
+const HOT: &str =
+    include_str!("../../../../tests/parity/pg18/relation_statistics_hot.expected.json");
 const LIFETIME: &str =
     include_str!("../../../../tests/parity/pg18/relation_statistics_lifetime.expected.json");
 
@@ -23,7 +25,7 @@ const LIFETIME: &str =
 #[case::redb(3)]
 fn relation_statistics_match_postgresql(
     #[case] provider: usize,
-    #[values(DML, TRUNCATE, TRACK, CONSTRAINTS, LIFETIME)] transcript: &str,
+    #[values(DML, TRUNCATE, TRACK, CONSTRAINTS, LIFETIME, HOT)] transcript: &str,
 ) {
     let dir = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &dir.path().join("activity"));

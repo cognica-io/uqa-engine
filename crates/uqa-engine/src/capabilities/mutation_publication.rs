@@ -234,7 +234,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
         table: &str,
         doc_id: DocId,
         metadata: uqa_storage::DocumentMetadata,
-        previous: Option<uqa_storage::DocumentMetadata>,
+        update: Option<uqa_execution::mutation::staging::UpdatePlacement>,
         command: Option<&uqa_storage::mvcc::TupleRetirementCommand>,
     ) -> Result<(), SQLError> {
         let state = self.require_table(table)?;
@@ -246,11 +246,7 @@ impl uqa_execution::mutation::staging::MutationCommandRows for Engine {
             &self.query_retention_control()?,
             || Ok(()),
         )?;
-        let change = if previous.is_some() {
-            HeapChange::Update
-        } else {
-            HeapChange::Insert
-        };
+        let change = update.map_or(HeapChange::Insert, HeapChange::Update);
         self.session
             .record_heap_change(&self.statistics.cumulative, &state, change);
         Ok(())
