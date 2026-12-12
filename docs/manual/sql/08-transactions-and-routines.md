@@ -150,7 +150,7 @@ CREATE FUNCTION doubled(i integer) RETURNS integer LANGUAGE plpgsql AS $$
 BEGIN
     RETURN i * 2;
 END;
-$;
+$$;
 BEGIN;
 SELECT doubled(6);
 SELECT funcname, calls FROM pg_catalog.pg_stat_xact_user_functions
