@@ -43412,6 +43412,19 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
+      "test": "record_views_charge_their_declared_output_types_after_signature_lookup",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/catalog/schema_production/tests.rs",
+      "capability": "Native source descriptor ownership",
+      "workload": "Construct every direct record view after reading the procedure signature, then repeat with one byte less than the retained schema.",
+      "invariant": "Column names and types agree with the OUT parameters. Retained bytes equal live allocations and a rejected schema releases all reservations.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
       "test": "failed_view_binding_retires_recursion_keys_and_restores_deferred_ctes",
       "cases": 1,
       "source": "crates/uqa-sql/src/binding/sources/relations/tests.rs",

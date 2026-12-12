@@ -841,40 +841,23 @@ impl VirtualRelation {
                 "valuntil" => Inline(ColumnType::TimestampTz),
                 "useconfig" => Array(ColumnType::Text),
             ],
-            Self::PgLocks => {
-                for (&name, ty) in lock_status::NAMES.iter().zip(lock_status::TYPES) {
-                    visit(name, Inline(ty.clone()));
-                }
-            }
-            Self::PgShmemAllocations | Self::PgShmemAllocationsNUMA | Self::PgAIOs => {
-                let descriptor = self.observation_fields().expect("observation view");
-                for (&name, ty) in descriptor.names.iter().zip(descriptor.types) {
-                    visit(name, Inline(ty.clone()));
-                }
-            }
-            Self::PgConfig
+            Self::PgLocks
+            | Self::PgShmemAllocations
+            | Self::PgShmemAllocationsNUMA
+            | Self::PgAIOs
+            | Self::PgConfig
             | Self::PgFileSettings
             | Self::PgHBAFileRules
-            | Self::PgIdentFileMappings => {
-                let fields = self
-                    .configuration_view()
-                    .expect("configuration view")
-                    .fields();
-                for (&name, ty) in fields.names.iter().zip((fields.types)()) {
-                    visit(name, Inline(ty.clone()));
-                }
-            }
-            Self::PgBackendMemoryContexts => {
-                for (&name, &oid) in backend_memory_contexts::NAMES
-                    .iter()
-                    .zip(backend_memory_contexts::OIDS)
-                {
+            | Self::PgIdentFileMappings
+            | Self::PgBackendMemoryContexts
+            | Self::PgWaitEvents => {
+                // Visit the signature without materializing its types. Schema production owns any nested allocations.
+                let view = self.record_function_view().expect("record projection");
+                let record = lock_observation::LockObservation::by_oid(i64::from(view.routine.oid))
+                    .expect("declared record function");
+                let outputs = &record.all_types()[view.routine.argument_types.len()..];
+                for (&name, &oid) in view.columns.iter().zip(outputs) {
                     visit(name, CatalogColumnType::Builtin(oid));
-                }
-            }
-            Self::PgWaitEvents => {
-                for (name, ty) in wait_events::NAMES.into_iter().zip(wait_events::TYPES) {
-                    visit(name, Inline(ty));
                 }
             }
             Self::PgStatActivity | Self::PgStatSSL | Self::PgStatGSSAPI => {
