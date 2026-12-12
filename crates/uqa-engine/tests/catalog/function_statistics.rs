@@ -4,6 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+const TRANSACTIONS: &str =
+    include_str!("../../../../tests/parity/pg18/function_statistics_transactions.expected.json");
 const NESTED: &str =
     include_str!("../../../../tests/parity/pg18/function_statistics_nested.expected.json");
 const LIFECYCLE: &str =
@@ -22,7 +24,7 @@ const METADATA: &str =
 #[case::redb(3)]
 fn function_statistics_match_postgresql(
     #[case] provider: usize,
-    #[values(VIEWS, SNAPSHOTS, METADATA, LIFECYCLE, NESTED)] transcript: &str,
+    #[values(VIEWS, SNAPSHOTS, METADATA, LIFECYCLE, NESTED, TRANSACTIONS)] transcript: &str,
 ) {
     let dir = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &dir.path().join("activity"));

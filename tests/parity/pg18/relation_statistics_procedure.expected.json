@@ -1,0 +1,243 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA counts",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE counts.items(id integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE TABLE counts.seen(phase text,xact bigint,reported bigint)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "observers"
+    },
+    {
+      "sql": "CREATE PROCEDURE counts.change() LANGUAGE plpgsql AS $$ DECLARE x bigint; p bigint; BEGIN INSERT INTO counts.items VALUES(1); PERFORM pg_stat_force_next_flush(); COMMIT; SELECT pg_stat_get_xact_tuples_inserted('counts.items'::regclass),pg_stat_get_tuples_inserted('counts.items'::regclass) INTO x,p; INSERT INTO counts.items VALUES(2); PERFORM pg_stat_force_next_flush(); ROLLBACK; INSERT INTO counts.seen VALUES ('commit',x,p); INSERT INTO counts.seen SELECT 'rollback',pg_stat_get_xact_tuples_inserted('counts.items'::regclass),pg_stat_get_tuples_inserted('counts.items'::regclass); END $$",
+      "command_tags": [
+        "CREATE PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "run"
+    },
+    {
+      "sql": "CALL counts.change()",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT * FROM counts.seen ORDER BY phase",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "phase",
+            "xact",
+            "reported"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "commit",
+              "1",
+              "0"
+            ],
+            [
+              "rollback",
+              "2",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inside"
+    },
+    {
+      "sql": "SELECT pg_stat_get_xact_tuples_inserted('counts.items'::regclass),pg_stat_get_tuples_inserted('counts.items'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_xact_tuples_inserted",
+            "pg_stat_get_tuples_inserted"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outside"
+    },
+    {
+      "sql": "SELECT id FROM counts.items ORDER BY id",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "DROP PROCEDURE counts.change()",
+      "command_tags": [
+        "DROP PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dropproc"
+    },
+    {
+      "sql": "DROP TABLE counts.seen,counts.items",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP SCHEMA counts",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean"
+    }
+  ]
+}
