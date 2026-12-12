@@ -71,7 +71,7 @@ fn fixed_catalog_descriptors_admit_nested_types_and_release_partial_construction
 
 #[test]
 fn record_views_charge_their_declared_output_types_after_signature_lookup() {
-    use crate::catalog::{lock_observation::LockObservation, RecordProjection};
+    use crate::catalog::{record_function::CatalogRecord, RecordProjection};
     for relation in VirtualRelation::ALL {
         let Some(view) = relation.record_function_view() else {
             continue;
@@ -79,7 +79,7 @@ fn record_views_charge_their_declared_output_types_after_signature_lookup() {
         if !matches!(view.projection, RecordProjection::Fields) {
             continue;
         }
-        let record = LockObservation::by_oid(i64::from(view.routine.oid)).unwrap();
+        let record = CatalogRecord::by_oid(i64::from(view.routine.oid)).unwrap();
         let signature = record.output_types();
         let memory = MemoryBudget::new(128 << 10);
         let original = CancellationToken::new();

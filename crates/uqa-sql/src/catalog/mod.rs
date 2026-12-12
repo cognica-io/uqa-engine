@@ -857,7 +857,7 @@ impl VirtualRelation {
             | Self::PgWaitEvents => {
                 // Visit the signature without materializing its types. Schema production owns any nested allocations.
                 let view = self.record_function_view().expect("record projection");
-                let record = lock_observation::LockObservation::by_oid(i64::from(view.routine.oid))
+                let record = record_function::CatalogRecord::by_oid(i64::from(view.routine.oid))
                     .expect("declared record function");
                 let outputs = &record.all_types()[view.routine.argument_types.len()..];
                 for (&name, &oid) in view.columns.iter().zip(outputs) {
