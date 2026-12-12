@@ -9,6 +9,39 @@
 use super::{storage_sql_error, Engine, SQLError, ScoredEntry};
 
 impl Engine {
+    pub(super) fn vector_access(
+        &self,
+        table: &str,
+        state: &std::sync::Arc<crate::TableState>,
+        field: &str,
+        index: &dyn uqa_storage::VectorIndex,
+    ) -> Result<uqa_execution::serializable::vector::VectorAccess, SQLError> {
+        use uqa_execution::catalog::services::CatalogSession;
+        let activity = if index.is_diskann() && self.session.track_counts() {
+            let name = self
+                .try_resolve_query_table_name(table)
+                .map_err(|error| storage_sql_error("resolve vector index owner", error))?;
+            let definitions = self
+                .physical_index_definitions()
+                .map_err(|error| storage_sql_error("read vector index owners", error))?;
+            let owner =
+                name.and_then(|name| definitions.diskann_owner(&name, state.object_id(), field));
+            match owner {
+                Some(identity) => self.relation_observation(identity)?,
+                None => None,
+            }
+        } else {
+            None
+        };
+        uqa_execution::serializable::vector::VectorAccess::bind(
+            self.serializable_table_state_read(state)?.as_ref(),
+            &state.columns.snapshot(),
+            field,
+            activity,
+        )
+        .map_err(|error| storage_sql_error("bind vector access", error))
+    }
+
     /// Top-`k` nearest neighbors against the named vector field.
     pub(crate) fn knn_search_leaf(
         &self,
@@ -31,16 +64,16 @@ impl Engine {
         let Some(index) = vector_indexes.get(field) else {
             return Err(SQLError::UnknownColumn(field.to_string()));
         };
-        let pl = uqa_execution::serializable::vector::search_knn_with_diagnostics(
-            index,
-            self.serializable_table_read(table)?.as_ref(),
-            &t.columns.snapshot(),
-            field,
-            query_vector.as_ref(),
-            top_k,
-            diagnostics.map(|collector| (collector, table)),
-        )
-        .map_err(|error| storage_sql_error("execute KNN search", error))?;
+        let pl = self
+            .vector_access(table, &t, field, index)?
+            .search(
+                index,
+                field,
+                query_vector.as_ref(),
+                top_k,
+                diagnostics.map(|collector| (collector, table)),
+            )
+            .map_err(|error| storage_sql_error("execute KNN search", error))?;
         Ok(uqa_scoring::rank_top_k(&pl, top_k))
     }
 
@@ -72,16 +105,16 @@ impl Engine {
         let index = indexes
             .get(field)
             .ok_or_else(|| SQLError::UnknownColumn(field.to_string()))?;
-        let raw = uqa_execution::serializable::vector::search_knn_with_diagnostics(
-            index,
-            self.serializable_table_read(table)?.as_ref(),
-            &table_state.columns.snapshot(),
-            field,
-            query_vector,
-            top_k,
-            diagnostics.map(|collector| (collector, table)),
-        )
-        .map_err(|error| storage_sql_error("execute calibrated-vector KNN", error))?;
+        let raw = self
+            .vector_access(table, &table_state, field, index)?
+            .search(
+                index,
+                field,
+                query_vector,
+                top_k,
+                diagnostics.map(|collector| (collector, table)),
+            )
+            .map_err(|error| storage_sql_error("execute calibrated-vector KNN", error))?;
         let calibrated = uqa_operators::calibrate_query_pool_postings(
             &raw,
             uqa_operators::RelevantSampleSplit::default(),
@@ -159,7 +192,7 @@ impl Engine {
                 .get(field)
                 .ok_or_else(|| SQLError::UnknownColumn(field.to_string()))?;
             let control = engine.query_retention_control()?;
-            let retained = if index.index_kind() == "diskann" {
+            let retained = if index.is_diskann() {
                 Some(index.snapshot_with_control(&control).map_err(|error| {
                     storage_sql_error("retain calibrated-vector selection", error)
                 })?)
@@ -169,16 +202,16 @@ impl Engine {
             let index = retained.as_deref().unwrap_or(index);
             uqa_execution::query::vector_calibration::validate_index(index, target, &control)?;
             let captured = engine.runtime.diagnostics.capture();
-            let raw = uqa_execution::serializable::vector::search_knn_with_diagnostics(
-                index,
-                engine.serializable_table_state_read(table)?.as_ref(),
-                &table.columns.snapshot(),
-                field,
-                query_vector.as_ref(),
-                target.candidate_k,
-                captured.as_ref().map(|collector| (collector, table_name)),
-            )
-            .map_err(|error| storage_sql_error("execute calibrated-vector KNN", error))?;
+            let raw = engine
+                .vector_access(table_name, table, field, index)?
+                .search(
+                    index,
+                    field,
+                    query_vector.as_ref(),
+                    target.candidate_k,
+                    captured.as_ref().map(|collector| (collector, table_name)),
+                )
+                .map_err(|error| storage_sql_error("execute calibrated-vector KNN", error))?;
             model
                 .calibrate_postings(&raw, target)
                 .map_err(|error| SQLError::Internal(error.to_string()))

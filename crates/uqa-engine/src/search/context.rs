@@ -74,14 +74,10 @@ impl Engine {
         for (field, idx) in t.vector_indexes.read().iter() {
             ctx = ctx.with_vector_index(
                 field.clone(),
-                uqa_execution::serializable::vector::observe_snapshot(
-                    read.as_ref(),
-                    &columns,
-                    field,
+                self.vector_access(table, &t, field, idx)?.snapshot(
                     idx.snapshot_with_control(&control)
                         .map_err(|error| storage_sql_error("snapshot vector index", error))?,
-                )
-                .map_err(|error| storage_sql_error("retain vector search participant", error))?,
+                ),
             );
         }
 

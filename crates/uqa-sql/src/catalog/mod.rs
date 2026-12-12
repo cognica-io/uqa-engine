@@ -942,6 +942,41 @@ impl VirtualRelation {
                 "idx_tup_read" => Inline(ColumnType::BigInteger),
                 "idx_tup_fetch" => Inline(ColumnType::BigInteger),
             ],
+            Self::PgStatIOAllTables | Self::PgStatIOSysTables | Self::PgStatIOUserTables => {
+                columns![
+                    "relid" => Inline(ColumnType::Oid),
+                    "schemaname" => Inline(ColumnType::Name),
+                    "relname" => Inline(ColumnType::Name),
+                    "heap_blks_read" => Inline(ColumnType::BigInteger),
+                    "heap_blks_hit" => Inline(ColumnType::BigInteger),
+                    "idx_blks_read" => Inline(ColumnType::BigInteger),
+                    "idx_blks_hit" => Inline(ColumnType::BigInteger),
+                    "toast_blks_read" => Inline(ColumnType::BigInteger),
+                    "toast_blks_hit" => Inline(ColumnType::BigInteger),
+                    "tidx_blks_read" => Inline(ColumnType::BigInteger),
+                    "tidx_blks_hit" => Inline(ColumnType::BigInteger),
+                ]
+            }
+            Self::PgStatIOAllIndexes | Self::PgStatIOSysIndexes | Self::PgStatIOUserIndexes => {
+                columns![
+                    "relid" => Inline(ColumnType::Oid),
+                    "indexrelid" => Inline(ColumnType::Oid),
+                    "schemaname" => Inline(ColumnType::Name),
+                    "relname" => Inline(ColumnType::Name),
+                    "indexrelname" => Inline(ColumnType::Name),
+                    "idx_blks_read" => Inline(ColumnType::BigInteger),
+                    "idx_blks_hit" => Inline(ColumnType::BigInteger),
+                ]
+            }
+            Self::PgStatIOAllSequences
+            | Self::PgStatIOSysSequences
+            | Self::PgStatIOUserSequences => columns![
+                "relid" => Inline(ColumnType::Oid),
+                "schemaname" => Inline(ColumnType::Name),
+                "relname" => Inline(ColumnType::Name),
+                "blks_read" => Inline(ColumnType::BigInteger),
+                "blks_hit" => Inline(ColumnType::BigInteger),
+            ],
             Self::PgStatUserFunctions | Self::PgStatXactUserFunctions => columns![
                 "funcid" => Inline(ColumnType::Oid),
                 "schemaname" => Inline(ColumnType::Name),

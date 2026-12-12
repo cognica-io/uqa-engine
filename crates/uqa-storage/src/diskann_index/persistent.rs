@@ -102,7 +102,10 @@ impl<P: DiskANNPersistentOwner> VectorIndex for PersistentDiskANNIndex<P> {
         self.owner.dimensions()
     }
     fn index_kind(&self) -> &'static str {
-        "diskann"
+        crate::VectorIndexSpec::DiskANN(self.options.parameters).access_method()
+    }
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::DiskANN(self.options.parameters))
     }
     fn diskann_query_metadata(
         &self,

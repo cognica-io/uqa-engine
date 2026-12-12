@@ -17,21 +17,32 @@ use crate::catalog::CatalogReadView;
 use super::super::helpers::rows::{bool_value, row, str_value};
 use super::super::{ag_catalog::visit_age_sequences, helpers::oids::current_user_name};
 
-pub fn build_pg_sequence(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
-    let mut rows: Vec<_> = catalog
-        .snapshot()
-        .definitions
-        .sequences
-        .iter()
-        .map(|(_, record)| {
-            sequence_row(
-                catalog.sequence_catalog_oid(&record.object_id),
-                record.state.definition(),
-            )
-        })
-        .collect();
+pub(in crate::catalog::projection) fn visit_sequence_definitions(
+    catalog: &CatalogReadView,
+    mut visit: impl FnMut(i64, &str, &str, SequenceDefinition) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    for (relation, record) in catalog.snapshot().definitions.sequences.iter() {
+        visit(
+            catalog.sequence_catalog_oid(&record.object_id),
+            &relation.schema,
+            &relation.name,
+            record.state.definition(),
+        )?;
+    }
     visit_age_sequences(catalog, |sequence| {
-        rows.push(sequence_row(sequence.oid(catalog), sequence.definition()));
+        visit(
+            sequence.oid(catalog),
+            sequence.graph,
+            &sequence.name(),
+            sequence.definition(),
+        )
+    })
+}
+
+pub fn build_pg_sequence(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    let mut rows = Vec::new();
+    visit_sequence_definitions(catalog, |oid, _, _, definition| {
+        rows.push(sequence_row(oid, definition));
         Ok(())
     })?;
     Ok(rows)
@@ -62,23 +73,26 @@ pub fn build_pg_sequences(
     let mut rows = catalog
         .sequence_states()?
         .into_iter()
-        .filter(|(relation, _, persistence, _)| {
+        .filter(|(sequence, persistence)| {
             *persistence != uqa_sql::ast::RelationPersistence::Temporary
-                || relation.schema == temporary_schema
+                || sequence.relation.schema == temporary_schema
         })
-        .map(|(relation, state, _, security)| {
-            let last = (state.called
-                && catalog.sequence_value_is_readable_to(&security, &current_user))
-            .then_some(state.current);
-            sequence_view_row(
-                relation.schema,
-                relation.name,
-                security.role_owner,
-                state.definition(),
+        .map(|(sequence, _)| {
+            let last = if catalog.sequence_value_is_readable_to(&sequence.security, &current_user) {
+                session.sequence_position_read(sequence.identity)?;
+                sequence.state.called.then_some(sequence.state.current)
+            } else {
+                None
+            };
+            Ok(sequence_view_row(
+                sequence.relation.schema,
+                sequence.relation.name,
+                sequence.security.role_owner,
+                sequence.state.definition(),
                 last,
-            )
+            ))
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, SQLError>>()?;
     visit_age_sequences(catalog, |sequence| {
         rows.push(sequence_view_row(
             sequence.graph,

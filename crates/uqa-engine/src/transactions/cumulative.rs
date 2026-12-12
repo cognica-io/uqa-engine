@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Keep heap and index statistics in the scopes that own the corresponding writes.
+//! Keep relation statistics in the scopes that own the corresponding writes.
 
 use crate::{SessionContext, TableState, TransactionFrame};
 use std::mem;
@@ -27,11 +27,26 @@ impl SessionContext {
         table: &TableState,
         change: HeapChange,
     ) {
+        self.record_relation_change(
+            database,
+            table.relation_oids().relation,
+            table.object_id(),
+            change,
+        );
+    }
+
+    pub(crate) fn record_relation_change(
+        &self,
+        database: &DatabaseStatistics,
+        oid: u32,
+        identity: [u8; 16],
+        change: HeapChange,
+    ) {
         if !matches!(change, HeapChange::Create | HeapChange::Drop) && !self.track_counts() {
             return;
         }
         self.with_relation_writes(database, |writes| {
-            writes.record(table.relation_oids().relation, table.object_id(), change);
+            writes.record(oid, identity, change);
         });
     }
 

@@ -330,34 +330,32 @@ impl CatalogReadView {
     /// Sequence definitions with their persistence and security, each with the value state its latest committed value record holds, at the exact position a shared position records.
     pub fn sequence_states(
         &self,
-    ) -> Result<
-        Vec<(
-            uqa_core::RelationIdentity,
-            crate::catalog::sequence::SequenceState,
-            uqa_sql::ast::RelationPersistence,
-            crate::catalog::security::SequenceSecurity,
-        )>,
-        SQLError,
-    > {
+    ) -> Result<Vec<(CatalogSequenceSnapshot, uqa_sql::ast::RelationPersistence)>, SQLError> {
         let positions = match self.sequence_positions.as_ref() {
             Some(positions) => positions.sequence_positions()?,
             None => std::collections::HashMap::new(),
         };
         let records = self.latest_sequence_records()?;
         let sequences = &self.snapshot.definitions.sequences;
-        Ok(self
-            .sequence_definitions()?
-            .into_iter()
-            .map(|(identity, state, persistence, security)| {
-                let key = sequences
-                    .object_id(&identity)
-                    .map(|object_id| state.position_key(*object_id));
-                let state = state
-                    .with_record(key.and_then(|key| records.get(&key)))
-                    .at_position(key.and_then(|key| positions.get(&key)).copied());
-                (identity, state, persistence, security)
+        sequences
+            .iter()
+            .map(|(relation, record)| {
+                let key = record.state.position_key(record.object_id);
+                let state = record
+                    .state
+                    .with_record(records.get(&key))
+                    .at_position(positions.get(&key).copied());
+                Ok((
+                    CatalogSequenceSnapshot {
+                        identity: sequences.catalog_identity(record.object_id),
+                        relation: relation.clone(),
+                        state,
+                        security: self.sequence_security(relation)?,
+                    },
+                    sequences.persistence(relation).unwrap_or_default(),
+                ))
             })
-            .collect())
+            .collect()
     }
 
     /// The state of one sequence with the value state of its latest committed value record, at the exact position a shared position records.
@@ -461,9 +459,11 @@ impl CatalogReadView {
         name: &str,
     ) -> Result<Option<CatalogSequenceSnapshot>, SQLError> {
         for relation in self.relation_lookup_candidates(resolution, name)? {
-            if let Some(state) = self.snapshot.definitions.sequences.state(&relation) {
+            let sequences = &self.snapshot.definitions.sequences;
+            if let Some(record) = sequences.get(&relation) {
                 return Ok(Some(CatalogSequenceSnapshot {
-                    state: self.sequence_state_at_position(&relation, *state)?,
+                    identity: sequences.catalog_identity(record.object_id),
+                    state: self.sequence_state_at_position(&relation, record.state)?,
                     security: self.sequence_security(&relation)?,
                     relation,
                 }));

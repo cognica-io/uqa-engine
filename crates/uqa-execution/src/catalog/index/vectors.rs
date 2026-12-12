@@ -68,7 +68,7 @@ pub fn detach_for_column_rename(
         return Ok(None);
     };
     let dimensions = index.dimensions();
-    let retained = if stored_index_method(index.index_kind()) == Some(&DISKANN) {
+    let retained = if index.is_diskann() {
         Some(index)
     } else {
         index.clear()?;
@@ -88,7 +88,7 @@ pub fn prepare_column_rewrite(
 ) -> StorageBackendResult<()> {
     let mut indexes = indexes.live_mut()?;
     if let Some(mut old) = indexes.remove(field)? {
-        if old.index_kind() != "diskann" {
+        if !old.is_diskann() {
             old.clear()?;
         }
     }

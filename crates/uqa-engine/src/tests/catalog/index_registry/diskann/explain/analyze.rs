@@ -20,6 +20,85 @@ fn searches(plan: &Json) -> &[Json] {
     plan["Vector Searches"].as_array().unwrap()
 }
 
+fn page_counters(engine: &Engine) -> [i64; 2] {
+    sql(engine, "SELECT pg_stat_force_next_flush()");
+    let io = sql(
+        engine,
+        "SELECT i.idx_blks_read, i.idx_blks_hit, t.idx_blks_read AS total_reads,
+                t.idx_blks_hit AS total_hits, pg_stat_get_blocks_fetched(i.indexrelid) AS requests,
+                pg_stat_get_blocks_hit(i.indexrelid) AS hits
+         FROM pg_statio_user_indexes i JOIN pg_statio_user_tables t USING (relid)
+         WHERE i.indexrelname='diskann_idx'",
+    );
+    assert_eq!(io.rows.len(), 1);
+    let record = &io.rows[0];
+    let [reads, hits] = ["idx_blks_read", "idx_blks_hit"].map(|key| {
+        let Value::Int(count) = record[key] else {
+            panic!("missing {key}: {record:?}")
+        };
+        count
+    });
+    assert_eq!(record["total_reads"], Value::Int(reads));
+    assert_eq!(record["total_hits"], Value::Int(hits));
+    assert_eq!(record["requests"], Value::Int(reads + hits));
+    assert_eq!(record["hits"], Value::Int(hits));
+    [reads, hits]
+}
+
+#[rstest::rstest]
+#[case::memory(crate::tests::providers::Provider::Memory)]
+#[case::sqlite_native(crate::tests::providers::Provider::SQLiteNative)]
+#[case::sqlite_kv(crate::tests::providers::Provider::SQLiteKeyValue)]
+#[case::redb(crate::tests::providers::Provider::Redb)]
+fn diskann_activity_reports_the_pages_of_each_physical_search(
+    #[case] provider: crate::tests::providers::Provider,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = provider.open(&dir.path().join("pages"));
+    fixture(&engine);
+    let reset = "SELECT pg_stat_reset_single_table_counters('diskann_idx'::regclass)";
+    sql(&engine, reset);
+    explain(&engine, QUERY);
+    assert_eq!(page_counters(&engine), [0, 0]);
+    let mut expected = [0, 0];
+    for query in [
+        QUERY.to_owned(),
+        QUERY.replace("knn_match", "calibrated_vector_match"),
+    ] {
+        sql(&engine, "BEGIN");
+        let measured = analyze(&engine, &query);
+        sql(&engine, "ROLLBACK");
+        let [search] = searches(&measured) else {
+            panic!("expected one search: {measured}")
+        };
+        let pages = &search["Logical Page Reads"];
+        assert!(pages["Requests"].as_i64().unwrap() > 0);
+        for (count, field) in expected.iter_mut().zip(["Provider Pages", "Cache Hits"]) {
+            *count += pages[field].as_i64().unwrap();
+        }
+        assert_eq!(page_counters(&engine), expected);
+    }
+    sql(
+        &engine,
+        "SELECT pg_stat_reset_single_table_counters('diskann_docs'::regclass)",
+    );
+    assert_eq!(page_counters(&engine), expected);
+    sql(&engine, reset);
+    sql(&engine, "SET track_counts=off");
+    sql(&engine, QUERY);
+    sql(&engine, "SET track_counts=on");
+    assert_eq!(page_counters(&engine), [0, 0]);
+    sql(&engine, QUERY);
+    assert!(page_counters(&engine).iter().sum::<i64>() > 0);
+    sql(&engine, "DROP INDEX diskann_idx");
+    assert!(sql(
+        &engine,
+        "SELECT 1 FROM pg_statio_all_indexes WHERE indexrelname='diskann_idx'"
+    )
+    .rows
+    .is_empty());
+}
+
 fn verify(engine: &Engine) {
     fixture(engine);
     let ordinary = explain(engine, QUERY);

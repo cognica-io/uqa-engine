@@ -93,7 +93,7 @@ pub fn validate_index(
             actual: target.dimensions as usize,
         });
     }
-    if index.index_kind() == "diskann" {
+    if index.is_diskann() {
         let (corpus, physical) = diskann_versions(index, control)?;
         if target.corpus_version != corpus || target.index_version != physical {
             return Err(SQLError::TypeMismatch("vector calibration target mismatch: selected DiskANN corpus or physical generation changed".into()));

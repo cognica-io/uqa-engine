@@ -30,6 +30,8 @@ macro_rules! backend_routines {
             ScanCount => statistics_entry(1928, "pg_stat_get_numscans", true, "s", "r", 20, &[26]),
             TuplesReturned => statistics_entry(1929, "pg_stat_get_tuples_returned", true, "s", "r", 20, &[26]),
             TuplesFetched => statistics_entry(1930, "pg_stat_get_tuples_fetched", true, "s", "r", 20, &[26]),
+            BlocksFetched => statistics_entry(1934, "pg_stat_get_blocks_fetched", true, "s", "r", 20, &[26]),
+            BlocksHit => statistics_entry(1935, "pg_stat_get_blocks_hit", true, "s", "r", 20, &[26]),
             TransactionScanCount => statistics_entry(3037, "pg_stat_get_xact_numscans", true, "v", "r", 20, &[26]),
             TransactionTuplesReturned => statistics_entry(3038, "pg_stat_get_xact_tuples_returned", true, "v", "r", 20, &[26]),
             TransactionTuplesFetched => statistics_entry(3039, "pg_stat_get_xact_tuples_fetched", true, "v", "r", 20, &[26]),

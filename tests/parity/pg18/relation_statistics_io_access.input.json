@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE io_observation (id int PRIMARY KEY, k int)"
+    },
+    {
+      "id": "sequence",
+      "sql": "CREATE SEQUENCE io_sequence"
+    },
+    {
+      "id": "empty",
+      "sql": "CREATE TABLE io_unindexed(a int)"
+    },
+    {
+      "id": "child",
+      "sql": "CREATE INDEX io_lookup ON io_observation (k)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO io_observation SELECT i, i * 3 FROM generate_series(1,1000) AS g(i)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE io_observation"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT id FROM io_observation WHERE k=120"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "keys",
+      "sql": "SELECT relname,indexrelname,relid='io_observation'::regclass,indexrelid='io_lookup'::regclass,idx_blks_read>=0,idx_blks_hit>=0,idx_blks_read + idx_blks_hit=pg_stat_get_blocks_fetched(indexrelid),idx_blks_hit=pg_stat_get_blocks_hit(indexrelid) FROM pg_statio_user_indexes WHERE relname='io_observation' ORDER BY indexrelname"
+    },
+    {
+      "id": "heap",
+      "sql": "SELECT relname,heap_blks_read+heap_blks_hit=pg_stat_get_blocks_fetched(relid),heap_blks_hit=pg_stat_get_blocks_hit(relid),idx_blks_read IS NULL,idx_blks_hit IS NULL,toast_blks_read,toast_blks_hit,tidx_blks_read,tidx_blks_hit FROM pg_statio_user_tables WHERE relname IN ('io_observation','io_unindexed') ORDER BY 1"
+    },
+    {
+      "id": "sum",
+      "sql": "SELECT t.relname,t.idx_blks_read=sum(i.idx_blks_read), t.idx_blks_hit=sum(i.idx_blks_hit) FROM pg_statio_all_tables t JOIN pg_statio_all_indexes i USING (relid) WHERE t.relname='io_observation' GROUP BY t.relname,t.idx_blks_read,t.idx_blks_hit"
+    },
+    {
+      "id": "seq",
+      "sql": "SELECT schemaname, relname,relid='io_sequence'::regclass,blks_hit=pg_stat_get_blocks_hit(relid) FROM pg_statio_all_sequences WHERE relname='io_sequence'"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "next",
+      "sql": "SELECT nextval('io_sequence')"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "flush_rollback",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT blks_hit,blks_read,pg_stat_get_blocks_fetched(relid) FROM pg_statio_user_sequences WHERE relname='io_sequence'"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_table_counters('io_sequence'::regclass)"
+    },
+    {
+      "id": "after_reset",
+      "sql": "SELECT blks_hit,blks_read FROM pg_statio_user_sequences WHERE relname='io_sequence'"
+    },
+    {
+      "id": "drop_index",
+      "sql": "DROP INDEX io_lookup"
+    },
+    {
+      "id": "surviving",
+      "sql": "SELECT indexrelname FROM pg_statio_user_indexes WHERE relname='io_observation'"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE io_observation,io_unindexed"
+    },
+    {
+      "id": "drop_sequence",
+      "sql": "DROP SEQUENCE io_sequence"
+    },
+    {
+      "id": "gone",
+      "sql": "SELECT (SELECT count(*) FROM pg_statio_all_tables WHERE relname='io_observation'),(SELECT count(*) FROM pg_statio_user_indexes WHERE relname='io_observation'),(SELECT count(*) FROM pg_statio_all_sequences WHERE relname='io_sequence')"
+    }
+  ]
+}

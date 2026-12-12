@@ -196,6 +196,15 @@ virtual_relations! {
     PgStatAllIndexes => ("pg_catalog", "pg_stat_all_indexes", View, 12187, 159, 2983; 12_189, 12_188, 0x0),
     PgStatSysIndexes => ("pg_catalog", "pg_stat_sys_indexes", View, 12192, 160, 2992; 12_194, 12_193, 0x0),
     PgStatUserIndexes => ("pg_catalog", "pg_stat_user_indexes", View, 12196, 161, 3001; 12_198, 12_197, 0x0),
+    PgStatIOAllTables => ("pg_catalog", "pg_statio_all_tables", View, 12174, 162, 3010; 12_176, 12_175, 0x0),
+    PgStatIOSysTables => ("pg_catalog", "pg_statio_sys_tables", View, 12179, 163, 3021; 12_181, 12_180, 0x0),
+    PgStatIOUserTables => ("pg_catalog", "pg_statio_user_tables", View, 12183, 164, 3032; 12_185, 12_184, 0x0),
+    PgStatIOAllIndexes => ("pg_catalog", "pg_statio_all_indexes", View, 12200, 165, 3043; 12_202, 12_201, 0x0),
+    PgStatIOSysIndexes => ("pg_catalog", "pg_statio_sys_indexes", View, 12205, 166, 3050; 12_207, 12_206, 0x0),
+    PgStatIOUserIndexes => ("pg_catalog", "pg_statio_user_indexes", View, 12209, 167, 3057; 12_211, 12_210, 0x0),
+    PgStatIOAllSequences => ("pg_catalog", "pg_statio_all_sequences", View, 12213, 168, 3064; 12_215, 12_214, 0x0),
+    PgStatIOSysSequences => ("pg_catalog", "pg_statio_sys_sequences", View, 12218, 169, 3069; 12_220, 12_219, 0x0),
+    PgStatIOUserSequences => ("pg_catalog", "pg_statio_user_sequences", View, 12222, 170, 3074; 12_224, 12_223, 0x0),
 }
 
 #[derive(Clone, Copy)]

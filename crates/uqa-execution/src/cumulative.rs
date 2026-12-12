@@ -8,6 +8,7 @@
 //! Completed calls survive transaction rollback. Only published counters participate in a statistics snapshot.
 
 pub mod access;
+pub mod blocks;
 pub mod relations;
 use parking_lot::{Mutex, MutexGuard};
 use relations::{RelationDelta, RelationUsage};
@@ -61,6 +62,40 @@ pub(crate) struct FunctionUsage {
 pub struct DatabaseStatistics {
     functions: Mutex<HashMap<i64, FunctionEntry>>,
     relations: Mutex<HashMap<u32, ObjectEntry<RelationUsage>>>,
+}
+
+/// Retains only the selected incarnation and the requesting session's publication queue.
+#[derive(Clone)]
+pub struct RelationObservation {
+    pending: std::sync::Arc<Mutex<Pending>>,
+    oid: u32,
+    identity: [u8; 16],
+}
+
+impl SessionStatistics {
+    pub fn observe_relation(
+        &self,
+        database: &DatabaseStatistics,
+        owner: uqa_core::catalog_identity::CatalogObjectIdentity,
+    ) -> Result<RelationObservation, uqa_sql::SQLError> {
+        let oid = access::relation_oid(owner)?;
+        ObjectEntry::slot(&mut database.relations.lock(), oid, owner.object_id);
+        Ok(RelationObservation {
+            pending: self.pending.clone(),
+            oid,
+            identity: owner.object_id,
+        })
+    }
+}
+
+impl RelationObservation {
+    fn report(&self, visit: impl FnOnce(&mut RelationDelta)) {
+        visit(ObjectEntry::slot(
+            &mut self.pending.lock().relations,
+            self.oid,
+            self.identity,
+        ));
+    }
 }
 
 #[derive(Default)]

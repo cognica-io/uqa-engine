@@ -60,7 +60,7 @@ impl Engine {
             let indexes = table.vector_indexes.read();
             return indexes
                 .get(field)
-                .filter(|index| index.index_kind() == "diskann")
+                .filter(|index| index.is_diskann())
                 .ok_or_else(|| {
                     StorageBackendError::Other(
                         "memory DiskANN restore has no retained index".into(),

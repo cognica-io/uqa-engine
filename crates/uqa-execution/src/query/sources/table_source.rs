@@ -264,17 +264,30 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         ),
                     });
                 }
+                let observation = context
+                    .catalog
+                    .session
+                    .relation_observation(sequence.identity)?;
                 let fields = uqa_sql::schema::sequences::ROW_COLUMNS;
                 let columns: Vec<String> = fields.map(|(name, _)| name.to_owned()).into();
                 let types = fields.map(|(_, ty)| Some(ty.clone())).into();
-                let values = [
-                    Value::Int(sequence.state.current),
-                    Value::Int(sequence.state.log_count),
-                    Value::Bool(sequence.state.called),
-                ];
-                let rows = vec![columns.iter().cloned().zip(values).collect()];
+                let rows = std::iter::once_with(move || {
+                    if let Some(activity) = observation {
+                        activity.shared_position();
+                    }
+                    let values = [
+                        Value::Int(sequence.state.current),
+                        Value::Int(sequence.state.log_count),
+                        Value::Bool(sequence.state.called),
+                    ];
+                    Ok(fields
+                        .into_iter()
+                        .map(|(name, _)| name.to_owned())
+                        .zip(values)
+                        .collect())
+                });
                 let scan: Box<dyn PhysicalOperator + 'a> = Box::new(
-                    crate::TableScan::from_typed_rows(columns.clone(), types, rows),
+                    crate::RowIteratorScan::with_types(columns.clone(), types, Box::new(rows)),
                 );
                 let aliases = table_source_aliases(&columns, &[], column_aliases);
                 let operator = qualify_source_operator_with_columns(

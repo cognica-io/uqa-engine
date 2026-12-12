@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE stats_reader"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_statio_all_tables','pg_statio_sys_tables','pg_statio_user_tables','pg_statio_all_indexes','pg_statio_sys_indexes','pg_statio_user_indexes','pg_statio_all_sequences','pg_statio_sys_sequences','pg_statio_user_sequences') ORDER BY 1"
+    },
+    {
+      "id": "grants",
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_statio_all_tables','pg_statio_sys_tables','pg_statio_user_tables','pg_statio_all_indexes','pg_statio_sys_indexes','pg_statio_user_indexes','pg_statio_all_sequences','pg_statio_sys_sequences','pg_statio_user_sequences') ORDER BY 1"
+    },
+    {
+      "id": "become",
+      "sql": "SET ROLE stats_reader"
+    },
+    {
+      "id": "qualified_pg_statio_all_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_all_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_all_tables",
+      "sql": "SELECT * FROM pg_statio_all_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_sys_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_sys_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_sys_tables",
+      "sql": "SELECT * FROM pg_statio_sys_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_user_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_user_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_user_tables",
+      "sql": "SELECT * FROM pg_statio_user_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_all_indexes",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_all_indexes LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_all_indexes",
+      "sql": "SELECT * FROM pg_statio_all_indexes LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_sys_indexes",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_sys_indexes LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_sys_indexes",
+      "sql": "SELECT * FROM pg_statio_sys_indexes LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_user_indexes",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_user_indexes LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_user_indexes",
+      "sql": "SELECT * FROM pg_statio_user_indexes LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_all_sequences",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_all_sequences LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_all_sequences",
+      "sql": "SELECT * FROM pg_statio_all_sequences LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_sys_sequences",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_sys_sequences LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_sys_sequences",
+      "sql": "SELECT * FROM pg_statio_sys_sequences LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_statio_user_sequences",
+      "sql": "SELECT * FROM pg_catalog.pg_statio_user_sequences LIMIT 0"
+    },
+    {
+      "id": "bare_pg_statio_user_sequences",
+      "sql": "SELECT * FROM pg_statio_user_sequences LIMIT 0"
+    },
+    {
+      "id": "tables",
+      "sql": "SELECT relid,schemaname,relname FROM pg_statio_sys_tables WHERE relname='pg_tablespace'"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT relid,indexrelid,schemaname,relname,indexrelname FROM pg_statio_sys_indexes WHERE indexrelname='pg_tablespace_oid_index'"
+    },
+    {
+      "id": "sequence",
+      "sql": "SELECT relname FROM pg_statio_sys_sequences WHERE schemaname='public'"
+    },
+    {
+      "id": "routines",
+      "sql": "SELECT oid,proname,prorettype,proisstrict,provolatile,proparallel FROM pg_proc WHERE proname IN ('pg_stat_get_blocks_fetched','pg_stat_get_blocks_hit') ORDER BY oid"
+    },
+    {
+      "id": "unknown",
+      "sql": "SELECT pg_stat_get_blocks_fetched(0),pg_stat_get_blocks_hit(0),pg_stat_get_blocks_fetched(NULL),pg_stat_get_blocks_hit(NULL)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE stats_reader"
+    }
+  ]
+}
