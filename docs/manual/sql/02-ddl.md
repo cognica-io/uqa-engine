@@ -1017,6 +1017,8 @@ Use `REINDEX SCHEMA schema_name` or `REINDEX DATABASE` to rebuild indexes across
 
 Use `REINDEX INDEX CONCURRENTLY index_name` or `REINDEX TABLE CONCURRENTLY table_name` outside a transaction block to keep the original indexes available during the build. Each replacement receives its own OID and takes the original name, constraints and clustering designation. The table form skips invalid indexes with a warning. The index form can rebuild an invalid index directly. If the operation stops before the swap, the original index remains in place and the attempted replacement can remain visible under a name ending in `_ccnew`.
 
+Use ordinary `REINDEX` for a primary key or unique constraint declared with `WITHOUT OVERLAPS`. A concurrent table rebuild warns and skips the exclusion index while rebuilding the other eligible indexes. Naming the exclusion index directly with `REINDEX INDEX CONCURRENTLY` raises `0A000`.
+
 A vector field has one physical writer. For HNSW, IVF and DiskANN, use ordinary `REINDEX`. A concurrent replacement of an index on such a field, including as part of a table rebuild, reports `0A000` before registering a replacement for that table.
 
 The following example rebuilds an expression index and then all indexes on the same table.

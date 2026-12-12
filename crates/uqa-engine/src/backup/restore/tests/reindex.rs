@@ -77,6 +77,9 @@ fn restore_concurrent_index_publication_and_replacement(#[case] provider: Provid
             db.sql(
                 "CREATE TABLE tracked(k int PRIMARY KEY, v int);
                 INSERT INTO tracked VALUES(1,4),(2,4);
+                CREATE TABLE periods (region daterange, during daterange, v int,
+                    UNIQUE (region, during WITHOUT OVERLAPS));
+                CREATE INDEX period_value ON periods(v);
                 CREATE TABLE linked(k int REFERENCES tracked(k));
                 INSERT INTO linked VALUES(1);
                 CREATE INDEX kept ON tracked(v);
@@ -98,6 +101,7 @@ fn restore_concurrent_index_publication_and_replacement(#[case] provider: Provid
             db.sql("REINDEX INDEX CONCURRENTLY tracked_pkey", &[])
                 .unwrap();
             db.sql("REINDEX INDEX attempted", &[]).unwrap();
+            db.sql("REINDEX TABLE CONCURRENTLY periods", &[]).unwrap();
             db.sql(
                 "CREATE INDEX CONCURRENTLY added ON tracked((v*2)) WHERE v>5",
                 &[],
@@ -106,6 +110,8 @@ fn restore_concurrent_index_publication_and_replacement(#[case] provider: Provid
         },
         |db| {
             let row=db.sql("SELECT i.indisvalid, i.indisready, i.indislive,
+                (SELECT indexrelid FROM pg_index WHERE indrelid='periods'::regclass AND indisexclusion) AS period_id,
+                to_regclass('period_value')::oid AS value_id,
                 to_regclass('tracked_pkey')::oid AS primary_id, to_regclass('kept')::oid AS kept_id,
                 to_regclass('removed') IS NOT NULL AS removed, to_regclass('added') IS NOT NULL AS added,
                 (SELECT count(*) FROM tracked WHERE v>5 AND (v*2)=14) AS matches,
@@ -124,6 +130,9 @@ fn restore_concurrent_index_publication_and_replacement(#[case] provider: Provid
             row
         },
     );
+    assert_ne!(initial["period_id"], Value::Null);
+    assert_eq!(initial["period_id"], changed["period_id"]);
+    assert_ne!(initial["value_id"], changed["value_id"]);
     assert_ne!(initial["primary_id"], changed["primary_id"]);
     assert_eq!(initial["kept_id"], changed["kept_id"]);
     for (state, updated) in [(&initial, false), (&changed, true)] {

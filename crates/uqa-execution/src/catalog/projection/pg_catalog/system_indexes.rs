@@ -107,7 +107,10 @@ impl SystemIndex {
                     unique: true,
                     ..IndexDefinition::default()
                 },
-                primary: key.primary,
+                constraint_kind: key
+                    .primary
+                    .then_some(uqa_sql::ast::TableKeyConstraintKind::PrimaryKey),
+                exclusion: false,
                 relkind: CatalogRelationKind::Index,
                 is_partition: false,
                 has_children: false,

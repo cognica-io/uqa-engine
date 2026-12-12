@@ -463,3 +463,62 @@ fn a_single_field_writer_prevents_staging_any_replacement_in_the_batch(#[case] p
     db.sql("REINDEX INDEX vector_value", &[]).unwrap();
     assert_ne!(catalog(), before);
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn concurrent_rebuilds_follow_the_owning_temporal_constraint(#[case] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("periods"));
+    db.sql(
+        "CREATE TABLE periods (region daterange, during daterange, label int,
+            PRIMARY KEY (region, during WITHOUT OVERLAPS));
+         CREATE INDEX ordinary_index ON periods(label)",
+        &[],
+    )
+    .unwrap();
+    let indexes = || {
+        db.sql(
+            "SELECT i.indexrelid, i.indisexclusion, c.relfilenode
+           FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+          WHERE i.indrelid='periods'::regclass ORDER BY i.indisprimary DESC",
+            &[],
+        )
+        .unwrap()
+        .rows
+    };
+    let before = indexes();
+    assert_eq!(before.len(), 2);
+    assert_eq!(before[0]["indisexclusion"], Value::Bool(true));
+    assert_eq!(before[1]["indisexclusion"], Value::Bool(false));
+    let _ = db.take_sql_notices();
+    db.sql("REINDEX TABLE CONCURRENTLY periods", &[]).unwrap();
+    let notices = db.take_sql_notices();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0].sqlstate, "0A000");
+    assert_eq!(
+        notices[0].message,
+        r#"cannot reindex exclusion constraint index "public.periods_pkey" concurrently, skipping"#
+    );
+    let replaced = indexes();
+    assert_eq!(before[0], replaced[0]);
+    assert_ne!(before[1]["indexrelid"], replaced[1]["indexrelid"]);
+    let error = db
+        .sql("REINDEX INDEX CONCURRENTLY periods_pkey", &[])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("0A000"));
+    assert_eq!(
+        error.to_string(),
+        "concurrent index creation for exclusion constraints is not supported"
+    );
+    assert_eq!(indexes(), replaced);
+    db.sql("REINDEX INDEX periods_pkey", &[]).unwrap();
+    let ordinary = indexes();
+    assert_eq!(ordinary[0]["indexrelid"], before[0]["indexrelid"]);
+    assert_ne!(ordinary[0]["relfilenode"], before[0]["relfilenode"]);
+    assert_eq!(ordinary[0]["indisexclusion"], Value::Bool(true));
+    assert_eq!(ordinary[1], replaced[1]);
+}

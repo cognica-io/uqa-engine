@@ -165,6 +165,44 @@ fn build_mode(
     Ok(IndexBuildMode::Concurrent.for_table(persistence))
 }
 
+fn exclusion(
+    context: &IndexRegistryContext<'_>,
+    row: &CatalogIndexRow,
+    definition: &crate::catalog::index::IndexDefinition,
+) -> Result<bool, SQLError> {
+    if definition.relationships.owning_constraint.is_none() {
+        return Ok(false);
+    }
+    let catalog = context.identities.catalog.current_catalog_snapshot();
+    let relation =
+        RelationIdentity::from_legacy_name(&row.table_name).map_err(SQLError::Internal)?;
+    let table = catalog
+        .snapshot()
+        .tables
+        .get(&relation)
+        .ok_or_else(|| SQLError::UnknownTable(row.table_name.clone()))?;
+    Ok(crate::catalog::index::owning_key(table, row, definition)?
+        .is_some_and(|key| key.without_overlaps))
+}
+
+fn rebuild_named_index(
+    context: &IndexRegistryContext<'_>,
+    row: CatalogIndexRow,
+    mode: RelationLockMode,
+) -> Result<Plan, SQLError> {
+    let mode = build_mode(context, &row.table_name, mode)?;
+    if mode.concurrent() && exclusion(context, &row, &index_definition(&row).map_err(failed)?)? {
+        return Err(error(
+            "0A000",
+            "concurrent index creation for exclusion constraints is not supported",
+        ));
+    }
+    Ok(Plan::Rebuild {
+        mode,
+        rows: vec![row],
+    })
+}
+
 fn named_index(
     context: &IndexRegistryContext<'_>,
     analyze: &AnalyzeContext<'_>,
@@ -190,10 +228,7 @@ fn named_index(
         .partition_spec
         .is_none()
     {
-        return Ok(Plan::Rebuild {
-            mode: build_mode(context, &row.table_name, mode)?,
-            rows: vec![row],
-        });
+        return rebuild_named_index(context, row, mode);
     }
     check_transaction(in_block, "INDEX")?;
     let catalog = context.publication.index_catalog();
@@ -230,11 +265,13 @@ fn table_indexes(
         .collect::<Result<Vec<_>, SQLError>>()?;
     indexes.sort_unstable_by_key(|id| id.oid);
     let mut locked = Vec::new();
+    let mut skipped_exclusion = false;
     for identity in indexes {
         if let Some(row) = binding::index_identity(context, identity.object_id, index_lock(mode))
             .map_err(failed)?
         {
-            let state = index_definition(&row).map_err(failed)?.state;
+            let definition = index_definition(&row).map_err(failed)?;
+            let state = &definition.state;
             // A retired relation is no longer part of the heap's index list.
             if !state.live() {
                 continue;
@@ -248,12 +285,18 @@ fn table_indexes(
                     .with_sqlstate("55000")
                     .with_hint("Use DROP INDEX or REINDEX INDEX."),
                 );
+            } else if build.concurrent() && exclusion(context, &row, &definition)? {
+                skipped_exclusion = true;
+                analyze.notices.notice(SQLNotice::warning(format!(
+                    r#"cannot reindex exclusion constraint index "{}.{}" concurrently, skipping"#,
+                    row.relation.schema, row.relation.name
+                )).with_sqlstate("0A000"));
             } else {
                 locked.push(row);
             }
         }
     }
-    if named && locked.is_empty() {
+    if named && locked.is_empty() && !skipped_exclusion {
         let local = RelationIdentity::from_legacy_name(table)
             .map_err(SQLError::Internal)?
             .name;
@@ -407,13 +450,10 @@ fn select(
         };
         if let Some(id) = selection.index {
             let row = binding::index_identity(context, id, index_lock(mode)).map_err(failed)?;
-            return Ok(Plan::Rebuild {
-                mode: build_mode(context, &table.name, mode)?,
-                rows: row
-                    .filter(|row| row.table_name == table.name)
-                    .into_iter()
-                    .collect(),
-            });
+            return match row.filter(|row| row.table_name == table.name) {
+                Some(row) => rebuild_named_index(context, row, mode),
+                None => Ok(Plan::Batch(Vec::new())),
+            };
         }
         return table_indexes(context, analyze, &table.name, mode, false);
     }
