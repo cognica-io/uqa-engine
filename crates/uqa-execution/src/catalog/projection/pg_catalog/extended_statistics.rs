@@ -52,7 +52,7 @@ pub(in crate::catalog::projection) fn rows(
                     "stxnamespace",
                     int_value(schema_object_oid(catalog, &name.schema)),
                 ),
-                ("stxowner", int_value(i64::from(definition.owner.oid))),
+                ("stxowner", int_value(definition.owner.oid)),
                 (
                     "stxkeys",
                     catalog_int2vector(

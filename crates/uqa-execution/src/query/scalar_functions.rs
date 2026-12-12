@@ -273,6 +273,12 @@ fn catalog_scalar_value_with_control(
     ))
 }
 
+fn notify(session: &dyn ScalarSession, arguments: &[Value]) -> Result<Value, SQLError> {
+    let (channel, payload) = notification_arguments(arguments)?;
+    session.notify(channel, payload)?;
+    Ok(Value::Void)
+}
+
 fn catalog_operation(
     context: &ScalarFunctionContext<'_>,
     operation: CatalogScalar,
@@ -289,11 +295,7 @@ fn catalog_operation(
         ),
         CatalogScalar::TriggerDepth => no_scalar_arguments(name, arguments)
             .map(|()| Value::Int(crate::mutation::triggers::trigger_depth())),
-        CatalogScalar::Notify => (|| {
-            let (channel, payload) = notification_arguments(arguments)?;
-            context.session.notify(channel, payload)?;
-            Ok(Value::Void)
-        })(),
+        CatalogScalar::Notify => notify(context.session, arguments),
         CatalogScalar::NotificationQueueUsage => no_scalar_arguments(name, arguments)
             .and_then(|()| context.session.notification_queue_usage())
             .map(Value::Float),

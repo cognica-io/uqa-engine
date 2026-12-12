@@ -7,6 +7,25 @@
 use super::providers::compare_source_restores;
 use crate::{tests::providers::Provider, Engine};
 use uqa_core::Value;
+use uqa_execution::catalog::comments::{CommentAddress, CommentPublication};
+use uqa_sql::catalog::dependencies::{ObjectAddress, STATISTIC_EXT_CLASS};
+
+fn assert_session_comment(db: &Engine) {
+    let rows=db.sql("SELECT oid FROM pg_statistic_ext WHERE stxname='session_keys' AND stxnamespace=pg_my_temp_schema()",&[]).unwrap().rows;
+    let Value::Int(oid) = rows[0]["oid"] else {
+        panic!("missing statistics OID")
+    };
+    let address = CommentAddress::from(ObjectAddress::whole(
+        STATISTIC_EXT_CLASS,
+        u32::try_from(oid).unwrap(),
+    ));
+    let comments = db.comments();
+    assert_eq!(
+        comments.get(&address).map(String::as_str),
+        Some("temporary statistics")
+    );
+    assert!(comments.is_temporary(&address));
+}
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -19,7 +38,7 @@ fn statistics_keys_keep_attribute_numbers_and_routine_identities(#[case] provide
                 s.stxstattarget,pg_get_statisticsobjdef(s.oid) AS definition,pg_get_statisticsobjdef_columns(s.oid),
                 pg_get_statisticsobjdef_expressions(s.oid),obj_description(s.oid,'pg_statistic_ext') AS description,
                 pg_statistics_obj_is_visible(s.oid) AS visible
-                FROM pg_statistic_ext s ORDER BY s.stxname",&[]).unwrap().rows
+                FROM pg_statistic_ext s WHERE s.stxnamespace <> pg_my_temp_schema() ORDER BY s.stxname",&[]).unwrap().rows
     };
     let (before, after) = compare_source_restores(
         provider,
@@ -59,10 +78,14 @@ fn statistics_keys_keep_attribute_numbers_and_routine_identities(#[case] provide
                 COMMENT ON STATISTICS renamed IS 'after';
                 ALTER STATISTICS renamed OWNER TO stats_reader;
                 DROP STATISTICS removed;
-                CREATE STATISTICS added (dependencies) ON b, amount FROM records",
+                CREATE STATISTICS added (dependencies) ON b, amount FROM records;
+                CREATE TEMP TABLE scratch(i integer);
+                CREATE STATISTICS pg_temp.session_keys ON b, amount FROM records;
+                COMMENT ON STATISTICS pg_temp.session_keys IS 'temporary statistics'",
                 &[],
             )
             .unwrap();
+            assert_session_comment(db);
         },
         observe,
     );

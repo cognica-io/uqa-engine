@@ -14,7 +14,7 @@ use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, COLLATION_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS,
     EXTENSION_CLASS, FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS,
     POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS,
-    ROLE_MEMBERSHIP_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
+    ROLE_MEMBERSHIP_CLASS, STATISTIC_EXT_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
 };
 use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
 use uqa_sql::SQLError;
@@ -46,23 +46,7 @@ pub(super) fn describe(
         TYPE_CLASS => {
             type_name(context, objects, object.object_id)?.map(|name| format!("type {name}"))
         }
-        uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS => {
-            let Some(name) = objects.statistics.get(&object.object_id) else {
-                return Ok(None);
-            };
-            let visible = super::super::pg_catalog::extended_statistics::visible(
-                context,
-                name,
-                object.object_id,
-                &uqa_core::memory::ProductionControl::uncontrolled(),
-            )?;
-            let display = if visible {
-                uqa_sql::expr::quote_ident(&name.name)
-            } else {
-                name.qualified_name()
-            };
-            Some(format!("statistics object {display}"))
-        }
+        STATISTIC_EXT_CLASS => statistics_description(context, objects, object.object_id)?,
         COLLATION_CLASS => {
             collation_name_for_address(context, &objects.collations, object.object_id)?
                 .map(|name| format!("collation {name}"))
@@ -143,6 +127,28 @@ pub(super) fn describe(
             })
         }
     })
+}
+
+fn statistics_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    oid: u32,
+) -> Result<Option<String>, SQLError> {
+    let Some(name) = objects.statistics.get(&oid) else {
+        return Ok(None);
+    };
+    let visible = super::super::pg_catalog::extended_statistics::visible(
+        context,
+        name,
+        oid,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    let display = if visible {
+        uqa_sql::expr::quote_ident(&name.name)
+    } else {
+        name.qualified_name()
+    };
+    Ok(Some(format!("statistics object {display}")))
 }
 
 fn cast_description(
