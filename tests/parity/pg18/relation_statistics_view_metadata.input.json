@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE stats_reader"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_all_tables','pg_stat_sys_tables','pg_stat_user_tables','pg_stat_xact_all_tables','pg_stat_xact_sys_tables','pg_stat_xact_user_tables','pg_stat_all_indexes','pg_stat_sys_indexes','pg_stat_user_indexes') ORDER BY 1"
+    },
+    {
+      "id": "grants",
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_all_tables','pg_stat_sys_tables','pg_stat_user_tables','pg_stat_xact_all_tables','pg_stat_xact_sys_tables','pg_stat_xact_user_tables','pg_stat_all_indexes','pg_stat_sys_indexes','pg_stat_user_indexes') ORDER BY 1"
+    },
+    {
+      "id": "become",
+      "sql": "SET ROLE stats_reader"
+    },
+    {
+      "id": "qualified_pg_stat_all_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_all_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_all_tables",
+      "sql": "SELECT * FROM pg_stat_all_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_sys_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_sys_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_sys_tables",
+      "sql": "SELECT * FROM pg_stat_sys_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_user_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_user_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_user_tables",
+      "sql": "SELECT * FROM pg_stat_user_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_xact_all_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_all_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_xact_all_tables",
+      "sql": "SELECT * FROM pg_stat_xact_all_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_xact_sys_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_sys_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_xact_sys_tables",
+      "sql": "SELECT * FROM pg_stat_xact_sys_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_xact_user_tables",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_user_tables LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_xact_user_tables",
+      "sql": "SELECT * FROM pg_stat_xact_user_tables LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_all_indexes",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_all_indexes LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_all_indexes",
+      "sql": "SELECT * FROM pg_stat_all_indexes LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_sys_indexes",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_sys_indexes LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_sys_indexes",
+      "sql": "SELECT * FROM pg_stat_sys_indexes LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_user_indexes",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_user_indexes LIMIT 0"
+    },
+    {
+      "id": "bare_pg_stat_user_indexes",
+      "sql": "SELECT * FROM pg_stat_user_indexes LIMIT 0"
+    },
+    {
+      "id": "tables",
+      "sql": "SELECT relid,schemaname,relname FROM pg_stat_sys_tables WHERE relname='pg_tablespace'"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT relid,indexrelid,schemaname,relname,indexrelname FROM pg_stat_sys_indexes WHERE indexrelname='pg_tablespace_oid_index'"
+    },
+    {
+      "id": "xact",
+      "sql": "SELECT relid,schemaname,relname FROM pg_stat_xact_sys_tables WHERE relname='pg_tablespace'"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE stats_reader"
+    }
+  ]
+}

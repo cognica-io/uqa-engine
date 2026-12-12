@@ -1,0 +1,1298 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE stats_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_all_tables','pg_stat_sys_tables','pg_stat_user_tables','pg_stat_xact_all_tables','pg_stat_xact_sys_tables','pg_stat_xact_user_tables','pg_stat_all_indexes','pg_stat_sys_indexes','pg_stat_user_indexes') ORDER BY 1",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relnatts"
+          ],
+          "type_oids": [
+            19,
+            26,
+            26,
+            26,
+            18,
+            21
+          ],
+          "rows": [
+            [
+              "pg_stat_all_indexes",
+              "12187",
+              "12189",
+              "12188",
+              "v",
+              "9"
+            ],
+            [
+              "pg_stat_all_tables",
+              "12146",
+              "12148",
+              "12147",
+              "v",
+              "30"
+            ],
+            [
+              "pg_stat_sys_indexes",
+              "12192",
+              "12194",
+              "12193",
+              "v",
+              "9"
+            ],
+            [
+              "pg_stat_sys_tables",
+              "12156",
+              "12158",
+              "12157",
+              "v",
+              "30"
+            ],
+            [
+              "pg_stat_user_indexes",
+              "12196",
+              "12198",
+              "12197",
+              "v",
+              "9"
+            ],
+            [
+              "pg_stat_user_tables",
+              "12165",
+              "12167",
+              "12166",
+              "v",
+              "30"
+            ],
+            [
+              "pg_stat_xact_all_tables",
+              "12151",
+              "12153",
+              "12152",
+              "v",
+              "12"
+            ],
+            [
+              "pg_stat_xact_sys_tables",
+              "12161",
+              "12163",
+              "12162",
+              "v",
+              "12"
+            ],
+            [
+              "pg_stat_xact_user_tables",
+              "12170",
+              "12172",
+              "12171",
+              "v",
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_all_tables','pg_stat_sys_tables','pg_stat_user_tables','pg_stat_xact_all_tables','pg_stat_xact_sys_tables','pg_stat_xact_user_tables','pg_stat_all_indexes','pg_stat_sys_indexes','pg_stat_user_indexes') ORDER BY 1",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_all_indexes",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_all_tables",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_sys_indexes",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_sys_tables",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_user_indexes",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_user_tables",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_xact_all_tables",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_xact_sys_tables",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_tables",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grants"
+    },
+    {
+      "sql": "SET ROLE stats_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "become"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_all_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "last_seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd",
+            "n_live_tup",
+            "n_dead_tup",
+            "n_mod_since_analyze",
+            "n_ins_since_vacuum",
+            "last_vacuum",
+            "last_autovacuum",
+            "last_analyze",
+            "last_autoanalyze",
+            "vacuum_count",
+            "autovacuum_count",
+            "analyze_count",
+            "autoanalyze_count",
+            "total_vacuum_time",
+            "total_autovacuum_time",
+            "total_analyze_time",
+            "total_autoanalyze_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            1184,
+            1184,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_all_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_all_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "last_seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd",
+            "n_live_tup",
+            "n_dead_tup",
+            "n_mod_since_analyze",
+            "n_ins_since_vacuum",
+            "last_vacuum",
+            "last_autovacuum",
+            "last_analyze",
+            "last_autoanalyze",
+            "vacuum_count",
+            "autovacuum_count",
+            "analyze_count",
+            "autoanalyze_count",
+            "total_vacuum_time",
+            "total_autovacuum_time",
+            "total_analyze_time",
+            "total_autoanalyze_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            1184,
+            1184,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_all_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_sys_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "last_seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd",
+            "n_live_tup",
+            "n_dead_tup",
+            "n_mod_since_analyze",
+            "n_ins_since_vacuum",
+            "last_vacuum",
+            "last_autovacuum",
+            "last_analyze",
+            "last_autoanalyze",
+            "vacuum_count",
+            "autovacuum_count",
+            "analyze_count",
+            "autoanalyze_count",
+            "total_vacuum_time",
+            "total_autovacuum_time",
+            "total_analyze_time",
+            "total_autoanalyze_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            1184,
+            1184,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_sys_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_sys_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "last_seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd",
+            "n_live_tup",
+            "n_dead_tup",
+            "n_mod_since_analyze",
+            "n_ins_since_vacuum",
+            "last_vacuum",
+            "last_autovacuum",
+            "last_analyze",
+            "last_autoanalyze",
+            "vacuum_count",
+            "autovacuum_count",
+            "analyze_count",
+            "autoanalyze_count",
+            "total_vacuum_time",
+            "total_autovacuum_time",
+            "total_analyze_time",
+            "total_autoanalyze_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            1184,
+            1184,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_sys_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_user_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "last_seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd",
+            "n_live_tup",
+            "n_dead_tup",
+            "n_mod_since_analyze",
+            "n_ins_since_vacuum",
+            "last_vacuum",
+            "last_autovacuum",
+            "last_analyze",
+            "last_autoanalyze",
+            "vacuum_count",
+            "autovacuum_count",
+            "analyze_count",
+            "autoanalyze_count",
+            "total_vacuum_time",
+            "total_autovacuum_time",
+            "total_analyze_time",
+            "total_autoanalyze_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            1184,
+            1184,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_user_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_user_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "last_seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd",
+            "n_live_tup",
+            "n_dead_tup",
+            "n_mod_since_analyze",
+            "n_ins_since_vacuum",
+            "last_vacuum",
+            "last_autovacuum",
+            "last_analyze",
+            "last_autoanalyze",
+            "vacuum_count",
+            "autovacuum_count",
+            "analyze_count",
+            "autoanalyze_count",
+            "total_vacuum_time",
+            "total_autovacuum_time",
+            "total_analyze_time",
+            "total_autoanalyze_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            1184,
+            1184,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_user_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_all_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_xact_all_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_xact_all_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_xact_all_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_sys_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_xact_sys_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_xact_sys_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_xact_sys_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_user_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_xact_user_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_xact_user_tables LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname",
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del",
+            "n_tup_hot_upd",
+            "n_tup_newpage_upd"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_xact_user_tables"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_all_indexes LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_read",
+            "idx_tup_fetch"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_all_indexes"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_all_indexes LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_read",
+            "idx_tup_fetch"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_all_indexes"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_sys_indexes LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_read",
+            "idx_tup_fetch"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_sys_indexes"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_sys_indexes LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_read",
+            "idx_tup_fetch"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_sys_indexes"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_user_indexes LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_read",
+            "idx_tup_fetch"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_user_indexes"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_user_indexes LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname",
+            "idx_scan",
+            "last_idx_scan",
+            "idx_tup_read",
+            "idx_tup_fetch"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19,
+            20,
+            1184,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_pg_stat_user_indexes"
+    },
+    {
+      "sql": "SELECT relid,schemaname,relname FROM pg_stat_sys_tables WHERE relname='pg_tablespace'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "1213",
+              "pg_catalog",
+              "pg_tablespace"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "tables"
+    },
+    {
+      "sql": "SELECT relid,indexrelid,schemaname,relname,indexrelname FROM pg_stat_sys_indexes WHERE indexrelname='pg_tablespace_oid_index'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "indexrelid",
+            "schemaname",
+            "relname",
+            "indexrelname"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "1213",
+              "2697",
+              "pg_catalog",
+              "pg_tablespace",
+              "pg_tablespace_oid_index"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "indexes"
+    },
+    {
+      "sql": "SELECT relid,schemaname,relname FROM pg_stat_xact_sys_tables WHERE relname='pg_tablespace'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relid",
+            "schemaname",
+            "relname"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "1213",
+              "pg_catalog",
+              "pg_tablespace"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "xact"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP ROLE stats_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    }
+  ]
+}

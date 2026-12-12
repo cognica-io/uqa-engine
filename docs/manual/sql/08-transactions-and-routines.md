@@ -197,6 +197,28 @@ Published insert, update and delete counters include attempted writes even after
 
 `pg_stat_reset_single_table_counters(oid)` clears the published statistics for one relation. Full and incremental restores preserve the stored queries that read counters. Each restored database starts collecting its own statistics.
 
+### Reading table and index activity
+
+Use `pg_stat_user_tables` to compare sequential and indexed reads and `pg_stat_user_indexes` to see which index supplied a row. The `pg_stat_all_tables` and `pg_stat_all_indexes` views include system relations. The `pg_stat_sys_tables` and `pg_stat_sys_indexes` views select system relations. The corresponding `pg_stat_xact_all_tables`, `pg_stat_xact_sys_tables` and `pg_stat_xact_user_tables` views report work the current session has yet to publish.
+
+```sql
+CREATE TABLE activity_sample (id integer PRIMARY KEY, units integer);
+INSERT INTO activity_sample VALUES (1, 5), (2, 8);
+BEGIN;
+SELECT units FROM activity_sample WHERE id = 2;
+SELECT idx_scan, idx_tup_fetch FROM pg_catalog.pg_stat_xact_user_tables
+WHERE relid = 'activity_sample'::regclass;
+SELECT pg_catalog.pg_stat_force_next_flush();
+COMMIT;
+SELECT indexrelname, idx_scan, idx_tup_read, idx_tup_fetch
+FROM pg_catalog.pg_stat_user_indexes WHERE relid = 'activity_sample'::regclass;
+DROP TABLE activity_sample;
+```
+
+A sequential scan counts visible tuples before filtering. A primary key lookup increments the scan count even when it finds no row. When several indexes contribute to a bitmap, each index counts its own entries and the table counts the distinct heap rows fetched. A table without indexes has NULL index totals. The last scan times refer to published work.
+
+Scan counts survive rollback. Resetting the table clears its own statistics. To reset an index, pass its `indexrelid` to `pg_stat_reset_single_table_counters`. Renaming an index preserves its history. Committing its removal retires that history.
+
 ### Inspecting session memory
 
 `pg_catalog.pg_backend_memory_contexts` shows memory owned by the current database session. Each row identifies a context, its position in the tree and its used, free and total bytes. The last element of `path` identifies the context within that snapshot. Drop the last element to find its parent in the same snapshot.

@@ -28,19 +28,32 @@ use crate::catalog::projection::helpers::constraints::{
 };
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 
+/// Position in the ordered system key declarations, retained when an index is projected.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::catalog::projection) struct SystemIndexID(usize);
+
+impl SystemIndexID {
+    pub(in crate::catalog::projection) fn key(self) -> &'static SystemKey {
+        &SystemKey::ALL[self.0]
+    }
+}
+
 struct SystemIndex {
-    key: &'static SystemKey,
     index: CatalogIndexRelation,
     table_columns: Vec<ColumnDef>,
     operator_classes: Vec<i64>,
     constraints: Vec<ConstraintCatalogRow>,
 }
 
-static INDEXES: LazyLock<Vec<SystemIndex>> =
-    LazyLock::new(|| SystemKey::ALL.iter().map(SystemIndex::new).collect());
+static INDEXES: LazyLock<Vec<SystemIndex>> = LazyLock::new(|| {
+    (0..SystemKey::ALL.len())
+        .map(|position| SystemIndex::new(SystemIndexID(position)))
+        .collect()
+});
 
 impl SystemIndex {
-    fn new(key: &'static SystemKey) -> Self {
+    fn new(id: SystemIndexID) -> Self {
+        let key = id.key();
         let relation = key.relation;
         let descriptor = catalog_descriptors()
             .find(|descriptor| descriptor.relation == relation)
@@ -103,14 +116,14 @@ impl SystemIndex {
             kind
         });
         Self {
-            key,
             table_columns,
             operator_classes,
             constraints,
             index: CatalogIndexRelation {
+                system: Some(id),
                 relation: RelationIdentity::new(relation.namespace(), key.name),
                 table_name: relation.qualified_name(),
-                index_type: "btree".into(),
+                index_type: uqa_sql::catalog::access_methods::BTREE.name.into(),
                 columns: key
                     .columns
                     .iter()
@@ -185,19 +198,15 @@ pub(in crate::catalog::projection) fn index_table<'a>(
     catalog: &'a CatalogReadView,
     resolution: &RelationNameResolution,
 ) -> Result<IndexTable<'a>, SQLError> {
-    if index.relation.schema == "pg_catalog" {
-        if let Some(entry) = INDEXES
-            .iter()
-            .find(|entry| entry.index.relation == index.relation)
-        {
-            return Ok(IndexTable {
-                oid: entry.key.relation.oid(),
-                owner: RoleIdentity::BOOTSTRAP.oid,
-                columns: &entry.table_columns,
-                declared: true,
-                operator_classes: Some(&entry.operator_classes),
-            });
-        }
+    if let Some(id) = index.system {
+        let entry = &INDEXES[id.0];
+        return Ok(IndexTable {
+            oid: id.key().relation.oid(),
+            owner: RoleIdentity::BOOTSTRAP.oid,
+            columns: &entry.table_columns,
+            declared: true,
+            operator_classes: Some(&entry.operator_classes),
+        });
     }
     let table = catalog
         .table(resolution, &index.table_name)?

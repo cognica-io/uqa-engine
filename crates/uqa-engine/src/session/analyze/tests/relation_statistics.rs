@@ -14,6 +14,12 @@ const INDEX_LIFETIME: &str = include_str!(
 );
 const INDEX: &str =
     include_str!("../../../../../../tests/parity/pg18/relation_statistics_index.expected.json");
+const VIEW_METADATA: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_view_metadata.expected.json"
+);
+const VIEW_ACCESS: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_view_access.expected.json"
+);
 const ACCESS: &str =
     include_str!("../../../../../../tests/parity/pg18/relation_statistics_access.expected.json");
 const DML: &str =
@@ -56,7 +62,9 @@ fn relation_statistics_match_postgresql(
         ACCESS,
         INDEX,
         MUTATION_SCAN,
-        INDEX_LIFETIME
+        INDEX_LIFETIME,
+        VIEW_METADATA,
+        VIEW_ACCESS
     )]
     transcript: &str,
 ) {

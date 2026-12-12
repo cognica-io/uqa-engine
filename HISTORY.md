@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added table and index activity views with sequential, point and bitmap scan counts, transaction-local statistics and per-index reset. Range scans now use both bounds when selecting candidate rows.
 - Added table change counters and maintenance statistics, including transaction-local tuple counts, heap-only updates, updates that move to a different page and ANALYZE and VACUUM reports. Rolling back a heap replacement retains the session's reserved tuple block.
 - Added function call counts and execution times in `pg_stat_user_functions` and `pg_stat_xact_user_functions`, with per-session tracking, statistics snapshots, publication and per-function resets.
 

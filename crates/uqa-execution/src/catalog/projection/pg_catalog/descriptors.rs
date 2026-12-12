@@ -39,6 +39,7 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
                 i64::try_from(relation.schema().len()).expect("catalog column count"),
                 0.0,
                 is_table,
+                relation.is_shared_catalog(),
             );
             if let Some(security) = descriptor_security(catalog, relation)? {
                 row.insert(

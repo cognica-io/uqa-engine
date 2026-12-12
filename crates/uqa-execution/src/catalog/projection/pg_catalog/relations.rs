@@ -208,7 +208,7 @@ pub fn pg_class_row_with_lifecycle(
         0
     };
     let mut row = pg_class_catalog_row(
-        catalog, oid, reltype, schema, name, relkind, natts, estimate, has_index,
+        catalog, oid, reltype, schema, name, relkind, natts, estimate, has_index, false,
     );
     row.insert(
         "relpersistence".into(),
@@ -239,19 +239,10 @@ pub fn pg_class_catalog_row(
     natts: i64,
     estimate: impl Into<crate::catalog::services::RelationEstimate>,
     has_index: bool,
+    shared: bool,
 ) -> ResultRow {
-    use uqa_sql::catalog::{index::system::SystemKey, VirtualRelation};
     let estimate = estimate.into();
     let kind = Kind::from_catalog_code(relkind);
-    let shared = match kind {
-        Some(Kind::Index) => {
-            SystemKey::named(schema, name).is_some_and(|key| key.relation.is_shared_catalog())
-        }
-        Some(Kind::Table) => {
-            VirtualRelation::at(schema, name).is_some_and(VirtualRelation::is_shared_catalog)
-        }
-        _ => false,
-    };
     row([
         ("oid", int_value(oid)),
         ("relname", str_value(name)),

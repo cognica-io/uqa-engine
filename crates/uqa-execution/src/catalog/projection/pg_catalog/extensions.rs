@@ -96,6 +96,7 @@ pub(in crate::catalog::projection) fn extension_class_row(catalog: &CatalogReadV
         8,
         1.0,
         true,
+        relation.is_shared_catalog(),
     )
 }
 

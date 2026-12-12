@@ -6,6 +6,8 @@
 
 //! Read pending or published statistics through the selected catalog operation and object OID.
 
+pub(super) mod relations;
+
 use super::helpers::{oids::oid_argument, rows::timestamp};
 use crate::catalog::context::CatalogContext;
 use crate::cumulative::FunctionUsage;
