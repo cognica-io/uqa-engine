@@ -7,7 +7,7 @@
 //! Parse the file sequence first. Name validation gates the whole set, then only surviving values are checked.
 
 use super::{
-    files::{Include, ServerConfigurationFiles, Source},
+    files::{file_name, Include, ServerConfigurationFiles, Source},
     Arc, Value,
 };
 use crate::semantics::parameters::{
@@ -39,7 +39,7 @@ impl Entry<'_> {
             (Value::Str(n.into()), Value::Str(v))
         });
         vec![
-            Value::Str(self.source.to_string_lossy().into_owned()),
+            Value::Str(file_name(self.source)),
             Value::Int(self.line as i64),
             Value::Int(sequence as i64),
             name,

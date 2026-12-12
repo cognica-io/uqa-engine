@@ -52,7 +52,7 @@ pub(super) struct Source<'a> {
 }
 
 /// File names in `PostgreSQL` catalogs and diagnostics always use forward slashes.
-fn file_name(path: &Path) -> String {
+pub(super) fn file_name(path: &Path) -> String {
     let name = path.to_string_lossy();
     if std::path::MAIN_SEPARATOR == '/' {
         name.into_owned()

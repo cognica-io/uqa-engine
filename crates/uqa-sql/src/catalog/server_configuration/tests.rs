@@ -96,6 +96,8 @@ fn file_roots_and_explicit_empty_directories_belong_to_the_host() {
     let config = ServerConfiguration::from_files(&ServerInstallation::default(), &files).unwrap();
     let rows = config.rows(ConfigurationView::FileSettings, |_| false);
     assert_eq!(rows.indices().len(), 2);
+    assert_eq!(rows[0][0], Value::Str("other.conf".into()));
+    assert_eq!(rows[1][0], Value::Str("config/overrides".into()));
     assert_eq!(rows[0][5], Value::Bool(false));
     assert_eq!(rows[1][4], Value::Str("override".into()));
     assert_eq!(rows[1][5], Value::Bool(true));

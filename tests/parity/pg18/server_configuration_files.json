@@ -461,5 +461,43 @@
       ],
       []
     ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem='4MB'\nWork_Mem='8MB'\nWORK_MEM='16MB'\napplication_NAME='test'\napplication_name='secondary'\nTimeZone='UTC'\ntimezone='Europe/London'\nBogus.Ext='yes'\nbogus.ext='no'\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":true,"setting":"4MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"Work_Mem","error":null,"seqno":2,"applied":true,"setting":"8MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"WORK_MEM","error":null,"seqno":3,"applied":true,"setting":"16MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"application_NAME","error":null,"seqno":4,"applied":true,"setting":"test","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"application_name","error":null,"seqno":5,"applied":true,"setting":"secondary","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":"TimeZone","error":null,"seqno":6,"applied":true,"setting":"UTC","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"timezone","error":null,"seqno":7,"applied":true,"setting":"Europe/London","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7},
+        {"name":"Bogus.Ext","error":null,"seqno":8,"applied":true,"setting":"yes","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":8},
+        {"name":"bogus.ext","error":null,"seqno":9,"applied":true,"setting":"no","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":9}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "application_name='begin'\nApplication_Name='mid'\napplication_name='end'\nwork_mem=123\nWORK_MEM=512\nwork_mem='-2'\napplication_name='next'\n"
+    },
+    "expected": [
+      [
+        {"name":"application_name","error":null,"seqno":1,"applied":false,"setting":"begin","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"Application_Name","error":null,"seqno":2,"applied":true,"setting":"mid","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"application_name","error":null,"seqno":3,"applied":false,"setting":"end","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"work_mem","error":null,"seqno":4,"applied":false,"setting":"123","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"WORK_MEM","error":null,"seqno":5,"applied":true,"setting":"512","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":"work_mem","error":"setting could not be applied","seqno":6,"applied":false,"setting":"-2","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"application_name","error":null,"seqno":7,"applied":true,"setting":"next","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7}
+      ],
+      [],
+      []
+    ]
   }
 ]
