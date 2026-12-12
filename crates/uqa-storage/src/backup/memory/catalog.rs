@@ -71,6 +71,7 @@ catalog_slots! {
     ParameterGrants = 33,
     EventTriggers = 34,
     StatisticsObjects = 35,
+    Publications = 36,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

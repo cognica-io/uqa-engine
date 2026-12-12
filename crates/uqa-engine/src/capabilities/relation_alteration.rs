@@ -62,6 +62,7 @@ impl RelationRenameDependencies for Engine {
             events: self.event_lifecycle_context(),
             values: self.composite_value_context(),
             statistics: self.statistics_context(),
+            publications: self.publication_context(),
             changes: self,
             tuples: self,
         }

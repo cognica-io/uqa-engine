@@ -291,7 +291,9 @@ fn stream_catalog_overload(
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {
-        let rows = record_function_rows(context, operation, &call_args, &names.control)?;
+        let invocation = binding.and_then(|b| b.invocation.as_deref());
+        let rows =
+            record_function_rows(context, operation, invocation, &call_args, &names.control)?;
         return Ok(TableFunctionRows::new(columns, rows));
     }
     let evaluated = if uqa_sql::semantics::is_tsvector_unnest(binding) {
@@ -319,11 +321,20 @@ fn stream_catalog_overload(
 fn record_function_rows(
     context: &TableFunctionContext<'_>,
     operation: CatalogRecord,
+    invocation: Option<&uqa_sql::ast::RoutineInvocationBinding>,
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::operators::OperandType;
     use uqa_sql::catalog::server_configuration::ConfigurationView;
+    // Strictness applies to the declared array. A NULL supplied by an expanded
+    // call is one element of a non-NULL array.
+    if operation.returns_set()&&operation.entry().strict&&arguments.iter().enumerate().any(|(i,(_,value))|{
+        matches!(value,Value::Null)&&!invocation.is_some_and(|call|matches!(call.variadic_mode,
+            uqa_sql::ast::RoutineVariadicMode::Expanded{parameter_index} if call.argument_positions.get(i)==Some(&parameter_index)))
+    }){
+        return Ok(crate::SQLRowStream::new(std::iter::empty()));
+    }
     if operation.server_statistics() {
         return crate::catalog::projection::cumulative_statistics::server::stream(
             context.session.statistics_view(),
@@ -354,6 +365,9 @@ fn record_function_rows(
             uqa_sql::catalog::shared_memory::SharedMemoryView::NUMA,
             control,
         ),
+        (CatalogRecord::PublicationTables, _) => {
+            context.session.publication_table_rows(arguments, control)
+        }
         (CatalogRecord::Locks, []) => context.session.lock_status_rows(),
         (CatalogRecord::Activity, [(_, Value::Null)]) => {
             context.session.backend_activity_rows(None)
@@ -385,10 +399,6 @@ fn record_function_rows(
         (CatalogRecord::MCVListItems, [(_, Value::Bytes(bytes))]) => {
             mcv_items(context, bytes, control)
         }
-        (
-            CatalogRecord::MCVListItems | CatalogRecord::MultiXactMembers | CatalogRecord::Progress,
-            [(_, Value::Null)],
-        ) => Ok(crate::SQLRowStream::new(std::iter::empty())),
         (CatalogRecord::MultiXactMembers, [(_, value)]) => {
             multi_xact_members(context, value, control)
         }

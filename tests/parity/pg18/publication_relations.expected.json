@@ -1,0 +1,821 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relisshared,a.attnum,a.attname,a.atttypid,a.attcollation,a.attnotnull,a.atttypmod FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_publication','pg_publication_namespace','pg_publication_rel','pg_publication_tables') AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 23"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attcollation",
+            "attnotnull",
+            "atttypmod"
+          ],
+          "type_oids": [
+            19,
+            26,
+            26,
+            26,
+            18,
+            16,
+            21,
+            19,
+            26,
+            26,
+            16,
+            23
+          ],
+          "rows": [
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "1",
+              "oid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "2",
+              "pubname",
+              "19",
+              "950",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "3",
+              "pubowner",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "4",
+              "puballtables",
+              "16",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "5",
+              "pubinsert",
+              "16",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "6",
+              "pubupdate",
+              "16",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "7",
+              "pubdelete",
+              "16",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "8",
+              "pubtruncate",
+              "16",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "9",
+              "pubviaroot",
+              "16",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication",
+              "6104",
+              "10107",
+              "10106",
+              "r",
+              "f",
+              "10",
+              "pubgencols",
+              "18",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_rel",
+              "6106",
+              "10111",
+              "10110",
+              "r",
+              "f",
+              "1",
+              "oid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_rel",
+              "6106",
+              "10111",
+              "10110",
+              "r",
+              "f",
+              "2",
+              "prpubid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_rel",
+              "6106",
+              "10111",
+              "10110",
+              "r",
+              "f",
+              "3",
+              "prrelid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_rel",
+              "6106",
+              "10111",
+              "10110",
+              "r",
+              "f",
+              "4",
+              "prqual",
+              "194",
+              "950",
+              "f",
+              "-1"
+            ],
+            [
+              "pg_publication_rel",
+              "6106",
+              "10111",
+              "10110",
+              "r",
+              "f",
+              "5",
+              "prattrs",
+              "22",
+              "0",
+              "f",
+              "-1"
+            ],
+            [
+              "pg_publication_namespace",
+              "6237",
+              "10109",
+              "10108",
+              "r",
+              "f",
+              "1",
+              "oid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_namespace",
+              "6237",
+              "10109",
+              "10108",
+              "r",
+              "f",
+              "2",
+              "pnpubid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_namespace",
+              "6237",
+              "10109",
+              "10108",
+              "r",
+              "f",
+              "3",
+              "pnnspid",
+              "26",
+              "0",
+              "t",
+              "-1"
+            ],
+            [
+              "pg_publication_tables",
+              "12068",
+              "12070",
+              "12069",
+              "v",
+              "f",
+              "1",
+              "pubname",
+              "19",
+              "950",
+              "f",
+              "-1"
+            ],
+            [
+              "pg_publication_tables",
+              "12068",
+              "12070",
+              "12069",
+              "v",
+              "f",
+              "2",
+              "schemaname",
+              "19",
+              "950",
+              "f",
+              "-1"
+            ],
+            [
+              "pg_publication_tables",
+              "12068",
+              "12070",
+              "12069",
+              "v",
+              "f",
+              "3",
+              "tablename",
+              "19",
+              "950",
+              "f",
+              "-1"
+            ],
+            [
+              "pg_publication_tables",
+              "12068",
+              "12070",
+              "12069",
+              "v",
+              "f",
+              "4",
+              "attnames",
+              "1003",
+              "950",
+              "f",
+              "-1"
+            ],
+            [
+              "pg_publication_tables",
+              "12068",
+              "12070",
+              "12069",
+              "v",
+              "f",
+              "5",
+              "rowfilter",
+              "25",
+              "100",
+              "f",
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT c.relname, i.oid,i.relname,x.indkey::text,x.indisprimary,x.indisunique,x.indisreplident,x.indclass::text,x.indcollation::text FROM pg_class c JOIN pg_index x ON x.indrelid=c.oid JOIN pg_class i ON i.oid=x.indexrelid WHERE c.relname LIKE 'pg_publication%' ORDER BY 2",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "relname",
+            "indkey",
+            "indisprimary",
+            "indisunique",
+            "indisreplident",
+            "indclass",
+            "indcollation"
+          ],
+          "type_oids": [
+            19,
+            26,
+            19,
+            25,
+            16,
+            16,
+            16,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "pg_publication",
+              "6110",
+              "pg_publication_oid_index",
+              "1",
+              "t",
+              "t",
+              "f",
+              "1981",
+              "0"
+            ],
+            [
+              "pg_publication",
+              "6111",
+              "pg_publication_pubname_index",
+              "2",
+              "f",
+              "t",
+              "f",
+              "10028",
+              "950"
+            ],
+            [
+              "pg_publication_rel",
+              "6112",
+              "pg_publication_rel_oid_index",
+              "1",
+              "t",
+              "t",
+              "f",
+              "1981",
+              "0"
+            ],
+            [
+              "pg_publication_rel",
+              "6113",
+              "pg_publication_rel_prrelid_prpubid_index",
+              "3 2",
+              "f",
+              "t",
+              "f",
+              "1981 1981",
+              "0 0"
+            ],
+            [
+              "pg_publication_rel",
+              "6116",
+              "pg_publication_rel_prpubid_index",
+              "2",
+              "f",
+              "f",
+              "f",
+              "1981",
+              "0"
+            ],
+            [
+              "pg_publication_namespace",
+              "6238",
+              "pg_publication_namespace_oid_index",
+              "1",
+              "t",
+              "t",
+              "f",
+              "1981",
+              "0"
+            ],
+            [
+              "pg_publication_namespace",
+              "6239",
+              "pg_publication_namespace_pnnspid_pnpubid_index",
+              "3 2",
+              "f",
+              "t",
+              "f",
+              "1981 1981",
+              "0 0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT conrelid::regclass::text,oid,conname,contype,conindid,conkey::text FROM pg_constraint WHERE conrelid::regclass::text LIKE 'pg_publication%' ORDER BY conrelid,oid",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conrelid",
+            "oid",
+            "conname",
+            "contype",
+            "conindid",
+            "conkey"
+          ],
+          "type_oids": [
+            25,
+            26,
+            19,
+            18,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "pg_publication",
+              "10292",
+              "pg_publication_oid_not_null",
+              "n",
+              "0",
+              "{1}"
+            ],
+            [
+              "pg_publication",
+              "10293",
+              "pg_publication_oid_index",
+              "p",
+              "6110",
+              "{1}"
+            ],
+            [
+              "pg_publication",
+              "10294",
+              "pg_publication_pubname_index",
+              "u",
+              "6111",
+              "{2}"
+            ],
+            [
+              "pg_publication_namespace",
+              "10295",
+              "pg_publication_namespace_oid_not_null",
+              "n",
+              "0",
+              "{1}"
+            ],
+            [
+              "pg_publication_namespace",
+              "10296",
+              "pg_publication_namespace_oid_index",
+              "p",
+              "6238",
+              "{1}"
+            ],
+            [
+              "pg_publication_namespace",
+              "10297",
+              "pg_publication_namespace_pnnspid_pnpubid_index",
+              "u",
+              "6239",
+              "{3,2}"
+            ],
+            [
+              "pg_publication_rel",
+              "10298",
+              "pg_publication_rel_oid_not_null",
+              "n",
+              "0",
+              "{1}"
+            ],
+            [
+              "pg_publication_rel",
+              "10299",
+              "pg_publication_rel_oid_index",
+              "p",
+              "6112",
+              "{1}"
+            ],
+            [
+              "pg_publication_rel",
+              "10300",
+              "pg_publication_rel_prrelid_prpubid_index",
+              "u",
+              "6113",
+              "{3,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT * FROM pg_publication ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "pubname",
+            "pubowner",
+            "puballtables",
+            "pubinsert",
+            "pubupdate",
+            "pubdelete",
+            "pubtruncate",
+            "pubviaroot",
+            "pubgencols"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_publication_rel ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prpubid",
+            "prrelid",
+            "prqual",
+            "prattrs"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            194,
+            22
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT * FROM pg_publication_namespace ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "pnpubid",
+            "pnnspid"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_publication_tables ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "schemaname",
+            "tablename",
+            "attnames",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            1003,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "CREATE TEMP TABLE pg_publication(pubname text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "INSERT INTO pg_publication VALUES('local')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pubname FROM pg_publication",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "local"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT pubname FROM pg_catalog.pg_publication",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "DROP TABLE pg_publication",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    }
+  ]
+}

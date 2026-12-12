@@ -36,6 +36,7 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     read_context: &MutationStatementContext<'_, S>,
     stmt: &UpdatePlan,
+    target_tables: &[String],
     from_clause: &SourcePlan,
     params: &[SQLParam],
     ctes: &mut CTEScope<S>,
@@ -72,13 +73,6 @@ pub fn run_update_from<S: Clone + Send + Sync + 'static>(
         &statement_relation,
         &assigned_columns,
     );
-    let target_tables = read_context
-        .mutation
-        .preparation
-        .referential
-        .constraints
-        .catalog
-        .hierarchy_scan_tables(&target, stmt.include_descendants)?;
     let work_mem = context.mutation.rules.rules.memory.work_mem_bytes()?;
     let mut target_rows =
         crate::mutation::candidate_ids::CandidateIds::new(work_mem, cancel.clone());

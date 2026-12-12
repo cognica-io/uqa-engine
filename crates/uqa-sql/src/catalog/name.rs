@@ -14,6 +14,10 @@ pub(crate) fn is_reserved(name: &str) -> bool {
     name.starts_with("pg_")
 }
 
+pub(crate) fn valid_stored_identifier(name: &str) -> bool {
+    !name.is_empty() && name.len() <= MAX_BYTES && !name.contains('\0')
+}
+
 /// Keep complete UTF-8 characters in the available bytes of a `name` value.
 pub(crate) fn prefix(value: &str, reserved: usize) -> &str {
     let mut end = value.len().min(MAX_BYTES.saturating_sub(reserved));

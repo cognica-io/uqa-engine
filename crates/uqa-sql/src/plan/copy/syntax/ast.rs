@@ -27,6 +27,7 @@ mod locking;
 mod namespaces;
 mod overriding;
 mod pattern_operator;
+mod publications;
 mod ranges;
 mod referenced_partition;
 mod relation_hierarchy;

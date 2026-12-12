@@ -138,8 +138,11 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.variadic_type;
         }
+        if let Some(record) = CatalogRecord::by_oid(self.oid) {
+            return record.variadic_type();
+        }
         if JsonPathFunction::by_oid(self.oid).is_some() {
-            return 25;
+            return super::operators::OperandType::Text as i64;
         }
         if self.has_variadic_any() {
             return crate::ast::ExpressionPseudoType::Any as i64;
@@ -479,6 +482,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     text::ROUTINES,
     type_io::ROUTINES,
     statistics_io::ROUTINES,
+    &[CatalogRecord::PublicationTables.entry()],
     &ACCESS_METHOD_HANDLERS,
     operator_support::ROUTINES,
     conversions::ROUTINES,

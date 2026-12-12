@@ -10,9 +10,9 @@ use super::{DependencyBuilder, MemberObject};
 use std::collections::BTreeSet;
 use uqa_core::catalog_role::RoleIdentity;
 use uqa_sql::catalog::dependencies::{
-    ObjectAddress, SharedDependency, SharedDependencyKind, DATABASE_CLASS, FOREIGN_SERVER_CLASS,
-    NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS,
-    TYPE_CLASS,
+    ObjectAddress, SharedDependency, SharedDependencyKind, DATABASE_CLASS, EVENT_TRIGGER_CLASS,
+    FOREIGN_SERVER_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS,
+    ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, TYPE_CLASS,
 };
 use uqa_sql::SQLError;
 
@@ -231,16 +231,20 @@ impl DependencyBuilder<'_> {
             );
         }
         self.record_shared_types(database);
-        for trigger in snapshot.definitions.event_triggers.values() {
+        let publications = snapshot
+            .definitions
+            .publications
+            .values()
+            .map(|p| (PUBLICATION_CLASS, p.oid, p.owner));
+        let triggers = snapshot
+            .definitions
+            .event_triggers
+            .values()
+            .map(|t| (EVENT_TRIGGER_CLASS, t.oid, t.owner));
+        for (class, oid, owner) in publications.chain(triggers) {
             self.record_owned(
-                (
-                    database,
-                    ObjectAddress::whole(
-                        uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS,
-                        trigger.oid.get(),
-                    ),
-                ),
-                trigger.owner,
+                (database, ObjectAddress::whole(class, oid.get())),
+                owner,
                 [],
             );
         }

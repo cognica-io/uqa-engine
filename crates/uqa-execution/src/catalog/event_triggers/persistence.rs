@@ -20,7 +20,7 @@ use uqa_sql::{
     schema::constraint_metadata::CatalogOidClass,
     SQLError,
 };
-use uqa_storage::{CatalogFacade, PersistentStorageSession, StorageBackendResult};
+use uqa_storage::{CatalogFacade, StorageBackendResult};
 
 pub(in crate::catalog) const CLASS: CatalogOidClass = CatalogOidClass::EventTrigger;
 pub type EventTriggerCatalogInput = named_tuples::NamedCatalogInput<StoredEventTrigger>;
@@ -52,14 +52,6 @@ impl NamedRow for StoredEventTrigger {
 
 fn key(name: &str) -> String {
     named_tuples::key::<StoredEventTrigger>(name)
-}
-
-pub(super) fn write(
-    session: &PersistentStorageSession,
-    previous: Option<&str>,
-    replacement: Option<(&str, &StoredEventTrigger)>,
-) -> Result<(), SQLError> {
-    named_tuples::write(session, previous, replacement)
 }
 
 pub fn merge_private(

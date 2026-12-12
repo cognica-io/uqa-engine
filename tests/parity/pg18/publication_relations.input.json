@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relisshared,a.attnum,a.attname,a.atttypid,a.attcollation,a.attnotnull,a.atttypmod FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_publication','pg_publication_namespace','pg_publication_rel','pg_publication_tables') AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT c.relname, i.oid,i.relname,x.indkey::text,x.indisprimary,x.indisunique,x.indisreplident,x.indclass::text,x.indcollation::text FROM pg_class c JOIN pg_index x ON x.indrelid=c.oid JOIN pg_class i ON i.oid=x.indexrelid WHERE c.relname LIKE 'pg_publication%' ORDER BY 2"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT conrelid::regclass::text,oid,conname,contype,conindid,conkey::text FROM pg_constraint WHERE conrelid::regclass::text LIKE 'pg_publication%' ORDER BY conrelid,oid"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT * FROM pg_publication ORDER BY 1"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_catalog.pg_publication_rel ORDER BY 1"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT * FROM pg_publication_namespace ORDER BY 1"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT * FROM pg_catalog.pg_publication_tables ORDER BY 1"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE TEMP TABLE pg_publication(pubname text)"
+    },
+    {
+      "id": "q9",
+      "sql": "INSERT INTO pg_publication VALUES('local')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pubname FROM pg_publication"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT pubname FROM pg_catalog.pg_publication"
+    },
+    {
+      "id": "q12",
+      "sql": "DROP TABLE pg_publication"
+    }
+  ]
+}

@@ -1136,6 +1136,37 @@ impl VirtualRelation {
                 "qual" => Inline(ColumnType::Text),
                 "with_check" => Inline(ColumnType::Text),
             ],
+            Self::PgPublication => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "pubname" => Inline(ColumnType::Name),
+                "pubowner" => Inline(ColumnType::Oid),
+                "puballtables" => Inline(ColumnType::Boolean),
+                "pubinsert" => Inline(ColumnType::Boolean),
+                "pubupdate" => Inline(ColumnType::Boolean),
+                "pubdelete" => Inline(ColumnType::Boolean),
+                "pubtruncate" => Inline(ColumnType::Boolean),
+                "pubviaroot" => Inline(ColumnType::Boolean),
+                "pubgencols" => Inline(ColumnType::InternalChar),
+            ],
+            Self::PgPublicationNamespace => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "pnpubid" => Inline(ColumnType::Oid),
+                "pnnspid" => Inline(ColumnType::Oid),
+            ],
+            Self::PgPublicationRel => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "prpubid" => Inline(ColumnType::Oid),
+                "prrelid" => Inline(ColumnType::Oid),
+                "prqual" => Inline(ColumnType::PgNodeTree),
+                "prattrs" => Inline(ColumnType::Int2Vector),
+            ],
+            Self::PgPublicationTables => columns![
+                "pubname" => Inline(ColumnType::Name),
+                "schemaname" => Inline(ColumnType::Name),
+                "tablename" => Inline(ColumnType::Name),
+                "attnames" => Array(ColumnType::Name),
+                "rowfilter" => Inline(ColumnType::Text),
+            ],
             Self::PgStatisticExt => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "stxrelid" => Inline(ColumnType::Oid),
@@ -1424,6 +1455,7 @@ pub mod row_security;
 pub mod security;
 pub mod security_labels;
 
+pub mod publications;
 pub mod statistics;
 pub mod stored_view;
 

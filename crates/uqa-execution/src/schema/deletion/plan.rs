@@ -108,6 +108,7 @@ impl DeletionPlan {
                 | CatalogObject::EventTrigger { .. }
                 | CatalogObject::Collation(_)
                 | CatalogObject::Statistics(_)
+                | CatalogObject::Publication { .. }
                 | CatalogObject::TextSearch(_)
                 | CatalogObject::LargeObject(_)
                 | CatalogObject::DefaultACL(_)
@@ -295,6 +296,7 @@ fn removed_with_another_target(
         | CatalogObject::EventTrigger { .. }
         | CatalogObject::Collation(_)
         | CatalogObject::Statistics(_)
+        | CatalogObject::Publication { .. }
         | CatalogObject::TextSearch(_)
         | CatalogObject::LargeObject(_)
         | CatalogObject::DefaultACL(_)

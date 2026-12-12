@@ -58,6 +58,7 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(@entry definitions::STATISTICS_COLUMNS),
     declaration!(@entry definitions::STATISTICS_EXPRESSIONS),
     declaration!(@entry definitions::STATISTICS_VISIBLE),
+    declaration!(@entry definitions::RELATION_PUBLISHABLE),
     declaration!(CatalogRecord, CatalogRecord::SLRU),
     declaration!(CatalogRecord, CatalogRecord::RecoveryPrefetch),
     declaration!(CatalogRecord, CatalogRecord::Archiver),

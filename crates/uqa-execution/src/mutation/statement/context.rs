@@ -29,6 +29,25 @@ pub struct MutationStatementContext<'a, S: Clone + 'static> {
 impl<S: Clone + 'static> Copy for MutationStatementContext<'_, S> {}
 
 impl<'a, S: Clone + 'static> MutationStatementContext<'a, S> {
+    pub(crate) fn change_targets(
+        &self,
+        relation: &str,
+        descendants: bool,
+        changes: impl IntoIterator<Item = crate::catalog::publications::Change>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Vec<String>>, SQLError> {
+        let referential = &self.mutation.preparation.referential;
+        let relations = referential
+            .locking
+            .catalog
+            .hierarchy_scan_tables_with_control(relation, descendants, control)?;
+        let catalog = referential.triggers.projection.catalog_read_view();
+        for change in changes {
+            change.admit(&catalog, &relations, control)?;
+        }
+        Ok(relations)
+    }
+
     /// Row preparation can share a physical publication while all output stays inside the command. A completed prefix is durable even when a later row fails.
     pub(crate) fn with_tuple_retirements<'expr, T>(
         &self,

@@ -426,6 +426,7 @@ mod partition_bindings;
 mod persistent;
 mod predefined_roles;
 mod providers;
+mod publications;
 mod reindex;
 mod relation_statistics;
 mod role_ownership;

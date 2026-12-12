@@ -25,6 +25,7 @@ use uqa_sql::catalog::{
     foreign_wrapper::ForeignWrappers,
     graph_oids::GraphOidRegistry,
     image::CatalogImageInput,
+    publications::Publications,
     roles::settings::RoleSettings,
     roles::{RoleDefinitions, RoleMemberships},
     security::large_objects::LargeObjects,
@@ -64,6 +65,7 @@ pub(super) enum DefinitionInput {
     Transforms(CatalogImageInput<Transforms>),
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
+    Publications(CatalogImageInput<Publications>),
     TextSearchDefinitions(CatalogImageInput<TextSearchDefinitions>),
     CollationDefinitions(CatalogImageInput<CollationDefinitions>),
     LargeObjects(CatalogImageInput<LargeObjects>),
@@ -145,6 +147,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
+            MemoryCatalogSlot::Publications => input!(Publications, Publications),
             MemoryCatalogSlot::TextSearchDefinitions => {
                 input!(TextSearchDefinitions, TextSearchDefinitions)
             }
@@ -226,6 +229,9 @@ impl DefinitionInput {
             Self::EventTriggers(input) => publish!(input, event_triggers, EventTriggers),
             Self::StatisticsObjects(input) => {
                 publish!(input, statistics_objects, StatisticsObjects);
+            }
+            Self::Publications(input) => {
+                publish!(input, publications, Publications);
             }
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {

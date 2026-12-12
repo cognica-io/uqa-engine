@@ -342,6 +342,13 @@ pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
             )?;
         }
         crate::mutation::routine_calls::insert(context, stmt, params, inherited_ctes)?;
+        if conflict_update_columns.is_some() {
+            crate::catalog::publications::Change::Update.admit(
+                &triggers.projection.catalog_read_view(),
+                std::slice::from_ref(&stmt.table),
+                &control,
+            )?;
+        }
     }
     let has_before_insert_statement_trigger = insert_original_query
         && !triggers

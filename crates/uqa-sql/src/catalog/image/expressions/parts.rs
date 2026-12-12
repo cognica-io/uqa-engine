@@ -14,6 +14,9 @@ impl<'a> DefinitionImageReader<'a> {
         match frame {
             Frame::Plan(frame) => self.plan_part(frame)?,
             Frame::NextStatisticsObject => self.next_statistics_object()?,
+            Frame::NextPublication => self.next_publication()?,
+            Frame::PublicationTables(rows) => self.publication_tables(rows)?,
+            Frame::PublicationSchemas(rows) => self.publication_schemas(rows)?,
             Frame::NextView => self.next_view()?,
             Frame::NextRuleRelation => self.next_rule_relation()?,
             Frame::NextRule => self.next_rule()?,

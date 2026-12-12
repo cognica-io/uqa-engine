@@ -961,6 +961,25 @@ DROP STATISTICS sales_by_area;
 DROP TABLE district_sales;
 ```
 
+## Publications
+
+Use `CREATE PUBLICATION` to select changes on permanent tables. Specify tables, `TABLES IN SCHEMA`, or `ALL TABLES`. An empty publication can acquire members later with `ALTER PUBLICATION … ADD`. Use `SET TABLE` to replace the table list and `DROP TABLE` within `ALTER PUBLICATION` to remove a member. Changing membership does not copy data or start a network connection.
+
+A table can have a column list and a Boolean row filter. For updates and deletes, the replica identity must cover the columns in the filter and the publication must include the identity columns. An insert-only publication can filter on other columns. By default partitions publish as individual tables. Set `publish_via_partition_root` to publish through a partitioned ancestor. Ordinary inheritance includes existing descendants when a table joins the publication unless the declaration uses `ONLY`.
+
+`pg_catalog.pg_publication` stores the owner and options. `pg_publication_rel` and `pg_publication_namespace` identify explicit members. Query `pg_publication_tables` for the effective tables, columns and filters. `pg_relation_is_publishable` checks relation eligibility. `pg_get_publication_tables` accepts one or more publication names and returns publication and relation OIDs, attribute numbers and a filter for use with `pg_get_expr`.
+
+```sql execute
+CREATE TABLE order_events (id integer PRIMARY KEY, amount integer);
+CREATE PUBLICATION recent_orders FOR TABLE order_events (id, amount) WHERE (id > 100);
+SELECT tablename, attnames, rowfilter
+FROM pg_catalog.pg_publication_tables
+WHERE pubname = 'recent_orders';
+ALTER PUBLICATION recent_orders SET (publish = 'insert');
+DROP PUBLICATION recent_orders;
+DROP TABLE order_events;
+```
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

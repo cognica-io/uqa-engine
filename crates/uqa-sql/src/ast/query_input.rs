@@ -250,7 +250,7 @@ macro_rules! numbers {
         }
     })*};
 }
-numbers!(u32, u64, usize, i16);
+numbers!(u32, u64, usize, i16, std::num::NonZeroU32);
 
 macro_rules! projected_units {
     ($($ty:ident { $($variant:ident),+ $(,)? }),+ $(,)?) => {$(

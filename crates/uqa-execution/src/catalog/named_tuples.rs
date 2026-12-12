@@ -7,6 +7,10 @@
 //! Publish the unique current name and its physical catalog tuple in the same definition transaction.
 
 use super::tuples;
+use crate::row_locks::{
+    shared_objects::{SharedCatalogLock, SharedObjectLockSession},
+    RelationLockMode,
+};
 use serde_json::value::RawValue;
 use std::sync::Arc;
 use uqa_core::{
@@ -48,6 +52,73 @@ pub trait NamedRow:
 
 pub(super) fn key<R: NamedRow>(name: &str) -> String {
     format!("{}{name}", R::PREFIX)
+}
+
+/// A database-local DDL writer holds the spelling across lookup and the tuple identity across replacement.
+pub(super) fn lock_name<R: NamedRow<Key = String>>(
+    locks: &dyn SharedObjectLockSession,
+    name: &str,
+) -> Result<(), SQLError> {
+    let lock = locks.acquire_shared_catalog(
+        SharedCatalogLock::Name {
+            class_id: R::CLASS.class_id(),
+            name,
+        },
+        RelationLockMode::AccessExclusive,
+    )?;
+    locks.refresh_shared_catalog()?;
+    lock.retain();
+    Ok(())
+}
+
+pub(super) fn with_locked<R: NamedRow<Key = String>, T>(
+    locks: &dyn SharedObjectLockSession,
+    name: &str,
+    registry: impl Fn() -> DefinitionRegistry<String, R>,
+    missing: impl FnOnce(&str) -> SQLError,
+    read: impl FnOnce(&R) -> Result<T, SQLError>,
+) -> Result<Option<T>, SQLError> {
+    lock_name::<R>(locks, name)?;
+    let Some(oid) = registry().get(name).map(NamedRow::oid) else {
+        return Ok(None);
+    };
+    let guard = locks.acquire_shared_catalog(
+        SharedCatalogLock::Object {
+            class_id: R::CLASS.class_id(),
+            oid: oid.get(),
+        },
+        RelationLockMode::AccessExclusive,
+    )?;
+    locks.refresh_shared_catalog()?;
+    let current = registry();
+    let row = current
+        .get(name)
+        .filter(|row| row.oid() == oid)
+        .ok_or_else(|| missing(name))?;
+    guard.retain();
+    read(row).map(Some)
+}
+
+pub(super) fn changed<R: NamedRow<Key = String>>(
+    mut next: DefinitionRegistry<String, R>,
+    storage: Option<PersistentStorageSession>,
+    previous: Option<&str>,
+    replacement: Option<(&str, R)>,
+) -> Result<DefinitionRegistry<String, R>, SQLError> {
+    let name = replacement.as_ref().map(|(name, _)| *name);
+    if let Some(previous) = previous.filter(|previous| Some(*previous) != name) {
+        next.remove(previous)?;
+    }
+    if let Some((name, row)) = replacement {
+        next.insert(name.to_owned(), row)?;
+    }
+    if let Some(session) = storage {
+        let replacement =
+            name.map(|name| (name, next.get(name).expect("inserted catalog definition")));
+        write(&session, previous, replacement)?;
+    }
+
+    Ok(next)
 }
 
 pub(super) fn write<R: NamedRow>(

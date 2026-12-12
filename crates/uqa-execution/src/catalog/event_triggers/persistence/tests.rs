@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::named_tuples::write;
 use crate::catalog::named_tuples::Family;
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use uqa_sql::{
     ast::EventEnableMode,
     catalog::events::{DatabaseEvent, EventTriggerSelection},
 };
+use uqa_storage::PersistentStorageSession;
 use uqa_storage::{catalog::input::CatalogInputLimits, read_control::StorageReadControl};
 use uqa_storage_sqlite::SQLiteKeyValueStorage;
 

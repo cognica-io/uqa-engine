@@ -481,6 +481,6 @@ pub use order::partition_bound_order;
 mod tree;
 pub use identity::{
     foreign_key_scan_tables, partition_ancestor_tables, partition_hierarchy_root,
-    partition_identity_owner,
+    partition_identity_owner, partition_lineage, partition_parent,
 };
 pub use tree::{partition_tree, PartitionTreeNode};

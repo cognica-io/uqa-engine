@@ -38,6 +38,7 @@ mod memberships;
 mod metadata;
 mod parameters;
 mod plans;
+mod publications;
 mod role_settings;
 mod roles;
 mod scalars;

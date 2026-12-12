@@ -332,6 +332,9 @@ fn project_pg_metadata_rows(
     }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    if let Some(rows) = pg_catalog::publications::rows(context, catalog, request, relation)? {
+        return Ok(rows);
+    }
     if let Some(rows) = cumulative_statistics::server::rows(context, relation)? {
         return Ok(rows);
     }
@@ -481,6 +484,8 @@ pub use output::CatalogOutput;
 mod partitioning;
 mod pg_catalog;
 pub(crate) use pg_catalog::extended_statistics::statistics_value;
+pub use pg_catalog::publications::publication_table_rows;
+pub(crate) use pg_catalog::publications::relation_publishable;
 pub use pg_catalog::statistics::expression_statistic;
 pub(crate) use pg_catalog::visit_table_constraint_tuples;
 #[cfg(test)]

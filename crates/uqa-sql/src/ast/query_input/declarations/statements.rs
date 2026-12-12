@@ -392,6 +392,7 @@ stored_enum!(Statement {
     CommentObject (value),
     ReassignOwned (value),
     Statistics (value),
+    Publication (value),
 });
 
 stored_struct!(TransactionCharacteristics {

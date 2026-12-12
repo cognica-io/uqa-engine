@@ -102,19 +102,9 @@ impl EventTriggers {
         text: &str,
         control: &ProductionControl<'_>,
     ) -> Result<NonZeroU32, SQLError> {
-        if self.contains_key(name) {
-            return Err(invalid().into());
-        }
-        let row = StoredEventTrigger::from_catalog_record(name, text, control)?
-            .into_budgeted()
-            .map_err(|_| {
-                SQLError::Internal("stored event trigger requires a memory budget".into())
-            })?;
-        let name = control.copy_text(name)?.into_budgeted().map_err(|_| {
-            SQLError::Internal("stored event trigger name requires a memory budget".into())
-        })?;
+        let row = StoredEventTrigger::from_catalog_record(name, text, control)?;
         let oid = row.oid;
-        self.insert_image_entry(name, row)?;
+        self.insert_named_record(name, row, control)?;
         Ok(oid)
     }
 }

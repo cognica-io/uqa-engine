@@ -1,0 +1,387 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE publication_input(id int PRIMARY KEY,b text,g int GENERATED ALWAYS AS (id+1) STORED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_empty WITH (publish='')",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_empty WITH (publish='')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "publication \"probe_empty\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_invalid WITH (publish='insert,REPLACE')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized value for publication option \"publish\": \"replace\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_badlist WITH (publish='update,')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid list syntax in parameter \"publish\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_repeat WITH (publish='insert,insert')",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_option WITH (unknown='x')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized publication parameter: \"unknown\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_genc WITH (publish_generated_columns='virtual')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid value for publication parameter \"publish_generated_columns\": \"virtual\"",
+        "detail": "Valid values are \"none\" and \"stored\".",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_badflag WITH (publish_via_partition_root='bad')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "publish_via_partition_root requires a Boolean value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_dup WITH (publish='insert',publish='update')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "CREATE PUBLICATION pg_high",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_columns FOR TABLE publication_input(id,b,b)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "duplicate column \"b\" in publication column list",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_badcol FOR TABLE publication_input(unknown)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"unknown\" of relation \"publication_input\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_syscol FOR TABLE publication_input(ctid)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "cannot use system column \"ctid\" in publication column list",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_twice FOR TABLE publication_input,publication_input",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_overlap FOR TABLE publication_input(id), TABLES IN SCHEMA public",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot use column list for relation \"public.publication_input\" in publication \"probe_overlap\"",
+        "detail": "Column lists cannot be specified in publications containing FOR TABLES IN SCHEMA elements.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_conditions FOR TABLE publication_input WHERE (id>1), publication_input WHERE (id>2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "conflicting or redundant WHERE clauses for table \"publication_input\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_restricted FOR TABLE publication_input WHERE (random()>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "invalid publication WHERE expression",
+        "detail": "User-defined or built-in mutable functions are not allowed.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_badfilter FOR TABLE publication_input WHERE (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "argument of PUBLICATION WHERE must be type boolean, not type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_generated FOR TABLE publication_input(g)",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT pubname,pubinsert,pubupdate,pubdelete,pubtruncate FROM pg_publication ORDER BY 1",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "pubinsert",
+            "pubupdate",
+            "pubdelete",
+            "pubtruncate"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "pg_high",
+              "t",
+              "t",
+              "t",
+              "t"
+            ],
+            [
+              "probe_empty",
+              "f",
+              "f",
+              "f",
+              "f"
+            ],
+            [
+              "probe_generated",
+              "t",
+              "t",
+              "t",
+              "t"
+            ],
+            [
+              "probe_repeat",
+              "t",
+              "f",
+              "f",
+              "f"
+            ],
+            [
+              "probe_twice",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "DROP TABLE publication_input",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    }
+  ]
+}

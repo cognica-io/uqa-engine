@@ -463,26 +463,9 @@ impl StatisticsContext<'_> {
 }
 
 impl StatisticsContext<'_> {
-    pub fn rename_column(&self, oid: u32, from: &str, to: &str) -> Result<(), SQLError> {
-        self.rewrite_keys(oid, |expr| {
-            uqa_sql::schema::dependencies::rewrites::rename_schema_expr_column(expr, from, to)
-        })
-    }
-
-    pub fn rename_relation(
-        &self,
-        oid: u32,
-        from: &RelationIdentity,
-        to: &str,
-    ) -> Result<(), SQLError> {
-        self.rewrite_keys(oid, |expr| {
-            uqa_sql::schema::dependencies::rewrites::rename_schema_expr_relation(expr, from, to)
-        })
-    }
-
     /// Name-based expression leaves follow the locked table. Bare keys already
     /// carry the stable attribute numbers and require no rewrite.
-    fn rewrite_keys(
+    pub(crate) fn rewrite_keys(
         &self,
         oid: u32,
         rewrite: impl Fn(&mut uqa_sql::ast::Expr) -> Result<(), String>,

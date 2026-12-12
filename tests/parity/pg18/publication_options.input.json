@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE publication_input(id int PRIMARY KEY,b text,g int GENERATED ALWAYS AS (id+1) STORED)"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE PUBLICATION probe_empty WITH (publish='')"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE PUBLICATION probe_empty WITH (publish='')"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE PUBLICATION probe_invalid WITH (publish='insert,REPLACE')"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION probe_badlist WITH (publish='update,')"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION probe_repeat WITH (publish='insert,insert')"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE PUBLICATION probe_option WITH (unknown='x')"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE PUBLICATION probe_genc WITH (publish_generated_columns='virtual')"
+    },
+    {
+      "id": "q9",
+      "sql": "CREATE PUBLICATION probe_badflag WITH (publish_via_partition_root='bad')"
+    },
+    {
+      "id": "q10",
+      "sql": "CREATE PUBLICATION probe_dup WITH (publish='insert',publish='update')"
+    },
+    {
+      "id": "q11",
+      "sql": "CREATE PUBLICATION pg_high"
+    },
+    {
+      "id": "q12",
+      "sql": "CREATE PUBLICATION probe_columns FOR TABLE publication_input(id,b,b)"
+    },
+    {
+      "id": "q13",
+      "sql": "CREATE PUBLICATION probe_badcol FOR TABLE publication_input(unknown)"
+    },
+    {
+      "id": "q14",
+      "sql": "CREATE PUBLICATION probe_syscol FOR TABLE publication_input(ctid)"
+    },
+    {
+      "id": "q15",
+      "sql": "CREATE PUBLICATION probe_twice FOR TABLE publication_input,publication_input"
+    },
+    {
+      "id": "q16",
+      "sql": "CREATE PUBLICATION probe_overlap FOR TABLE publication_input(id), TABLES IN SCHEMA public"
+    },
+    {
+      "id": "q17",
+      "sql": "CREATE PUBLICATION probe_conditions FOR TABLE publication_input WHERE (id>1), publication_input WHERE (id>2)"
+    },
+    {
+      "id": "q18",
+      "sql": "CREATE PUBLICATION probe_restricted FOR TABLE publication_input WHERE (random()>0)"
+    },
+    {
+      "id": "q19",
+      "sql": "CREATE PUBLICATION probe_badfilter FOR TABLE publication_input WHERE (id)"
+    },
+    {
+      "id": "q20",
+      "sql": "CREATE PUBLICATION probe_generated FOR TABLE publication_input(g)"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT pubname,pubinsert,pubupdate,pubdelete,pubtruncate FROM pg_publication ORDER BY 1"
+    },
+    {
+      "id": "q22",
+      "sql": "DROP TABLE publication_input"
+    }
+  ]
+}

@@ -68,23 +68,30 @@ fn user_defined_function() -> SQLError {
     }
 }
 
-pub(super) fn check_virtual_generated_security(
+pub(in crate::schema) fn user_function(
     engine: &dyn SchemaExpressionCatalog,
-    columns: &[ColumnDef],
     expression: &Expr,
-) -> Result<(), SQLError> {
-    if let Expr::Func { name, binding, .. } = expression {
-        let user_function = binding.as_ref().map_or_else(
+) -> bool {
+    match expression {
+        Expr::Func { name, binding, .. } => binding.as_ref().map_or_else(
             || {
                 engine
                     .registered_runtime_function_volatility(name)
                     .is_some()
             },
             |binding| !binding.builtin,
-        );
-        if user_function {
-            return Err(user_defined_function());
-        }
+        ),
+        _ => false,
+    }
+}
+
+pub(super) fn check_virtual_generated_security(
+    engine: &dyn SchemaExpressionCatalog,
+    columns: &[ColumnDef],
+    expression: &Expr,
+) -> Result<(), SQLError> {
+    if user_function(engine, expression) {
+        return Err(user_defined_function());
     }
     if node_has_user_defined_type(engine, columns, expression)? {
         return Err(SQLError::Diagnostic {
@@ -100,7 +107,7 @@ pub(super) fn check_virtual_generated_security(
     Ok(())
 }
 
-fn node_has_user_defined_type(
+pub(in crate::schema) fn node_has_user_defined_type(
     engine: &dyn SchemaExpressionCatalog,
     columns: &[ColumnDef],
     expression: &Expr,

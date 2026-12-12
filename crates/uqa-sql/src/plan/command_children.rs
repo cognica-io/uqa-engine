@@ -76,6 +76,7 @@ impl CommandPlan {
             | Self::TextSearch(_)
             | Self::Collation(_)
             | Self::Statistics(_)
+            | Self::Publication(_)
             | Self::EventTrigger(_)
             | Self::DropTransform(_)
             | Self::SecurityLabel(_)

@@ -23,6 +23,7 @@ mod indexes;
 pub(super) mod init_privs;
 pub(super) mod large_objects;
 pub(super) mod parameter_acl;
+pub(super) mod publications;
 pub(super) mod text_search;
 pub(super) mod transforms;
 pub(in crate::catalog) use indexes::IndexRelations;

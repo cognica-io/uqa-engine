@@ -12,17 +12,35 @@ use crate::catalog::context::CatalogContext;
 use uqa_sql::ast::ColumnType;
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, COLLATION_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS,
-    EXTENSION_CLASS, FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS,
-    POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS,
-    ROLE_MEMBERSHIP_CLASS, STATISTIC_EXT_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
+    DEFAULT_ACL_CLASS, EXTENSION_CLASS, FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS,
+    LANGUAGE_CLASS, NAMESPACE_CLASS, POLICY_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS,
+    PUBLICATION_NAMESPACE_CLASS, PUBLICATION_RELATION_CLASS, RELATION_CLASS, REWRITE_CLASS,
+    ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, STATISTIC_EXT_CLASS, TRIGGER_CLASS, TYPE_CLASS,
+    USER_MAPPING_CLASS,
 };
 use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
 use uqa_sql::SQLError;
 
-/// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 13] = [
-    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3466, 6100, 6104, 6106, 6237,
-];
+/// Recognized catalog classes without a member in this catalog snapshot.
+fn has_no_members(class: u32) -> bool {
+    use uqa_sql::catalog::{
+        dependencies::{
+            OPCLASS_CLASS, OPERATOR_CLASS, OPFAMILY_CLASS, SUBSCRIPTION_CLASS, TABLESPACE_CLASS,
+        },
+        VirtualRelation,
+    };
+    matches!(
+        class,
+        TABLESPACE_CLASS | OPCLASS_CLASS | OPERATOR_CLASS | OPFAMILY_CLASS | SUBSCRIPTION_CLASS
+    ) || [
+        VirtualRelation::PgAm,
+        VirtualRelation::PgAmop,
+        VirtualRelation::PgAmproc,
+        VirtualRelation::PgConversion,
+    ]
+    .iter()
+    .any(|relation| relation.oid() == i64::from(class))
+}
 
 pub(super) fn describe(
     context: &CatalogContext<'_>,
@@ -97,20 +115,22 @@ pub(super) fn describe(
         | POLICY_CLASS
         | REWRITE_CLASS
         | TRIGGER_CLASS
+        | PUBLICATION_CLASS
+        | PUBLICATION_NAMESPACE_CLASS
+        | PUBLICATION_RELATION_CLASS
         | uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS
         | ROLE_MEMBERSHIP_CLASS => {
             member_description(context, objects, object.class_id, object.object_id)?
         }
-        uqa_sql::catalog::dependencies::DEFAULT_ACL_CLASS => {
+        DEFAULT_ACL_CLASS => {
             let Some(key) = objects.default_acls.get(&object.object_id) else {
                 return Ok(None);
             };
-            let role =
-                objects
-                    .role_name(u32::try_from(key.owner.oid).map_err(|_| {
-                        SQLError::Internal("invalid default privilege owner".into())
-                    })?)
-                    .ok_or_else(|| SQLError::Internal("missing default privilege owner".into()))?;
+            let owner = u32::try_from(key.owner.oid)
+                .map_err(|_| SQLError::Internal("invalid default privilege owner".into()))?;
+            let role = objects
+                .role_name(owner)
+                .ok_or_else(|| SQLError::Internal("missing default privilege owner".into()))?;
             let namespace = objects
                 .namespace_name(key.namespace)
                 .map_or_else(String::new, |name| format!(" in schema {name}"));
@@ -119,7 +139,7 @@ pub(super) fn describe(
                 "default privileges on new {kind}s belonging to role {role}{namespace}"
             ))
         }
-        class if EMPTY_CLASSES.contains(&class) => None,
+        class if has_no_members(class) => None,
         class => {
             return Err(SQLError::Routine {
                 sqlstate: "XX000".into(),
@@ -239,6 +259,25 @@ fn member_description(
             name,
             relation: oid,
         } => relation(*oid)?.map(|relation| format!("policy {name} on {relation}")),
+        MemberObject::Publication(name) => Some(format!("publication {name}")),
+        MemberObject::PublicationMember {
+            publication,
+            target,
+        } => {
+            let Some(MemberObject::Publication(name)) =
+                objects.member(PUBLICATION_CLASS, *publication)
+            else {
+                return Ok(None);
+            };
+            let subject = match target.class_id {
+                RELATION_CLASS => relation(target.object_id)?,
+                NAMESPACE_CLASS => objects
+                    .namespace_name(target.object_id)
+                    .map(|schema| format!("schema {schema}")),
+                _ => None,
+            };
+            subject.map(|s| format!("publication of {s} in publication {name}"))
+        }
         MemberObject::EventTrigger(name) => Some(format!("event trigger {name}")),
         MemberObject::RangeCast { .. } => None,
         MemberObject::Membership { member, role } => objects

@@ -74,6 +74,12 @@ pub enum CatalogOidClass {
     EventTrigger,
     /// `pg_statistic_ext` rows.
     Statistics,
+    /// `pg_publication_namespace` rows.
+    PublicationNamespace,
+    /// `pg_publication_rel` rows.
+    PublicationRelation,
+    /// `pg_publication` rows.
+    Publication,
     /// `pg_policy` rows.
     Policy,
 }
@@ -97,6 +103,9 @@ impl CatalogOidClass {
             Self::Trigger => TRIGGER_CLASS,
             Self::EventTrigger => EVENT_TRIGGER_CLASS,
             Self::Statistics => crate::catalog::dependencies::STATISTIC_EXT_CLASS,
+            Self::PublicationNamespace => crate::catalog::dependencies::PUBLICATION_NAMESPACE_CLASS,
+            Self::PublicationRelation => crate::catalog::dependencies::PUBLICATION_RELATION_CLASS,
+            Self::Publication => crate::catalog::dependencies::PUBLICATION_CLASS,
             Self::Policy => POLICY_CLASS,
         }
     }
@@ -114,6 +123,9 @@ impl CatalogOidClass {
             Self::Trigger => "trigger",
             Self::EventTrigger => "event trigger",
             Self::Statistics => "statistics object",
+            Self::PublicationNamespace => "publication namespace",
+            Self::PublicationRelation => "publication relation",
+            Self::Publication => "publication",
             Self::Policy => "policy",
         }
     }
