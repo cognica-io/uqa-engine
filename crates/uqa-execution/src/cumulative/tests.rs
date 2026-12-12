@@ -27,6 +27,7 @@ fn publication_interval_and_requested_report_share_pending_counters() {
     let view = session.view(&db, StatisticsFetch::None);
     let routine = function(73, [8; 16]);
     let start = Instant::now();
+    view.catalog_scan();
     session.report(&db, start, false);
     let call = || {
         view.invoke(FunctionTracking::Procedural, &routine, || Ok(()))
@@ -49,6 +50,31 @@ fn publication_interval_and_requested_report_share_pending_counters() {
     assert_eq!(view.pending_function(73).unwrap().calls, 1);
     session.disconnect(&db);
     assert_eq!(view.function(73).unwrap().calls, 3);
+}
+
+#[test]
+fn empty_reports_consume_the_force_request_without_starting_a_new_interval() {
+    let db = DatabaseStatistics::default();
+    let session = SessionStatistics::default();
+    let view = session.view(&db, StatisticsFetch::None);
+    let routine = function(73, [8; 16]);
+    let call = || {
+        view.invoke(FunctionTracking::Procedural, &routine, || Ok(()))
+            .unwrap();
+    };
+    let start = Instant::now();
+    session.report(&db, start, false);
+    call();
+    session.report(&db, start, false);
+    assert_eq!(view.function(73).unwrap().calls, 1);
+    view.force_next_flush();
+    session.report(&db, start + REPORT_INTERVAL / 2, false);
+    call();
+    session.report(&db, start + REPORT_INTERVAL / 2, false);
+    assert_eq!(view.function(73).unwrap().calls, 1);
+    assert_eq!(view.pending_function(73).unwrap().calls, 1);
+    session.report(&db, start + REPORT_INTERVAL, false);
+    assert_eq!(view.function(73).unwrap().calls, 2);
 }
 
 #[test]

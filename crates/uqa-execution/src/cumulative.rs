@@ -269,12 +269,9 @@ impl SessionStatistics {
 }
 
 impl StatisticsView<'_> {
-    fn read<T>(
-        self,
-        published: impl Fn() -> T,
-        cache: impl FnOnce(&mut StatisticsReads, &dyn Fn() -> T) -> T,
-        snapshot: impl FnOnce(&StatisticsReads) -> T,
-    ) -> T {
+    /// A timestamp lookup observes the same fetch-mode transition as a counter
+    /// read, but must not create a snapshot when none has been acquired.
+    fn reads(&self) -> parking_lot::MutexGuard<'_, StatisticsReads> {
         let mut reads = self.session.reads.lock();
         if let Some((registry, observer)) = reads.pending_change.take() {
             *reads = StatisticsReads::default();
@@ -282,6 +279,16 @@ impl StatisticsView<'_> {
                 locks.clear_activity_snapshot(Some(observer));
             }
         }
+        reads
+    }
+
+    fn read<T>(
+        self,
+        published: impl Fn() -> T,
+        cache: impl FnOnce(&mut StatisticsReads, &dyn Fn() -> T) -> T,
+        snapshot: impl FnOnce(&StatisticsReads) -> T,
+    ) -> T {
+        let mut reads = self.reads();
         match self.fetch {
             StatisticsFetch::None => return published(),
             StatisticsFetch::Cache => return cache(&mut reads, &published),
@@ -324,7 +331,7 @@ impl StatisticsView<'_> {
     }
 
     pub(crate) fn snapshot_timestamp(self) -> Option<i64> {
-        self.session.reads.lock().captured
+        self.reads().captured
     }
 
     pub(crate) fn reset_function(self, oid: i64) {

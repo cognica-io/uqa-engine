@@ -17,6 +17,8 @@ const DATABASE_POINT: &str =
     include_str!("../../../../../../tests/parity/pg18/database_statistics_point.expected.json");
 const DATABASE_EMPTY: &str =
     include_str!("../../../../../../tests/parity/pg18/database_statistics_empty.expected.json");
+const DATABASE_FETCH: &str =
+    include_str!("../../../../../../tests/parity/pg18/database_statistics_fetch.expected.json");
 const IO_LIFETIME: &str = include_str!(
     "../../../../../../tests/parity/pg18/relation_statistics_io_lifetime.expected.json"
 );
@@ -99,7 +101,8 @@ fn relation_statistics_match_postgresql(
         DATABASE_TRANSACTIONS,
         DATABASE_DELTAS,
         DATABASE_POINT,
-        DATABASE_EMPTY
+        DATABASE_EMPTY,
+        DATABASE_FETCH
     )]
     transcript: &str,
 ) {
