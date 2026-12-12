@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_config`, `pg_file_settings`, `pg_hba_file_rules` and `pg_ident_file_mappings`. A Rust host can publish a complete file snapshot for inspection across sessions.
 - Added `CREATE INDEX CONCURRENTLY` and `REINDEX CONCURRENTLY`. The progress view reports writer waits, key construction, validation and waits for old snapshots. Full and incremental backups retain the committed index state after a failed build.
 - Added `REINDEX` for individual indexes, tables, partition trees, schemas and the current database. The `pg_stat_progress_create_index` view identifies the index being rebuilt. Rebuilding a local index changes its `pg_class.relfilenode` and preserves its OID.
 - Added `CLUSTER`, `ALTER TABLE ... CLUSTER ON`, and `ALTER TABLE ... SET WITHOUT CLUSTER`. The `pg_stat_progress_cluster` view reports heap copies and index rebuilds for `CLUSTER` and `VACUUM FULL`.

@@ -33,6 +33,14 @@ impl TableFunctionSession for Engine {
         uqa_execution::catalog::backend_memory::stream(self, control)
     }
 
+    fn configuration_rows(
+        &self,
+        view: uqa_sql::catalog::server_configuration::ConfigurationView,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::configuration::stream(self, view, control)
+    }
+
     fn active_io_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

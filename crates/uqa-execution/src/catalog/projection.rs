@@ -21,6 +21,7 @@ pub use uqa_sql::catalog::domain::domain_object_oid;
 
 pub mod active_io;
 pub mod activity;
+pub mod configuration;
 mod identity_claims;
 mod locks;
 pub mod progress;
@@ -237,6 +238,16 @@ fn select_relation_rows(
             relation.progress_view().expect("progress relation"),
         )?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
+        VirtualRelation::PgConfig
+        | VirtualRelation::PgFileSettings
+        | VirtualRelation::PgHBAFileRules
+        | VirtualRelation::PgIdentFileMappings => {
+            return configuration::rows(
+                projection.session,
+                relation.configuration_view().expect("configuration view"),
+            )
+            .map(CatalogRows::Stream);
+        }
         VirtualRelation::PgBackendMemoryContexts => {
             super::backend_memory::catalog_rows(projection.session)?
         }

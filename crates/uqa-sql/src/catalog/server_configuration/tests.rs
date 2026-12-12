@@ -1,0 +1,102 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Controlled `PostgreSQL` file snapshots. Compare every field, including arrays, warnings and NULLs.
+
+use super::{
+    ConfigurationView, ServerConfiguration, ServerConfigurationFiles, ServerInstallation, Value,
+};
+use serde_json::Value as JSON;
+use std::path::Path;
+
+fn scalar(value: &Value) -> JSON {
+    match value {
+        Value::Null => JSON::Null,
+        Value::Int(n) => JSON::from(*n),
+        Value::Bool(b) => JSON::Bool(*b),
+        Value::Str(s) => JSON::String(s.clone()),
+        Value::Array(a) => JSON::Array(a.elements().iter().map(scalar).collect()),
+        other => panic!("unexpected file record value {other:?}"),
+    }
+}
+
+#[test]
+fn settings_and_authentication_records_match_postgresql() {
+    let snapshots: Vec<JSON> = serde_json::from_str(include_str!(
+        "../../../../../tests/parity/pg18/server_configuration_files.json"
+    ))
+    .unwrap();
+    let mut differences = Vec::new();
+    for (index, snapshot) in snapshots.iter().enumerate() {
+        let directory = Path::new("/tmp/uqa-config-fixture/data");
+        let inputs = snapshot["files"].as_object().unwrap();
+        let mut files = ServerConfigurationFiles::default();
+        let root = |name: &str| inputs.contains_key(name).then(|| directory.join(name));
+        files.settings = root("postgresql.conf");
+        files.hba = root("pg_hba.conf");
+        files.ident = root("pg_ident.conf");
+        for (name, text) in inputs {
+            files.insert(directory.join(name), text.as_str().unwrap());
+        }
+        let config =
+            ServerConfiguration::from_files(&ServerInstallation::default(), &files).unwrap();
+        for (view, expected) in [
+            ConfigurationView::FileSettings,
+            ConfigurationView::HBAFileRules,
+            ConfigurationView::IdentFileMappings,
+        ]
+        .into_iter()
+        .zip(snapshot["expected"].as_array().unwrap())
+        {
+            let rows = config.rows(view, |role| {
+                role == uqa_core::catalog_role::INITIAL_ROLE_NAME
+            });
+            let expected = expected.as_array().unwrap();
+            if rows.indices().len() != expected.len() {
+                differences.push(format!(
+                    "snapshot {index} {view:?} {} rows instead of {}",
+                    rows.indices().len(),
+                    expected.len()
+                ));
+            }
+            for (row, (values, reference)) in rows.iter().zip(expected).enumerate() {
+                let names = view.fields().names;
+                assert_eq!(values.len(), names.len());
+                for (value, &name) in values.iter().zip(names) {
+                    let actual = scalar(value);
+                    if actual != reference[name] {
+                        differences.push(format!(
+                            "snapshot {index} {view:?} row {row} {name}: {actual} instead of {}",
+                            reference[name]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn file_roots_and_explicit_empty_directories_belong_to_the_host() {
+    let mut files = ServerConfigurationFiles::default();
+    files.settings = Some("config/root".into());
+    assert!(ServerConfiguration::from_files(&ServerInstallation::default(), &files).is_err());
+    files.add_directory("config/subdir");
+    files.insert(
+        "config/root",
+        "include_dir 'subdir'\ninclude '../other.conf'\n",
+    );
+    files.insert("other.conf", "application_name='user supplied'\n");
+    files.overrides = Some("config/overrides".into());
+    files.insert("config/overrides", "application_name = 'override'\n");
+    let config = ServerConfiguration::from_files(&ServerInstallation::default(), &files).unwrap();
+    let rows = config.rows(ConfigurationView::FileSettings, |_| false);
+    assert_eq!(rows.indices().len(), 2);
+    assert_eq!(rows[0][5], Value::Bool(false));
+    assert_eq!(rows[1][4], Value::Str("override".into()));
+    assert_eq!(rows[1][5], Value::Bool(true));
+}

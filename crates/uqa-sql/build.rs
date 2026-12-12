@@ -96,46 +96,45 @@ fn configure_runtime(build: &mut cmake::Config, target: &str) {
     }
 }
 
+const LIBC_COLLATION: &str = "uqa_sql_libc_collation";
+const XML_BRIDGE: &str = "uqa_sql_xml_bridge";
+const XML_PARSER: &str = "uqa_sql_xml";
+
 fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo build output"));
     aggregate_catalog::compile(&output);
-    build_libc_collation();
-    build_xml();
+    let compiler = build_libc_collation();
+    let libraries = build_xml();
+    let flags = compiler
+        .args()
+        .iter()
+        .map(|arg| arg.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let target = env::var("TARGET").expect("Cargo target");
+    let profile = env::var("PROFILE").expect("Cargo profile");
+    let settings = format!(
+        "const CONFIGURE: &str = {:?};\nconst CC: &str = {:?};\nconst CFLAGS: &str = {flags:?};\nconst LIBS: &str = {libraries:?};\n",
+        format!("target={target} profile={profile}"),
+        compiler.path().to_string_lossy(),
+    );
+    std::fs::write(output.join("build_settings.rs"), settings)
+        .expect("write native build settings");
 }
 
-fn build_libc_collation() {
+fn build_libc_collation() -> cc::Tool {
     println!("cargo:rerun-if-changed=src/catalog/collations/libc.c");
-    cc::Build::new()
+    let mut build = cc::Build::new();
+    build
         .file("src/catalog/collations/libc.c")
         .flag_if_supported("-fvisibility=hidden")
-        .compile("uqa_sql_libc_collation");
+        .compile(LIBC_COLLATION);
+    build.get_compiler()
 }
 
-fn build_xml() {
-    println!("cargo:rerun-if-changed=vendor/libxml2");
-    println!("cargo:rerun-if-changed=src/xml/native.c");
-    println!("cargo:rerun-if-changed=src/xml/native.h");
-    println!("cargo:rerun-if-changed=src/xml/allocation.c");
-    println!("cargo:rerun-if-changed=src/xml/allocation.h");
-    let target = env::var("TARGET").expect("Cargo target");
-    let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
-    let prefix_header = private_symbol_header(&output);
-    let prefix_flag = if target.contains("msvc") {
-        "/FI"
-    } else {
-        "-include"
-    };
+fn xml_configuration(target: &str) -> cmake::Config {
     let mut build = cmake::Config::new("vendor/libxml2");
-    configure_runtime(&mut build, &target);
-    let quoted_header = if cfg!(windows) {
-        prefix_header.to_string_lossy().replace('\\', "/")
-    } else {
-        prefix_header.to_string_lossy().replace('\\', "\\\\")
-    }
-    .replace('"', "\\\"");
-    build
-        .cflag(prefix_flag)
-        .cflag(format!("\"{quoted_header}\""));
+    configure_runtime(&mut build, target);
     build
         .profile("Release")
         .define("BUILD_SHARED_LIBS", "OFF")
@@ -186,11 +185,38 @@ fn build_xml() {
     ] {
         build.define(format!("LIBXML2_WITH_{feature}"), "OFF");
     }
+    build
+}
+
+fn build_xml() -> String {
+    println!("cargo:rerun-if-changed=vendor/libxml2");
+    println!("cargo:rerun-if-changed=src/xml/native.c");
+    println!("cargo:rerun-if-changed=src/xml/native.h");
+    println!("cargo:rerun-if-changed=src/xml/allocation.c");
+    println!("cargo:rerun-if-changed=src/xml/allocation.h");
+    let target = env::var("TARGET").expect("Cargo target");
+    let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
+    let prefix_header = private_symbol_header(&output);
+    let prefix_flag = if target.contains("msvc") {
+        "/FI"
+    } else {
+        "-include"
+    };
+    let mut build = xml_configuration(&target);
+    let quoted_header = if cfg!(windows) {
+        prefix_header.to_string_lossy().replace('\\', "/")
+    } else {
+        prefix_header.to_string_lossy().replace('\\', "\\\\")
+    }
+    .replace('"', "\\\"");
+    build
+        .cflag(prefix_flag)
+        .cflag(format!("\"{quoted_header}\""));
     let library = build.build();
     let archive = if target.contains("msvc") {
-        ("libxml2s.lib", "uqa_sql_xml.lib")
+        ("libxml2s.lib", format!("{XML_PARSER}.lib"))
     } else {
-        ("libxml2.a", "libuqa_sql_xml.a")
+        ("libxml2.a", format!("lib{XML_PARSER}.a"))
     };
     std::fs::copy(library.join("lib").join(archive.0), output.join(archive.1))
         .expect("copy private XML parser archive");
@@ -202,12 +228,16 @@ fn build_xml() {
         .flag(prefix_flag)
         .flag(prefix_header.to_str().expect("XML output path"))
         .flag_if_supported("-fvisibility=hidden")
-        .compile("uqa_sql_xml_bridge");
+        .compile(XML_BRIDGE);
     println!("cargo:rustc-link-search=native={}", output.display());
-    println!("cargo:rustc-link-lib=static=uqa_sql_xml");
-    if target.contains("windows") {
-        println!("cargo:rustc-link-lib=bcrypt");
+    let system = if target.contains("windows") {
+        "bcrypt"
     } else {
-        println!("cargo:rustc-link-lib=m");
+        "m"
+    };
+    let parser = format!("static={XML_PARSER}");
+    for library in [parser.as_str(), system] {
+        println!("cargo:rustc-link-lib={library}");
     }
+    format!("static={LIBC_COLLATION} static={XML_BRIDGE} {parser} {system}")
 }

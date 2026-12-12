@@ -9,15 +9,41 @@
 use crate::catalog::builtin_routines::BuiltinRoutineIdentity;
 use crate::ColumnType;
 
-pub struct Fields {
+pub struct Fields<T = &'static [ColumnType]> {
     pub routine: BuiltinRoutineIdentity,
     pub names: &'static [&'static str],
-    pub types: &'static [ColumnType],
+    pub types: T,
     pub oids: &'static [i64],
     pub modes: &'static [&'static str],
 }
 
+pub(in crate::catalog) fn column_types<const N: usize>(oids: [i64; N]) -> [ColumnType; N] {
+    use crate::catalog::type_metadata;
+    use uqa_core::memory::ProductionControl;
+    oids.map(|oid| {
+        type_metadata::builtin_routine_type_with_control(
+            u32::try_from(oid).expect("bootstrap type OID"),
+            &ProductionControl::uncontrolled(),
+        )
+        .expect("bootstrap field type")
+        .expect("known catalog type")
+        .into_uncontrolled()
+        .expect("static field type")
+    })
+}
+
 macro_rules! record {
+    (from_oids $oid:literal, $function:literal; $($name:literal => $operand:ident),+ $(,)?) => {{
+        use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, lock_observation::fields};
+        const NAMES: &[&str] = &[$($name),+];
+        const OIDS: [i64;NAMES.len()] = [$(OperandType::$operand as i64),+];
+        static TYPES: std::sync::LazyLock<[$crate::ColumnType;NAMES.len()]> =
+            std::sync::LazyLock::new(|| fields::column_types(OIDS));
+        fields::Fields {
+            routine: BuiltinRoutineIdentity { oid:$oid, name:$function, kind:'f',argument_types:&[] },
+            names:NAMES, oids:&OIDS, modes:&["o";NAMES.len()], types: || &*TYPES,
+        }
+    }};
     ($oid:literal, $function:literal; $($name:literal => $ty:ident($operand:ident)),+ $(,)?) => {{
         use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType};
         const NAMES: &[&str] = &[$($name),+];

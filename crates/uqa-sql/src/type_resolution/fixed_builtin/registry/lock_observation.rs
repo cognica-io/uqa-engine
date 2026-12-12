@@ -58,6 +58,10 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(LockObservation, LockObservation::Activity),
     declaration!(LockObservation, LockObservation::Progress),
     declaration!(LockObservation, LockObservation::ActiveIO),
+    declaration!(LockObservation, LockObservation::Config),
+    declaration!(LockObservation, LockObservation::FileSettings),
+    declaration!(LockObservation, LockObservation::HBAFileRules),
+    declaration!(LockObservation, LockObservation::IdentFileMappings),
     declaration!(LockObservation, LockObservation::SharedMemoryAllocations),
     declaration!(LockObservation, LockObservation::BackendMemoryContexts),
     declaration!(

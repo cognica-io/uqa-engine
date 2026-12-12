@@ -329,6 +329,28 @@ Persistent DiskANN indexes use the database maintenance worker to prune covered 
 
 `Engine::automatic_diskann_maintenance_status()` returns `DiskANNMaintenanceStatus`. `completed_passes`, `examined` and `removed` retain their journal-pruning meanings. `completed_censuses` and `last_census` report complete captured change counts and their original generation; that generation is not the newly built head. `completed_rebuilds` advances only after confirmed publication. `phase` identifies counting, pruning, rebuilding or completion; `pending_completion` and `last_error` retain unresolved outcome/failure visibility. Commit retry resolves the original evaluated build without reconstructing it. The final Engine client releases the worker and its retained resources. See [automatic reconstruction](../../design/diskann-maintenance-capture.md#automatic-reconstruction) and the [journal contract](../../design/diskann-journal-pruning.md#automatic-finite-passes).
 
+## Publish server configuration
+
+Use `Engine::set_server_configuration` to replace the build paths and file records visible to [configuration queries](../sql/08-transactions-and-routines.md#inspecting-server-configuration). Each scan retains the snapshot it opened. Sessions created from the same engine share replacements.
+
+```rust
+use uqa_engine::{Engine, ServerConfiguration, ServerConfigurationFiles, ServerInstallation};
+
+let db = Engine::new();
+let mut files = ServerConfigurationFiles::default();
+files.settings = Some("config/server.conf".into());
+files.insert("config/server.conf", "include 'memory.conf'\n");
+files.insert("config/memory.conf", "work_mem = '8MB'\n");
+let snapshot = ServerConfiguration::from_files(&ServerInstallation::default(), &files)?;
+db.set_server_configuration(snapshot);
+let result = db.sql("SELECT setting FROM pg_file_settings WHERE applied", &[])?;
+assert_eq!(result.rows.len(), 1);
+```
+
+Supply `settings`, `overrides`, `hba` and `ident` roots as needed. Register file contents with `insert` and empty include directories with `add_directory`. Includes resolve relative to the referring file within the supplied snapshot. A missing root returns an error when constructing the snapshot. Errors inside files are available in the views. Publish a new snapshot when files change. The engine never opens these paths or reloads its session settings from them.
+
+Full and incremental backups retain stored views and access grants. The restored engine reads the destination host's build metadata and file snapshot. Source configuration files and secrets stay with the source host.
+
 ## Receive SQL notifications
 
 Execute `LISTEN`, `UNLISTEN`, `NOTIFY`, and `pg_notify` through `Engine::sql`. `Engine::poll_sql_notifications()` imports committed messages without draining them, `Engine::wait_for_sql_notifications(timeout)` waits for availability, and `Engine::take_sql_notifications()` drains them as `SQLNotification { process_id, channel, payload }`, where `process_id` matches the sending session's `Engine::backend_process_id()` and SQL `pg_backend_pid()`. Sessions made with `new_session()` and independently opened engines share one bounded database-scoped queue while retaining independent subscriptions, cursors, and drained messages; on native file-backed databases the same queue also coordinates independent OS processes.

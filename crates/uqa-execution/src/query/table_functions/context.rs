@@ -23,6 +23,11 @@ pub trait TableFunctionSession {
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
+    fn configuration_rows(
+        &self,
+        view: uqa_sql::catalog::server_configuration::ConfigurationView,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn active_io_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

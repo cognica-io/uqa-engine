@@ -65,6 +65,8 @@ mod wait_events;
 mod row_security;
 #[path = "catalog/security_labels.rs"]
 mod security_labels;
+#[path = "catalog/server_configuration.rs"]
+mod server_configuration;
 #[path = "catalog/shared_descriptions.rs"]
 mod shared_descriptions;
 #[path = "sql_analyze_persistence.rs"]

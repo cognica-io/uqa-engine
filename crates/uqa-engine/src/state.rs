@@ -745,6 +745,7 @@ impl SessionContext {
 }
 
 pub(super) struct RuntimeExtensions {
+    pub(super) configuration: Arc<RwLock<crate::ServerConfiguration>>,
     pub(super) parallel: uqa_execution::parallel::ParallelExecutor,
     pub(super) foreign_memory_tables:
         Arc<RwLock<BTreeMap<RelationIdentity, Vec<uqa_sql::ResultRow>>>>,
@@ -755,6 +756,7 @@ pub(super) struct RuntimeExtensions {
 impl RuntimeExtensions {
     pub(super) fn new(session: &Arc<SessionContext>, gate: &Arc<StatementGate>) -> Self {
         Self {
+            configuration: Arc::default(),
             parallel: uqa_execution::parallel::ParallelExecutor::default(),
             foreign_memory_tables: Arc::new(RwLock::new(BTreeMap::new())),
             functions: Arc::new(crate::sql_registry::Registry::new(session, gate)),
@@ -764,6 +766,7 @@ impl RuntimeExtensions {
 
     pub(super) fn shared_from(source: &Self) -> Self {
         Self {
+            configuration: Arc::clone(&source.configuration),
             parallel: source.parallel.clone(),
             foreign_memory_tables: source.foreign_memory_tables.clone(),
             functions: Arc::clone(&source.functions),

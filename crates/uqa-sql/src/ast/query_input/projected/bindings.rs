@@ -128,7 +128,11 @@ projected_enum!(LockObservation {
     SharedMemoryAllocationsNUMA,
     BackendMemoryContexts,
     ActiveIO,
-    Progress
+    Progress,
+    Config,
+    FileSettings,
+    HBAFileRules,
+    IdentFileMappings
 });
 
 projected_enum!(BackendFunction {

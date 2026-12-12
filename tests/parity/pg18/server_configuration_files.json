@@ -1,0 +1,391 @@
+[
+  {
+    "files": {
+      "postgresql.conf": "# root\nwork_mem = '2MB'\ninclude 'extra.conf'\ninclude_dir = 'options'\ninclude_if_exists 'missing.conf'\nwork_mem='6MB'\napplication_name = 'O''Neil #1'\ncustom.option = 'a,b'\nstatement_timeout = 5s\n",
+      "extra.conf": "WORK_MEM='3MB'\nmaintenance_work_mem = '8MB'\n",
+      "options/1.conf": "statement_timeout = 17\n",
+      "options/2.conf": "statement_timeout = 20\n",
+      "options/3.no": "x = 1",
+      "options/.ignore.conf": "x = 2",
+      "pg_hba.conf": "# local users\nlocal all,app \"a user\",b peer map=team\nhost db1,db2 +writers,alice 10.0.0.12/24 scram-sha-256\nhost \"all\" \"reader#3\" 10.0.0.0 255.0.0.0 reject\nhost all all ::1/128 trust\nlocal replication all trust\ninclude hba.inc\nhost all all bad/120 trust\nhost all all 127.0.0.1/32\nnotatype all all reject\nlocal all all unknown\nhostssl all all samenet cert clientcert=verify-full\n",
+      "hba.inc": "host all @staff.list .example.com trust\n",
+      "staff.list": "alice\n\"bob field\"\n",
+      "pg_ident.conf": "# names\nteam \"Alice James\" alice\nteam /^staff_(.*)$ \\1\ninclude \"mappings.inc\"\nincomplete only\ntoo many fields yes\n",
+      "mappings.inc": "other \"bob #1\" \"pg bob\"\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"WORK_MEM","error":null,"seqno":2,"applied":true,"setting":"3MB","sourcefile":"/tmp/uqa-config-fixture/data/extra.conf","sourceline":1},
+        {"name":"maintenance_work_mem","error":null,"seqno":3,"applied":true,"setting":"8MB","sourcefile":"/tmp/uqa-config-fixture/data/extra.conf","sourceline":2},
+        {"name":"statement_timeout","error":null,"seqno":4,"applied":false,"setting":"17","sourcefile":"/tmp/uqa-config-fixture/data/options/1.conf","sourceline":1},
+        {"name":"statement_timeout","error":null,"seqno":5,"applied":false,"setting":"20","sourcefile":"/tmp/uqa-config-fixture/data/options/2.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":6,"applied":true,"setting":"6MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"application_name","error":null,"seqno":7,"applied":true,"setting":"O'Neil #1","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7},
+        {"name":"custom.option","error":null,"seqno":8,"applied":true,"setting":"a,b","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":8},
+        {"name":"statement_timeout","error":null,"seqno":9,"applied":true,"setting":"5s","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":9}
+      ],
+      [
+        {"type":"local","error":null,"address":null,"netmask":null,"options":["map=team"],"database":["all","app"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["a user","b"],"auth_method":"peer","line_number":2,"rule_number":1},
+        {"type":"host","error":null,"address":"10.0.0.12","netmask":"255.255.255.0","options":null,"database":["db1","db2"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["+writers","alice"],"auth_method":"scram-sha-256","line_number":3,"rule_number":2},
+        {"type":"host","error":null,"address":"10.0.0.0","netmask":"255.0.0.0","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["reader#3"],"auth_method":"reject","line_number":4,"rule_number":3},
+        {"type":"host","error":null,"address":"::1","netmask":"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":5,"rule_number":4},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["replication"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":6,"rule_number":5},
+        {"type":"host","error":null,"address":".example.com","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/hba.inc","user_name":["alice","bob field"],"auth_method":"trust","line_number":1,"rule_number":6},
+        {"type":null,"error":"specifying both host name and CIDR mask is invalid: \"bad/120\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":8,"rule_number":null},
+        {"type":null,"error":"end-of-line before authentication method","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":9,"rule_number":null},
+        {"type":null,"error":"invalid connection type \"notatype\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":null,"error":"invalid authentication method \"unknown\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":11,"rule_number":null},
+        {"type":"hostssl","error":"hostssl record cannot match because SSL is disabled","address":"samenet","netmask":null,"options":["clientcert=verify-full"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"cert","line_number":12,"rule_number":null}
+      ],
+      [
+        {"error":null,"map_name":"team","sys_name":"Alice James","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":1,"line_number":2,"pg_username":"alice"},
+        {"error":null,"map_name":"team","sys_name":"/^staff_(.*)$","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":2,"line_number":3,"pg_username":"\\1"},
+        {"error":null,"map_name":"other","sys_name":"bob #1","file_name":"/tmp/uqa-config-fixture/data/mappings.inc","map_number":3,"line_number":1,"pg_username":"pg bob"},
+        {"error":"missing entry at end of line","map_name":null,"sys_name":null,"file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":null,"line_number":5,"pg_username":null},
+        {"error":null,"map_name":"too","sys_name":"many","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":4,"line_number":6,"pg_username":"fields"}
+      ]
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem='4MB'\ninclude 'values.conf'\napplication_name='e\\n\\141''name'\nclient_min_messages = WARNING\nextra.unknown='x'\nstatement_timeout=1s\nserver_version='18'\n",
+      "values.conf": "statement_timeout = 20\nwork_mem = 1kB\n",
+      "pg_hba.conf": "local all all md5\nhost all all all reject\nhostnossl all all samehost trust\nlocal all all trust map=bad\nlocal all all ident map=local\nhost all all all peer\nhost all all 0.0.0.0/33 reject\nhost all all 192.168.2.1 ::1 reject\nhost all all 10.0.0.0 255.0.255.0 reject\nlocal all all password not_an_option\nlocal \"one\",\"two\" user1,\"a,b\" peer map=foo map=bar\nhost all all all scram-sha-256 clientcert=verify-ca\nhostgssenc all all all trust\nhost all all all md5\nhostssl all all .example.org cert clientname=DN map=foo\nhost all all all trust bla=1\nlocal\nhost all\nhost all all\nhost all all 127.0.0.1\nlocal db1,db2 +team peer\ninclude_if_exists \"absent.conf\"\n",
+      "pg_ident.conf": "local \"j smith\" \"user name\"\nlocal root,extra pg\nlocal user, next pg\nlocal alice \"a # username\"\nteam /^(.*)$ \\1\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"4MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"statement_timeout","error":null,"seqno":2,"applied":false,"setting":"20","sourcefile":"/tmp/uqa-config-fixture/data/values.conf","sourceline":1},
+        {"name":"work_mem","error":"setting could not be applied","seqno":3,"applied":false,"setting":"1kB","sourcefile":"/tmp/uqa-config-fixture/data/values.conf","sourceline":2},
+        {"name":"application_name","error":null,"seqno":4,"applied":true,"setting":"e\na'name","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"client_min_messages","error":null,"seqno":5,"applied":true,"setting":"WARNING","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"extra.unknown","error":null,"seqno":6,"applied":true,"setting":"x","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":"statement_timeout","error":null,"seqno":7,"applied":true,"setting":"1s","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"server_version","error":"setting could not be applied","seqno":8,"applied":false,"setting":"18","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7}
+      ],
+      [
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"md5","line_number":1,"rule_number":1},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":2,"rule_number":2},
+        {"type":"hostnossl","error":null,"address":"samehost","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":3,"rule_number":3},
+        {"type":null,"error":"authentication option \"map\" is only valid for authentication methods ident, peer, gssapi, sspi, cert, and oauth","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":4,"rule_number":null},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":["map=local"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"peer","line_number":5,"rule_number":4},
+        {"type":null,"error":"peer authentication is only supported on local sockets","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":6,"rule_number":null},
+        {"type":null,"error":"invalid CIDR mask in address \"0.0.0.0/33\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":7,"rule_number":null},
+        {"type":null,"error":"IP address and mask do not match","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":8,"rule_number":null},
+        {"type":"host","error":null,"address":"10.0.0.0","netmask":"255.0.255.0","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":9,"rule_number":5},
+        {"type":null,"error":"authentication option not in name=value format: not_an_option","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":["map=bar"],"database":["one","two"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["user1","a,b"],"auth_method":"peer","line_number":11,"rule_number":6},
+        {"type":null,"error":"clientcert can only be configured for \"hostssl\" rows","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":12,"rule_number":null},
+        {"type":"hostgssenc","error":null,"address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":13,"rule_number":7},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"md5","line_number":14,"rule_number":8},
+        {"type":"hostssl","error":"hostssl record cannot match because SSL is disabled","address":".example.org","netmask":null,"options":["map=foo","clientcert=verify-full"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"cert","line_number":15,"rule_number":null},
+        {"type":null,"error":"unrecognized authentication option name: \"bla\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":16,"rule_number":null},
+        {"type":null,"error":"end-of-line before database specification","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":17,"rule_number":null},
+        {"type":null,"error":"end-of-line before role specification","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":18,"rule_number":null},
+        {"type":null,"error":"end-of-line before IP address specification","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":19,"rule_number":null},
+        {"type":null,"error":"end-of-line before netmask specification","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":20,"rule_number":null},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["db1","db2"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["+team"],"auth_method":"peer","line_number":21,"rule_number":9}
+      ],
+      [
+        {"error":null,"map_name":"local","sys_name":"j smith","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":1,"line_number":1,"pg_username":"user name"},
+        {"error":"multiple values in ident field","map_name":null,"sys_name":null,"file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":null,"line_number":2,"pg_username":null},
+        {"error":"multiple values in ident field","map_name":null,"sys_name":null,"file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":null,"line_number":3,"pg_username":null},
+        {"error":null,"map_name":"local","sys_name":"alice","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":2,"line_number":4,"pg_username":"a # username"},
+        {"error":null,"map_name":"team","sys_name":"/^(.*)$","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":3,"line_number":5,"pg_username":"\\1"}
+      ]
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem='8MB'\nwork_mem='8MB'\na.b = c\na.b = d\nwork_mem 4096\nfoo.bar.baz=1\napplication_name='end'\n",
+      "pg_hba.conf": "include \"absent.conf\"\nlocal all all ident\nlocal db @no_such.users peer\nlocal all all cert\nhost all all 127.0.0.0/0 cert\nhostssl all all all reject\nhost all all \"all\" trust\nhost all all all gss\nhost all all all sspi\nhost all all all ldap\nhost all all all radius\nhost all all all oauth\nhost,host all all all trust\nhost all all 127.0.0.1/32,::1/128 trust\nhost all all all trust,peer\nlocal all all md5 map=a\nlocal all all peer map=\nlocal \"/\" /[ peer\nhost all all all password clientname=CN\nlocal all all peer map=\"my name\"\nlocal all all \\\n  reject\nlocal test \"unterminated peer\nhost all all all trust #tail\n",
+      "pg_ident.conf": "include unknown.conf\nmap user \"pg\"\"user\"\nmap /^account([0-9]+)$ user_\\1\nmap \"\" \"\"\nmap x,y\nm /[ 1\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"8MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":2,"applied":false,"setting":"8MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"a.b","error":null,"seqno":3,"applied":false,"setting":"c","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"a.b","error":null,"seqno":4,"applied":false,"setting":"d","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"work_mem","error":null,"seqno":5,"applied":false,"setting":"4096","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":null,"error":"syntax error","seqno":6,"applied":false,"setting":null,"sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6}
+      ],
+      [
+        {"type":null,"error":"could not open file \"/tmp/uqa-config-fixture/data/absent.conf\": No such file or directory","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":1,"rule_number":null},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"peer","line_number":2,"rule_number":1},
+        {"type":null,"error":"could not open file \"/tmp/uqa-config-fixture/data/no_such.users\": No such file or directory","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":3,"rule_number":null},
+        {"type":null,"error":"cert authentication is only supported on hostssl connections","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":4,"rule_number":null},
+        {"type":null,"error":"cert authentication is only supported on hostssl connections","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":5,"rule_number":null},
+        {"type":"hostssl","error":"hostssl record cannot match because SSL is disabled","address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":6,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":7,"rule_number":2},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["include_realm=true"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"gss","line_number":8,"rule_number":3},
+        {"type":null,"error":"invalid authentication method \"sspi\": not supported by this build","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":9,"rule_number":null},
+        {"type":null,"error":"authentication method \"ldap\" requires argument \"ldapbasedn\", \"ldapprefix\", or \"ldapsuffix\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":null,"error":"authentication method \"radius\" requires argument \"radiusservers\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":11,"rule_number":null},
+        {"type":null,"error":"authentication method \"oauth\" requires argument \"scope\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":12,"rule_number":null},
+        {"type":null,"error":"multiple values specified for connection type","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":13,"rule_number":null},
+        {"type":null,"error":"multiple values specified for host address","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":14,"rule_number":null},
+        {"type":null,"error":"multiple values specified for authentication type","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":15,"rule_number":null},
+        {"type":null,"error":"authentication option \"map\" is only valid for authentication methods ident, peer, gssapi, sspi, cert, and oauth","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":16,"rule_number":null},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":["map="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"peer","line_number":17,"rule_number":4},
+        {"type":null,"error":"invalid regular expression \"[\": brackets [] not balanced","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":18,"rule_number":null},
+        {"type":null,"error":"clientname can only be configured for \"hostssl\" rows","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":19,"rule_number":null},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":["map=my name"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"peer","line_number":20,"rule_number":5},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":21,"rule_number":6},
+        {"type":null,"error":"end-of-line before authentication method","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":23,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":24,"rule_number":7}
+      ],
+      [
+        {"error":"could not open file \"/tmp/uqa-config-fixture/data/unknown.conf\": No such file or directory","map_name":null,"sys_name":null,"file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":null,"line_number":1,"pg_username":null},
+        {"error":null,"map_name":"map","sys_name":"user","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":1,"line_number":2,"pg_username":"pg\"user"},
+        {"error":null,"map_name":"map","sys_name":"/^account([0-9]+)$","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":2,"line_number":3,"pg_username":"user_\\1"},
+        {"error":null,"map_name":"map","sys_name":"","file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":3,"line_number":4,"pg_username":""},
+        {"error":"multiple values in ident field","map_name":null,"sys_name":null,"file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":null,"line_number":5,"pg_username":null},
+        {"error":"invalid regular expression \"[\": brackets [] not balanced","map_name":null,"sys_name":null,"file_name":"/tmp/uqa-config-fixture/data/pg_ident.conf","map_number":null,"line_number":6,"pg_username":null}
+      ]
+    ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "hostssl all all all cert clientcert=bogus\nhostssl all all all trust clientname=bad\nhost all all all gss include_realm=0 krb_realm=some\nhost all all all gss include_realm=1 krb_realm=another map=local\nhost all all 127/8 trust\nhost all all 192.168/16 trust\nhost all all 0/0 trust\nhost all all 2001:db8::abcd/64 reject\nlocal all all gss\nhostssl all all all cert clientcert=verify-ca\nhost all all all ldap ldapbasedn=z ldapserver=localhost ldaptls=1 ldapport=389\nhost all all all ldap ldapprefix=corp ldapserver=x\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x\nlocal all all peer map=test,other\nhost all all all oauth scope=a issuer=foo\nhostssl db user 0.0.0.0/0 scram-sha-256 clientcert=verify-ca\nhost all all samehost reject\nhost all all samenet reject\nhostnogssenc all all all trust\nhost all all 127.0.0.1/32 trust\ninclude_dir missingdir\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":null,"error":"hostssl record cannot match because SSL is disabled","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":1,"rule_number":null},
+        {"type":null,"error":"hostssl record cannot match because SSL is disabled","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":2,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["krb_realm=some"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"gss","line_number":3,"rule_number":1},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["include_realm=true","krb_realm=another","map=local"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"gss","line_number":4,"rule_number":2},
+        {"type":"host","error":null,"address":"0.0.0.127","netmask":"255.0.0.0","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":5,"rule_number":3},
+        {"type":"host","error":null,"address":"192.0.0.168","netmask":"255.255.0.0","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":6,"rule_number":4},
+        {"type":"host","error":null,"address":"0.0.0.0","netmask":"0.0.0.0","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":7,"rule_number":5},
+        {"type":"host","error":null,"address":"2001:db8::abcd","netmask":"ffff:ffff:ffff:ffff::","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":8,"rule_number":6},
+        {"type":null,"error":"gssapi authentication is not supported on local sockets","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":9,"rule_number":null},
+        {"type":null,"error":"clientcert can only be set to \"verify-full\" when using \"cert\" authentication","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=localhost","ldapport=389","ldaptls=true","ldapbasedn=z","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":11,"rule_number":7},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=x","ldapprefix=corp","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":12,"rule_number":8},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=x"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":13,"rule_number":9},
+        {"type":null,"error":"authentication option not in name=value format: other","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":14,"rule_number":null},
+        {"type":null,"error":"oauth_validator_libraries must be set for authentication method oauth","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":15,"rule_number":null},
+        {"type":"hostssl","error":"hostssl record cannot match because SSL is disabled","address":"0.0.0.0","netmask":"0.0.0.0","options":["clientcert=verify-ca"],"database":["db"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["user"],"auth_method":"scram-sha-256","line_number":16,"rule_number":null},
+        {"type":"host","error":null,"address":"samehost","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":17,"rule_number":10},
+        {"type":"host","error":null,"address":"samenet","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"reject","line_number":18,"rule_number":11},
+        {"type":"hostnogssenc","error":null,"address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":19,"rule_number":12},
+        {"type":"host","error":null,"address":"127.0.0.1","netmask":"255.255.255.255","options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":20,"rule_number":13},
+        {"type":null,"error":"could not open directory \"/tmp/uqa-config-fixture/data/missingdir\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":21,"rule_number":null}
+      ],
+      []
+    ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "host all all all ldap ldapurl=\"ldap://hostname/dc=test?uid?sub?(objectClass=test)\"\nhost all all all ldap ldapurl=\"ldaps://ldap.test:436\"\nhost all all all ldap ldapurl=bad\nhost all all all ldap ldapurl=\"ldap://127.0.0.1/\"\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusports=ab\nhost all all all radius radiusservers=127.0.0.1\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=\"a,b\"\nhost all all all ldap ldapbasedn=test ldapsuffix=com\nhostssl all all all trust\nhostssl all all all cert\nhost all all all ident map=m1\nlocal all all peer map=team\nhost all all all gss krb_realm=abc include_realm=true\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":null,"error":"cannot use ldapsearchattribute together with ldapsearchfilter","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":1,"rule_number":null},
+        {"type":null,"error":"authentication method \"ldap\" requires argument \"ldapbasedn\", \"ldapprefix\", or \"ldapsuffix\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":2,"rule_number":null},
+        {"type":null,"error":"could not parse LDAP URL \"bad\": Time limit exceeded","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":3,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=127.0.0.1","ldapport=389","ldapscheme=ldap","ldapbasedn="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":4,"rule_number":1},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":5,"rule_number":2},
+        {"type":null,"error":"authentication method \"radius\" requires argument \"radiussecrets\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":6,"rule_number":null},
+        {"type":null,"error":"the number of RADIUS secrets (2) must be 1 or the same as the number of RADIUS servers (1)","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":7,"rule_number":null},
+        {"type":null,"error":"cannot mix options for simple bind and search+bind modes","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":8,"rule_number":null},
+        {"type":"hostssl","error":"hostssl record cannot match because SSL is disabled","address":"all","netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":9,"rule_number":null},
+        {"type":"hostssl","error":"hostssl record cannot match because SSL is disabled","address":"all","netmask":null,"options":["clientcert=verify-full"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"cert","line_number":10,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["map=m1"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ident","line_number":11,"rule_number":3},
+        {"type":"local","error":null,"address":null,"netmask":null,"options":["map=team"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"peer","line_number":12,"rule_number":4},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["krb_realm=abc"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"gss","line_number":13,"rule_number":5}
+      ],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "default_with_oids=on\ndefault_tablespace='unknown_tablespace'\ndefault_table_access_method='unknown_access'\nsearch_path='a,b,'\ntransaction_read_only=on\nTimeZone='badzone'\nDateStyle='zzz'\nclient_min_messages='not-valid'\ntrack_activity_query_size=16kB\nrole=user\n"
+    },
+    "expected": [
+      [
+        {"name":"default_with_oids","error":"setting could not be applied","seqno":1,"applied":false,"setting":"on","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"default_tablespace","error":"setting could not be applied","seqno":2,"applied":false,"setting":"unknown_tablespace","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"default_table_access_method","error":"setting could not be applied","seqno":3,"applied":false,"setting":"unknown_access","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"search_path","error":"setting could not be applied","seqno":4,"applied":false,"setting":"a,b,","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"transaction_read_only","error":null,"seqno":5,"applied":true,"setting":"on","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":"TimeZone","error":"setting could not be applied","seqno":6,"applied":false,"setting":"badzone","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"DateStyle","error":"setting could not be applied","seqno":7,"applied":false,"setting":"zzz","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7},
+        {"name":"client_min_messages","error":"setting could not be applied","seqno":8,"applied":false,"setting":"not-valid","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":8},
+        {"name":"track_activity_query_size","error":"setting could not be applied","seqno":9,"applied":false,"setting":"16kB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":9},
+        {"name":"role","error":"setting could not be applied","seqno":10,"applied":false,"setting":"user","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":10}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "role='none'\nsession_authorization='uqa'\ntransaction_deferrable='on'\ntransaction_isolation='serializable'\nclient_encoding='invalid'\nTimeZone='UTC'\nsearch_path='\"pg_catalog\"'\nserver_encoding='UTF8'\ndefault_tablespace='pg_default'\ndefault_table_access_method='heap'\n"
+    },
+    "expected": [
+      [
+        {"name":"role","error":null,"seqno":1,"applied":true,"setting":"none","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"session_authorization","error":null,"seqno":2,"applied":true,"setting":"uqa","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"transaction_deferrable","error":"setting could not be applied","seqno":3,"applied":false,"setting":"on","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"transaction_isolation","error":"setting could not be applied","seqno":4,"applied":false,"setting":"serializable","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"client_encoding","error":"setting could not be applied","seqno":5,"applied":false,"setting":"invalid","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":"TimeZone","error":null,"seqno":6,"applied":true,"setting":"UTC","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"search_path","error":null,"seqno":7,"applied":true,"setting":"\"pg_catalog\"","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7},
+        {"name":"server_encoding","error":"setting could not be applied","seqno":8,"applied":false,"setting":"UTF8","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":8},
+        {"name":"default_tablespace","error":null,"seqno":9,"applied":true,"setting":"pg_default","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":9},
+        {"name":"default_table_access_method","error":null,"seqno":10,"applied":true,"setting":"heap","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":10}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "transaction_isolation = 'read committed'\ntransaction_read_only = 'off'\ntransaction_deferrable = 'off'\nsession_authorization='not_a_role'\nrole='not_a_role'\ntrack_activity_query_size=1024\napplication_name = 'ok'\n"
+    },
+    "expected": [
+      [
+        {"name":"transaction_isolation","error":null,"seqno":1,"applied":true,"setting":"read committed","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"transaction_read_only","error":null,"seqno":2,"applied":true,"setting":"off","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"transaction_deferrable","error":"setting could not be applied","seqno":3,"applied":false,"setting":"off","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3},
+        {"name":"session_authorization","error":"setting could not be applied","seqno":4,"applied":false,"setting":"not_a_role","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":4},
+        {"name":"role","error":"setting could not be applied","seqno":5,"applied":false,"setting":"not_a_role","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":5},
+        {"name":"track_activity_query_size","error":null,"seqno":6,"applied":true,"setting":"1024","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":6},
+        {"name":"application_name","error":null,"seqno":7,"applied":true,"setting":"ok","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":7}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=52kB\nstatement_timeout=oops\nwork_mem=64kB\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"52kB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"statement_timeout","error":"setting could not be applied","seqno":2,"applied":false,"setting":"oops","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"work_mem","error":null,"seqno":3,"applied":true,"setting":"64kB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=0\nstatement_timeout=1s\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":"setting could not be applied","seqno":1,"applied":false,"setting":"0","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"statement_timeout","error":null,"seqno":2,"applied":true,"setting":"1s","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=1MB\nunknown_setting = 8\napplication_name='name'\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"1MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"unknown_setting","error":"unrecognized configuration parameter","seqno":2,"applied":false,"setting":"8","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"application_name","error":null,"seqno":3,"applied":false,"setting":"name","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=2MB\ninvalid assignment here\napplication_name=x\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":null,"error":"syntax error","seqno":2,"applied":false,"setting":null,"sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=2MB\ninclude 'absent.conf'\napplication_name=x\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":null,"error":"could not open file \"/tmp/uqa-config-fixture/data/absent.conf\"","seqno":2,"applied":false,"setting":null,"sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2},
+        {"name":"application_name","error":null,"seqno":3,"applied":false,"setting":"x","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":3}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=2MB\ninclude 'config.conf'\n",
+      "config.conf": "include 'postgresql.conf'\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":2,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":3,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":4,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":5,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":6,"applied":false,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":null,"error":"nesting depth exceeded","seqno":7,"applied":false,"setting":null,"sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "server_version = '18'\nwork_mem=2MB\n"
+    },
+    "expected": [
+      [
+        {"name":"server_version","error":"setting could not be applied","seqno":1,"applied":false,"setting":"18","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":2,"applied":true,"setting":"2MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem = 'not a number'\nwork_mem=64MB\n"
+    },
+    "expected": [
+      [
+        {"name":"work_mem","error":null,"seqno":1,"applied":false,"setting":"not a number","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1},
+        {"name":"work_mem","error":null,"seqno":2,"applied":true,"setting":"64MB","sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":2}
+      ],
+      [],
+      []
+    ]
+  },
+  {
+    "files": {
+      "postgresql.conf": "work_mem=\napplication_name='end'"
+    },
+    "expected": [
+      [
+        {"name":null,"error":"syntax error","seqno":1,"applied":false,"setting":null,"sourcefile":"/tmp/uqa-config-fixture/data/postgresql.conf","sourceline":1}
+      ],
+      [],
+      []
+    ]
+  }
+]

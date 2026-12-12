@@ -14,6 +14,21 @@ use uqa_core::{
     Value,
 };
 
+/// Authentication files use advanced expressions in the C collation regardless of the active session.
+pub(crate) fn validate_authentication_pattern(
+    pattern: &str,
+) -> std::result::Result<(), uqa_pg_regex::RegexError> {
+    let call = engine::RegexCall::new(&ProductionControl::uncontrolled());
+    let mut allowance = call.allowance();
+    uqa_pg_regex::Regex::compile(
+        pattern,
+        uqa_pg_regex::REG_ADVANCED,
+        uqa_pg_regex::RegexCollation::C,
+        &mut allowance,
+    )
+    .map(drop)
+}
+
 mod cache;
 pub use cache::{current_regex_cache, RegexCache, RegexCacheScope};
 mod engine;

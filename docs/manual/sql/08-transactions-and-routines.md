@@ -400,6 +400,26 @@ Sessions retain role OIDs and creation identities independently of names. Droppi
 
 `LOAD 'age'` (also `age.so`, `$libdir/age`, and `$libdir/age.so`) succeeds without side effects because the Apache AGE surface is embedded; any other library name fails as `could not access file "$libdir/name": No such file or directory` (`58P01`). See [Graph SQL and Cypher](07-graph.md) for the AGE session bootstrap.
 
+### Inspecting server configuration
+
+Use `pg_catalog.pg_config` to inspect the build and installation. The `VERSION` row identifies the UQA Engine build. The compiler, flags and link inputs describe the native SQL components. Installation paths come from the embedding application. A setting with no corresponding build option or registered path is NULL.
+
+`pg_catalog.pg_file_settings` lists assignments in file order, including nested files and overrides. Order by `seqno` to follow the expansion. An overridden assignment has `applied = false` and no error. A syntax error or an unknown parameter prevents application of the whole file. An invalid value affects its own assignment. The view reports whether the file entries can be applied. Use `pg_settings` to see effective session values.
+
+`pg_catalog.pg_hba_file_rules` reports client authentication rules. `pg_catalog.pg_ident_file_mappings` reports user name mappings. Inspect `file_name`, `line_number` and `error` to locate a malformed record. A row with an error has no rule or mapping number. These views and `pg_file_settings` start empty in an embedded engine. The [host supplies the files](../reference/02-rust-engine-api.md#publish-server-configuration) for inspection. Publishing a snapshot leaves authentication and effective settings unchanged.
+
+```sql execute
+SELECT name, setting FROM pg_catalog.pg_config ORDER BY name;
+SELECT sourcefile, sourceline, name, setting, applied, error
+FROM pg_catalog.pg_file_settings ORDER BY seqno;
+SELECT file_name, line_number, error
+FROM pg_catalog.pg_hba_file_rules WHERE error IS NOT NULL;
+SELECT map_name, sys_name, pg_username
+FROM pg_catalog.pg_ident_file_mappings ORDER BY map_number;
+```
+
+File contents can contain credentials. Access starts with the catalog owner. A reader needs both `SELECT` on the view and `EXECUTE` on its function. The function for `pg_file_settings` is `pg_show_all_file_settings()`. The other functions have the same names as their views. Membership in `pg_read_all_settings` alone grants neither privilege.
+
 ## SQL cursors
 
 ```sql
