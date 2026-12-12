@@ -102,7 +102,7 @@ impl Engine {
         if let (Some(view), Some(tables), Some(catalog)) =
             (previous, &reload.tables, &self.storage.catalog)
         {
-            for (name, prior) in tables.tables().iter() {
+            for (name, prior) in tables.tables() {
                 let table = self.storage.tables.read().get(name).cloned();
                 if let Some(table) = table {
                     table.inherit_document_count(prior, catalog.as_ref(), view)?;
