@@ -298,6 +298,20 @@ impl<'a> KeyChecks<'a> {
         })
     }
 
+    pub(in crate::mutation) fn stored_inputs_unchanged(
+        &self,
+        field_changed: impl Fn(&str, &Value) -> Result<bool, SQLError>,
+        compare_row: impl FnOnce(&dyn Fn(&Document) -> bool) -> Result<bool, SQLError>,
+    ) -> Result<bool, SQLError> {
+        self.indexes.stored_inputs_unchanged(
+            self.table,
+            &self.constraints,
+            self.document,
+            field_changed,
+            compare_row,
+        )
+    }
+
     pub(in crate::mutation) fn inputs_unchanged(&self, previous: &Document) -> bool {
         self.indexes
             .inputs_unchanged(self.table, &self.constraints, previous, self.document)

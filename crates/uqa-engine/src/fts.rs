@@ -414,10 +414,15 @@ impl Engine {
         }
         let columns = t.columns.read().clone();
         crate::generated::strip_virtual_generated_columns(&columns, &mut document);
-        let (metadata, retirement) = metadata.map_or_else(
-            || self.prepare_document_write_version(&table_name, &t, doc_id, source, &document),
-            |header| Ok((header, None)),
-        )?;
+        // A staged SQL row was already charged by install_tuple. Direct writes
+        // and point patches install their first heap version here.
+        let (metadata, retirement, change) = if let Some(header) = metadata {
+            (header, None, None)
+        } else {
+            let (header, retirement, change) =
+                self.prepare_document_write_version(&table_name, &t, doc_id, source, &document)?;
+            (header, retirement, Some(change))
+        };
         self.advance_next_id(&table_name, doc_id).map_err(|error| {
             uqa_execution::mutation::errors::identifier_storage_error(
                 "observe inserted document identity",
@@ -431,6 +436,10 @@ impl Engine {
         self.with_heap_retirement(&t, retirement, || {
             self.put_document_version(&t, store.as_mut(), doc_id, stored, unused)
         })?;
+        if let Some(change) = change {
+            self.session
+                .record_heap_change(&self.statistics.cumulative, &t, change);
+        }
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
         }

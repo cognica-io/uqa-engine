@@ -116,6 +116,9 @@ pub(crate) fn select_catalog_rows(
                 .map(CatalogRows::Materialized),
         );
     };
+    if let Some(stats) = session.statistics() {
+        stats.catalog_scan();
+    }
     let metadata = (!uqa_sql::catalog::SystemRelation::Projected(relation)
         .tracks_serializable_reads())
     .then(|| catalog.metadata_view());

@@ -87,6 +87,10 @@ pub(super) struct PendingDatabase {
 }
 
 impl PendingDatabase {
+    pub(super) fn has_events(&self) -> bool {
+        self.temp_files > 0 || self.deadlocks > 0
+    }
+
     pub(super) fn complete(&mut self, outcome: TransactionOutcome) {
         match outcome {
             TransactionOutcome::Commit => self.commits += 1,

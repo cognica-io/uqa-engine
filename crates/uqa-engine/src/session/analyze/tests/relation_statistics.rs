@@ -13,6 +13,10 @@ const DATABASE_TRANSACTIONS: &str = include_str!(
 );
 const DATABASE_DELTAS: &str =
     include_str!("../../../../../../tests/parity/pg18/database_statistics_deltas.expected.json");
+const DATABASE_POINT: &str =
+    include_str!("../../../../../../tests/parity/pg18/database_statistics_point.expected.json");
+const DATABASE_EMPTY: &str =
+    include_str!("../../../../../../tests/parity/pg18/database_statistics_empty.expected.json");
 const IO_LIFETIME: &str = include_str!(
     "../../../../../../tests/parity/pg18/relation_statistics_io_lifetime.expected.json"
 );
@@ -93,7 +97,9 @@ fn relation_statistics_match_postgresql(
         IO_LIFETIME,
         DATABASE_METADATA,
         DATABASE_TRANSACTIONS,
-        DATABASE_DELTAS
+        DATABASE_DELTAS,
+        DATABASE_POINT,
+        DATABASE_EMPTY
     )]
     transcript: &str,
 ) {
@@ -133,4 +139,52 @@ fn database_counts_the_last_temporary_file_handle_in_its_creating_session() {
     assert_eq!(usage(&engine), (Value::Int(1), Value::Int(bytes)));
     engine.sql("SELECT pg_stat_reset()", &[]).unwrap();
     assert_eq!(usage(&engine), (Value::Int(0), Value::Int(0)));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn database_records_document_writes_once(#[case] provider: Provider) {
+    use std::collections::BTreeMap;
+    use uqa_core::Value;
+
+    let dir = tempfile::tempdir().unwrap();
+    let engine = provider.open(&dir.path().join("document-activity"));
+    engine.drive_statistics_manually();
+    engine
+        .sql("CREATE TABLE activity (id int PRIMARY KEY, v int)", &[])
+        .unwrap();
+    let row = |id| BTreeMap::from([("id".into(), Value::Int(id)), ("v".into(), Value::Int(1))]);
+    engine.add_document("activity", 1, row(1)).unwrap();
+    engine
+        .patch_document_fields(
+            "activity",
+            1,
+            &BTreeMap::from([("v".into(), Value::Int(2))]),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+    engine
+        .sql(
+            "CREATE INDEX activity_expression ON activity ((v + 1)) WHERE id > 0",
+            &[],
+        )
+        .unwrap();
+    engine.add_document("activity", 1, row(1)).unwrap();
+    engine.add_document("activity", 1, row(1)).unwrap();
+    engine.add_document("activity", 1, row(2)).unwrap();
+    engine.delete_document("activity", 1).unwrap();
+    engine.delete_document("activity", 1).unwrap();
+    engine
+        .sql("SELECT pg_stat_force_next_flush()", &[])
+        .unwrap();
+    let records = engine.sql("SELECT n_tup_ins,n_tup_upd,n_tup_hot_upd,n_tup_del FROM pg_stat_user_tables WHERE relname='activity'", &[]).unwrap().rows;
+    assert_eq!(records.len(), 1);
+    let counters = &records[0];
+    assert_eq!(counters["n_tup_ins"], Value::Int(1));
+    assert_eq!(counters["n_tup_upd"], Value::Int(4));
+    assert_eq!(counters["n_tup_hot_upd"], Value::Int(2));
+    assert_eq!(counters["n_tup_del"], Value::Int(1));
 }

@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()"
+    },
+    {
+      "id": "first",
+      "sql": "SELECT xact_commit,xact_rollback FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "second",
+      "sql": "SELECT xact_commit,xact_rollback FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "consume",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset_again",
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT xact_commit,xact_rollback FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "constant",
+      "sql": "SELECT 1"
+    },
+    {
+      "id": "publish",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "observed",
+      "sql": "SELECT xact_commit,xact_rollback FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "flush_read",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "unrelated",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "request",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "again",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "delayed",
+      "sql": "SELECT xact_commit,xact_rollback FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "flush_observation",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "published",
+      "sql": "SELECT xact_commit,xact_rollback FROM pg_stat_database WHERE datname=current_database()"
+    }
+  ]
+}

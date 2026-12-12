@@ -13,7 +13,72 @@ use uqa_sql::{
 };
 use uqa_storage::document_store::Document;
 
+enum Input<'a> {
+    Field(&'a str),
+    Expression(&'a Expr),
+}
+
+fn input_keys<'a>(
+    keys: &'a [IndexKey],
+    predicate: Option<&'a Expr>,
+) -> impl Iterator<Item = Input<'a>> {
+    keys.iter()
+        .map(|key| match key {
+            IndexKey::Column(name) => Input::Field(name),
+            IndexKey::Expression(expression) => Input::Expression(expression),
+        })
+        .chain(predicate.map(Input::Expression))
+}
+
 impl PhysicalIndexDefinitions {
+    fn update_inputs<'a>(
+        &'a self,
+        table: &'a str,
+        enforced: &'a [EnforcedKey],
+    ) -> impl Iterator<Item = Input<'a>> {
+        let constraints = enforced
+            .iter()
+            .flat_map(|key| input_keys(&key.keys, key.predicate.as_deref()));
+        let indexes = self
+            .indexes
+            .values()
+            .filter(move |index| index.table == table)
+            .flat_map(|index| {
+                input_keys(&index.keys, index.definition.predicate.as_deref()).chain(
+                    index
+                        .definition
+                        .included_columns
+                        .iter()
+                        .map(|name| Input::Field(name)),
+                )
+            });
+        constraints.chain(indexes)
+    }
+
+    /// A direct heap patch does not keep a second copy of the source row.
+    /// Compare only selected fields for ordinary keys. A predicate or
+    /// expression can depend on the entire row, so use the full comparison once.
+    pub(crate) fn stored_inputs_unchanged(
+        &self,
+        table: &str,
+        enforced: &[EnforcedKey],
+        document: &Document,
+        field_changed: impl Fn(&str, &uqa_core::Value) -> Result<bool, uqa_sql::SQLError>,
+        compare_row: impl FnOnce(&dyn Fn(&Document) -> bool) -> Result<bool, uqa_sql::SQLError>,
+    ) -> Result<bool, uqa_sql::SQLError> {
+        for input in self.update_inputs(table, enforced) {
+            let Input::Field(field) = input else {
+                return compare_row(&|previous| {
+                    self.inputs_unchanged(table, enforced, previous, document)
+                });
+            };
+            if field_changed(field, column_value(document, field))? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(crate) fn inputs_unchanged(
         &self,
         table: &str,
@@ -45,27 +110,12 @@ impl PhysicalIndexDefinitions {
                 _ => false,
             })
         };
-        let keys_changed = |keys: &[IndexKey], predicate: Option<&Expr>| {
-            keys.iter().any(|key| match key {
-                IndexKey::Column(column) => changed(column),
-                IndexKey::Expression(expression) => expression_changed(expression),
-            }) || predicate.is_some_and(expression_changed)
-        };
-        !enforced
-            .iter()
-            .any(|key| keys_changed(&key.keys, key.predicate.as_deref()))
-            && !self
-                .indexes
-                .values()
-                .filter(|index| index.table == table)
-                .any(|index| {
-                    keys_changed(&index.keys, index.definition.predicate.as_deref())
-                        || index
-                            .definition
-                            .included_columns
-                            .iter()
-                            .any(|column| changed(column))
-                })
+        !self
+            .update_inputs(table, enforced)
+            .any(|input| match input {
+                Input::Field(column) => changed(column),
+                Input::Expression(expression) => expression_changed(expression),
+            })
     }
 }
 

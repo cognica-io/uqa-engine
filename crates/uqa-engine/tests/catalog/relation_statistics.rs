@@ -172,7 +172,10 @@ fn database_reports_follow_the_activity_and_cumulative_snapshots(#[case] provide
     use uqa_core::Value;
     let dir = tempfile::tempdir().unwrap();
     let reader = crate::open_test_provider(provider, &dir.path().join("database-statistics"));
-    reader.sql("CREATE TABLE events(id int); SELECT pg_stat_force_next_flush(); SELECT pg_stat_reset(); BEGIN; SET LOCAL stats_fetch_consistency='snapshot'", &[]).unwrap();
+    reader.sql("CREATE TABLE events(id int); SELECT pg_stat_force_next_flush(); SELECT pg_stat_reset()", &[]).unwrap();
+    reader
+        .sql("BEGIN; SET LOCAL stats_fetch_consistency='snapshot'", &[])
+        .unwrap();
     let read = || {
         let mut result=reader.sql("SELECT numbackends,tup_inserted,sessions FROM pg_stat_database WHERE datname=current_database()",&[]).unwrap().rows;
         assert_eq!(result.len(), 1);

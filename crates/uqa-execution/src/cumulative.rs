@@ -107,6 +107,10 @@ struct Pending {
     relations: HashMap<u32, ObjectEntry<RelationDelta>>,
     changed: HashSet<FunctionID>,
     charged: Duration,
+    // Catalog relation scans and the first lookup of a backend routine
+    // contribute activity even though the catalog has no stored heap here.
+    backend_routines: HashSet<i64>,
+    catalog_activity: bool,
     force_report: bool,
     last_report: Option<Instant>,
 }
@@ -208,6 +212,16 @@ impl SessionStatistics {
     fn report(&self, database: &DatabaseStatistics, now: Instant, disconnect: bool) {
         let mut pending = self.pending.lock();
         let forced = std::mem::take(&mut pending.force_report);
+        // A force request is consumed even for an empty report. Transaction
+        // outcomes and elapsed time accumulate until there is work to publish.
+        if !disconnect
+            && pending.functions.is_empty()
+            && pending.relations.is_empty()
+            && !pending.catalog_activity
+            && !pending.database.has_events()
+        {
+            return;
+        }
         if !forced
             && !disconnect
             && pending
@@ -217,6 +231,7 @@ impl SessionStatistics {
             return;
         }
         pending.last_report = Some(now);
+        pending.catalog_activity = false;
         let mut shared = database.functions.lock();
         if !pending.relations.is_empty() {
             let mut relations = database.relations.lock();
@@ -253,7 +268,7 @@ impl SessionStatistics {
     }
 }
 
-impl<'a> StatisticsView<'a> {
+impl StatisticsView<'_> {
     fn read<T>(
         self,
         published: impl Fn() -> T,
@@ -287,6 +302,17 @@ impl<'a> StatisticsView<'a> {
                 .extend(relations.iter().map(|(&oid, entry)| (oid, entry.usage)));
         }
         snapshot(&reads)
+    }
+
+    pub(crate) fn backend_routine(self, oid: i64) {
+        let mut pending = self.session.pending.lock();
+        if pending.backend_routines.insert(oid) {
+            pending.catalog_activity = true;
+        }
+    }
+
+    pub(crate) fn catalog_scan(self) {
+        self.session.pending.lock().catalog_activity = true;
     }
 
     pub(crate) fn force_next_flush(self) {

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::cumulative::DatabaseStatistics;
+use uqa_sql::semantics::parameters::statistics::StatisticsFetch;
 
 #[test]
 fn aborted_changes_count_attempts_without_adding_live_rows() {
@@ -222,7 +222,7 @@ fn physical_placements_survive_nested_truncation_regardless_of_the_outcome() {
         UpdatePlacement::between(version(1, 3), version(2, 3), || panic!("different blocks"))
             .unwrap();
     assert_eq!(placement, UpdatePlacement::NewPage);
-    let same = UpdatePlacement::between(version(1, 3), version(1, 4), || true).unwrap();
+    let same = UpdatePlacement::between(version(1, 3), version(1, 4), || Ok(true)).unwrap();
     assert_eq!(same, UpdatePlacement::HeapOnly);
     for committed in [false, true] {
         let database = DatabaseStatistics::default();
