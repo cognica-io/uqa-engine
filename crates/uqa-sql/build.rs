@@ -132,9 +132,42 @@ fn build_libc_collation() -> cc::Tool {
     build.get_compiler()
 }
 
+// emcmake normally supplies the SDK toolchain after the Rust CMake driver
+// has already selected a compiler from PATH. A symlink there can differ from
+// the SDK compiler cached by CMake, which resets cross compilation on rebuild.
+fn configure_emscripten(build: &mut cmake::Config, target: &str) {
+    const FILE: &str = "CMAKE_TOOLCHAIN_FILE";
+    for name in [
+        format!("{FILE}_{target}"),
+        format!("{FILE}_{}", target.replace('-', "_")),
+        format!("TARGET_{FILE}"),
+        FILE.to_owned(),
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+        if env::var_os(&name).is_some() {
+            // Let the CMake driver apply the explicit toolchain.
+            return;
+        }
+    }
+    let output = std::process::Command::new("em-config")
+        .arg("EMSCRIPTEN_ROOT")
+        .output()
+        .expect("query Emscripten SDK root");
+    assert!(output.status.success(), "em-config EMSCRIPTEN_ROOT failed");
+    let root = String::from_utf8(output.stdout).expect("UTF-8 Emscripten SDK root");
+    build.define(
+        FILE,
+        Path::new(root.trim_end()).join("cmake/Modules/Platform/Emscripten.cmake"),
+    );
+}
+
 fn xml_configuration(target: &str) -> cmake::Config {
     let mut build = cmake::Config::new("vendor/libxml2");
     configure_runtime(&mut build, target);
+    let emscripten = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("emscripten");
+    if emscripten {
+        configure_emscripten(&mut build, target);
+    }
     build
         .profile("Release")
         .define("BUILD_SHARED_LIBS", "OFF")
@@ -142,11 +175,7 @@ fn xml_configuration(target: &str) -> cmake::Config {
         .define("CMAKE_C_VISIBILITY_PRESET", "hidden")
         .define(
             "LIBXML2_WITH_THREADS",
-            if target.contains("emscripten") {
-                "OFF"
-            } else {
-                "ON"
-            },
+            if emscripten { "OFF" } else { "ON" },
         )
         .define("LIBXML2_WITH_VALID", "ON");
     for feature in [
