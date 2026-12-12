@@ -23,7 +23,7 @@ pub mod active_io;
 pub mod activity;
 pub mod configuration;
 pub(crate) mod cumulative_statistics;
-use cumulative_statistics::relations::{RelationScope, RelationView};
+use cumulative_statistics::relations::RelationView;
 mod identity_claims;
 mod locks;
 pub mod progress;
@@ -329,6 +329,9 @@ fn project_pg_metadata_rows(
     }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    if let Some(view) = RelationView::from_catalog(relation) {
+        return view.rows(catalog, resolution, session);
+    }
     Ok(match relation {
         VirtualRelation::PgNamespace => build_pg_namespace(catalog)?,
         VirtualRelation::PgClass => build_pg_class(context, catalog, resolution)?,
@@ -392,34 +395,6 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
-        VirtualRelation::PgStatAllTables => {
-            RelationView::Tables(RelationScope::All).rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatSysTables => {
-            RelationView::Tables(RelationScope::System).rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatUserTables => {
-            RelationView::Tables(RelationScope::User).rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatXactAllTables => RelationView::TransactionTables(RelationScope::All)
-            .rows(catalog, resolution, session)?,
-        VirtualRelation::PgStatXactSysTables => {
-            RelationView::TransactionTables(RelationScope::System)
-                .rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatXactUserTables => {
-            RelationView::TransactionTables(RelationScope::User)
-                .rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatAllIndexes => {
-            RelationView::Indexes(RelationScope::All).rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatSysIndexes => {
-            RelationView::Indexes(RelationScope::System).rows(catalog, resolution, session)?
-        }
-        VirtualRelation::PgStatUserIndexes => {
-            RelationView::Indexes(RelationScope::User).rows(catalog, resolution, session)?
-        }
         VirtualRelation::PgStatUserFunctions | VirtualRelation::PgStatXactUserFunctions => {
             cumulative_statistics::function_rows(catalog, session, relation)?
         }

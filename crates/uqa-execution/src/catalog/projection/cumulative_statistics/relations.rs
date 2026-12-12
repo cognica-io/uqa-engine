@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Project table and index counters from the same relation and index identities as pg_class and pg_index.
+//! Project table and index counters from the same relation and index identities as `pg_class` and `pg_index`.
 
 use super::milliseconds;
 use crate::catalog::projection::{
@@ -79,6 +79,21 @@ fn group_indexes<'a>(
 }
 
 impl RelationView {
+    pub(in crate::catalog::projection) fn from_catalog(relation: VirtualRelation) -> Option<Self> {
+        Some(match relation {
+            VirtualRelation::PgStatAllTables => Self::Tables(RelationScope::All),
+            VirtualRelation::PgStatSysTables => Self::Tables(RelationScope::System),
+            VirtualRelation::PgStatUserTables => Self::Tables(RelationScope::User),
+            VirtualRelation::PgStatXactAllTables => Self::TransactionTables(RelationScope::All),
+            VirtualRelation::PgStatXactSysTables => Self::TransactionTables(RelationScope::System),
+            VirtualRelation::PgStatXactUserTables => Self::TransactionTables(RelationScope::User),
+            VirtualRelation::PgStatAllIndexes => Self::Indexes(RelationScope::All),
+            VirtualRelation::PgStatSysIndexes => Self::Indexes(RelationScope::System),
+            VirtualRelation::PgStatUserIndexes => Self::Indexes(RelationScope::User),
+            _ => return None,
+        })
+    }
+
     pub(in crate::catalog::projection) fn rows(
         self,
         catalog: &CatalogReadView,

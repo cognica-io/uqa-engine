@@ -270,7 +270,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     let mut access = match &scored {
         ScoredInput::All => crate::cumulative::access::ScanSource::Heap,
         ScoredInput::Candidates(ids) => ids.source.clone(),
-        _ => crate::cumulative::access::ScanSource::Direct,
+        ScoredInput::Entries { .. } => crate::cumulative::access::ScanSource::Direct,
     };
     // A filter that names its rows by `_doc_id` or by an integer primary key whose values are the rows' identities reads only those of them that exist and evaluates the whole filter on them.
     if matches!(scored, ScoredInput::All) {

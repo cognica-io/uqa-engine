@@ -166,20 +166,10 @@ impl IndexRegistryChange {
         self.publish_with_partitions(context, Vec::new(), None)
     }
 
-    fn publish_with_partitions(
-        mut self,
-        context: &IndexRegistryContext<'_>,
-        partitions: Vec<uqa_sql::semantics::partition::PartitionTreeNode>,
-        root: Option<&RelationIdentity>,
-    ) -> StorageBackendResult<()> {
-        use super::progress::BuildEvent;
-        let partition_count = i64::try_from(partitions.len()).map_err(invalid)?;
-        if let Some(progress) = context.command.and_then(|command| command.progress) {
-            progress.report(BuildEvent::Partitions {
-                total: partition_count,
-            });
-        }
-        let publication = context.publication;
+    fn proposed_indexes(
+        &self,
+        publication: &dyn IndexRegistryPublication,
+    ) -> StorageBackendResult<(CatalogIndexes, statistics::IndexLifetimes)> {
         let mut candidate = publication.index_catalog().as_ref().clone();
         let mut changes = statistics::IndexLifetimes::default();
         for row in &self.removals {
@@ -195,6 +185,24 @@ impl IndexRegistryChange {
                 publication.index_table_persistence(&row.table_name)?,
             )?;
         }
+        Ok((candidate, changes))
+    }
+
+    fn publish_with_partitions(
+        mut self,
+        context: &IndexRegistryContext<'_>,
+        partitions: Vec<uqa_sql::semantics::partition::PartitionTreeNode>,
+        root: Option<&RelationIdentity>,
+    ) -> StorageBackendResult<()> {
+        use super::progress::BuildEvent;
+        let partition_count = i64::try_from(partitions.len()).map_err(invalid)?;
+        if let Some(progress) = context.command.and_then(|command| command.progress) {
+            progress.report(BuildEvent::Partitions {
+                total: partition_count,
+            });
+        }
+        let publication = context.publication;
+        let (candidate, mut changes) = self.proposed_indexes(publication)?;
         let partition_builds = partitions::take_builds(
             partitions,
             &mut self.physical_builds,
