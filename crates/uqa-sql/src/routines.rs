@@ -138,6 +138,22 @@ pub struct VisibleFunctionSetness {
 }
 
 pub trait RoutineResolution: FunctionTypeResolver {
+    /// A call can name a visible type. A missing type leaves ordinary overload
+    /// resolution in charge. Catalog-free contexts see only built-in types.
+    fn lookup_type_call_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
+        crate::catalog::builtin_routines::with_catalog_name(name, control, |local| {
+            Ok(
+                crate::catalog::type_metadata::builtin_scalar_type_by_name(local)
+                    .map(|ty| ty.clone_with_control(control))
+                    .transpose()?,
+            )
+        })
+    }
+
     fn has_registered_scalar_function(&self, _name: &str) -> bool {
         false
     }

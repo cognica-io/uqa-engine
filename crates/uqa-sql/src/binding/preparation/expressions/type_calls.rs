@@ -62,19 +62,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         // Resolve the written identifier through the same namespace and
         // search path as a cast, including user-defined scalar types.
         let control = self.scope.control();
-        let target = match self.routines.resolve_type_name_with_control(name, &control) {
-            Ok(Some(ty)) => AnalysisType::from_produced(ty, &control)?,
-            Ok(None) => {
-                // A context without a type catalog can only supply built-in names.
-                let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type_by_name(name)
-                else {
-                    return Ok(None);
-                };
-                AnalysisType::from_produced(ty.clone_with_control(&control)?, &control)?
-            }
-            Err(err) if err.sqlstate() == Some("42704") => return Ok(None),
-            Err(err) => return Err(err),
+        let Some(ty) = self
+            .routines
+            .lookup_type_call_with_control(name, &control)?
+        else {
+            return Ok(None);
         };
+        let target = AnalysisType::from_produced(ty, &control)?;
         if matches!(&*target, ColumnType::Composite(_) | ColumnType::Pseudo(_)) {
             return Ok(None);
         }

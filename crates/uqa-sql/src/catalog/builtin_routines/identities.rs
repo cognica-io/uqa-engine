@@ -80,7 +80,7 @@ pub(crate) fn lookup_catalog_name<T>(
     .expect("uncontrolled catalog name lookup")
 }
 
-fn with_catalog_name<T>(
+pub(crate) fn with_catalog_name<T>(
     name: &str,
     control: &ProductionControl<'_>,
     select: impl FnOnce(&str) -> Result<Option<T>, crate::SQLError>,

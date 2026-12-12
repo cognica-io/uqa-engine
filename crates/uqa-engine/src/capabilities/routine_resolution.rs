@@ -96,6 +96,16 @@ impl RoutineOverloadCatalog for Engine {
 }
 
 impl RoutineResolution for Engine {
+    fn lookup_type_call_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
+        uqa_sql::routines::declaration::RoutineTypeCatalog::resolve_catalog_column_type_with_control(
+            self, name, control,
+        )
+    }
+
     fn routine_body(
         &self,
         function: &SQLUserFunction,
