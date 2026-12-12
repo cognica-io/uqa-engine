@@ -171,6 +171,11 @@ impl ColumnType {
             validate_modifier(&ty)?;
             return Ok((ty.clone_with_control(control)?, false));
         }
+        if let Some(kind) = crate::ast::StatisticsKind::from_type_name(local) {
+            let ty = Self::Statistics(kind);
+            validate_modifier(&ty)?;
+            return Ok((ty.clone_with_control(control)?, false));
+        }
         let element = crate::catalog::type_metadata::builtin_array_element_by_name(local);
         let catalog_type;
         let base = if catalog_modifiers || element.is_some() {

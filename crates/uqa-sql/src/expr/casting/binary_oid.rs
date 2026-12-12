@@ -167,7 +167,14 @@ pub(super) fn cast_bytea(
 ) -> Result<Produced<Value>> {
     let source = canonical_cast_source_with_control(source_ty, value, control)?;
     match (source.as_str(), value) {
-        ("bytea", Value::Bytes(_)) => Ok(control.copy_value(value)?),
+        (source, Value::Bytes(_))
+            if matches!(
+                crate::catalog::type_metadata::builtin_scalar_type_by_name(source),
+                Some(crate::ColumnType::Bytea | crate::ColumnType::Statistics(_))
+            ) =>
+        {
+            Ok(control.copy_value(value)?)
+        }
         ("int2" | "int4" | "int8", Value::Int(value)) => {
             integer_to_bytea(*value, Some(&source), control)
         }

@@ -218,6 +218,9 @@ pub fn convert_value_to_column_type_with_control(
         ColumnType::PgNodeTree => {
             cast_value_from_with_control(&value, "pg_node_tree", None, control)
         }
+        ColumnType::Statistics(kind) => {
+            cast_value_from_with_control(&value, kind.type_name(), None, control)
+        }
         ColumnType::Regrole => match &*value {
             Value::Int(number) => {
                 u32::try_from(*number).map_err(|_| {

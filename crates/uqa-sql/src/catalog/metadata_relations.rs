@@ -226,6 +226,7 @@ pub fn pg_type_supports_scalar_histogram(mut ty: &ColumnType) -> bool {
             | ColumnType::Name
             | ColumnType::InternalChar
             | ColumnType::Bytea
+            | ColumnType::Statistics(_)
             | ColumnType::Bit(_)
             | ColumnType::VarBit(_)
             | ColumnType::Date
@@ -340,7 +341,7 @@ pub fn pg_typed_value_storage_width_with_control(
             | ColumnType::PgNodeTree,
         )
         | (uqa_core::Value::Json(text), ColumnType::Json) => Ok(pack_varlena(text.len(), storage)),
-        (uqa_core::Value::Bytes(bytes), ColumnType::Bytea) => {
+        (uqa_core::Value::Bytes(bytes), ColumnType::Bytea | ColumnType::Statistics(_)) => {
             Ok(pack_varlena(bytes.len(), storage))
         }
         _ => Ok(encode_datum_width_with_control(value, ty, control)?

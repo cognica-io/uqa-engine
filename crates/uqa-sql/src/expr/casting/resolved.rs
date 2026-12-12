@@ -25,6 +25,7 @@ enum Source {
     Real,
     InternalChar,
     Inet,
+    Statistics(crate::ast::StatisticsKind),
     Scalar,
     Temporal,
 }
@@ -204,6 +205,7 @@ impl ResolvedCast {
             Source::Real => Some(ColumnType::Real),
             Source::InternalChar => Some(ColumnType::InternalChar),
             Source::Inet => Some(ColumnType::Inet),
+            Source::Statistics(kind) => Some(ColumnType::Statistics(kind)),
             Source::Numeric | Source::Scalar | Source::Temporal => None,
         };
         let text = match (self.target, value) {
@@ -246,6 +248,7 @@ fn scalar_source(source: &ColumnType) -> Option<Source> {
         | ColumnType::JsonB
         | ColumnType::Bytea => Source::Scalar,
         ColumnType::Inet => Source::Inet,
+        ColumnType::Statistics(kind) => Source::Statistics(*kind),
         temporal if TemporalCast::select(temporal).is_some() => Source::Temporal,
         _ => return None,
     })

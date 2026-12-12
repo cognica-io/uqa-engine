@@ -60,6 +60,7 @@ fn same_catalog_value_type(source: &ColumnType, target: &ColumnType) -> bool {
         (ColumnType::InternalChar, ColumnType::InternalChar)
         | (ColumnType::Xml, ColumnType::Xml)
         | (ColumnType::PgNodeTree, ColumnType::PgNodeTree) => true,
+        (ColumnType::Statistics(src), ColumnType::Statistics(dst)) => src == dst,
         (ColumnType::Domain { base, .. }, _) => same_catalog_value_type(base, target),
         (ColumnType::Array(source), ColumnType::Array(target)) => {
             same_catalog_value_type(source, target)

@@ -344,6 +344,7 @@ pub(crate) use sequences::NEXTVAL;
 mod series;
 mod shells;
 mod sleep_bodies;
+mod statistics_io;
 mod substrings;
 mod support;
 mod temporal;
@@ -473,6 +474,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     regular_expressions::ROUTINES,
     text::ROUTINES,
     type_io::ROUTINES,
+    statistics_io::ROUTINES,
     &ACCESS_METHOD_HANDLERS,
     operator_support::ROUTINES,
     conversions::ROUTINES,

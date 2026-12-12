@@ -93,6 +93,8 @@ pub enum ColumnType {
     Regrole,
     Regtype,
     PgNodeTree,
+    /// Internal, read-only input types for collected statistics.
+    Statistics(super::StatisticsKind),
     #[serde(rename = "AclItem")]
     ACLItem,
     Int2Vector,

@@ -142,6 +142,7 @@ impl ColumnType {
             Self::Regrole => Self::Regrole,
             Self::Regtype => Self::Regtype,
             Self::PgNodeTree => Self::PgNodeTree,
+            Self::Statistics(kind) => Self::Statistics(*kind),
             Self::ACLItem => Self::ACLItem,
             Self::Int2Vector => Self::Int2Vector,
             Self::OidVector => Self::OidVector,

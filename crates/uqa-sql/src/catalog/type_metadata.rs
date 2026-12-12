@@ -81,7 +81,11 @@ pub fn catalog_type_name(oid: i64) -> &'static str {
         4191 => "regcollation",
         4089 => "regnamespace",
         4096 => "regrole",
-        _ => "USER-DEFINED",
+        _ => u32::try_from(oid)
+            .ok()
+            .and_then(builtin_scalar_type)
+            .and_then(builtin_type_name)
+            .unwrap_or("USER-DEFINED"),
     }
 }
 
@@ -138,6 +142,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regrole => 4096,
         ColumnType::Regtype => 2206,
         ColumnType::PgNodeTree => 194,
+        ColumnType::Statistics(kind) => kind.type_oid(),
         ColumnType::ACLItem => 1033,
         ColumnType::Int2Vector => 22,
         ColumnType::OidVector => 30,
@@ -519,6 +524,7 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
         | ColumnType::VarBit(_)
         | ColumnType::PgNodeTree
         | ColumnType::TsVector
+        | ColumnType::Statistics(_)
         | ColumnType::AnyArray
         | ColumnType::Array(_)
         | ColumnType::Range(_)
@@ -575,7 +581,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regnamespace => 4090,
         ColumnType::Regrole => 4097,
         ColumnType::Regtype => 2211,
-        ColumnType::PgNodeTree => 0,
+        ColumnType::PgNodeTree | ColumnType::Statistics(_) => 0,
         ColumnType::ACLItem => 1034,
         ColumnType::Int2Vector => 1006,
         ColumnType::OidVector => 1013,
@@ -692,6 +698,7 @@ pub(super) fn type_collation_steps(ty: &ColumnType) -> impl Iterator<Item = Opti
                 ..
             } => 950,
             ColumnType::PgNodeTree
+            | ColumnType::Statistics(_)
             | ColumnType::Text
             | ColumnType::Varchar(_)
             | ColumnType::Bpchar
@@ -838,6 +845,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
             ..PgTypeRoutineOids::new(3610, 3611, 3639, 3638)
         },
         ColumnType::PgNodeTree => PgTypeRoutineOids::new(195, 196, 197, 198),
+        ColumnType::Statistics(kind) => kind.routines(),
         ColumnType::Real => PgTypeRoutineOids::new(200, 201, 2424, 2425),
         ColumnType::DoublePrecision => PgTypeRoutineOids::new(214, 215, 2426, 2427),
         ColumnType::ACLItem => PgTypeRoutineOids::new(1031, 1032, 0, 0),
@@ -930,6 +938,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Regrole => "regrole",
         ColumnType::Regtype => "regtype",
         ColumnType::PgNodeTree => "pg_node_tree",
+        ColumnType::Statistics(kind) => kind.type_name(),
         ColumnType::ACLItem => "aclitem",
         ColumnType::Int2Vector => "int2vector",
         ColumnType::OidVector => "oidvector",

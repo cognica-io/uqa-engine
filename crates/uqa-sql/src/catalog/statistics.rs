@@ -6,6 +6,7 @@
 
 //! Extended statistics are named schema objects with durable relation and attribute identities.
 
+pub mod data;
 mod stored;
 
 use super::{

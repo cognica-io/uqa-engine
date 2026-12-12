@@ -122,7 +122,7 @@ fn scalar(
         | (ColumnType::Void, Value::Void)
         | (ColumnType::Real | ColumnType::DoublePrecision, Value::Float(_))
         | (ColumnType::Numeric { .. }, Value::Decimal(_))
-        | (ColumnType::Bytea, Value::Bytes(_))
+        | (ColumnType::Bytea | ColumnType::Statistics(_), Value::Bytes(_))
         | (ColumnType::TupleIdentifier, Value::TupleIdentifier(_))
         | (ColumnType::Bit(_) | ColumnType::VarBit(_), Value::BitString(_))
         | (ColumnType::Json, Value::Json(_))

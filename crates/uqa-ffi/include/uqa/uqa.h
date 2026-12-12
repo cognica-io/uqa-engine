@@ -227,6 +227,9 @@ typedef struct uqa_container_anchor {
 #define UQA_TYPE_CID UINT32_C(52)
 #define UQA_TYPE_TID UINT32_C(53)
 #define UQA_TYPE_INET UINT32_C(54)
+#define UQA_TYPE_PG_NDISTINCT UINT32_C(55)
+#define UQA_TYPE_PG_DEPENDENCIES UINT32_C(56)
+#define UQA_TYPE_PG_MCV_LIST UINT32_C(57)
 
 #define UQA_CAP_NORI (UINT64_C(1) << 0)
 #define UQA_CAP_KUROMOJI (UINT64_C(1) << 1)

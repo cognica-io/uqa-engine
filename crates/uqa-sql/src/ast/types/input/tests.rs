@@ -127,6 +127,11 @@ const UNIT_TAGS: &[&str] = &[
 
 #[test]
 fn stored_type_input_preserves_every_variant_and_owned_identity_field() {
+    for kind in crate::ast::StatisticsKind::ALL {
+        assert!(compare(
+            &serde_json::to_string(&crate::ColumnType::Statistics(kind)).unwrap()
+        ));
+    }
     for tag in UNIT_TAGS {
         assert!(compare(&format!("{tag:?}")));
         assert!(compare(&tagged(tag, "null")));

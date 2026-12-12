@@ -81,6 +81,22 @@ pub fn cast_value_from_with_control(
         .trim()
         .strip_prefix("pg_catalog.")
         .unwrap_or(base.trim());
+    if let Some(target @ (crate::ColumnType::PgNodeTree | crate::ColumnType::Statistics(_))) =
+        crate::catalog::type_metadata::builtin_scalar_type_by_name(target)
+    {
+        let source = canonical_cast_source_with_control(source_ty, v, control)?;
+        if crate::catalog::type_metadata::builtin_scalar_type_by_name(&source) == Some(target) {
+            return Ok(control.copy_value(v)?);
+        }
+        let name =
+            crate::catalog::type_metadata::builtin_type_name(target).expect("catalog input type");
+        return match source.as_str() {
+            "unknown" | "text" | "varchar" | "bpchar" | "name" => Err(SQLError::Unsupported(
+                format!("cannot accept a value of type {name}"),
+            )),
+            _ => Err(undefined_cast(postgres_type_display_name(&source), name)),
+        };
+    }
     if matches!(target, "bit" | "\"bit\"" | "varbit" | "bit varying") {
         let target = crate::ColumnType::from_sql_name_with_control(ty, control)?;
         return bit_string::cast(v, &target, source_ty, control);
@@ -235,19 +251,6 @@ pub fn cast_value_from_with_control(
         }
         "regproc" | "regprocedure" | "regrole" | "regtype" if matches!(v, Value::Int(_)) => {
             cast_oid(v, source_ty, control)
-        }
-        "pg_node_tree" => {
-            let source = canonical_cast_source_with_control(source_ty, v, control)?;
-            return match source.as_str() {
-                "pg_node_tree" => Ok(control.copy_value(v)?),
-                "unknown" | "text" | "varchar" | "bpchar" | "name" => Err(SQLError::Unsupported(
-                    "cannot accept a value of type pg_node_tree".into(),
-                )),
-                _ => Err(undefined_cast(
-                    postgres_type_display_name(&source),
-                    "pg_node_tree",
-                )),
-            };
         }
         "text"
         | "refcursor"
@@ -787,7 +790,9 @@ fn cast_text(
     if source == Some("\"char\"") {
         return cast_text_from_type(value, Some(&crate::ColumnType::InternalChar), control);
     }
-    if let (Value::Float(_) | Value::Array(_) | Value::Str(_), Some(source)) = (value, source) {
+    if let (Value::Float(_) | Value::Array(_) | Value::Str(_) | Value::Bytes(_), Some(source)) =
+        (value, source)
+    {
         let source = crate::ast::ColumnType::from_sql_name_with_control(source, control);
         match source {
             Ok(source) => return cast_text_from_type(value, Some(&source), control),
@@ -813,6 +818,9 @@ fn cast_text_from_type(
     }
     if let (Value::Float(value), Some(crate::ColumnType::Real)) = (value, source) {
         return super::floating::format_real_with_control(*value as f32, control);
+    }
+    if let Some(crate::ColumnType::Statistics(kind)) = source {
+        return crate::catalog::statistics::data::output(*kind, value, control);
     }
     if let (Value::Array(_), Some(source @ crate::ColumnType::Array(_))) = (value, source) {
         return crate::result::format_postgres_text_with_control(value, source, None, control);

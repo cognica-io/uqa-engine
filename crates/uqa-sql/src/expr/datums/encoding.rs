@@ -102,7 +102,9 @@ pub(crate) fn encode<'a>(
             crate::expr::json::encode_jsonb_datum_with_control(text, control)
                 .map(EncodedDatum::Owned)
         }
-        (Value::Bytes(source), ColumnType::Bytea) => Ok(EncodedDatum::Borrowed(source)),
+        (Value::Bytes(source), ColumnType::Bytea | ColumnType::Statistics(_)) => {
+            Ok(EncodedDatum::Borrowed(source))
+        }
         (Value::BitString(bits), ColumnType::Bit(_) | ColumnType::VarBit(_)) => {
             let mut bytes = ProductionVec::new(*control);
             append(&mut bytes, &bits.bit_len().to_le_bytes())?;

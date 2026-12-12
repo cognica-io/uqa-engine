@@ -274,6 +274,13 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
         ColumnType::Regrole => ForeignColumnType::Regrole,
         ColumnType::Regtype => ForeignColumnType::Regtype,
         ColumnType::PgNodeTree => ForeignColumnType::PgNodeTree,
+        ColumnType::Statistics(uqa_sql::ast::StatisticsKind::NDistinct) => {
+            ForeignColumnType::PgNDistinct
+        }
+        ColumnType::Statistics(uqa_sql::ast::StatisticsKind::Dependencies) => {
+            ForeignColumnType::PgDependencies
+        }
+        ColumnType::Statistics(uqa_sql::ast::StatisticsKind::MCV) => ForeignColumnType::PgMCVList,
         ColumnType::ACLItem => ForeignColumnType::ACLItem,
         ColumnType::Int2Vector => ForeignColumnType::Int2Vector,
         ColumnType::OidVector => ForeignColumnType::OidVector,

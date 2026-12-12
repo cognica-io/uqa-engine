@@ -1,0 +1,547 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE sx_numbers(a int,b int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_abc ON a,b FROM sx_numbers",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stat"
+    },
+    {
+      "sql": "INSERT INTO sx_numbers VALUES (1,2),(1,2),(1,4),(NULL,3)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "ANALYZE sx_numbers",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "collect"
+    },
+    {
+      "sql": "SELECT stxdndistinct::text,stxddependencies::text,stxdmcv::text,encode(stxdndistinct::bytea,'hex'),encode(stxddependencies::bytea,'hex'),encode(stxdmcv::bytea,'hex') FROM pg_statistic_ext_data WHERE stxoid=(SELECT oid FROM pg_statistic_ext WHERE stxname='sx_abc')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxdndistinct",
+            "stxddependencies",
+            "stxdmcv",
+            "encode",
+            "encode",
+            "encode"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{\"1, 2\": 3}",
+              "{\"1 => 2\": 0.250000, \"2 => 1\": 1.000000}",
+              "\\xc251a6e10100000003000000020017000000170000000100000004000000000000000400000001000000030000000c000000000000000400000001000000010000000200000003000000040000000000000000000000e03f000000000000d83f000000000000000000000000d03f000000000000c83f000002000100000000000000d03f000000000000b03f00000100",
+              "a4bf52a3010000000100000000000000000008400200000001000200",
+              "2c9a54b40100000002000000000000000000d03f020001000200000000000000f03f020002000100",
+              "c251a6e10100000003000000020017000000170000000100000004000000000000000400000001000000030000000c000000000000000400000001000000010000000200000003000000040000000000000000000000e03f000000000000d83f000000000000000000000000d03f000000000000c83f000002000100000000000000d03f000000000000b03f00000100"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "values"
+    },
+    {
+      "sql": "SELECT oid,typname,typcategory,typlen,typbyval,typalign,typstorage,typcollation,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid FROM pg_type WHERE typname IN ('pg_ndistinct','pg_dependencies','pg_mcv_list') ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "typname",
+            "typcategory",
+            "typlen",
+            "typbyval",
+            "typalign",
+            "typstorage",
+            "typcollation",
+            "typinput",
+            "typoutput",
+            "typreceive",
+            "typsend"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            21,
+            16,
+            18,
+            18,
+            26,
+            26,
+            26,
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "3361",
+              "pg_ndistinct",
+              "Z",
+              "-1",
+              "f",
+              "i",
+              "x",
+              "100",
+              "3355",
+              "3356",
+              "3357",
+              "3358"
+            ],
+            [
+              "3402",
+              "pg_dependencies",
+              "Z",
+              "-1",
+              "f",
+              "i",
+              "x",
+              "100",
+              "3404",
+              "3405",
+              "3406",
+              "3407"
+            ],
+            [
+              "5017",
+              "pg_mcv_list",
+              "Z",
+              "-1",
+              "f",
+              "i",
+              "x",
+              "100",
+              "5018",
+              "5019",
+              "5020",
+              "5021"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "types"
+    },
+    {
+      "sql": "SELECT oid,proname,proargtypes::text,prorettype,provolatile,proparallel,proleakproof,proisstrict,proretset,prosrc FROM pg_proc WHERE proname LIKE 'pg_ndistinct_%' OR proname LIKE 'pg_dependencies_%' OR proname LIKE 'pg_mcv_list_%' ORDER BY oid",
+      "command_tags": [
+        "SELECT 13"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proargtypes",
+            "prorettype",
+            "provolatile",
+            "proparallel",
+            "proleakproof",
+            "proisstrict",
+            "proretset",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            26,
+            18,
+            18,
+            16,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "3355",
+              "pg_ndistinct_in",
+              "2275",
+              "3361",
+              "i",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_ndistinct_in"
+            ],
+            [
+              "3356",
+              "pg_ndistinct_out",
+              "3361",
+              "2275",
+              "i",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_ndistinct_out"
+            ],
+            [
+              "3357",
+              "pg_ndistinct_recv",
+              "2281",
+              "3361",
+              "s",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_ndistinct_recv"
+            ],
+            [
+              "3358",
+              "pg_ndistinct_send",
+              "3361",
+              "17",
+              "s",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_ndistinct_send"
+            ],
+            [
+              "3404",
+              "pg_dependencies_in",
+              "2275",
+              "3402",
+              "i",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_dependencies_in"
+            ],
+            [
+              "3405",
+              "pg_dependencies_out",
+              "3402",
+              "2275",
+              "i",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_dependencies_out"
+            ],
+            [
+              "3406",
+              "pg_dependencies_recv",
+              "2281",
+              "3402",
+              "s",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_dependencies_recv"
+            ],
+            [
+              "3407",
+              "pg_dependencies_send",
+              "3402",
+              "17",
+              "s",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_dependencies_send"
+            ],
+            [
+              "3427",
+              "pg_mcv_list_items",
+              "5017",
+              "2249",
+              "s",
+              "s",
+              "f",
+              "t",
+              "t",
+              "pg_stats_ext_mcvlist_items"
+            ],
+            [
+              "5018",
+              "pg_mcv_list_in",
+              "2275",
+              "5017",
+              "i",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_mcv_list_in"
+            ],
+            [
+              "5019",
+              "pg_mcv_list_out",
+              "5017",
+              "2275",
+              "i",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_mcv_list_out"
+            ],
+            [
+              "5020",
+              "pg_mcv_list_recv",
+              "2281",
+              "5017",
+              "s",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_mcv_list_recv"
+            ],
+            [
+              "5021",
+              "pg_mcv_list_send",
+              "5017",
+              "17",
+              "s",
+              "s",
+              "f",
+              "t",
+              "f",
+              "pg_mcv_list_send"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io"
+    },
+    {
+      "sql": "DROP TABLE sx_numbers",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "CREATE TABLE sx_numbers(a text,b smallint)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "text_table"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_abc ON a,b FROM sx_numbers",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "text_stat"
+    },
+    {
+      "sql": "INSERT INTO sx_numbers VALUES ('가',2),('가',2),('가',4),(NULL,3)",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "text_insert"
+    },
+    {
+      "sql": "ANALYZE sx_numbers",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "text_collect"
+    },
+    {
+      "sql": "SELECT stxdndistinct::text,stxddependencies::text,stxdmcv::text,encode(stxdndistinct::bytea,'hex'),encode(stxddependencies::bytea,'hex'),encode(stxdmcv::bytea,'hex') FROM pg_statistic_ext_data WHERE stxoid=(SELECT oid FROM pg_statistic_ext WHERE stxname='sx_abc')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxdndistinct",
+            "stxddependencies",
+            "stxdmcv",
+            "encode",
+            "encode",
+            "encode"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{\"1, 2\": 3}",
+              "{\"1 => 2\": 0.250000, \"2 => 1\": 1.000000}",
+              "\\xc251a6e1010000000300000002001900000015000000010000000700000008000000ffffffff00000000030000000600000000000000020000000100000003000000eab0800200030004000000000000000000e03f000000000000d83f000000000000000000000000d03f000000000000c83f000002000100000000000000d03f000000000000b03f00000100",
+              "a4bf52a3010000000100000000000000000008400200000001000200",
+              "2c9a54b40100000002000000000000000000d03f020001000200000000000000f03f020002000100",
+              "c251a6e1010000000300000002001900000015000000010000000700000008000000ffffffff00000000030000000600000000000000020000000100000003000000eab0800200030004000000000000000000e03f000000000000d83f000000000000000000000000d03f000000000000c83f000002000100000000000000d03f000000000000b03f00000100"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_values"
+    },
+    {
+      "sql": "DROP TABLE sx_numbers",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "text_drop"
+    }
+  ]
+}

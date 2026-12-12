@@ -586,6 +586,7 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
         | ColumnType::Regtype
         | ColumnType::ACLItem
         | ColumnType::PgNodeTree
+        | ColumnType::Statistics(_)
         | ColumnType::Named(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)

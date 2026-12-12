@@ -271,6 +271,8 @@ pub(super) fn compile_pg_type_name(
         || matches!(raw.as_str(), "integer" | "smallint" | "bigint" | "boolean");
     let base = if bind_named {
         compile_named_type(&names, type_name)
+    } else if let Some(kind) = crate::ast::StatisticsKind::from_type_name(&raw) {
+        Ok(ColumnType::Statistics(kind))
     } else {
         match raw.as_str() {
             "smallint" | "int2" | "smallserial" | "serial2" => Ok(ColumnType::SmallInteger),
