@@ -73,6 +73,10 @@
       "sql": "GRANT EXECUTE ON FUNCTION pg_stat_reset_single_function_counters(oid) TO stats_reader"
     },
     {
+      "id": "grant_tracking",
+      "sql": "GRANT SET ON PARAMETER track_functions TO stats_reader"
+    },
+    {
       "id": "again",
       "sql": "SET ROLE stats_reader"
     },
@@ -81,12 +85,28 @@
       "sql": "SELECT pg_stat_reset_single_function_counters(0)"
     },
     {
+      "id": "enable_tracking",
+      "sql": "SET track_functions='all'"
+    },
+    {
+      "id": "show_tracking",
+      "sql": "SHOW track_functions"
+    },
+    {
+      "id": "reset_tracking",
+      "sql": "RESET track_functions"
+    },
+    {
       "id": "leave",
       "sql": "RESET ROLE"
     },
     {
       "id": "revoke",
       "sql": "REVOKE EXECUTE ON FUNCTION pg_stat_reset_single_function_counters(oid) FROM stats_reader"
+    },
+    {
+      "id": "revoke_tracking",
+      "sql": "REVOKE SET ON PARAMETER track_functions FROM stats_reader"
     },
     {
       "id": "drop",

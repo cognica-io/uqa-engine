@@ -26,7 +26,7 @@ pub use identities::{
 };
 pub(crate) use identities::{
     fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
-    named_routine_oid_with_control,
+    named_routine_oid_with_control, with_catalog_name,
 };
 
 use crate::catalog::{

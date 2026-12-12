@@ -626,14 +626,12 @@ pub(in crate::compiler) fn compile_projections(
     Ok(out)
 }
 
-/// A call that becomes a cast loses its function name during binding. Preserve
-/// the written result label before that rewrite, just as for an explicit cast.
+/// Whether the compiler names an unaliased target of this form; column references and plain function calls keep the name their bound expression gives them.
 fn names_implicitly(node: &Node) -> bool {
-    match node.node.as_ref() {
-        Some(NodeEnum::ColumnRef(_)) | None => false,
-        Some(NodeEnum::FuncCall(call)) => call.args.len() == 1 && !call.agg_star,
-        _ => true,
-    }
+    !matches!(
+        node.node.as_ref(),
+        Some(NodeEnum::ColumnRef(_) | NodeEnum::FuncCall(_)) | None
+    )
 }
 
 /// How firmly `FigureColnameInternal` names an expression: a cast's type name and `case` are weak, and an enclosing cast or `CASE` replaces them.

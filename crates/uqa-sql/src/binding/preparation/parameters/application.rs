@@ -154,7 +154,7 @@ impl InputConstants {
     ) -> Result<(), SQLError> {
         plan.apply_metadata_from(&mut QueryLayouts(&mut self.8, &mut self.10), control, work)
             .await?;
-        if !self.11.is_empty() {
+        if self.needs_projection_aliases() {
             self.apply_projection_aliases_owned_from(plan, control, work)
                 .await?;
         }
@@ -168,8 +168,13 @@ impl InputConstants {
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<(), SQLError> {
-        plan.apply_metadata_from(&mut ParameterNames(self), control, work)
+        plan.apply_metadata_from(&mut RewrittenProjectionNames(self), control, work)
             .await
+    }
+
+    /// Parameters and type-name calls can both lose their output name when rewritten.
+    pub(super) fn needs_projection_aliases(&self) -> bool {
+        !self.11.is_empty() || !self.1.is_empty()
     }
 
     pub(super) fn projection_aliases(
@@ -191,20 +196,30 @@ impl InputConstants {
             control.check()?;
             work.checkpoint().await?;
             control.check()?;
-            if projection.alias.is_none()
-                && self
-                    .11
-                    .contains_key(&AnalysisIdentity::from(&projection.expr))
-            {
-                if let crate::ScalarExpr::Column(name)
-                | crate::ScalarExpr::QualifiedColumn { column: name, .. } = &projection.expr
-                {
-                    let name = work.text(name, control).await?;
-                    aliases.push_produced(
-                        control.finish((index, name), control.empty_reservation())?,
-                    )?;
-                }
+            if projection.alias.is_some() {
+                continue;
             }
+            let identity = AnalysisIdentity::from(&projection.expr);
+            let name = match &projection.expr {
+                crate::ScalarExpr::Column(name)
+                | crate::ScalarExpr::QualifiedColumn { column: name, .. }
+                    if self.11.contains_key(&identity) =>
+                {
+                    work.text(name, control).await?
+                }
+                crate::ScalarExpr::Func { .. }
+                    if matches!(
+                        self.1.get(&identity),
+                        Some(super::SelectedCall::Coercion(_))
+                    ) =>
+                {
+                    crate::semantics::with_projection_label(projection, control, |name| {
+                        Ok(control.copy_text(name)?)
+                    })?
+                }
+                _ => continue,
+            };
+            aliases.push_produced(control.finish((index, name), control.empty_reservation())?)?;
         }
         Ok(aliases.finish()?)
     }
@@ -265,7 +280,7 @@ impl InputConstants {
     }
 }
 
-struct ParameterNames<'a>(&'a InputConstants);
+struct RewrittenProjectionNames<'a>(&'a InputConstants);
 
 struct SourceCalls<'a>(&'a mut InputConstants);
 
@@ -283,7 +298,7 @@ impl<W: Work + Send> MetadataObserver<W> for SourceCalls<'_> {
     }
 }
 
-impl<W: Work + Send> MetadataObserver<W> for ParameterNames<'_> {
+impl<W: Work + Send> MetadataObserver<W> for RewrittenProjectionNames<'_> {
     fn visit_table_queries(&self) -> bool {
         true
     }

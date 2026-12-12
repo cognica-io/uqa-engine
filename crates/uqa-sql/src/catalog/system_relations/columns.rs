@@ -73,18 +73,6 @@ impl SystemRelation {
         control.check()?;
         let names: &[&str] = match self {
             Self::Projected(relation) => return relation.column_names_with_control(control),
-            Self::PgPublication => &[
-                "oid",
-                "pubname",
-                "pubowner",
-                "puballtables",
-                "pubinsert",
-                "pubupdate",
-                "pubdelete",
-                "pubtruncate",
-                "pubviaroot",
-                "pubgencols",
-            ],
             Self::PgSubscription => SUBSCRIPTION_COLUMNS,
             Self::InformationEnabledRoles => &["role_name"],
         };

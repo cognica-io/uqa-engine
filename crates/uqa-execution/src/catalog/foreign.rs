@@ -311,12 +311,16 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
             oid,
             base,
             ..
-        } => ForeignColumnType::Domain {
-            schema: schema.clone(),
-            name: name.clone(),
-            oid: *oid,
-            base: Box::new(sql_column_type_to_fdw(base)),
-        },
+        } => domain_column_type(schema, name, *oid, base),
+    }
+}
+
+fn domain_column_type(schema: &str, name: &str, oid: u32, base: &ColumnType) -> ForeignColumnType {
+    ForeignColumnType::Domain {
+        schema: schema.to_owned(),
+        name: name.to_owned(),
+        oid,
+        base: Box::new(sql_column_type_to_fdw(base)),
     }
 }
 
