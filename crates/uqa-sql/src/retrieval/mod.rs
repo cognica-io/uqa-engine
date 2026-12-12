@@ -96,7 +96,8 @@ use fusion::{
     try_lower_attention_fusion,
 };
 use graph::lower_graph_function;
-use predicates::{column_name, lower_comparison, lower_document_boolean, lower_function, Conjunct};
+use predicates::{column_name, lower_comparison, lower_document_boolean, lower_function};
+pub use predicates::{conjuncts, Conjunct};
 
 enum OptionalStringConstant {
     Null,

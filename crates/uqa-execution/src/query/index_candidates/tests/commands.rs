@@ -196,6 +196,29 @@ fn selected_index_candidates_freeze_newest_command_and_fixed_versions() {
                 expected
             );
         }
+        // Both sides must restrict the captured identities before the residual runs.
+        // Reversed comparisons also exercise the stored-column side of both bounds.
+        use uqa_sql::ast::BinaryOp;
+        let column = || ScalarExpr::Column("v".into());
+        let predicate = |lhs, op, rhs| ScalarExpr::Binary {
+            op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        };
+        let range = ScalarExpr::And(vec![
+            predicate(ScalarExpr::Param(1), BinaryOp::Less, column()),
+            predicate(column(), BinaryOp::Equal, column()),
+            predicate(ScalarExpr::Param(2), BinaryOp::GreaterEqual, column()),
+        ]);
+        let bounded = IndexCandidates {
+            params: &[
+                SQLParam::scalar(Value::Int(9)),
+                SQLParam::scalar(Value::Int(10)),
+            ],
+            ..context
+        };
+        assert_eq!(bounded.test_ids(&range).unwrap(), Some(vec![4, 5, 6, 7]));
+
         let hidden = IndexCandidates {
             command_visible: false,
             ..context
