@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL I/O dimensions. An absent operation is SQL NULL. A supported
+//! `PostgreSQL` I/O dimensions. An absent operation is SQL NULL. A supported
 //! operation with no observations in the current interval has count zero.
 
 use super::{number, timestamp, BlockCounts, Value};

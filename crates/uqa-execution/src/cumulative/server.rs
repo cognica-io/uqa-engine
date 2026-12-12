@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use uqa_core::{clock_timestamp_micros, io_usage::WALUsage};
 use uqa_storage::checkpoints::{CheckpointCounts, CheckpointStatistics};
 
-/// PostgreSQL routes an unregistered SLRU name to the last group.
+/// `PostgreSQL` routes an unregistered SLRU name to the last group.
 const SLRU_NAMES: &[&str] = &[
     "commit_timestamp",
     "multixact_member",
