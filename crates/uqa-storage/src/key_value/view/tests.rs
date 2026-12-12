@@ -93,6 +93,24 @@ fn commit_visibility_requires_the_same_database_and_a_sufficient_snapshot() {
 }
 
 #[test]
+fn only_forward_views_of_one_database_retain_the_base_for_table_caches() {
+    let prior = committed(1, 7);
+    assert!(prior.retains_table_data_base(&prior));
+    assert!(committed(1, 12).retains_table_data_base(&prior));
+    assert!(!committed(1, 6).retains_table_data_base(&prior));
+    assert!(!committed(2, 12).retains_table_data_base(&prior));
+    assert!(!KeyValueReadRevision::fresh().retains_table_data_base(&prior));
+    let private = KeyValueReadRevision::records(
+        DatabaseId::from_bytes([1; 16]),
+        CommitSequence::from_u64(8),
+        Some(crate::mvcc::PrivateRecordRevision::for_tests()),
+    );
+    assert!(private.retains_table_data_base(&prior));
+    assert!(private.retains_table_data_base(&private));
+    assert!(!committed(1, 9).retains_table_data_base(&private));
+}
+
+#[test]
 fn a_view_follows_only_the_immediately_preceding_commit_of_its_database() {
     assert!(committed(1, 8).follows_by_one_commit(&committed(1, 7)));
     assert!(!committed(1, 7).follows_by_one_commit(&committed(1, 7)));

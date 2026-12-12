@@ -48,6 +48,32 @@ impl TableState {
         }
     }
 
+    /// Transfer a clean count across a reload of the same physical table only
+    /// when the provider proves that no peer changed its documents.
+    pub(crate) fn inherit_document_count(
+        &self,
+        previous: &Self,
+        catalog: &dyn uqa_storage::CatalogFacade,
+        view: &uqa_storage::key_value::KeyValueReadRevision,
+    ) -> uqa_storage::StorageBackendResult<()> {
+        if std::ptr::eq(self, previous)
+            || self.object_id() != previous.object_id()
+            || self.storage_generation() != previous.storage_generation()
+            || previous.doc_count_dirty.load(Ordering::Acquire)
+        {
+            return Ok(());
+        }
+        let last = catalog.table_data_commit(self.object_id(), self.storage_generation())?;
+        if last.is_some_and(|(database, sequence)| view.includes_commit(database, sequence)) {
+            self.doc_count_cache.store(
+                previous.doc_count_cache.load(Ordering::Acquire),
+                Ordering::Release,
+            );
+            self.doc_count_dirty.store(false, Ordering::Release);
+        }
+        Ok(())
+    }
+
     /// Have the next reader count the store.
     pub(crate) fn discard_document_count(&self) {
         self.doc_count_dirty.store(true, Ordering::Release);

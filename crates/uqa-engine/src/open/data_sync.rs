@@ -269,6 +269,33 @@ impl Engine {
         self.refresh_pinned_transaction_snapshot_with(|| {})
     }
 
+    /// Pin the outer transaction and report whether the observed change version
+    /// was stable across the pin and matches the last successful refresh.
+    fn pin_storage_version(&self) -> StorageBackendResult<(bool, Option<u64>)> {
+        use std::sync::atomic::Ordering;
+        let Some(backend) = self.storage.backend.as_ref() else {
+            return Ok((true, None));
+        };
+        if !backend.change_version_monitor_is_nonblocking()? {
+            // An existing writer or reader can hold a lock needed by the monitor.
+            // Refresh through this session without waiting on such a lock cycle.
+            backend.pin_transaction_snapshot()?;
+            return Ok((false, None));
+        }
+        let before = backend.catalog_change_version()?;
+        backend.pin_transaction_snapshot()?;
+        let version = backend
+            .catalog_change_version()?
+            .filter(|value| Some(*value) == before);
+        let unchanged = version.is_some_and(|value| {
+            self.epochs
+                .seen_storage_change_version
+                .load(Ordering::Acquire)
+                == value
+        });
+        Ok((unchanged, version))
+    }
+
     /// Call the rollback owner before the first refresh that may replace session-local catalog state.
     pub(crate) fn refresh_pinned_transaction_snapshot_with(
         &self,
@@ -276,31 +303,7 @@ impl Engine {
     ) -> StorageBackendResult<()> {
         use std::sync::atomic::Ordering;
 
-        let (storage_snapshot_unchanged, stable_storage_version) =
-            if let Some(backend) = self.storage.backend.as_ref() {
-                if backend.change_version_monitor_is_nonblocking()? {
-                    let before = backend.catalog_change_version()?;
-                    backend.pin_transaction_snapshot()?;
-                    let after = backend.catalog_change_version()?;
-                    let stable = before == after;
-                    (
-                        stable
-                            && after.is_some_and(|version| {
-                                self.epochs
-                                    .seen_storage_change_version
-                                    .load(Ordering::Acquire)
-                                    == version
-                            }),
-                        stable.then_some(after).flatten(),
-                    )
-                } else {
-                    // A writer or an existing reader may prevent an independent monitor from acquiring its read lock. Refresh through the pinned session instead of waiting on a lock cycle that includes this session.
-                    backend.pin_transaction_snapshot()?;
-                    (false, None)
-                }
-            } else {
-                (true, None)
-            };
+        let (storage_snapshot_unchanged, stable_storage_version) = self.pin_storage_version()?;
         let table_catalog_epoch = self.epochs.table_catalog.published.load(Ordering::Acquire);
         let table_data_epoch = self.epochs.table_data.published.load(Ordering::Acquire);
         let catalog_registry_epoch = self
@@ -345,6 +348,11 @@ impl Engine {
                 )
             })
         });
+        let data_base = previous_view.as_ref().filter(|previous| {
+            read_view
+                .as_ref()
+                .is_some_and(|current| current.retains_table_data_base(previous))
+        });
         // A failed partial restoration must not leave an older successful token eligible for reuse after undo.
         *self.epochs.seen_storage_read_view.lock() = None;
         if self.refresh_tracked_pinned_snapshot(
@@ -352,7 +360,7 @@ impl Engine {
             table_data_epoch,
             catalog_registry_epoch,
             committed_unchanged,
-            previous_view.as_ref(),
+            data_base,
             &mut before_refresh,
         )? {
             self.observe_read_view(read_view, stable_storage_version);
@@ -369,7 +377,11 @@ impl Engine {
             return Ok(());
         }
         before_refresh();
-        self.reload_catalog_snapshot(Some(table_catalog_epoch), Some(catalog_registry_epoch))?;
+        self.reload_catalog_on_view(
+            Some(table_catalog_epoch),
+            Some(catalog_registry_epoch),
+            data_base,
+        )?;
         // Newly restored table handles already include their statistics and
         // physical data snapshot. Do not decode the same statistics twice.
         self.epochs

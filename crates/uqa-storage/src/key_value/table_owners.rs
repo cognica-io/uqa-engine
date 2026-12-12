@@ -79,7 +79,7 @@ impl Owner {
         value
     }
 
-    fn marker(self) -> [u8; 34] {
+    pub(super) fn marker(self) -> [u8; 34] {
         let mut key = self.encode();
         key[..2].copy_from_slice(&[TAG, 1]);
         key

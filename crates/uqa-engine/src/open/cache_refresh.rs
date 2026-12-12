@@ -25,21 +25,25 @@ fn changed_names(
         .collect()
 }
 
-fn observed_private_data(
+fn observed_table_data(
     name: &str,
     current: &CatalogCacheRevisions,
     previous_view: Option<&uqa_storage::key_value::KeyValueReadRevision>,
 ) -> bool {
-    current
-        .table_data
-        .get(name)
-        .is_some_and(|value| CatalogCacheRevisions::is_private_generation(*value))
-        && current
-            .table_data_commits
-            .get(name)
-            .is_some_and(|(database, sequence)| {
-                previous_view.is_some_and(|view| view.includes_commit(*database, *sequence))
-            })
+    let Some(view) = previous_view else {
+        return false;
+    };
+    let Some(&(database, sequence)) = current.table_data_commits.get(name) else {
+        return false;
+    };
+    // A private generation reverting to committed data can represent undo. An
+    // adopted committed view, on the other hand, already includes the session's
+    // writes even when it has not yet observed their generation tokens.
+    view.includes_commit(database, sequence)
+        && (!view.has_private_changes()
+            || current.table_data.get(name).is_some_and(|generation| {
+                CatalogCacheRevisions::is_private_generation(*generation)
+            }))
 }
 
 impl Engine {
@@ -101,7 +105,7 @@ impl Engine {
         if !retain_definitions {
             if let Ok(Some(committed)) = backend.committed_data_revision() {
                 if committed.follows_catalog_view(&previous_view, backend.tuple_version_marks()) {
-                    // The provider certified that this exact commit preserved definitions. Retain the older data-generation baseline: a later foreign commit can then cause an extra refresh, but cannot hide a changed table. The receipt is this session's view, never a claim to have observed a later writer.
+                    // The provider certified that this exact commit preserved definitions. Its receipt identifies the row changes already observed even though the generation baseline can lag behind.
                     self.adopt_committed_view(
                         committed.revision,
                         Some(committed.change_version),
@@ -332,7 +336,7 @@ impl Engine {
         // Own commit adoption can leave the generation baseline behind. Compare
         // the table's actual last committed change with the view the caches
         // reflect, rather than mistaking our own older commit for a peer write.
-        data.retain(|name| !observed_private_data(name, current, previous_view));
+        data.retain(|name| !observed_table_data(name, current, previous_view));
         let statistics = foreign(&previous.column_statistics, &current.column_statistics);
         let maintenance = changed_names(
             &previous.statistics_maintenance,
