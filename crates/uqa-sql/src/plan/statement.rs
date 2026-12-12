@@ -25,13 +25,8 @@ impl UnifiedPlan {
 
     /// Lower a statement with engine-local aggregate classification.
     #[must_use]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "plan lowering preserves exhaustive variants and structural identities"
-    )]
     pub fn lower_with(statement: Statement, aggregates: &dyn AggregateClassifier) -> Self {
         match statement {
-            Statement::Empty => Self::Command(Box::new(CommandPlan::Empty)),
             Statement::Select(query) => {
                 Self::Query(Box::new(QueryPlan::lower_with(*query, aggregates)))
             }
@@ -55,6 +50,22 @@ impl UnifiedPlan {
                     root: RelationalPlan::Values { rows, subqueries },
                 }))
             }
+            command => Self::lower_command(command, aggregates),
+        }
+    }
+
+    // Keep the command payloads out of the stack frame that descends into
+    // scalar subqueries, including those in VALUES and window definitions.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "plan lowering preserves exhaustive variants and structural identities"
+    )]
+    fn lower_command(statement: Statement, aggregates: &dyn AggregateClassifier) -> Self {
+        match statement {
+            Statement::Select(_) | Statement::Values { .. } => {
+                unreachable!("query lowering selected by statement owner")
+            }
+            Statement::Empty => Self::Command(Box::new(CommandPlan::Empty)),
             Statement::CreateTable(value) => {
                 Self::Command(Box::new(CommandPlan::CreateTable(Box::new(value))))
             }
