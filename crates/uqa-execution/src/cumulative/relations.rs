@@ -222,6 +222,110 @@ pub(crate) struct RelationUsage {
     pub dead: i64,
     pub modified: i64,
     pub inserted_since_vacuum: i64,
+    pub analyze: MaintenanceUsage,
+    pub autoanalyze: MaintenanceUsage,
+    pub vacuum: MaintenanceUsage,
+    pub autovacuum: MaintenanceUsage,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MaintenanceUsage {
+    pub count: i64,
+    pub last: Option<i64>,
+    pub elapsed: std::time::Duration,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MaintenanceAction {
+    Analyze { all_columns: bool },
+    AutomaticAnalyze,
+    Vacuum,
+    AutomaticVacuum,
+}
+
+/// Completed heap maintenance publishes directly to the shared counters.
+/// Changes owned by this transaction will reach the same population at commit.
+#[derive(Clone, Copy, Debug)]
+pub struct MaintenanceReport {
+    started: std::time::Instant,
+    action: MaintenanceAction,
+    live: i64,
+    dead: i64,
+}
+
+impl MaintenanceReport {
+    pub fn new(
+        started: std::time::Instant,
+        action: MaintenanceAction,
+        live: u64,
+        dead: u64,
+    ) -> uqa_storage::StorageBackendResult<Self> {
+        let count = |value| {
+            i64::try_from(value).map_err(|error| {
+                uqa_storage::StorageBackendError::backend("heap statistics population", error)
+            })
+        };
+        Ok(Self {
+            started,
+            action,
+            live: count(live)?,
+            dead: count(dead)?,
+        })
+    }
+}
+
+impl SessionStatistics {
+    pub fn report_maintenance(
+        &self,
+        database: &DatabaseStatistics,
+        oid: u32,
+        identity: [u8; 16],
+        report: MaintenanceReport,
+        active: TupleCounts,
+    ) {
+        let now = uqa_core::clock_timestamp_micros();
+        let elapsed = report.started.elapsed();
+        let pending_dead = self
+            .pending
+            .lock()
+            .relations
+            .get(&oid)
+            .filter(|entry| entry.identity == identity)
+            .map_or(0, |entry| entry.usage.dead);
+        let mut entries = database.relations.lock();
+        let counters = ObjectEntry::slot(&mut entries, oid, identity);
+        let operation = match report.action {
+            MaintenanceAction::Analyze { .. } | MaintenanceAction::AutomaticAnalyze => {
+                counters.live = (report.live - (active.inserted - active.deleted)).max(0);
+                counters.dead =
+                    (report.dead - active.updated - active.deleted - pending_dead).max(0);
+                if !matches!(
+                    report.action,
+                    MaintenanceAction::Analyze { all_columns: false }
+                ) {
+                    counters.modified = 0;
+                }
+                if matches!(report.action, MaintenanceAction::AutomaticAnalyze) {
+                    &mut counters.autoanalyze
+                } else {
+                    &mut counters.analyze
+                }
+            }
+            MaintenanceAction::Vacuum | MaintenanceAction::AutomaticVacuum => {
+                counters.live = report.live;
+                counters.dead = report.dead;
+                counters.inserted_since_vacuum = 0;
+                if matches!(report.action, MaintenanceAction::AutomaticVacuum) {
+                    &mut counters.autovacuum
+                } else {
+                    &mut counters.vacuum
+                }
+            }
+        };
+        operation.count += 1;
+        operation.last = Some(now);
+        operation.elapsed += elapsed;
+    }
 }
 
 impl RelationUsage {

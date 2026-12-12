@@ -132,6 +132,7 @@ impl Engine {
             .require_table(name)
             .map_err(|error| StorageBackendError::backend("resolve VACUUM relation", error))?;
         let reads = self.maintenance_reads()?;
+        let started = std::time::Instant::now();
         let progress =
             SessionVacuumProgress::begin(&self.session, table.relation_oids().relation, &reads)?;
         let rows = self.collect_vacuum_heap(
@@ -144,8 +145,14 @@ impl Engine {
             &reads,
         )?;
         self.prepare_storage_maintenance_writer()?;
-        self.reclaim_heap_retirements(&table, &reads)?;
-        self.record_relation_population(name, &table, rows, &reads)
+        let dead = self.reclaim_heap_retirements(&table, &reads)?;
+        self.record_relation_population(name, &table, rows, &reads)?;
+        if self.session.track_counts() {
+            use uqa_execution::cumulative::relations::{MaintenanceAction, MaintenanceReport};
+            let report = MaintenanceReport::new(started, MaintenanceAction::Vacuum, rows, dead)?;
+            self.publish_maintenance_report(&table, Some(report));
+        }
+        Ok(())
     }
 
     fn maintenance_reads(&self) -> StorageBackendResult<StorageReadControl> {

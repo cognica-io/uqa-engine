@@ -29,17 +29,8 @@ fn sessions_for(provider: usize) -> (tempfile::TempDir, Engine, Engine) {
         _ => unreachable!("unknown statistics provider"),
     };
     let worker = writer.new_session().unwrap();
-    // These tests drive maintenance themselves; stop every automatic client before creating data that a background worker could analyze first.
-    worker.release_automatic_statistics_client();
-    writer.release_automatic_statistics_client();
-    worker
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
-    writer
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    worker.drive_statistics_manually();
+    writer.drive_statistics_manually();
     writer
         .sql(
             "CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1)",
@@ -61,17 +52,9 @@ fn automatic_statistics_yield_to_a_serialized_writer_before_ddl_upgrade() {
         Arc::new(SQLiteStorageBackend::new(connection)),
     )
     .unwrap();
-    writer.release_automatic_statistics_client();
-    writer
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    writer.drive_statistics_manually();
     let worker = writer.new_session().unwrap();
-    worker.release_automatic_statistics_client();
-    worker
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    worker.drive_statistics_manually();
     writer
         .sql(
             "CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1)",
@@ -138,7 +121,12 @@ fn sampling_publishes_while_concurrent_writes_remain_pending(#[values(0, 1, 2)] 
         .unwrap()
         .dirty());
     assert!(!worker.run_automatic_analyze("public.t").unwrap());
+    assert_analysis_counters(&writer, 0, 1);
+    // The first explicit request refreshes the dirty sample through ANALYZE. The next request reuses it.
     assert_eq!(worker.column_stats("t").unwrap()["id"].row_count, 2);
+    assert_analysis_counters(&writer, 1, 1);
+    assert_eq!(worker.column_stats("t").unwrap()["id"].row_count, 2);
+    assert_analysis_counters(&writer, 1, 1);
 }
 
 #[rstest::rstest]
@@ -220,11 +208,7 @@ fn compressed_statistics_publication_can_finish_during_an_uncommitted_row_write(
     .unwrap();
     let worker = writer.new_session().unwrap();
     for engine in [&writer, &worker] {
-        engine.release_automatic_statistics_client();
-        engine
-            .session
-            .statistics_worker
-            .store(true, Ordering::Release);
+        engine.drive_statistics_manually();
     }
     writer
         .sql(
@@ -373,6 +357,7 @@ fn explicit_analysis_supersedes_an_inflight_automatic_sample(#[values(0, 1, 2)] 
     assert!(!worker
         .publish_automatic_analysis("public.t", sampled)
         .unwrap());
+    assert_analysis_counters(&writer, 1, 0);
 }
 
 #[rstest::rstest]
@@ -673,11 +658,7 @@ fn legacy_wide_statistics_are_bounded_on_reopen_and_replaced_without_new_writes(
     let path = directory.path().join("legacy-wide-statistics.db");
     {
         let writer = Engine::open(&path).unwrap();
-        writer.release_automatic_statistics_client();
-        writer
-            .session
-            .statistics_worker
-            .store(true, Ordering::Release);
+        writer.drive_statistics_manually();
         writer
             .sql(
                 "CREATE TABLE items (body TEXT); INSERT INTO items VALUES ('current')",
@@ -709,11 +690,7 @@ fn legacy_wide_statistics_are_bounded_on_reopen_and_replaced_without_new_writes(
             .unwrap();
     }
     let reader = Engine::open(&path).unwrap();
-    reader.release_automatic_statistics_client();
-    reader
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    reader.drive_statistics_manually();
     let table = reader.require_table("items").unwrap();
     let original = table.column_stats.snapshot();
     let stats = &original["body"];
@@ -789,4 +766,60 @@ fn writes_committed_after_statistics_staging_remain_due(
         catalog.load_column_stats("public.t").unwrap()[0].row_count,
         5000
     );
+}
+
+#[rstest::rstest]
+fn automatic_analysis_after_truncate_resets_only_the_changes_since_analysis(
+    #[values(0, 1, 2)] provider: usize,
+) {
+    use uqa_core::Value;
+    let (_dir, writer, worker) = sessions_for(provider);
+    writer
+        .sql(
+            "INSERT INTO t VALUES (2),(3); SELECT pg_stat_force_next_flush()",
+            &[],
+        )
+        .unwrap();
+    writer.sql("BEGIN; TRUNCATE t; INSERT INTO t VALUES (4); SELECT pg_stat_force_next_flush(); COMMIT", &[]).unwrap();
+    let check = |changed| {
+        let counts = writer
+            .sql(
+                "SELECT pg_stat_get_mod_since_analyze('t'::regclass) AS modified,
+                    pg_stat_get_live_tuples('t'::regclass) AS live,
+                    pg_stat_get_tuples_inserted('t'::regclass) AS inserted,
+                    pg_stat_get_ins_since_vacuum('t'::regclass) AS new_rows",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(counts.rows[0]["modified"], Value::Int(changed));
+        assert_eq!(counts.rows[0]["live"], Value::Int(1));
+        assert_eq!(counts.rows[0]["inserted"], Value::Int(4));
+        assert_eq!(counts.rows[0]["new_rows"], Value::Int(1));
+    };
+    assert_analysis_counters(&writer, 0, 0);
+    check(4);
+    assert!(worker.run_automatic_analyze("public.t").unwrap());
+    assert_analysis_counters(&writer, 0, 1);
+    check(0);
+    assert!(!worker.run_automatic_analyze("public.t").unwrap());
+    assert_analysis_counters(&writer, 0, 1);
+}
+
+fn assert_analysis_counters(writer: &Engine, manual: i64, automatic: i64) {
+    use uqa_core::Value;
+    let current = writer
+        .sql(
+            "SELECT pg_stat_get_analyze_count('t'::regclass) AS manual,
+                pg_stat_get_autoanalyze_count('t'::regclass) AS automatic,
+                pg_stat_get_last_autoanalyze_time('t'::regclass) IS NOT NULL AS recorded,
+                pg_stat_get_total_autoanalyze_time('t'::regclass) > 0 AS elapsed",
+            &[],
+        )
+        .unwrap()
+        .rows
+        .remove(0);
+    assert_eq!(current["manual"], Value::Int(manual));
+    assert_eq!(current["automatic"], Value::Int(automatic));
+    assert_eq!(current["recorded"], Value::Bool(automatic != 0));
+    assert_eq!(current["elapsed"], Value::Bool(automatic != 0));
 }

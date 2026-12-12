@@ -283,7 +283,9 @@ fn redb_automatic_statistics_persist_and_release_the_file_on_drop() {
         let engine = Engine::from_persistent_provider(std::sync::Arc::clone(&provider)).unwrap();
         exec(
             &engine,
-            "CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1), (2)",
+            "BEGIN; CREATE TABLE t (id INTEGER PRIMARY KEY);
+            INSERT INTO t VALUES (1), (2);
+            SELECT pg_stat_force_next_flush(); COMMIT",
         );
         let reader = provider.open_session().unwrap();
         let deadline = Instant::now() + Duration::from_secs(15);
@@ -294,6 +296,7 @@ fn redb_automatic_statistics_persist_and_release_the_file_on_drop() {
                 .unwrap()
                 .first()
                 .is_some_and(|stats| stats.row_count == 2)
+                && !engine.automatic_statistics_status().running
             {
                 break;
             }
@@ -304,6 +307,19 @@ fn redb_automatic_statistics_persist_and_release_the_file_on_drop() {
             );
             std::thread::sleep(Duration::from_millis(20));
         }
+        let counts = engine
+            .sql(
+                "SELECT pg_stat_get_mod_since_analyze('t'::regclass) AS modified,
+                    pg_stat_get_tuples_inserted('t'::regclass) AS inserted,
+                    pg_stat_get_autoanalyze_count('t'::regclass) AS reports,
+                    pg_stat_get_analyze_count('t'::regclass) AS manual",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(counts.rows[0]["modified"], Value::Int(0));
+        assert_eq!(counts.rows[0]["inserted"], Value::Int(2));
+        assert_eq!(counts.rows[0]["reports"], Value::Int(1));
+        assert_eq!(counts.rows[0]["manual"], Value::Int(0));
     }
     let reopened = uqa_storage_redb::RedbStorage::open(&path).unwrap();
     let provider: std::sync::Arc<dyn uqa_storage::PersistentStorageProvider> =

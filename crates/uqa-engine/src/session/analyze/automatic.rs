@@ -34,6 +34,7 @@ struct AutomaticAnalysis {
     /// The commit sequence the sample read at, where commits are numbered.
     sampled_at: Option<u64>,
     row_count: u64,
+    report: Option<super::MaintenanceReport>,
     statistics: uqa_planner::ColumnStatistics,
     extended: Option<uqa_execution::catalog::statistics::analyze::ExtendedAnalysis>,
 }
@@ -123,7 +124,12 @@ impl Engine {
         let members = self
             .hierarchy_scan_tables(name, true)
             .map_err(|error| StorageBackendError::backend("automatic ANALYZE sources", error))?;
-        let (statistics, row_count, extended) = self.collect_table_analyze_statistics(
+        let super::AnalyzedTable {
+            statistics,
+            rows: row_count,
+            extended,
+            maintenance: report,
+        } = self.collect_table_analyze_statistics(
             name,
             &members,
             &columns,
@@ -139,6 +145,7 @@ impl Engine {
             data_generations,
             sampled_at,
             row_count,
+            report,
             statistics,
             extended,
         })
@@ -278,6 +285,7 @@ impl Engine {
             *table.column_stats_loaded.write() = true;
             *table.column_stats_dirty.write() = published.dirty();
             engine.note_table_data_changed();
+            engine.publish_maintenance_report(&table, analysis.report);
             Ok(true)
         })
     }

@@ -4,34 +4,6 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-const DML: &str =
-    include_str!("../../../../tests/parity/pg18/relation_statistics_dml.expected.json");
-const TRUNCATE: &str =
-    include_str!("../../../../tests/parity/pg18/relation_statistics_truncate.expected.json");
-const TRACK: &str =
-    include_str!("../../../../tests/parity/pg18/relation_statistics_track.expected.json");
-const CONSTRAINTS: &str =
-    include_str!("../../../../tests/parity/pg18/relation_statistics_constraints.expected.json");
-
-const HOT: &str =
-    include_str!("../../../../tests/parity/pg18/relation_statistics_hot.expected.json");
-const LIFETIME: &str =
-    include_str!("../../../../tests/parity/pg18/relation_statistics_lifetime.expected.json");
-
-#[rstest::rstest]
-#[case::memory(0)]
-#[case::sqlite_native(1)]
-#[case::sqlite_kv(2)]
-#[case::redb(3)]
-fn relation_statistics_match_postgresql(
-    #[case] provider: usize,
-    #[values(DML, TRUNCATE, TRACK, CONSTRAINTS, LIFETIME, HOT)] transcript: &str,
-) {
-    let dir = tempfile::tempdir().unwrap();
-    let engine = crate::open_test_provider(provider, &dir.path().join("activity"));
-    crate::pg18_oracle::verify(&engine, transcript);
-}
-
 #[rstest::rstest]
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]

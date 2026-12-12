@@ -42,6 +42,7 @@ fn aborted_changes_count_attempts_without_adding_live_rows() {
             dead: 4,
             modified: 0,
             inserted_since_vacuum: 3,
+            ..RelationUsage::default()
         }
     );
     let mut parent = RelationWrites::default();
@@ -68,6 +69,7 @@ fn aborted_changes_count_attempts_without_adding_live_rows() {
             dead: 6,
             modified: 2,
             inserted_since_vacuum: 6,
+            ..RelationUsage::default()
         }
     );
 }
@@ -113,6 +115,7 @@ fn truncation_uses_the_first_saved_counts_on_abort_and_the_last_heap_on_commit()
             dead: 1,
             modified: 2,
             inserted_since_vacuum: 2,
+            ..RelationUsage::default()
         }
     );
     let mut committed = RelationWrites::default();
@@ -134,6 +137,7 @@ fn truncation_uses_the_first_saved_counts_on_abort_and_the_last_heap_on_commit()
             dead: 0,
             modified: 3,
             inserted_since_vacuum: 1,
+            ..RelationUsage::default()
         }
     );
 }

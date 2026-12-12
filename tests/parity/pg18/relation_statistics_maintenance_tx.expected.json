@@ -1,0 +1,611 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA rowstat",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE rowstat.sample (id integer, v text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO rowstat.sample VALUES (1, 'one'),(2,'two'),(3,'three')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum",
+            "pg_stat_get_analyze_count",
+            "pg_stat_get_vacuum_count",
+            "pg_stat_get_autoanalyze_count",
+            "pg_stat_get_autovacuum_count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "0",
+              "3",
+              "3",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "INSERT INTO rowstat.sample VALUES(5,'five')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "another"
+    },
+    {
+      "sql": "DELETE FROM rowstat.sample WHERE id=1",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "del"
+    },
+    {
+      "sql": "UPDATE rowstat.sample SET v='four' WHERE id=2",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "update"
+    },
+    {
+      "sql": "ANALYZE rowstat.sample",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "analyze"
+    },
+    {
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum",
+            "pg_stat_get_analyze_count",
+            "pg_stat_get_vacuum_count",
+            "pg_stat_get_autoanalyze_count",
+            "pg_stat_get_autovacuum_count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "0",
+              "0",
+              "3",
+              "1",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "publish"
+    },
+    {
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum",
+            "pg_stat_get_analyze_count",
+            "pg_stat_get_vacuum_count",
+            "pg_stat_get_autoanalyze_count",
+            "pg_stat_get_autovacuum_count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "2",
+              "3",
+              "4",
+              "1",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "VACUUM rowstat.sample",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vacuum"
+    },
+    {
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum",
+            "pg_stat_get_analyze_count",
+            "pg_stat_get_vacuum_count",
+            "pg_stat_get_autoanalyze_count",
+            "pg_stat_get_autovacuum_count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "0",
+              "3",
+              "0",
+              "1",
+              "1",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ctrl"
+    },
+    {
+      "sql": "SET track_counts = off",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "off"
+    },
+    {
+      "sql": "ANALYZE rowstat.sample",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "analyze_off"
+    },
+    {
+      "sql": "VACUUM rowstat.sample",
+      "command_tags": [
+        "VACUUM"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vac_off"
+    },
+    {
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum",
+            "pg_stat_get_analyze_count",
+            "pg_stat_get_vacuum_count",
+            "pg_stat_get_autoanalyze_count",
+            "pg_stat_get_autovacuum_count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "0",
+              "3",
+              "0",
+              "1",
+              "1",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "untracked"
+    },
+    {
+      "sql": "RESET track_counts",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "on"
+    },
+    {
+      "sql": "ANALYZE rowstat.sample(id,v)",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "full"
+    },
+    {
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum",
+            "pg_stat_get_analyze_count",
+            "pg_stat_get_vacuum_count",
+            "pg_stat_get_autoanalyze_count",
+            "pg_stat_get_autovacuum_count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "0",
+              "3",
+              "0",
+              "2",
+              "1",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "all_cols"
+    },
+    {
+      "sql": "DROP SCHEMA rowstat CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to table rowstat.sample",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "end"
+    }
+  ]
+}

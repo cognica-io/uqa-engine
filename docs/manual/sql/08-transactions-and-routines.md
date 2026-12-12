@@ -171,6 +171,32 @@ With the default `stats_fetch_consistency = 'cache'`, repeated reads of the same
 
 `pg_stat_reset_single_function_counters(oid)` clears the published counts and times for one function. The owner can grant permission to execute it. A reset leaves pending calls and existing readers' snapshots intact. Renaming a function or replacing its body preserves its counters. A committed drop retires them. Full and incremental backups preserve functions, stored queries and grants. Restored databases collect their own runtime statistics.
 
+### Tracking table changes
+
+With `track_counts` enabled, the transaction counters include writes by the current session. Use the table OID to distinguish objects with the same name in different schemas.
+
+```sql
+CREATE TABLE inventory (id integer PRIMARY KEY, units integer);
+BEGIN;
+INSERT INTO inventory VALUES (1, 10);
+UPDATE inventory SET units = units + 1 WHERE id = 1;
+SELECT pg_stat_get_xact_tuples_inserted('inventory'::regclass) AS inserted,
+       pg_stat_get_xact_tuples_updated('inventory'::regclass) AS updated,
+       pg_stat_get_xact_tuples_hot_updated('inventory'::regclass) AS heap_only;
+SELECT pg_stat_force_next_flush();
+COMMIT;
+ANALYZE inventory;
+SELECT pg_stat_get_live_tuples('inventory'::regclass) AS live,
+       pg_stat_get_analyze_count('inventory'::regclass) AS analyses;
+DROP TABLE inventory;
+```
+
+The first query reports one insert, one update and one heap-only update. An update is heap-only when its new tuple remains on the same page and all indexed inputs are unchanged. These inputs include columns used in index expressions, predicates and included columns. An update that moves the row to another page increments `pg_stat_get_tuples_newpage_updated`.
+
+Published insert, update and delete counters include attempted writes even after rollback. Live and dead tuple estimates reflect the transaction outcome. A committed `TRUNCATE` clears the old population, while rolling it back restores the earlier population. A full `ANALYZE` refreshes the estimates and resets the count of changes since analysis. `VACUUM` updates the estimates and resets the number of inserts since vacuum.
+
+`pg_stat_reset_single_table_counters(oid)` clears the published statistics for one relation. Full and incremental restores preserve the stored queries that read counters. Each restored database starts collecting its own statistics.
+
 ### Inspecting session memory
 
 `pg_catalog.pg_backend_memory_contexts` shows memory owned by the current database session. Each row identifies a context, its position in the tree and its used, free and total bytes. The last element of `path` identifies the context within that snapshot. Drop the last element to find its parent in the same snapshot.

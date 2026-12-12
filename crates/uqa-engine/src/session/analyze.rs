@@ -22,6 +22,7 @@ use extended::AnalyzePopulation;
 use indexes::LocalIndexes;
 use progress::AnalyzeCommand;
 use uqa_core::memory::{ProductionControl, ProductionVec};
+use uqa_execution::cumulative::relations::{MaintenanceAction, MaintenanceReport};
 use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
 use uqa_execution::{
     catalog::statistics::{analyze::ExtendedAnalysis, StatisticsPublication},
@@ -29,6 +30,14 @@ use uqa_execution::{
 };
 use uqa_planner::ColumnStatistics;
 use uqa_sql::catalog::backend_progress::analyze::Phase;
+
+#[derive(Debug)]
+struct AnalyzedTable {
+    statistics: ColumnStatistics,
+    rows: u64,
+    extended: Option<ExtendedAnalysis>,
+    maintenance: Option<MaintenanceReport>,
+}
 
 #[derive(Clone, Copy)]
 enum AnalyzeScan<'a> {
@@ -46,6 +55,27 @@ impl<'a> AnalyzeScan<'a> {
             Self::Lazy => None,
             Self::Explicit { command, .. } | Self::Automatic(command) => Some(command),
         }
+    }
+
+    fn maintenance(
+        self,
+        engine: &Engine,
+        table: &TableState,
+        rows: u64,
+    ) -> StorageBackendResult<Option<MaintenanceReport>> {
+        let (command, action) = match self {
+            Self::Lazy => return Ok(None),
+            Self::Explicit {
+                command,
+                all_columns,
+            } => (command, MaintenanceAction::Analyze { all_columns }),
+            Self::Automatic(command) => (command, MaintenanceAction::AutomaticAnalyze),
+        };
+        if !engine.session.track_counts() {
+            return Ok(None);
+        }
+        let dead = engine.heap_retirement_count(table, command.reads)?;
+        MaintenanceReport::new(command.started, action, rows, dead).map(Some)
     }
 
     fn collect_index_expressions(self) -> bool {
@@ -270,6 +300,23 @@ impl Engine {
         Ok(())
     }
 
+    pub(super) fn publish_maintenance_report(
+        &self,
+        table: &TableState,
+        report: Option<MaintenanceReport>,
+    ) {
+        if let Some(report) = report {
+            let oid = table.relation_oids().relation;
+            self.session.cumulative.report_maintenance(
+                &self.statistics.cumulative,
+                oid,
+                table.object_id(),
+                report,
+                self.session.active_tuples(oid),
+            );
+        }
+    }
+
     fn analyze_table(
         &self,
         canonical_table_name: &str,
@@ -304,7 +351,12 @@ impl Engine {
             };
         // Read before the sample, which reads at this sequence or a later one.
         let sampled_at = self.statistics_sample_sequence();
-        let (stats_out, row_count, extended) = self.collect_table_analyze_statistics(
+        let AnalyzedTable {
+            statistics: stats_out,
+            rows: row_count,
+            extended,
+            maintenance: report,
+        } = self.collect_table_analyze_statistics(
             canonical_table_name,
             &all_members,
             &columns,
@@ -368,6 +420,7 @@ impl Engine {
         *t.statistics_maintenance.write() = maintenance;
         self.clear_pending_statistics_changes(canonical_table_name, t.object_id());
         self.retain_statistics_sample(canonical_table_name, t.object_id(), sampled_generations);
+        self.publish_maintenance_report(t, report);
         Ok(())
     }
 
@@ -397,7 +450,7 @@ impl Engine {
         columns: &[String],
         control: ProductionControl<'_>,
         scan: AnalyzeScan<'_>,
-    ) -> StorageBackendResult<(ColumnStatistics, u64, Option<ExtendedAnalysis>)> {
+    ) -> StorageBackendResult<AnalyzedTable> {
         let command = scan.command();
         let table = self.try_table(canonical_table_name)?.ok_or_else(|| {
             StorageBackendError::Other(format!(
@@ -444,7 +497,7 @@ impl Engine {
                 },
             )?)
         };
-        if inherited {
+        let descendants = if inherited {
             let locked;
             let names = if let Some(command) = command {
                 locked = command.inherited_members(canonical_table_name)?;
@@ -457,7 +510,7 @@ impl Engine {
             if let Some(command) = command {
                 command.children(sources.len())?;
             }
-            let (raw, rows) = self.collect_members_analyze_statistics(
+            Some(self.collect_members_analyze_statistics(
                 &sources,
                 columns,
                 &column_types,
@@ -469,32 +522,33 @@ impl Engine {
                     indexes: None,
                     extended: extended.as_mut(),
                 },
-            )?;
-            let tagged = raw
-                .with_population_metadata(
-                    true,
-                    local.as_ref().map(|(stats, _)| stats),
-                    Some(&previous),
-                    control,
-                )
-                .map_err(|error| {
-                    StorageBackendError::backend("ANALYZE inherited statistics", error)
-                })?;
-            let index_source = local
-                .as_ref()
-                .filter(|_| indexes.is_some())
-                .map_or(&previous, |(stats, _)| stats);
-            return Ok((tagged.with_indexes_from(index_source), rows, extended));
-        }
-        let (raw, rows) = local.expect("an ordinary table has a local sample");
-        let tagged = raw
-            .with_population_metadata(false, None, Some(&previous), control)
-            .map_err(|error| StorageBackendError::backend("ANALYZE local statistics", error))?;
-        Ok((
-            tagged.with_indexes_from(if indexes.is_some() { &raw } else { &previous }),
-            rows,
+            )?)
+        } else {
+            None
+        };
+        let (population, rows) = descendants
+            .as_ref()
+            .or(local.as_ref())
+            .expect("ANALYZE sampled a local or inherited population");
+        let heap = local.as_ref().map(|(stats, _)| stats);
+        let tagged = population
+            .with_population_metadata(
+                inherited,
+                if inherited { heap } else { None },
+                Some(&previous),
+                control,
+            )
+            .map_err(|error| {
+                StorageBackendError::backend("ANALYZE population statistics", error)
+            })?;
+        let index_source = heap.filter(|_| indexes.is_some()).unwrap_or(&previous);
+        let live = local.as_ref().map_or(*rows, |(_, count)| *count);
+        Ok(AnalyzedTable {
+            statistics: tagged.with_indexes_from(index_source),
+            rows: *rows,
             extended,
-        ))
+            maintenance: scan.maintenance(self, &table, live)?,
+        })
     }
 
     fn analyze_inherited_heaps<'a>(
