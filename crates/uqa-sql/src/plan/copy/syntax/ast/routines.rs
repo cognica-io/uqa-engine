@@ -7,6 +7,10 @@
 use super::{Copying, Result, SyntaxCopy};
 use crate::plan::copy::{stored_routine::HeaderCopy, HeaderText};
 
+syntax_enum!(observe crate::catalog::languages::RoutineLanguage {
+    Internal, C, SQL, PLpgSQL, Unresolved(name)
+});
+
 impl crate::ast::CreateFunction {
     pub(in crate::plan::copy) fn copy_definition_with(
         &self,

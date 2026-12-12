@@ -7,6 +7,7 @@
 //! Classify SQL plans by database, session, and transaction effects.
 
 use super::builtin_function_dispatch_name;
+use crate::catalog::languages::RoutineLanguage;
 use crate::{ast::RelationPersistence, catalog::domain::StoredDomain, plan::QueryPlan};
 use crate::{expr::EngineHook, routines::RoutineResolution, SQLError};
 use std::collections::BTreeSet;
@@ -475,7 +476,7 @@ fn sql_routine_may_mutate_engine(
             else {
                 // Unavailable procedural inspection says nothing about the
                 // effects of statements whose syntax is deferred until reach.
-                return Ok(function.def.language == "plpgsql");
+                return Ok(function.def.language == RoutineLanguage::PLpgSQL);
             };
             match &**body {
                 crate::routines::CompiledFunctionBody::SQL(plans) => (|| {

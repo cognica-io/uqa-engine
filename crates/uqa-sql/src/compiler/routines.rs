@@ -12,6 +12,7 @@ use super::{
     NodeEnum, Result, SQLError, Statement,
 };
 use crate::ast::SQLBodyForm;
+use crate::catalog::languages::RoutineLanguage;
 
 mod attributes;
 mod roles;
@@ -299,7 +300,7 @@ pub(super) fn compile_create_function(
         }
     };
 
-    let mut language = String::new();
+    let mut language = RoutineLanguage::Unresolved(String::new());
     let mut volatility = FunctionVolatility::Volatile;
     let mut strict = false;
     let mut security_definer = false;
@@ -324,7 +325,7 @@ pub(super) fn compile_create_function(
         }
         match clause {
             RoutineAttributeClause::Language => {
-                language = def_elem_string(elem)?.to_ascii_lowercase();
+                language = def_elem_string(elem)?.to_ascii_lowercase().into();
             }
             RoutineAttributeClause::Volatility => {
                 volatility = attributes::compile_volatility(elem, keyword)?;
@@ -397,8 +398,8 @@ pub(super) fn compile_create_function(
         }
     };
     // A SQL-standard body implies LANGUAGE sql; without either, registration reports that no language is specified.
-    if language.is_empty() && stmt.sql_body.is_some() {
-        language = "sql".into();
+    if language.as_str().is_empty() && stmt.sql_body.is_some() {
+        language = RoutineLanguage::SQL;
     }
 
     Ok(CreateFunction {
@@ -509,7 +510,7 @@ fn select_of_expr(expr: Expr) -> Statement {
 }
 
 pub(super) fn compile_do(stmt: &pg_query::protobuf::DoStmt) -> Result<Statement> {
-    let mut language = "plpgsql".to_string();
+    let mut language = RoutineLanguage::PLpgSQL;
     let mut body: Option<String> = None;
     for arg in &stmt.args {
         let Some(NodeEnum::DefElem(elem)) = arg.node.as_ref() else {
@@ -518,7 +519,7 @@ pub(super) fn compile_do(stmt: &pg_query::protobuf::DoStmt) -> Result<Statement>
         match elem.defname.to_ascii_lowercase().as_str() {
             "as" => body = Some(def_elem_string(elem)?),
             "language" => {
-                language = def_elem_string(elem)?.to_ascii_lowercase();
+                language = def_elem_string(elem)?.to_ascii_lowercase().into();
             }
             other => {
                 return Err(SQLError::Unsupported(format!(

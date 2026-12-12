@@ -11,6 +11,7 @@ use crate::routines::{
     TriggerRoutineContext,
 };
 use uqa_core::Value;
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     ast::RoutineInvocationBinding,
     routines::{
@@ -123,7 +124,7 @@ fn execute_entry(
         SetPlacementScope::compiled_source()
     };
     super::scopes::with_routine_context(context.session, definition, || {
-        if definition.language == "internal" {
+        if definition.language == RoutineLanguage::Internal {
             let result = uqa_sql::ast::UserTypeIdentity::parse(
                 uqa_sql::routines::declaration::result_type_name(definition),
             )
@@ -154,7 +155,7 @@ fn execute_entry(
                 sql_result_kind: None,
             });
         }
-        let body = if definition.language == "plpgsql" {
+        let body = if definition.language == RoutineLanguage::PLpgSQL {
             let control = context
                 .runtime
                 .planning

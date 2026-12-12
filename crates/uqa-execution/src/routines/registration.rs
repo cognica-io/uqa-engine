@@ -21,6 +21,7 @@ use crate::catalog::security::roles::{
     locking::RoleLockContext,
 };
 use std::{collections::BTreeSet, sync::Arc};
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::catalog::roles::identity::RoleSubject;
 use uqa_sql::routines::compare_routine_overloads;
 use uqa_sql::{
@@ -222,7 +223,7 @@ fn validate_routine_creation(
     attributes::validate_body_form(def, &clauses)?;
     attributes::validate_rows_applicability(def.rows, def.returns_set())?;
     attributes::reject_window_function(def, &clauses)?;
-    if def.language == "plpgsql" {
+    if def.language == RoutineLanguage::PLpgSQL {
         context.configuration.load_language_library(&def.language);
     }
     shells.reject_unsupported(&context.definition.compilation.analysis, def)

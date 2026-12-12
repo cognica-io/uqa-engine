@@ -17,6 +17,7 @@ use uqa_execution::routines::{
     },
     TriggerRoutineContext,
 };
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
     ast::FunctionBinding,
@@ -73,7 +74,7 @@ impl RoutineInvocationSession for Engine {
         Engine::set_configured_parameter(self, name, value)
     }
     fn plpgsql_variable_conflict(&self) -> uqa_sql::plpgsql::VariableConflict {
-        self.load_language("plpgsql");
+        self.load_language(&RoutineLanguage::PLpgSQL);
         uqa_sql::plpgsql::VariableConflict::from_name(
             &self.session.setting("plpgsql.variable_conflict"),
         )

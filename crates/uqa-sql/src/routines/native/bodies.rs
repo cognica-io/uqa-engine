@@ -6,6 +6,7 @@
 
 //! Captured SQL bodies keep their declaration's parameter scope and statement boundaries.
 
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     ast::{CreateFunction, Expr, FunctionBody, Statement},
     catalog::work::{inline, Work},
@@ -44,7 +45,7 @@ pub async fn validate_captured_body_with_work(
     match (&definition.body, &routine.body) {
         (FunctionBody::Source(_), RoutineBody::Source) => (),
         (FunctionBody::Statements(statements), RoutineBody::Bound(body)) => {
-            if definition.language != "sql" {
+            if definition.language != RoutineLanguage::SQL {
                 return Err(invalid("SQL-standard body language"));
             }
             let CompiledFunctionBody::SQL(plans) = &***body else {

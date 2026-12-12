@@ -87,7 +87,15 @@ fn routine_column_references_do_not_probe_standalone_shell_names() {
         ] {
             assert!(reference.is_some());
             assert_eq!(
-                resolve(&catalog, &catalog, "sql", name, reference, result).unwrap(),
+                resolve(
+                    &catalog,
+                    &catalog,
+                    &crate::catalog::languages::RoutineLanguage::SQL,
+                    name,
+                    reference,
+                    result
+                )
+                .unwrap(),
                 None
             );
         }
@@ -102,12 +110,28 @@ fn quoted_percent_type_names_still_validate_shell_usage_and_language() {
     let catalog = Catalog::default();
     let name = "\"source.value%TYPE\"";
     assert_eq!(
-        resolve(&catalog, &catalog, "plpgsql", name, None, false).unwrap(),
+        resolve(
+            &catalog,
+            &catalog,
+            &crate::catalog::languages::RoutineLanguage::PLpgSQL,
+            name,
+            None,
+            false
+        )
+        .unwrap(),
         Some(16384)
     );
     assert_eq!(catalog.usage.borrow().as_slice(), &[16384]);
     assert_eq!(catalog.notices.borrow().len(), 1);
-    let error = resolve(&catalog, &catalog, "sql", name, None, true).unwrap_err();
+    let error = resolve(
+        &catalog,
+        &catalog,
+        &crate::catalog::languages::RoutineLanguage::SQL,
+        name,
+        None,
+        true,
+    )
+    .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42P13"));
     assert_eq!(
         error.to_string(),

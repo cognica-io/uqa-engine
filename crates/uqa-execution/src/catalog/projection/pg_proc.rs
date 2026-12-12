@@ -18,7 +18,6 @@ use super::helpers::type_metadata::routine_variadic_element_oid;
 use super::regtypes::catalog_routine_type_oid;
 use crate::catalog::CatalogReadView;
 use uqa_core::Value;
-use uqa_sql::catalog::languages::language_oid;
 use uqa_sql::catalog::security::rights::Privilege;
 use uqa_sql::registry::registered_names;
 use uqa_sql::routines::{builtin_routine_support_oid, SQLUserFunction};
@@ -263,7 +262,7 @@ pub(super) fn build_requested_pg_proc(
         .flatten()
     {
         let def = &function.def;
-        let language = language_oid(&def.language).ok_or_else(|| {
+        let language = def.language.oid().ok_or_else(|| {
             SQLError::Internal(format!(
                 "routine `{}` references unknown language `{}`",
                 def.name, def.language

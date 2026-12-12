@@ -7,6 +7,7 @@
 //! Reconstruct a selected catalog routine without executing or rebinding its body.
 
 use uqa_core::Value;
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     ast::{FunctionBody, FunctionParallel},
     expr::quote_ident,
@@ -35,7 +36,7 @@ pub fn pg_get_functiondef_value(
 
 struct Attributes<'a> {
     kind: &'static str,
-    language: &'a str,
+    language: RoutineLanguage,
     volatility: &'a str,
     parallel: &'a str,
     strict: bool,
@@ -55,7 +56,7 @@ fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
             let def = &function.def;
             Attributes {
                 kind: if def.is_procedure { "p" } else { "f" },
-                language: &def.language,
+                language: def.language.clone(),
                 volatility: def.volatility.catalog_code(),
                 parallel: match def.parallel {
                     FunctionParallel::Safe => "s",
@@ -91,7 +92,7 @@ fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
         }
         Routine::Builtin(entry) => Attributes {
             kind: entry.kind,
-            language: uqa_sql::catalog::languages::language_name(
+            language: RoutineLanguage::from_oid(
                 u32::try_from(entry.language())
                     .map_err(|_| SQLError::Internal("invalid routine language OID".into()))?,
             )
@@ -158,7 +159,7 @@ fn definition(context: &CatalogContext<'_>, routine: &Routine) -> Result<String,
         output.push('\n');
     }
     output.push_str(" LANGUAGE ");
-    output.push_str(&quote_ident(attributes.language));
+    output.push_str(&quote_ident(attributes.language.as_str()));
     output.push('\n');
     output.push_str(&attribute_clause(context, &attributes)?);
     if !attributes.config.is_empty() {
@@ -216,7 +217,10 @@ fn attribute_clause(
     if attributes.leakproof {
         output.push_str(" LEAKPROOF");
     }
-    let default_cost = if matches!(attributes.language, "internal" | "c") {
+    let default_cost = if matches!(
+        attributes.language,
+        RoutineLanguage::Internal | RoutineLanguage::C
+    ) {
         1.0
     } else {
         100.0

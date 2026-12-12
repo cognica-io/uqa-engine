@@ -10,6 +10,7 @@ use super::{
     is_constant, is_null_constant, owned_arguments, owned_substitution, properties,
     RoutineInliningContext,
 };
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     ast::{CreateFunction, FunctionBinding, FunctionReturns, FunctionVolatility},
     plan::OwnedScalarExpr,
@@ -222,7 +223,7 @@ pub(super) fn eligible_definition_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
-    if definition.language != "sql"
+    if definition.language != RoutineLanguage::SQL
         || definition.is_procedure
         || definition.security.security_definer
         || definition.returns_set()

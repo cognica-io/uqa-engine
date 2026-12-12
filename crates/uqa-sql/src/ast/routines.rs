@@ -225,8 +225,8 @@ pub struct CreateFunction {
     /// The declared result type as the statement wrote it, without SETOF, until registration resolves it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_written_type: Option<String>,
-    /// Lower-cased language name (`plpgsql`, `sql`).
-    pub language: String,
+    /// Language identity resolved at the declaration boundary.
+    pub language: crate::catalog::languages::RoutineLanguage,
     pub body: FunctionBody,
     /// Original client source mapping, cleared before catalog publication.
     #[serde(skip)]

@@ -324,7 +324,13 @@ fn copy_prefix(
         source.return_written_type.as_deref(),
         output.return_written_type.as_mut(),
         copying,
-    )? && copy_text(&source.language, &mut output.language, copying)?)
+    )? && match (&source.language, &mut output.language) {
+        (
+            crate::catalog::languages::RoutineLanguage::Unresolved(name),
+            crate::catalog::languages::RoutineLanguage::Unresolved(value),
+        ) => copy_text(name, value, copying)?,
+        _ => true,
+    })
 }
 
 fn copy_optional(
