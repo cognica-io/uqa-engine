@@ -39,6 +39,22 @@ pub(super) fn boxed<T>(value: T, memory: &mut MemoryReservation) -> Result<Box<T
 }
 
 impl Fields<'_> {
+    pub(super) async fn expressions(
+        &mut self,
+        count: usize,
+        memory: &mut MemoryReservation,
+    ) -> Result<Vec<Expr>, SQLError> {
+        let mut values = BudgetedVec::new(self.binary.memory);
+        values.reserve(count)?;
+        for _ in 0..count {
+            self.binary.checkpoint().await?;
+            values.push(payload(self.expression().await?, memory))?;
+        }
+        let (values, reservation) = values.into_parts();
+        memory.absorb(reservation);
+        Ok(values)
+    }
+
     pub(super) async fn expression(&mut self) -> Result<Budgeted<Expr>, SQLError> {
         let mut memory = self.binary.memory.empty_reservation();
         let mut parents = BudgetedVec::new(self.binary.memory);

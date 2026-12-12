@@ -106,3 +106,29 @@ pub fn remove_foreign_column(
 }
 
 pub use crate::schema::sequences::dependencies::detach_sequence_provenance as detach_foreign_sequence_provenance;
+
+pub fn rename_foreign_column(
+    columns: &mut [ColumnDef],
+    checks: &mut [TableCheck],
+    from: &str,
+    to: &str,
+) -> Result<(), crate::SQLError> {
+    crate::schema::columns::publication::rename_column(columns, from, to);
+    let expressions = columns
+        .iter_mut()
+        .flat_map(|col| {
+            [
+                col.default.as_mut(),
+                col.check.as_mut(),
+                col.generated.as_mut().map(|g| g.expression.as_mut()),
+            ]
+            .into_iter()
+            .flatten()
+        })
+        .chain(checks.iter_mut().map(|check| &mut check.expr));
+    for expression in expressions {
+        crate::schema::dependencies::rewrites::rename_schema_expr_column(expression, from, to)
+            .map_err(crate::SQLError::Internal)?;
+    }
+    Ok(())
+}

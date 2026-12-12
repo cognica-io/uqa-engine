@@ -70,6 +70,7 @@ pub trait ForeignTableAlterPublication {
     ) -> Result<(), SQLError>;
 }
 mod columns;
+pub(crate) use columns::rename as rename_column;
 
 pub struct ForeignTableAlterContext<'a> {
     pub deletion: &'a dyn crate::schema::deletion::CatalogRemovalInputs,
@@ -360,14 +361,18 @@ fn rename_foreign_table_to(
         current.row_type_array_name.as_deref(),
         current.relation_oids().array_type,
     )?;
-    rewrite_relation_rename_dependents(context.dependencies, relation, &target).map_err(
-        |error| {
-            SQLError::Internal(format!(
-                "rewrite dependencies while renaming foreign table `{}`: {error}",
-                relation.qualified_name()
-            ))
-        },
-    )?;
+    rewrite_relation_rename_dependents(
+        context.dependencies,
+        current.relation_oids().relation,
+        relation,
+        &target,
+    )
+    .map_err(|error| {
+        SQLError::Internal(format!(
+            "rewrite dependencies while renaming foreign table `{}`: {error}",
+            relation.qualified_name()
+        ))
+    })?;
     let mut next = context.publication.foreign_catalog();
     if next.tables().contains_key(&target) {
         return Err(SQLError::Internal(format!(

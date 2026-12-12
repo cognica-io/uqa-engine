@@ -181,6 +181,7 @@ virtual_relations! {
     PgFileSettings => ("pg_catalog", "pg_file_settings", View, 12110, 140, 2767; 12_112, 12_111, 0x0),
     PgHBAFileRules => ("pg_catalog", "pg_hba_file_rules", View, 12114, 141, 2774; 12_116, 12_115, 0x0),
     PgIdentFileMappings => ("pg_catalog", "pg_ident_file_mappings", View, 12118, 142, 2785; 12_120, 12_119, 0x0),
+    PgStatisticExt => ("pg_catalog", "pg_statistic_ext", Table, i64::from(dependencies::STATISTIC_EXT_CLASS), 143, 2792; 10_031, 10_030, 0xBF),
 }
 
 #[derive(Clone, Copy)]
@@ -323,6 +324,7 @@ impl VirtualRelation {
             | Self::PgDefaultACL
             | Self::PgParameterACL
             | Self::PgLargeObjectMetadata
+            | Self::PgStatisticExt
             | Self::PgCollation
             | Self::PgPolicy => Some(&["oid"]),
             Self::PgLargeObject => Some(&["loid", "pageno"]),

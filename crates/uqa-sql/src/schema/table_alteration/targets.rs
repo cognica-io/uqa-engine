@@ -23,6 +23,11 @@ pub enum BoundTableAlteration {
     Sequence(AlterSequence),
     View(AlterViewStmt),
     ForeignTable(AlterForeignTableStmt),
+    ForeignAttributeRename {
+        relation: RelationIdentity,
+        from: String,
+        to: String,
+    },
     IndexRename {
         relation: RelationIdentity,
         new_name: String,
@@ -101,6 +106,14 @@ pub fn bind_table_alteration<K: Into<CatalogRelationKind>>(
             alter_sequence_from_table_syntax(&canonical, &statement)?,
         ),
         CatalogRelationKind::ForeignTable => {
+            if let [AlterTableAction::RenameColumn { from, to, .. }] = statement.actions.as_slice()
+            {
+                return Ok(BoundTableAlteration::ForeignAttributeRename {
+                    relation,
+                    from: from.clone(),
+                    to: to.clone(),
+                });
+            }
             match alter_foreign_table_from_table_syntax(&canonical, &statement)? {
                 Some(change) => BoundTableAlteration::ForeignTable(change),
                 None => BoundTableAlteration::ForeignTableEvents {

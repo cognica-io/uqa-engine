@@ -40,6 +40,7 @@ pub enum CatalogObjectTarget {
     Role(String),
     Unsupported,
     Collation(Vec<String>),
+    Statistics(Vec<String>),
 }
 
 impl CatalogObjectTarget {

@@ -61,6 +61,7 @@ pub struct ReassignOwnedContext<'a> {
     pub schemas: SchemaOwnerContext<'a>,
     pub routines: RoutinePrivilegeContext<'a>,
     pub types: TypeLifecycleContext<'a>,
+    pub statistics: crate::catalog::statistics::StatisticsContext<'a>,
     pub collations: CollationContext<'a>,
     pub text_search: TextSearchContext<'a>,
     pub event_triggers: crate::catalog::event_triggers::EventTriggerContext<'a>,
@@ -202,6 +203,7 @@ impl ReassignOwnedContext<'_> {
             Some(CatalogObject::TextSearch(address)) => self
                 .text_search
                 .reassign_configuration(address.object_id, recipient),
+            Some(CatalogObject::Statistics(oid)) => self.statistics.reassign_owner(oid, recipient),
             Some(CatalogObject::Collation(oid)) => self.collations.reassign_owner(oid, recipient),
             Some(CatalogObject::LargeObject(oid)) => {
                 self.require_transfer_role(source, recipient)?;

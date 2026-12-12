@@ -70,6 +70,7 @@ catalog_slots! {
     CollationDefinitions = 32,
     ParameterGrants = 33,
     EventTriggers = 34,
+    StatisticsObjects = 35,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

@@ -20,6 +20,7 @@ pub const PROCEDURE_CLASS: u32 = 1255;
 pub const AGGREGATE_CLASS: u32 = 2600;
 /// `pg_statistic`.
 pub const STATISTIC_CLASS: u32 = 2619;
+pub const STATISTIC_EXT_CLASS: u32 = 3381;
 /// `pg_init_privs`.
 pub const INIT_PRIVS_CLASS: u32 = 3394;
 /// `pg_cast`.

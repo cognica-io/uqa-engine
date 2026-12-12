@@ -6,6 +6,19 @@
 
 //! `PostgreSQL` 18 built-in routine metadata exposed through the virtual catalogs.
 
+// Keep the executor operation next to the procedure declaration. All rows
+// still participate in the common name and OID indexes, including overloads.
+macro_rules! catalog_routines {
+    ($($( @ $operation:ident )? $entry:expr),* $(,)?) => {
+        pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[$($entry),*];
+        pub(super) const OPERATIONS: &[(i64, super::CatalogScalar)] = &[
+            $($( (($entry).oid,super::CatalogScalar::$operation), )?)*
+        ];
+    };
+}
+
+mod projections;
+pub use projections::CatalogScalar;
 mod comments;
 mod identities;
 pub use identities::{
@@ -309,7 +322,7 @@ const FALSE_NODE: &str = "({CONST :consttype 16 :consttypmod -1 :constcollid 0 :
 mod arrays;
 mod clock_and_case;
 mod conversions;
-mod definitions;
+pub(crate) mod definitions;
 mod enums;
 mod introspection;
 mod large_objects;
@@ -506,15 +519,17 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     ],
 ];
 
-const BOOTSTRAP_ROUTINE_COUNT: usize = {
+const fn declaration_count<T>(groups: &[&[T]]) -> usize {
     let mut count = 0;
     let mut group = 0;
-    while group < PG18_BUILTIN_ROUTINE_GROUPS.len() {
-        count += PG18_BUILTIN_ROUTINE_GROUPS[group].len();
+    while group < groups.len() {
+        count += groups[group].len();
         group += 1;
     }
     count
-};
+}
+
+const BOOTSTRAP_ROUTINE_COUNT: usize = declaration_count(PG18_BUILTIN_ROUTINE_GROUPS);
 
 fn bootstrap_rows() -> [&'static BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT] {
     let mut rows = PG18_BUILTIN_ROUTINE_GROUPS.iter().copied().flatten();

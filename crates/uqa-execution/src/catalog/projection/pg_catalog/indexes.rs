@@ -259,21 +259,19 @@ pub fn build_pg_index(
         let table = system_indexes::index_table(index, catalog, resolution)?;
         let table_cols = table.columns;
         let keys = index_key_ordinals(index, table_cols)?;
-        let expressions = index
-            .columns
-            .iter()
-            .filter_map(|key| match key {
-                uqa_sql::ast::IndexKey::Expression(expression) => Some(expression.as_ref()),
-                uqa_sql::ast::IndexKey::Column(_) => None,
-            })
-            .filter(|_| request.includes("indexprs"))
-            .map(|expression| {
-                super::super::expression_nodes::encode(
-                    context, catalog, table_cols, None, expression, None,
-                )
-                .map(uqa_sql::catalog::node_tree::Field::from)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let expressions = if request.includes("indexprs") {
+            super::super::expression_nodes::encode_list(
+                context,
+                catalog,
+                table_cols,
+                index.columns.iter().filter_map(|key| match key {
+                    uqa_sql::ast::IndexKey::Expression(expression) => Some(expression.as_ref()),
+                    uqa_sql::ast::IndexKey::Column(_) => None,
+                }),
+            )?
+        } else {
+            Value::Null
+        };
         let column_count = catalog_usize(index.columns.len(), "pg_index column count")?;
         let total_count = catalog_usize(
             index.columns.len() + index.definition.included_columns.len(),
@@ -317,14 +315,7 @@ pub fn build_pg_index(
                 },
             ),
             ("indoption", index_options(index)?),
-            (
-                "indexprs",
-                if expressions.is_empty() {
-                    Value::Null
-                } else {
-                    Value::Str(uqa_sql::catalog::node_tree::Field::List(expressions).to_string())
-                },
-            ),
+            ("indexprs", expressions),
             (
                 "indpred",
                 index

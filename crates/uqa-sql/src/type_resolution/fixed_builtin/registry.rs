@@ -47,8 +47,8 @@ enum Implementation {
     Observer(ArgumentObservation),
 }
 
+mod catalog;
 mod index;
-mod lock_observation;
 mod privileges;
 mod type_support;
 pub(super) use index::Overloads;

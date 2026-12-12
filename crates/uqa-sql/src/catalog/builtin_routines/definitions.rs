@@ -8,7 +8,29 @@
 
 use super::BuiltinRoutineCatalogEntry;
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+pub(crate) const STATISTICS_DEFINITION: BuiltinRoutineCatalogEntry =
+    super::strict_scalar(3415, "pg_get_statisticsobjdef", &[26], 25, "s", false);
+pub(crate) const STATISTICS_COLUMNS: BuiltinRoutineCatalogEntry = super::strict_scalar(
+    6174,
+    "pg_get_statisticsobjdef_columns",
+    &[26],
+    25,
+    "s",
+    false,
+);
+pub(crate) const STATISTICS_EXPRESSIONS: BuiltinRoutineCatalogEntry = super::strict_scalar(
+    6173,
+    "pg_get_statisticsobjdef_expressions",
+    &[26],
+    1009,
+    "s",
+    false,
+);
+pub(crate) const STATISTICS_VISIBLE: BuiltinRoutineCatalogEntry =
+    super::strict_scalar(3403, "pg_statistics_obj_is_visible", &[26], 16, "s", false);
+
+catalog_routines! {
+    @View
     BuiltinRoutineCatalogEntry {
         oid: 1640,
         name: "pg_get_viewdef",
@@ -24,6 +46,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_viewdef_name",
     },
+    @View
     BuiltinRoutineCatalogEntry {
         oid: 1641,
         name: "pg_get_viewdef",
@@ -39,6 +62,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_viewdef",
     },
+    @View
     BuiltinRoutineCatalogEntry {
         oid: 2505,
         name: "pg_get_viewdef",
@@ -54,6 +78,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_viewdef_name_ext",
     },
+    @View
     BuiltinRoutineCatalogEntry {
         oid: 2506,
         name: "pg_get_viewdef",
@@ -69,6 +94,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_viewdef_ext",
     },
+    @View
     BuiltinRoutineCatalogEntry {
         oid: 3159,
         name: "pg_get_viewdef",
@@ -84,6 +110,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_viewdef_wrap",
     },
+    @Constraint
     BuiltinRoutineCatalogEntry {
         oid: 1387,
         name: "pg_get_constraintdef",
@@ -99,6 +126,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_constraintdef",
     },
+    @Constraint
     BuiltinRoutineCatalogEntry {
         oid: 2508,
         name: "pg_get_constraintdef",
@@ -114,6 +142,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_constraintdef_ext",
     },
+    @FunctionArguments
     BuiltinRoutineCatalogEntry {
         oid: 2162,
         name: "pg_get_function_arguments",
@@ -129,6 +158,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_function_arguments",
     },
+    @FunctionIdentityArguments
     BuiltinRoutineCatalogEntry {
         oid: 2232,
         name: "pg_get_function_identity_arguments",
@@ -144,6 +174,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_function_identity_arguments",
     },
+    @FunctionResult
     BuiltinRoutineCatalogEntry {
         oid: 2165,
         name: "pg_get_function_result",
@@ -159,6 +190,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_function_result",
     },
+    @Function
     BuiltinRoutineCatalogEntry {
         oid: 2098,
         name: "pg_get_functiondef",
@@ -174,6 +206,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_functiondef",
     },
+    @FunctionSQLBody
     BuiltinRoutineCatalogEntry {
         oid: 6197,
         name: "pg_get_function_sqlbody",
@@ -189,6 +222,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_function_sqlbody",
     },
+    @Index
     BuiltinRoutineCatalogEntry {
         oid: 1643,
         name: "pg_get_indexdef",
@@ -204,6 +238,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_indexdef",
     },
+    @Index
     BuiltinRoutineCatalogEntry {
         oid: 2507,
         name: "pg_get_indexdef",
@@ -219,6 +254,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_indexdef_ext",
     },
+    @FormatType
     BuiltinRoutineCatalogEntry {
         oid: 1081,
         name: "format_type",
@@ -234,6 +270,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "format_type",
     },
+    @DescribeObject
     BuiltinRoutineCatalogEntry {
         oid: 3537,
         name: "pg_describe_object",
@@ -249,4 +286,8 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_describe_object",
     },
-];
+    @StatisticsDefinition STATISTICS_DEFINITION,
+    @StatisticsColumns STATISTICS_COLUMNS,
+    @StatisticsExpressions STATISTICS_EXPRESSIONS,
+    @StatisticsVisible STATISTICS_VISIBLE,
+}

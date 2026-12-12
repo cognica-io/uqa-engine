@@ -123,6 +123,16 @@ fn execute_bound<S: Clone + 'static>(
             alter_view(context.views, &statement)?;
             Ok(SQLResult::empty())
         }
+        BoundTableAlteration::ForeignAttributeRename { relation, from, to } => {
+            context
+                .foreign_tables
+                .with_foreign_table_write(Box::new(move |context| {
+                    crate::schema::foreign_table_alteration::rename_column(
+                        context, &relation, &from, &to,
+                    )
+                }))?;
+            Ok(SQLResult::empty())
+        }
         BoundTableAlteration::ForeignTable(statement) => {
             alter_foreign_table(context.foreign_tables, &statement)?;
             Ok(SQLResult::empty())

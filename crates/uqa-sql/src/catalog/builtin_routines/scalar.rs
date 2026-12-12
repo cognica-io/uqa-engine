@@ -9,7 +9,7 @@ use super::{
     BuiltinRoutineCatalogEntry, FALSE_NODE,
 };
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+catalog_routines! {
     BuiltinRoutineCatalogEntry {
         oid: 721,
         name: "get_byte",
@@ -25,6 +25,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "byteaGetByte",
     },
+    @RoleName
     BuiltinRoutineCatalogEntry {
         oid: 1642,
         name: "pg_get_userbyid",
@@ -220,6 +221,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "numeric_abs",
     },
+    @TriggerDepth
     BuiltinRoutineCatalogEntry {
         oid: 3163,
         name: "pg_trigger_depth",
@@ -400,6 +402,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "to_regcollation",
     },
+    @CollationActualVersion
     BuiltinRoutineCatalogEntry {
         oid: 3448,
         name: "pg_collation_actual_version",
@@ -510,6 +513,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     LASTVAL,
     SETVAL,
     SETVAL_CALLED,
+    @SerialSequence
     BuiltinRoutineCatalogEntry {
         oid: 1665,
         name: "pg_get_serial_sequence",
@@ -525,6 +529,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_serial_sequence",
     },
+    @Expression
     BuiltinRoutineCatalogEntry {
         oid: 1716,
         name: "pg_get_expr",
@@ -540,6 +545,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_expr",
     },
+    @Expression
     BuiltinRoutineCatalogEntry {
         oid: 2509,
         name: "pg_get_expr",
@@ -555,6 +561,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_expr_ext",
     },
+    @PartitionKey
     BuiltinRoutineCatalogEntry {
         oid: 3352,
         name: "pg_get_partkeydef",
@@ -570,6 +577,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_partkeydef",
     },
+    @Trigger
     BuiltinRoutineCatalogEntry {
         oid: 1662,
         name: "pg_get_triggerdef",
@@ -585,6 +593,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_triggerdef",
     },
+    @Trigger
     BuiltinRoutineCatalogEntry {
         oid: 2730,
         name: "pg_get_triggerdef",
@@ -600,6 +609,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_triggerdef_ext",
     },
+    @Rule
     BuiltinRoutineCatalogEntry {
         oid: 1573,
         name: "pg_get_ruledef",
@@ -615,6 +625,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_ruledef",
     },
+    @Rule
     BuiltinRoutineCatalogEntry {
         oid: 2504,
         name: "pg_get_ruledef",
@@ -930,4 +941,4 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: Some(FALSE_NODE),
         source: "jsonb_strip_nulls",
     },
-];
+}

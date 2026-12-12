@@ -147,7 +147,7 @@ enum TablePredicate {
     Policy,
 }
 
-/// The declaring row supplies both the whole-row composite and the system columns visible to policy expressions.
+/// The declaring row supplies both the whole-row composite and the system columns visible to policy and statistics expressions.
 pub fn row_policy_schema_with_control(
     qualifier: &str,
     columns: &[ColumnDef],

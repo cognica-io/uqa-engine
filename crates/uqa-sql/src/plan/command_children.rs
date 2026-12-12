@@ -4,14 +4,124 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Direct relational children of data-modifying commands.
+//! Borrowed inputs of utility and data-modifying commands.
 
 use super::{
     CTEPlan, CommandPlan, DeletePlan, InsertPlan, MergePlan, ProjectionPlan, QueryPlan, SourcePlan,
     UpdatePlan,
 };
 
+/// Shared ownership boundary for borrowed scalar, source and resumable visitors.
+/// DDL expressions such as statistics keys belong to schema binding. They are
+/// not executable scalar inputs of a command.
+pub(super) enum CommandInputs<'a> {
+    Mutation(&'a CommandPlan),
+    Plan(super::PlanRef<'a>),
+    Arguments(&'a [super::ExpressionPlan]),
+    None,
+}
+
 impl CommandPlan {
+    pub(super) fn command_inputs(&self) -> CommandInputs<'_> {
+        use CommandInputs::{Arguments, Mutation, Plan};
+        match self {
+            Self::Insert(_) | Self::Update(_) | Self::Delete(_) | Self::Merge(_) => Mutation(self),
+            Self::CreateView { query, .. }
+            | Self::CreateMaterializedView { query, .. }
+            | Self::CreateTableAs { query, .. }
+            | Self::DeclareCursor { query, .. } => Plan(super::PlanRef::Query(query)),
+            Self::Explain { body, .. } | Self::Prepare { body, .. } => Plan(body.as_ref().into()),
+            Self::Execute { params, .. } | Self::Call { args: params, .. } => Arguments(params),
+            Self::CreateTable(_)
+            | Self::CreateTableIfNotExists(_)
+            | Self::CreateIndex(_)
+            | Self::RenameIndex(_)
+            | Self::Drop(_)
+            | Self::AlterTable(_)
+            | Self::AlterForeignTable(_)
+            | Self::AlterView(_)
+            | Self::RefreshMaterializedView { .. }
+            | Self::CreateSchema { .. }
+            | Self::AlterSchemaOwner { .. }
+            | Self::RenameSchema { .. }
+            | Self::Notify { .. }
+            | Self::Listen { .. }
+            | Self::Unlisten { .. }
+            | Self::SetVariable { .. }
+            | Self::ResetVariable { .. }
+            | Self::ResetAllVariables
+            | Self::SetConstraints { .. }
+            | Self::ShowVariable { .. }
+            | Self::Discard { .. }
+            | Self::Load { .. }
+            | Self::Analyze { .. }
+            | Self::AnalyzeTargets(_)
+            | Self::AnalyzeWithOptions { .. }
+            | Self::Vacuum(_)
+            | Self::Cluster(_)
+            | Self::Reindex(_)
+            | Self::LockTable(_)
+            | Self::Truncate { .. }
+            | Self::Transaction(_)
+            | Self::FetchCursor(_)
+            | Self::CloseCursor { .. }
+            | Self::CreateSequence(_)
+            | Self::CreateDomain(_)
+            | Self::AlterDomain(_)
+            | Self::CommentType(_)
+            | Self::CreateShellType(_)
+            | Self::CreateEnum(_)
+            | Self::CreateRange(_)
+            | Self::CreateTransform(_)
+            | Self::TextSearch(_)
+            | Self::Collation(_)
+            | Self::Statistics(_)
+            | Self::EventTrigger(_)
+            | Self::DropTransform(_)
+            | Self::SecurityLabel(_)
+            | Self::CommentObject(_)
+            | Self::CreateCompositeType(_)
+            | Self::AlterEnum(_)
+            | Self::AlterTypeObject(_)
+            | Self::GrantType(_)
+            | Self::AlterSequence(_)
+            | Self::Deallocate { .. }
+            | Self::CreateForeignWrapper(_)
+            | Self::CreateForeignServer(_)
+            | Self::AlterForeignServer(_)
+            | Self::UserMapping(_)
+            | Self::GrantForeignUsage(_)
+            | Self::CreateForeignTable(_)
+            | Self::CreateForeignTableDefinition(_)
+            | Self::CreateFunction(_)
+            | Self::DropFunction(_)
+            | Self::AlterRoutine(_)
+            | Self::AlterRoutineOwner(_)
+            | Self::RenameRoutine(_)
+            | Self::GrantRoutine(_)
+            | Self::GrantTable(_)
+            | Self::GrantSequence(_)
+            | Self::GrantDatabase(_)
+            | Self::GrantSchema(_)
+            | Self::GrantRole(_)
+            | Self::CreateRole(_)
+            | Self::AlterRole(_)
+            | Self::AlterRoleSetting(_)
+            | Self::RenameRole(_)
+            | Self::DropRole(_)
+            | Self::AlterDefaultPrivileges(_)
+            | Self::DropOwned(_)
+            | Self::ReassignOwned(_)
+            | Self::CreateTrigger(_)
+            | Self::DropTrigger(_)
+            | Self::CreateRule(_)
+            | Self::RowPolicy(_)
+            | Self::DropRule(_)
+            | Self::DoBlock { .. }
+            | Self::Empty => CommandInputs::None,
+        }
+    }
+
     /// A stored CTE mutation binds its own target before binding its query inputs.
     pub(crate) fn mark_stored_cte_target_bound(&mut self) {
         match self {

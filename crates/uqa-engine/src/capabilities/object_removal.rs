@@ -16,6 +16,7 @@ impl CatalogRemovalInputs for Engine {
             transforms: self,
             event_triggers: self,
             text_search: self,
+            statistics: self,
             collations: self,
             default_acls: self,
             comments: self,

@@ -20,6 +20,7 @@ use uqa_sql::{catalog::text_search::DEFAULT_PARSER_OID, SQLError};
 #[derive(Clone, Copy)]
 pub(crate) enum NamespacedObject {
     Collation,
+    Statistics,
     Parser,
     Dictionary,
     Configuration,
@@ -42,10 +43,45 @@ impl NamespacedObject {
         };
         match self {
             Self::Collation => COLLATION_CLASS,
+            Self::Statistics => uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS,
             Self::Parser => TEXT_SEARCH_PARSER_CLASS,
             Self::Configuration => TEXT_SEARCH_CONFIG_CLASS,
             Self::Dictionary => TEXT_SEARCH_DICTIONARY_CLASS,
         }
+    }
+
+    pub(crate) fn lock_name(
+        self,
+        locks: &dyn SharedObjectLockSession,
+        qualified: &str,
+    ) -> Result<(), SQLError> {
+        let guard = locks.acquire_shared_catalog(
+            SharedCatalogLock::Name {
+                class_id: self.class_id(),
+                name: qualified,
+            },
+            RelationLockMode::AccessExclusive,
+        )?;
+        locks.refresh_shared_catalog()?;
+        guard.retain();
+        Ok(())
+    }
+
+    pub(crate) fn lock_oid(
+        self,
+        locks: &dyn SharedObjectLockSession,
+        oid: u32,
+        mode: RelationLockMode,
+    ) -> Result<crate::row_locks::ScopedRelationLock<'_>, SQLError> {
+        let guard = locks.acquire_shared_catalog(
+            SharedCatalogLock::Object {
+                class_id: self.class_id(),
+                oid,
+            },
+            mode,
+        )?;
+        locks.refresh_shared_catalog()?;
+        Ok(guard)
     }
 
     pub(crate) fn lock(
@@ -58,14 +94,7 @@ impl NamespacedObject {
     ) -> Result<u32, SQLError> {
         loop {
             let oid = self.require_oid(catalog, name, control)?;
-            let guard = locks.acquire_shared_catalog(
-                SharedCatalogLock::Object {
-                    class_id: self.class_id(),
-                    oid,
-                },
-                mode,
-            )?;
-            locks.refresh_shared_catalog()?;
+            let guard = self.lock_oid(locks, oid, mode)?;
             if self.require_oid(catalog, name, control)? == oid {
                 guard.retain();
                 return Ok(oid);
@@ -93,6 +122,7 @@ impl NamespacedObject {
                     control,
                 )
             }
+            Self::Statistics => "statistics object",
             Self::Parser => "text search parser",
             Self::Dictionary => "text search dictionary",
             Self::Configuration => "text search configuration",
@@ -112,6 +142,12 @@ impl NamespacedObject {
         control: &ProductionControl<'_>,
     ) -> Result<Option<i64>, SQLError> {
         let oid = match self {
+            Self::Statistics => catalog
+                .snapshot()
+                .definitions
+                .statistics_objects
+                .get(&uqa_core::RelationIdentity::new(schema, name))
+                .map(|row| i64::from(row.oid.get())),
             Self::Collation => catalog
                 .snapshot()
                 .definitions

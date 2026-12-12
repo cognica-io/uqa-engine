@@ -35,6 +35,7 @@ use uqa_sql::catalog::{
         system_relations::SystemRelationSecurities,
     },
     security_labels::SecurityLabels,
+    statistics::StatisticsObjects,
     stored_view::ViewDefinitions,
     text_search::definitions::TextSearchDefinitions,
     transforms::Transforms,
@@ -62,6 +63,7 @@ pub(super) enum DefinitionInput {
     SecurityLabels(CatalogImageInput<SecurityLabels>),
     Transforms(CatalogImageInput<Transforms>),
     EventTriggers(CatalogImageInput<EventTriggers>),
+    StatisticsObjects(CatalogImageInput<StatisticsObjects>),
     TextSearchDefinitions(CatalogImageInput<TextSearchDefinitions>),
     CollationDefinitions(CatalogImageInput<CollationDefinitions>),
     LargeObjects(CatalogImageInput<LargeObjects>),
@@ -142,6 +144,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::DefaultPrivileges => input!(DefaultACLs, DefaultACLs),
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
+            MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
             MemoryCatalogSlot::TextSearchDefinitions => {
                 input!(TextSearchDefinitions, TextSearchDefinitions)
             }
@@ -221,6 +224,9 @@ impl DefinitionInput {
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::EventTriggers(input) => publish!(input, event_triggers, EventTriggers),
+            Self::StatisticsObjects(input) => {
+                publish!(input, statistics_objects, StatisticsObjects);
+            }
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {
                 publish!(input, collation_definitions, CollationDefinitions);

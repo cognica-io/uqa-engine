@@ -286,6 +286,7 @@ impl Engine {
             security_labels: durable.security_labels.clone(),
             transforms: durable.transforms.clone(),
             event_triggers: durable.event_triggers.clone(),
+            statistics_objects: durable.statistics_objects.clone(),
             large_objects: durable.large_objects.clone(),
             text_search_definitions: durable.text_search_definitions.clone(),
             collation_definitions: durable.collation_definitions.clone(),

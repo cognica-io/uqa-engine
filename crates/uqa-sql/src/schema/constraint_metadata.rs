@@ -72,6 +72,8 @@ pub enum CatalogOidClass {
     Trigger,
     /// `pg_event_trigger` rows.
     EventTrigger,
+    /// `pg_statistic_ext` rows.
+    Statistics,
     /// `pg_policy` rows.
     Policy,
 }
@@ -94,6 +96,7 @@ impl CatalogOidClass {
             Self::AttributeDefault => ATTRIBUTE_DEFAULT_CLASS,
             Self::Trigger => TRIGGER_CLASS,
             Self::EventTrigger => EVENT_TRIGGER_CLASS,
+            Self::Statistics => crate::catalog::dependencies::STATISTIC_EXT_CLASS,
             Self::Policy => POLICY_CLASS,
         }
     }
@@ -110,6 +113,7 @@ impl CatalogOidClass {
             Self::AttributeDefault => "default",
             Self::Trigger => "trigger",
             Self::EventTrigger => "event trigger",
+            Self::Statistics => "statistics object",
             Self::Policy => "policy",
         }
     }

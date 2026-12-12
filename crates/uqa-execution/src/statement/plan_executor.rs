@@ -570,6 +570,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 self.context.events.drop_trigger_sql(statement)?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::Statistics(statement) => {
+                self.context
+                    .schemas
+                    .statistics_objects
+                    .execute_statistics(statement)?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::EventTrigger(statement) => {
                 self.context
                     .schemas

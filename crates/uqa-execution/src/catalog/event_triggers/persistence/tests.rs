@@ -5,12 +5,15 @@
 //
 
 use super::*;
+use crate::catalog::named_tuples::Family;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use uqa_core::catalog_role::RoleIdentity;
 use uqa_sql::{
     ast::EventEnableMode,
     catalog::events::{DatabaseEvent, EventTriggerSelection},
 };
+use uqa_storage::{catalog::input::CatalogInputLimits, read_control::StorageReadControl};
 use uqa_storage_sqlite::SQLiteKeyValueStorage;
 
 fn restore_in_windows(
@@ -78,7 +81,7 @@ fn restoring_event_triggers_checks_names_heads_and_physical_rows_together() {
     for family in Family::ALL {
         let records = session
             .catalog
-            .metadata_with_prefix(&family.prefix())
+            .metadata_with_prefix(&family.prefix::<StoredEventTrigger>())
             .unwrap();
         let [(key, value)] = records.as_slice() else {
             panic!("expected exactly one stored record")

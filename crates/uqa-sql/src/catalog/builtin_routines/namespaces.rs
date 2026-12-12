@@ -8,7 +8,8 @@
 
 use super::BuiltinRoutineCatalogEntry;
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+catalog_routines! {
+    @TemporarySchema
     BuiltinRoutineCatalogEntry {
         oid: 2854,
         name: "pg_my_temp_schema",
@@ -24,6 +25,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_my_temp_schema",
     },
+    @OtherTemporarySchema
     BuiltinRoutineCatalogEntry {
         oid: 2855,
         name: "pg_is_other_temp_schema",
@@ -39,4 +41,4 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_is_other_temp_schema",
     },
-];
+}

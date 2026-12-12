@@ -256,6 +256,9 @@ pub(super) fn object(
             )
         }
         Target::Schema(name) => schema(context.catalog, name),
+        Target::Statistics(name) if context.command == super::AnnotationCommand::Comment => {
+            statistics(context.catalog, name)
+        }
         Target::Collation(name) if context.command == super::AnnotationCommand::Comment => {
             collation(context.catalog, name)
         }
@@ -321,6 +324,31 @@ pub(super) fn object(
 
 fn missing(state: &str, kind: &str, name: &str) -> SQLError {
     error(state, format!("{kind} \"{name}\" does not exist"))
+}
+
+fn statistics(context: &CatalogContext<'_>, name: &[String]) -> Result<AnnotatedObject, SQLError> {
+    use uqa_sql::catalog::named_definitions::StoredDefinition;
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let kind = projection::NamespacedObject::Statistics;
+    let oid = kind.require_oid(context, name, &control)?;
+    let catalog = context.catalog_read_view();
+    let (identity, row) = catalog
+        .snapshot()
+        .definitions
+        .statistics_objects
+        .by_oid(oid)
+        .ok_or_else(|| kind.missing(name, &control))?;
+    let mut object = AnnotatedObject::new(
+        uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS,
+        i64::from(oid),
+        "statistics object",
+        &name.join("."),
+        row.owner.oid,
+    )?;
+    if row.is_temporary(identity) {
+        object.persistence = RelationPersistence::Temporary;
+    }
+    Ok(object)
 }
 
 fn collation(context: &CatalogContext<'_>, name: &[String]) -> Result<AnnotatedObject, SQLError> {

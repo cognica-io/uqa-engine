@@ -105,6 +105,7 @@ pub(super) struct CatalogObjects {
     namespaces: BTreeMap<String, u32>,
     members: BTreeMap<(u32, u32), MemberObject>,
     roles: BTreeMap<u32, String>,
+    pub(super) statistics: BTreeMap<u32, RelationIdentity>,
     pub(super) collations: uqa_core::memory::RetainedValue<
         uqa_sql::catalog::collations::registry::CollationDefinitions,
     >,
@@ -138,6 +139,13 @@ impl CatalogObjects {
             ..Self::default()
         };
         objects.collect_namespaces(catalog);
+        for (name, row) in catalog.snapshot().definitions.statistics_objects.iter() {
+            objects.statistics.insert(row.oid.get(), name.clone());
+            objects.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS,
+                row.oid.get(),
+            ));
+        }
         objects.collect_text_search(catalog);
         for &oid in catalog.snapshot().definitions.large_objects.keys() {
             objects.unpin(ObjectAddress::whole(

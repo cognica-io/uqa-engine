@@ -33,6 +33,11 @@ impl DurableCatalogState {
             Some(registry),
             uqa_sql::catalog::events::EventTriggers::capture,
         )?;
+        self.statistics_objects = CatalogCell::capture_source(
+            self.statistics_objects.snapshot(),
+            Some(registry),
+            uqa_sql::catalog::statistics::StatisticsObjects::capture,
+        )?;
         self.sql_user_functions = CatalogCell::capture_source(
             self.sql_user_functions.snapshot(),
             Some(registry),

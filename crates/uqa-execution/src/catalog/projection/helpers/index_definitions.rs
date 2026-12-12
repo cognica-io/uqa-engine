@@ -106,14 +106,24 @@ pub fn index_key_definition(
     match key {
         uqa_sql::ast::IndexKey::Column(name) => Ok(quote_ident(name)),
         uqa_sql::ast::IndexKey::Expression(expression) => {
-            let sql = super::super::view_definition::stored_expression_definition(
-                output, catalog, resolution, expression, pretty,
-            )?;
-            if super::super::view_definition::stored_expression_prints_as_call(expression) {
-                Ok(sql)
-            } else {
-                Ok(format!("({sql})"))
-            }
+            expression_key_definition(output, catalog, resolution, expression, pretty)
         }
+    }
+}
+
+pub(in crate::catalog::projection) fn expression_key_definition(
+    output: Option<&dyn uqa_sql::expr::EngineHook>,
+    catalog: &crate::catalog::CatalogReadView,
+    resolution: &crate::catalog::RelationNameResolution,
+    expression: &uqa_sql::ast::Expr,
+    pretty: bool,
+) -> Result<String, SQLError> {
+    let sql = super::super::view_definition::stored_expression_definition(
+        output, catalog, resolution, expression, pretty,
+    )?;
+    if super::super::view_definition::stored_expression_prints_as_call(expression) {
+        Ok(sql)
+    } else {
+        Ok(format!("({sql})"))
     }
 }

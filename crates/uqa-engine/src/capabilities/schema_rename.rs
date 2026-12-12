@@ -42,6 +42,7 @@ impl Engine {
         SchemaRenameContext {
             tuples: self.schema_lock_context(),
             text_search: self.text_search_context(),
+            statistics: self.statistics_context(),
             collations: self.collation_context(),
             writer: self,
             refresh: self,

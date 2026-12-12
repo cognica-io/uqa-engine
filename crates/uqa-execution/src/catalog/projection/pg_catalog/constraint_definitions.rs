@@ -233,7 +233,7 @@ const fn foreign_key_action(action: ForeignKeyAction) -> Option<&'static str> {
 }
 
 /// `generate_relation_name`: a relation the search path finds by its bare name prints unqualified.
-fn relation_display_name(
+pub(super) fn relation_display_name(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     schema: &str,

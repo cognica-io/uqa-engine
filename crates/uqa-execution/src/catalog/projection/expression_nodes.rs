@@ -27,6 +27,25 @@ thread_local! {
     pub(crate) static EXPRESSION_ENCODINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+pub(super) fn encode_list<'a>(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    columns: &[ColumnDef],
+    expressions: impl Iterator<Item = &'a Expr>,
+) -> Result<uqa_core::Value, SQLError> {
+    let schema = ColumnTypeSchema::new(columns);
+    let fields = expressions
+        .map(|expr| {
+            encode_with_schema(context, catalog, &schema, None, expr, None).map(Field::from)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(if fields.is_empty() {
+        uqa_core::Value::Null
+    } else {
+        uqa_core::Value::Str(Field::List(fields).to_string())
+    })
+}
+
 pub(super) fn encode(
     context: &CatalogContext<'_>,
     catalog: &CatalogReadView,

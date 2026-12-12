@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Immutable index-expression binding in the indexed table's declared row type.
+//! Bind index and statistics expressions against the declared row type. Only indexes require immutable expressions.
 
 use super::{generated::bind_schema_column_references, SchemaExpressionCatalog};
 use crate::plan::ExpressionPlan;
@@ -17,7 +17,7 @@ pub fn prepare_index_expression(
     table: &str,
     expression: &mut Expr,
 ) -> Result<ColumnType, SQLError> {
-    let ty = bind_index_expression(engine, binding, table, expression, false)?;
+    let ty = bind_key_expression(engine, binding, table, expression, ExpressionSite::IndexKey)?;
     let natural = plan_index_expression(engine, table, expression, false)?;
     index_key_collation(engine, ty.as_ref(), natural, None, None)?;
     if let Some(ty) = ty {
@@ -47,7 +47,13 @@ pub(super) fn bind_index_predicate(
     table: &str,
     expression: &mut Expr,
 ) -> Result<(), SQLError> {
-    match bind_index_expression(engine, binding, table, expression, true)? {
+    match bind_key_expression(
+        engine,
+        binding,
+        table,
+        expression,
+        ExpressionSite::IndexPredicate,
+    )? {
         Some(ref ty) if crate::type_resolution::base_type(ty) == &ColumnType::Boolean => Ok(()),
         None => {
             if let Expr::Literal(value) = expression {
@@ -61,40 +67,51 @@ pub(super) fn bind_index_predicate(
     }
 }
 
-pub(super) fn bind_index_expression(
+pub(super) enum ExpressionSite<'a> {
+    IndexKey,
+    IndexPredicate,
+    Statistics(&'a [crate::ast::ColumnDef]),
+}
+
+pub(super) fn bind_key_expression(
     engine: &dyn SchemaExpressionCatalog,
     binding: &BindingContext<'_>,
     table: &str,
     expression: &mut Expr,
-    predicate: bool,
+    site: ExpressionSite<'_>,
 ) -> Result<Option<ColumnType>, SQLError> {
-    let context = if predicate {
-        "index predicate"
-    } else {
-        "index expression"
+    let context = match site {
+        ExpressionSite::IndexKey => "index expression",
+        ExpressionSite::IndexPredicate => "index predicate",
+        ExpressionSite::Statistics(_) => "statistics expression",
     };
     let mut plan = ExpressionPlan::lower(expression.clone());
     if !plan.subqueries.is_empty() {
-        return Err(index_error(
+        return Err(expression_error(
             "0A000",
             format!("cannot use subquery in {context}"),
         ));
     }
     if crate::semantics::aggregates::contains_aggregate(engine, &plan.scalar) {
-        return Err(index_error(
+        return Err(expression_error(
             "42803",
             format!("aggregate functions are not allowed in {context}s"),
         ));
     }
     if crate::semantics::windows::expr_has_window(&plan.scalar) {
-        return Err(index_error(
+        return Err(expression_error(
             "42P20",
             format!("window functions are not allowed in {context}s"),
         ));
     }
-    let columns = engine
-        .schema_expression_columns(table)?
-        .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
+    let columns = match site {
+        ExpressionSite::Statistics(columns) => std::borrow::Cow::Borrowed(columns),
+        ExpressionSite::IndexKey | ExpressionSite::IndexPredicate => std::borrow::Cow::Owned(
+            engine
+                .schema_expression_columns(table)?
+                .ok_or_else(|| SQLError::UnknownTable(table.into()))?,
+        ),
+    };
     let relation =
         uqa_core::RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
     *expression = super::expressions::bind_relation_row_references(
@@ -108,7 +125,17 @@ pub(super) fn bind_index_expression(
     bind_schema_column_references(expression, table);
     plan.scalar = ExpressionPlan::lower(expression.clone()).scalar;
     let row_type = crate::FunctionTypeResolver::resolve_type_name(engine, table)?;
-    let schema = row_schema(table, &columns, row_type.as_ref())?;
+    let schema = match site {
+        ExpressionSite::Statistics(_) => super::constraints::row_policy_schema_with_control(
+            &relation.name,
+            &columns,
+            row_type.as_ref(),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?,
+        ExpressionSite::IndexKey | ExpressionSite::IndexPredicate => {
+            row_schema(table, &columns, row_type.as_ref())?
+        }
+    };
     if crate::semantics::sets::validation::expression_may_return_set(
         engine,
         engine,
@@ -116,7 +143,7 @@ pub(super) fn bind_index_expression(
         &schema,
         &[],
     )? {
-        return Err(index_error(
+        return Err(expression_error(
             "0A000",
             format!("set-returning functions are not allowed in {context}s"),
         ));
@@ -131,6 +158,17 @@ pub(super) fn bind_index_expression(
     )?;
     let sites = crate::binding::syntax_sites::expression_syntax_sites(&lowered, &plan)?;
     crate::catalog::stored_ast::bind_stored_expression_sites(expression, &sites)?;
+    // Bare literals retain their source type until the key selects an
+    // operator class. A predicate supplies its own Boolean context.
+    if matches!(
+        site,
+        ExpressionSite::IndexKey | ExpressionSite::Statistics(_)
+    ) && crate::type_resolution::is_unknown_literal(&lowered.scalar)
+    {
+        return Ok(Some(ColumnType::Pseudo(
+            crate::ast::ExpressionPseudoType::Unknown,
+        )));
+    }
     Ok(ty)
 }
 
@@ -148,7 +186,7 @@ pub(super) fn plan_index_expression(
     let planned = engine.plan_schema_expression(expression, &schema)?;
     if !planned.immutable {
         let context = if predicate { "predicate" } else { "expression" };
-        return Err(index_error(
+        return Err(expression_error(
             "42P17",
             format!("functions in index {context} must be marked IMMUTABLE"),
         ));
@@ -179,7 +217,7 @@ fn index_key_collation(
     Ok(oid)
 }
 
-fn index_error(sqlstate: &str, message: String) -> SQLError {
+fn expression_error(sqlstate: &str, message: String) -> SQLError {
     SQLError::Routine {
         sqlstate: sqlstate.into(),
         message,

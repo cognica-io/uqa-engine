@@ -117,6 +117,9 @@ fn remove_object(
                 cascade: false,
             })?;
         }
+        CatalogObject::Statistics(oid) => {
+            crate::catalog::statistics::remove(context.statistics, *oid)?;
+        }
         CatalogObject::Collation(oid) => {
             crate::catalog::collations::remove(context.collations, *oid)?;
         }

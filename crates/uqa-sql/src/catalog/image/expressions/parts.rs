@@ -13,6 +13,7 @@ impl<'a> DefinitionImageReader<'a> {
     pub(super) fn advance(&mut self, frame: Frame<'a>) -> Result<(), SQLError> {
         match frame {
             Frame::Plan(frame) => self.plan_part(frame)?,
+            Frame::NextStatisticsObject => self.next_statistics_object()?,
             Frame::NextView => self.next_view()?,
             Frame::NextRuleRelation => self.next_rule_relation()?,
             Frame::NextRule => self.next_rule()?,

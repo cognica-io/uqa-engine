@@ -390,6 +390,9 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
+        VirtualRelation::PgStatisticExt => {
+            pg_catalog::extended_statistics::rows(context, catalog, request)?
+        }
         VirtualRelation::PgStatistic => {
             pg_catalog::statistics::build_pg_statistic(context, catalog, resolution)?
         }
@@ -455,6 +458,7 @@ mod output;
 pub use output::CatalogOutput;
 mod partitioning;
 mod pg_catalog;
+pub(crate) use pg_catalog::extended_statistics::statistics_value;
 pub(crate) use pg_catalog::visit_table_constraint_tuples;
 #[cfg(test)]
 pub(crate) use pg_catalog::TYPE_PROJECTION_BUILDS;
@@ -743,6 +747,7 @@ pub use partitioning::{
 pub use regtypes::relation_oid::lookup_regclass_oid;
 
 pub use helpers::views::view_columns_for;
+pub(crate) use helpers::views::view_schema_columns;
 
 pub(crate) use pg_catalog::legacy_index_relations;
 pub use pg_catalog::pg_get_constraintdef_value;

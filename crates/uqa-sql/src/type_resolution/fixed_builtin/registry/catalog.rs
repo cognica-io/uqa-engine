@@ -29,7 +29,7 @@ macro_rules! declaration {
     ($variant:ident, $operation:expr) => {
         declaration!(@entry $operation.entry(), FunctionDispatch::$variant($operation))
     };
-    (@entry $entry:expr, $dispatch:expr) => {{
+    (@entry $entry:expr $(, $dispatch:expr)?) => {{
         const ENTRY: BuiltinRoutineCatalogEntry = $entry;
         const INPUTS: &[i64] = ENTRY.argument_types;
         Declaration {
@@ -43,7 +43,7 @@ macro_rules! declaration {
                         &ENTRY.argument_names[..ENTRY.argument_names.len().min(INPUTS.len())],
                         routine_type(ENTRY.return_type),
                     )
-                    .with_dispatch($dispatch)
+                    $(.with_dispatch($dispatch))?
                     .with_catalog_oid(ENTRY.identity().nonzero_oid())]
                 });
                 overloads!(&*SIGNATURES, 1)
@@ -51,7 +51,13 @@ macro_rules! declaration {
         }
     }};
 }
+use crate::catalog::builtin_routines::definitions;
+
 pub(super) const DECLARATIONS: &[Declaration] = &[
+    declaration!(@entry definitions::STATISTICS_DEFINITION),
+    declaration!(@entry definitions::STATISTICS_COLUMNS),
+    declaration!(@entry definitions::STATISTICS_EXPRESSIONS),
+    declaration!(@entry definitions::STATISTICS_VISIBLE),
     declaration!(LockObservation, LockObservation::Locks),
     declaration!(LockObservation, LockObservation::WaitEvents),
     declaration!(LockObservation, LockObservation::MultiXactMembers),

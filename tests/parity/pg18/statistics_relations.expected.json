@@ -1,0 +1,520 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA st_k",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ns"
+    },
+    {
+      "sql": "CREATE TABLE st_k.t(a int, b int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE INDEX t_ix ON st_k.t(a,b)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "idx"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.ix ON a,b FROM st_k.t_ix",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot define statistics for relation \"t_ix\"",
+        "detail": "This operation is not supported for indexes.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ix"
+    },
+    {
+      "sql": "CREATE TYPE st_k.p AS (a int,b int)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ct"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.ct ON a,b FROM st_k.p",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot define statistics for relation \"p\"",
+        "detail": "This operation is not supported for composite types.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW st_k.mv AS SELECT a,b FROM st_k.t",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mv"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.mx ON a,b FROM st_k.mv",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mat"
+    },
+    {
+      "sql": "CREATE VIEW st_k.v AS SELECT a,b FROM st_k.t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "v"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.vx ON a,n FROM st_k.v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot define statistics for relation \"v\"",
+        "detail": "This operation is not supported for views.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.nx ON a,b FROM st_k.missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"st_k.missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "notfound"
+    },
+    {
+      "sql": "CREATE TABLE st_k.pt(a int, b int) PARTITION BY RANGE(a)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pt"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.px ON a,b FROM st_k.pt",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part"
+    },
+    {
+      "sql": "CREATE FOREIGN DATA WRAPPER stat_plain",
+      "command_tags": [
+        "CREATE FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "wrapper"
+    },
+    {
+      "sql": "CREATE SERVER stat_server FOREIGN DATA WRAPPER stat_plain",
+      "command_tags": [
+        "CREATE SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "server"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE st_k.ft (a int, b int) SERVER stat_server",
+      "command_tags": [
+        "CREATE FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "foreign_table"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.fx ON a, (b+1) FROM st_k.ft",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "foreign_stat"
+    },
+    {
+      "sql": "CREATE STATISTICS st_k.me ON (b+1) FROM st_k.mv",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mat_expr"
+    },
+    {
+      "sql": "ALTER FOREIGN TABLE st_k.ft RENAME COLUMN b TO beta",
+      "command_tags": [
+        "ALTER FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_foreign"
+    },
+    {
+      "sql": "ALTER MATERIALIZED VIEW st_k.mv RENAME COLUMN b TO beta",
+      "command_tags": [
+        "ALTER MATERIALIZED VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_mv"
+    },
+    {
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxnamespace='st_k'::regnamespace ORDER BY stxname",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "fx",
+              "CREATE STATISTICS st_k.fx ON a, (beta + 1) FROM st_k.ft"
+            ],
+            [
+              "me",
+              "CREATE STATISTICS st_k.me ON (beta + 1) FROM st_k.mv"
+            ],
+            [
+              "mx",
+              "CREATE STATISTICS st_k.mx ON a, beta FROM st_k.mv"
+            ],
+            [
+              "px",
+              "CREATE STATISTICS st_k.px ON a, b FROM st_k.pt"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "oids"
+    },
+    {
+      "sql": "DROP FOREIGN TABLE st_k.ft",
+      "command_tags": [
+        "DROP FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_ft"
+    },
+    {
+      "sql": "DROP SERVER stat_server",
+      "command_tags": [
+        "DROP SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_server"
+    },
+    {
+      "sql": "DROP FOREIGN DATA WRAPPER stat_plain",
+      "command_tags": [
+        "DROP FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_wrapper"
+    },
+    {
+      "sql": "DROP TABLE st_k.pt",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_pt"
+    },
+    {
+      "sql": "DROP MATERIALIZED VIEW st_k.mv",
+      "command_tags": [
+        "DROP MATERIALIZED VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_mv"
+    },
+    {
+      "sql": "DROP VIEW st_k.v",
+      "command_tags": [
+        "DROP VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_view"
+    },
+    {
+      "sql": "DROP TYPE st_k.p",
+      "command_tags": [
+        "DROP TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_ct"
+    },
+    {
+      "sql": "DROP TABLE st_k.t",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "DROP SCHEMA st_k",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    }
+  ]
+}

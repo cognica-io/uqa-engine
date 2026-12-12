@@ -206,3 +206,47 @@ impl uqa_execution::catalog::collations::CollationTransactions for Engine {
         self.with_definition_publication(|engine| engine.collation_context().execute(stmt))
     }
 }
+
+impl uqa_execution::catalog::statistics::StatisticsPublication for Engine {
+    fn statistics_objects(&self) -> uqa_sql::catalog::statistics::StatisticsObjects {
+        self.durable.statistics_objects.read().clone()
+    }
+
+    fn statistics_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
+        self.persistent_catalog_session()
+    }
+
+    fn publish_statistics_objects(
+        &self,
+        definitions: uqa_sql::catalog::statistics::StatisticsObjects,
+    ) {
+        *self.durable.statistics_objects.write() = definitions;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl Engine {
+    pub(crate) fn statistics_context(
+        &self,
+    ) -> uqa_execution::catalog::statistics::StatisticsContext<'_> {
+        uqa_execution::catalog::statistics::StatisticsContext {
+            authority: self.table_privilege_context(),
+            creation: self.relation_creation_context(),
+            schema: self,
+            bindings: self,
+            relations: self,
+            locks: self,
+            writer: self,
+            publication: self,
+            deletion: self,
+            notices: self,
+            cancellation: &self.runtime.cancellation,
+        }
+    }
+}
+
+impl uqa_execution::catalog::statistics::StatisticsTransactions for Engine {
+    fn execute_statistics(&self, statement: &uqa_sql::ast::StatisticsStmt) -> Result<(), SQLError> {
+        self.with_definition_publication(|engine| engine.statistics_context().execute(statement))
+    }
+}

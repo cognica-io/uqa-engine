@@ -19,7 +19,8 @@ use uqa_execution::{
         security::parameters::ParameterGrantInput,
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
-        security_labels::SecurityLabelInput, text_search::persistence::TextSearchCatalogInput,
+        security_labels::SecurityLabelInput, statistics::persistence::StatisticsCatalogInput,
+        text_search::persistence::TextSearchCatalogInput,
         transforms::persistence::TransformCatalogInput,
     },
     routines::{
@@ -67,6 +68,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     EventTriggers {
         input: EventTriggerCatalogInput,
+        domains: DomainRestoreState,
+    },
+    StatisticsObjects {
+        input: StatisticsCatalogInput,
         domains: DomainRestoreState,
     },
     TextSearchDefinitions {
@@ -264,6 +269,31 @@ impl PersistentAuthorityInput {
             .write()
             .replace_durable(triggers);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = StatisticsCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.statistics_objects.read().budget(),
+            control,
+        )?;
+        Ok(Self::StatisticsObjects { input, domains })
+    }
+
+    fn read_statistics_objects(
+        mut input: StatisticsCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(statistics) = input.advance(1)? else {
+            return Ok(Self::StatisticsObjects { input, domains });
+        };
+        engine
+            .durable
+            .statistics_objects
+            .write()
+            .replace_durable(statistics);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let input = TextSearchCatalogInput::new(
             Arc::clone(catalog),
             limits,
@@ -420,6 +450,9 @@ impl PersistentAuthorityInput {
             }
             Self::EventTriggers { input, domains } => {
                 Self::read_event_triggers(input, domains, engine, limits, control)?
+            }
+            Self::StatisticsObjects { input, domains } => {
+                Self::read_statistics_objects(input, domains, engine, limits, control)?
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?

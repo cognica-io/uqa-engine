@@ -19,16 +19,6 @@ fn query_table_snapshot_error(error: SQLError) -> StorageBackendError {
 }
 
 impl Engine {
-    pub(crate) fn rewrite_relation_rename_dependents(
-        &self,
-        from: &RelationIdentity,
-        to: &RelationIdentity,
-    ) -> StorageBackendResult<()> {
-        uqa_execution::schema::relation_alteration::rewrite_relation_rename_dependents(
-            self, from, to,
-        )
-    }
-
     pub(crate) fn relation_lookup_candidates(
         &self,
         name: &str,

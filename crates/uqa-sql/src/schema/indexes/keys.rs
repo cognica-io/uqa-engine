@@ -116,12 +116,12 @@ fn bind_index_keys(
             let IndexKey::Expression(expression) = key else {
                 return Ok(None);
             };
-            let ty = super::bind_index_expression(
+            let ty = super::bind_key_expression(
                 context.catalog,
                 context.binding,
                 &statement.table,
                 expression,
-                false,
+                super::ExpressionSite::IndexKey,
             )?;
             if let Some(ty) = ty {
                 return Ok(Some(ty));
@@ -223,7 +223,7 @@ fn finish_index_keys(
                 if btree {
                     require_default_btree_operator_class(&ty)?;
                 }
-                if let Some(name) = index_expression_column(expression, &ty, &definitions) {
+                if let Some(name) = expression_column(expression, &ty, &definitions) {
                     *key = IndexKey::Column(name);
                 }
                 types.push(ty);
@@ -234,7 +234,7 @@ fn finish_index_keys(
     Ok(types)
 }
 
-fn index_expression_column(
+pub(in crate::schema) fn expression_column(
     expression: &Expr,
     ty: &ColumnType,
     definitions: &[crate::ast::ColumnDef],

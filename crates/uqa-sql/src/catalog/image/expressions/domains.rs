@@ -6,16 +6,13 @@
 
 //! Domain images borrow one immutable catalog and retain every original declaration field.
 
-use super::{DefinitionImageReader, Field, Fields, Frame, State};
+use super::{DefinitionImageReader, Frame};
 use crate::{
     ast::ConstraintCatalogIdentity,
     catalog::{domain::StoredDomain, type_definitions::CapturedTypeDefinitions},
     SQLError,
 };
-use uqa_core::{
-    memory::{BudgetedVec, MemoryBudget},
-    CancellationToken,
-};
+use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 impl CapturedTypeDefinitions<StoredDomain> {
     /// Emit native domain definitions from this captured root. Temporary definitions are already excluded by capture; names, evaluated constants, constraints and authority are never rebound or executed.
@@ -24,27 +21,15 @@ impl CapturedTypeDefinitions<StoredDomain> {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        cancellation.check()?;
-        let mut fields = Fields::new();
-        fields.scalar(*b"UQADOM01");
-        fields.count(self.len());
-        Ok(DefinitionImageReader {
-            first: Some(Frame::NextDomain),
-            statement_expressions: false,
-            routines: None,
-            rules: None,
-            rule_entries: None,
-            domains: Some(self.iter()),
-            views: None,
-            frames: BudgetedVec::new(memory),
-            fields,
-            field: Field::Bytes(&[]),
-            offset: 0,
-            child: None,
+        let mut reader = DefinitionImageReader::start(
+            Frame::NextDomain,
+            *b"UQADOM01",
+            self.len(),
             memory,
             cancellation,
-            state: State::Active,
-        })
+        )?;
+        reader.domains = Some(self.iter());
+        Ok(reader)
     }
 }
 

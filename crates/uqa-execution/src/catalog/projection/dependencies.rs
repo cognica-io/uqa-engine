@@ -28,6 +28,7 @@ mod relations;
 mod routines;
 mod rows;
 mod shared;
+mod statistics;
 mod text_search;
 mod types;
 
@@ -82,6 +83,7 @@ impl CatalogDependencies {
         builder.record_constraints()?;
         builder.record_defaults()?;
         builder.record_indexes()?;
+        builder.record_statistics()?;
         builder.record_routines()?;
         builder.record_triggers()?;
         builder.record_event_triggers();

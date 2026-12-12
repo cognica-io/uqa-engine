@@ -700,6 +700,41 @@ pub enum MergeWhenPlan {
     },
 }
 
+// Keep the plan name with the variant that owns it. Different payloads
+// for the same command can declare a shared display name without changing
+// their distinct wire variants.
+macro_rules! command_plans {
+    (
+        $(#[$outer:meta])*
+        pub enum CommandPlan {
+            $(
+                $(#[$attr:meta])*
+                $variant:ident $(($payload:ty))? $({$($fields:tt)*})? $(=> $command:ident)?,
+            )*
+        }
+    ) => {
+        $(#[$outer])*
+        pub enum CommandPlan {
+            $(
+                $(#[$attr])*
+                $variant $(($payload))? $({$($fields)*})?,
+            )*
+        }
+
+        impl CommandPlan {
+            #[must_use]
+            pub fn name(&self) -> &'static str {
+                match self {
+                    $(Self::$variant { .. } => command_plans!(@name $variant $(=> $command)?),)*
+                }
+            }
+        }
+    };
+    (@name $variant:ident => $command:ident) => { stringify!($command) };
+    (@name $variant:ident) => { stringify!($variant) };
+}
+
+command_plans! {
 /// Non-query statement plans. Mutations own physical sources and scalar IR;
 /// query-bearing catalog commands own explicit query children. Typed DDL and
 /// procedural payloads contain catalog data, never a second SQL dispatcher.
@@ -916,11 +951,13 @@ pub enum CommandPlan {
     EventTrigger(crate::ast::EventTriggerStmt),
     ReassignOwned(crate::ast::ReassignOwnedStmt),
     /// Explicit relation, inheritance and column selections for one ANALYZE command.
-    AnalyzeTargets(Vec<crate::ast::VacuumTarget>),
+    AnalyzeTargets(Vec<crate::ast::VacuumTarget>) => Analyze,
     AnalyzeWithOptions {
         targets: Vec<crate::ast::VacuumTarget>,
         skip_locked: bool,
-    },
+    } => Analyze,
+    Statistics(crate::ast::StatisticsStmt),
+}
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

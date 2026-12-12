@@ -184,6 +184,7 @@ impl Statement {
             | Self::CreateTransform(_)
             | Self::TextSearch(_)
             | Self::Collation(_)
+            | Self::Statistics(_)
             | Self::EventTrigger(_)
             | Self::DropTransform(_)
             | Self::SecurityLabel(_)

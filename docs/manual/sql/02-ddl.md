@@ -915,6 +915,41 @@ SELECT a = 7 AND b = 3 AS original_inputs_preserved FROM rewrite_pair;
 
 The role active at `CREATE TABLE` owns the ordinary table. ALTER requires the current role to be a superuser or to inherit the table owner, while DROP also permits the owning role of the containing schema. `ALTER TABLE name OWNER TO role` requires an existing target role; an actual change also requires a SET-enabled path to it and target-role `CREATE` on the containing schema unless the caller is a superuser. An unchanged owner skips the SET and CREATE checks but still requires table-owner authority. Owner transfer preserves relation and storage identities, rewrites owned serial and identity sequence ownership, updates table and index `pg_class.relowner` plus `pg_tables.tableowner`, blocks removal of dependent roles, and follows transaction, savepoint, temporary-table, cross-engine refresh, and durable-reopen lifecycle. Table ACLs and owner checks on the remaining relation-administration paths outside this standalone-index boundary are still open compatibility bugs.
 
+## Extended statistics definitions
+
+```text
+CREATE STATISTICS [ IF NOT EXISTS ] [ name ] [ ( kind [, ...] ) ]
+    ON key [, ...] FROM relation;
+ALTER STATISTICS [ IF EXISTS ] name SET STATISTICS { integer | DEFAULT };
+ALTER STATISTICS name RENAME TO new_name;
+ALTER STATISTICS name SET SCHEMA schema_name;
+ALTER STATISTICS name OWNER TO role;
+COMMENT ON STATISTICS name IS { 'text' | NULL };
+DROP STATISTICS [ IF EXISTS ] name [, ...] [ CASCADE | RESTRICT ];
+```
+
+Specify a table, partitioned table, materialized view or foreign table. Each key is a column, a function call or a parenthesized expression. Supply up to eight keys. For two or more keys the available kinds are `ndistinct`, `dependencies` and `mcv`. Omitting the list selects all three. A single expression takes no kind list. An omitted object name is generated in the relation's schema.
+
+The commands return a completion tag. Each definition has one row in `pg_catalog.pg_statistic_ext`. The columns are `oid oid`, `stxrelid oid`, `stxname name`, `stxnamespace oid`, `stxowner oid`, `stxkeys int2vector`, `stxstattarget smallint`, `stxkind "char"[]` and `stxexprs pg_node_tree`. Column numbers appear in attribute order, followed in the reconstructed definition by expressions in declaration order. The kind codes are `d` for distinct counts, `f` for functional dependencies, `m` for most common values and `e` for expression statistics.
+
+Pass the object OID to `pg_get_statisticsobjdef` for the full definition or `pg_get_statisticsobjdef_columns` for its key list. Both return `text`. `pg_get_statisticsobjdef_expressions` returns a `text[]` of the expressions or NULL for column-only keys. `pg_statistics_obj_is_visible` returns a Boolean indicating whether the search path selects that object by name.
+
+Creation requires ownership of the relation and permission to create objects in the statistics object's schema. The statistics object has its own owner. Renaming a referenced column preserves its attribute number and updates dependent expressions. Dropping a referenced column removes the statistics object. Setting the target to `DEFAULT` or `-1` stores NULL.
+
+A single column raises `42P17` and duplicate keys raise `42701`. System columns and virtual generated columns raise `0A000`. A target below `-1` raises `22023`. A target above 10,000 is reduced to 10,000 with a warning.
+
+```sql execute
+CREATE TABLE district_sales (region integer, district integer, total integer);
+CREATE STATISTICS sales_by_area (dependencies, ndistinct)
+    ON region, district FROM district_sales;
+ALTER STATISTICS sales_by_area SET STATISTICS 200;
+SELECT pg_get_statisticsobjdef(oid), stxstattarget
+FROM pg_catalog.pg_statistic_ext
+WHERE stxrelid = 'district_sales'::regclass;
+DROP STATISTICS sales_by_area;
+DROP TABLE district_sales;
+```
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

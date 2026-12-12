@@ -658,7 +658,10 @@ pub(crate) fn constraint_index_oid(
         if let Some(key) =
             uqa_sql::catalog::index::system::SystemKey::named(&constraint.schema, &constraint.name)
         {
-            if constraint.catalog_oid == Some(key.constraint_oid) {
+            if key
+                .constraint
+                .is_some_and(|kind| constraint.catalog_oid == Some(kind.oid()))
+            {
                 return key.index_oid;
             }
         }

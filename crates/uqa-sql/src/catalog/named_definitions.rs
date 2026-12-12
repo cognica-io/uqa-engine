@@ -277,6 +277,12 @@ impl<K: Ord, T> DefinitionRegistry<K, T> {
         matches!((self.get(name), other.get(name)), (Some(left), Some(right)) if std::ptr::eq(left, right))
     }
 
+    /// A catalog refresh replaces only this root. Session-local entries
+    /// remain visible to normal queries and are outside the restored image.
+    pub fn durable_entries(&self) -> impl Iterator<Item = (&K, &T)> {
+        self.durable.iter().map(|(key, entry)| (key, &**entry))
+    }
+
     pub fn iter(&self) -> DefinitionIter<'_, K, T> {
         DefinitionIter {
             durable: self.durable.iter().peekable(),

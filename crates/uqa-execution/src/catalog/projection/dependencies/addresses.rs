@@ -82,6 +82,7 @@ pub enum CatalogObject {
     Transform(uqa_sql::catalog::transforms::TransformKey),
     TextSearch(ObjectAddress),
     Collation(u32),
+    Statistics(u32),
     LargeObject(u32),
     DefaultACL(uqa_sql::catalog::security::default_acl::DefaultACLKey),
     UserMapping {
@@ -115,6 +116,11 @@ impl CatalogObjects {
     /// The object `address` names; `None` for one that does not exist or is not a user object.
     pub(super) fn catalog_object(&self, address: ObjectAddress) -> Option<CatalogObject> {
         match address.class_id {
+            uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS
+                if address.sub_id == 0 && self.is_unpinned(address) =>
+            {
+                Some(CatalogObject::Statistics(address.object_id))
+            }
             uqa_sql::catalog::dependencies::COLLATION_CLASS
                 if address.sub_id == 0 && self.is_unpinned(address) =>
             {

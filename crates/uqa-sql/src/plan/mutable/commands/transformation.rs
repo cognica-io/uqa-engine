@@ -744,6 +744,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)
         | CommandPlan::Collation(_)
+        | CommandPlan::Statistics(_)
         | CommandPlan::EventTrigger(_)
         | CommandPlan::DropTransform(_)
         | CommandPlan::SecurityLabel(_)

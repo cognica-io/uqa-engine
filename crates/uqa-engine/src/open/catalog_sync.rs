@@ -301,6 +301,13 @@ impl Engine {
                 &snapshot.event_triggers,
             )?,
         );
+        snapshot.statistics_objects = CatalogGeneration::new(
+            uqa_execution::catalog::statistics::persistence::merge_private(
+                catalog,
+                &current.statistics_objects,
+                &snapshot.statistics_objects,
+            )?,
+        );
         snapshot.collation_definitions =
             CatalogGeneration::new(uqa_execution::catalog::collations::merge_private(
                 catalog,

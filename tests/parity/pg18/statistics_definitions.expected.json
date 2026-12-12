@@ -1,0 +1,1175 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA sx",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_schema"
+    },
+    {
+      "sql": "CREATE TABLE sx.events (id integer PRIMARY KEY, a integer, b integer, category text, flag boolean)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_table"
+    },
+    {
+      "sql": "CREATE TABLE sx.empty (a integer, b integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_empty"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.no_table ON a, b FROM sx.missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"sx.missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_name"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.no_attr ON a, x FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"x\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_column"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.bad_kind (distinct_count) ON a, b FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized statistics kind \"distinct_count\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_kind"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.dup_kind (mcv, mcv) ON a, b FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "duplicate_kind"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.single ON a FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P17",
+        "message": "extended statistics require at least 2 columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "one_column"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.single ON (a) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P17",
+        "message": "extended statistics require at least 2 columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "one_parenthesized"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.single_kind (dependencies) ON (a + b) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "when building statistics on a single expression, statistics kinds may not be specified",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "one_expression_kind"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.rep ON b, a, b FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "duplicate column name in statistics definition",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeated_column"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.exprs ON (a + b), (a + b) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "duplicate expression in statistics definition",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "repeated_expression"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.sys ON a, xmin FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "statistics creation on system columns is not supported",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "system_column"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.sys_expr ON a, (ctid::text) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "statistics creation on system columns is not supported",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "system_expression"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.agg ON (count(*)) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in statistics expressions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "aggregate_expression"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.subq ON ((SELECT 1)) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot use subquery in statistics expression",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "subquery_expression"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.win ON (row_number() OVER ()) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P20",
+        "message": "window functions are not allowed in statistics expressions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "window_expression"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.srf ON (generate_series(1, b)) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "set-returning functions are not allowed in statistics expressions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "set_expression"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.both ON a, b FROM sx.events, sx.empty",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "only a single relation is allowed in CREATE STATISTICS",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "two_tables"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.wide ON a,b,id,category,flag,(a+b),(b+id),(a+id),(b*b) FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "54011",
+        "message": "cannot have more than 8 columns in statistics",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "many_columns"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.pair ON b,a FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.unpopulated ON a,b FROM sx.empty",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.sums ON (a+b) FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "expr"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.categories (mcv, ndistinct) ON lower(category), (b + a), a FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "CREATE STATISTICS ON id, (a + 1), b FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "implicit_name"
+    },
+    {
+      "sql": "CREATE STATISTICS ON id, (a + 2), b FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "implicit_name_collision"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.pair ON a,b FROM sx.events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "statistics object \"pair\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "CREATE STATISTICS IF NOT EXISTS sx.pair ON a,b FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42710",
+          "message": "statistics object \"pair\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "existing"
+    },
+    {
+      "sql": "SELECT stxname, stxkeys::text, stxkind::text, stxstattarget, stxexprs IS NOT NULL, pg_get_statisticsobjdef(oid), pg_get_statisticsobjdef_columns(oid), pg_get_statisticsobjdef_expressions(oid)::text FROM pg_catalog.pg_statistic_ext WHERE stxnamespace='sx'::regnamespace ORDER BY stxname",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "stxkeys",
+            "stxkind",
+            "stxstattarget",
+            "?column?",
+            "pg_get_statisticsobjdef",
+            "pg_get_statisticsobjdef_columns",
+            "pg_get_statisticsobjdef_expressions"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25,
+            21,
+            16,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "categories",
+              "2",
+              "{d,m,e}",
+              null,
+              "t",
+              "CREATE STATISTICS sx.categories (ndistinct, mcv) ON a, lower(category), (b + a) FROM sx.events",
+              "a, lower(category), (b + a)",
+              "{lower(category),\"(b + a)\"}"
+            ],
+            [
+              "dup_kind",
+              "2 3",
+              "{m}",
+              null,
+              "f",
+              "CREATE STATISTICS sx.dup_kind (mcv) ON a, b FROM sx.events",
+              "a, b",
+              null
+            ],
+            [
+              "events_id_expr_b_stat",
+              "1 3",
+              "{d,f,m,e}",
+              null,
+              "t",
+              "CREATE STATISTICS sx.events_id_expr_b_stat ON id, b, (a + 1) FROM sx.events",
+              "id, b, (a + 1)",
+              "{\"(a + 1)\"}"
+            ],
+            [
+              "events_id_expr_b_stat1",
+              "1 3",
+              "{d,f,m,e}",
+              null,
+              "t",
+              "CREATE STATISTICS sx.events_id_expr_b_stat1 ON id, b, (a + 2) FROM sx.events",
+              "id, b, (a + 2)",
+              "{\"(a + 2)\"}"
+            ],
+            [
+              "pair",
+              "2 3",
+              "{d,f,m}",
+              null,
+              "f",
+              "CREATE STATISTICS sx.pair ON a, b FROM sx.events",
+              "a, b",
+              null
+            ],
+            [
+              "sums",
+              "",
+              "{e}",
+              null,
+              "t",
+              "CREATE STATISTICS sx.sums ON (a + b) FROM sx.events",
+              "(a + b)",
+              "{\"(a + b)\"}"
+            ],
+            [
+              "unpopulated",
+              "1 2",
+              "{d,f,m}",
+              null,
+              "f",
+              "CREATE STATISTICS sx.unpopulated ON a, b FROM sx.empty",
+              "a, b",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "meta"
+    },
+    {
+      "sql": "SELECT pg_get_statisticsobjdef(0), pg_get_statisticsobjdef_columns(0), pg_get_statisticsobjdef_expressions(0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_statisticsobjdef",
+            "pg_get_statisticsobjdef_columns",
+            "pg_get_statisticsobjdef_expressions"
+          ],
+          "type_oids": [
+            25,
+            25,
+            1009
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bad_oid"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 10",
+      "command_tags": [
+        "ALTER STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_ten"
+    },
+    {
+      "sql": "SELECT stxstattarget FROM pg_statistic_ext WHERE stxname='pair'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxstattarget"
+          ],
+          "type_oids": [
+            21
+          ],
+          "rows": [
+            [
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check_ten"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 10001",
+      "command_tags": [
+        "ALTER STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "22023",
+          "message": "lowering statistics target to 10000",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "to_high"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS -2",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "statistics target -2 is too low",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "to_neg"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS DEFAULT",
+      "command_tags": [
+        "ALTER STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_default"
+    },
+    {
+      "sql": "COMMENT ON STATISTICS sx.pair IS 'category pairs'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "comment"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.pair RENAME TO renamed",
+      "command_tags": [
+        "ALTER STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change_name"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.renamed SET SCHEMA public",
+      "command_tags": [
+        "ALTER STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "move"
+    },
+    {
+      "sql": "ALTER TABLE sx.events RENAME COLUMN a TO alpha",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "alter_column"
+    },
+    {
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid),obj_description(oid,'pg_statistic_ext') FROM pg_statistic_ext WHERE stxrelid='sx.events'::regclass ORDER BY stxname",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "pg_get_statisticsobjdef",
+            "obj_description"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "categories",
+              "CREATE STATISTICS sx.categories (ndistinct, mcv) ON alpha, lower(category), (b + alpha) FROM sx.events",
+              null
+            ],
+            [
+              "dup_kind",
+              "CREATE STATISTICS sx.dup_kind (mcv) ON alpha, b FROM sx.events",
+              null
+            ],
+            [
+              "events_id_expr_b_stat",
+              "CREATE STATISTICS sx.events_id_expr_b_stat ON id, b, (alpha + 1) FROM sx.events",
+              null
+            ],
+            [
+              "events_id_expr_b_stat1",
+              "CREATE STATISTICS sx.events_id_expr_b_stat1 ON id, b, (alpha + 2) FROM sx.events",
+              null
+            ],
+            [
+              "renamed",
+              "CREATE STATISTICS public.renamed ON alpha, b FROM sx.events",
+              "category pairs"
+            ],
+            [
+              "sums",
+              "CREATE STATISTICS sx.sums ON (alpha + b) FROM sx.events",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    },
+    {
+      "sql": "ALTER TABLE sx.events DROP COLUMN b",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_column"
+    },
+    {
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='sx.events'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remaining"
+    },
+    {
+      "sql": "DROP STATISTICS public.renamed",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "statistics object \"public.renamed\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_drop"
+    },
+    {
+      "sql": "DROP STATISTICS IF EXISTS public.renamed",
+      "command_tags": [
+        "DROP STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "statistics object \"public.renamed\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "drop_if"
+    },
+    {
+      "sql": "DROP STATISTICS sx.unpopulated",
+      "command_tags": [
+        "DROP STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_empty"
+    },
+    {
+      "sql": "DROP TABLE sx.events, sx.empty",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "DROP SCHEMA sx",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    },
+    {
+      "sql": "CREATE TABLE sx_sort(i integer,j json,k jsonb,x xml,s text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_source"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_j ON i,j FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "column \"j\" cannot be used in statistics because its type json has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_json"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_x ON i,x FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "column \"x\" cannot be used in statistics because its type xml has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_xml"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_k ON i,k FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_jsonb"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_m ON i,(s::json) FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "expression cannot be used in multivariate statistics because its type json has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_multi"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_u ON i,('a') FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "expression cannot be used in multivariate statistics because its type unknown has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_unknown"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_1 ON j FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "column \"j\" cannot be used in statistics because its type json has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_single"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_e ON (s::json) FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_expr"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_s ON i,(j::text) FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_ordered"
+    },
+    {
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='sx_sort'::regclass ORDER BY stxname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "sx_e"
+            ],
+            [
+              "sx_k"
+            ],
+            [
+              "sx_s"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort_present"
+    },
+    {
+      "sql": "CREATE STATISTICS IF NOT EXISTS sx_k ON x,j FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42710",
+          "message": "statistics object \"sx_k\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "sort_duplicate"
+    },
+    {
+      "sql": "DROP TABLE sx_sort",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_drop"
+    },
+    {
+      "sql": "CREATE TABLE sx_ix(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_index_table"
+    },
+    {
+      "sql": "CREATE INDEX ON sx_ix (('a'))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "data type unknown has no default operator class for access method \"btree\"",
+        "detail": null,
+        "hint": "You must specify an operator class for the index or define a default operator class for the data type."
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_index_unknown"
+    },
+    {
+      "sql": "CREATE INDEX ON sx_ix ((NULL))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "data type unknown has no default operator class for access method \"btree\"",
+        "detail": null,
+        "hint": "You must specify an operator class for the index or define a default operator class for the data type."
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_index_null"
+    },
+    {
+      "sql": "CREATE INDEX ON sx_ix (('a'::text))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_index_typed"
+    },
+    {
+      "sql": "DROP TABLE sx_ix",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_index_drop"
+    }
+  ]
+}
