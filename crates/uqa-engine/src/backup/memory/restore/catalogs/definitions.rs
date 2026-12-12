@@ -225,7 +225,7 @@ impl DefinitionInput {
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::EventTriggers(input) => publish!(input, event_triggers, EventTriggers),
             Self::StatisticsObjects(input) => {
-                publish!(input, statistics_objects, StatisticsObjects)
+                publish!(input, statistics_objects, StatisticsObjects);
             }
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {

@@ -12,6 +12,7 @@ use super::{
 };
 use crate::VectorIndexSpec;
 use uqa_execution::catalog::identity::tuple_heap::{RelationTupleAllocator, RelationTupleKind};
+use uqa_execution::schema::relation_alteration::RelationRenameDependencies;
 
 impl Engine {
     /// Append a column to the schema. No data migration is needed because
@@ -211,11 +212,21 @@ impl Engine {
         })
     }
 
-    fn rename_column_key_metadata(
+    fn publish_renamed_column(
+        &self,
         t: &super::TableState,
         from: &str,
         to: &str,
     ) -> StorageBackendResult<()> {
+        let mut columns = t.columns.write();
+        let mut next = columns.clone();
+        uqa_sql::schema::columns::publication::rename_column(&mut next, from, to);
+        columns.publish(next)?;
+        drop(columns);
+        if from != to {
+            let location = self.allocate_relation_tuple(RelationTupleKind::Attribute)?;
+            t.security.write().rename_attribute(from, to, location);
+        }
         let mut hierarchy = t.hierarchy.read().clone();
         uqa_sql::schema::columns::publication::rename_local_column(&mut hierarchy, from, to);
         t.hierarchy.write().publish(hierarchy)?;
@@ -224,6 +235,14 @@ impl Engine {
             from,
             to,
         );
+        {
+            let mut fts = t.fts_fields.write();
+            for f in fts.iter_mut() {
+                if f == from {
+                    *f = to.to_string();
+                }
+            }
+        }
         Ok(())
     }
 
@@ -309,29 +328,13 @@ impl Engine {
             .table_field_analyzers
             .read()
             .with_renamed_field(&table_name, from, to)?;
-        self.statistics_context()
-            .rename_column(t.relation_oids().relation, from, to)
-            .map_err(|error| StorageBackendError::backend("rename statistics column", error))?;
+        let dependencies = self.column_rename_context();
+        dependencies
+            .rewrite_definitions(&table_name, t.relation_oids().relation, from, to)
+            .map_err(|error| StorageBackendError::backend("rewrite column definitions", error))?;
         self.rewrite_column_rename_dependencies(&table_name, from, to)?;
         Self::value_indexes_clear(&t)?;
-        let mut columns = t.columns.write();
-        let mut next = columns.clone();
-        uqa_sql::schema::columns::publication::rename_column(&mut next, from, to);
-        columns.publish(next)?;
-        drop(columns);
-        if from != to {
-            let location = self.allocate_relation_tuple(RelationTupleKind::Attribute)?;
-            t.security.write().rename_attribute(from, to, location);
-        }
-        Self::rename_column_key_metadata(&t, from, to)?;
-        {
-            let mut fts = t.fts_fields.write();
-            for f in fts.iter_mut() {
-                if f == from {
-                    *f = to.to_string();
-                }
-            }
-        }
+        self.publish_renamed_column(&t, from, to)?;
         // Schema rewrites index the renamed source immediately, so its exact revisions must move before the first document write.
         if let Some(binding) = &analyzer_binding {
             binding.install(to, t.inverted_index.write().as_mut())?;
@@ -371,12 +374,11 @@ impl Engine {
             )?;
         }
         let relation = Self::resolved_relation_identity(&table_name)?;
-        self.rewrite_routine_column_references(&relation, from, to)
+        dependencies
+            .rewrite_routines_and_events(&relation, &table_name, from, to)
             .map_err(|error| {
-                StorageBackendError::Other(format!("rewrite routine column references: {error}"))
+                StorageBackendError::backend("rewrite column routines and events", error)
             })?;
-        self.event_lifecycle_context()
-            .rename_event_column_inner(&table_name, from, to)?;
         self.mark_column_stats_dirty(&table_name, &t)?;
         self.refresh_value_indexes_for_table(&table_name)?;
         self.note_prepared_table_change(&t);

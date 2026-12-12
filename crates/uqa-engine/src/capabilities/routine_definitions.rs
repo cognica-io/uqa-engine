@@ -246,19 +246,6 @@ impl Engine {
     ) -> Result<(), SQLError> {
         rewrites::rewrite_routine_relation_references(&self.routine_rewrite_context(), from, to)
     }
-    pub(crate) fn rewrite_routine_column_references(
-        &self,
-        relation: &RelationIdentity,
-        from: &str,
-        to: &str,
-    ) -> Result<(), SQLError> {
-        rewrites::rewrite_routine_column_references(
-            &self.routine_rewrite_context(),
-            relation,
-            from,
-            to,
-        )
-    }
 }
 impl RoutineCompilationSession for Engine {
     fn routine_search_path(&self) -> Vec<String> {

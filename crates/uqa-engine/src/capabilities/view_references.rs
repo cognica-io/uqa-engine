@@ -36,17 +36,4 @@ impl Engine {
     ) -> StorageBackendResult<Vec<String>> {
         view_references::views_depending_on_column(&self.view_reference_context(), table, column)
     }
-    pub(crate) fn rewrite_view_column_references(
-        &self,
-        table: &str,
-        from: &str,
-        to: &str,
-    ) -> StorageBackendResult<()> {
-        view_references::rewrite_view_column_references(
-            &self.view_reference_context(),
-            table,
-            from,
-            to,
-        )
-    }
 }

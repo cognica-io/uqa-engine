@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Renaming a view or foreign table attribute preserves the relation and
+//! Renaming a table, foreign table or view attribute preserves the relation and
 //! row type. Publish dependent definitions in the same write transaction.
 
 use uqa_core::RelationIdentity;
@@ -49,17 +49,42 @@ impl ColumnRenameContext<'_> {
                 crate::storage_errors::storage_error("rename relation attribute", &error)
             })?;
         let canonical = relation.qualified_name();
+        self.rewrite_definitions(&canonical, oids.relation, from, to)?;
+        publish(&canonical, location)?;
+        self.rewrite_routines_and_events(relation, &canonical, from, to)?;
+        self.changes.catalog_registry_changed();
+        self.changes.prepared_relation_changed(relation);
+        crate::schema::composites::values::rebuild_indexes(&self.values, rebuild)
+    }
+
+    /// Bind dependent definitions against the original attribute in this write transaction.
+    pub fn rewrite_definitions(
+        &self,
+        canonical: &str,
+        relation_oid: u32,
+        from: &str,
+        to: &str,
+    ) -> Result<(), SQLError> {
         crate::schema::view_references::rewrite_view_column_references(
             &self.views,
-            &canonical,
+            canonical,
             from,
             to,
         )
         .map_err(|error| {
             uqa_sql::catalog::errors::storage_error("rename dependent view column", &error)
         })?;
-        self.statistics.rename_column(oids.relation, from, to)?;
-        publish(&canonical, location)?;
+        self.statistics.rename_column(relation_oid, from, to)
+    }
+
+    /// Routine and event rewrites use the new published row descriptor.
+    pub fn rewrite_routines_and_events(
+        &self,
+        relation: &RelationIdentity,
+        canonical: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<(), SQLError> {
         crate::routines::rewrites::rewrite_routine_column_references(
             &self.routines,
             relation,
@@ -67,12 +92,7 @@ impl ColumnRenameContext<'_> {
             to,
         )?;
         self.events
-            .rename_event_column_inner(&canonical, from, to)
-            .map_err(|error| {
-                uqa_sql::catalog::errors::storage_error("rename event column", &error)
-            })?;
-        self.changes.catalog_registry_changed();
-        self.changes.prepared_relation_changed(relation);
-        crate::schema::composites::values::rebuild_indexes(&self.values, rebuild)
+            .rename_event_column_inner(canonical, from, to)
+            .map_err(|error| uqa_sql::catalog::errors::storage_error("rename event column", &error))
     }
 }
