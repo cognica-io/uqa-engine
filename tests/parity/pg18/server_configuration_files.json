@@ -387,5 +387,79 @@
       [],
       []
     ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "host all all all ldap ldapurl=https://dir/dc=test\nhost all all all ldap ldapurl=ldap://dir:noport/dc=test\nhost all all all ldap ldapurl=ldap://dir:123456/dc=test\nhost all all all ldap ldapurl=ldapi://dir/dc=example\nhost all all all ldap ldapurl=ldap://dir/\nhost all all all ldap ldapurl=ldap:///dc=abc??sub\nhost all all all ldap ldapurl=LDAP://EXAMPLE.COM/dc=EXAMPLE??one?%28cn%3D%2A%29\nhost all all all ldap ldapurl=ldap://[::1]:1389/dc=test?uid??(sn=foo)\nhost all all all ldap ldapurl=ldap://dir/dc=test??bad\nhost all all all ldap ldapurl=ldap://dir/dc=foo?cn,sn?sub\nhost all all all ldap ldapurl=ldap://dir/dc=abc??base?\nhost all all all ldap ldapurl=ldap://dir/dc=hello%20world?sn\nhost all all all ldap ldapurl=ldap://dir/dc=abc??sub?sn=test?x=test?x=test\nhost all all all ldap ldapurl=ldap://dir/dc=test?sn?sub?(uid=joe)\nhost all all all ldap ldapurl=ldap://dir/dc=test??one\nhost all all all ldap ldapurl=ldap://[missing/dc=test\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":null,"error":"could not parse LDAP URL \"https://dir/dc=test\": Time limit exceeded","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":1,"rule_number":null},
+        {"type":null,"error":"could not parse LDAP URL \"ldap://dir:noport/dc=test\": Compare False","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":2,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=123456","ldapscheme=ldap","ldapbasedn=dc=test"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":3,"rule_number":1},
+        {"type":null,"error":"unsupported LDAP URL scheme: ldapi","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":4,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":5,"rule_number":2},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapport=389","ldapscheme=ldap","ldapbasedn=dc=abc","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":6,"rule_number":3},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=EXAMPLE.COM","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=EXAMPLE","ldapsearchfilter=(cn=*)","ldapscope=1"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":7,"rule_number":4},
+        {"type":null,"error":"cannot use ldapsearchattribute together with ldapsearchfilter","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":8,"rule_number":null},
+        {"type":null,"error":"could not parse LDAP URL \"ldap://dir/dc=test??bad\": Strong(er) authentication required","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":9,"rule_number":null},
+        {"type":null,"error":"authentication option not in name=value format: sn?sub","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=abc"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":11,"rule_number":5},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=hello world","ldapsearchattribute=sn"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":12,"rule_number":6},
+        {"type":null,"error":"could not parse LDAP URL \"ldap://dir/dc=abc??sub?sn=test?x=test?x=test\": Compare False","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":13,"rule_number":null},
+        {"type":null,"error":"cannot use ldapsearchattribute together with ldapsearchfilter","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":14,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=test","ldapscope=1"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":15,"rule_number":7},
+        {"type":null,"error":"could not parse LDAP URL \"ldap://[missing/dc=test\": Compare False","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":16,"rule_number":null}
+      ],
+      []
+    ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "host all all all ldap ldapurl=ldap://dir:0/\nhost all all all ldap ldapurl=ldap://dir:-1/dc=abc\nhost all all all ldap ldapurl=ldap://dir:%31%32%33/dc=abc\nhost all all all ldap ldapurl=ldap://dir:9999999999/\nhost all all all ldap ldapurl=URL:ldaps://dir/dc=abc??subtree\nhost all all all ldap ldapurl=<ldap://dir/dc=abc??ONELEVEL>\nhost all all all ldap ldapurl=<ldap://dir/dc=abc\nhost all all all ldap ldapurl=ldapi://%2Frun%2Fldapi/\nhost all all all ldap ldapurl=pldap://dir/dc=abc\nhost all all all ldap ldapurl=cldap://dir/dc=abc\nhost all all all ldap ldapurl=ldap://[2001:db8::1]:636/dc=hello%2Cdc=org?uid\nhost all all all ldap ldapurl=ldap://dir/base??children\nhost all all all ldap ldapurl=ldap://dir/????\nhost all all all ldap ldapurl=ldap://dir/dc=test?uid%2Ccn\nhost all all all ldap ldapurl=ldap://a%20b/base\nhost all all all ldap ldapurl=ldap://dir/dc=abc??%6Fne\nhost all all all ldap ldapurl=ldap://dir:389??dc=aaaa\nhost all all all ldap ldapurl=ldap://dir/dc=abc???%28sn%3Dtest%29?x-bindname=joe\nhost all all all ldap ldapurl=ldap://dir:65536/dc=%ED%95%9C\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":1,"rule_number":1},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=-1","ldapscheme=ldap","ldapbasedn=dc=abc"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":2,"rule_number":2},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=123","ldapscheme=ldap","ldapbasedn=dc=abc"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":3,"rule_number":3},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=1410065407","ldapscheme=ldap","ldapbasedn="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":4,"rule_number":4},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=636","ldapscheme=ldaps","ldapbasedn=dc=abc","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":5,"rule_number":5},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=abc","ldapscope=1"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":6,"rule_number":6},
+        {"type":null,"error":"could not parse LDAP URL \"<ldap://dir/dc=abc\": Size limit exceeded","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":7,"rule_number":null},
+        {"type":null,"error":"unsupported LDAP URL scheme: ldapi","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":8,"rule_number":null},
+        {"type":null,"error":"unsupported LDAP URL scheme: pldap","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":9,"rule_number":null},
+        {"type":null,"error":"could not parse LDAP URL \"cldap://dir/dc=abc\": Time limit exceeded","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=2001:db8::1","ldapport=636","ldapscheme=ldap","ldapbasedn=dc=hello,dc=org","ldapsearchattribute=uid"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":11,"rule_number":7},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=base","ldapscope=3"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":12,"rule_number":8},
+        {"type":null,"error":"could not parse LDAP URL \"ldap://dir/????\": Referral","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":13,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=test","ldapsearchattribute=uid"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":14,"rule_number":9},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=a b","ldapport=389","ldapscheme=ldap","ldapbasedn=base"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":15,"rule_number":10},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=abc","ldapscope=1"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":16,"rule_number":11},
+        {"type":null,"error":"authentication method \"ldap\" requires argument \"ldapbasedn\", \"ldapprefix\", or \"ldapsuffix\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":17,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=389","ldapscheme=ldap","ldapbasedn=dc=abc","ldapsearchfilter=(sn=test)"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":18,"rule_number":12},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapserver=dir","ldapport=65536","ldapscheme=ldap","ldapbasedn=dc=한"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":19,"rule_number":13}
+      ],
+      []
+    ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "host all all all ldap ldapbasedn=test ldapport=123foo\nhost all all all ldap ldapbasedn=test ldapport=0009\nhost all all all ldap ldapbasedn=test ldapport=-3\nhost all all all ldap ldapbasedn=test ldapport=0x20\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=secret radiusports=12x\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=secret radiusports=0\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapport=123","ldapbasedn=test","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":1,"rule_number":1},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapport=9","ldapbasedn=test","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":2,"rule_number":2},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["ldapport=-3","ldapbasedn=test","ldapscope=2"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"ldap","line_number":3,"rule_number":3},
+        {"type":null,"error":"invalid LDAP port number: \"0x20\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":4,"rule_number":null},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=secret","radiusports=12x"],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":5,"rule_number":4},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":6,"rule_number":5}
+      ],
+      []
+    ]
   }
 ]

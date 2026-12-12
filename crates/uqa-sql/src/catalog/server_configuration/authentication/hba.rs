@@ -135,7 +135,7 @@ fn network(input: &mut Input) -> Result<(Value, Value), String> {
     } else {
         let mask = single(input, "netmask specification", "netmask")?.text;
         let mask = numeric_address(&mask)
-            .ok_or_else(|| format!("invalid IP mask \"{mask}\": Name or service not known"))?;
+            .ok_or_else(|| format!("invalid IP mask \"{mask}\": {}", unknown_address()))?;
         if mask.is_ipv4() != ip.is_ipv4() {
             return Err("IP address and mask do not match".into());
         }
@@ -180,4 +180,24 @@ fn numeric_address(text: &str) -> Option<IpAddr> {
         ip |= part << bits;
         rest = tail;
     }
+}
+
+/// Use the host resolver's diagnostic for an invalid numeric address without sending a DNS request.
+#[cfg(all(unix, not(target_family = "wasm")))]
+#[allow(unsafe_code)]
+fn unknown_address() -> String {
+    // SAFETY: gai_strerror returns a static NUL-terminated message for standard EAI codes.
+    let message = unsafe { libc::gai_strerror(libc::EAI_NONAME) };
+    if message.is_null() {
+        return libc::EAI_NONAME.to_string();
+    }
+    // SAFETY: the pointer is non-null and the message is copied immediately.
+    unsafe { std::ffi::CStr::from_ptr(message) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[cfg(any(not(unix), target_family = "wasm"))]
+fn unknown_address() -> String {
+    "Unknown host".into()
 }

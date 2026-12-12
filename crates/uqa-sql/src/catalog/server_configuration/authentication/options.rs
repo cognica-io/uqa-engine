@@ -6,7 +6,10 @@
 
 //! Authentication syntax resolves method and option names once. Field order follows `pg_hba_file_rules`.
 
+mod ldap;
+
 use super::{hba::Transport, Token};
+use crate::semantics::parameters::units::decimal_integer_prefix;
 use std::collections::BTreeMap;
 
 macro_rules! keywords {
@@ -172,14 +175,13 @@ pub(super) fn parse(
                 }
             }
             Key::LDAPPort => {
-                let port = value
-                    .parse::<i32>()
-                    .ok()
-                    .filter(|&n| n != 0)
-                    .ok_or_else(|| format!("invalid LDAP port number: \"{value}\""))?;
+                let (port, _) = decimal_integer_prefix(value);
+                if port == 0 {
+                    return Err(format!("invalid LDAP port number: \"{value}\""));
+                }
                 parsed.insert(key, port.to_string());
             }
-            Key::LDAPURL => ldap_url(&mut parsed, value)?,
+            Key::LDAPURL => ldap::apply(&mut parsed, value)?,
             Key::LDAPScheme if !matches!(value, "ldap" | "ldaps") => {
                 return Err(format!("invalid ldapscheme value: \"{value}\""))
             }
@@ -264,11 +266,7 @@ fn check_radius(options: &Options) -> Result<bool, String> {
             }
             return Ok(false);
         };
-        if key == Key::RADIUSPorts
-            && list
-                .iter()
-                .any(|port| !port.parse::<i32>().is_ok_and(|p| p != 0))
-        {
+        if key == Key::RADIUSPorts && list.iter().any(|port| decimal_integer_prefix(port).0 == 0) {
             return Ok(false);
         }
         let count = list.len();
@@ -288,60 +286,11 @@ fn check_radius(options: &Options) -> Result<bool, String> {
 enum LDAPScope {
     OneLevel = 1,
     Subtree = 2,
+    Subordinate = 3,
 }
 
 impl LDAPScope {
     fn code(self) -> String {
         (self as i32).to_string()
     }
-}
-
-fn ldap_url(options: &mut Options, url: &str) -> Result<(), String> {
-    let invalid = || format!("could not parse LDAP URL \"{url}\": Time limit exceeded");
-    let (scheme, rest) = url.split_once("://").ok_or_else(invalid)?;
-    let default_port = match scheme {
-        "ldap" => 389,
-        "ldaps" => 636,
-        _ => return Err(invalid()),
-    };
-    let (authority, path) = rest
-        .split_once('/')
-        .map_or((rest, None), |(a, p)| (a, Some(p)));
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if !authority.ends_with(']') => {
-            (host, port.parse::<u16>().map_err(|_| invalid())?)
-        }
-        _ => (authority, default_port),
-    };
-    options.insert(Key::LDAPScheme, scheme.into());
-    if !host.is_empty() {
-        options.insert(Key::LDAPServer, host.trim_matches(['[', ']']).into());
-    }
-    options.insert(Key::LDAPPort, port.to_string());
-    options.remove(&Key::LDAPScope);
-    if let Some(path) = path {
-        let mut parts = path.split('?');
-        options.insert(Key::LDAPBaseDN, parts.next().unwrap_or_default().into());
-        if let Some(attribute) = parts
-            .next()
-            .and_then(|v| v.split(',').next())
-            .filter(|s| !s.is_empty())
-        {
-            options.insert(Key::LDAPAttribute, attribute.into());
-        }
-        match parts.next() {
-            Some("one") => {
-                options.insert(Key::LDAPScope, LDAPScope::OneLevel.code());
-            }
-            Some("sub") => {
-                options.insert(Key::LDAPScope, LDAPScope::Subtree.code());
-            }
-            Some("" | "base") | None => {}
-            _ => return Err(invalid()),
-        }
-        if let Some(filter) = parts.next().filter(|v| !v.is_empty()) {
-            options.insert(Key::LDAPFilter, filter.into());
-        }
-    }
-    Ok(())
 }

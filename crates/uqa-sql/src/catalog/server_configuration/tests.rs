@@ -100,3 +100,32 @@ fn file_roots_and_explicit_empty_directories_belong_to_the_host() {
     assert_eq!(rows[1][4], Value::Str("override".into()));
     assert_eq!(rows[1][5], Value::Bool(true));
 }
+
+#[test]
+fn malformed_authentication_fields_leave_subsequent_records_available() {
+    let mut files = ServerConfigurationFiles::default();
+    files.hba = Some("pg_hba.conf".into());
+    files.insert(
+        "pg_hba.conf",
+        concat!(
+            "host all all 192.0.2.1 bad-mask reject\n",
+            "host all all all ldap ldapurl=ldap://directory/base?%2C\n",
+            "host all all all ldap ldapurl=ldap://directory/base???bad%foo\n",
+            "host all all all reject\n"
+        ),
+    );
+    let config = ServerConfiguration::from_files(&ServerInstallation::default(), &files).unwrap();
+    let rows = config.rows(ConfigurationView::HBAFileRules, |_| false);
+    assert_eq!(rows.indices().len(), 4);
+    for (row, prefix) in rows.iter().zip([
+        "invalid IP mask \"bad-mask\": ",
+        "could not parse LDAP URL",
+        "could not parse LDAP URL",
+    ]) {
+        assert!(
+            matches!(row.last(),Some(Value::Str(error)) if error.starts_with(prefix) && error.len()>prefix.len()),
+            "{row:?}"
+        );
+    }
+    assert_eq!(rows[3].last(), Some(&Value::Null));
+}

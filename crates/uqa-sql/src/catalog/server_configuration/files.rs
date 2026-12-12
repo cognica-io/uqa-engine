@@ -51,9 +51,19 @@ pub(super) struct Source<'a> {
     depth: usize,
 }
 
+/// File names in `PostgreSQL` catalogs and diagnostics always use forward slashes.
+fn file_name(path: &Path) -> String {
+    let name = path.to_string_lossy();
+    if std::path::MAIN_SEPARATOR == '/' {
+        name.into_owned()
+    } else {
+        name.replace(std::path::MAIN_SEPARATOR, "/")
+    }
+}
+
 impl Source<'_> {
     pub(super) fn name(&self) -> String {
-        self.path.to_string_lossy().into_owned()
+        file_name(self.path)
     }
 }
 
@@ -72,8 +82,8 @@ impl IncludeError {
     pub fn settings(&self) -> String {
         match self.failure {
             Failure::Depth => "nesting depth exceeded".into(),
-            Failure::File => format!("could not open file \"{}\"", self.path.display()),
-            Failure::Directory => format!("could not open directory \"{}\"", self.path.display()),
+            Failure::File => format!("could not open file \"{}\"", file_name(&self.path)),
+            Failure::Directory => format!("could not open directory \"{}\"", file_name(&self.path)),
         }
     }
 
@@ -81,7 +91,7 @@ impl IncludeError {
         match self.failure {
             Failure::Depth => format!(
                 "could not open file \"{}\": maximum nesting depth exceeded",
-                self.path.display()
+                file_name(&self.path)
             ),
             Failure::File => format!("{}: No such file or directory", self.settings()),
             Failure::Directory => self.settings(),
@@ -131,7 +141,7 @@ impl ServerConfigurationFiles {
             self.open(&normalize(name), 0).ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::NotFound,
-                    format!("configuration snapshot has no file \"{}\"", name.display()),
+                    format!("configuration snapshot has no file \"{}\"", file_name(name)),
                 )
             })
         })
