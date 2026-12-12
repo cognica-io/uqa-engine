@@ -212,7 +212,7 @@ fn normalized_builtin_volatility(
         return FunctionVolatility::Immutable;
     }
     let lower = super::functions::normalized_builtin_dispatch_name(identity);
-    if builtin_is_volatile(lower) {
+    if builtin_is_volatile(lower, binding) {
         return FunctionVolatility::Volatile;
     }
     if builtin_is_stable(lower) || builtin_overload_is_stable(lower, binding, argument_count) {
@@ -310,13 +310,11 @@ fn builtin_overload_is_stable(
 }
 
 // These built-ins mutate catalog/session state or derive a fresh value on every evaluation.
-fn builtin_is_volatile(name: &str) -> bool {
-    super::large_objects::LargeObjectFunction::named(name).is_some()
+fn builtin_is_volatile(name: &str, binding: Option<&FunctionBinding>) -> bool {
+    super::functions::NativeFunctionEffect::resolve(name, binding).is_some()
         || matches!(
             name,
-            "random"
-            | "setseed"
-            | "set_config"
+            "set_config"
             | "pg_sleep"
             | "pg_sleep_for"
             | "pg_sleep_until"
@@ -326,20 +324,7 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "gen_random_uuid"
             | "uuidv4"
             | "uuidv7"
-            | "create_analyzer"
-            | "drop_analyzer"
-            | "set_table_analyzer"
-            | "graph_create"
-            | "graph_drop"
-            | "create_graph"
-            | "drop_graph"
             | "graph_exists"
-            | "create_vlabel"
-            | "create_elabel"
-            | "drop_label"
-            | "alter_graph"
-            | "cypher"
-            | "deep_learn"
             // Retrieval calibration learns and persists parameters on a
             // cache miss; it therefore is not a read-only scalar operation.
             | "bayesian_match"

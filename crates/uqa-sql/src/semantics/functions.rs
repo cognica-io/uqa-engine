@@ -77,6 +77,55 @@ pub(crate) fn is_pg_catalog_function_name(local: &str) -> bool {
         || is_pg_catalog_function(local)
 }
 
+/// Effects of native functions outside the PostgreSQL procedure tables.
+/// SQL admission and volatility use the same native declarations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum NativeFunctionEffect {
+    Write,
+    Session,
+    Cypher,
+    LargeObject(super::large_objects::LargeObjectFunction),
+}
+
+impl NativeFunctionEffect {
+    pub(super) fn resolve(
+        local: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> Option<Self> {
+        use crate::ast::FunctionDispatch;
+        if let Some(dispatch) = binding.and_then(|binding| binding.dispatch) {
+            return match dispatch {
+                FunctionDispatch::RandomInt4Range
+                | FunctionDispatch::RandomInt8Range
+                | FunctionDispatch::RandomNumericRange => Some(Self::Session),
+                _ => None,
+            };
+        }
+        if let Some(operation) = super::large_objects::LargeObjectFunction::named(local) {
+            return Some(Self::LargeObject(operation));
+        }
+        if matches!(
+            crate::registry::lookup(local),
+            Some(
+                FunctionKind::GraphCreate
+                    | FunctionKind::GraphDrop
+                    | FunctionKind::GraphLabelCreate
+                    | FunctionKind::GraphLabelDrop
+                    | FunctionKind::GraphAlter
+                    | FunctionKind::DeepLearn
+            )
+        ) {
+            return Some(Self::Write);
+        }
+        match local {
+            "create_analyzer" | "drop_analyzer" | "set_table_analyzer" => Some(Self::Write),
+            "cypher" => Some(Self::Cypher),
+            "random" | "setseed" => Some(Self::Session),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) fn lowercase_function_name(name: &str) -> Cow<'_, str> {
     if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
         Cow::Owned(name.to_ascii_lowercase())

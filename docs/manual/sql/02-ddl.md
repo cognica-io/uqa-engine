@@ -980,6 +980,19 @@ DROP PUBLICATION recent_orders;
 DROP TABLE order_events;
 ```
 
+## Replication origins
+
+A replication origin names the source of a change. Use `pg_replication_origin_create` to register a name and obtain its local identifier. `pg_replication_origin_oid` returns the identifier or `NULL` if the name is absent. The shared catalog `pg_catalog.pg_replication_origin` pairs each identifier (`roident`) with its name (`roname`).
+
+```sql execute
+SELECT pg_replication_origin_create('orders_source');
+SELECT roname FROM pg_catalog.pg_replication_origin
+WHERE roident = pg_replication_origin_oid('orders_source');
+SELECT pg_replication_origin_drop('orders_source');
+```
+
+Creation and removal participate in the surrounding transaction. After a drop, the identifier can be assigned to a different origin. Keep the name when referring to the same source across databases. Names can contain up to 512 bytes. The lowercase prefix `pg_` is reserved, as are `any` and `none` in any letter case. A full or incremental restore preserves the names and identifiers at the backup snapshot.
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

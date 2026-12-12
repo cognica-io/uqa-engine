@@ -6,7 +6,6 @@
 
 //! Classify SQL plans by database, session, and transaction effects.
 
-use super::builtin_function_dispatch_name;
 use crate::catalog::languages::RoutineLanguage;
 use crate::{ast::RelationPersistence, catalog::domain::StoredDomain, plan::QueryPlan};
 use crate::{expr::EngineHook, routines::RoutineResolution, SQLError};
@@ -61,21 +60,21 @@ use routines::plpgsql_function_may_mutate_engine;
 
 #[derive(Clone, Copy)]
 struct MutabilityClassification {
-    include_session_mutations: bool,
+    include_permitted_mutations: bool,
     include_transaction_scopes: bool,
 }
 
 impl MutabilityClassification {
     const DATABASE_WRITES: Self = Self {
-        include_session_mutations: false,
+        include_permitted_mutations: false,
         include_transaction_scopes: false,
     };
     const ENGINE_MUTATIONS: Self = Self {
-        include_session_mutations: true,
+        include_permitted_mutations: true,
         include_transaction_scopes: false,
     };
     const STATEMENT_TRANSACTION: Self = Self {
-        include_session_mutations: true,
+        include_permitted_mutations: true,
         include_transaction_scopes: true,
     };
 }
@@ -339,68 +338,69 @@ fn function_may_mutate_engine(
     visiting_routines: &mut BTreeSet<String>,
     classification: MutabilityClassification,
 ) -> Result<bool, SQLError> {
-    let identity = name.to_ascii_lowercase();
-    let dispatch_name = builtin_function_dispatch_name(&identity);
-    let cypher_mutates = if dispatch_name == "cypher" {
-        match args.get(1) {
-            Some(crate::ScalarExpr::Literal(uqa_core::Value::Str(query))) => {
-                (context.graph_effects)(query)?
-            }
-            _ => classification.include_session_mutations,
+    use crate::catalog::builtin_routines::{BackendFunction, CatalogScalar, SequenceFunction};
+
+    let identity = super::functions::lowercase_function_name(name);
+    if binding.is_none_or(|binding| !binding.builtin) {
+        if classification.include_permitted_mutations
+            && sql_routine_may_mutate_engine(
+                context,
+                &identity,
+                binding,
+                visiting_views,
+                visiting_routines,
+                classification,
+            )?
+        {
+            return Ok(true);
         }
-    } else {
-        false
-    };
-    let origin_write = crate::catalog::builtin_routines::BackendFunction::for_call(name, binding)
-        .is_some_and(crate::catalog::builtin_routines::BackendFunction::modifies_origin_catalog);
-    let mutates_database_directly = origin_write
-        || cypher_mutates
-        || matches!(
-            dispatch_name.as_ref(),
-            "create_analyzer"
-                | "drop_analyzer"
-                | "set_table_analyzer"
-                | "graph_create"
-                | "graph_drop"
-                | "create_graph"
-                | "drop_graph"
-                | "create_vlabel"
-                | "create_elabel"
-                | "drop_label"
-                | "alter_graph"
-                | "deep_learn"
-        )
-        || context
+        if binding.is_some_and(|binding| binding.object_id.is_some()) {
+            return Ok(false);
+        }
+        if context
             .catalog
-            .registered_runtime_function_may_mutate_engine(&identity);
-    use crate::catalog::builtin_routines::SequenceFunction;
-    let sequence = SequenceFunction::for_call(name, binding);
-    let writes_sequence = matches!(
-        sequence,
-        Some(SequenceFunction::Next | SequenceFunction::Set)
-    );
-    let temporary_sequence_call =
-        writes_sequence && sequence_function_targets_temporary(context, args)?;
-    let large_object = super::large_objects::LargeObjectFunction::named(&dispatch_name);
-    let builtin_requires_mutating_execution = large_object
-        .is_some_and(|function| function.touches_session_or_database())
-        || matches!(dispatch_name.as_ref(), "random" | "setseed" | "pg_notify")
-        || (writes_sequence && !temporary_sequence_call);
-    let sql_routine_mutates = classification.include_session_mutations
-        && sql_routine_may_mutate_engine(
-            context,
-            &identity,
-            binding,
-            visiting_views,
-            visiting_routines,
-            classification,
-        )?;
-    let requires_transaction =
-        classification.include_transaction_scopes && (large_object.is_some() || sequence.is_some());
-    Ok(mutates_database_directly
-        || requires_transaction
-        || (classification.include_session_mutations
-            && (builtin_requires_mutating_execution || sql_routine_mutates)))
+            .registered_runtime_function_may_mutate_engine(&identity)
+        {
+            return Ok(true);
+        }
+    }
+
+    // A catalog write by a backend routine requires a transaction for rollback.
+    // SQL read-only admission checks command targets independently.
+    if let Some(operation) = BackendFunction::for_call(name, binding) {
+        return Ok(
+            classification.include_permitted_mutations && operation.modifies_origin_catalog()
+        );
+    }
+    if let Some(operation) = CatalogScalar::for_call(name, binding) {
+        return Ok(classification.include_permitted_mutations && operation == CatalogScalar::Notify);
+    }
+    if let Some(sequence) = SequenceFunction::for_call(name, binding) {
+        let writes = matches!(sequence, SequenceFunction::Next | SequenceFunction::Set);
+        let persistent = writes && !sequence_function_targets_temporary(context, args)?;
+        return Ok(classification.include_transaction_scopes
+            || (classification.include_permitted_mutations && persistent));
+    }
+
+    use super::functions::NativeFunctionEffect;
+    let local = super::functions::normalized_builtin_dispatch_name(&identity);
+    if let Some(effect) = NativeFunctionEffect::resolve(local, binding) {
+        return match effect {
+            NativeFunctionEffect::Write => Ok(true),
+            NativeFunctionEffect::Session => Ok(classification.include_permitted_mutations),
+            NativeFunctionEffect::LargeObject(operation) => Ok(classification
+                .include_transaction_scopes
+                || (classification.include_permitted_mutations
+                    && operation.touches_session_or_database())),
+            NativeFunctionEffect::Cypher => match args.get(1) {
+                Some(crate::ScalarExpr::Literal(uqa_core::Value::Str(query))) => {
+                    (context.graph_effects)(query)
+                }
+                _ => Ok(classification.include_permitted_mutations),
+            },
+        };
+    }
+    Ok(false)
 }
 
 fn sequence_function_targets_temporary(
@@ -542,7 +542,7 @@ fn query_source_may_mutate_engine(
                 classification,
             )?,
             crate::plan::CTEPlanBody::Command(command) => {
-                classification.include_session_mutations
+                classification.include_permitted_mutations
                     || classification.include_transaction_scopes
                     || command_may_write_database(context, command)?
             }
