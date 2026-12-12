@@ -112,6 +112,91 @@ pub fn exprs_match_with_control(
                 expr: b, ty: bt, ..
             },
         ) => at == bt && exprs_match_with_control(a, b, control)?,
+        _ => conditional_matches(lhs, rhs, control)?,
+    })
+}
+
+fn optional(
+    left: Option<&ScalarExpr>,
+    right: Option<&ScalarExpr>,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    match (left, right) {
+        (None, None) => Ok(true),
+        (Some(a), Some(b)) => exprs_match_with_control(a, b, control),
+        _ => Ok(false),
+    }
+}
+
+fn conditional_matches(
+    lhs: &ScalarExpr,
+    rhs: &ScalarExpr,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    use ScalarExpr::{Between, Case, InList, IsNull};
+    Ok(match (lhs, rhs) {
+        (
+            IsNull {
+                expr: a,
+                negated: an,
+            },
+            IsNull {
+                expr: b,
+                negated: bn,
+            },
+        ) => an == bn && exprs_match_with_control(a, b, control)?,
+        (
+            Between {
+                expr: a,
+                low: al,
+                high: ah,
+            },
+            Between {
+                expr: b,
+                low: bl,
+                high: bh,
+            },
+        ) => {
+            exprs_match_with_control(a, b, control)?
+                && exprs_match_with_control(al, bl, control)?
+                && exprs_match_with_control(ah, bh, control)?
+        }
+        (
+            InList {
+                expr: a,
+                list: al,
+                negated: an,
+            },
+            InList {
+                expr: b,
+                list: bl,
+                negated: bn,
+            },
+        ) => an == bn && exprs_match_with_control(a, b, control)? && sequence(al, bl, control)?,
+        (
+            Case {
+                base: a,
+                when: aw,
+                else_branch: ae,
+            },
+            Case {
+                base: b,
+                when: bw,
+                else_branch: be,
+            },
+        ) => {
+            if aw.len() != bw.len() || !optional(a.as_deref(), b.as_deref(), control)? {
+                return Ok(false);
+            }
+            for ((ac, av), (bc, bv)) in aw.iter().zip(bw) {
+                if !exprs_match_with_control(ac, bc, control)?
+                    || !exprs_match_with_control(av, bv, control)?
+                {
+                    return Ok(false);
+                }
+            }
+            optional(ae.as_deref(), be.as_deref(), control)?
+        }
         _ => false,
     })
 }
@@ -177,11 +262,7 @@ fn function_exprs_match(
             return Ok(false);
         }
     }
-    match (af.as_deref(), bf.as_deref()) {
-        (None, None) => Ok(true),
-        (Some(left), Some(right)) => exprs_match_with_control(left, right, control),
-        _ => Ok(false),
-    }
+    optional(af.as_deref(), bf.as_deref(), control)
 }
 
 fn typed_literals_match(lhs: &ScalarExpr, rhs: &ScalarExpr) -> bool {
