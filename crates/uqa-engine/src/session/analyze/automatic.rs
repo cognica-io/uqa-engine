@@ -35,6 +35,7 @@ struct AutomaticAnalysis {
     sampled_at: Option<u64>,
     row_count: u64,
     statistics: uqa_planner::ColumnStatistics,
+    extended: Option<uqa_execution::catalog::statistics::analyze::ExtendedAnalysis>,
 }
 
 fn automatic_column(ty: &ColumnType) -> bool {
@@ -122,7 +123,7 @@ impl Engine {
         let members = self
             .hierarchy_scan_tables(name, true)
             .map_err(|error| StorageBackendError::backend("automatic ANALYZE sources", error))?;
-        let (statistics, row_count) = self.collect_table_analyze_statistics(
+        let (statistics, row_count, extended) = self.collect_table_analyze_statistics(
             name,
             &members,
             &columns,
@@ -139,6 +140,7 @@ impl Engine {
             sampled_at,
             row_count,
             statistics,
+            extended,
         })
         .map(Some)
     }
@@ -270,6 +272,7 @@ impl Engine {
             };
             Self::persist_column_stats_rows(catalog, name, table.object_id(), &merged_statistics)?;
             published.save(catalog, name)?;
+            engine.publish_extended(analysis.extended)?;
             engine.retain_statistics_sample(name, table.object_id(), analysis.data_generations);
             *table.column_stats.write() = merged_statistics;
             *table.column_stats_loaded.write() = true;

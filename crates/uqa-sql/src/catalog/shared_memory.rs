@@ -6,8 +6,8 @@
 
 //! The shared memory views project the OUT parameters of their `PostgreSQL` catalog functions.
 
-use super::lock_observation::fields::record;
-pub use super::lock_observation::fields::Fields;
+use super::record_function::fields::record;
+pub use super::record_function::fields::Fields;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedMemoryView {

@@ -121,7 +121,9 @@ impl Encoder<'_, '_> {
             (ColumnType::Real, Value::Float(value)) => self.write(&(*value as f32).to_be_bytes()),
             (ColumnType::DoublePrecision, Value::Float(value)) => self.write(&value.to_be_bytes()),
             (ColumnType::Numeric { .. }, Value::Decimal(value)) => self.numeric(value),
-            (ColumnType::Bytea, Value::Bytes(value)) => self.write(value),
+            (ColumnType::Bytea | ColumnType::Statistics(_), Value::Bytes(value)) => {
+                self.write(value)
+            }
             (ColumnType::TupleIdentifier, Value::TupleIdentifier(value)) => {
                 self.write(&value.to_be_bytes())
             }

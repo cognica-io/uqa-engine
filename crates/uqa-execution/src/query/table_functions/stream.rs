@@ -20,7 +20,7 @@ use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
-use uqa_sql::catalog::lock_observation::LockObservation;
+use uqa_sql::catalog::record_function::CatalogRecord;
 use uqa_sql::SQLError;
 
 /// Build a table-function result as a fallible owned row stream. Built-in cardinality-producing functions are evaluated lazily; registered/user functions keep their existing vector-valued API and are adapted at this explicit extension boundary. A correlated lateral caller supplies its physical outer row so function arguments are evaluated in the same scope used during binding.
@@ -124,7 +124,7 @@ fn streaming_builtin<'a>(
     if call.binding.is_some_and(|binding| !binding.builtin) {
         return Ok(None);
     }
-    if let Some(operation) = LockObservation::for_call(call.name, call.binding) {
+    if let Some(operation) = CatalogRecord::for_call(call.name, call.binding) {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             operation.identity().name,
         )));
@@ -161,7 +161,7 @@ fn builtin_columns(
     include_ordinality: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
-    let width = match LockObservation::for_call(call.name, call.binding) {
+    let width = match CatalogRecord::for_call(call.name, call.binding) {
         Some(operation) => Some(operation.output_names().len()),
         None => match lower {
             "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
@@ -288,10 +288,10 @@ fn stream_catalog_overload(
     }
     let call = TableFunctionCall { binding, ..call };
     let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
-    if let Some(uqa_sql::ast::FunctionDispatch::LockObservation(operation)) =
+    if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {
-        let rows = lock_observation_rows(context, operation, &call_args, &names.control)?;
+        let rows = record_function_rows(context, operation, &call_args, &names.control)?;
         return Ok(TableFunctionRows::new(columns, rows));
     }
     let evaluated = if uqa_sql::semantics::is_tsvector_unnest(binding) {
@@ -316,44 +316,42 @@ fn stream_catalog_overload(
     Ok(TableFunctionRows::new(columns, rows))
 }
 
-fn lock_observation_rows(
+fn record_function_rows(
     context: &TableFunctionContext<'_>,
-    operation: LockObservation,
+    operation: CatalogRecord,
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::operators::OperandType;
     use uqa_sql::catalog::server_configuration::ConfigurationView;
     match (operation, arguments) {
-        (LockObservation::Config, []) => context
+        (CatalogRecord::Config, []) => context
             .session
             .configuration_rows(ConfigurationView::Build, control),
-        (LockObservation::FileSettings, []) => context
+        (CatalogRecord::FileSettings, []) => context
             .session
             .configuration_rows(ConfigurationView::FileSettings, control),
-        (LockObservation::HBAFileRules, []) => context
+        (CatalogRecord::HBAFileRules, []) => context
             .session
             .configuration_rows(ConfigurationView::HBAFileRules, control),
-        (LockObservation::IdentFileMappings, []) => context
+        (CatalogRecord::IdentFileMappings, []) => context
             .session
             .configuration_rows(ConfigurationView::IdentFileMappings, control),
-        (LockObservation::BackendMemoryContexts, []) => {
-            context.session.backend_memory_rows(control)
-        }
-        (LockObservation::ActiveIO, []) => context.session.active_io_rows(control),
-        (LockObservation::SharedMemoryAllocations, []) => context.session.shared_memory_rows(
+        (CatalogRecord::BackendMemoryContexts, []) => context.session.backend_memory_rows(control),
+        (CatalogRecord::ActiveIO, []) => context.session.active_io_rows(control),
+        (CatalogRecord::SharedMemoryAllocations, []) => context.session.shared_memory_rows(
             uqa_sql::catalog::shared_memory::SharedMemoryView::Allocations,
             control,
         ),
-        (LockObservation::SharedMemoryAllocationsNUMA, []) => context.session.shared_memory_rows(
+        (CatalogRecord::SharedMemoryAllocationsNUMA, []) => context.session.shared_memory_rows(
             uqa_sql::catalog::shared_memory::SharedMemoryView::NUMA,
             control,
         ),
-        (LockObservation::Locks, []) => context.session.lock_status_rows(),
-        (LockObservation::Activity, [(_, Value::Null)]) => {
+        (CatalogRecord::Locks, []) => context.session.lock_status_rows(),
+        (CatalogRecord::Activity, [(_, Value::Null)]) => {
             context.session.backend_activity_rows(None)
         }
-        (LockObservation::Activity, [(_, value)]) => {
+        (CatalogRecord::Activity, [(_, value)]) => {
             let pid = uqa_sql::expr::cast_value_from_with_control(
                 value,
                 OperandType::Int4.catalog_name(),
@@ -371,16 +369,20 @@ fn lock_observation_rows(
                 .session
                 .backend_activity_rows((pid != -1).then_some(pid))
         }
-        (LockObservation::WaitEvents, []) => Ok(crate::catalog::projection::wait_events::stream()),
-        (LockObservation::Progress, [(_, Value::Str(command))]) => {
+        (CatalogRecord::WaitEvents, []) => Ok(crate::catalog::projection::wait_events::stream()),
+        (CatalogRecord::Progress, [(_, Value::Str(command))]) => {
             context.session.backend_progress_rows(
                 uqa_sql::catalog::backend_progress::ProgressCommand::parse(command)?,
             )
         }
-        (LockObservation::MultiXactMembers | LockObservation::Progress, [(_, Value::Null)]) => {
-            Ok(crate::SQLRowStream::new(std::iter::empty()))
+        (CatalogRecord::MCVListItems, [(_, Value::Bytes(bytes))]) => {
+            mcv_items(context, bytes, control)
         }
-        (LockObservation::MultiXactMembers, [(_, value)]) => {
+        (
+            CatalogRecord::MCVListItems | CatalogRecord::MultiXactMembers | CatalogRecord::Progress,
+            [(_, Value::Null)],
+        ) => Ok(crate::SQLRowStream::new(std::iter::empty())),
+        (CatalogRecord::MultiXactMembers, [(_, value)]) => {
             multi_xact_members(context, value, control)
         }
         _ => Err(uqa_sql::expr::unknown_function_error(
@@ -388,6 +390,41 @@ fn lock_observation_rows(
             arguments,
         )),
     }
+}
+
+/// Output functions can consult the statement catalog only while the call
+/// owns it. Retain the formatted values until the row stream closes.
+fn mcv_items(
+    context: &TableFunctionContext<'_>,
+    bytes: &[u8],
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    let catalog = uqa_sql::expr::EngineValueCatalog(context.eval_hook);
+    let list = uqa_sql::catalog::statistics::data::common::CommonList::read(
+        bytes,
+        Some(&catalog),
+        *control,
+    )?;
+    let mut rows = uqa_core::memory::ProductionVec::new(*control);
+    rows.reserve(list.len())?;
+    for index in 0..list.len() {
+        rows.push_produced(list.projected_item(index, Some(&catalog), *control)?)?;
+    }
+    let (rows, memory) = rows.finish()?.into_parts();
+    Ok(crate::SQLRowStream::new(rows.into_iter().enumerate().map(
+        move |(index, [values, nulls, frequency, base])| {
+            let _retained = &memory;
+            let position = i64::try_from(index)
+                .map_err(|_| SQLError::Internal("MCV item index overflow".into()))?;
+            Ok(crate::PhysicalRow::from_values(vec![
+                Value::Int(position),
+                values,
+                nulls,
+                frequency,
+                base,
+            ]))
+        },
+    )))
 }
 
 fn multi_xact_members(

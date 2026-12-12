@@ -7,7 +7,7 @@
 //! Publish the tuple counts of new and rebuilt indexes in their DDL transaction.
 
 use super::{Engine, RelationIdentity, StorageBackendError, StorageBackendResult};
-use uqa_execution::maintenance::analyze::indexes::LocalSample;
+use uqa_execution::maintenance::analyze::sample::AnalyzeSample;
 use uqa_planner::cardinality::IndexColumnStatistics;
 use uqa_storage::ValueIndexKey;
 
@@ -102,7 +102,11 @@ impl Engine {
                             &error,
                         )
                     })?;
-                    index.matching_rows(LocalSample::All(&snapshot), expressions, &reads)?
+                    index.matching_rows(
+                        AnalyzeSample::All(std::slice::from_ref(&snapshot)),
+                        expressions,
+                        &reads,
+                    )?
                 }
             } else {
                 table_rows

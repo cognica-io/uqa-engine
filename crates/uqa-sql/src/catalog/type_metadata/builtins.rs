@@ -34,6 +34,18 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::Xml, "xml"),
     (ColumnType::TsVector, "tsvector"),
     (ColumnType::PgNodeTree, "pg_node_tree"),
+    (
+        ColumnType::Statistics(crate::ast::StatisticsKind::NDistinct),
+        crate::ast::StatisticsKind::NDistinct.type_name(),
+    ),
+    (
+        ColumnType::Statistics(crate::ast::StatisticsKind::Dependencies),
+        crate::ast::StatisticsKind::Dependencies.type_name(),
+    ),
+    (
+        ColumnType::Statistics(crate::ast::StatisticsKind::MCV),
+        crate::ast::StatisticsKind::MCV.type_name(),
+    ),
     (ColumnType::Real, "float4"),
     (ColumnType::DoublePrecision, "float8"),
     (

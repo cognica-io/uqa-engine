@@ -6,8 +6,10 @@
 
 //! Resolve analysis targets, retain their logical locks and recheck identities after waits.
 
+pub mod extended;
 pub mod indexes;
 pub mod reservoir;
+pub mod sample;
 pub mod values;
 
 use uqa_sql::{

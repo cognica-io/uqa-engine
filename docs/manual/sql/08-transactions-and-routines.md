@@ -96,6 +96,8 @@ FROM pg_catalog.pg_stat_progress_copy;
 
 `pg_catalog.pg_stat_progress_analyze` shows the table and phase of a running `ANALYZE`. A row appears after the command locks its target and disappears when the command finishes or is cancelled. An ordinary inheritance parent is sampled first on its own. While the command waits for a child, it reports `acquiring inherited sample rows` and retains the block counts from the local sample. A partitioned parent proceeds directly to the inherited sample. The block counters describe the relation being sampled, and the child counters cover the tables that have storage. The same session privileges and statistics snapshot rules as for COPY apply.
 
+During `computing extended statistics`, `ext_stats_total` counts the statistics objects on the target table and `ext_stats_computed` counts the objects computed for the current sample. A disabled object or an object missing a required column can leave the computed count below the total.
+
 During `computing statistics`, a full-table `ANALYZE` evaluates index expressions on its local sample. For a partial index, only rows that satisfy its predicate contribute. The resulting distributions appear under the index name in `pg_stats` and under the index OID in `pg_statistic`. Naming individual table columns in `ANALYZE` preserves the index’s expression distributions. After `ALTER TABLE index_name RENAME COLUMN old_name TO new_name`, `pg_stats` shows the existing distribution under the new column name.
 
 ```sql execute

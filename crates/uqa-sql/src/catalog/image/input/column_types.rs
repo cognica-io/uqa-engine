@@ -88,6 +88,15 @@ impl Fields<'_> {
             TypeTag::Regrole => ColumnType::Regrole,
             TypeTag::Regtype => ColumnType::Regtype,
             TypeTag::PgNodeTree => ColumnType::PgNodeTree,
+            TypeTag::Statistics => {
+                let [code] = self.binary.array().await?;
+                ColumnType::Statistics(
+                    crate::ast::StatisticsKind::ALL
+                        .into_iter()
+                        .find(|kind| kind.code() == char::from(code))
+                        .ok_or_else(|| invalid("statistics data type"))?,
+                )
+            }
             TypeTag::ACLItem => ColumnType::ACLItem,
             TypeTag::Int2Vector => ColumnType::Int2Vector,
             TypeTag::OidVector => ColumnType::OidVector,

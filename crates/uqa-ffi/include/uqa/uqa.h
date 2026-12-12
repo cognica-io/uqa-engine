@@ -227,6 +227,9 @@ typedef struct uqa_container_anchor {
 #define UQA_TYPE_CID UINT32_C(52)
 #define UQA_TYPE_TID UINT32_C(53)
 #define UQA_TYPE_INET UINT32_C(54)
+#define UQA_TYPE_PG_NDISTINCT UINT32_C(55)
+#define UQA_TYPE_PG_DEPENDENCIES UINT32_C(56)
+#define UQA_TYPE_PG_MCV_LIST UINT32_C(57)
 
 #define UQA_CAP_NORI (UINT64_C(1) << 0)
 #define UQA_CAP_KUROMOJI (UINT64_C(1) << 1)
@@ -639,6 +642,8 @@ UQA_API uqa_status UQA_CALL uqa_value_get_uuid_bytes(uqa_value_view value, uqa_b
 UQA_API uqa_status UQA_CALL uqa_value_get_uuid(uqa_value_view value, uqa_string_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_bit(uqa_value_view value, uqa_bits_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_varbit(uqa_value_view value, uqa_bits_view *out);
+/* Borrow the BYTEA payload or the binary send representation of a
+ * PG_NDISTINCT, PG_DEPENDENCIES or PG_MCV_LIST value. */
 UQA_API uqa_status UQA_CALL uqa_value_get_bytes(uqa_value_view value, uqa_bytes_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_text(
     uqa_value_view value, uqa_string_view *out);

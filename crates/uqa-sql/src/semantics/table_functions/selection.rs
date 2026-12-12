@@ -64,7 +64,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
 ) -> Result<Produced<Vec<BuiltinFunctionOverload>>, SQLError> {
     control.check()?;
     let mut output = ProductionVec::new(*control);
-    if crate::catalog::lock_observation::LockObservation::lookup(name).is_some()
+    if crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
         || matches!(
             name,
             "generate_series"

@@ -95,7 +95,7 @@ pub(in crate::catalog::projection) fn rows(
             ),
         ]));
     }
-    for routine in uqa_sql::catalog::lock_observation::LockObservation::ALL {
+    for routine in uqa_sql::catalog::record_function::CatalogRecord::ALL {
         if let Some(acl) = routine.bootstrap_execute_acl() {
             out.push(row([
                 ("objoid", int_value(i64::from(routine.identity().oid))),

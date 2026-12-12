@@ -14,12 +14,31 @@ use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{ColumnType, CompositeTypeReference},
     catalog::relation_oids::RelationCatalogOids,
-    expr::composites::{CompositeAttribute, CompositeTypeDescriptor},
+    expr::composites::CompositeTypeDescriptor,
     SQLError,
 };
 
 mod production;
 pub use production::{descriptor_input, descriptor_with_control};
+
+// Catalog relations have fixed identities. Their live columns are produced
+// from the same descriptors as pg_class, pg_type and pg_attribute.
+struct CatalogRow {
+    identity: RelationIdentity,
+    descriptor: &'static uqa_sql::catalog::SystemCatalogDescriptor,
+}
+
+static CATALOG_ROWS: std::sync::LazyLock<Vec<CatalogRow>> = std::sync::LazyLock::new(|| {
+    uqa_sql::catalog::catalog_descriptors()
+        .map(|descriptor| {
+            let relation = descriptor.relation;
+            CatalogRow {
+                identity: RelationIdentity::new(relation.namespace(), relation.name()),
+                descriptor,
+            }
+        })
+        .collect()
+});
 
 fn definitions(
     catalog: &CatalogReadView,
@@ -54,6 +73,11 @@ fn definitions(
                         table.row_type_array_name.as_deref(),
                     )
                 }),
+        )
+        .chain(
+            CATALOG_ROWS
+                .iter()
+                .map(|row| (&row.identity, row.descriptor.relation_oids(), None)),
         )
 }
 
@@ -250,105 +274,21 @@ fn descriptor_in(
     catalog: &CatalogReadView,
     oid: u32,
 ) -> Result<Option<Arc<CompositeTypeDescriptor>>, SQLError> {
-    let Some((identity, oids, _)) =
-        definitions(catalog).find(|(_, oids, _)| oids.row_type == Some(oid))
-    else {
-        return Ok(None);
-    };
-    let snapshot = catalog.snapshot();
-    let dropped =
-        snapshot
-            .tables
-            .get(identity)
-            .map(|table| table.dropped_attributes.as_slice())
-            .or_else(|| {
-                snapshot
-                    .definitions
-                    .foreign_tables
-                    .get(identity)
-                    .map(|table| table.dropped_attributes.as_slice())
-            })
-            .unwrap_or_default()
-            .iter()
-            .map(|attribute| {
-                Ok(uqa_sql::expr::composites::DroppedCompositeAttribute {
-                    number: attribute.number,
-                    length: attribute.type_length,
-                    alignment: attribute.alignment.as_bytes().first().copied().ok_or_else(
-                        || SQLError::Internal("dropped attribute has no physical alignment".into()),
-                    )?,
-                })
-            })
-            .collect::<Result<_, SQLError>>()?;
-    let declared = snapshot
-        .tables
-        .get(identity)
-        .map(|table| table.columns.as_slice())
-        .or_else(|| {
-            snapshot
-                .definitions
-                .foreign_tables
-                .get(identity)
-                .map(|table| table.columns.as_slice())
-        });
-    let columns = if let Some(columns) = declared {
-        columns
-            .iter()
-            .map(|column| {
-                (
-                    column.name.clone(),
-                    column.ty.clone(),
-                    column.attribute_number,
-                    column.collation_oid,
-                )
-            })
-            .collect::<Vec<_>>()
-    } else if let Some(view) = snapshot.definitions.views.get(identity) {
-        let schema = context.stored_view_schema_with_catalog(
-            view,
-            catalog.clone(),
-            context.session.relation_name_resolution(),
-        )?;
-        schema
-            .columns()
-            .iter()
-            .cloned()
-            .zip(
-                schema
-                    .column_types()
-                    .iter()
-                    .map(|ty| ty.clone().unwrap_or(ColumnType::Text)),
-            )
-            .enumerate()
-            .map(|(index, (name, ty))| (name, ty, None, schema.column_collation(index)))
-            .collect()
-    } else {
-        return Ok(None);
-    };
-    let attributes = columns
-        .into_iter()
-        .enumerate()
-        .map(|(index, (name, ty, number, collation_oid))| {
-            Ok(CompositeAttribute {
-                collation_oid,
-                name,
-                ty,
-                number: if let Some(number) = number {
-                    number
-                } else {
-                    i16::try_from(index + 1).map_err(|_| {
-                        SQLError::Internal("relation row type has too many attributes".into())
-                    })?
-                },
-            })
-        })
-        .collect::<Result<_, SQLError>>()?;
-    Ok(Some(Arc::new(CompositeTypeDescriptor {
-        dropped,
-        type_oid: oid,
-        relation_oid: oids.relation,
-        attributes,
-    })))
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let descriptor = crate::catalog::selection_work::inline(production::produce(
+        context,
+        catalog,
+        oid,
+        &control,
+        &mut (),
+    ))?;
+    Ok(descriptor.map(|value| {
+        Arc::new(
+            value
+                .into_uncontrolled()
+                .expect("ordinary relation descriptor"),
+        )
+    }))
 }
 
 /// Live field positions of a named row type, including stable table numbers and a view's fixed public output positions.
@@ -364,6 +304,18 @@ pub(crate) fn attribute_numbers(
             .live_attributes()
             .map(|attribute| attribute.number)
             .collect());
+    }
+    if let Some(row) = CATALOG_ROWS
+        .iter()
+        .find(|row| row.descriptor.row_type == reference.oid)
+    {
+        let names = row
+            .descriptor
+            .relation
+            .column_names_with_control(&uqa_core::memory::ProductionControl::uncontrolled())?;
+        return (0..names.len())
+            .map(uqa_sql::catalog::relation_attributes::consecutive_number)
+            .collect();
     }
     let identity = RelationIdentity::new(&reference.schema, &reference.name);
     let snapshot = catalog.snapshot();

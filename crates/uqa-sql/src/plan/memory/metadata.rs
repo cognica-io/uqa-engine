@@ -231,6 +231,7 @@ impl ObserveAllocations for ColumnType {
             Self::Regrole => {}
             Self::Regtype => {}
             Self::PgNodeTree => {}
+            Self::Statistics(_) => {}
             Self::ACLItem => {}
             Self::Int2Vector => {}
             Self::OidVector => {}

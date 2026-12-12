@@ -17,7 +17,7 @@ mod bit_string;
 mod compression;
 pub(crate) mod encoding;
 mod fixed;
-pub(in crate::expr) mod inline;
+pub(crate) mod inline;
 mod malformed;
 mod records;
 
@@ -309,15 +309,22 @@ fn read_payload(
     catalog: Option<&dyn super::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    if crate::catalog::type_metadata::builtin_array_element(oid).is_some() {
+    let builtin = crate::catalog::type_metadata::builtin_scalar_type(oid);
+    if matches!(builtin, Some(crate::ColumnType::AnyArray))
+        || crate::catalog::type_metadata::builtin_array_element(oid).is_some()
+    {
         return arrays::read(bytes, catalog, control);
     }
-    if let Some(ty @ (crate::ColumnType::Range(_) | crate::ColumnType::Multirange(_))) =
-        crate::catalog::type_metadata::builtin_scalar_type(oid)
-    {
+    if let Some(crate::ColumnType::Bytea | crate::ColumnType::Statistics(_)) = builtin {
+        let mut output = ProductionVec::new(*control);
+        output.extend_from_slice(bytes)?;
+        let (bytes, memory) = output.finish()?.into_parts();
+        return Ok(control.finish(Value::Bytes(bytes), memory)?);
+    }
+    if let Some(ty @ (crate::ColumnType::Range(_) | crate::ColumnType::Multirange(_))) = builtin {
         return super::range::datum::read(bytes, ty, catalog, control);
     }
-    if crate::catalog::type_metadata::builtin_scalar_type(oid).is_none() {
+    if builtin.is_none() {
         if let Some(descriptor) = catalog
             .map(|catalog| catalog.value_range_type(oid))
             .transpose()?
@@ -359,15 +366,6 @@ fn read_payload(
     match oid {
         22 => arrays::read_legacy_vector(bytes, uqa_core::LegacyVectorKind::SmallInteger, control),
         30 => arrays::read_legacy_vector(bytes, uqa_core::LegacyVectorKind::Oid, control),
-        17 => {
-            let mut output = ProductionVec::new(*control);
-            output.reserve(bytes.len())?;
-            for byte in bytes {
-                output.push_copy(*byte)?;
-            }
-            let (bytes, memory) = output.finish()?.into_parts();
-            Ok(control.finish(Value::Bytes(bytes), memory)?)
-        }
         25 | 114 | 142 | 194 | 1042 | 1043 | 1790 => {
             let text = std::str::from_utf8(bytes).map_err(|error| SQLError::Routine {
                 sqlstate: "22021".into(),

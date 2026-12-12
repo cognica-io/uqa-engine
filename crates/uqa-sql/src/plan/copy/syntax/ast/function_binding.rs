@@ -54,7 +54,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     CatalogBinary,
     TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
-    LockObservation(value0),
+    CatalogRecord(value0),
     Backend(value0),
     IndexBuildPhaseName,
     TextOutput(value0),
@@ -118,10 +118,11 @@ syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
     Format
 });
 
-syntax_enum!(crate::catalog::lock_observation::LockObservation {
+syntax_enum!(crate::catalog::record_function::CatalogRecord {
     Locks,
     WaitEvents,
     MultiXactMembers,
+    MCVListItems,
     Activity,
     SharedMemoryAllocations,
     SharedMemoryAllocationsNUMA,

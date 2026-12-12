@@ -207,6 +207,15 @@ impl StoredForeignTable {
     }
 }
 
+fn statistics_column_type(kind: uqa_sql::ast::StatisticsKind) -> ForeignColumnType {
+    use uqa_sql::ast::StatisticsKind;
+    match kind {
+        StatisticsKind::NDistinct => ForeignColumnType::PgNDistinct,
+        StatisticsKind::Dependencies => ForeignColumnType::PgDependencies,
+        StatisticsKind::MCV => ForeignColumnType::PgMCVList,
+    }
+}
+
 pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
     match column_type {
         ColumnType::Named(_) | ColumnType::Pseudo(_) => unreachable!(
@@ -274,6 +283,7 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
         ColumnType::Regrole => ForeignColumnType::Regrole,
         ColumnType::Regtype => ForeignColumnType::Regtype,
         ColumnType::PgNodeTree => ForeignColumnType::PgNodeTree,
+        ColumnType::Statistics(kind) => statistics_column_type(*kind),
         ColumnType::ACLItem => ForeignColumnType::ACLItem,
         ColumnType::Int2Vector => ForeignColumnType::Int2Vector,
         ColumnType::OidVector => ForeignColumnType::OidVector,

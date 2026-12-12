@@ -47,7 +47,7 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
     if let Some(entry) = overrides.get(&oid) {
         return Some(&entry.execute_acl);
     }
-    let declaration = crate::catalog::lock_observation::LockObservation::by_oid(i64::from(oid))?;
+    let declaration = crate::catalog::record_function::CatalogRecord::by_oid(i64::from(oid))?;
     declaration.bootstrap_execute_acl()
 }
 

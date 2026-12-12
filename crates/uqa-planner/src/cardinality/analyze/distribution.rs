@@ -5,8 +5,8 @@
 //
 
 use super::{
-    invalid, overflow, Buffer, ColumnObservationCounts, ColumnStats, Ordering, Produced,
-    ProductionControl, ProductionVec, SQLError, Value,
+    invalid, overflow, Buffer, ColumnObservationCounts, ColumnStats, DistributionLimits, Ordering,
+    Produced, ProductionControl, ProductionVec, SQLError, Value, ValueOrder,
 };
 
 pub(super) fn is_comparable(value: &Value, ordered: bool) -> bool {
@@ -78,6 +78,7 @@ impl HistogramStepper {
 }
 
 pub(super) struct Distribution<'a> {
+    order: ValueOrder<'a>,
     row_count: u64,
     distinct_count: u64,
     comparable_distinct_count: u64,
@@ -101,10 +102,14 @@ impl<'a> Distribution<'a> {
     pub(super) fn new(
         row_count: u64,
         counts: ColumnObservationCounts,
-        histogram_values: usize,
-        common_limit: usize,
+        limits: DistributionLimits<'a>,
         control: ProductionControl<'a>,
     ) -> Self {
+        let DistributionLimits {
+            histogram_values,
+            mcv_values: common_limit,
+            order,
+        } = limits;
         let pass1_num_hist = counts.comparable.min(histogram_values as u64);
         Self {
             row_count,
@@ -123,6 +128,7 @@ impl<'a> Distribution<'a> {
             common_limit,
             comparable_seen: 0,
             retained_seen: 0,
+            order,
             control,
         }
     }
@@ -134,7 +140,7 @@ impl<'a> Distribution<'a> {
             self.observe_comparable(value)?;
         }
         if let Some((previous, count)) = self.group.as_mut() {
-            match previous.cmp_with_control(value, &self.control)? {
+            match self.order.compare(previous, value, &self.control)? {
                 Ordering::Greater => return Err(invalid("ANALYZE values are not ordered")),
                 Ordering::Equal => {
                     *count = count.checked_add(1).ok_or_else(overflow)?;
@@ -191,7 +197,7 @@ impl<'a> Distribution<'a> {
             let (value, count) = &self.common[middle];
             if *count > group.1
                 || (*count == group.1
-                    && value.cmp_with_control(&group.0, &self.control)? == Ordering::Less)
+                    && self.order.compare(value, &group.0, &self.control)? == Ordering::Less)
             {
                 lower = middle + 1;
             } else {
@@ -309,7 +315,8 @@ impl<'a> Distribution<'a> {
                 ordered: self.counts.ordered,
             })
         } else {
-            self.histogram = filter_mcv_from_histogram(self.histogram, &mcv_values, self.control)?;
+            self.histogram =
+                filter_mcv_from_histogram(self.histogram, &mcv_values, self.order, self.control)?;
             None
         };
         let (histogram, mut memory) = self.histogram.finish()?.into_parts();
@@ -351,7 +358,7 @@ impl<'a> Distribution<'a> {
     }
 }
 
-fn compute_avg_width(row_count: u64, counts: ColumnObservationCounts) -> Option<i32> {
+pub(super) fn compute_avg_width(row_count: u64, counts: ColumnObservationCounts) -> Option<i32> {
     if let Some(fixed) = counts.fixed_width {
         return Some(fixed);
     }
@@ -361,6 +368,21 @@ fn compute_avg_width(row_count: u64, counts: ColumnObservationCounts) -> Option<
             .checked_div(non_null)
             .map_or(0, |width| width.min(i32::MAX as u64) as i32)
     })
+}
+
+/// The finite population estimate shared by scalar and multivariate statistics.
+/// Each observed singleton contributes to the estimated unseen population.
+pub(super) fn estimate_distinct(
+    sample: f64,
+    distinct: f64,
+    singletons: f64,
+    population: f64,
+) -> f64 {
+    if population <= 0.0 {
+        return 0.0;
+    }
+    let estimate = (sample * distinct) / ((sample - singletons) + singletons * sample / population);
+    (estimate.max(distinct).min(population) + 0.5).floor()
 }
 
 fn estimate_pg_stadistinct(
@@ -383,12 +405,7 @@ fn estimate_pg_stadistinct(
         let d = f1 + nmultiple as f64;
         let n = samplerows.saturating_sub(nulls) as f64;
         let cap_n = totalrows * (1.0 - stanullfrac);
-        let est = if cap_n > 0.0 {
-            (n * d) / ((n - f1) + f1 * n / cap_n)
-        } else {
-            0.0
-        };
-        (est.clamp(d, cap_n) + 0.5).floor()
+        estimate_distinct(n, d, f1, cap_n)
     };
     if stadistinct > 0.1 * totalrows {
         stadistinct = -(stadistinct / totalrows);
@@ -444,6 +461,7 @@ fn analyze_mcv_list(
 pub(super) fn filter_mcv_from_histogram<'a>(
     histogram: ProductionVec<'a, Value>,
     mcv_values: &[Value],
+    order: ValueOrder<'a>,
     control: ProductionControl<'a>,
 ) -> Result<ProductionVec<'a, Value>, SQLError> {
     let mut filtered = ProductionVec::new(control);
@@ -452,7 +470,7 @@ pub(super) fn filter_mcv_from_histogram<'a>(
         control.check()?;
         let mut is_mcv = false;
         for mcv in mcv_values {
-            if value.cmp_with_control(mcv, &control)? == Ordering::Equal {
+            if order.compare(value, mcv, &control)? == Ordering::Equal {
                 is_mcv = true;
                 break;
             }
@@ -470,6 +488,7 @@ pub(super) fn filter_mcv_from_histogram<'a>(
 }
 
 pub(super) struct ResidualHistogram<'a> {
+    order: ValueOrder<'a>,
     total: u64,
     seen: u64,
     ordered: bool,
@@ -485,6 +504,7 @@ impl<'a> ResidualHistogram<'a> {
         num_hist: u64,
         ordered: bool,
         mcv_values: &[Value],
+        order: ValueOrder<'a>,
         control: ProductionControl<'a>,
     ) -> Result<Self, SQLError> {
         let mut sorted_mcv_indices = Buffer::<usize>::new(control);
@@ -496,7 +516,7 @@ impl<'a> ResidualHistogram<'a> {
                 control.check()?;
                 let middle = lower + (upper - lower) / 2;
                 let existing = &mcv_values[sorted_mcv_indices[middle]];
-                if existing.cmp_with_control(&mcv_values[index], &control)? == Ordering::Less {
+                if order.compare(existing, &mcv_values[index], &control)? == Ordering::Less {
                     lower = middle + 1;
                 } else {
                     upper = middle;
@@ -512,6 +532,7 @@ impl<'a> ResidualHistogram<'a> {
             stepper: HistogramStepper::new(residual_comparable, num_hist),
             histogram: ProductionVec::new(control),
             sorted_mcv_indices,
+            order,
             control,
         })
     }
@@ -537,7 +558,7 @@ impl<'a> ResidualHistogram<'a> {
             self.control.check()?;
             let middle = lower + (upper - lower) / 2;
             let candidate = &mcv_values[self.sorted_mcv_indices[middle]];
-            match candidate.cmp_with_control(value, &self.control)? {
+            match self.order.compare(candidate, value, &self.control)? {
                 Ordering::Less => lower = middle + 1,
                 Ordering::Greater => upper = middle,
                 Ordering::Equal => return Ok(true),

@@ -217,6 +217,59 @@
       "id": "read_definitions"
     },
     {
+      "sql": "SELECT count(*) FROM pg_statistic_ext_data",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_statistic_ext_data",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "read_private"
+    },
+    {
+      "sql": "SELECT statistics_name FROM pg_stats_ext WHERE schemaname='sx' ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "read_stats"
+    },
+    {
+      "sql": "SELECT statistics_name FROM pg_stats_ext_exprs WHERE schemaname='sx' ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "read_expr"
+    },
+    {
       "sql": "CREATE STATISTICS sx.denied ON id, a FROM sx.events",
       "command_tags": [],
       "error": {
@@ -331,6 +384,26 @@
       ],
       "notices": [],
       "id": "second"
+    },
+    {
+      "sql": "SELECT statistics_name FROM pg_stats_ext WHERE schemaname='sx' ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_read_stats"
     },
     {
       "sql": "ALTER STATISTICS sx.pair SET STATISTICS 8",

@@ -12,7 +12,15 @@ syntax_struct!(crate::catalog::statistics::StatisticsObject {
     table_oid,
     temporary,
     target,
-    keys
+    keys,
+    samples
+});
+syntax_struct!(crate::catalog::statistics::StatisticsSamples { local, inherited });
+syntax_struct!(crate::catalog::statistics::StatisticsSample {
+    ndistinct,
+    dependencies,
+    mcv,
+    expressions
 });
 syntax_struct!(crate::catalog::statistics::StatisticsKeys {
     columns,

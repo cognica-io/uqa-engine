@@ -43,7 +43,7 @@ pub(in crate::expr) fn read(
     let remaining = bytes
         .get(*offset..)
         .ok_or_else(|| corrupt("invalid inline datum length"))?;
-    if length == -1 {
+    let (field, total) = if length == -1 {
         let first = *remaining
             .first()
             .ok_or_else(|| corrupt("invalid inline datum length"))?;
@@ -58,48 +58,68 @@ pub(in crate::expr) fn read(
         let payload = remaining
             .get(header..length)
             .ok_or_else(|| corrupt("invalid inline datum length"))?;
-        if matches!(
-            ty,
-            ColumnType::Composite(_)
-                | ColumnType::DeclaredRange(_)
-                | ColumnType::DeclaredMultirange(_)
-        ) {
-            let mut bytes = ProductionVec::new(*control);
-            bytes.reserve(length)?;
-            for byte in &remaining[..length] {
-                bytes.push_copy(*byte)?;
-            }
-            let (datum, memory) =
-                DatumValue::with_control(pg_type_oid(ty) as u32, 0, bytes.finish()?, control)?
-                    .into_parts();
-            *offset += length;
-            return Ok(control.finish(Value::Datum(datum), memory)?);
-        }
-        let value = read_payload(pg_type_oid(ty) as u32, payload, catalog, control)?;
-        *offset += length;
-        return Ok(value);
-    }
-    let length = usize::try_from(length).map_err(|_| corrupt("invalid inline datum width"))?;
-    let source = remaining
-        .get(..length)
-        .ok_or_else(|| corrupt("invalid inline datum length"))?;
-    let value = if let ColumnType::Enum(reference) = ty {
-        let mut bytes = ProductionVec::new(*control);
-        bytes.reserve(source.len())?;
-        for byte in source {
-            bytes.push_copy(*byte)?;
-        }
-        let (datum, memory) =
-            DatumValue::with_control(reference.oid, 0, bytes.finish()?, control)?.into_parts();
-        control.finish(Value::Datum(datum), memory)?
+        (
+            decode(payload, Some(&remaining[..length]), ty, catalog, control)?,
+            length,
+        )
     } else {
-        fixed::read_bytes(pg_type_oid(ty) as u32, source, control)?
+        let length = usize::try_from(length).map_err(|_| corrupt("invalid inline datum width"))?;
+        let source = remaining
+            .get(..length)
+            .ok_or_else(|| corrupt("invalid inline datum length"))?;
+        (decode(source, None, ty, catalog, control)?, length)
     };
-    *offset += length;
-    Ok(value)
+    *offset += total;
+    Ok(field)
 }
 
-pub(super) fn align(offset: usize, alignment: u8) -> Result<usize, SQLError> {
+/// Decode a dictionary value whose outer length belongs to the containing record.
+pub(crate) fn read_field(
+    payload: &[u8],
+    mut ty: &ColumnType,
+    catalog: Option<&dyn SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
+    while let ColumnType::Domain { base, .. } = ty {
+        ty = base;
+    }
+    decode(payload, None, ty, catalog, control)
+}
+
+fn decode(
+    payload: &[u8],
+    inline: Option<&[u8]>,
+    ty: &ColumnType,
+    catalog: Option<&dyn SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    let oid = pg_type_oid(ty) as u32;
+    let variable = pg_type_len(ty) == -1;
+    if matches!(
+        ty,
+        ColumnType::Composite(_)
+            | ColumnType::DeclaredRange(_)
+            | ColumnType::DeclaredMultirange(_)
+            | ColumnType::Enum(_)
+    ) {
+        let mut bytes = ProductionVec::new(*control);
+        if variable && inline.is_none() {
+            bytes.extend_from_slice(&super::encoding::header(payload.len())?)?;
+        }
+        bytes.extend_from_slice(inline.unwrap_or(payload))?;
+        let (datum, memory) =
+            DatumValue::with_control(oid, 0, bytes.finish()?, control)?.into_parts();
+        return Ok(control.finish(Value::Datum(datum), memory)?);
+    }
+    if variable {
+        read_payload(oid, payload, catalog, control)
+    } else {
+        fixed::read_bytes(oid, payload, control)
+    }
+}
+
+pub(crate) fn align(offset: usize, alignment: u8) -> Result<usize, SQLError> {
     let mask = match alignment {
         b'c' => 0,
         b's' => 1,

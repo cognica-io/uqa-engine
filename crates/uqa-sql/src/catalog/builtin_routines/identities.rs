@@ -8,7 +8,7 @@
 
 use super::PG18_BUILTIN_ROUTINE_GROUPS;
 use crate::ast::FunctionDispatch;
-use crate::catalog::lock_observation::LockObservation;
+use crate::catalog::record_function::CatalogRecord;
 use std::num::NonZeroU32;
 use uqa_core::memory::ProductionControl;
 
@@ -147,8 +147,8 @@ pub(super) fn operation_for_call<T>(
 }
 
 pub(crate) fn fixed_procedure_dispatch(oid: i64) -> Option<FunctionDispatch> {
-    LockObservation::by_oid(oid)
-        .map(FunctionDispatch::LockObservation)
+    CatalogRecord::by_oid(oid)
+        .map(FunctionDispatch::CatalogRecord)
         .or_else(|| super::BackendFunction::by_oid(oid).map(FunctionDispatch::Backend))
         .or_else(|| {
             (oid == crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.oid)

@@ -388,6 +388,25 @@ impl SystemKey {
             constraint: None,
             columns: &[SystemKeyColumn::new("stxrelid")],
         },
+        Self {
+            relation: VirtualRelation::PgStatisticExtData,
+            name: "pg_statistic_ext_data_stxoid_inh_index",
+            bootstrap_heap_offsets: (150, 2843),
+            index_oid: 3433,
+            constraint: Some(SystemKeyConstraint::Primary(10_177)),
+            columns: &[
+                SystemKeyColumn::required(
+                    "stxoid",
+                    10_175,
+                    "pg_statistic_ext_data_stxoid_not_null",
+                ),
+                SystemKeyColumn::required(
+                    "stxdinherit",
+                    10_176,
+                    "pg_statistic_ext_data_stxdinherit_not_null",
+                ),
+            ],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

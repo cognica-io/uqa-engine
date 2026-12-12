@@ -7,7 +7,7 @@
 //! Bound query definitions for catalog views over backend observation functions.
 
 use crate::catalog::{
-    backend_progress::view as progress, lock_observation::LockObservation, operators::OperandType,
+    backend_progress::view as progress, operators::OperandType, record_function::CatalogRecord,
     RecordProjection,
 };
 use crate::plan::{
@@ -25,11 +25,11 @@ impl crate::catalog::RecordFunctionView {
             crate::catalog::PG_CATALOG_SCHEMA,
             self.routine.name
         );
-        let operation = LockObservation::by_oid(i64::from(self.routine.oid))
+        let operation = CatalogRecord::by_oid(i64::from(self.routine.oid))
             .expect("backend observation routine");
         let binding = routine_binding(
             self.routine,
-            crate::ast::FunctionDispatch::LockObservation(operation),
+            crate::ast::FunctionDispatch::CatalogRecord(operation),
         );
         let args = match self.projection {
             RecordProjection::Fields => Vec::new(),

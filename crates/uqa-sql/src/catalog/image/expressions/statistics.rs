@@ -45,7 +45,14 @@ impl DefinitionImageReader<'_> {
             for kind in crate::ast::StatisticsKind::ALL {
                 self.fields.flag(row.keys.kinds.contains(&kind));
             }
+            self.fields.flag(row.samples.local.is_some());
+            self.fields.flag(row.samples.inherited.is_some());
             self.push(Frame::NextStatisticsObject)?;
+            for (_, sample) in row.samples.iter().rev() {
+                for field in sample.fields().into_iter().rev() {
+                    self.push(Frame::Value(field))?;
+                }
+            }
             self.push(Frame::Nodes(&row.keys.expressions))?;
             self.push(Frame::AttributeNumbers(&row.keys.columns))?;
         }

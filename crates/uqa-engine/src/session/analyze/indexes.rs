@@ -7,7 +7,7 @@
 //! Bind the local table's prepared index declarations to its retained ANALYZE sample.
 
 use super::{ColumnStatistics, Engine, StorageBackendError, StorageBackendResult};
-use uqa_execution::maintenance::analyze::indexes::{IndexObservations, LocalSample};
+use uqa_execution::maintenance::analyze::{indexes::IndexObservations, sample::AnalyzeSample};
 use uqa_planner::cardinality::IndexColumnStatistics;
 use uqa_storage::read_control::StorageReadControl;
 
@@ -19,27 +19,12 @@ pub(super) struct LocalIndexes<'a> {
     pub(super) reads: &'a StorageReadControl,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum AnalyzePopulation<'a> {
-    Local(Option<LocalIndexes<'a>>),
-    Inherited,
-}
-
-impl<'a> AnalyzePopulation<'a> {
-    pub(super) fn indexes(self) -> Option<LocalIndexes<'a>> {
-        match self {
-            Self::Local(indexes) => indexes,
-            Self::Inherited => None,
-        }
-    }
-}
-
 impl Engine {
     pub(super) fn analyze_index_statistics(
         &self,
         heap: ColumnStatistics,
         local: LocalIndexes<'_>,
-        sample: LocalSample<'_>,
+        sample: AnalyzeSample<'_>,
         sample_rows: u64,
         population: u64,
         workspace: usize,

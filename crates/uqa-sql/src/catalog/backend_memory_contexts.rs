@@ -39,4 +39,4 @@ columns! {
 
 pub const MODES: &[&str] = &["o"; NAMES.len()];
 pub static TYPES: LazyLock<[ColumnType; NAMES.len()]> =
-    LazyLock::new(|| super::lock_observation::fields::column_types(*OIDS));
+    LazyLock::new(|| super::record_function::fields::column_types(*OIDS));

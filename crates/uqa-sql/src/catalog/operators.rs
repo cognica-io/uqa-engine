@@ -55,6 +55,7 @@ operand_types! {
     Money = 790 => "money",
     MacAddr = 829 => "macaddr",
     Inet = 869 => "inet",
+    BoolArray = 1000 => "_bool",
     TextArray = 1009 => "_text",
     ACLItem = 1033 => "aclitem",
     ACLItemArray = 1034 => "_aclitem",

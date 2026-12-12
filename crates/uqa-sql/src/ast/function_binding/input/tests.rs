@@ -85,7 +85,7 @@ fn stored_call_input_retains_complete_selected_metadata_and_legacy_defaults() {
 #[test]
 fn stored_catalog_bindings_retain_the_selected_oid_and_upgrade_older_signatures() {
     let name = "pg_catalog.pg_get_shmem_allocations";
-    let oid = crate::catalog::lock_observation::LockObservation::SharedMemoryAllocations
+    let oid = crate::catalog::record_function::CatalogRecord::SharedMemoryAllocations
         .identity()
         .nonzero_oid();
     let legacy = serde_json::json!({"builtin":true, "name":name, "argument_types":[]});
@@ -122,8 +122,8 @@ fn stored_catalog_bindings_retain_the_selected_oid_and_upgrade_older_signatures(
     assert_eq!(retained.builtin_oid, Some(oid));
     assert_eq!(
         retained.dispatch,
-        Some(crate::ast::FunctionDispatch::LockObservation(
-            crate::catalog::lock_observation::LockObservation::SharedMemoryAllocations,
+        Some(crate::ast::FunctionDispatch::CatalogRecord(
+            crate::catalog::record_function::CatalogRecord::SharedMemoryAllocations,
         ))
     );
     selected["builtin"] = serde_json::json!(false);
@@ -137,10 +137,10 @@ fn stored_catalog_bindings_retain_the_selected_oid_and_upgrade_older_signatures(
 fn stored_typed_calls_preserve_their_procedure_or_operator_identity() {
     use crate::{
         ast::{FunctionDispatch, PatternOperator},
-        catalog::{builtin_routines::BackendFunction, lock_observation::LockObservation},
+        catalog::{builtin_routines::BackendFunction, record_function::CatalogRecord},
     };
-    let operation = LockObservation::SharedMemoryAllocations;
-    let dispatch = FunctionDispatch::LockObservation(operation);
+    let operation = CatalogRecord::SharedMemoryAllocations;
+    let dispatch = FunctionDispatch::CatalogRecord(operation);
     let oid = operation.identity().nonzero_oid();
     let mut binding = FunctionBinding::dispatched(dispatch);
     assert_eq!(binding.builtin_oid, Some(oid));

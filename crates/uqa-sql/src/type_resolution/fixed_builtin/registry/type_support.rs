@@ -8,12 +8,13 @@
 
 use super::{overloads, Declaration, Signature};
 use crate::{
-    ast::{ColumnType, FunctionDispatch, TypeSupportOperation},
+    ast::{ColumnType, FunctionDispatch, StatisticsKind, TypeSupportOperation},
     catalog::{
         builtin_routines::{
-            CID_EQUAL, CID_INPUT, CID_OUTPUT, CID_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER,
-            TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS,
-            TID_LESS_EQUAL, TID_NOT_EQUAL, TID_OUTPUT, TID_SEND, TID_SMALLER,
+            BuiltinRoutineCatalogEntry, BYTEA_SEND, CID_EQUAL, CID_INPUT, CID_OUTPUT, CID_SEND,
+            INT4_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL, TID_HASH,
+            TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL,
+            TID_OUTPUT, TID_SEND, TID_SMALLER,
         },
         type_metadata::builtin_scalar_type,
     },
@@ -28,36 +29,46 @@ fn signature_type(oid: i64) -> ColumnType {
 }
 
 macro_rules! declaration {
-    ($routine:ident, $operation:ident) => {
+    ($entry:expr, $operation:ident) => {{
+        const ROUTINE: BuiltinRoutineCatalogEntry = $entry;
         Declaration {
-            names: &[$routine.name],
+            names: &[ROUTINE.name],
             overloads: || {
-                const ARITY: usize = $routine.argument_types.len();
+                const ARITY: usize = ROUTINE.argument_types.len();
                 static TYPES: LazyLock<[ColumnType; ARITY]> = LazyLock::new(|| {
-                    std::array::from_fn(|i| signature_type($routine.argument_types[i]))
+                    std::array::from_fn(|i| signature_type(ROUTINE.argument_types[i]))
                 });
                 static SIGNATURES: LazyLock<[Signature; 1]> = LazyLock::new(|| {
                     let operation = TypeSupportOperation::$operation;
                     let oid = match operation {
-                        TypeSupportOperation::Input => $routine.return_type,
-                        _ => $routine.argument_types[0],
+                        TypeSupportOperation::Input => ROUTINE.return_type,
+                        _ => ROUTINE.argument_types[0],
                     };
                     let dispatch = FunctionDispatch::TypeSupport {
                         operation,
                         type_oid: u32::try_from(oid).expect("bootstrap type OID"),
                     };
-                    [
-                        Signature::new(&*TYPES, signature_type($routine.return_type))
-                            .with_dispatch(dispatch),
-                    ]
+                    [Signature::new(&*TYPES, signature_type(ROUTINE.return_type))
+                        .with_dispatch(dispatch)]
                 });
                 overloads!(&*SIGNATURES, 1)
             },
         }
-    };
+    }};
 }
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
+    declaration!(BYTEA_SEND, Send),
+    declaration!(INT4_SEND, Send),
+    declaration!(StatisticsKind::NDistinct.input_routine(), Input),
+    declaration!(StatisticsKind::NDistinct.output_routine(), Output),
+    declaration!(StatisticsKind::NDistinct.send_routine(), Send),
+    declaration!(StatisticsKind::Dependencies.input_routine(), Input),
+    declaration!(StatisticsKind::Dependencies.output_routine(), Output),
+    declaration!(StatisticsKind::Dependencies.send_routine(), Send),
+    declaration!(StatisticsKind::MCV.input_routine(), Input),
+    declaration!(StatisticsKind::MCV.output_routine(), Output),
+    declaration!(StatisticsKind::MCV.send_routine(), Send),
     declaration!(CID_INPUT, Input),
     declaration!(CID_OUTPUT, Output),
     declaration!(CID_SEND, Send),

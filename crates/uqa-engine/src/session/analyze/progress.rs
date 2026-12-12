@@ -56,6 +56,21 @@ impl<'a> AnalyzeCommand<'a> {
         })
     }
 
+    pub(super) fn extended(&self, total: usize, computed: usize) -> Result<(), uqa_sql::SQLError> {
+        let count = |value| {
+            i64::try_from(value).map_err(|_| {
+                uqa_sql::SQLError::Internal("ANALYZE statistics count exceeds bigint".into())
+            })
+        };
+        let (total, computed) = (count(total)?, count(computed)?);
+        self.update(|slots| {
+            slots[Parameter::Phase as usize] = Phase::ComputeExtendedStatistics as i64;
+            slots[Parameter::ExtendedStatisticsTotal as usize] = total;
+            slots[Parameter::ExtendedStatisticsComputed as usize] = computed;
+        });
+        Ok(())
+    }
+
     pub(super) fn children(&self, count: usize) -> StorageBackendResult<()> {
         let count = i64::try_from(count).map_err(|_| {
             uqa_storage::StorageBackendError::Other(

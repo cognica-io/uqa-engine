@@ -7,6 +7,7 @@
 //! Column-statistics collection, persistence, and lazy refresh.
 
 mod automatic;
+mod extended;
 mod indexes;
 mod progress;
 #[cfg(test)]
@@ -17,10 +18,15 @@ use super::{
     collect_analyze_values, Arc, BTreeMap, CatalogFacade, ColumnStatsInput, Engine,
     StorageBackendError, StorageBackendResult, TableState,
 };
-use indexes::{AnalyzePopulation, LocalIndexes};
+use extended::AnalyzePopulation;
+use indexes::LocalIndexes;
 use progress::AnalyzeCommand;
 use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_execution::maintenance::analyze::values::{collect_relations, AnalyzeSource};
+use uqa_execution::{
+    catalog::statistics::{analyze::ExtendedAnalysis, StatisticsPublication},
+    maintenance::analyze::sample::AnalyzeSample,
+};
 use uqa_planner::ColumnStatistics;
 use uqa_sql::catalog::backend_progress::analyze::Phase;
 
@@ -39,6 +45,14 @@ impl<'a> AnalyzeScan<'a> {
         match self {
             Self::Lazy => None,
             Self::Explicit { command, .. } | Self::Automatic(command) => Some(command),
+        }
+    }
+
+    fn collect_index_expressions(self) -> bool {
+        match self {
+            Self::Explicit { all_columns, .. } => all_columns,
+            Self::Automatic(_) => true,
+            Self::Lazy => false,
         }
     }
 
@@ -290,7 +304,7 @@ impl Engine {
             };
         // Read before the sample, which reads at this sequence or a later one.
         let sampled_at = self.statistics_sample_sequence();
-        let (stats_out, row_count) = self.collect_table_analyze_statistics(
+        let (stats_out, row_count, extended) = self.collect_table_analyze_statistics(
             canonical_table_name,
             &all_members,
             &columns,
@@ -347,6 +361,7 @@ impl Engine {
         if let Some(catalog) = catalog {
             maintenance.save(catalog, canonical_table_name)?;
         }
+        self.publish_extended(extended)?;
         *t.column_stats.write() = stats_out;
         *t.column_stats_loaded.write() = true;
         *t.column_stats_dirty.write() = false;
@@ -382,13 +397,18 @@ impl Engine {
         columns: &[String],
         control: ProductionControl<'_>,
         scan: AnalyzeScan<'_>,
-    ) -> StorageBackendResult<(ColumnStatistics, u64)> {
+    ) -> StorageBackendResult<(ColumnStatistics, u64, Option<ExtendedAnalysis>)> {
         let command = scan.command();
         let table = self.try_table(canonical_table_name)?.ok_or_else(|| {
             StorageBackendError::Other(format!(
                 "ANALYZE target `{canonical_table_name}` does not exist"
             ))
         })?;
+        let mut extended = command
+            .map(|_| {
+                ExtendedAnalysis::new(table.relation_oids().relation, self.statistics_objects())
+            })
+            .filter(ExtendedAnalysis::has_targets);
         let column_types = Self::resolve_column_types(Some(&table), columns);
         let previous = table.column_stats.read().clone();
         let partitioned = table.hierarchy.read().partition_spec.is_some();
@@ -398,13 +418,7 @@ impl Engine {
             .map(|command| LocalIndexes {
                 table: canonical_table_name,
                 previous: &previous,
-                collect_expressions: !matches!(
-                    scan,
-                    AnalyzeScan::Explicit {
-                        all_columns: false,
-                        ..
-                    }
-                ),
+                collect_expressions: scan.collect_index_expressions(),
                 reads: command.reads,
             });
         let local = if partitioned {
@@ -422,7 +436,12 @@ impl Engine {
                 &column_types,
                 control,
                 scan,
-                AnalyzePopulation::Local(indexes),
+                AnalyzePopulation {
+                    table: canonical_table_name,
+                    inherited: false,
+                    indexes,
+                    extended: extended.as_mut(),
+                },
             )?)
         };
         if inherited {
@@ -444,7 +463,12 @@ impl Engine {
                 &column_types,
                 control,
                 scan,
-                AnalyzePopulation::Inherited,
+                AnalyzePopulation {
+                    table: canonical_table_name,
+                    inherited: true,
+                    indexes: None,
+                    extended: extended.as_mut(),
+                },
             )?;
             let tagged = raw
                 .with_population_metadata(
@@ -460,7 +484,7 @@ impl Engine {
                 .as_ref()
                 .filter(|_| indexes.is_some())
                 .map_or(&previous, |(stats, _)| stats);
-            return Ok((tagged.with_indexes_from(index_source), rows));
+            return Ok((tagged.with_indexes_from(index_source), rows, extended));
         }
         let (raw, rows) = local.expect("an ordinary table has a local sample");
         let tagged = raw
@@ -469,6 +493,7 @@ impl Engine {
         Ok((
             tagged.with_indexes_from(if indexes.is_some() { &raw } else { &previous }),
             rows,
+            extended,
         ))
     }
 
@@ -512,19 +537,29 @@ impl Engine {
             StorageBackendError::backend("ANALYZE resources", uqa_sql::SQLError::from(error))
         })?;
         let command = scan.command();
-        let indexes = population.indexes();
-        let mut local_snapshot = None;
+        let retain_snapshots = !matches!(scan, AnalyzeScan::Automatic(_))
+            && (population.indexes.is_some() || population.extended.is_some());
+        let mut snapshots = ProductionVec::new(control);
+        let inherited = population.inherited;
         let sources = members.iter().map(|member| {
             let source = if let Some(command) = command {
-                command.source(member, matches!(population, AnalyzePopulation::Inherited))?
+                command.source(member, inherited)?
             } else {
                 AnalyzeSource {
                     store: member.document_store.read().snapshot()?,
                     sample: None,
                 }
             };
-            if indexes.is_some() {
-                local_snapshot = Some(Arc::clone(&source.store));
+            if retain_snapshots {
+                control
+                    .finish(Arc::clone(&source.store), control.empty_reservation())
+                    .and_then(|store| snapshots.push_produced(store))
+                    .map_err(|error| {
+                        StorageBackendError::backend(
+                            "ANALYZE snapshot list",
+                            uqa_sql::SQLError::from(error),
+                        )
+                    })?;
             }
             Ok(source)
         });
@@ -536,7 +571,7 @@ impl Engine {
                 column_types,
                 control,
                 command,
-                indexes,
+                population,
             );
         }
         let workspace = self
@@ -558,18 +593,15 @@ impl Engine {
         let stats =
             Self::compile_analyze_observations(&inputs, columns, column_types, None, control)?;
         let rows = inputs.row_count;
-        let stats = if let Some((indexes, snapshot)) = indexes.zip(local_snapshot.as_ref()) {
-            self.analyze_index_statistics(
-                stats,
-                indexes,
-                uqa_execution::maintenance::analyze::indexes::LocalSample::All(snapshot),
-                rows,
-                rows,
-                workspace,
-            )?
+        let sample = AnalyzeSample::All(&snapshots);
+        let stats = if let Some(indexes) = population.indexes {
+            self.analyze_index_statistics(stats, indexes, sample, rows, rows, workspace)?
         } else {
             stats
         };
+        if let Some(command) = command {
+            population.collect_extended(self, command, columns, sample, rows)?;
+        }
         Ok((stats, rows))
     }
 

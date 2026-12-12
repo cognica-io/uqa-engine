@@ -319,6 +319,46 @@ fn sampling_cannot_publish_into_a_same_name_replacement(#[values(0, 1, 2)] provi
 }
 
 #[rstest::rstest]
+fn automatic_samples_follow_statistics_object_identity(#[values(0, 1, 2)] provider: usize) {
+    let (_directory, writer, worker) = sessions_for(provider);
+    writer
+        .sql(
+            "CREATE STATISTICS retained ON (id+1) FROM t;
+         CREATE STATISTICS replaced ON (id+2) FROM t",
+            &[],
+        )
+        .unwrap();
+    let backend = worker.storage.backend.as_ref().unwrap();
+    backend.begin_read_transaction().unwrap();
+    worker.refresh_pinned_transaction_snapshot().unwrap();
+    let sampled = worker
+        .collect_automatic_analysis("public.t")
+        .unwrap()
+        .unwrap();
+    backend.rollback_transaction().unwrap();
+    writer
+        .sql(
+            "DROP STATISTICS replaced;
+         CREATE STATISTICS replaced ON (id+3) FROM t",
+            &[],
+        )
+        .unwrap();
+    assert!(worker
+        .publish_automatic_analysis("public.t", sampled)
+        .unwrap());
+    let rows = writer
+        .sql(
+            "SELECT stxname FROM pg_statistic_ext JOIN pg_statistic_ext_data ON oid=stxoid
+         WHERE stxrelid='t'::regclass",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["stxname"], uqa_core::Value::Str("retained".into()));
+}
+
+#[rstest::rstest]
 fn explicit_analysis_supersedes_an_inflight_automatic_sample(#[values(0, 1, 2)] provider: usize) {
     let (_directory, writer, worker) = sessions_for(provider);
     let backend = worker.storage.backend.as_ref().unwrap();

@@ -83,7 +83,7 @@ impl ScalarIndexDomain {
             | ColumnType::Range(_)
             | ColumnType::Multirange(_) => Self::Text,
             ColumnType::Bpchar | ColumnType::Character(_) => Self::FixedChar,
-            ColumnType::Bytea => Self::Bytes,
+            ColumnType::Bytea | ColumnType::Statistics(_) => Self::Bytes,
             ColumnType::TupleIdentifier => Self::TupleIdentifier,
             ColumnType::Json => Self::JsonText,
             ColumnType::JsonB => Self::JsonBinary,

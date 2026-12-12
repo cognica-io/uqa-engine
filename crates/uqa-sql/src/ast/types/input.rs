@@ -85,6 +85,7 @@ impl<'a> Input<'a, '_> {
             "Vector" => ColumnType::Vector(number(token)?),
             "Tensor" => ColumnType::Tensor(number(token)?),
             "Pseudo" => ColumnType::Pseudo(unit(&self.unit_tag(token)?)?),
+            "Statistics" => ColumnType::Statistics(unit(&self.unit_tag(token)?)?),
             "Range" => ColumnType::Range(unit(&self.unit_tag(token)?)?),
             "Multirange" => ColumnType::Multirange(unit(&self.unit_tag(token)?)?),
             _ => return Err(invalid()),

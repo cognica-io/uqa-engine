@@ -243,7 +243,7 @@ pub fn bound_scalar_function_strictness(
     }
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
-            FunctionDispatch::LockObservation(operation) => Some(operation.entry().strict),
+            FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
             FunctionDispatch::IndexBuildPhaseName => {
                 Some(crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.strict)

@@ -97,6 +97,28 @@ impl SQLValueCatalog for Catalog {
 }
 
 #[test]
+fn polymorphic_fields_retain_the_array_element_identity() {
+    let memory = MemoryBudget::new(1 << 18);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let catalog = crate::expr::ValueCompositeCatalog(Some(&Catalog));
+    for hex in [ENUM, DOMAIN, RECORD] {
+        let original =
+            read_with_value_catalog_and_control(&physical(hex), Some(&Catalog), &control).unwrap();
+        let payload =
+            encoding::encode(&original, &ColumnType::AnyArray, Some(&catalog), &control).unwrap();
+        let decoded =
+            inline::read_field(&payload, &ColumnType::AnyArray, Some(&Catalog), &control).unwrap();
+        let (Value::Array(left), Value::Array(right)) = (&*original, &*decoded) else {
+            panic!("array")
+        };
+        assert_eq!(left.element_type_oid(), right.element_type_oid());
+        assert_eq!(left, right);
+    }
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn catalog_array_layouts_keep_identity_nulls_and_deferred_fields() {
     let memory = MemoryBudget::new(16_384);
     let token = CancellationToken::new();

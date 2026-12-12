@@ -165,3 +165,86 @@ fn statistics_follow_materialized_and_foreign_attributes(#[case] provider: Provi
         assert!(ddl.contains("(beta + 1)"), "{ddl}");
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn retained_samples_survive_reopen_and_incremental_restore(#[case] provider: Provider) {
+    let observe = |db: &Engine| {
+        let data=db.sql(
+            "SELECT stxname::text AS name, stxdinherit, stxdndistinct, stxddependencies, stxdmcv, stxdexpr
+             FROM pg_statistic_ext JOIN pg_statistic_ext_data ON oid=stxoid
+             WHERE stxnamespace <> pg_my_temp_schema() ORDER BY 1,2",&[]).unwrap().rows;
+        let projected=db.sql(
+            "SELECT statistics_name,attnames,exprs,kinds,n_distinct::text,dependencies::text,
+                    most_common_vals,most_common_val_nulls,most_common_freqs,most_common_base_freqs
+             FROM pg_stats_ext WHERE schemaname='public' AND statistics_schemaname='public' ORDER BY 1",&[]).unwrap().rows;
+        let expressions=db.sql(
+            "SELECT statistics_name,expr,avg_width,n_distinct,most_common_vals,most_common_freqs,correlation
+             FROM pg_stats_ext_exprs WHERE schemaname='public' AND statistics_schemaname='public' ORDER BY 1,2",&[]).unwrap().rows;
+        (data, projected, expressions)
+    };
+    let (before, after) = compare_source_restores(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            db.sql(
+                "CREATE TABLE facts(a integer,b integer,tag text);
+             CREATE STATISTICS frozen ON a,b FROM facts;
+             CREATE STATISTICS changing ON a,lower(tag),(a+b) FROM facts;
+             CREATE STATISTICS removed ON (a+b) FROM facts;
+             CREATE TEMP TABLE temp_marker(i integer);
+             CREATE STATISTICS pg_temp.private_sample ON tag,b FROM facts;
+             INSERT INTO facts VALUES(1,2,'A'),(1,2,'a'),(2,3,'B'),(NULL,3,NULL);
+             ANALYZE facts;
+             ALTER STATISTICS frozen SET STATISTICS 0",
+                &[],
+            )
+            .unwrap();
+            let private_rows = |db: &Engine| {
+                db.sql("SELECT s.oid FROM pg_statistic_ext s JOIN pg_statistic_ext_data d ON s.oid=d.stxoid WHERE s.stxname='private_sample'", &[]).unwrap().rows.len()
+            };
+            assert_eq!(private_rows(&db), 1);
+            if matches!(provider, Provider::Memory) {
+                return db;
+            }
+            let collected = observe(&db);
+            drop(db);
+            let db = provider.open(path);
+            assert_eq!(private_rows(&db), 0);
+            assert_eq!(observe(&db), collected);
+            db
+        },
+        |db| {
+            let original = observe(db);
+            db.sql("BEGIN; DELETE FROM facts WHERE b=2; ANALYZE facts", &[])
+                .unwrap();
+            assert_ne!(observe(db), original);
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(observe(db), original);
+            db.sql(
+                "DROP STATISTICS removed;
+             DELETE FROM facts WHERE a IS NULL;
+             INSERT INTO facts VALUES(4,4,'c'),(5,6,'d');
+             CREATE STATISTICS added ON (a*b) FROM facts;
+             ANALYZE facts",
+                &[],
+            )
+            .unwrap();
+        },
+        observe,
+    );
+    assert_eq!(before.0.len(), 3);
+    assert_eq!(after.0.len(), 3);
+    assert_eq!(before.0[0]["name"], Value::Str("changing".into()));
+    assert_eq!(after.0[0]["name"], Value::Str("added".into()));
+    assert_eq!(before.0[2]["name"], Value::Str("removed".into()));
+    assert_ne!(before.0[0]["stxdndistinct"], after.0[1]["stxdndistinct"]);
+    assert_ne!(before.0[0]["stxdexpr"], after.0[1]["stxdexpr"]);
+    assert_eq!(before.0[1]["name"], Value::Str("frozen".into()));
+    assert_eq!(before.0[1], after.0[2]);
+    assert_eq!(before.1.len(), 3);
+    assert_eq!(after.2.len(), 3);
+}

@@ -13,6 +13,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 pub(super) enum CatalogColumnType {
     Inline(ColumnType),
     Array(ColumnType),
+    RowArray(VirtualRelation),
     Domain(u32),
     Builtin(i64),
 }
@@ -29,6 +30,19 @@ impl CatalogColumnType {
                 control.finish(element, control.empty_reservation())?,
                 control,
             )?,
+            Self::RowArray(relation) => {
+                let descriptor = relation.row_descriptor().expect("catalog row type");
+                let oids = descriptor.relation_oids();
+                let name = uqa_core::RelationIdentity::new(relation.namespace(), relation.name());
+                let (reference, memory) = oids
+                    .row_type_reference_with_control(&name, control)?
+                    .expect("row identity")
+                    .into_parts();
+                ColumnType::array_with_control(
+                    control.finish(ColumnType::Composite(reference), memory)?,
+                    control,
+                )?
+            }
             Self::Domain(oid) => super::system_catalog_domain_with_control(oid, control)?
                 .expect("fixed catalog domain"),
         })

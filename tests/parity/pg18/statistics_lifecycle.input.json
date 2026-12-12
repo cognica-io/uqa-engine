@@ -1,0 +1,324 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "make_schema",
+      "sql": "CREATE SCHEMA xs_life"
+    },
+    {
+      "id": "make_table",
+      "sql": "CREATE TABLE xs_life.t(a integer, b integer, c integer)"
+    },
+    {
+      "id": "create_def",
+      "sql": "CREATE STATISTICS xs_life.t_ab ON a, b FROM xs_life.t"
+    },
+    {
+      "id": "expr",
+      "sql": "CREATE STATISTICS xs_life.t_expr ON (a+b) FROM xs_life.t"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO xs_life.t VALUES(1,2,3),(1,1,2),(2,1,3),(NULL,2,3),(NULL,NULL,2)"
+    },
+    {
+      "id": "partial",
+      "sql": "ANALYZE xs_life.t (a)"
+    },
+    {
+      "id": "partial_results",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "both",
+      "sql": "ANALYZE xs_life.t (a,b)"
+    },
+    {
+      "id": "both_results",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "collect",
+      "sql": "ANALYZE xs_life.t"
+    },
+    {
+      "id": "full_results",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "remove",
+      "sql": "DELETE FROM xs_life.t WHERE b=2"
+    },
+    {
+      "id": "redo",
+      "sql": "ANALYZE xs_life.t (a,b)"
+    },
+    {
+      "id": "redo_results",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "expr_one",
+      "sql": "ALTER STATISTICS xs_life.t_expr SET STATISTICS 0"
+    },
+    {
+      "id": "cancel",
+      "sql": "ALTER STATISTICS xs_life.t_ab SET STATISTICS 0"
+    },
+    {
+      "id": "off",
+      "sql": "ANALYZE xs_life.t"
+    },
+    {
+      "id": "disabled",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "empty",
+      "sql": "TRUNCATE xs_life.t"
+    },
+    {
+      "id": "truncated",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "reset",
+      "sql": "ALTER STATISTICS xs_life.t_ab SET STATISTICS DEFAULT"
+    },
+    {
+      "id": "reset_expr",
+      "sql": "ALTER STATISTICS xs_life.t_expr SET STATISTICS DEFAULT"
+    },
+    {
+      "id": "empty_analyze",
+      "sql": "ANALYZE xs_life.t"
+    },
+    {
+      "id": "empty_results",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "single",
+      "sql": "INSERT INTO xs_life.t VALUES (0,NULL,0)"
+    },
+    {
+      "id": "one",
+      "sql": "ANALYZE xs_life.t"
+    },
+    {
+      "id": "one_results",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "delete_all",
+      "sql": "DELETE FROM xs_life.t"
+    },
+    {
+      "id": "empty2",
+      "sql": "ANALYZE xs_life.t"
+    },
+    {
+      "id": "retained",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "remove_table",
+      "sql": "DROP TABLE xs_life.t"
+    },
+    {
+      "id": "gone",
+      "sql": "SELECT stxname,stxstattarget,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext LEFT JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='xs_life'::regnamespace ORDER BY 1,3"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA xs_life"
+    },
+    {
+      "id": "inherit_parent",
+      "sql": "CREATE TABLE xs_parent(a integer, b integer)"
+    },
+    {
+      "id": "inherit_child",
+      "sql": "CREATE TABLE xs_child(extra integer) INHERITS (xs_parent)"
+    },
+    {
+      "id": "inherit_create",
+      "sql": "CREATE STATISTICS xs_family ON a,b FROM xs_parent"
+    },
+    {
+      "id": "inherit_local",
+      "sql": "INSERT INTO xs_parent VALUES(1,1),(1,1),(2,2)"
+    },
+    {
+      "id": "inherit_other",
+      "sql": "INSERT INTO xs_child VALUES(3,3,0),(4,4,0)"
+    },
+    {
+      "id": "inherit_analyze",
+      "sql": "ANALYZE xs_parent"
+    },
+    {
+      "id": "inherit_observe",
+      "sql": "SELECT inherited, n_distinct::text, dependencies::text, most_common_vals,most_common_freqs FROM pg_stats_ext WHERE statistics_name='xs_family' ORDER BY inherited"
+    },
+    {
+      "id": "inherit_add",
+      "sql": "INSERT INTO xs_child VALUES(5,3,0)"
+    },
+    {
+      "id": "inherit_reanalyze",
+      "sql": "ANALYZE xs_parent"
+    },
+    {
+      "id": "inherit_list",
+      "sql": "SELECT inherited, n_distinct::text,dependencies::text,most_common_vals,most_common_freqs FROM pg_stats_ext WHERE statistics_name='xs_family' ORDER BY inherited"
+    },
+    {
+      "id": "inherit_drop_child",
+      "sql": "DROP TABLE xs_child"
+    },
+    {
+      "id": "inherit_analyze_parent",
+      "sql": "ANALYZE xs_parent"
+    },
+    {
+      "id": "inherit_observe_parent",
+      "sql": "SELECT inherited,n_distinct::text FROM pg_stats_ext WHERE statistics_name='xs_family' ORDER BY inherited"
+    },
+    {
+      "id": "inherit_drop_parent",
+      "sql": "DROP TABLE xs_parent"
+    },
+    {
+      "id": "unordered_create",
+      "sql": "CREATE TABLE sx_no_order(i integer,s text)"
+    },
+    {
+      "id": "unordered_insert",
+      "sql": "INSERT INTO sx_no_order VALUES(1,'{}'),(2,'{}'),(3,NULL)"
+    },
+    {
+      "id": "unordered_unknown",
+      "sql": "CREATE STATISTICS sx_unknown ON ('x') FROM sx_no_order"
+    },
+    {
+      "id": "unordered_json",
+      "sql": "CREATE STATISTICS sx_json ON (s::json) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_xml",
+      "sql": "CREATE STATISTICS sx_xml ON (s::xml) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_materialized",
+      "sql": "CREATE STATISTICS sx_xml_expr ON ((s || '')::xml) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_varchar",
+      "sql": "CREATE STATISTICS sx_varchar ON (s::varchar) FROM sx_no_order"
+    },
+    {
+      "id": "unordered_analyze",
+      "sql": "ANALYZE sx_no_order"
+    },
+    {
+      "id": "unordered_result",
+      "sql": "SELECT statistics_name,expr,round(null_frac::numeric,3),avg_width,n_distinct,most_common_vals::text,histogram_bounds::text,correlation FROM pg_stats_ext_exprs WHERE tablename='sx_no_order' ORDER BY 1"
+    },
+    {
+      "id": "unordered_definitions",
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid),pg_get_statisticsobjdef_expressions(oid)::text FROM pg_statistic_ext WHERE stxrelid='sx_no_order'::regclass ORDER BY 1"
+    },
+    {
+      "id": "unordered_drop",
+      "sql": "DROP TABLE sx_no_order"
+    },
+    {
+      "id": "io_table",
+      "sql": "CREATE TABLE tx_sample(a integer,b integer)"
+    },
+    {
+      "id": "io_insert",
+      "sql": "INSERT INTO tx_sample VALUES(1,2),(1,2),(2,3),(3,4)"
+    },
+    {
+      "id": "io_ddl",
+      "sql": "CREATE STATISTICS tx_pairs ON a,b FROM tx_sample"
+    },
+    {
+      "id": "io_run",
+      "sql": "ANALYZE tx_sample"
+    },
+    {
+      "id": "io_compare",
+      "sql": "SELECT pg_ndistinct_send(stxdndistinct)=stxdndistinct::bytea AS nd,pg_dependencies_send(stxddependencies)=stxddependencies::bytea AS deps,pg_mcv_list_send(stxdmcv)=stxdmcv::bytea AS mcv FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "io_out",
+      "sql": "SELECT pg_catalog.pg_ndistinct_out(stxdndistinct)::text=stxdndistinct::text AS nd,pg_dependencies_out(stxddependencies)::text=stxddependencies::text AS deps,pg_mcv_list_out(stxdmcv)::text=stxdmcv::text AS mcv FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "io_null",
+      "sql": "SELECT pg_catalog.pg_ndistinct_send(NULL::pg_ndistinct),pg_dependencies_send(NULL::pg_dependencies),pg_mcv_list_send(NULL::pg_mcv_list)"
+    },
+    {
+      "id": "io_nd",
+      "sql": "SELECT pg_ndistinct_in('abc')"
+    },
+    {
+      "id": "io_dep",
+      "sql": "SELECT pg_dependencies_in('abc')"
+    },
+    {
+      "id": "io_mcv",
+      "sql": "SELECT pg_mcv_list_in('abc')"
+    },
+    {
+      "id": "io_other",
+      "sql": "SELECT pg_catalog.int4send(4),byteasend('x'::bytea)"
+    },
+    {
+      "id": "io_schema",
+      "sql": "CREATE SCHEMA tx_types"
+    },
+    {
+      "id": "io_shadow",
+      "sql": "CREATE FUNCTION tx_types.pg_ndistinct_send(pg_ndistinct) RETURNS bytea AS $$ SELECT 't'::bytea $$ LANGUAGE SQL"
+    },
+    {
+      "id": "io_overload",
+      "sql": "CREATE FUNCTION tx_types.pg_ndistinct_send(integer) RETURNS integer AS $$ SELECT $1 + 2 $$ LANGUAGE SQL"
+    },
+    {
+      "id": "io_path",
+      "sql": "SET search_path=tx_types,public,pg_catalog"
+    },
+    {
+      "id": "io_compare_shadow",
+      "sql": "SELECT pg_ndistinct_send(stxdndistinct) AS shadow,pg_catalog.pg_ndistinct_send(stxdndistinct)=stxdndistinct::bytea AS builtin,pg_ndistinct_send(3) AS overloaded FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "io_reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "io_cleanup",
+      "sql": "DROP FUNCTION tx_types.pg_ndistinct_send(pg_ndistinct),tx_types.pg_ndistinct_send(integer)"
+    },
+    {
+      "id": "io_del",
+      "sql": "DROP SCHEMA tx_types"
+    },
+    {
+      "id": "io_drop",
+      "sql": "DROP TABLE tx_sample"
+    }
+  ]
+}

@@ -26,15 +26,15 @@ mod metadata_relations;
 pub mod tablespaces;
 pub mod text_search;
 pub use metadata_relations::{
-    is_histogram_comparable_value, pg_fixed_type_width, pg_type_supports_scalar_histogram,
-    pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
-    pg_value_storage_width, pg_value_storage_width_with_control,
+    is_histogram_comparable_value, pg_expression_width_with_control, pg_fixed_type_width,
+    pg_type_supports_scalar_histogram, pg_typed_value_storage_width,
+    pg_typed_value_storage_width_with_control, pg_value_storage_width,
+    pg_value_storage_width_with_control,
 };
 pub mod backend_activity;
 pub mod backend_memory_contexts;
 pub mod backend_progress;
 pub mod builtin_routines;
-pub mod lock_observation;
 pub mod lock_status;
 pub mod named_definitions;
 pub mod namespace_names;
@@ -42,6 +42,7 @@ pub mod node_tree;
 pub mod oids;
 pub mod operators;
 pub mod query_layout;
+pub mod record_function;
 pub mod regobject;
 pub mod resolution;
 pub mod result_type;
@@ -136,6 +137,9 @@ impl VirtualRelation {
             | Self::PgStatistic
             | Self::PgTimezoneNames
             | Self::PgTimezoneAbbrevs
+            | Self::PgStatisticExtData
+            | Self::PgStatsExt
+            | Self::PgStatsExtExprs
             | Self::PgStats => {
                 metadata_relations::visit_columns(self, visit);
             }
@@ -853,7 +857,7 @@ impl VirtualRelation {
             | Self::PgWaitEvents => {
                 // Visit the signature without materializing its types. Schema production owns any nested allocations.
                 let view = self.record_function_view().expect("record projection");
-                let record = lock_observation::LockObservation::by_oid(i64::from(view.routine.oid))
+                let record = record_function::CatalogRecord::by_oid(i64::from(view.routine.oid))
                     .expect("declared record function");
                 let outputs = &record.all_types()[view.routine.argument_types.len()..];
                 for (&name, &oid) in view.columns.iter().zip(outputs) {

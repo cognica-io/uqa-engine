@@ -49,6 +49,18 @@
       "sql": "SELECT stxname, pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxnamespace='sx'::regnamespace ORDER BY 1"
     },
     {
+      "id": "read_private",
+      "sql": "SELECT count(*) FROM pg_statistic_ext_data"
+    },
+    {
+      "id": "read_stats",
+      "sql": "SELECT statistics_name FROM pg_stats_ext WHERE schemaname='sx' ORDER BY 1"
+    },
+    {
+      "id": "read_expr",
+      "sql": "SELECT statistics_name FROM pg_stats_ext_exprs WHERE schemaname='sx' ORDER BY 1"
+    },
+    {
       "id": "no_create",
       "sql": "CREATE STATISTICS sx.denied ON id, a FROM sx.events"
     },
@@ -79,6 +91,10 @@
     {
       "id": "second",
       "sql": "SET ROLE sx_reader"
+    },
+    {
+      "id": "owner_read_stats",
+      "sql": "SELECT statistics_name FROM pg_stats_ext WHERE schemaname='sx' ORDER BY 1"
     },
     {
       "id": "owner_alter",

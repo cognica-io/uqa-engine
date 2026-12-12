@@ -182,6 +182,9 @@ virtual_relations! {
     PgHBAFileRules => ("pg_catalog", "pg_hba_file_rules", View, 12114, 141, 2774; 12_116, 12_115, 0x0),
     PgIdentFileMappings => ("pg_catalog", "pg_ident_file_mappings", View, 12118, 142, 2785; 12_120, 12_119, 0x0),
     PgStatisticExt => ("pg_catalog", "pg_statistic_ext", Table, i64::from(dependencies::STATISTIC_EXT_CLASS), 143, 2792; 10_031, 10_030, 0xBF),
+    PgStatisticExtData => ("pg_catalog", "pg_statistic_ext_data", Table, 3429, 147, 2805; 10_033, 10_032, 0x03),
+    PgStatsExt => ("pg_catalog", "pg_stats_ext", View, 12058, 148, 2811; 12_060, 12_059, 0x0),
+    PgStatsExtExprs => ("pg_catalog", "pg_stats_ext_exprs", View, 12063, 149, 2826; 12_065, 12_064, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -193,6 +196,15 @@ pub struct SystemCatalogDescriptor {
 }
 
 impl SystemCatalogDescriptor {
+    pub fn relation_oids(&self) -> super::relation_oids::RelationCatalogOids {
+        super::relation_oids::RelationCatalogOids {
+            relation: u32::try_from(self.relation.oid()).expect("catalog relation OID"),
+            row_type: Some(self.row_type),
+            array_type: Some(self.array_type),
+            rule: None,
+        }
+    }
+
     /// Whether a zero-based attribute is declared NOT NULL, including required attributes that follow a nullable one.
     #[must_use]
     pub fn attribute_is_required(&self, index: usize) -> bool {
@@ -341,6 +353,7 @@ impl VirtualRelation {
             Self::PgShSecLabel => Some(&["objoid", "classoid", "provider"]),
             Self::PgShDescription => Some(&["objoid", "classoid"]),
             Self::PgInitPrivs | Self::PgDescription => Some(&["objoid", "classoid", "objsubid"]),
+            Self::PgStatisticExtData => Some(&["stxoid", "stxdinherit"]),
             Self::PgStatistic => Some(&["starelid", "staattnum", "stainherit"]),
             Self::PgSequence => Some(&["seqrelid"]),
             Self::PgDepend => Some(&[
@@ -455,12 +468,12 @@ impl VirtualRelation {
 
     pub(super) const fn observation_fields(
         self,
-    ) -> Option<&'static super::lock_observation::fields::Fields> {
+    ) -> Option<&'static super::record_function::fields::Fields> {
         if let Some(view) = self.shared_memory_view() {
             return Some(view.fields());
         }
         match self {
-            Self::PgAIOs => Some(&super::lock_observation::fields::ACTIVE_IO),
+            Self::PgAIOs => Some(&super::record_function::fields::ACTIVE_IO),
             _ => None,
         }
     }

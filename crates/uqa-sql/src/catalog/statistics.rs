@@ -6,7 +6,10 @@
 
 //! Extended statistics are named schema objects with durable relation and attribute identities.
 
+pub mod data;
+mod samples;
 mod stored;
+pub use samples::{StatisticsSample, StatisticsSamples};
 
 use super::{
     named_definitions::{sealed, CapturedDefinitions, DefinitionRegistry, StoredDefinition},
@@ -36,6 +39,7 @@ pub struct StatisticsObject {
     pub temporary: bool,
     pub target: Option<i16>,
     pub keys: StatisticsKeys,
+    pub samples: StatisticsSamples,
 }
 
 /// Columns use attribute order. Expressions follow them in input order and use bound routine identities.
@@ -80,6 +84,10 @@ impl StatisticsObject {
             && self.owner.is_valid()
             && self.target.is_none_or(|v| (0..=MAX_TARGET).contains(&v))
             && (1..=MAX_DIMENSIONS).contains(&dimensions)
+            && self
+                .samples
+                .iter()
+                .all(|(_, sample)| sample.valid_for(keys))
             && keys.columns.iter().all(|&n| n > 0)
             && keys.columns.windows(2).all(|pair| pair[0] < pair[1])
             && keys

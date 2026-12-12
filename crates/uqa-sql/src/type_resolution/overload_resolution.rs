@@ -133,6 +133,7 @@ pub(super) fn canonical_type_category(canonical: &str) -> char {
         "interval" => 'T',
         "bit" | "varbit" => 'V',
         "\"char\"" | "pg_node_tree" => 'Z',
+        name if crate::ast::StatisticsKind::from_type_name(name).is_some() => 'Z',
         _ => 'U',
     }
 }

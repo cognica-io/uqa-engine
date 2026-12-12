@@ -7,7 +7,7 @@
 //! `PostgreSQL` 18 backend and asynchronous-notification routine metadata.
 
 use super::BuiltinRoutineCatalogEntry;
-use crate::catalog::lock_observation::LockObservation;
+use crate::catalog::record_function::CatalogRecord;
 use serde::{Deserialize, Serialize};
 
 /// Scalar operations on a database backend and its statistics snapshot.
@@ -109,19 +109,19 @@ const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry = BuiltinRoutineCata
 };
 
 catalog_routines! {
-    LockObservation::WaitEvents.entry(),
-    LockObservation::SharedMemoryAllocations.entry(),
-    LockObservation::SharedMemoryAllocationsNUMA.entry(),
-    LockObservation::BackendMemoryContexts.entry(),
-    LockObservation::ActiveIO.entry(),
-    LockObservation::Config.entry(),
-    LockObservation::FileSettings.entry(),
-    LockObservation::HBAFileRules.entry(),
-    LockObservation::IdentFileMappings.entry(),
-    LockObservation::Locks.entry(),
-    LockObservation::MultiXactMembers.entry(),
-    LockObservation::Activity.entry(),
-    LockObservation::Progress.entry(),
+    CatalogRecord::WaitEvents.entry(),
+    CatalogRecord::SharedMemoryAllocations.entry(),
+    CatalogRecord::SharedMemoryAllocationsNUMA.entry(),
+    CatalogRecord::BackendMemoryContexts.entry(),
+    CatalogRecord::ActiveIO.entry(),
+    CatalogRecord::Config.entry(),
+    CatalogRecord::FileSettings.entry(),
+    CatalogRecord::HBAFileRules.entry(),
+    CatalogRecord::IdentFileMappings.entry(),
+    CatalogRecord::Locks.entry(),
+    CatalogRecord::MultiXactMembers.entry(),
+    CatalogRecord::Activity.entry(),
+    CatalogRecord::Progress.entry(),
     CURRENT_PID,
     BLOCKING_PIDS,
     CLEAR_STATISTICS_SNAPSHOT,

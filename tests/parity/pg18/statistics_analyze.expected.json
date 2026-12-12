@@ -1,0 +1,658 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA sx",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_schema"
+    },
+    {
+      "sql": "CREATE TABLE sx.events (id integer PRIMARY KEY, a integer, b integer, category text, flag boolean)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_table"
+    },
+    {
+      "sql": "CREATE TABLE sx.empty (a integer, b integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_empty"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.pair ON b,a FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.unpopulated ON a,b FROM sx.empty",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.sums ON (a+b) FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "expr"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.categories (mcv, ndistinct) ON lower(category), (b + a), a FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "INSERT INTO sx.events VALUES (1,1,1,'One',true),(2,1,1,'One',true),(3,1,1,'Two',false),(4,2,4,'two',false),(5,2,4,'Three',true),(6,3,9,NULL,NULL),(7,NULL,NULL,'One',true),(8,NULL,NULL,'two',false)",
+      "command_tags": [
+        "INSERT 0 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "ANALYZE sx.events",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "analyze"
+    },
+    {
+      "sql": "ANALYZE sx.empty",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "analyze_empty"
+    },
+    {
+      "sql": "SELECT stxname,stxdinherit,stxdndistinct::text,stxddependencies::text,stxdmcv IS NOT NULL,stxdexpr IS NOT NULL FROM pg_statistic_ext JOIN pg_statistic_ext_data ON stxoid=oid WHERE stxnamespace='sx'::regnamespace ORDER BY stxname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "stxdinherit",
+            "stxdndistinct",
+            "stxddependencies",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            16,
+            25,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "categories",
+              "f",
+              "{\"2, -1\": 7, \"2, -2\": 4, \"-1, -2\": 7, \"2, -1, -2\": 7}",
+              null,
+              "t",
+              "t"
+            ],
+            [
+              "pair",
+              "f",
+              "{\"2, 3\": 4}",
+              "{\"2 => 3\": 1.000000, \"3 => 2\": 1.000000}",
+              "t",
+              "f"
+            ],
+            [
+              "sums",
+              "f",
+              null,
+              null,
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "data"
+    },
+    {
+      "sql": "SELECT statistics_name,attnames::text,exprs::text,kinds::text,inherited,n_distinct::text,dependencies::text,most_common_vals::text,most_common_val_nulls::text,most_common_freqs::text,most_common_base_freqs::text FROM pg_catalog.pg_stats_ext WHERE schemaname='sx' ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name",
+            "attnames",
+            "exprs",
+            "kinds",
+            "inherited",
+            "n_distinct",
+            "dependencies",
+            "most_common_vals",
+            "most_common_val_nulls",
+            "most_common_freqs",
+            "most_common_base_freqs"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25,
+            25,
+            16,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "categories",
+              "{a}",
+              "{lower(category),\"(b + a)\"}",
+              "{d,m,e}",
+              "f",
+              "{\"2, -1\": 7, \"2, -2\": 4, \"-1, -2\": 7, \"2, -1, -2\": 7}",
+              null,
+              "{{1,one,2},{1,two,2},{2,three,6},{2,two,6},{3,NULL,12},{NULL,one,NULL},{NULL,two,NULL}}",
+              "{{f,f,f},{f,f,f},{f,f,f},{f,f,f},{f,t,f},{t,f,t},{t,f,t}}",
+              "{0.25,0.125,0.125,0.125,0.125,0.125,0.125}",
+              "{0.052734375,0.052734375,0.0078125,0.0234375,0.001953125,0.0234375,0.0234375}"
+            ],
+            [
+              "pair",
+              "{a,b}",
+              null,
+              "{d,f,m}",
+              "f",
+              "{\"2, 3\": 4}",
+              "{\"2 => 3\": 1.000000, \"3 => 2\": 1.000000}",
+              "{{1,1},{2,4},{NULL,NULL},{3,9}}",
+              "{{f,f},{f,f},{t,t},{f,f}}",
+              "{0.375,0.25,0.25,0.125}",
+              "{0.140625,0.0625,0.0625,0.015625}"
+            ],
+            [
+              "sums",
+              null,
+              "{\"(a + b)\"}",
+              "{e}",
+              "f",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "derived"
+    },
+    {
+      "sql": "SELECT statistics_name,expr,inherited,null_frac,avg_width,n_distinct,most_common_vals::text,most_common_freqs::text,histogram_bounds::text,correlation FROM pg_catalog.pg_stats_ext_exprs WHERE schemaname='sx' ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name",
+            "expr",
+            "inherited",
+            "null_frac",
+            "avg_width",
+            "n_distinct",
+            "most_common_vals",
+            "most_common_freqs",
+            "histogram_bounds",
+            "correlation"
+          ],
+          "type_oids": [
+            19,
+            25,
+            16,
+            700,
+            23,
+            700,
+            25,
+            25,
+            25,
+            700
+          ],
+          "rows": [
+            [
+              "categories",
+              "(b + a)",
+              "f",
+              "0.25",
+              "4",
+              "-0.375",
+              "{2,6}",
+              "{0.375,0.25}",
+              null,
+              "1"
+            ],
+            [
+              "categories",
+              "lower(category)",
+              "f",
+              "0.125",
+              "7",
+              "-0.375",
+              "{one,two}",
+              "{0.375,0.375}",
+              null,
+              "0.6785714"
+            ],
+            [
+              "sums",
+              "(a + b)",
+              "f",
+              "0.25",
+              "4",
+              "-0.375",
+              "{2,6}",
+              "{0.375,0.25}",
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "expr_results"
+    },
+    {
+      "sql": "SELECT stxname,i.index,i.values::text,i.nulls::text,i.frequency,i.base_frequency FROM pg_statistic_ext JOIN pg_statistic_ext_data ON stxoid=oid CROSS JOIN LATERAL pg_mcv_list_items(stxdmcv) i WHERE stxnamespace='sx'::regnamespace ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "index",
+            "values",
+            "nulls",
+            "frequency",
+            "base_frequency"
+          ],
+          "type_oids": [
+            19,
+            23,
+            25,
+            25,
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "categories",
+              "0",
+              "{1,one,2}",
+              "{f,f,f}",
+              "0.25",
+              "0.052734375"
+            ],
+            [
+              "categories",
+              "1",
+              "{1,two,2}",
+              "{f,f,f}",
+              "0.125",
+              "0.052734375"
+            ],
+            [
+              "categories",
+              "2",
+              "{2,three,6}",
+              "{f,f,f}",
+              "0.125",
+              "0.0078125"
+            ],
+            [
+              "categories",
+              "3",
+              "{2,two,6}",
+              "{f,f,f}",
+              "0.125",
+              "0.0234375"
+            ],
+            [
+              "categories",
+              "4",
+              "{3,NULL,12}",
+              "{f,t,f}",
+              "0.125",
+              "0.001953125"
+            ],
+            [
+              "categories",
+              "5",
+              "{NULL,one,NULL}",
+              "{t,f,t}",
+              "0.125",
+              "0.0234375"
+            ],
+            [
+              "categories",
+              "6",
+              "{NULL,two,NULL}",
+              "{t,f,t}",
+              "0.125",
+              "0.0234375"
+            ],
+            [
+              "pair",
+              "0",
+              "{1,1}",
+              "{f,f}",
+              "0.375",
+              "0.140625"
+            ],
+            [
+              "pair",
+              "1",
+              "{2,4}",
+              "{f,f}",
+              "0.25",
+              "0.0625"
+            ],
+            [
+              "pair",
+              "2",
+              "{NULL,NULL}",
+              "{t,t}",
+              "0.25",
+              "0.0625"
+            ],
+            [
+              "pair",
+              "3",
+              "{3,9}",
+              "{f,f}",
+              "0.125",
+              "0.015625"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "items"
+    },
+    {
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 0",
+      "command_tags": [
+        "ALTER STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "disable"
+    },
+    {
+      "sql": "SELECT statistics_name FROM pg_catalog.pg_stats_ext WHERE schemaname='sx' ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "categories"
+            ],
+            [
+              "pair"
+            ],
+            [
+              "sums"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stale"
+    },
+    {
+      "sql": "ANALYZE sx.events",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "refresh"
+    },
+    {
+      "sql": "SELECT statistics_name FROM pg_catalog.pg_stats_ext WHERE schemaname='sx' ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "statistics_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "categories"
+            ],
+            [
+              "pair"
+            ],
+            [
+              "sums"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_change"
+    },
+    {
+      "sql": "DROP STATISTICS sx.pair, sx.categories, sx.sums, sx.unpopulated",
+      "command_tags": [
+        "DROP STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP TABLE sx.events, sx.empty",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "DROP SCHEMA sx",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    }
+  ]
+}

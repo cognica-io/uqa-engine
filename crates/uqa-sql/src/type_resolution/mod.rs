@@ -571,7 +571,11 @@ pub fn scalar_type_with_resolver(
 
 /// A bare string or NULL literal, which `PostgreSQL` types as `unknown` until its context resolves it.
 pub fn is_unknown_literal(expression: &ScalarExpr) -> bool {
-    matches!(expression, ScalarExpr::Literal(Value::Str(_) | Value::Null))
+    matches!(expression, ScalarExpr::Literal(value) if unknown_literal_value(value))
+}
+
+pub(crate) fn unknown_literal_value(value: &Value) -> bool {
+    matches!(value, Value::Str(_) | Value::Null)
 }
 
 /// Whether a type's input function consults the catalog: the OID alias types and `aclitem` look names up, and an enum, a composite type, a record or a type known by name is read through its catalog definition. Analysis without the catalog leaves such a literal in the cast form that binding or evaluation reads, and reads every other literal with the type's input function.
@@ -586,6 +590,7 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
         | ColumnType::Regtype
         | ColumnType::ACLItem
         | ColumnType::PgNodeTree
+        | ColumnType::Statistics(_)
         | ColumnType::Named(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)

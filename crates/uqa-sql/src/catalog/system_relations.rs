@@ -181,7 +181,9 @@ impl SystemRelation {
                         | VirtualRelation::PgHBAFileRules
                         | VirtualRelation::PgIdentFileMappings
                 )
-                | Self::Projected(VirtualRelation::PgStatistic)
+                | Self::Projected(
+                    VirtualRelation::PgStatistic | VirtualRelation::PgStatisticExtData
+                )
                 | Self::Projected(VirtualRelation::PgLargeObject)
                 | Self::Projected(
                     VirtualRelation::PgAuthid | VirtualRelation::AgGraph | VirtualRelation::AgLabel
@@ -282,15 +284,38 @@ impl SystemRelation {
                 VirtualRelation::PgAvailableExtensions
                 | VirtualRelation::PgAvailableExtensionVersions,
             ) => &[Self::Projected(VirtualRelation::PgExtension)],
+            P(VirtualRelation::PgSecLabels) => Self::security_label_view_sources(),
+            P(VirtualRelation::PgSequences) => &[Self::PgSequence, P(PgClass), P(PgNamespace)],
+            Self::InformationEnabledRoles => &[Self::Projected(VirtualRelation::PgAuthid)],
+            _ => self.statistics_view_sources(),
+        }
+    }
+
+    const fn statistics_view_sources(self) -> &'static [Self] {
+        use SystemRelation::Projected as P;
+        use VirtualRelation::{PgAttribute, PgClass, PgNamespace};
+        match self {
+            P(VirtualRelation::PgStatsExt) => &[
+                P(VirtualRelation::PgStatisticExt),
+                P(PgClass),
+                P(VirtualRelation::PgStatisticExtData),
+                P(PgNamespace),
+                P(PgNamespace),
+                P(PgAttribute),
+            ],
+            P(VirtualRelation::PgStatsExtExprs) => &[
+                P(VirtualRelation::PgStatisticExt),
+                P(PgClass),
+                P(VirtualRelation::PgStatisticExtData),
+                P(PgNamespace),
+                P(PgNamespace),
+            ],
             P(VirtualRelation::PgStats) => &[
                 Self::Projected(VirtualRelation::PgStatistic),
                 P(PgClass),
                 P(PgAttribute),
                 P(PgNamespace),
             ],
-            P(VirtualRelation::PgSecLabels) => Self::security_label_view_sources(),
-            P(VirtualRelation::PgSequences) => &[Self::PgSequence, P(PgClass), P(PgNamespace)],
-            Self::InformationEnabledRoles => &[Self::Projected(VirtualRelation::PgAuthid)],
             _ => self.role_view_sources(),
         }
     }

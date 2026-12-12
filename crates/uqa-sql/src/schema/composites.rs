@@ -167,15 +167,10 @@ pub(crate) async fn type_is_collatable_from<W: crate::plan::ScalarInputWork>(
             _ => break,
         }
     }
-    Ok(matches!(
-        ty,
-        ColumnType::Text
-            | ColumnType::Varchar(_)
-            | ColumnType::Bpchar
-            | ColumnType::Character(_)
-            | ColumnType::Name
-            | ColumnType::PgNodeTree
-    ))
+    // Only resolved scalar types have pg_type metadata. Arrays and domains
+    // follow their element or base type through the traversal above.
+    Ok(!matches!(ty, ColumnType::Named(_))
+        && crate::catalog::type_metadata::pg_type_collation_oid(ty) != 0)
 }
 
 pub use crate::catalog::collations::builtin_collation_oid;

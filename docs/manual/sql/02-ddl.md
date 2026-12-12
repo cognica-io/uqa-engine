@@ -936,6 +936,12 @@ Pass the object OID to `pg_get_statisticsobjdef` for the full definition or `pg_
 
 Creation requires ownership of the relation and permission to create objects in the statistics object's schema. The statistics object has its own owner. Renaming a referenced column preserves its attribute number and updates dependent expressions. Dropping a referenced column removes the statistics object. Setting the target to `DEFAULT` or `-1` stores NULL.
 
+Run `ANALYZE` after loading data to collect the statistics. With a column list, include every plain column key in each object you want to refresh. Expression keys are evaluated on the sampled rows. A target of zero suspends collection and preserves the previous values. An empty sample also preserves the previous values.
+
+`pg_catalog.pg_stats_ext` reports one row per collected object and population. The `inherited` flag distinguishes the table from the population that includes its descendants. Use `n_distinct` for distinct combinations, `dependencies` for functional dependencies and the `most_common_*` arrays for common combinations and their frequencies. `pg_catalog.pg_stats_ext_exprs` reports the distribution of each expression, with NULL statistics before the first sample. Both views require the privileges of the table owner and hide statistics when row security applies to the reader.
+
+The underlying `pg_catalog.pg_statistic_ext_data` catalog requires separate read access. Join it to `pg_statistic_ext` on `stxoid = oid`. For each `stxdmcv` value, `pg_catalog.pg_mcv_list_items` returns a zero-based index, the column values as text, a Boolean array marking NULLs, the observed frequency and the frequency expected under independence.
+
 A single column raises `42P17` and duplicate keys raise `42701`. System columns and virtual generated columns raise `0A000`. A target below `-1` raises `22023`. A target above 10,000 is reduced to 10,000 with a warning.
 
 ```sql execute
@@ -946,6 +952,11 @@ ALTER STATISTICS sales_by_area SET STATISTICS 200;
 SELECT pg_get_statisticsobjdef(oid), stxstattarget
 FROM pg_catalog.pg_statistic_ext
 WHERE stxrelid = 'district_sales'::regclass;
+INSERT INTO district_sales VALUES (1, 10, 20), (1, 10, 70), (2, 11, 60);
+ANALYZE district_sales;
+SELECT statistics_name, attnames, n_distinct, dependencies
+FROM pg_catalog.pg_stats_ext
+WHERE statistics_name = 'sales_by_area';
 DROP STATISTICS sales_by_area;
 DROP TABLE district_sales;
 ```

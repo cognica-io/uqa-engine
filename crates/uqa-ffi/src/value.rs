@@ -273,7 +273,7 @@ impl UQAValue {
                     | ColumnType::PgNodeTree
                     | ColumnType::ACLItem
             ),
-            ScalarAccess::Bytes => matches!(ty, ColumnType::Bytea),
+            ScalarAccess::Bytes => matches!(ty, ColumnType::Bytea | ColumnType::Statistics(_)),
             ScalarAccess::Uuid => matches!(ty, ColumnType::Uuid),
             ScalarAccess::Bit => matches!(ty, ColumnType::Bit(_)),
             ScalarAccess::VarBit => matches!(ty, ColumnType::VarBit(_)),

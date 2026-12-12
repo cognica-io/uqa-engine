@@ -8,6 +8,7 @@ use super::*;
 use crate::PhysicalOperator;
 use std::cell::Cell;
 use uqa_sql::catalog::analysis::AnalysisCatalog;
+use uqa_sql::expr::composites::CompositeAttribute;
 
 #[test]
 fn relation_descriptors_preserve_selected_collations_and_attribute_numbers() {
@@ -274,4 +275,65 @@ fn relation_descriptor_errors_and_new_generations_rebuild() {
         .get_or_try_init(7, || Ok(None))
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn system_row_and_array_types_share_the_declared_descriptors() {
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    use uqa_core::CancellationToken;
+    let catalog = crate::catalog::test_support::empty_catalog();
+    let services = crate::catalog::test_support::CatalogServices::default();
+    let cache = crate::catalog::cache::RegtypeOutputCache::default();
+    let context = services.context(&catalog, &cache);
+    let memory = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    for descriptor_definition in uqa_sql::catalog::catalog_descriptors() {
+        let relation = descriptor_definition.relation;
+        let oid = descriptor_definition.row_type;
+        let array = descriptor_definition.array_type;
+        let owned = descriptor_with_control(&context, oid, &control)
+            .unwrap()
+            .unwrap();
+        assert!(owned.reserved_bytes() > 0);
+        let cached = descriptor(&context, oid).unwrap().unwrap();
+        assert_eq!(owned.attributes, cached.attributes);
+        assert_eq!(i64::from(cached.relation_oid), relation.oid());
+        let named = by_name(&catalog, relation.namespace(), relation.name()).unwrap();
+        assert_eq!(
+            &*by_oid_with_control(&catalog, oid, &control)
+                .unwrap()
+                .unwrap(),
+            &named
+        );
+        assert_eq!(array_element(&catalog, array), Some(oid));
+        assert_eq!(
+            &*by_oid_with_control(&catalog, array, &control)
+                .unwrap()
+                .unwrap(),
+            &ColumnType::Array(Box::new(named.clone()))
+        );
+        let ColumnType::Composite(reference) = &named else {
+            panic!()
+        };
+        assert_eq!(
+            attribute_numbers(&catalog, reference).unwrap(),
+            cached
+                .attributes
+                .iter()
+                .map(|field| field.number)
+                .collect::<Vec<_>>()
+        );
+        let schema = relation.schema();
+        assert_eq!(schema.len(), cached.attributes.len());
+        for ((name, ty), field) in schema.iter().zip(&cached.attributes) {
+            assert_eq!(name, &field.name);
+            assert_eq!(ty, &field.ty);
+            assert_eq!(
+                i64::from(field.collation_oid()),
+                relation.attribute_collation(name, ty)
+            );
+        }
+    }
+    assert_eq!(memory.used(), 0);
 }
