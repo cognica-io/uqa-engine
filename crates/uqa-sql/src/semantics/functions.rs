@@ -77,7 +77,7 @@ pub(crate) fn is_pg_catalog_function_name(local: &str) -> bool {
         || is_pg_catalog_function(local)
 }
 
-/// Effects of native functions outside the PostgreSQL procedure tables.
+/// Effects of native functions outside the `PostgreSQL` procedure tables.
 /// SQL admission and volatility use the same native declarations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum NativeFunctionEffect {

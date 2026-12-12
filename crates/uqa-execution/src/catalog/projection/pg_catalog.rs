@@ -79,6 +79,32 @@ pub(crate) use types::{
 pub(super) use types::{builtin_type_identity_by_name, builtin_type_oid_in_use};
 pub use uqa_sql::catalog::access_methods::index_access_method_oid;
 
+pub(super) fn replication_rows(
+    context: &crate::catalog::context::CatalogContext<'_>,
+    catalog: &crate::catalog::CatalogReadView,
+    request: &super::CatalogRequest,
+    relation: super::VirtualRelation,
+) -> Result<Option<Vec<uqa_sql::ResultRow>>, uqa_sql::SQLError> {
+    use super::helpers::rows::{int_value, row, str_value};
+    if relation == super::VirtualRelation::PgReplicationOrigin {
+        return Ok(Some(
+            catalog
+                .snapshot()
+                .definitions
+                .replication_origins
+                .iter()
+                .map(|(name, id)| {
+                    row([
+                        ("roident", int_value(i64::from(id.oid().get()))),
+                        ("roname", str_value(name)),
+                    ])
+                })
+                .collect(),
+        ));
+    }
+    publications::rows(context, catalog, request, relation)
+}
+
 #[cfg(test)]
 pub(crate) use types::TYPE_PROJECTION_BUILDS;
 

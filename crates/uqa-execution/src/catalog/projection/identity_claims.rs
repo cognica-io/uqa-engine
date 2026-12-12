@@ -199,14 +199,7 @@ pub fn largest_catalog_oid(
     oids.extend(row_oids(super::pg_catalog::build_pg_auth_members(catalog)?));
     oids.extend(super::events::rewrite_catalog_oids(catalog));
     oids.extend(publication_oids(catalog).map(|(_, oid)| oid));
-    oids.extend(
-        catalog
-            .snapshot()
-            .definitions
-            .replication_origins
-            .values()
-            .map(|id| i64::from(id.oid().get())),
-    );
+    // The origin catalog assigns local numbers independently of the database OID counter.
     oids.extend(
         snapshot
             .definitions

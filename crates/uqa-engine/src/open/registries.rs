@@ -126,25 +126,7 @@ impl Engine {
             .statistics_objects
             .write()
             .replace_durable(statistics_objects);
-        let publications = uqa_execution::catalog::publications::persistence::restore(
-            catalog,
-            self.durable.publications.read().budget(),
-            &self.runtime.cancellation,
-        )?;
-        self.durable
-            .publications
-            .write()
-            .replace_durable(publications);
-        let replication_origins =
-            uqa_execution::catalog::replication_origins::persistence::restore(
-                catalog,
-                self.durable.replication_origins.read().budget(),
-                &self.runtime.cancellation,
-            )?;
-        self.durable
-            .replication_origins
-            .write()
-            .replace_durable(replication_origins);
+        self.restore_replication_catalogs(catalog)?;
         let configurations = uqa_execution::catalog::text_search::persistence::restore(
             catalog,
             self.durable.text_search_definitions.read().budget(),
@@ -326,6 +308,32 @@ impl Engine {
         self.restored_catalog_read_view_with_control(&control)
             .and_then(|view| validate(&view, definitions, memory, cancellation))
             .map_err(|error| StorageBackendError::Other(error.to_string()))
+    }
+
+    fn restore_replication_catalogs(
+        &self,
+        catalog: &dyn CatalogFacade,
+    ) -> StorageBackendResult<()> {
+        let publications = uqa_execution::catalog::publications::persistence::restore(
+            catalog,
+            self.durable.publications.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .publications
+            .write()
+            .replace_durable(publications);
+        let replication_origins =
+            uqa_execution::catalog::replication_origins::persistence::restore(
+                catalog,
+                self.durable.replication_origins.read().budget(),
+                &self.runtime.cancellation,
+            )?;
+        self.durable
+            .replication_origins
+            .write()
+            .replace_durable(replication_origins);
+        Ok(())
     }
 
     fn restore_foreign_registries_from_catalog(

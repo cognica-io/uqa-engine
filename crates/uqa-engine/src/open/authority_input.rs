@@ -159,6 +159,31 @@ impl PersistentAuthorityInput {
         })
     }
 
+    fn read_default_acls(
+        mut input: DefaultACLInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(defaults) = input.advance(1)? else {
+            return Ok(Self::DefaultACLs { input, domains });
+        };
+        let durable = &engine.durable;
+        durable.default_acls.write().replace_durable(defaults);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        Ok(Self::RoleSettings {
+            input: RoleSettingsInput::new(
+                Arc::clone(catalog),
+                durable.roles.read().clone(),
+                limits,
+                durable.role_settings.read().budget(),
+                control,
+            )?,
+            domains,
+        })
+    }
+
     fn read_role_settings(
         mut input: RoleSettingsInput,
         domains: DomainRestoreState,
@@ -480,22 +505,9 @@ impl PersistentAuthorityInput {
                 }
                 None => Self::Database { input, domains },
             },
-            Self::DefaultACLs { mut input, domains } => match input.advance(1)? {
-                None => Self::DefaultACLs { input, domains },
-                Some(defaults) => {
-                    durable.default_acls.write().replace_durable(defaults);
-                    Self::RoleSettings {
-                        input: RoleSettingsInput::new(
-                            Arc::clone(catalog),
-                            durable.roles.read().clone(),
-                            limits,
-                            durable.role_settings.read().budget(),
-                            control,
-                        )?,
-                        domains,
-                    }
-                }
-            },
+            Self::DefaultACLs { input, domains } => {
+                Self::read_default_acls(input, domains, engine, limits, control)?
+            }
             Self::RoleSettings { input, domains } => {
                 Self::read_role_settings(input, domains, engine, limits, control)?
             }
