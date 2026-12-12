@@ -260,9 +260,6 @@ fn select_relation_rows(
         }
         VirtualRelation::PgCursors => cursors::rows(projection.session),
         VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,
-        VirtualRelation::PgStatisticExt => {
-            pg_catalog::extended_statistics::rows(context, catalog, projection.request)?
-        }
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, projection.session)?,
@@ -393,6 +390,9 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
+        VirtualRelation::PgStatisticExt => {
+            pg_catalog::extended_statistics::rows(context, catalog, request)?
+        }
         VirtualRelation::PgStatistic => {
             pg_catalog::statistics::build_pg_statistic(context, catalog, resolution)?
         }
