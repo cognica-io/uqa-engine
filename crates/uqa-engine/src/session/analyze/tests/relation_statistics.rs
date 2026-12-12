@@ -22,6 +22,8 @@ const MAINTENANCE: &str = include_str!(
 const MAINTENANCE_TRANSACTION: &str = include_str!(
     "../../../../../../tests/parity/pg18/relation_statistics_maintenance_tx.expected.json"
 );
+const PROCEDURE: &str =
+    include_str!("../../../../../../tests/parity/pg18/relation_statistics_procedure.expected.json");
 const HOT: &str =
     include_str!("../../../../../../tests/parity/pg18/relation_statistics_hot.expected.json");
 const LIFETIME: &str =
@@ -42,7 +44,8 @@ fn relation_statistics_match_postgresql(
         LIFETIME,
         HOT,
         MAINTENANCE,
-        MAINTENANCE_TRANSACTION
+        MAINTENANCE_TRANSACTION,
+        PROCEDURE
     )]
     transcript: &str,
 ) {
