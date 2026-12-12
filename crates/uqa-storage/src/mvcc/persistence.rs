@@ -228,6 +228,11 @@ pub trait VersionedPersistence: Send + Sync {
 
     fn database_id(&self) -> DatabaseId;
 
+    /// The pool that performs physical checkpoints owns these observations.
+    fn checkpoint_statistics(&self) -> Option<&crate::checkpoints::CheckpointStatistics> {
+        None
+    }
+
     /// Exclusive resource ownership for this physical database, separate from SQL participants. Wrappers must forward the capability.
     fn resource_leases(&self) -> Option<&dyn super::ResourceLeaseProvider> {
         None

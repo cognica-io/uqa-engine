@@ -39,6 +39,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.retention_control()
     }
 
+    fn checkpoint_statistics(&self) -> Option<&crate::checkpoints::CheckpointStatistics> {
+        self.store.checkpoint_statistics()
+    }
+
     fn notification_publications(
         &self,
     ) -> Option<&dyn crate::notifications::NotificationPublicationStore> {

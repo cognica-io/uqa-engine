@@ -466,6 +466,10 @@ impl VersionedPersistence for SQLiteRecordStore {
         })
     }
 
+    fn checkpoint_statistics(&self) -> Option<&uqa_storage::checkpoints::CheckpointStatistics> {
+        self.connection.checkpoint_statistics()
+    }
+
     fn resource_leases(&self) -> Option<&dyn uqa_storage::mvcc::ResourceLeaseProvider> {
         Some(self)
     }

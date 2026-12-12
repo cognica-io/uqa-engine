@@ -205,6 +205,29 @@ impl IOObservation {
     }
 }
 
+impl WALUsage {
+    fn combine(self, other: Self, add: impl Fn(u64, u64) -> Option<u64>) -> Option<Self> {
+        Some(Self {
+            records: add(self.records, other.records)?,
+            full_page_images: add(self.full_page_images, other.full_page_images)?,
+            bytes: add(self.bytes, other.bytes)?,
+            buffers_full: add(self.buffers_full, other.buffers_full)?,
+        })
+    }
+
+    pub fn checked_add(self, other: Self) -> Option<Self> {
+        self.combine(other, u64::checked_add)
+    }
+
+    /// Cumulative statistics use the server counter width across publication
+    /// intervals. An individual EXPLAIN measurement still checks for overflow.
+    #[must_use]
+    pub fn wrapping_add(self, other: Self) -> Self {
+        self.combine(other, |a, b| Some(a.wrapping_add(b)))
+            .expect("wrapping addition always produces a value")
+    }
+}
+
 impl IOUsage {
     /// Combine disjoint operation totals. Inclusive parent/child observations must not be added together.
     pub fn checked_add(self, other: Self) -> Option<Self> {
@@ -212,15 +235,7 @@ impl IOUsage {
             shared: self.shared.checked_add(other.shared)?,
             local: self.local.checked_add(other.local)?,
             temporary: self.temporary.checked_add(other.temporary)?,
-            wal: WALUsage {
-                records: self.wal.records.checked_add(other.wal.records)?,
-                full_page_images: self
-                    .wal
-                    .full_page_images
-                    .checked_add(other.wal.full_page_images)?,
-                bytes: self.wal.bytes.checked_add(other.wal.bytes)?,
-                buffers_full: self.wal.buffers_full.checked_add(other.wal.buffers_full)?,
-            },
+            wal: self.wal.checked_add(other.wal)?,
         })
     }
 
@@ -255,13 +270,7 @@ impl IOUsage {
                 }
             }
             IOEvent::WAL(wal) => {
-                self.wal.records = self.wal.records.checked_add(wal.records)?;
-                self.wal.full_page_images = self
-                    .wal
-                    .full_page_images
-                    .checked_add(wal.full_page_images)?;
-                self.wal.bytes = self.wal.bytes.checked_add(wal.bytes)?;
-                self.wal.buffers_full = self.wal.buffers_full.checked_add(wal.buffers_full)?;
+                self.wal = self.wal.checked_add(wal)?;
             }
         }
         Some(self)

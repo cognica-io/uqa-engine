@@ -77,13 +77,31 @@ impl IOContext {
         })
     }
 
+    /// Ordinary statements can collect cumulative timings without an EXPLAIN
+    /// observation. Both paths read the invoking backend's live setting.
+    pub fn timing_enabled(&self) -> bool {
+        self.observation.as_ref().map_or_else(
+            || {
+                self.backend
+                    .as_ref()
+                    .and_then(|backend| backend.timing.as_ref())
+                    .is_some_and(|timing| timing.load(Ordering::Acquire))
+            },
+            IOObservation::timing_enabled,
+        )
+    }
+
     pub fn observation(&self) -> Option<&IOObservation> {
         self.observation.as_ref()
     }
 
     pub fn temporary_file_reporter(
     ) -> Option<std::sync::Weak<dyn super::active::TemporaryFileReporter>> {
-        CURRENT.with_borrow(|current| current.context.backend.as_ref()?.temporary_files.clone())
+        Self::reporter()
+    }
+
+    fn reporter() -> Option<std::sync::Weak<dyn super::active::BackendIOReporter>> {
+        CURRENT.with_borrow(|current| current.context.backend.as_ref()?.reporter.clone())
     }
 
     /// The file owns the slot. Attribute a backend only while it is executing in that same database.
@@ -124,6 +142,11 @@ impl IOContext {
     }
 
     pub fn record(event: IOEvent) {
+        if let IOEvent::WAL(usage) = event {
+            if let Some(reporter) = Self::reporter().and_then(|weak| weak.upgrade()) {
+                reporter.wal(usage);
+            }
+        }
         CURRENT.with(|current| {
             if let Some(observation) = &current.borrow().context.observation {
                 observation.record(event);

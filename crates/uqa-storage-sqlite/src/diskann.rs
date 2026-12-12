@@ -117,6 +117,10 @@ impl KeyValueStore for Records {
     fn retention_control(&self) -> Option<StorageReadControl> {
         Some(self.control.clone())
     }
+    fn checkpoint_statistics(&self) -> Option<&uqa_storage::checkpoints::CheckpointStatistics> {
+        self.inner.checkpoint_statistics()
+    }
+
     fn notification_publications(
         &self,
     ) -> Option<&dyn uqa_storage::notifications::NotificationPublicationStore> {

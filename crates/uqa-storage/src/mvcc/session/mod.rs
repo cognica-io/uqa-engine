@@ -544,6 +544,10 @@ impl KeyValueStore for VersionedKeyValueStore {
         Some(Self::retention_control(self))
     }
 
+    fn checkpoint_statistics(&self) -> Option<&crate::checkpoints::CheckpointStatistics> {
+        self.persistence.checkpoint_statistics()
+    }
+
     fn notification_publications(
         &self,
     ) -> Option<&dyn crate::notifications::NotificationPublicationStore> {

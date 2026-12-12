@@ -408,6 +408,11 @@ pub trait PersistentStorageBackend: Send + Sync {
         None
     }
 
+    /// The pool that performs physical checkpoints owns these observations.
+    fn checkpoint_statistics(&self) -> Option<&crate::checkpoints::CheckpointStatistics> {
+        None
+    }
+
     /// Atomic auxiliary notification publication and fresh committed recovery. Session wrappers must forward this capability.
     fn notification_publications(
         &self,
