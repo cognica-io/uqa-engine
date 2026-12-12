@@ -36,6 +36,7 @@ pub(crate) use uqa_execution::catalog::{CatalogReadView, RelationResolution};
 /// Read-only session values visible to statement execution. Durable registries and storage backends are intentionally absent.
 #[derive(Clone, Copy)]
 pub(crate) struct SessionExecutionView<'a> {
+    checkpoints: Option<&'a uqa_storage::checkpoints::CheckpointStatistics>,
     cumulative: &'a uqa_execution::cumulative::DatabaseStatistics,
     configuration: &'a parking_lot::RwLock<crate::ServerConfiguration>,
     session: &'a SessionContext,
@@ -319,6 +320,11 @@ impl Engine {
 
     pub(crate) fn session_execution_view(&self) -> SessionExecutionView<'_> {
         SessionExecutionView {
+            checkpoints: self
+                .storage
+                .backend
+                .as_ref()
+                .and_then(|backend| backend.checkpoint_statistics()),
             cumulative: &self.statistics.cumulative,
             configuration: &self.extensions.configuration,
             session: self.session.as_ref(),

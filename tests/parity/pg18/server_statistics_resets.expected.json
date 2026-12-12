@@ -1,0 +1,501 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TEMP TABLE start AS SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archiver",
+            "bgwriter",
+            "checkpointer",
+            "io",
+            "recovery_prefetch",
+            "slru",
+            "wal"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f",
+              "f",
+              "f",
+              "f",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cached"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archiver",
+            "bgwriter",
+            "checkpointer",
+            "io",
+            "recovery_prefetch",
+            "slru",
+            "wal"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f",
+              "f",
+              "f",
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT pg_stat_clear_snapshot()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_clear_snapshot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archiver",
+            "bgwriter",
+            "checkpointer",
+            "io",
+            "recovery_prefetch",
+            "slru",
+            "wal"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleared"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    },
+    {
+      "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archiver",
+            "bgwriter",
+            "checkpointer",
+            "io",
+            "recovery_prefetch",
+            "slru",
+            "wal"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fresh"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('slru')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "slru"
+    },
+    {
+      "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archiver",
+            "bgwriter",
+            "checkpointer",
+            "io",
+            "recovery_prefetch",
+            "slru",
+            "wal"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "slru_any"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_backend_stats(pg_backend_pid())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_backend_stats"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "peer"
+    },
+    {
+      "sql": "SELECT count(*),count(stats_reset),count(DISTINCT stats_reset) FROM pg_stat_get_backend_io(pg_backend_pid())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "8",
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "afterReset"
+    },
+    {
+      "sql": "SELECT stats_reset IS NULL FROM pg_stat_get_backend_wal(pg_backend_pid())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('unknown')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unknownSlru"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('other')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "DROP TABLE start",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    }
+  ]
+}

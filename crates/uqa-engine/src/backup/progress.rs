@@ -66,11 +66,15 @@ struct Registration {
     sender: Arc<Sender>,
     locks: Arc<RowLockManager>,
     session: u64,
-    _pid: BackendProcessID,
+    pid: BackendProcessID,
+    statistics: Arc<crate::statistics::StatisticsCoordinator>,
 }
 
 impl Drop for Registration {
     fn drop(&mut self) {
+        self.statistics
+            .cumulative
+            .unregister_sender(self.pid.get(), self.session);
         let _ = self.locks.unregister_backend_session(self.session);
     }
 }
@@ -112,23 +116,30 @@ pub(super) fn observe(engine: &Engine) -> Result<Option<BackupCaptureObserver>, 
     current.parameters[Parameter::Phase as usize] = Phase::Initializing as i64;
     current.parameters[Parameter::BackupTotal as usize] = i64::from(UNKNOWN_SIZE);
     command.progress = enabled.then(|| Arc::new(current));
+    let connection = BackendConnection::PhysicalBackup(Arc::default());
+    let kind = connection.kind();
     let sender = Arc::new(Sender {
         status: Mutex::new(BackendStatus {
             authenticated: caller.status.authenticated,
             backend_start: now,
             command,
-            connection: BackendConnection::PhysicalBackup(Arc::default()),
+            connection,
         }),
         application_name: caller.application_name,
         publication: OnceLock::new(),
     });
     let locks = Arc::clone(&engine.row_locks);
     let session = locks.register_backend_activity(pid.get(), &sender)?;
+    engine
+        .statistics
+        .cumulative
+        .register_sender(pid.get(), session, kind);
     let registration = Registration {
         sender,
         locks,
         session,
-        _pid: pid,
+        pid,
+        statistics: Arc::clone(&engine.statistics),
     };
     Ok(Some(Box::new(move |capture: BackupCaptureProgress| {
         if enabled {

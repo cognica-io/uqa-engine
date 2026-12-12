@@ -29,10 +29,10 @@ pub fn function_may_return_set_with_control(
     let engine = context.routines;
     let resolver = context.types;
     control.check()?;
-    if let Some(crate::ast::FunctionDispatch::CatalogRecord(_)) =
+    if let Some(crate::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {
-        return Ok(true);
+        return Ok(operation.returns_set());
     }
     if binding.and_then(|binding| binding.dispatch).is_some()
         || binding.is_some_and(FunctionBinding::is_polymorphic_builtin_syntax)

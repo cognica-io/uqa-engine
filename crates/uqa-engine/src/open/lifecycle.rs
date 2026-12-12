@@ -129,7 +129,7 @@ impl Engine {
             row_locks
                 .active_io()
                 .backend(session.backend_process_id())
-                .with_temporary_files(&session),
+                .with_reporter(&session),
         );
         session.state.attach_cancellation(&runtime.cancellation);
         let engine = Self {
@@ -519,7 +519,7 @@ impl Engine {
             locks
                 .active_io()
                 .backend(self.backend_process_id())
-                .with_temporary_files(&self.session),
+                .with_reporter(&self.session),
         );
         self.statistics = crate::statistics::shared_statistics(&locks);
         self.row_locks = locks;
@@ -562,9 +562,16 @@ impl Engine {
             .session
             .statistics_worker
             .store(true, std::sync::atomic::Ordering::Release);
-        *engine.session.activity_connection.write() =
-            Some(uqa_execution::catalog::activity::BackendConnection::AutomaticAnalyze);
+        let connection = uqa_execution::catalog::activity::BackendConnection::AutomaticAnalyze;
+        let kind = connection.kind();
+        *engine.session.activity_connection.write() = Some(connection);
         engine.install_database_services(row_locks, notification_hub)?;
+        engine.session.cumulative.backend_connected(
+            &engine.statistics.cumulative,
+            engine.backend_process_id(),
+            engine.session_id,
+            kind,
+        );
         Ok(engine)
     }
 
@@ -615,7 +622,7 @@ impl Engine {
             row_locks
                 .active_io()
                 .backend(session.backend_process_id())
-                .with_temporary_files(&session),
+                .with_reporter(&session),
         );
         session.state.attach_cancellation(&runtime.cancellation);
         Self {

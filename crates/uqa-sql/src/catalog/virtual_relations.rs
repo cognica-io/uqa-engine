@@ -207,6 +207,13 @@ virtual_relations! {
     PgStatIOUserSequences => ("pg_catalog", "pg_statio_user_sequences", View, 12222, 170, 3074; 12_224, 12_223, 0x0),
     PgStatDatabase => ("pg_catalog", "pg_stat_database", View, 12270, 171, 3079; 12_272, 12_271, 0x0),
     PgStatDatabaseConflicts => ("pg_catalog", "pg_stat_database_conflicts", View, 12275, 172, 3109; 12_277, 12_276, 0x0),
+    PgStatSLRU => ("pg_catalog", "pg_stat_slru", View, 12236, 173, 3117; 12_238, 12_237, 0x0),
+    PgStatRecoveryPrefetch => ("pg_catalog", "pg_stat_recovery_prefetch", View, 12244, 174, 3126; 12_246, 12_245, 0x0),
+    PgStatArchiver => ("pg_catalog", "pg_stat_archiver", View, 12289, 175, 3136; 12_291, 12_290, 0x0),
+    PgStatBackgroundWriter => ("pg_catalog", "pg_stat_bgwriter", View, 12293, 176, 3143; 12_295, 12_294, 0x0),
+    PgStatCheckpointer => ("pg_catalog", "pg_stat_checkpointer", View, 12297, 177, 3147; 12_299, 12_298, 0x0),
+    PgStatIO => ("pg_catalog", "pg_stat_io", View, 12301, 178, 3158; 12_303, 12_302, 0x0),
+    PgStatWAL => ("pg_catalog", "pg_stat_wal", View, 12305, 179, 3178; 12_307, 12_306, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -406,6 +413,18 @@ impl VirtualRelation {
         self.relation_kind().description()
     }
 
+    pub const fn statistics_record(self) -> Option<super::record_function::CatalogRecord> {
+        use super::record_function::CatalogRecord;
+        match self {
+            Self::PgStatSLRU => Some(CatalogRecord::SLRU),
+            Self::PgStatRecoveryPrefetch => Some(CatalogRecord::RecoveryPrefetch),
+            Self::PgStatArchiver => Some(CatalogRecord::Archiver),
+            Self::PgStatIO => Some(CatalogRecord::IO),
+            Self::PgStatWAL => Some(CatalogRecord::WAL),
+            _ => None,
+        }
+    }
+
     pub const fn configuration_view(
         self,
     ) -> Option<super::server_configuration::ConfigurationView> {
@@ -438,6 +457,15 @@ impl VirtualRelation {
                     .split_at(super::backend_progress::ROUTINE.argument_types.len())
                     .1,
                 projection: RecordProjection::Progress(view),
+            });
+        }
+        if let Some(record) = self.statistics_record() {
+            let routine = record.identity();
+            return Some(RecordFunctionView {
+                routine,
+                alias: routine.name,
+                columns: record.output_names(),
+                projection: RecordProjection::Fields,
             });
         }
         if let Some(view) = self.configuration_view() {

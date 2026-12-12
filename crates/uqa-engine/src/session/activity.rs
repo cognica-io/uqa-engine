@@ -173,7 +173,11 @@ impl SessionContext {
     }
 }
 
-impl uqa_core::io_usage::active::TemporaryFileReporter for SessionContext {
+impl uqa_core::io_usage::active::BackendIOReporter for SessionContext {
+    fn wal(&self, usage: uqa_core::io_usage::WALUsage) {
+        self.cumulative.wal(usage);
+    }
+
     fn closed(&self, bytes: u64) {
         self.cumulative.temporary_file_closed(bytes);
     }

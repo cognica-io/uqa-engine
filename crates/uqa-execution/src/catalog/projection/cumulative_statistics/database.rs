@@ -36,7 +36,7 @@ fn metric(operation: Op, usage: impl FnOnce() -> DatabaseUsage) -> Option<Value>
         Op::DatabaseChecksumLastFailure => {
             usage().checksum_last_failure.map_or(Value::Null, timestamp)
         }
-        Op::DatabaseBlockReadTime => milliseconds(usage().block_read),
+        Op::DatabaseBlockReadTime => milliseconds(usage().blocks.read_time),
         Op::DatabaseBlockWriteTime => milliseconds(usage().block_write),
         Op::DatabaseSessionTime => milliseconds(usage().session),
         Op::DatabaseActiveTime => milliseconds(usage().active),

@@ -1,0 +1,293 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('unknown')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "other"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('Transaction')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "other"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('transaction')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "transaction"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('commit_timestamp')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "commit_timestamp"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('multixact_member')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "multixact_member"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    }
+  ]
+}

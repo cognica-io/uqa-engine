@@ -1,0 +1,670 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT stats_reset IS NULL,count(*) FROM pg_stat_io GROUP BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "count"
+          ],
+          "type_oids": [
+            16,
+            20
+          ],
+          "rows": [
+            [
+              "f",
+              "79"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "io"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_backend_stats(-1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_backend_stats"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_pid"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('UNKNOWN')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized reset target: \"UNKNOWN\"",
+        "detail": null,
+        "hint": "Target must be \"archiver\", \"bgwriter\", \"checkpointer\", \"io\", \"recovery_prefetch\", \"slru\", or \"wal\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "reset_bad"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_shared"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('database')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized reset target: \"database\"",
+        "detail": null,
+        "hint": "Target must be \"archiver\", \"bgwriter\", \"checkpointer\", \"io\", \"recovery_prefetch\", \"slru\", or \"wal\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('BGWRITER')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized reset target: \"BGWRITER\"",
+        "detail": null,
+        "hint": "Target must be \"archiver\", \"bgwriter\", \"checkpointer\", \"io\", \"recovery_prefetch\", \"slru\", or \"wal\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bg"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('archiver')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "archname"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('checkpointer')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cpr"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('recovery_prefetch')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pfr"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('io')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ioret"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('wal')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "walret"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_slru"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "slruret"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_backend_stats(pg_backend_pid())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_backend_stats"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_backend_stats(0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_backend_stats"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zero"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_backend_stats(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_backend_stats"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "last"
+    },
+    {
+      "sql": "SELECT pg_stat_get_backend_wal(-1) AS invalid, pg_stat_get_backend_wal(NULL) AS empty",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "invalid",
+            "empty"
+          ],
+          "type_oids": [
+            2249,
+            2249
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invalid_record"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_stat_get_backend_io(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_pid"
+    },
+    {
+      "sql": "SELECT (pg_stat_get_wal()).wal_bytes>=0 AS bytes,(pg_stat_get_archiver()).archived_count>=0 AS count",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bytes",
+            "count"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fields"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_stat_get_backend_io(backend_pid=>pg_backend_pid())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared(target=>'wal')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_shared"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_reset"
+    },
+    {
+      "sql": "SELECT count(*),count(stats_reset) FROM pg_stat_get_backend_io(pg_backend_pid())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "8",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "access"
+    },
+    {
+      "sql": "CREATE SCHEMA counter_scope",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make"
+    },
+    {
+      "sql": "CREATE FUNCTION counter_scope.pg_stat_get_wal() RETURNS text LANGUAGE SQL AS $$SELECT 'local'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION counter_scope.pg_stat_get_wal(j int) RETURNS int LANGUAGE SQL AS $$SELECT j+1$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_arg"
+    },
+    {
+      "sql": "SET search_path TO counter_scope,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set"
+    },
+    {
+      "sql": "SELECT pg_stat_get_wal(),pg_stat_get_wal(4), (pg_catalog.pg_stat_get_wal()).wal_bytes>=0",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_wal",
+            "pg_stat_get_wal",
+            "?column?"
+          ],
+          "type_oids": [
+            25,
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "local",
+              "5",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean"
+    },
+    {
+      "sql": "DROP FUNCTION counter_scope.pg_stat_get_wal(int)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_one"
+    },
+    {
+      "sql": "DROP FUNCTION counter_scope.pg_stat_get_wal()",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_zero"
+    },
+    {
+      "sql": "DROP SCHEMA counter_scope",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    }
+  ]
+}

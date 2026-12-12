@@ -19,6 +19,7 @@ use uqa_sql::{
 use uqa_storage::FtsIndexStat;
 
 pub trait TableFunctionSession {
+    fn statistics_view(&self) -> Option<crate::cumulative::StatisticsView<'_>>;
     fn backend_memory_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

@@ -31,10 +31,10 @@ pub fn function_may_return_set_statically_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
-    if let Some(crate::ast::FunctionDispatch::CatalogRecord(_)) =
+    if let Some(crate::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {
-        return Ok(true);
+        return Ok(operation.returns_set());
     }
     if binding.and_then(|binding| binding.dispatch).is_some()
         || binding.is_some_and(FunctionBinding::is_polymorphic_builtin_syntax)
@@ -68,10 +68,10 @@ pub fn function_may_return_set_statically_with_control(
 
 /// Whether a call of a built-in routine returns a set: a call bound to a built-in, or an unbound call that no SQL routine resolved. Scalar evaluation reports such a call with `PostgreSQL`'s executor diagnostic instead of evaluating it.
 pub fn builtin_call_returns_set(name: &str, binding: Option<&FunctionBinding>) -> bool {
-    if let Some(crate::ast::FunctionDispatch::CatalogRecord(_)) =
+    if let Some(crate::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {
-        return true;
+        return operation.returns_set();
     }
     if binding.is_some_and(|binding| !binding.builtin || binding.dispatch.is_some()) {
         return false;

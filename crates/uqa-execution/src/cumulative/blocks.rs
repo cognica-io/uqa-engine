@@ -13,7 +13,11 @@ use uqa_core::vector_execution::DiskANNPageReadStats;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BlockCounts {
     pub reads: i64,
+    pub read_bytes: i128,
+    pub read_time: std::time::Duration,
     pub hits: i64,
+    pub admissions: i64,
+    pub evictions: i64,
 }
 
 impl BlockCounts {
@@ -25,7 +29,11 @@ impl BlockCounts {
 impl std::ops::AddAssign for BlockCounts {
     fn add_assign(&mut self, counts: Self) {
         self.reads += counts.reads;
+        self.read_bytes += counts.read_bytes;
+        self.read_time += counts.read_time;
         self.hits += counts.hits;
+        self.admissions += counts.admissions;
+        self.evictions += counts.evictions;
     }
 }
 
@@ -38,6 +46,12 @@ impl RelationObservation {
 
     pub(crate) fn diskann(&self, pages: DiskANNPageReadStats) {
         self.add(BlockCounts {
+            read_time: pages.provider_read_time,
+            admissions: i64::try_from(pages.cache_admissions).expect("admitted page count"),
+            evictions: i64::try_from(pages.cache_evictions).expect("evicted page count"),
+            read_bytes: i128::from(pages.provider_pages)
+                * i128::try_from(uqa_storage::diskann_index::format::PAGE_BYTES)
+                    .expect("page length"),
             reads: i64::try_from(pages.provider_pages)
                 .expect("provider page batch fits a signed address"),
             hits: i64::try_from(pages.cache_hits).expect("cached page batch fits a signed address"),
@@ -47,6 +61,9 @@ impl RelationObservation {
     /// The shared sequence position is one allocation block. A session's local
     /// reservation can supply several values without touching it again.
     pub fn shared_position(&self) {
-        self.add(BlockCounts { reads: 0, hits: 1 });
+        self.add(BlockCounts {
+            hits: 1,
+            ..BlockCounts::default()
+        });
     }
 }

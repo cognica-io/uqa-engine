@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT pg_stat_reset_slru('unknown')"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_stat_reset_slru('Transaction')"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_stat_reset_slru('transaction')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_stat_reset_slru('commit_timestamp')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_stat_reset_slru('multixact_member')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT name FROM pg_stat_slru WHERE stats_reset=(SELECT max(stats_reset) FROM pg_stat_slru) ORDER BY name"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT pg_stat_reset_slru(NULL)"
+    }
+  ]
+}

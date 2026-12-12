@@ -123,7 +123,16 @@ impl CatalogSession for Engine {
     }
 
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
-        Some(self.session.statistics_view(&self.statistics.cumulative))
+        Some(
+            self.session
+                .statistics_view(&self.statistics.cumulative)
+                .with_checkpoints(
+                    self.storage
+                        .backend
+                        .as_ref()
+                        .and_then(|backend| backend.checkpoint_statistics()),
+                ),
+        )
     }
 
     fn configuration_records(
@@ -219,7 +228,11 @@ impl CatalogSession for SessionExecutionView<'_> {
     }
 
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
-        Some(self.session.statistics_view(self.cumulative))
+        Some(
+            self.session
+                .statistics_view(self.cumulative)
+                .with_checkpoints(self.checkpoints),
+        )
     }
 
     fn configuration_records(

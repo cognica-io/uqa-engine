@@ -41,7 +41,6 @@ pub(crate) struct DatabaseUsage {
     pub temp_bytes: i64,
     pub checksum_failures: i64,
     pub checksum_last_failure: Option<i64>,
-    pub block_read: Duration,
     pub block_write: Duration,
     pub workers_requested: i64,
     pub workers_launched: i64,
@@ -105,7 +104,7 @@ impl PendingDatabase {
         self.tuples += report.tuples;
     }
 
-    pub(super) fn publish(&mut self, shared: &mut DatabaseUsage, now: Instant) {
+    pub(super) fn publish(&mut self, shared: &mut DatabaseUsage, now: Instant) -> BlockCounts {
         let delta = std::mem::take(self);
         if let Some(last) = delta.since {
             shared.session += now.duration_since(last);
@@ -121,6 +120,7 @@ impl PendingDatabase {
         shared.blocks += delta.blocks;
         shared.accesses += delta.accesses;
         shared.tuples += delta.tuples;
+        delta.blocks
     }
 }
 
@@ -145,10 +145,23 @@ impl SessionStatistics {
         self.disconnect(database);
     }
 
-    /// Authentication succeeded and this session now owns a client connection.
-    pub fn client_connected(&self, database: &DatabaseStatistics) {
-        self.pending.lock().database.since = Some(Instant::now());
-        database.usage.lock().sessions += 1;
+    /// Only authenticated clients count as database logins. Workers also have a
+    /// PID and an independent backend I/O interval.
+    pub fn backend_connected(
+        &self,
+        database: &DatabaseStatistics,
+        pid: i32,
+        session: u64,
+        kind: crate::catalog::activity::BackendType,
+    ) {
+        let owner = super::server::BackendID { pid, session };
+        let mut pending = self.pending.lock();
+        if kind == crate::catalog::activity::BackendType::Client {
+            pending.database.since = Some(Instant::now());
+            database.usage.lock().sessions += 1;
+        }
+        pending.backend = Some(owner);
+        database.server.lock().connect(owner, kind);
     }
 
     /// Charge the state being left, using the timestamps published by the activity owner.

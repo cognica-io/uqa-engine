@@ -47,6 +47,7 @@ pub mod regobject;
 pub mod resolution;
 pub mod result_type;
 pub mod server_configuration;
+mod server_statistics;
 pub mod shared_memory;
 pub mod table_definition;
 pub mod table_metadata;
@@ -853,6 +854,11 @@ impl VirtualRelation {
             | Self::PgShmemAllocations
             | Self::PgShmemAllocationsNUMA
             | Self::PgAIOs
+            | Self::PgStatSLRU
+            | Self::PgStatRecoveryPrefetch
+            | Self::PgStatArchiver
+            | Self::PgStatIO
+            | Self::PgStatWAL
             | Self::PgConfig
             | Self::PgFileSettings
             | Self::PgHBAFileRules
@@ -977,6 +983,14 @@ impl VirtualRelation {
                 "blks_read" => Inline(ColumnType::BigInteger),
                 "blks_hit" => Inline(ColumnType::BigInteger),
             ],
+            Self::PgStatBackgroundWriter | Self::PgStatCheckpointer => {
+                for &(name, operation) in self.server_counters() {
+                    visit(
+                        name,
+                        CatalogColumnType::Builtin(operation.entry().return_type),
+                    );
+                }
+            }
             Self::PgStatDatabase => columns![
                 "datid" => Inline(ColumnType::Oid),
                 "datname" => Inline(ColumnType::Name),

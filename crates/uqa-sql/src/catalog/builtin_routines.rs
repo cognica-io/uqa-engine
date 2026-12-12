@@ -209,8 +209,10 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
-        CatalogRecord::by_oid(self.oid).is_some()
-            || matches!(self.oid, 1066..=1069 | 1293 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
+        if let Some(record) = CatalogRecord::by_oid(self.oid) {
+            return record.returns_set();
+        }
+        matches!(self.oid, 1066..=1069 | 1293 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
     }
 
     pub const fn support_oid(self) -> i64 {

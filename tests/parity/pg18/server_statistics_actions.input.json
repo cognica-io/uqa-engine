@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "io",
+      "sql": "SELECT stats_reset IS NULL,count(*) FROM pg_stat_io GROUP BY 1"
+    },
+    {
+      "id": "reset_pid",
+      "sql": "SELECT pg_stat_reset_backend_stats(-1)"
+    },
+    {
+      "id": "reset_bad",
+      "sql": "SELECT pg_stat_reset_shared('UNKNOWN')"
+    },
+    {
+      "id": "null_shared",
+      "sql": "SELECT pg_stat_reset_shared(NULL)"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT pg_stat_reset_shared('database')"
+    },
+    {
+      "id": "bg",
+      "sql": "SELECT pg_stat_reset_shared('BGWRITER')"
+    },
+    {
+      "id": "archname",
+      "sql": "SELECT pg_stat_reset_shared('archiver')"
+    },
+    {
+      "id": "cpr",
+      "sql": "SELECT pg_stat_reset_shared('checkpointer')"
+    },
+    {
+      "id": "pfr",
+      "sql": "SELECT pg_stat_reset_shared('recovery_prefetch')"
+    },
+    {
+      "id": "ioret",
+      "sql": "SELECT pg_stat_reset_shared('io')"
+    },
+    {
+      "id": "walret",
+      "sql": "SELECT pg_stat_reset_shared('wal')"
+    },
+    {
+      "id": "slruret",
+      "sql": "SELECT pg_stat_reset_slru(NULL)"
+    },
+    {
+      "id": "own",
+      "sql": "SELECT pg_stat_reset_backend_stats(pg_backend_pid())"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT pg_stat_reset_backend_stats(0)"
+    },
+    {
+      "id": "last",
+      "sql": "SELECT pg_stat_reset_backend_stats(NULL)"
+    },
+    {
+      "id": "invalid_record",
+      "sql": "SELECT pg_stat_get_backend_wal(-1) AS invalid, pg_stat_get_backend_wal(NULL) AS empty"
+    },
+    {
+      "id": "null_pid",
+      "sql": "SELECT count(*) FROM pg_stat_get_backend_io(NULL)"
+    },
+    {
+      "id": "fields",
+      "sql": "SELECT (pg_stat_get_wal()).wal_bytes>=0 AS bytes,(pg_stat_get_archiver()).archived_count>=0 AS count"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT count(*) FROM pg_stat_get_backend_io(backend_pid=>pg_backend_pid())"
+    },
+    {
+      "id": "named_reset",
+      "sql": "SELECT pg_stat_reset_shared(target=>'wal')"
+    },
+    {
+      "id": "access",
+      "sql": "SELECT count(*),count(stats_reset) FROM pg_stat_get_backend_io(pg_backend_pid())"
+    },
+    {
+      "id": "make",
+      "sql": "CREATE SCHEMA counter_scope"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION counter_scope.pg_stat_get_wal() RETURNS text LANGUAGE SQL AS $$SELECT 'local'::text$$"
+    },
+    {
+      "id": "shadow_arg",
+      "sql": "CREATE FUNCTION counter_scope.pg_stat_get_wal(j int) RETURNS int LANGUAGE SQL AS $$SELECT j+1$$"
+    },
+    {
+      "id": "set",
+      "sql": "SET search_path TO counter_scope,pg_catalog"
+    },
+    {
+      "id": "check",
+      "sql": "SELECT pg_stat_get_wal(),pg_stat_get_wal(4), (pg_catalog.pg_stat_get_wal()).wal_bytes>=0"
+    },
+    {
+      "id": "clean",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "drop_one",
+      "sql": "DROP FUNCTION counter_scope.pg_stat_get_wal(int)"
+    },
+    {
+      "id": "drop_zero",
+      "sql": "DROP FUNCTION counter_scope.pg_stat_get_wal()"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP SCHEMA counter_scope"
+    }
+  ]
+}

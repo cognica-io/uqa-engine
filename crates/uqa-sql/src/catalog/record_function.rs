@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Catalog signatures and OUT parameters of the set-returning catalog routines.
+//! Catalog signatures and OUT parameters of record-valued catalog routines.
 
 pub mod fields;
 
@@ -38,6 +38,13 @@ pub enum CatalogRecord {
     FileSettings,
     HBAFileRules,
     IdentFileMappings,
+    SLRU,
+    RecoveryPrefetch,
+    Archiver,
+    IO,
+    WAL,
+    BackendIO,
+    BackendWAL,
 }
 
 const MCV_OUTPUT: [i64; 5] = [
@@ -94,7 +101,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 21] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -109,10 +116,24 @@ impl CatalogRecord {
         Self::FileSettings,
         Self::HBAFileRules,
         Self::IdentFileMappings,
+        Self::SLRU,
+        Self::RecoveryPrefetch,
+        Self::Archiver,
+        Self::IO,
+        Self::WAL,
+        Self::BackendIO,
+        Self::BackendWAL,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
         match self {
+            Self::SLRU => super::server_statistics::SLRU.routine,
+            Self::RecoveryPrefetch => super::server_statistics::RECOVERY_PREFETCH.routine,
+            Self::Archiver => super::server_statistics::ARCHIVER.routine,
+            Self::IO => super::server_statistics::IO.routine,
+            Self::WAL => super::server_statistics::WAL.routine,
+            Self::BackendIO => super::server_statistics::BACKEND_IO.routine,
+            Self::BackendWAL => super::server_statistics::BACKEND_WAL.routine,
             Self::Activity => backend_activity::ROUTINE,
             Self::Progress => backend_progress::ROUTINE,
             Self::ActiveIO => fields::ACTIVE_IO.routine,
@@ -142,6 +163,13 @@ impl CatalogRecord {
 
     pub const fn all_names(self) -> &'static [&'static str] {
         match self {
+            Self::SLRU => super::server_statistics::SLRU.names,
+            Self::RecoveryPrefetch => super::server_statistics::RECOVERY_PREFETCH.names,
+            Self::Archiver => super::server_statistics::ARCHIVER.names,
+            Self::IO => super::server_statistics::IO.names,
+            Self::WAL => super::server_statistics::WAL.names,
+            Self::BackendIO => super::server_statistics::BACKEND_IO.names,
+            Self::BackendWAL => super::server_statistics::BACKEND_WAL.names,
             Self::Activity => backend_activity::ALL_NAMES,
             Self::Progress => backend_progress::NAMES,
             Self::ActiveIO => fields::ACTIVE_IO.names,
@@ -168,6 +196,13 @@ impl CatalogRecord {
 
     pub const fn all_types(self) -> &'static [i64] {
         match self {
+            Self::SLRU => super::server_statistics::SLRU.oids,
+            Self::RecoveryPrefetch => super::server_statistics::RECOVERY_PREFETCH.oids,
+            Self::Archiver => super::server_statistics::ARCHIVER.oids,
+            Self::IO => super::server_statistics::IO.oids,
+            Self::WAL => super::server_statistics::WAL.oids,
+            Self::BackendIO => super::server_statistics::BACKEND_IO.oids,
+            Self::BackendWAL => super::server_statistics::BACKEND_WAL.oids,
             Self::Activity => backend_activity::ALL_OIDS,
             Self::Progress => backend_progress::OIDS,
             Self::ActiveIO => fields::ACTIVE_IO.oids,
@@ -187,6 +222,13 @@ impl CatalogRecord {
 
     pub const fn modes(self) -> &'static [&'static str] {
         match self {
+            Self::SLRU => super::server_statistics::SLRU.modes,
+            Self::RecoveryPrefetch => super::server_statistics::RECOVERY_PREFETCH.modes,
+            Self::Archiver => super::server_statistics::ARCHIVER.modes,
+            Self::IO => super::server_statistics::IO.modes,
+            Self::WAL => super::server_statistics::WAL.modes,
+            Self::BackendIO => super::server_statistics::BACKEND_IO.modes,
+            Self::BackendWAL => super::server_statistics::BACKEND_WAL.modes,
             Self::Activity => backend_activity::MODES,
             Self::Progress => backend_progress::MODES,
             Self::ActiveIO => fields::ACTIVE_IO.modes,
@@ -212,6 +254,13 @@ impl CatalogRecord {
 
     pub fn output_types(self) -> &'static [ColumnType] {
         match self {
+            Self::SLRU => (super::server_statistics::SLRU.types)(),
+            Self::RecoveryPrefetch => (super::server_statistics::RECOVERY_PREFETCH.types)(),
+            Self::Archiver => (super::server_statistics::ARCHIVER.types)(),
+            Self::IO => (super::server_statistics::IO.types)(),
+            Self::WAL => (super::server_statistics::WAL.types)(),
+            Self::BackendIO => (super::server_statistics::BACKEND_IO.types)(),
+            Self::BackendWAL => (super::server_statistics::BACKEND_WAL.types)(),
             Self::Activity => backend_activity::OUTPUT_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
             Self::ActiveIO => fields::ACTIVE_IO.types,
@@ -235,10 +284,19 @@ impl CatalogRecord {
             oid: identity.oid as i64,
             name: identity.name,
             kind: "f",
-            strict: !matches!(self, Self::Activity),
+            strict: !matches!(
+                self,
+                Self::Activity | Self::Archiver | Self::WAL | Self::SLRU
+            ),
             volatility: if matches!(
                 self,
-                Self::Activity | Self::Progress | Self::Config | Self::MCVListItems
+                Self::Activity
+                    | Self::Progress
+                    | Self::Config
+                    | Self::MCVListItems
+                    | Self::Archiver
+                    | Self::WAL
+                    | Self::SLRU
             ) {
                 "s"
             } else {
@@ -250,6 +308,12 @@ impl CatalogRecord {
                     | Self::Progress
                     | Self::BackendMemoryContexts
                     | Self::ActiveIO
+                    | Self::Archiver
+                    | Self::WAL
+                    | Self::SLRU
+                    | Self::BackendIO
+                    | Self::IO
+                    | Self::BackendWAL
                     | Self::Config
             ) {
                 "r"
@@ -269,9 +333,33 @@ impl CatalogRecord {
         }
     }
 
+    pub const fn server_statistics(self) -> bool {
+        matches!(
+            self,
+            Self::SLRU
+                | Self::RecoveryPrefetch
+                | Self::Archiver
+                | Self::IO
+                | Self::WAL
+                | Self::BackendIO
+                | Self::BackendWAL
+        )
+    }
+
+    pub const fn returns_set(self) -> bool {
+        !matches!(self, Self::Archiver | Self::WAL | Self::BackendWAL)
+    }
+
     pub const fn rows(self) -> f64 {
         match self {
             Self::Activity | Self::Progress | Self::BackendMemoryContexts | Self::ActiveIO => 100.0,
+            Self::SLRU => 100.0,
+            Self::RecoveryPrefetch => 1.0,
+            Self::Archiver => 0.0,
+            Self::IO => 30.0,
+            Self::WAL => 0.0,
+            Self::BackendIO => 5.0,
+            Self::BackendWAL => 0.0,
             Self::Config => super::server_configuration::BUILD_ROWS,
             Self::FileSettings
             | Self::HBAFileRules
@@ -287,6 +375,13 @@ impl CatalogRecord {
     pub const fn cost(self) -> f64 {
         match self {
             Self::WaitEvents => 10.0,
+            Self::SLRU
+            | Self::RecoveryPrefetch
+            | Self::Archiver
+            | Self::IO
+            | Self::WAL
+            | Self::BackendIO
+            | Self::BackendWAL => 1.0,
             Self::Activity
             | Self::Progress
             | Self::BackendMemoryContexts

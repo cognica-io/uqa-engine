@@ -1,0 +1,1729 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE stats_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_slru','pg_stat_recovery_prefetch','pg_stat_database','pg_stat_database_conflicts','pg_stat_archiver','pg_stat_bgwriter','pg_stat_checkpointer','pg_stat_io','pg_stat_wal') ORDER BY 1",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relnatts"
+          ],
+          "type_oids": [
+            19,
+            26,
+            26,
+            26,
+            18,
+            21
+          ],
+          "rows": [
+            [
+              "pg_stat_archiver",
+              "12289",
+              "12291",
+              "12290",
+              "v",
+              "7"
+            ],
+            [
+              "pg_stat_bgwriter",
+              "12293",
+              "12295",
+              "12294",
+              "v",
+              "4"
+            ],
+            [
+              "pg_stat_checkpointer",
+              "12297",
+              "12299",
+              "12298",
+              "v",
+              "11"
+            ],
+            [
+              "pg_stat_database",
+              "12270",
+              "12272",
+              "12271",
+              "v",
+              "30"
+            ],
+            [
+              "pg_stat_database_conflicts",
+              "12275",
+              "12277",
+              "12276",
+              "v",
+              "8"
+            ],
+            [
+              "pg_stat_io",
+              "12301",
+              "12303",
+              "12302",
+              "v",
+              "20"
+            ],
+            [
+              "pg_stat_recovery_prefetch",
+              "12244",
+              "12246",
+              "12245",
+              "v",
+              "10"
+            ],
+            [
+              "pg_stat_slru",
+              "12236",
+              "12238",
+              "12237",
+              "v",
+              "9"
+            ],
+            [
+              "pg_stat_wal",
+              "12305",
+              "12307",
+              "12306",
+              "v",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_slru','pg_stat_recovery_prefetch','pg_stat_database','pg_stat_database_conflicts','pg_stat_archiver','pg_stat_bgwriter','pg_stat_checkpointer','pg_stat_io','pg_stat_wal') ORDER BY 1",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_archiver",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_bgwriter",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_checkpointer",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_database",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_database_conflicts",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_io",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_recovery_prefetch",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_slru",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_wal",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grants"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proargtypes,proisstrict,provolatile,proparallel,prosrc,prolang,prosecdef,procost,proretset,prorows,proallargtypes,proargnames,proargmodes,proacl FROM pg_proc WHERE proname IN ('pg_stat_get_archiver','pg_stat_get_bgwriter_buf_written_clean','pg_stat_get_bgwriter_maxwritten_clean','pg_stat_get_buf_alloc','pg_stat_get_bgwriter_stat_reset_time','pg_stat_get_checkpointer_num_timed','pg_stat_get_checkpointer_num_requested','pg_stat_get_checkpointer_num_performed','pg_stat_get_checkpointer_restartpoints_timed','pg_stat_get_checkpointer_restartpoints_requested','pg_stat_get_checkpointer_restartpoints_performed','pg_stat_get_checkpointer_write_time','pg_stat_get_checkpointer_sync_time','pg_stat_get_checkpointer_buffers_written','pg_stat_get_checkpointer_slru_written','pg_stat_get_checkpointer_stat_reset_time','pg_stat_get_io','pg_stat_get_slru','pg_stat_get_wal','pg_stat_get_recovery_prefetch','pg_stat_reset_shared','pg_stat_reset_slru','pg_stat_get_backend_io','pg_stat_reset_backend_stats','pg_stat_get_backend_wal') ORDER BY oid",
+      "command_tags": [
+        "SELECT 25"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proargtypes",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "prosrc",
+            "prolang",
+            "prosecdef",
+            "procost",
+            "proretset",
+            "prorows",
+            "proallargtypes",
+            "proargnames",
+            "proargmodes",
+            "proacl"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            30,
+            16,
+            18,
+            18,
+            25,
+            26,
+            16,
+            700,
+            16,
+            700,
+            1028,
+            1009,
+            1002,
+            1034
+          ],
+          "rows": [
+            [
+              "1136",
+              "pg_stat_get_wal",
+              "2249",
+              "",
+              "f",
+              "s",
+              "r",
+              "pg_stat_get_wal",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              "{20,20,1700,20,1184}",
+              "{wal_records,wal_fpi,wal_bytes,wal_buffers_full,stats_reset}",
+              "{o,o,o,o,o}",
+              null
+            ],
+            [
+              "2306",
+              "pg_stat_get_slru",
+              "2249",
+              "",
+              "f",
+              "s",
+              "r",
+              "pg_stat_get_slru",
+              "12",
+              "f",
+              "1",
+              "t",
+              "100",
+              "{25,20,20,20,20,20,20,20,1184}",
+              "{name,blks_zeroed,blks_hit,blks_read,blks_written,blks_exists,flushes,truncates,stats_reset}",
+              "{o,o,o,o,o,o,o,o,o}",
+              null
+            ],
+            [
+              "2307",
+              "pg_stat_reset_slru",
+              "2278",
+              "25",
+              "f",
+              "v",
+              "s",
+              "pg_stat_reset_slru",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              "{target}",
+              null,
+              "{uqa=X/uqa}"
+            ],
+            [
+              "2769",
+              "pg_stat_get_checkpointer_num_timed",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_num_timed",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "2770",
+              "pg_stat_get_checkpointer_num_requested",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_num_requested",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "2771",
+              "pg_stat_get_checkpointer_buffers_written",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_buffers_written",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "2772",
+              "pg_stat_get_bgwriter_buf_written_clean",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_bgwriter_buf_written_clean",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "2773",
+              "pg_stat_get_bgwriter_maxwritten_clean",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_bgwriter_maxwritten_clean",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "2859",
+              "pg_stat_get_buf_alloc",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_buf_alloc",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "3075",
+              "pg_stat_get_bgwriter_stat_reset_time",
+              "1184",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_bgwriter_stat_reset_time",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "3160",
+              "pg_stat_get_checkpointer_write_time",
+              "701",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_write_time",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "3161",
+              "pg_stat_get_checkpointer_sync_time",
+              "701",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_sync_time",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "3195",
+              "pg_stat_get_archiver",
+              "2249",
+              "",
+              "f",
+              "s",
+              "r",
+              "pg_stat_get_archiver",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              "{20,25,1184,20,25,1184,1184}",
+              "{archived_count,last_archived_wal,last_archived_time,failed_count,last_failed_wal,last_failed_time,stats_reset}",
+              "{o,o,o,o,o,o,o}",
+              null
+            ],
+            [
+              "3775",
+              "pg_stat_reset_shared",
+              "2278",
+              "25",
+              "f",
+              "v",
+              "s",
+              "pg_stat_reset_shared",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              "{target}",
+              null,
+              "{uqa=X/uqa}"
+            ],
+            [
+              "6214",
+              "pg_stat_get_io",
+              "2249",
+              "",
+              "t",
+              "v",
+              "r",
+              "pg_stat_get_io",
+              "12",
+              "f",
+              "1",
+              "t",
+              "30",
+              "{25,25,25,20,1700,701,20,1700,701,20,701,20,1700,701,20,20,20,20,701,1184}",
+              "{backend_type,object,context,reads,read_bytes,read_time,writes,write_bytes,write_time,writebacks,writeback_time,extends,extend_bytes,extend_time,hits,evictions,reuses,fsyncs,fsync_time,stats_reset}",
+              "{o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}",
+              null
+            ],
+            [
+              "6248",
+              "pg_stat_get_recovery_prefetch",
+              "2249",
+              "",
+              "t",
+              "v",
+              "s",
+              "pg_stat_get_recovery_prefetch",
+              "12",
+              "f",
+              "1",
+              "t",
+              "1",
+              "{1184,20,20,20,20,20,20,23,23,23}",
+              "{stats_reset,prefetch,hit,skip_init,skip_new,skip_fpw,skip_rep,wal_distance,block_distance,io_depth}",
+              "{o,o,o,o,o,o,o,o,o,o}",
+              null
+            ],
+            [
+              "6313",
+              "pg_stat_get_backend_wal",
+              "2249",
+              "23",
+              "t",
+              "v",
+              "r",
+              "pg_stat_get_backend_wal",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              "{23,20,20,1700,20,1184}",
+              "{backend_pid,wal_records,wal_fpi,wal_bytes,wal_buffers_full,stats_reset}",
+              "{i,o,o,o,o,o}",
+              null
+            ],
+            [
+              "6314",
+              "pg_stat_get_checkpointer_stat_reset_time",
+              "1184",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_stat_reset_time",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "6327",
+              "pg_stat_get_checkpointer_restartpoints_timed",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_restartpoints_timed",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "6328",
+              "pg_stat_get_checkpointer_restartpoints_requested",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_restartpoints_requested",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "6329",
+              "pg_stat_get_checkpointer_restartpoints_performed",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_restartpoints_performed",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "6366",
+              "pg_stat_get_checkpointer_slru_written",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_slru_written",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "6377",
+              "pg_stat_get_checkpointer_num_performed",
+              "20",
+              "",
+              "t",
+              "s",
+              "r",
+              "pg_stat_get_checkpointer_num_performed",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "6386",
+              "pg_stat_get_backend_io",
+              "2249",
+              "23",
+              "t",
+              "v",
+              "r",
+              "pg_stat_get_backend_io",
+              "12",
+              "f",
+              "1",
+              "t",
+              "5",
+              "{23,25,25,25,20,1700,701,20,1700,701,20,701,20,1700,701,20,20,20,20,701,1184}",
+              "{backend_pid,backend_type,object,context,reads,read_bytes,read_time,writes,write_bytes,write_time,writebacks,writeback_time,extends,extend_bytes,extend_time,hits,evictions,reuses,fsyncs,fsync_time,stats_reset}",
+              "{i,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}",
+              null
+            ],
+            [
+              "6387",
+              "pg_stat_reset_backend_stats",
+              "2278",
+              "23",
+              "t",
+              "v",
+              "s",
+              "pg_stat_reset_backend_stats",
+              "12",
+              "f",
+              "1",
+              "f",
+              "0",
+              null,
+              null,
+              null,
+              "{uqa=X/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "routines"
+    },
+    {
+      "sql": "SELECT proname,has_function_privilege('stats_reader',oid,'EXECUTE') FROM pg_proc WHERE proname IN ('pg_stat_get_archiver','pg_stat_get_bgwriter_buf_written_clean','pg_stat_get_bgwriter_maxwritten_clean','pg_stat_get_buf_alloc','pg_stat_get_bgwriter_stat_reset_time','pg_stat_get_checkpointer_num_timed','pg_stat_get_checkpointer_num_requested','pg_stat_get_checkpointer_num_performed','pg_stat_get_checkpointer_restartpoints_timed','pg_stat_get_checkpointer_restartpoints_requested','pg_stat_get_checkpointer_restartpoints_performed','pg_stat_get_checkpointer_write_time','pg_stat_get_checkpointer_sync_time','pg_stat_get_checkpointer_buffers_written','pg_stat_get_checkpointer_slru_written','pg_stat_get_checkpointer_stat_reset_time','pg_stat_get_io','pg_stat_get_slru','pg_stat_get_wal','pg_stat_get_recovery_prefetch','pg_stat_reset_shared','pg_stat_reset_slru','pg_stat_get_backend_io','pg_stat_reset_backend_stats','pg_stat_get_backend_wal') ORDER BY oid",
+      "command_tags": [
+        "SELECT 25"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "has_function_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_get_wal",
+              "t"
+            ],
+            [
+              "pg_stat_get_slru",
+              "t"
+            ],
+            [
+              "pg_stat_reset_slru",
+              "f"
+            ],
+            [
+              "pg_stat_get_checkpointer_num_timed",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_num_requested",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_buffers_written",
+              "t"
+            ],
+            [
+              "pg_stat_get_bgwriter_buf_written_clean",
+              "t"
+            ],
+            [
+              "pg_stat_get_bgwriter_maxwritten_clean",
+              "t"
+            ],
+            [
+              "pg_stat_get_buf_alloc",
+              "t"
+            ],
+            [
+              "pg_stat_get_bgwriter_stat_reset_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_write_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_sync_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_archiver",
+              "t"
+            ],
+            [
+              "pg_stat_reset_shared",
+              "f"
+            ],
+            [
+              "pg_stat_get_io",
+              "t"
+            ],
+            [
+              "pg_stat_get_recovery_prefetch",
+              "t"
+            ],
+            [
+              "pg_stat_get_backend_wal",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_stat_reset_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_restartpoints_timed",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_restartpoints_requested",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_restartpoints_performed",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_slru_written",
+              "t"
+            ],
+            [
+              "pg_stat_get_checkpointer_num_performed",
+              "t"
+            ],
+            [
+              "pg_stat_get_backend_io",
+              "t"
+            ],
+            [
+              "pg_stat_reset_backend_stats",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "perms"
+    },
+    {
+      "sql": "SET ROLE stats_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "become"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_slru LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "blks_zeroed",
+            "blks_hit",
+            "blks_read",
+            "blks_written",
+            "blks_exists",
+            "flushes",
+            "truncates",
+            "stats_reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_slru"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_slru LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "blks_zeroed",
+            "blks_hit",
+            "blks_read",
+            "blks_written",
+            "blks_exists",
+            "flushes",
+            "truncates",
+            "stats_reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_slru"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_recovery_prefetch LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stats_reset",
+            "prefetch",
+            "hit",
+            "skip_init",
+            "skip_new",
+            "skip_fpw",
+            "skip_rep",
+            "wal_distance",
+            "block_distance",
+            "io_depth"
+          ],
+          "type_oids": [
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            23,
+            23,
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_recovery_prefetch"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_recovery_prefetch LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stats_reset",
+            "prefetch",
+            "hit",
+            "skip_init",
+            "skip_new",
+            "skip_fpw",
+            "skip_rep",
+            "wal_distance",
+            "block_distance",
+            "io_depth"
+          ],
+          "type_oids": [
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            23,
+            23,
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_recovery_prefetch"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_database LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "numbackends",
+            "xact_commit",
+            "xact_rollback",
+            "blks_read",
+            "blks_hit",
+            "tup_returned",
+            "tup_fetched",
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "conflicts",
+            "temp_files",
+            "temp_bytes",
+            "deadlocks",
+            "checksum_failures",
+            "checksum_last_failure",
+            "blk_read_time",
+            "blk_write_time",
+            "session_time",
+            "active_time",
+            "idle_in_transaction_time",
+            "sessions",
+            "sessions_abandoned",
+            "sessions_fatal",
+            "sessions_killed",
+            "parallel_workers_to_launch",
+            "parallel_workers_launched",
+            "stats_reset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            23,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            701,
+            701,
+            701,
+            701,
+            701,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_database"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "numbackends",
+            "xact_commit",
+            "xact_rollback",
+            "blks_read",
+            "blks_hit",
+            "tup_returned",
+            "tup_fetched",
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "conflicts",
+            "temp_files",
+            "temp_bytes",
+            "deadlocks",
+            "checksum_failures",
+            "checksum_last_failure",
+            "blk_read_time",
+            "blk_write_time",
+            "session_time",
+            "active_time",
+            "idle_in_transaction_time",
+            "sessions",
+            "sessions_abandoned",
+            "sessions_fatal",
+            "sessions_killed",
+            "parallel_workers_to_launch",
+            "parallel_workers_launched",
+            "stats_reset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            23,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            701,
+            701,
+            701,
+            701,
+            701,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_database"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_database_conflicts LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "confl_tablespace",
+            "confl_lock",
+            "confl_snapshot",
+            "confl_bufferpin",
+            "confl_deadlock",
+            "confl_active_logicalslot"
+          ],
+          "type_oids": [
+            26,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_database_conflicts"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database_conflicts LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "confl_tablespace",
+            "confl_lock",
+            "confl_snapshot",
+            "confl_bufferpin",
+            "confl_deadlock",
+            "confl_active_logicalslot"
+          ],
+          "type_oids": [
+            26,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_database_conflicts"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_archiver LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archived_count",
+            "last_archived_wal",
+            "last_archived_time",
+            "failed_count",
+            "last_failed_wal",
+            "last_failed_time",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            25,
+            1184,
+            20,
+            25,
+            1184,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_archiver"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_archiver LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "archived_count",
+            "last_archived_wal",
+            "last_archived_time",
+            "failed_count",
+            "last_failed_wal",
+            "last_failed_time",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            25,
+            1184,
+            20,
+            25,
+            1184,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_archiver"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_bgwriter LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "buffers_clean",
+            "maxwritten_clean",
+            "buffers_alloc",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_bgwriter"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_bgwriter LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "buffers_clean",
+            "maxwritten_clean",
+            "buffers_alloc",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_bgwriter"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_checkpointer LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "num_timed",
+            "num_requested",
+            "num_done",
+            "restartpoints_timed",
+            "restartpoints_req",
+            "restartpoints_done",
+            "write_time",
+            "sync_time",
+            "buffers_written",
+            "slru_written",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_checkpointer"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_checkpointer LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "num_timed",
+            "num_requested",
+            "num_done",
+            "restartpoints_timed",
+            "restartpoints_req",
+            "restartpoints_done",
+            "write_time",
+            "sync_time",
+            "buffers_written",
+            "slru_written",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            701,
+            701,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_checkpointer"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_io LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "backend_type",
+            "object",
+            "context",
+            "reads",
+            "read_bytes",
+            "read_time",
+            "writes",
+            "write_bytes",
+            "write_time",
+            "writebacks",
+            "writeback_time",
+            "extends",
+            "extend_bytes",
+            "extend_time",
+            "hits",
+            "evictions",
+            "reuses",
+            "fsyncs",
+            "fsync_time",
+            "stats_reset"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            20,
+            1700,
+            701,
+            20,
+            1700,
+            701,
+            20,
+            701,
+            20,
+            1700,
+            701,
+            20,
+            20,
+            20,
+            20,
+            701,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_io"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_io LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "backend_type",
+            "object",
+            "context",
+            "reads",
+            "read_bytes",
+            "read_time",
+            "writes",
+            "write_bytes",
+            "write_time",
+            "writebacks",
+            "writeback_time",
+            "extends",
+            "extend_bytes",
+            "extend_time",
+            "hits",
+            "evictions",
+            "reuses",
+            "fsyncs",
+            "fsync_time",
+            "stats_reset"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            20,
+            1700,
+            701,
+            20,
+            1700,
+            701,
+            20,
+            701,
+            20,
+            1700,
+            701,
+            20,
+            20,
+            20,
+            20,
+            701,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_io"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_wal LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "wal_records",
+            "wal_fpi",
+            "wal_bytes",
+            "wal_buffers_full",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            20,
+            1700,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pg_stat_wal"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_wal LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "wal_records",
+            "wal_fpi",
+            "wal_bytes",
+            "wal_buffers_full",
+            "stats_reset"
+          ],
+          "type_oids": [
+            20,
+            20,
+            1700,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pg_stat_wal"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_backend_stats(pg_backend_pid())",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset_backend_stats",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_backend"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_shared('wal')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset_shared",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_shared"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_slru('transaction')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset_slru",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_slru"
+    },
+    {
+      "sql": "SELECT count(*), count(read_time), count(write_time), count(fsync_time) FROM pg_stat_io",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count",
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "79",
+              "56",
+              "79",
+              "50"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "counts"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP ROLE stats_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    }
+  ]
+}

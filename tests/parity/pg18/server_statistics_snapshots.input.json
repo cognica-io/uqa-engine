@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q2",
+      "sql": "SET LOCAL stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_stat_get_checkpointer_num_requested() >=0"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT stats_reset IS NOT NULL FROM pg_stat_recovery_prefetch"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT stats_reset IS NOT NULL FROM pg_stat_wal"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT count(*) FROM pg_stat_get_backend_io(pg_backend_pid())"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q15",
+      "sql": "ROLLBACK"
+    }
+  ]
+}
