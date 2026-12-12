@@ -70,7 +70,7 @@
     },
     {
       "id": "recursion",
-      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>0 AS timed FROM pg_catalog.pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY funcname"
+      "sql": "SELECT funcname,calls,total_time=self_time AS one_interval FROM pg_catalog.pg_stat_xact_user_functions WHERE schemaname='funcstat' AND funcname='recurse'"
     },
     {
       "id": "request",
