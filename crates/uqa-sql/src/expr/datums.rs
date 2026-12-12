@@ -309,10 +309,12 @@ fn read_payload(
     catalog: Option<&dyn super::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    if crate::catalog::type_metadata::builtin_array_element(oid).is_some() {
+    let builtin = crate::catalog::type_metadata::builtin_scalar_type(oid);
+    if matches!(builtin, Some(crate::ColumnType::AnyArray))
+        || crate::catalog::type_metadata::builtin_array_element(oid).is_some()
+    {
         return arrays::read(bytes, catalog, control);
     }
-    let builtin = crate::catalog::type_metadata::builtin_scalar_type(oid);
     if let Some(crate::ColumnType::Bytea | crate::ColumnType::Statistics(_)) = builtin {
         let mut output = ProductionVec::new(*control);
         output.extend_from_slice(bytes)?;

@@ -25,6 +25,14 @@ pub use types::type_by_oid_with_control;
 pub(crate) struct ValueCompositeCatalog<'a>(pub(crate) Option<&'a dyn SQLValueCatalog>);
 
 impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
+    fn array_element_type_with_control(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> std::result::Result<uqa_core::memory::Produced<crate::ColumnType>, crate::SQLError> {
+        crate::expr::type_by_oid_with_control(oid, self.0, control)
+    }
+
     fn composite_type_with_control(
         &self,
         oid: u32,

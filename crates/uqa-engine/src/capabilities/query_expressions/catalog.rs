@@ -120,6 +120,19 @@ impl uqa_sql::expr::CatalogInputFunctions for ScopedEngineHook<'_> {
 }
 
 impl uqa_sql::expr::composites::CompositeTypeCatalog for ScopedEngineHook<'_> {
+    fn array_element_type_with_control(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> std::result::Result<uqa_core::memory::Produced<uqa_sql::ColumnType>, uqa_sql::SQLError>
+    {
+        uqa_sql::expr::type_by_oid_with_control(
+            oid,
+            Some(&uqa_sql::expr::EngineValueCatalog(self)),
+            control,
+        )
+    }
+
     fn anonymous_record_types(&self) -> Option<&uqa_sql::expr::composites::AnonymousRecordTypes> {
         self.engine.anonymous_record_types()
     }

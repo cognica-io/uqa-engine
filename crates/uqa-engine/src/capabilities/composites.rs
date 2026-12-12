@@ -116,6 +116,15 @@ impl Engine {
 }
 
 impl CompositeTypeCatalog for Engine {
+    fn array_element_type_with_control(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> std::result::Result<uqa_core::memory::Produced<uqa_sql::ColumnType>, uqa_sql::SQLError>
+    {
+        uqa_sql::expr::type_by_oid_with_control(oid, Some(self), control)
+    }
+
     fn anonymous_record_types(&self) -> Option<&uqa_sql::expr::composites::AnonymousRecordTypes> {
         Some(&self.session.anonymous_record_types)
     }

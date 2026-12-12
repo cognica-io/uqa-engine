@@ -119,6 +119,16 @@ pub(crate) fn encode<'a>(
             crate::expr::range::datum::encode_with_control(text, ty, control)
                 .map(EncodedDatum::Owned)
         }
+        (Value::Array(array), ColumnType::AnyArray) => {
+            let oid = array.element_type_oid().ok_or_else(invalid)?;
+            let element = if let Some(catalog) = catalog {
+                catalog.array_element_type_with_control(oid, control)?
+            } else {
+                crate::expr::type_by_oid_with_control(oid, None, control)?
+            };
+            composites::retained::array_payload_with_control(array, &element, catalog, control)
+                .map(EncodedDatum::Owned)
+        }
         (Value::Array(array), ColumnType::Array(element)) => {
             composites::retained::array_payload_with_control(array, element, catalog, control)
                 .map(EncodedDatum::Owned)

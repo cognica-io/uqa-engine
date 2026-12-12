@@ -177,6 +177,16 @@ impl CompositeTypeDescriptor {
 
 /// Catalog access for composite values, supplied by the statement's execution context and by catalog-aware binding.
 pub trait CompositeTypeCatalog {
+    /// Resolve a polymorphic array field using the element OID carried by
+    /// the value. Catalog-free producers can resolve built-in elements.
+    fn array_element_type_with_control(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<ColumnType>> {
+        super::type_by_oid_with_control(oid, None, control)
+    }
+
     /// The anonymous record descriptors of this execution session. Catalog-only readers have no session state.
     fn anonymous_record_types(&self) -> Option<&AnonymousRecordTypes> {
         None
