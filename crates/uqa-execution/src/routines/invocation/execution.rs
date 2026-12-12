@@ -87,6 +87,19 @@ pub(super) fn execute_catalog_routine(
     )
 }
 
+fn invoke<T>(
+    session: &dyn super::context::RoutineInvocationSession,
+    function: &SQLUserFunction,
+    definition: &CreateFunction,
+    execute: impl FnOnce() -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
+    let run = || super::scopes::with_routine_context(session, definition, execute);
+    match session.function_statistics() {
+        Some((statistics, tracking)) => statistics.invoke(tracking, function, run),
+        None => run(),
+    }
+}
+
 fn execute_entry(
     context: &RoutineInvocationContext<'_>,
     function: &SQLUserFunction,
@@ -123,7 +136,7 @@ fn execute_entry(
     } else {
         SetPlacementScope::compiled_source()
     };
-    super::scopes::with_routine_context(context.session, definition, || {
+    invoke(context.session, function, definition, || {
         if definition.language == RoutineLanguage::Internal {
             let result = uqa_sql::ast::UserTypeIdentity::parse(
                 uqa_sql::routines::declaration::result_type_name(definition),
@@ -269,7 +282,7 @@ fn with_trigger_interpreter<T>(
 ) -> Result<T, SQLError> {
     let _guard = DepthGuard::enter(context.session)?;
     let _transaction_context = RoutineTransactionGuard::enter(context.runtime.session, false);
-    super::scopes::with_routine_context(context.session, &function.def, || {
+    invoke(context.session, function, &function.def, || {
         let body = context
             .session
             .plpgsql_body(function, &function.def, relation_oid)?;

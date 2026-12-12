@@ -30,6 +30,22 @@ impl RoutineInvocationState for crate::roles::RoutineSessionStateGuard<'_> {
     }
 }
 impl RoutineInvocationSession for Engine {
+    fn function_statistics(
+        &self,
+    ) -> Option<(
+        uqa_execution::cumulative::StatisticsView<'_>,
+        uqa_sql::semantics::parameters::statistics::FunctionTracking,
+    )> {
+        use uqa_sql::semantics::parameters::statistics::FunctionTracking;
+        let tracking = self.session.function_tracking();
+        (tracking != FunctionTracking::None).then(|| {
+            (
+                self.session.statistics_view(&self.statistics.cumulative),
+                tracking,
+            )
+        })
+    }
+
     fn plpgsql_body(
         &self,
         function: &SQLUserFunction,

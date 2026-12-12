@@ -107,6 +107,23 @@ impl SessionContext {
         })
     }
 
+    pub(crate) fn function_tracking(
+        &self,
+    ) -> uqa_sql::semantics::parameters::statistics::FunctionTracking {
+        use uqa_sql::semantics::parameters::statistics::FunctionTracking;
+        self.read_setting_override(FunctionTracking::NAME, FunctionTracking::from_setting)
+    }
+
+    pub(crate) fn statistics_view<'a>(
+        &'a self,
+        database: &'a uqa_execution::cumulative::DatabaseStatistics,
+    ) -> uqa_execution::cumulative::StatisticsView<'a> {
+        use uqa_sql::semantics::parameters::statistics::StatisticsFetch;
+        let fetch =
+            self.read_setting_override(StatisticsFetch::NAME, StatisticsFetch::from_setting);
+        self.cumulative.view(database, fetch)
+    }
+
     pub(crate) fn track_activities(&self) -> bool {
         use uqa_sql::semantics::parameters::{
             catalog::{TRACK_ACTIVITIES_DEFAULT, TRACK_ACTIVITIES_SETTING},

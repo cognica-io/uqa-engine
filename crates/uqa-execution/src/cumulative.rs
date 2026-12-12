@@ -1,0 +1,271 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Cumulative activity belongs to the database, pending reports and statistics reads to the backend.
+//! Completed calls survive transaction rollback. Only published counters participate in a statistics snapshot.
+
+use parking_lot::Mutex;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+use uqa_sql::semantics::parameters::statistics::{FunctionTracking, StatisticsFetch};
+
+/// The reporting interval in `PostgreSQL`'s `pgstat.c` (`PGSTAT_MIN_INTERVAL`).
+const REPORT_INTERVAL: Duration = Duration::from_secs(1);
+
+type FunctionID = [u8; 16];
+
+/// The SQL accessors take a `pg_proc` OID, even between DROP and the outer transaction boundary.
+/// A replacement retains its identity, a later occupant of that OID cannot inherit an old report.
+#[derive(Clone, Copy, Debug)]
+struct FunctionEntry {
+    identity: FunctionID,
+    usage: FunctionUsage,
+}
+
+impl FunctionEntry {
+    fn new(identity: FunctionID) -> Self {
+        Self {
+            identity,
+            usage: FunctionUsage::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct FunctionUsage {
+    pub calls: i64,
+    pub total: Duration,
+    pub own: Duration,
+}
+
+#[derive(Default)]
+pub struct DatabaseStatistics {
+    functions: Mutex<HashMap<i64, FunctionEntry>>,
+}
+
+#[derive(Default)]
+struct Pending {
+    functions: HashMap<i64, FunctionEntry>,
+    changed: HashSet<FunctionID>,
+    charged: Duration,
+    force_report: bool,
+    last_report: Option<Instant>,
+}
+
+#[derive(Default)]
+struct StatisticsReads {
+    functions: HashMap<i64, Option<FunctionUsage>>,
+    captured: Option<i64>,
+}
+
+#[derive(Default)]
+pub struct SessionStatistics {
+    pending: Mutex<Pending>,
+    reads: Mutex<StatisticsReads>,
+}
+
+#[derive(Clone, Copy)]
+pub struct StatisticsView<'a> {
+    database: &'a DatabaseStatistics,
+    session: &'a SessionStatistics,
+    fetch: StatisticsFetch,
+}
+
+impl SessionStatistics {
+    pub fn view<'a>(
+        &'a self,
+        database: &'a DatabaseStatistics,
+        fetch: StatisticsFetch,
+    ) -> StatisticsView<'a> {
+        StatisticsView {
+            database,
+            session: self,
+            fetch,
+        }
+    }
+
+    pub fn clear_snapshot(&self) {
+        *self.reads.lock() = StatisticsReads::default();
+    }
+
+    /// Called by the same catalog publication that invalidates bound routine plans.
+    pub fn routine_changed(&self, identity: FunctionID) {
+        self.pending.lock().changed.insert(identity);
+    }
+
+    /// Compare only identities affected by routine DDL against the final transaction image.
+    /// This handles savepoint undo, rolled-back CREATE and committed DROP with one rule.
+    pub fn finish_transaction<
+        R: std::ops::Deref<Target = uqa_sql::routines::registry::RoutineRegistry>,
+    >(
+        &self,
+        database: &DatabaseStatistics,
+        routines: impl FnOnce() -> R,
+    ) {
+        let mut changed = std::mem::take(&mut self.pending.lock().changed);
+        if !changed.is_empty() {
+            for routine in routines().values().flatten() {
+                if let Some(id) = routine.def.object_id {
+                    changed.remove(&id);
+                }
+            }
+            if !changed.is_empty() {
+                self.pending
+                    .lock()
+                    .functions
+                    .retain(|_, v| !changed.contains(&v.identity));
+                database
+                    .functions
+                    .lock()
+                    .retain(|_, v| !changed.contains(&v.identity));
+            }
+        }
+        self.clear_snapshot();
+        self.report(database, Instant::now(), false);
+    }
+
+    pub fn disconnect(&self, database: &DatabaseStatistics) {
+        self.report(database, Instant::now(), true);
+    }
+
+    fn report(&self, database: &DatabaseStatistics, now: Instant, disconnect: bool) {
+        let mut pending = self.pending.lock();
+        let forced = std::mem::take(&mut pending.force_report);
+        if !forced
+            && !disconnect
+            && pending
+                .last_report
+                .is_some_and(|last| now.duration_since(last) < REPORT_INTERVAL)
+        {
+            return;
+        }
+        pending.last_report = Some(now);
+        if pending.functions.is_empty() {
+            return;
+        }
+        let mut shared = database.functions.lock();
+        for (oid, entry) in pending.functions.drain() {
+            // Don't recreate an entry removed by a concurrent DROP.
+            if let Some(current) = shared
+                .get_mut(&oid)
+                .filter(|v| v.identity == entry.identity)
+            {
+                let total = &mut current.usage;
+                let delta = entry.usage;
+                total.calls = total.calls.saturating_add(delta.calls);
+                total.total += delta.total;
+                total.own += delta.own;
+            }
+        }
+    }
+}
+
+impl StatisticsView<'_> {
+    pub(crate) fn force_next_flush(self) {
+        self.session.pending.lock().force_report = true;
+    }
+
+    pub(crate) fn clear_snapshot(self) {
+        self.session.clear_snapshot();
+    }
+
+    pub(crate) fn snapshot_timestamp(self) -> Option<i64> {
+        self.session.reads.lock().captured
+    }
+
+    pub(crate) fn reset_function(self, oid: i64) {
+        if let Some(entry) = self.database.functions.lock().get_mut(&oid) {
+            entry.usage = FunctionUsage::default();
+        }
+    }
+
+    pub(crate) fn pending_function(self, oid: i64) -> Option<FunctionUsage> {
+        self.session
+            .pending
+            .lock()
+            .functions
+            .get(&oid)
+            .map(|v| v.usage)
+    }
+
+    pub(crate) fn function(self, oid: i64) -> Option<FunctionUsage> {
+        let current = || self.database.functions.lock().get(&oid).map(|v| v.usage);
+        match self.fetch {
+            StatisticsFetch::None => current(),
+            StatisticsFetch::Cache => *self
+                .session
+                .reads
+                .lock()
+                .functions
+                .entry(oid)
+                .or_insert_with(current),
+            StatisticsFetch::Snapshot => {
+                let mut reads = self.session.reads.lock();
+                if reads.captured.is_none() {
+                    let shared = self.database.functions.lock();
+                    reads.captured = Some(uqa_core::clock_timestamp_micros());
+                    reads
+                        .functions
+                        .extend(shared.iter().map(|(&oid, entry)| (oid, Some(entry.usage))));
+                }
+                reads.functions.get(&oid).copied().flatten()
+            }
+        }
+    }
+
+    /// The caller has selected a stored routine and checked EXECUTE; a strict null return never enters here.
+    pub(crate) fn invoke<T>(
+        self,
+        tracking: FunctionTracking,
+        function: &uqa_sql::routines::SQLUserFunction,
+        run: impl FnOnce() -> Result<T, uqa_sql::SQLError>,
+    ) -> Result<T, uqa_sql::SQLError> {
+        let Some(identity) = function
+            .def
+            .object_id
+            .filter(|_| tracking.tracks(&function.def.language))
+        else {
+            return run();
+        };
+        let oid = crate::catalog::projection::user_routine_catalog_oid(function)?;
+        let (charged, total) = {
+            let mut pending = self.session.pending.lock();
+            let charged = pending.charged;
+            let entry = pending.functions.entry(oid).or_insert_with(|| {
+                self.database
+                    .functions
+                    .lock()
+                    .entry(oid)
+                    .or_insert_with(|| FunctionEntry::new(identity));
+                FunctionEntry::new(identity)
+            });
+            (charged, entry.usage.total)
+        };
+        let start = Instant::now();
+        let result = run()?;
+        let elapsed = start.elapsed();
+        let mut pending = self.session.pending.lock();
+        let nested = pending
+            .charged
+            .checked_sub(charged)
+            .expect("the session's charged time only increases");
+        let own = elapsed.saturating_sub(nested);
+        pending.charged += own;
+        let usage = &mut pending
+            .functions
+            .entry(oid)
+            .or_insert_with(|| FunctionEntry::new(identity))
+            .usage;
+        usage.calls = usage.calls.saturating_add(1);
+        // Recursive calls have already incremented the same total. The outer interval includes them.
+        usage.total = total + elapsed;
+        usage.own += own;
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -879,6 +879,14 @@ impl VirtualRelation {
                     visit(column.name(), Inline(column.ty()));
                 }
             }
+            Self::PgStatUserFunctions | Self::PgStatXactUserFunctions => columns![
+                "funcid" => Inline(ColumnType::Oid),
+                "schemaname" => Inline(ColumnType::Name),
+                "funcname" => Inline(ColumnType::Name),
+                "calls" => Inline(ColumnType::BigInteger),
+                "total_time" => Inline(ColumnType::DoublePrecision),
+                "self_time" => Inline(ColumnType::DoublePrecision),
+            ],
             Self::PgCursors => columns![
                 "name" => Inline(ColumnType::Text),
                 "statement" => Inline(ColumnType::Text),

@@ -73,11 +73,7 @@ impl CatalogRecord {
         use crate::ast::RoutineACLEntry;
         use uqa_core::catalog_role::RoleIdentity;
         const OWNER: RoleIdentity = RoleIdentity::BOOTSTRAP;
-        const OWNER_EXECUTE: RoutineACLEntry = RoutineACLEntry {
-            role: Some(OWNER),
-            grantor: OWNER,
-            grant_option: false,
-        };
+        use crate::catalog::security::builtin_routines::OWNER_EXECUTE;
         const STATISTICS: &[RoutineACLEntry] = &[
             OWNER_EXECUTE,
             RoutineACLEntry {
