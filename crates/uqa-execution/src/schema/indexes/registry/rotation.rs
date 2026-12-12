@@ -21,6 +21,7 @@ pub(in crate::schema::indexes) fn swap(
 ) -> StorageBackendResult<Vec<CatalogIndexRow>> {
     let mut changes = Vec::with_capacity(indexes.len() * 2);
     let mut retired = Vec::with_capacity(indexes.len());
+    let mut reserved = std::collections::BTreeSet::new();
     let mut replacements = BTreeMap::new();
     let mut owners = BTreeMap::new();
     let current = registry.publication.index_catalog();
@@ -48,9 +49,16 @@ pub(in crate::schema::indexes) fn swap(
         new_definition.relationships = std::mem::take(&mut old_definition.relationships);
         new_definition.clustered = std::mem::take(&mut old_definition.clustered);
         new_definition.state = IndexState::Valid;
-        old_definition.state = IndexState::Ready;
+        // Remove planner visibility without enabling writes on a failed, never-built original.
+        if old_definition.state.valid() {
+            old_definition.state = IndexState::Ready;
+        }
         let mut former = old.clone();
-        former.relation = super::super::concurrent::derived_name(creation, original, "ccold")?;
+        former.relation =
+            super::super::concurrent::derived_name(creation, original, "ccold", |candidate| {
+                !reserved.contains(candidate)
+            })?;
+        reserved.insert(former.relation.name.clone());
         former.definition_json = Some(serde_json::to_string(&old_definition)?);
         let mut replacement = fresh.clone();
         replacement.relation = original.clone();

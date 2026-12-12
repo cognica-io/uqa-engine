@@ -116,7 +116,8 @@ fn concurrent_build_interlocks_with_writers_and_retains_the_committed_state(
     use uqa_core::Value;
     use uqa_sql::SQLParam;
     let directory = tempfile::tempdir().unwrap();
-    let worker = crate::open_test_provider(provider, &directory.path().join("build"));
+    let storage = crate::persistent_test_provider(provider, &directory.path().join("build"));
+    let worker = uqa_engine::Engine::from_persistent_provider(storage.clone()).unwrap();
     let writer = worker.new_session().unwrap();
     let observer = worker.new_session().unwrap();
     let (paused, release) = super::pause_next_index_key(&worker, reindex.then_some(&observer));
@@ -208,6 +209,7 @@ fn concurrent_build_interlocks_with_writers_and_retains_the_committed_state(
         assert_eq!(final_state[0]["indisvalid"], Value::Bool(true));
         assert_eq!(final_state[0]["indisready"], Value::Bool(true));
         assert_eq!(final_state[0]["name"], Value::Str("target_gate".into()));
+        assert_published_keys(&observer, storage.as_ref());
         for k in [3, 4, 65, 66] {
             let rows = observer
                 .sql(
@@ -219,6 +221,41 @@ fn concurrent_build_interlocks_with_writers_and_retains_the_committed_state(
             assert_eq!(rows.len(), usize::from(k >= 65));
         }
     }
+}
+
+// An expression predicate may use a heap scan. Check the physical key of the published index independently.
+fn assert_published_keys(
+    db: &uqa_engine::Engine,
+    storage: &dyn uqa_storage::PersistentStorageProvider,
+) {
+    use uqa_core::Value;
+    let row = db.catalog_index("target_gate").unwrap().unwrap();
+    let selected = uqa_execution::catalog::index::index_definition(&row)
+        .unwrap()
+        .catalog
+        .unwrap();
+    let field = uqa_storage::ValueIndexKey::Index(selected.physical_key);
+    let mut keys = Vec::new();
+    let session = storage.open_session().unwrap();
+    let built = session
+        .backend
+        .visit_btree_index_entries(&row.table_name, &field, &mut |_, key| {
+            let Value::Row(values) = key else {
+                panic!("expected an expression key, got {key:?}")
+            };
+            let [Value::Int(k)] = values.as_ref() else {
+                panic!("expected one integer, got {values:?}")
+            };
+            keys.push(*k);
+            Ok(())
+        })
+        .unwrap();
+    assert!(built);
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        (1..=66).filter(|k| !matches!(k, 3 | 4)).collect::<Vec<_>>()
+    );
 }
 
 #[rstest::rstest]
@@ -325,4 +362,104 @@ fn concurrent_validation_waits_for_writers_then_older_snapshots(
         observer.sql(state, &[]).unwrap().rows[0]["indisvalid"],
         Value::Bool(true)
     );
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn verbose_concurrent_replacement_reserves_each_truncated_name(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("batch"));
+    let prefix = "a".repeat(60);
+    let first = format!("{prefix}_i");
+    let second = format!("{prefix}_j");
+    db.sql(
+        &format!(
+            "CREATE TABLE batch(i int, j int); INSERT INTO batch VALUES (1,2);
+        CREATE INDEX {first} ON batch(i); CREATE INDEX {second} ON batch(j)"
+        ),
+        &[],
+    )
+    .unwrap();
+    assert!(db.take_sql_notices().is_empty());
+    db.sql("REINDEX (VERBOSE) TABLE CONCURRENTLY batch", &[])
+        .unwrap();
+    let notices = db.take_sql_notices();
+    assert_eq!(notices.len(), 3);
+    assert_eq!(
+        notices[0].message,
+        format!(r#"index "public.{first}" was reindexed"#)
+    );
+    assert_eq!(
+        notices[1].message,
+        format!(r#"index "public.{second}" was reindexed"#)
+    );
+    assert!(notices[..2].iter().all(|notice| notice.detail.is_none()));
+    assert_eq!(notices[2].message, r#"table "public.batch" was reindexed"#);
+    #[cfg(not(target_family = "wasm"))]
+    assert!(notices[2]
+        .detail
+        .as_deref()
+        .unwrap()
+        .starts_with("CPU: user: "));
+    assert_eq!(
+        db.sql(
+            "SELECT indexrelid FROM pg_index WHERE indrelid='batch'::regclass",
+            &[]
+        )
+        .unwrap()
+        .rows
+        .len(),
+        2
+    );
+    db.sql(
+        &format!("REINDEX (VERBOSE) INDEX CONCURRENTLY {second}"),
+        &[],
+    )
+    .unwrap();
+    let completed = db.take_sql_notices();
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0].message, notices[1].message);
+    db.sql("REINDEX TABLE CONCURRENTLY batch", &[]).unwrap();
+    assert!(db.take_sql_notices().is_empty());
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn a_single_field_writer_prevents_staging_any_replacement_in_the_batch(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("vectors"));
+    db.sql(
+        "CREATE TABLE vectors (id int PRIMARY KEY, value vector(2));
+        INSERT INTO vectors VALUES (1,ARRAY[1.0,0.0]),(2,ARRAY[0.0,1.0]);
+        CREATE INDEX vector_value ON vectors USING hnsw(value)",
+        &[],
+    )
+    .unwrap();
+    let catalog = || {
+        db.sql(
+            "SELECT c.oid, c.relname, c.relfilenode, i.indisvalid, i.indisready FROM pg_index i
+        JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='vectors'::regclass ORDER BY c.oid",
+            &[],
+        )
+        .unwrap()
+        .rows
+    };
+    let before = catalog();
+    assert_eq!(before.len(), 2);
+    for command in [
+        "REINDEX INDEX CONCURRENTLY vector_value",
+        "REINDEX TABLE CONCURRENTLY vectors",
+    ] {
+        let error = db.sql(command, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("0A000"), "{error}");
+        assert_eq!(catalog(), before);
+    }
+    db.sql("REINDEX INDEX vector_value", &[]).unwrap();
+    assert_ne!(catalog(), before);
 }

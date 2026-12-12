@@ -38,6 +38,12 @@ pub enum AccessMethodKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AccessMethodOID(pub u32);
 
+impl AccessMethodOID {
+    pub fn resolve(self) -> Option<&'static AccessMethod> {
+        ACCESS_METHODS.iter().find(|method| method.oid == self)
+    }
+}
+
 /// The identity of an access method's handler in `pg_proc`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HandlerRoutineOID(pub u32);
@@ -135,6 +141,12 @@ impl AccessMethod {
         matches!(self, IVF | HNSW | DISKANN)
     }
 
+    /// Concurrent replacement requires an independent writer while the original index is live.
+    /// Vector fields expose a single writer shared by every query against that column.
+    pub fn supports_concurrent_replacement(self) -> bool {
+        !self.indexes_vector_fields()
+    }
+
     /// One-based subphase numbers are local to the selected access method's handler.
     pub fn build_steps(self) -> &'static [IndexBuildStep] {
         self.index_handler().build_steps
@@ -150,7 +162,7 @@ impl AccessMethod {
 
 /// `PostgreSQL` passes the `int8` argument to the handler through an `int32` Datum accessor.
 pub fn index_build_phase_name(oid: u32, phase: i64) -> Option<&'static str> {
-    let method = ACCESS_METHODS.iter().find(|method| method.oid.0 == oid)?;
+    let method = AccessMethodOID(oid).resolve()?;
     let step = usize::try_from((phase as i32).checked_sub(1)?).ok()?;
     method.build_steps().get(step).map(|step| step.name())
 }

@@ -27,7 +27,6 @@ use uqa_storage::{StorageBackendError, StorageBackendResult};
 struct SessionIndexBuild<'a> {
     engine: &'a Engine,
     activity: SessionProgress<'a>,
-    method: AccessMethod,
     reads: uqa_storage::read_control::StorageReadControl,
 }
 
@@ -53,7 +52,6 @@ impl Engine {
         Ok(Some(Box::new(SessionIndexBuild {
             engine: self,
             activity,
-            method,
             reads: self.query_retention_control()?,
         })))
     }
@@ -84,7 +82,6 @@ impl IndexBuildProgress for SessionIndexBuild<'_> {
     }
 
     fn report(&self, event: BuildEvent) {
-        self.activity
-            .update(|record| event.publish(record, self.method));
+        self.activity.update(|record| event.publish(record));
     }
 }

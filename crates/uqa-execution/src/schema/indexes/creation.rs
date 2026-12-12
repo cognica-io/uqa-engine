@@ -25,7 +25,7 @@ pub trait IndexCreationNamespace {
     fn relation_exists(&self, name: &str) -> Result<bool, SQLError>;
 }
 /// Physical publication joins the caller's active statement or initial-restoration transaction.
-pub trait IndexCreationPublication {
+pub trait IndexCreationPublication: super::registry::IndexRegistryPublication {
     fn create_concurrent_index(&self, statement: CreateIndex) -> Result<(), SQLError>;
     /// Run stored expressions as the heap owner, independently of progress tracking.
     fn index_owner_scope(
@@ -138,21 +138,23 @@ pub fn create(
 
     let table_relation = uqa_core::RelationIdentity::from_legacy_name(&c.table)
         .map_err(|error| SQLError::Internal(format!("resolve index table: {error}")))?;
-    if c.mode.concurrent()
-        && context
-            .unique
-            .catalog
-            .table_hierarchy(&c.table)?
-            .partition_spec
-            .is_some()
-    {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: format!(
-                r#"cannot create index on partitioned table "{}" concurrently"#,
-                table_relation.name
-            ),
-        });
+    let hierarchy = context.unique.catalog.table_hierarchy(&c.table)?;
+    if c.mode.concurrent() {
+        // Reject partitioned parents before selecting the local build strategy.
+        if hierarchy.partition_spec.is_some() {
+            return Err(SQLError::Routine {
+                sqlstate: "0A000".into(),
+                message: format!(
+                    r#"cannot create index on partitioned table "{}" concurrently"#,
+                    table_relation.name
+                ),
+            });
+        }
+        let persistence = context
+            .publication
+            .index_table_persistence(&c.table)
+            .map_err(|error| crate::storage_errors::storage_error("CREATE INDEX", &error))?;
+        c.mode = c.mode.for_table(persistence);
     }
     let name = if let Some(name) = c.name.as_ref() {
         name.clone()
@@ -170,12 +172,7 @@ pub fn create(
             .schema_expression_columns(&c.table)?
             .unwrap_or_default(),
         &c,
-        context
-            .unique
-            .catalog
-            .table_hierarchy(&c.table)?
-            .partition_spec
-            .as_ref(),
+        hierarchy.partition_spec.as_ref(),
         |expression| {
             let binding = context.bindings.binding_scope()?;
             uqa_sql::schema::indexes::prepare_index_expression(
@@ -227,7 +224,7 @@ pub fn create(
         builder,
         progress.as_deref(),
     )?;
-    Ok(published.then_some(relation))
+    Ok((published && c.mode.concurrent()).then_some(relation))
 }
 
 /// Recreate an index selected by an authorized type alteration, after its old address is removed. The caller retains the table lock and its exact identity; an index has its table's owner.

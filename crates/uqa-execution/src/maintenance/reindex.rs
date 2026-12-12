@@ -6,6 +6,9 @@
 
 //! Select indexes under their heap locks. Multi-relation operations retain stable addresses between transactions.
 
+mod verbose;
+pub use verbose::ConcurrentReport;
+
 use super::{
     analyze::{self, AnalyzeContext, AnalyzeTarget},
     VacuumContext,
@@ -21,7 +24,7 @@ use crate::{
 };
 use uqa_core::{catalog_role::PredefinedRole, RelationIdentity};
 use uqa_sql::{
-    ast::{CatalogObjectName, ReindexStmt, ReindexTarget},
+    ast::{CatalogObjectName, IndexBuildMode, ReindexStmt, ReindexTarget},
     catalog::{
         index::IndexCatalogIdentity, resolution::RelationKind, security::table::TableACLPrivilege,
         DATABASE_NAME,
@@ -38,7 +41,10 @@ pub struct Selection {
 
 pub enum Plan {
     Batch(Vec<Selection>),
-    Rebuild(Vec<CatalogIndexRow>),
+    Rebuild {
+        rows: Vec<CatalogIndexRow>,
+        mode: IndexBuildMode,
+    },
 }
 
 pub fn run(context: &VacuumContext<'_>, statement: &ReindexStmt) -> Result<SQLResult, SQLError> {
@@ -144,6 +150,21 @@ fn index_lock(mode: RelationLockMode) -> RelationLockMode {
     }
 }
 
+fn build_mode(
+    context: &IndexRegistryContext<'_>,
+    table: &str,
+    mode: RelationLockMode,
+) -> Result<IndexBuildMode, SQLError> {
+    if mode != RelationLockMode::ShareUpdateExclusive {
+        return Ok(IndexBuildMode::Ordinary);
+    }
+    let persistence = context
+        .publication
+        .index_table_persistence(table)
+        .map_err(failed)?;
+    Ok(IndexBuildMode::Concurrent.for_table(persistence))
+}
+
 fn named_index(
     context: &IndexRegistryContext<'_>,
     analyze: &AnalyzeContext<'_>,
@@ -169,7 +190,10 @@ fn named_index(
         .partition_spec
         .is_none()
     {
-        return Ok(Plan::Rebuild(vec![row]));
+        return Ok(Plan::Rebuild {
+            mode: build_mode(context, &row.table_name, mode)?,
+            rows: vec![row],
+        });
     }
     check_transaction(in_block, "INDEX")?;
     let catalog = context.publication.index_catalog();
@@ -197,6 +221,7 @@ fn table_indexes(
     mode: RelationLockMode,
     named: bool,
 ) -> Result<Plan, SQLError> {
+    let build = build_mode(context, table, mode)?;
     let rows = context.publication.index_catalog();
     let mut indexes = rows
         .values()
@@ -209,9 +234,12 @@ fn table_indexes(
         if let Some(row) = binding::index_identity(context, identity.object_id, index_lock(mode))
             .map_err(failed)?
         {
-            if mode == RelationLockMode::ShareUpdateExclusive
-                && !index_definition(&row).map_err(failed)?.state.valid()
-            {
+            let state = index_definition(&row).map_err(failed)?.state;
+            // A retired relation is no longer part of the heap's index list.
+            if !state.live() {
+                continue;
+            }
+            if build.concurrent() && !state.valid() {
                 analyze.notices.notice(
                     SQLNotice::warning(format!(
                         r#"skipping reindex of invalid index "{}.{}""#,
@@ -229,7 +257,7 @@ fn table_indexes(
         let local = RelationIdentity::from_legacy_name(table)
             .map_err(SQLError::Internal)?
             .name;
-        let reason = if mode == RelationLockMode::ShareUpdateExclusive {
+        let reason = if build.concurrent() {
             "that can be reindexed concurrently"
         } else {
             "to reindex"
@@ -238,7 +266,10 @@ fn table_indexes(
             "table \"{local}\" has no indexes {reason}"
         )));
     }
-    Ok(Plan::Rebuild(locked))
+    Ok(Plan::Rebuild {
+        rows: locked,
+        mode: build,
+    })
 }
 
 fn tables(tables: Vec<AnalyzeTarget>) -> Plan {
@@ -322,6 +353,9 @@ pub fn prepare(
     selected: Option<Selection>,
     in_block: bool,
 ) -> Result<Plan, SQLError> {
+    if command.mode.concurrent() {
+        check_transaction(in_block, "CONCURRENTLY")?;
+    }
     let tablespace = command
         .tablespace
         .as_deref()
@@ -338,8 +372,10 @@ pub fn prepare(
         })?;
     }
     let plan = select(context, analyze, command, selected, in_block)?;
-    if let (Some(space), Plan::Rebuild(rows)) = (tablespace, &plan) {
+    if let (Some(space), Plan::Rebuild { rows, .. }) = (tablespace, &plan) {
         if !rows.is_empty() {
+            // The bootstrap catalog has one tablespace for local storage. Its pg_class
+            // representation is the implicit database default for both replacement paths.
             space.validate_local_storage()?;
         }
     }
@@ -371,16 +407,15 @@ fn select(
         };
         if let Some(id) = selection.index {
             let row = binding::index_identity(context, id, index_lock(mode)).map_err(failed)?;
-            return Ok(Plan::Rebuild(
-                row.filter(|row| row.table_name == table.name)
+            return Ok(Plan::Rebuild {
+                mode: build_mode(context, &table.name, mode)?,
+                rows: row
+                    .filter(|row| row.table_name == table.name)
                     .into_iter()
                     .collect(),
-            ));
+            });
         }
         return table_indexes(context, analyze, &table.name, mode, false);
-    }
-    if command.mode.concurrent() {
-        check_transaction(in_block, "CONCURRENTLY")?;
     }
     match &command.target {
         ReindexTarget::Index(name) => named_index(context, analyze, name, mode, in_block),
@@ -415,6 +450,7 @@ pub fn rebuild(
     use uqa_sql::catalog::backend_progress::create_index::Command;
     let failure = |error| crate::storage_errors::catalog_read_error("REINDEX", error);
     for row in rows {
+        let usage = command.verbose.then(verbose::Usage::start);
         let _owner = creation
             .publication
             .index_owner_scope(&row.table_name)
@@ -439,11 +475,10 @@ pub fn rebuild(
             build.run(registry, work.progress)?;
             registry.publication.rebuild_index(row, &binding, work)?;
         }
-        if command.verbose {
-            creation.notices.push(SQLNotice::new(
-                uqa_sql::NoticeLevel::Info,
-                format!(r#"index "{}" was reindexed"#, row.relation.name),
-            ));
+        if let Some(usage) = usage {
+            creation
+                .notices
+                .push(usage.finish(verbose::index_notice(&row.relation.name), false));
         }
     }
     replace_storage(registry, rows, true)

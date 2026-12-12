@@ -30,8 +30,17 @@ enum Barrier {
 }
 
 impl Participants<'_> {
-    pub fn phase(&self, phase: Phase, index: i64) {
-        self.report(BuildEvent::Phase { phase, index });
+    fn phase(&self, phase: Phase, current: &PendingIndex) {
+        let index = if phase == Phase::WaitBeforeBuild {
+            current.initial_oid
+        } else {
+            current.binding.identity.oid
+        };
+        self.report(BuildEvent::Phase {
+            phase,
+            index,
+            method: current.method.oid,
+        });
     }
 
     fn report(&self, event: BuildEvent) {
@@ -40,7 +49,24 @@ impl Participants<'_> {
         }
     }
 
-    fn wait(&self, barrier: Barrier, heap: u32, index: i64) -> Result<(), SQLError> {
+    fn snapshot_holders(
+        &self,
+        snapshot: &crate::row_locks::TransactionSnapshot,
+    ) -> Result<BTreeSet<i32>, SQLError> {
+        Ok(self
+            .locks
+            .backend_activity(None)?
+            .iter()
+            .filter(|row| {
+                row.activity
+                    .snapshot_xmin
+                    .is_some_and(|xmin| snapshot.includes_horizon(xmin))
+            })
+            .map(|row| row.pid)
+            .collect())
+    }
+
+    fn wait(&self, barrier: Barrier, heap: u32, index: &PendingIndex) -> Result<(), SQLError> {
         let phase = match barrier {
             Barrier::BeforeBuild => Phase::WaitBeforeBuild,
             Barrier::BeforeValidation => Phase::WaitBeforeValidation,
@@ -50,17 +76,8 @@ impl Participants<'_> {
         };
         self.phase(phase, index);
         let locks = self.locks.observed_locks()?;
-        let holders = if let Barrier::OldSnapshots(snapshot) = barrier {
-            self.locks
-                .backend_activity(None)?
-                .iter()
-                .filter(|row| {
-                    row.activity
-                        .snapshot_xmin
-                        .is_some_and(|xmin| snapshot.includes_horizon(xmin))
-                })
-                .map(|row| row.pid)
-                .collect::<BTreeSet<_>>()
+        let mut holders = if let Barrier::OldSnapshots(snapshot) = &barrier {
+            self.snapshot_holders(snapshot)?
         } else {
             let mode = if matches!(barrier, Barrier::BeforeBuild | Barrier::BeforeValidation) {
                 RelationLockMode::Share
@@ -94,9 +111,18 @@ impl Participants<'_> {
         let total = i64::try_from(transactions.len())
             .map_err(|_| SQLError::Internal("virtual transaction count overflow".into()))?;
         for (done, (id, pid)) in (0..).zip(transactions) {
-            self.report(BuildEvent::Lockers { total, done, pid });
-            self.locks
-                .wait_for_virtual_transaction(self.session, id, self.cancel)?;
+            // A backend can release a snapshot while retaining its virtual transaction. Once it drops out of this cohort it cannot rejoin it.
+            if let Barrier::OldSnapshots(snapshot) = &barrier {
+                if done != 0 && holders.contains(&pid) {
+                    let active = self.snapshot_holders(snapshot)?;
+                    holders.retain(|pid| active.contains(pid));
+                }
+            }
+            if holders.contains(&pid) {
+                self.report(BuildEvent::Lockers { total, done, pid });
+                self.locks
+                    .wait_for_virtual_transaction(self.session, id, self.cancel)?;
+            }
             self.report(BuildEvent::Lockers {
                 total,
                 done: done + 1,
@@ -121,7 +147,10 @@ use crate::{
     },
 };
 use uqa_core::RelationIdentity;
-use uqa_sql::catalog::index::{IndexCatalogIdentity, IndexState};
+use uqa_sql::catalog::{
+    access_methods::{stored_index_method, AccessMethod, BTREE},
+    index::{IndexCatalogIdentity, IndexState},
+};
 use uqa_storage::{CatalogIndexRow, StorageBackendError, StorageBackendResult};
 
 fn failure(error: SQLError) -> StorageBackendError {
@@ -133,22 +162,35 @@ pub struct PendingIndex {
     pub binding: IndexCatalogIdentity,
     pub original: Option<RelationIdentity>,
     pub initial_oid: i64,
+    pub method: AccessMethod,
 }
 
 pub(super) fn derived_name(
     creation: &IndexCreationContext<'_>,
     source: &RelationIdentity,
     suffix: &str,
+    available_in_batch: impl Fn(&str) -> bool,
 ) -> StorageBackendResult<RelationIdentity> {
-    let name =
-        uqa_sql::schema::indexes::names::allocate_derived_name(creation.names, source, "", suffix)
-            .map_err(failure)?;
+    let name = uqa_sql::schema::indexes::names::allocate_derived_name(
+        creation.names,
+        source,
+        "",
+        suffix,
+        available_in_batch,
+    )
+    .map_err(failure)?;
     let relation = RelationIdentity::new(&source.schema, name);
     creation
         .creation
         .reserve_name(&relation.qualified_name())
         .map_err(failure)?;
     Ok(relation)
+}
+
+fn access_method(row: &CatalogIndexRow) -> StorageBackendResult<AccessMethod> {
+    stored_index_method(&row.index_type)
+        .copied()
+        .ok_or_else(|| StorageBackendError::Other("missing index access method".into()))
 }
 
 impl PendingIndex {
@@ -165,19 +207,49 @@ impl PendingIndex {
         let binding = address(&row).map_err(failure)?;
         Ok(Self {
             initial_oid: binding.identity.oid,
+            method: access_method(&row)?,
             row,
             binding,
             original: None,
         })
     }
 
-    pub fn replacement(
+    /// Select every method before registering the first replacement. An unavailable second writer rejects the entire batch.
+    pub fn replacements(
+        registry: &IndexRegistryContext<'_>,
+        creation: &IndexCreationContext<'_>,
+        rows: &[CatalogIndexRow],
+    ) -> StorageBackendResult<Vec<Self>> {
+        let methods = rows
+            .iter()
+            .map(|row| {
+                let method = access_method(row)?;
+                if !method.supports_concurrent_replacement() {
+                    return Err(failure(SQLError::Routine {
+                        sqlstate: "0A000".into(),
+                        message: format!(
+                            r#"access method "{}" does not support concurrent index replacement"#,
+                            method.name
+                        ),
+                    }));
+                }
+                Ok(method)
+            })
+            .collect::<StorageBackendResult<Vec<_>>>()?;
+        rows.iter()
+            .zip(methods)
+            .map(|(row, method)| Self::replacement(registry, creation, row, method))
+            .collect()
+    }
+
+    fn replacement(
         registry: &IndexRegistryContext<'_>,
         creation: &IndexCreationContext<'_>,
         old: &CatalogIndexRow,
+        method: AccessMethod,
     ) -> StorageBackendResult<Self> {
         let mut row = old.clone();
-        row.relation = derived_name(creation, &old.relation, "ccnew")?;
+        row.relation = derived_name(creation, &old.relation, "ccnew", |_| true)?;
         let mut definition = index_definition(old)?;
         let initial_oid = address(old).map_err(failure)?.identity.oid;
         definition.catalog = None;
@@ -197,6 +269,7 @@ impl PendingIndex {
             row,
             binding,
             original: Some(old.relation.clone()),
+            method,
             initial_oid,
         })
     }
@@ -221,8 +294,7 @@ impl PendingIndex {
 
     /// B-tree key projection is read-only. Other access methods write through their provider during the scan.
     pub fn projects_before_write(&self) -> bool {
-        use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
-        stored_index_method(&self.row.index_type) == Some(&BTREE)
+        self.method == BTREE
     }
 
     pub fn build(
@@ -302,7 +374,7 @@ fn transition(
         if definition.catalog.as_ref() != Some(&address(row).map_err(failure)?)
             || !matches!(
                 (definition.state, next),
-                (IndexState::Building, IndexState::Ready)
+                (IndexState::Building, IndexState::Ready | IndexState::Dead)
                     | (IndexState::Ready, IndexState::Valid | IndexState::Dead)
             )
         {
@@ -379,24 +451,24 @@ impl<'a> ConcurrentBuild<'a> {
         heap: u32,
     ) -> StorageBackendResult<()> {
         let wait = |phase, index| participants.wait(phase, heap, index).map_err(failure);
-        let mut oid = self.first().initial_oid;
-        wait(Barrier::BeforeBuild, oid)?;
+        let mut current = self.first();
+        wait(Barrier::BeforeBuild, current)?;
         for index in &self.indexes {
-            oid = index.binding.identity.oid;
-            participants.phase(Phase::Build, oid);
+            current = index;
+            participants.phase(Phase::Build, index);
             transactions.build(index, participants.progress)?;
         }
-        wait(Barrier::BeforeValidation, oid)?;
+        wait(Barrier::BeforeValidation, current)?;
         for index in &self.indexes {
-            oid = index.binding.identity.oid;
+            current = index;
             let snapshot = transactions.validate(index, participants)?;
-            wait(Barrier::OldSnapshots(snapshot), oid)?;
+            wait(Barrier::OldSnapshots(snapshot), current)?;
         }
         let former = transactions.publish(&self.indexes)?;
         if !former.is_empty() {
-            wait(Barrier::BeforeMarkDead, oid)?;
+            wait(Barrier::BeforeMarkDead, current)?;
             transactions.retire(&former)?;
-            wait(Barrier::BeforeDrop, oid)?;
+            wait(Barrier::BeforeDrop, current)?;
             transactions.remove(&former)?;
         }
         Ok(())
@@ -432,8 +504,7 @@ impl PendingIndex {
         control: &uqa_storage::read_control::StorageReadControl,
         documents: impl FnOnce() -> StorageBackendResult<Vec<uqa_core::DocId>>,
     ) -> StorageBackendResult<()> {
-        let oid = self.binding.identity.oid;
-        participants.phase(Phase::ValidateScanIndex, oid);
+        participants.phase(Phase::ValidateScanIndex, self);
         let mut postings = Vec::new();
         for field in fields {
             let mut ids = uqa_core::memory::BudgetedVec::new(control.memory());
@@ -465,12 +536,12 @@ impl PendingIndex {
             }
             postings.push(ids);
         }
-        participants.phase(Phase::ValidateSort, oid);
+        participants.phase(Phase::ValidateSort, self);
         for ids in &mut postings {
             control.check()?;
             ids.sort_unstable();
         }
-        participants.phase(Phase::ValidateScanTable, oid);
+        participants.phase(Phase::ValidateScanTable, self);
         if let Some(progress) = participants.progress {
             let (blocks, _) = progress.heap_scan(&self.row.table_name)?;
             progress.report(BuildEvent::ValidationHeap { blocks });

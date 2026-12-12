@@ -303,10 +303,7 @@ impl RelationMaintenance for Engine {
         command: &uqa_sql::ast::ReindexStmt,
         selected: Option<reindex::Selection>,
     ) -> StorageBackendResult<Vec<reindex::Selection>> {
-        use uqa_execution::schema::indexes::{
-            concurrent::{ConcurrentBuild, PendingIndex},
-            registry::IndexRegistryPublication,
-        };
+        use uqa_execution::schema::indexes::concurrent::{ConcurrentBuild, PendingIndex};
         let in_block = self.transaction_depth() != 0;
         let (targets, build) = self.with_storage_maintenance_scope(|_| {
             let registry = self.index_registry_context();
@@ -321,29 +318,30 @@ impl RelationMaintenance for Engine {
             )?;
             match plan {
                 reindex::Plan::Batch(targets) => Ok((targets, None)),
-                reindex::Plan::Rebuild(rows) => {
-                    let Some(first) = rows.first() else {
+                reindex::Plan::Rebuild { rows, mode } => {
+                    if rows.is_empty() {
                         return Ok((Vec::new(), None));
-                    };
+                    }
                     self.prepare_storage_maintenance_writer()?;
                     let creation = self.index_creation_context();
-                    if command.mode.concurrent()
-                        && self.index_table_persistence(&first.table_name)?
-                            != uqa_sql::ast::RelationPersistence::Temporary
-                    {
-                        let pending = rows
-                            .iter()
-                            .map(|row| PendingIndex::replacement(&registry, &creation, row))
-                            .collect::<StorageBackendResult<Vec<_>>>()?;
-                        return Ok((Vec::new(), Some(ConcurrentBuild::new(self, pending)?)));
+                    if mode.concurrent() {
+                        let report = reindex::ConcurrentReport::begin(command, &rows)?;
+                        let pending = PendingIndex::replacements(&registry, &creation, &rows)?;
+                        return Ok((
+                            Vec::new(),
+                            Some((ConcurrentBuild::new(self, pending)?, report)),
+                        ));
                     }
                     reindex::rebuild(&registry, &creation, &rows, command)?;
                     Ok((Vec::new(), None))
                 }
             }
         })?;
-        if let Some(build) = build {
+        if let Some((build, report)) = build {
             self.finish_concurrent_build(build)?;
+            if let Some(report) = report {
+                report.complete(self.index_creation_context().notices);
+            }
         }
         Ok(targets)
     }

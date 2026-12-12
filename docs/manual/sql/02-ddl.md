@@ -981,9 +981,45 @@ Use `CREATE INDEX CONCURRENTLY` to let other sessions write to the table during 
 
 A cancelled or failed build can leave an invalid index. Inspect `pg_index.indisvalid` and `pg_index.indisready`. An index with `indisready` set still receives writes. Drop the invalid index or correct the data and run `REINDEX INDEX` on it. Temporary tables use an ordinary build. For partitioned tables, create the individual partition indexes concurrently and attach them to the parent.
 
+```sql execute
+CREATE TABLE order_lookup (id integer, reference text);
+INSERT INTO order_lookup VALUES (1, 'ABC'), (2, 'XYZ');
+```
+
+```sql execute
+CREATE INDEX CONCURRENTLY order_reference_lookup ON order_lookup (reference);
+```
+
+```sql execute
+SELECT indisvalid, indisready FROM pg_index WHERE indexrelid = 'order_reference_lookup'::regclass;
+DROP TABLE order_lookup;
+```
+
 ## REINDEX
 
-Use `REINDEX INDEX` to rebuild a single index from the current table rows. Use `REINDEX TABLE` to rebuild every index on a table, including indexes that enforce constraints. The following example rebuilds an expression index and then all indexes on the same table.
+Use `REINDEX INDEX` to rebuild a single index from the current table rows. Use `REINDEX TABLE` to rebuild every index on a table, including indexes that enforce constraints.
+
+```text
+REINDEX [ ( option [, ...] ) ] { INDEX | TABLE | SCHEMA } [ CONCURRENTLY ] name
+REINDEX [ ( option [, ...] ) ] DATABASE [ CONCURRENTLY ] [ name ]
+REINDEX [ ( option [, ...] ) ] SYSTEM [ name ]
+```
+
+The target name is an identifier. Index and table names may be schema-qualified. An omitted database name selects the current database. A successful command returns the completion tag `REINDEX` and no rows.
+
+The options are `VERBOSE [ boolean ]`, `CONCURRENTLY [ boolean ]` and `TABLESPACE tablespace_name`. The tablespace name is an identifier. Local indexes use the database default tablespace, `pg_default`. The shared catalog tablespace `pg_global` cannot hold a local index. `VERBOSE` emits information messages for completed rebuilds. Where the operating system exposes process CPU usage, the timing detail includes user and system CPU time for the embedding process and the elapsed time of the operation.
+
+An ordinary rebuild preserves the index OID, constraint links and clustering choice. The new storage has a different `pg_class.relfilenode`. Readers can still scan the table. The rebuild excludes table writes and other uses of the index until the transaction ends. A rollback restores the prior index storage.
+
+The caller needs `MAINTAIN` on the table. Index expressions and predicates run as the table owner with `search_path` set to `pg_catalog, pg_temp`. The original role and search path resume when the operation ends, including after an error.
+
+Use `REINDEX SCHEMA schema_name` or `REINDEX DATABASE` to rebuild indexes across multiple tables. These forms and rebuilds of partitioned targets run outside a transaction block and commit each heap separately. A failure on a later table leaves earlier commits in place. An ordinary rebuild of a single nonpartitioned index or table can run inside a transaction.
+
+Use `REINDEX INDEX CONCURRENTLY index_name` or `REINDEX TABLE CONCURRENTLY table_name` outside a transaction block to keep the original indexes available during the build. Each replacement receives its own OID and takes the original name, constraints and clustering designation. The table form skips invalid indexes with a warning. The index form can rebuild an invalid index directly. If the operation stops before the swap, the original index remains in place and the attempted replacement can remain visible under a name ending in `_ccnew`.
+
+A vector field has one physical writer. For HNSW, IVF and DiskANN, use ordinary `REINDEX`. A concurrent replacement of an index on such a field, including as part of a table rebuild, reports `0A000` before registering a replacement for that table.
+
+The following example rebuilds an expression index and then all indexes on the same table.
 
 ```sql execute
 CREATE TABLE order_rebuild (id integer PRIMARY KEY, reference text);
@@ -993,14 +1029,6 @@ REINDEX INDEX order_reference;
 REINDEX TABLE order_rebuild;
 DROP TABLE order_rebuild;
 ```
-
-An ordinary rebuild preserves the index OID, constraint links and clustering choice. The new storage has a different `pg_class.relfilenode`. Readers can still scan the table. The rebuild excludes table writes and other uses of the index until the transaction ends. A rollback restores the prior index storage.
-
-The caller needs `MAINTAIN` on the table. Index expressions and predicates run as the table owner with `search_path` set to `pg_catalog, pg_temp`. The original role and search path resume when the operation ends, including after an error.
-
-Use `REINDEX SCHEMA schema_name` or `REINDEX DATABASE` to rebuild indexes across multiple tables. These forms and rebuilds of partitioned targets run outside a transaction block and commit each heap separately. A failure on a later table leaves earlier commits in place. An ordinary rebuild of a single nonpartitioned index or table can run inside a transaction.
-
-Use `REINDEX INDEX CONCURRENTLY index_name` or `REINDEX TABLE CONCURRENTLY table_name` outside a transaction block to keep the original indexes available during the build. Each replacement receives its own OID and takes the original name, constraints and clustering designation. The table form skips invalid indexes with a warning. The index form can rebuild an invalid index directly. If the operation stops before the swap, the original index remains in place and the attempted replacement can remain visible under a name ending in `_ccnew`.
 
 ## CLUSTER
 

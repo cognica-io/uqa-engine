@@ -85,6 +85,14 @@
       "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisclustered,c.oid IN (SELECT indexrelid FROM old_indices) AS original FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
     },
     {
+      "id": "reset_oids",
+      "sql": "DELETE FROM old_indices"
+    },
+    {
+      "id": "capture_table_oids",
+      "sql": "INSERT INTO old_indices SELECT indexrelid,indrelid FROM pg_index WHERE indrelid='attempts'::regclass"
+    },
+    {
       "id": "tbl",
       "sql": "REINDEX TABLE CONCURRENTLY attempts"
     },
@@ -93,8 +101,76 @@
       "sql": "SELECT c.relname,i.indisready,i.indisvalid,i.indislive,i.indisclustered,c.oid IN (SELECT indexrelid FROM old_indices) AS original FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='attempts'::regclass ORDER BY c.relname"
     },
     {
+      "id": "read_only",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "read_only_index",
+      "sql": "REINDEX INDEX attempts_k"
+    },
+    {
+      "id": "read_only_table",
+      "sql": "REINDEX TABLE attempts"
+    },
+    {
+      "id": "read_only_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "concurrent_space_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "concurrent_space",
+      "sql": "REINDEX (TABLESPACE missing_space) INDEX CONCURRENTLY attempts_k"
+    },
+    {
+      "id": "concurrent_space_end",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "default_space",
+      "sql": "REINDEX (TABLESPACE pg_default) INDEX CONCURRENTLY attempts_k"
+    },
+    {
+      "id": "space_identity",
+      "sql": "SELECT reltablespace FROM pg_class WHERE oid='attempts_k'::regclass"
+    },
+    {
       "id": "cleanup",
       "sql": "DROP TABLE attempts,old_indices"
+    },
+    {
+      "id": "failed_table",
+      "sql": "CREATE TABLE fix_unique(k int)"
+    },
+    {
+      "id": "failed_rows",
+      "sql": "INSERT INTO fix_unique VALUES(1),(1)"
+    },
+    {
+      "id": "unbuilt",
+      "sql": "CREATE UNIQUE INDEX CONCURRENTLY retry_unique ON fix_unique(k)"
+    },
+    {
+      "id": "correct_rows",
+      "sql": "DELETE FROM fix_unique"
+    },
+    {
+      "id": "unique_row",
+      "sql": "INSERT INTO fix_unique VALUES(1)"
+    },
+    {
+      "id": "retry_unique",
+      "sql": "REINDEX INDEX CONCURRENTLY retry_unique"
+    },
+    {
+      "id": "check_unique",
+      "sql": "INSERT INTO fix_unique VALUES(1)"
+    },
+    {
+      "id": "drop_retry",
+      "sql": "DROP TABLE fix_unique"
     },
     {
       "id": "parent_table",
@@ -127,6 +203,26 @@
     {
       "id": "drop_constraint_tables",
       "sql": "DROP TABLE child,rebuilt"
+    },
+    {
+      "id": "empty_temp",
+      "sql": "CREATE TEMPORARY TABLE no_keys(k int)"
+    },
+    {
+      "id": "empty_notice",
+      "sql": "REINDEX TABLE CONCURRENTLY no_keys"
+    },
+    {
+      "id": "temp_parent",
+      "sql": "CREATE TEMPORARY TABLE temp_parent(k int) PARTITION BY RANGE(k)"
+    },
+    {
+      "id": "temp_partitioned",
+      "sql": "CREATE INDEX CONCURRENTLY temp_k ON temp_parent(k)"
+    },
+    {
+      "id": "drop_temp",
+      "sql": "DROP TABLE no_keys,temp_parent"
     },
     {
       "id": "temporary_table",
@@ -189,12 +285,36 @@
       "sql": "CREATE INDEX val_ok ON measurements(v)"
     },
     {
+      "id": "save_leaf_oids",
+      "sql": "CREATE TEMP TABLE previous_leaves AS SELECT c.relname,c.oid,i.indisprimary FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('jan','feb')"
+    },
+    {
       "id": "partition_replace_index",
       "sql": "REINDEX INDEX CONCURRENTLY val_ok"
     },
     {
+      "id": "compare_leaf_index",
+      "sql": "SELECT p.relname, p.oid<>c.oid AS replaced FROM previous_leaves p JOIN pg_class c ON p.relname=c.relname ORDER BY p.relname"
+    },
+    {
+      "id": "reset_leaves",
+      "sql": "DELETE FROM previous_leaves"
+    },
+    {
+      "id": "save_table_oids",
+      "sql": "INSERT INTO previous_leaves SELECT c.relname,c.oid,i.indisprimary FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('jan','feb')"
+    },
+    {
       "id": "partition_replace_table",
       "sql": "REINDEX TABLE CONCURRENTLY measurements"
+    },
+    {
+      "id": "compare_leaf_table",
+      "sql": "SELECT p.relname, p.oid<>c.oid AS replaced FROM previous_leaves p JOIN pg_class c ON p.relname=c.relname ORDER BY p.relname"
+    },
+    {
+      "id": "release_leaves",
+      "sql": "DROP TABLE previous_leaves"
     },
     {
       "id": "partition_ownership",

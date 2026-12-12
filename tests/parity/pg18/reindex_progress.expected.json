@@ -410,6 +410,22 @@
       "id": "ro_end"
     },
     {
+      "sql": "CREATE TEMP TABLE original_files AS SELECT c.oid, c.relfilenode FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname='source'",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_storage"
+    },
+    {
       "sql": "BEGIN",
       "command_tags": [
         "BEGIN"
@@ -494,6 +510,41 @@
       ],
       "notices": [],
       "id": "tx_end"
+    },
+    {
+      "sql": "SELECT c.relname, p.relfilenode<>c.relfilenode AS rebuilt FROM original_files p JOIN pg_class c ON c.oid=p.oid ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "rebuilt"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "by_key",
+              "f"
+            ],
+            [
+              "renamed",
+              "f"
+            ],
+            [
+              "source_pkey",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compare_storage"
     },
     {
       "sql": "BEGIN",
@@ -858,6 +909,38 @@
       "id": "prb2"
     },
     {
+      "sql": "DELETE FROM original_files",
+      "command_tags": [
+        "DELETE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clear_storage"
+    },
+    {
+      "sql": "INSERT INTO original_files SELECT c.oid, c.relfilenode FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('left_part','right_part')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "partition_storage"
+    },
+    {
       "sql": "REINDEX INDEX part_key",
       "command_tags": [
         "REINDEX"
@@ -874,6 +957,69 @@
       "id": "pindex"
     },
     {
+      "sql": "SELECT c.relname, p.relfilenode<>c.relfilenode AS rebuilt FROM original_files p JOIN pg_class c ON c.oid=p.oid ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "rebuilt"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "left_part_k_idx",
+              "t"
+            ],
+            [
+              "right_part_k_idx",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compare_partition_index"
+    },
+    {
+      "sql": "DELETE FROM original_files",
+      "command_tags": [
+        "DELETE 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_partition_files"
+    },
+    {
+      "sql": "INSERT INTO original_files SELECT c.oid, c.relfilenode FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class h ON h.oid=i.indrelid WHERE h.relname IN ('left_part','right_part')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "part_table_files"
+    },
+    {
       "sql": "REINDEX TABLE ri.part",
       "command_tags": [
         "REINDEX"
@@ -888,6 +1034,53 @@
       ],
       "notices": [],
       "id": "ptable"
+    },
+    {
+      "sql": "SELECT c.relname, p.relfilenode<>c.relfilenode AS rebuilt FROM original_files p JOIN pg_class c ON c.oid=p.oid ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "rebuilt"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "left_part_k_idx",
+              "t"
+            ],
+            [
+              "right_part_k_idx",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compare_partition_table"
+    },
+    {
+      "sql": "DROP TABLE original_files",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_storage"
     },
     {
       "sql": "CREATE ROLE ri_user",
@@ -1315,6 +1508,54 @@
       "id": "test_function"
     },
     {
+      "sql": "CREATE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN RETURN; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "initial_action"
+    },
+    {
+      "sql": "CREATE INDEX owner_recheck ON owner_check(owner_test(i))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "prebuilt_owner"
+    },
+    {
+      "sql": "GRANT MAINTAIN ON owner_check TO ri_user",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "access_owner"
+    },
+    {
       "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN SET ROLE NONE; END $$",
       "command_tags": [
         "CREATE FUNCTION"
@@ -1460,6 +1701,78 @@
       "id": "reject_listen"
     },
     {
+      "sql": "SET ROLE ri_user",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_caller"
+    },
+    {
+      "sql": "REINDEX INDEX owner_recheck",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot execute LISTEN within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "restricted_rebuild"
+    },
+    {
+      "sql": "SELECT current_user AS caller,current_schema() AS namespace",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "caller",
+            "namespace"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "ri_user",
+              "public"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "identity_after_error"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_caller"
+    },
+    {
       "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN DISCARD PLANS; END $$",
       "command_tags": [
         "CREATE FUNCTION"
@@ -1603,6 +1916,59 @@
       "results": [],
       "notices": [],
       "id": "reject_close"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION owner_operation() RETURNS void LANGUAGE plpgsql VOLATILE AS $$ BEGIN EXECUTE 'DECLARE hidden CURSOR WITH HOLD FOR SELECT 1'; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function_hold"
+    },
+    {
+      "sql": "CREATE INDEX owner_test_hold ON owner_check(owner_test(i))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "cannot create a cursor WITH HOLD within security-restricted operation",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reject_hold"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_cursors WHERE name='hidden'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "no_portal"
     },
     {
       "sql": "SELECT current_user AS caller, current_schema() AS namespace",

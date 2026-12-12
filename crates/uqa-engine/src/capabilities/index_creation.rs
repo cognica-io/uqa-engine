@@ -27,10 +27,8 @@ use uqa_execution::schema::indexes::{
     IndexBuildContext,
 };
 use uqa_execution::storage_errors::{catalog_read_error, storage_error};
-use uqa_sql::ast::{CreateIndex, IndexBuildMode, RelationPersistence};
-use uqa_sql::catalog::{
-    access_methods::stored_index_method, backend_progress::create_index::Command,
-};
+use uqa_sql::ast::CreateIndex;
+use uqa_sql::catalog::backend_progress::create_index::Command;
 use uqa_sql::schema::indexes::options::IndexBuilder;
 use uqa_sql::{
     ast::ColumnType, catalog::index::IndexDefinition, schema::indexes::vectors::VectorIndexCatalog,
@@ -432,13 +430,9 @@ impl Engine {
                 .ok_or_else(|| failure(SQLError::UnknownTable(statement.table.clone())))?;
             let table = binding::table(&registry, &name, RelationLockMode::ShareUpdateExclusive)?;
             statement.table = table.qualified_name();
-            if self.index_table_persistence(&statement.table)? == RelationPersistence::Temporary {
-                statement.mode = IndexBuildMode::Ordinary;
-            }
-            let concurrent = statement.mode.concurrent();
             self.prepare_storage_maintenance_writer()?;
             let relation = creation::create(&creation, statement).map_err(failure)?;
-            if let Some(relation) = relation.filter(|_| concurrent) {
+            if let Some(relation) = relation {
                 let pending = PendingIndex::created(&registry, &relation)?;
                 return ConcurrentBuild::new(self, vec![pending]).map(Some);
             }
@@ -458,15 +452,13 @@ impl Engine {
     ) -> StorageBackendResult<()> {
         let first = build.first();
         let table = &first.row.table_name;
-        let method = stored_index_method(&first.row.index_type)
-            .ok_or_else(|| StorageBackendError::Other("missing index access method".into()))?;
         let command = if first.original.is_some() {
             Command::ReindexConcurrently
         } else {
             Command::CreateConcurrently
         };
         let progress = self
-            .begin_index_command(table, *method, command, Some(first.initial_oid))
+            .begin_index_command(table, first.method, command, Some(first.initial_oid))
             .map_err(failure)?;
         let heap = self
             .require_table(table)

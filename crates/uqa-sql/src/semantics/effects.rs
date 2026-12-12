@@ -15,6 +15,13 @@ use std::collections::BTreeSet;
 pub fn validate_restricted_command(command: &crate::plan::CommandPlan) -> Result<(), SQLError> {
     use crate::plan::CommandPlan;
     let action = match command {
+        CommandPlan::DeclareCursor { hold: true, .. } => {
+            return Err(SQLError::Routine {
+                sqlstate: "42501".into(),
+                message: "cannot create a cursor WITH HOLD within security-restricted operation"
+                    .into(),
+            });
+        }
         CommandPlan::CloseCursor { .. } => "CLOSE",
         CommandPlan::Prepare { .. } => "PREPARE",
         CommandPlan::Deallocate { .. } => "DEALLOCATE",

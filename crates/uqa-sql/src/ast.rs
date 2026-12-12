@@ -160,6 +160,14 @@ pub enum IndexBuildMode {
 }
 
 impl IndexBuildMode {
+    /// A session-local table has no concurrent readers or writers in another backend.
+    pub const fn for_table(self, persistence: RelationPersistence) -> Self {
+        match persistence {
+            RelationPersistence::Temporary => Self::Ordinary,
+            _ => self,
+        }
+    }
+
     pub const fn concurrent(self) -> bool {
         matches!(self, Self::Concurrent)
     }
