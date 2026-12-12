@@ -174,6 +174,27 @@ impl CatalogFacade for KeyValueCatalog {
         self.metadata_input(prefix, limits, control)
     }
 
+    fn table_data_commit(
+        &self,
+        object: [u8; 16],
+        generation: [u8; 16],
+    ) -> StorageBackendResult<Option<(crate::mvcc::DatabaseId, crate::mvcc::CommitSequence)>> {
+        // Every document mutation touches the owner marker, including deletes. Its
+        // immutable payload is insufficient to distinguish successive commits.
+        let marker = super::table_owners::Owner {
+            object,
+            generation,
+            catalog: true,
+        }
+        .marker();
+        let mut result = None;
+        self.store.with_read_view(&mut |read| {
+            result = read.committed_record_revision(&marker)?;
+            Ok(())
+        })?;
+        Ok(result)
+    }
+
     fn record_revisions(
         &self,
         records: &[crate::catalog::CatalogRecordRef<'_>],

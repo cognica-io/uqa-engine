@@ -104,6 +104,14 @@ pub trait KeyValueRead {
 
     fn control(&self) -> &StorageReadControl;
     fn revision(&self, prefixes: &[&[u8]]) -> StorageBackendResult<KeyValueReadRevision>;
+    /// Last live committed revision at this read boundary, even if a private write masks it.
+    /// Providers without a versioned record history cannot supply this proof.
+    fn committed_record_revision(
+        &self,
+        _key: &[u8],
+    ) -> StorageBackendResult<Option<(DatabaseId, CommitSequence)>> {
+        Ok(None)
+    }
     /// Versioned identity of both committed and private inputs to one shared change marker. Unlike a final record revision, a private marker cannot hide a changed committed input. Unsupported providers return None.
     fn marker_fingerprint(&self, _key: &[u8]) -> StorageBackendResult<Option<[u8; 32]>> {
         self.control().check()?;
@@ -431,6 +439,17 @@ impl KeyValueReadRevision {
             catalog: CatalogSequence::AtSnapshot(catalog),
             private: None,
         }))
+    }
+
+    /// Whether table caches can use the earlier view as a lower bound when checking
+    /// individual data commits. A move back in history or loss of a private overlay
+    /// invalidates that bound, even if no peer committed changes to this table.
+    pub fn retains_table_data_base(&self, earlier: &Self) -> bool {
+        matches!((&self.0, &earlier.0), (
+            Revision::Records { database, committed, private, .. },
+            Revision::Records { database: old_database, committed: old_commit, private: old_private, .. }
+        ) if database == old_database && committed >= old_commit
+            && (old_private.is_none() || private.is_some()))
     }
 
     /// Whether a record-set view includes this commit from the same database.

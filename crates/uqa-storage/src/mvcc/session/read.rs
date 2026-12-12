@@ -74,6 +74,22 @@ impl KeyValueRead for RecordRead<'_> {
             .map(Some)
     }
 
+    fn committed_record_revision(
+        &self,
+        key: &[u8],
+    ) -> StorageBackendResult<Option<(DatabaseId, crate::mvcc::CommitSequence)>> {
+        self.control.check()?;
+        let record = self
+            .view
+            .committed()
+            .metadata(key, self.control)
+            .map_err(VersionError::into_storage_error)?;
+        Ok(record
+            .filter(|record| record.live)
+            .and_then(|record| record.revision)
+            .map(|sequence| (self.database, sequence)))
+    }
+
     fn revision(&self, prefixes: &[&[u8]]) -> StorageBackendResult<KeyValueReadRevision> {
         self.control.check()?;
         let mut private = None;
@@ -342,6 +358,13 @@ impl KeyValueRead for RetainedRecordRead {
     }
     fn marker_fingerprint(&self, key: &[u8]) -> StorageBackendResult<Option<[u8; 32]>> {
         self.read().marker_fingerprint(key)
+    }
+
+    fn committed_record_revision(
+        &self,
+        key: &[u8],
+    ) -> StorageBackendResult<Option<(DatabaseId, crate::mvcc::CommitSequence)>> {
+        self.read().committed_record_revision(key)
     }
     fn revision(&self, prefixes: &[&[u8]]) -> StorageBackendResult<KeyValueReadRevision> {
         self.read().revision(prefixes)

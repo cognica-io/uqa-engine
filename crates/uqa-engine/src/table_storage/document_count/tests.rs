@@ -7,7 +7,7 @@
 use std::sync::atomic::Ordering;
 
 use super::DocumentCountChange;
-use crate::Engine;
+use crate::{tests::providers::Provider, Engine};
 
 /// Whether the cached count is clean, and the cached count.
 fn cached(engine: &Engine, table: &str) -> (bool, u64) {
@@ -89,9 +89,11 @@ fn row_writes_keep_a_clean_count_equal_to_a_persistent_store() {
 fn statistics_publication_keeps_the_private_document_count_clean(
     #[case] mutation: &str,
     #[case] expected: u64,
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+    #[values(false, true)] private_write: bool,
 ) {
     let directory = tempfile::tempdir().unwrap();
-    let engine = Engine::open(&directory.path().join("maintenance.db")).unwrap();
+    let engine = provider.open(&directory.path().join("maintenance.db"));
     let peer = engine.new_session().unwrap();
     // Drive the maintenance commit explicitly, without depending on the worker's timer.
     for session in [&engine, &peer] {
@@ -106,9 +108,15 @@ fn statistics_publication_keeps_the_private_document_count_clean(
         "CREATE TABLE counted (id integer PRIMARY KEY, value integer)",
     );
     run(&engine, "INSERT INTO counted VALUES (1, 1), (2, 2), (3, 3)");
+    if !private_write {
+        run(&engine, "INSERT INTO counted VALUES (4, 4)");
+    }
     run(&engine, "BEGIN");
-    assert_eq!(engine.table_doc_count("counted").unwrap(), 3);
-    run(&engine, "INSERT INTO counted VALUES (4, 4)");
+    let initial = if private_write { 3 } else { 4 };
+    assert_eq!(engine.table_doc_count("counted").unwrap(), initial);
+    if private_write {
+        run(&engine, "INSERT INTO counted VALUES (4, 4)");
+    }
     assert_eq!(cached(&engine, "counted"), (true, 4));
     run(&peer, "ANALYZE counted");
     run(&engine, mutation);
@@ -120,7 +128,39 @@ fn statistics_publication_keeps_the_private_document_count_clean(
     assert_eq!(engine.table_doc_count("counted").unwrap(), expected + 1);
     assert_eq!(stored(&engine, "counted"), expected as usize + 1);
     run(&engine, "ROLLBACK");
-    assert_eq!(engine.table_doc_count("counted").unwrap(), 4);
+    assert_eq!(engine.table_doc_count("counted").unwrap(), initial + 1);
+}
+
+#[rstest::rstest]
+fn a_peer_rewrite_and_private_undo_cannot_inherit_an_old_count(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("rewrite.db"));
+    let peer = engine.new_session().unwrap();
+    run(&engine, "CREATE TABLE counted (id integer PRIMARY KEY)");
+    run(&engine, "INSERT INTO counted VALUES (1), (2)");
+    assert_eq!(engine.table_doc_count("counted").unwrap(), 2);
+    run(&peer, "TRUNCATE counted");
+    run(&engine, "BEGIN");
+    assert_eq!(engine.table_doc_count("counted").unwrap(), 0);
+    run(&engine, "INSERT INTO counted VALUES (3)");
+    run(&engine, "SAVEPOINT keep_first");
+    run(&engine, "INSERT INTO counted VALUES (4), (5)");
+    assert_eq!(engine.table_doc_count("counted").unwrap(), 3);
+    run(&engine, "ROLLBACK TO keep_first");
+    run(&peer, "ANALYZE counted");
+    run(&engine, "SELECT 1");
+    assert_eq!(engine.table_doc_count("counted").unwrap(), 1);
+    assert_eq!(stored(&engine, "counted"), 1);
+    run(&engine, "ROLLBACK");
+    assert_eq!(engine.table_doc_count("counted").unwrap(), 0);
+    run(&peer, "DROP TABLE counted");
+    run(&peer, "CREATE TABLE counted (id integer PRIMARY KEY)");
+    run(&peer, "INSERT INTO counted VALUES (6)");
+    run(&engine, "SELECT 1");
+    assert_eq!(engine.table_doc_count("counted").unwrap(), 1);
+    assert_eq!(stored(&engine, "counted"), 1);
 }
 
 #[test]
