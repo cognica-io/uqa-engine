@@ -7,7 +7,8 @@
 //! Borrowed source traversal includes nested queries, CTEs and command inputs.
 
 use super::{
-    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
+    command_children::CommandInputs, CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan,
+    SourcePlan, UnifiedPlan,
 };
 
 impl<'a> super::PlanRef<'a> {
@@ -38,34 +39,23 @@ fn visit_ctes<'a>(ctes: &'a [CTEPlan], visit: &mut dyn FnMut(&'a SourcePlan)) {
 }
 
 fn visit_command<'a>(command: &'a CommandPlan, visit: &mut dyn FnMut(&'a SourcePlan)) {
-    match command {
-        CommandPlan::CreateView { query, .. }
-        | CommandPlan::CreateTableAs { query, .. }
-        | CommandPlan::CreateMaterializedView { query, .. }
-        | CommandPlan::DeclareCursor { query, .. } => {
-            query.visit_sources(visit);
-            return;
-        }
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            body.visit_sources(visit);
-            return;
-        }
-        CommandPlan::Execute { params, .. } | CommandPlan::Call { args: params, .. } => {
+    match command.command_inputs() {
+        CommandInputs::Plan(plan) => plan.visit_sources(visit),
+        CommandInputs::Arguments(params) => {
             for input in params {
                 for query in &input.subqueries {
                     query.visit_sources(visit);
                 }
             }
-            return;
         }
-        _ => {}
+        CommandInputs::Mutation(command) => visit_mutation_sources(
+            command.ctes(),
+            command.query_inputs(),
+            command.source_input(),
+            visit,
+        ),
+        CommandInputs::None => {}
     }
-    visit_mutation_sources(
-        command.ctes(),
-        command.query_inputs(),
-        command.source_input(),
-        visit,
-    );
 }
 
 /// Visit the ranges owned by a mutation and its query-valued inputs.

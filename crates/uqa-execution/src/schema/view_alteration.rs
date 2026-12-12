@@ -28,7 +28,6 @@ use uqa_sql::{
 use uqa_storage::StorageBackendResult;
 
 mod columns;
-pub use columns::{ViewColumnRenameContext, ViewColumnRenameInputs};
 
 pub use crate::catalog::view::ViewRegistryWrite;
 
@@ -56,7 +55,6 @@ pub struct ViewAlterContext<'a> {
     pub locks: &'a dyn RelationDefinitionSession,
     pub roles: RoleTransferContext<'a>,
     pub dependencies: &'a dyn RelationRenameDependencies,
-    pub column_dependencies: &'a dyn ViewColumnRenameInputs,
     pub publication: &'a dyn ViewAlterPublication,
     pub changes: &'a dyn CatalogPublicationChanges,
     pub rewrite: ViewRewriteContext<'a>,
@@ -338,14 +336,18 @@ fn rename_view_to(
         current.row_type_array_name.as_deref(),
         current.relation_oids().array_type,
     )?;
-    rewrite_relation_rename_dependents(context.dependencies, relation, &target).map_err(
-        |error| {
-            SQLError::Internal(format!(
-                "rewrite dependencies while renaming {expected_kind} `{}`: {error}",
-                relation.qualified_name()
-            ))
-        },
-    )?;
+    rewrite_relation_rename_dependents(
+        context.dependencies,
+        current.relation_oids().relation,
+        relation,
+        &target,
+    )
+    .map_err(|error| {
+        SQLError::Internal(format!(
+            "rewrite dependencies while renaming {expected_kind} `{}`: {error}",
+            relation.qualified_name()
+        ))
+    })?;
     let persistent = context
         .catalog
         .persistence(relation)

@@ -987,6 +987,17 @@ impl VirtualRelation {
                 "qual" => Inline(ColumnType::Text),
                 "with_check" => Inline(ColumnType::Text),
             ],
+            Self::PgStatisticExt => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "stxrelid" => Inline(ColumnType::Oid),
+                "stxname" => Inline(ColumnType::Name),
+                "stxnamespace" => Inline(ColumnType::Oid),
+                "stxowner" => Inline(ColumnType::Oid),
+                "stxkeys" => Inline(ColumnType::Int2Vector),
+                "stxstattarget" => Inline(ColumnType::SmallInteger),
+                "stxkind" => Array(ColumnType::InternalChar),
+                "stxexprs" => Inline(ColumnType::PgNodeTree),
+            ],
             Self::PgCollation => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "collname" => Inline(ColumnType::Name),
@@ -1264,6 +1275,7 @@ pub mod row_security;
 pub mod security;
 pub mod security_labels;
 
+pub mod statistics;
 pub mod stored_view;
 
 pub mod errors;

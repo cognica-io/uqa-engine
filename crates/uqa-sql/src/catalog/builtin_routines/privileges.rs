@@ -8,7 +8,8 @@
 
 use super::BuiltinRoutineCatalogEntry;
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+catalog_routines! {
+    @TablePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 1922,
         name: "has_table_privilege",
@@ -24,6 +25,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_table_privilege_name_name",
     },
+    @TablePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 1923,
         name: "has_table_privilege",
@@ -39,6 +41,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_table_privilege_name_id",
     },
+    @TablePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 1924,
         name: "has_table_privilege",
@@ -54,6 +57,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_table_privilege_id_name",
     },
+    @TablePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 1925,
         name: "has_table_privilege",
@@ -69,6 +73,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_table_privilege_id_id",
     },
+    @TablePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 1926,
         name: "has_table_privilege",
@@ -84,6 +89,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_table_privilege_name",
     },
+    @TablePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 1927,
         name: "has_table_privilege",
@@ -99,6 +105,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_table_privilege_id",
     },
+    @FunctionPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2256,
         name: "has_function_privilege",
@@ -114,6 +121,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_function_privilege_name_name",
     },
+    @FunctionPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2257,
         name: "has_function_privilege",
@@ -129,6 +137,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_function_privilege_name_id",
     },
+    @FunctionPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2258,
         name: "has_function_privilege",
@@ -144,6 +153,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_function_privilege_id_name",
     },
+    @FunctionPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2259,
         name: "has_function_privilege",
@@ -159,6 +169,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_function_privilege_id_id",
     },
+    @FunctionPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2260,
         name: "has_function_privilege",
@@ -174,6 +185,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_function_privilege_name",
     },
+    @FunctionPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2261,
         name: "has_function_privilege",
@@ -189,6 +201,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_function_privilege_id",
     },
+    @TypePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3138,
         name: "has_type_privilege",
@@ -204,6 +217,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_type_privilege_name_name",
     },
+    @TypePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3139,
         name: "has_type_privilege",
@@ -219,6 +233,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_type_privilege_name_id",
     },
+    @TypePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3140,
         name: "has_type_privilege",
@@ -234,6 +249,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_type_privilege_id_name",
     },
+    @TypePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3141,
         name: "has_type_privilege",
@@ -249,6 +265,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_type_privilege_id_id",
     },
+    @TypePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3142,
         name: "has_type_privilege",
@@ -264,6 +281,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_type_privilege_name",
     },
+    @TypePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3143,
         name: "has_type_privilege",
@@ -279,6 +297,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_type_privilege_id",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3012,
         name: "has_column_privilege",
@@ -294,6 +313,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_name_name_name",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3013,
         name: "has_column_privilege",
@@ -309,6 +329,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_name_name_attnum",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3014,
         name: "has_column_privilege",
@@ -324,6 +345,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_name_id_name",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3015,
         name: "has_column_privilege",
@@ -339,6 +361,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_name_id_attnum",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3016,
         name: "has_column_privilege",
@@ -354,6 +377,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_id_name_name",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3017,
         name: "has_column_privilege",
@@ -369,6 +393,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_id_name_attnum",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3018,
         name: "has_column_privilege",
@@ -384,6 +409,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_id_id_name",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3019,
         name: "has_column_privilege",
@@ -399,6 +425,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_id_id_attnum",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3020,
         name: "has_column_privilege",
@@ -414,6 +441,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_name_name",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3021,
         name: "has_column_privilege",
@@ -429,6 +457,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_name_attnum",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3022,
         name: "has_column_privilege",
@@ -444,6 +473,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_id_name",
     },
+    @ColumnPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 3023,
         name: "has_column_privilege",
@@ -459,6 +489,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_column_privilege_id_attnum",
     },
+    @SequencePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2181,
         name: "has_sequence_privilege",
@@ -474,6 +505,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_sequence_privilege_name_name",
     },
+    @SequencePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2182,
         name: "has_sequence_privilege",
@@ -489,6 +521,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_sequence_privilege_name_id",
     },
+    @SequencePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2183,
         name: "has_sequence_privilege",
@@ -504,6 +537,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_sequence_privilege_id_name",
     },
+    @SequencePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2184,
         name: "has_sequence_privilege",
@@ -519,6 +553,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_sequence_privilege_id_id",
     },
+    @SequencePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2185,
         name: "has_sequence_privilege",
@@ -534,6 +569,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_sequence_privilege_name",
     },
+    @SequencePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2186,
         name: "has_sequence_privilege",
@@ -549,6 +585,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_sequence_privilege_id",
     },
+    @DatabasePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2250,
         name: "has_database_privilege",
@@ -564,6 +601,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_database_privilege_name_name",
     },
+    @DatabasePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2251,
         name: "has_database_privilege",
@@ -579,6 +617,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_database_privilege_name_id",
     },
+    @DatabasePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2252,
         name: "has_database_privilege",
@@ -594,6 +633,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_database_privilege_id_name",
     },
+    @DatabasePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2253,
         name: "has_database_privilege",
@@ -609,6 +649,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_database_privilege_id_id",
     },
+    @DatabasePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2254,
         name: "has_database_privilege",
@@ -624,6 +665,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_database_privilege_name",
     },
+    @DatabasePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2255,
         name: "has_database_privilege",
@@ -639,6 +681,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_database_privilege_id",
     },
+    @SchemaPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2268,
         name: "has_schema_privilege",
@@ -654,6 +697,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_schema_privilege_name_name",
     },
+    @SchemaPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2269,
         name: "has_schema_privilege",
@@ -669,6 +713,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_schema_privilege_name_id",
     },
+    @SchemaPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2270,
         name: "has_schema_privilege",
@@ -684,6 +729,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_schema_privilege_id_name",
     },
+    @SchemaPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2271,
         name: "has_schema_privilege",
@@ -699,6 +745,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_schema_privilege_id_id",
     },
+    @SchemaPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2272,
         name: "has_schema_privilege",
@@ -714,6 +761,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_schema_privilege_name",
     },
+    @SchemaPrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2273,
         name: "has_schema_privilege",
@@ -729,6 +777,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "has_schema_privilege_id",
     },
+    @RolePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2705,
         name: "pg_has_role",
@@ -744,6 +793,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_has_role_name_name",
     },
+    @RolePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2706,
         name: "pg_has_role",
@@ -759,6 +809,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_has_role_name_id",
     },
+    @RolePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2707,
         name: "pg_has_role",
@@ -774,6 +825,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_has_role_id_name",
     },
+    @RolePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2708,
         name: "pg_has_role",
@@ -789,6 +841,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_has_role_id_id",
     },
+    @RolePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2709,
         name: "pg_has_role",
@@ -804,6 +857,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_has_role_name",
     },
+    @RolePrivilege
     BuiltinRoutineCatalogEntry {
         oid: 2710,
         name: "pg_has_role",
@@ -840,4 +894,4 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "aclexplode",
     },
-];
+}

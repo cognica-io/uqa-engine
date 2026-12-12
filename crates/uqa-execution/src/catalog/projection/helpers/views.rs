@@ -19,7 +19,11 @@ pub fn view_columns_for(
 ) -> Result<Vec<SQLColumnDef>, SQLError> {
     let schema =
         context.stored_view_schema_with_catalog(view, catalog.clone(), resolution.clone())?;
-    Ok(schema
+    Ok(view_schema_columns(&schema))
+}
+
+pub(crate) fn view_schema_columns(schema: &uqa_sql::RowSchema) -> Vec<SQLColumnDef> {
+    schema
         .columns()
         .iter()
         .enumerate()
@@ -56,5 +60,5 @@ pub fn view_columns_for(
             default_catalog_oid: None,
             references: None,
         })
-        .collect())
+        .collect()
 }

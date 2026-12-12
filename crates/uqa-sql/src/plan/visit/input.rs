@@ -14,7 +14,10 @@ use crate::{
         children::Scope,
         observation::{visit_all, ScalarObserver},
     },
-    plan::{query::ExpressionOrder, ExpressionPlan, InsertPlan, PlanRef},
+    plan::{
+        command_children::CommandInputs, query::ExpressionOrder, ExpressionPlan, InsertPlan,
+        PlanRef,
+    },
     semantics::view_rewrite::DeferredOuterRewrite,
     SQLError,
 };
@@ -161,20 +164,13 @@ async fn visit_command<'a, W: Work + Send, D: Send>(
     visit: &mut impl ScalarObserver,
     order: MutationOrder,
 ) -> Result<(), SQLError> {
-    match command {
-        CommandPlan::CreateView { query, .. }
-        | CommandPlan::CreateMaterializedView { query, .. }
-        | CommandPlan::CreateTableAs { query, .. }
-        | CommandPlan::DeclareCursor { query, .. } => {
-            nodes.push(Node::Plan(PlanRef::Query(query)))?;
-        }
-        CommandPlan::Explain { body, .. } | CommandPlan::Prepare { body, .. } => {
-            nodes.push(Node::Plan(body.as_ref().into()))?;
-        }
-        CommandPlan::Call { args, .. } | CommandPlan::Execute { params: args, .. } => {
-            nodes.push(Node::Parameters(args))?;
-        }
-        CommandPlan::Insert(insert) if order == MutationOrder::Definition => {
+    match command.command_inputs() {
+        CommandInputs::Plan(plan) => nodes.push(Node::Plan(plan))?,
+        CommandInputs::Arguments(args) => nodes.push(Node::Parameters(args))?,
+        CommandInputs::None => {}
+        CommandInputs::Mutation(CommandPlan::Insert(insert))
+            if order == MutationOrder::Definition =>
+        {
             if !insert.subqueries.is_empty() {
                 nodes.push(Node::Queries(&insert.subqueries))?;
             }
@@ -184,7 +180,7 @@ async fn visit_command<'a, W: Work + Send, D: Send>(
             }
             expressions(insert.row_steps(), control, work, visit).await?;
         }
-        _ => {
+        CommandInputs::Mutation(command) => {
             if order == MutationOrder::Visit {
                 if let Some(source) = command.source_input() {
                     nodes.push(Node::Source(source))?;

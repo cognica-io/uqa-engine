@@ -117,6 +117,15 @@ impl Engine {
             .event_triggers
             .write()
             .replace_durable(event_triggers);
+        let statistics_objects = uqa_execution::catalog::statistics::persistence::restore(
+            catalog,
+            self.durable.statistics_objects.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .statistics_objects
+            .write()
+            .replace_durable(statistics_objects);
         let configurations = uqa_execution::catalog::text_search::persistence::restore(
             catalog,
             self.durable.text_search_definitions.read().budget(),
@@ -214,6 +223,13 @@ impl Engine {
                 uqa_execution::catalog::image_validation::validate_transforms(
                     &restored,
                     restored.snapshot().definitions.transforms.budget(),
+                    &self.runtime.cancellation,
+                )
+            })
+            .and_then(|()| {
+                uqa_execution::catalog::image_validation::validate_statistics_objects(
+                    &restored,
+                    restored.snapshot().definitions.statistics_objects.budget(),
                     &self.runtime.cancellation,
                 )
             })

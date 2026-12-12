@@ -48,6 +48,7 @@ mod schema_moves;
 mod security_labels;
 mod sequences;
 mod source_positions;
+mod statistics;
 mod text_search;
 mod transforms;
 mod tree;

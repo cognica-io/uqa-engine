@@ -56,6 +56,7 @@ mod row_policy;
 mod security_labels;
 mod sequence;
 mod sequence_declaration;
+mod statistics;
 pub(crate) mod stored_input;
 mod table_alteration;
 mod text_search;
@@ -110,6 +111,7 @@ pub use security_labels::{
 };
 pub use sequence::*;
 pub use sequence_declaration::{SequenceDeclaration, SequenceOptionValue};
+pub use statistics::{AlterStatisticsAction, StatisticsKind, StatisticsSelection, StatisticsStmt};
 pub use table_alteration::*;
 pub use text_search::*;
 pub use transforms::*;
@@ -865,6 +867,7 @@ pub enum Statement {
         targets: Vec<VacuumTarget>,
         skip_locked: bool,
     },
+    Statistics(StatisticsStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

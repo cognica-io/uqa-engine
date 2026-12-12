@@ -121,6 +121,31 @@ fn with_catalog_name<T>(
     }
 }
 
+/// A persisted catalog identity is definitive. Name resolution is reserved
+/// for input without an identity, including legacy declarations.
+pub(super) fn operation_for_call<T>(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    by_oid: impl FnOnce(i64) -> Option<T>,
+    lookup: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    match binding {
+        Some(binding)
+            if !binding.builtin
+                || binding.object_id.is_some()
+                || binding.resolution_error.is_some() =>
+        {
+            None
+        }
+        Some(binding) => match binding.builtin_oid {
+            Some(oid) => by_oid(i64::from(oid.get())),
+            None if binding.dispatch.is_none() => lookup(&binding.name),
+            None => None,
+        },
+        None => lookup(name),
+    }
+}
+
 pub(crate) fn fixed_procedure_dispatch(oid: i64) -> Option<FunctionDispatch> {
     LockObservation::by_oid(oid)
         .map(FunctionDispatch::LockObservation)

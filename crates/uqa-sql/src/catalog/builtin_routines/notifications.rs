@@ -108,7 +108,7 @@ const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry = BuiltinRoutineCata
     source: "pg_stat_clear_snapshot",
 };
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+catalog_routines! {
     LockObservation::WaitEvents.entry(),
     LockObservation::SharedMemoryAllocations.entry(),
     LockObservation::SharedMemoryAllocationsNUMA.entry(),
@@ -141,6 +141,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_listening_channels",
     },
+    @Notify
     BuiltinRoutineCatalogEntry {
         oid: 3036,
         name: "pg_notify",
@@ -156,6 +157,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_notify",
     },
+    @NotificationQueueUsage
     BuiltinRoutineCatalogEntry {
         oid: 3296,
         name: "pg_notification_queue_usage",
@@ -171,4 +173,4 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_notification_queue_usage",
     },
-];
+}

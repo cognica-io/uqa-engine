@@ -179,6 +179,14 @@ fn normalized_builtin_volatility(
         return FunctionVolatility::from_catalog_code(entry.volatility)
             .expect("bootstrap procedure volatility");
     }
+    if let Some(entry) = crate::catalog::builtin_routines::CatalogScalar::signature(
+        identity,
+        binding,
+        argument_count,
+    ) {
+        return FunctionVolatility::from_catalog_code(entry.volatility)
+            .expect("bootstrap procedure volatility");
+    }
     let backend = match binding {
         Some(binding) => match binding.dispatch {
             Some(crate::ast::FunctionDispatch::Backend(op)) => Some(op),
@@ -256,9 +264,6 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "transaction_timestamp"
                 | "current_schemas"
                 | "current_setting"
-                | "pg_my_temp_schema"
-                | "pg_is_other_temp_schema"
-                | "pg_trigger_depth"
                 | "version"
                 | "pg_listening_channels"
                 | "to_regclass"
@@ -274,35 +279,8 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "session_user"
                 | "list_analyzers"
                 | "fts_index_stats"
-                | "pg_get_expr"
-                | "pg_get_partkeydef"
-                | "pg_get_serial_sequence"
-                | "pg_sequence_parameters"
-                | "pg_get_triggerdef"
-                | "pg_get_ruledef"
-                | "pg_get_viewdef"
-                | "pg_get_indexdef"
-                | "pg_get_constraintdef"
-                | "pg_get_function_arguments"
-                | "pg_get_function_identity_arguments"
-                | "pg_get_function_result"
-                | "pg_get_functiondef"
-            | "pg_get_function_sqlbody"
-                | "format_type"
-                | "pg_describe_object"
-            | "obj_description"
-            | "shobj_description"
-                | "pg_has_role"
-                | "pg_get_userbyid"
                 | "pg_char_to_encoding"
                 | "pg_encoding_to_char"
-                | "has_database_privilege"
-                | "has_table_privilege"
-                | "has_column_privilege"
-                | "has_schema_privilege"
-                | "has_sequence_privilege"
-                | "has_function_privilege"
-                | "has_type_privilege"
                 // The enum support functions that read a type's label list see labels added later in the transaction.
                 | "enum_first"
                 | "enum_last"
@@ -348,12 +326,7 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "pg_sleep"
             | "pg_sleep_for"
             | "pg_sleep_until"
-            | "pg_notify"
-            | "pg_notification_queue_usage"
             | "array_sample"
-            | "pg_collation_actual_version"
-            | "pg_get_sequence_data"
-            | "pg_sequence_last_value"
             | "clock_timestamp"
             | "timeofday"
             | "gen_random_uuid"

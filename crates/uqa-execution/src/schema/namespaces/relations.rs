@@ -144,6 +144,17 @@ impl RelationCreationContext<'_> {
             session: self.locks,
         }
     }
+    pub(crate) fn bind_replacement_owner(
+        &self,
+        spec: &uqa_sql::ast::RoleSpecification,
+    ) -> Result<RoleBinding, SQLError> {
+        let locks = self.role_locks();
+        let bound = locks.bind(&uqa_sql::catalog::roles::resolve_role_specification(
+            self.names, spec,
+        ))?;
+        locks.lock(&bound, crate::row_locks::RelationLockMode::AccessShare)?;
+        Ok(bound)
+    }
     pub fn bind_owner(&self) -> Result<RoleBinding, SQLError> {
         self.role_locks().bind(&self.names.current_role())
     }

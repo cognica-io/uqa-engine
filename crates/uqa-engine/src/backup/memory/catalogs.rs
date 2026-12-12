@@ -60,6 +60,9 @@ pub(super) fn image(
         MemoryCatalogSlot::Shells => sql_catalog!(&source.catalogs.shells),
         MemoryCatalogSlot::Schemas => sql_catalog!(&source.catalogs.schemas),
         MemoryCatalogSlot::Views => sql_definition!(&source.catalogs.views),
+        MemoryCatalogSlot::StatisticsObjects => {
+            sql_definition!(&source.catalogs.statistics_objects)
+        }
         MemoryCatalogSlot::Routines => sql_definition!(&source.catalogs.sql_user_functions),
         MemoryCatalogSlot::Roles => sql_catalog!(&source.catalogs.roles),
         MemoryCatalogSlot::RoleMemberships => sql_catalog!(&source.catalogs.role_memberships),

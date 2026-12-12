@@ -1,0 +1,617 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA sx",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE sx.events (id integer PRIMARY KEY, a integer, b integer, category text, flag boolean)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE STATISTICS sx.pair ON b,a FROM sx.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ddl"
+    },
+    {
+      "sql": "SELECT i.indexrelid::regclass::text AS index_name, i.indisprimary, i.indisunique, i.indkey::text FROM pg_catalog.pg_index i WHERE i.indrelid = 'pg_catalog.pg_statistic_ext'::regclass ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "index_name",
+            "indisprimary",
+            "indisunique",
+            "indkey"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pg_statistic_ext_name_index",
+              "f",
+              "t",
+              "3 4"
+            ],
+            [
+              "pg_statistic_ext_oid_index",
+              "t",
+              "t",
+              "1"
+            ],
+            [
+              "pg_statistic_ext_relid_index",
+              "f",
+              "f",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "indexes"
+    },
+    {
+      "sql": "SELECT c.oid, c.reltype, t.typarray, a.attnum, a.attname, a.atttypid, a.attnotnull FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid = c.reltype JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid WHERE c.oid = 'pg_catalog.pg_statistic_ext'::regclass AND a.attnum > 0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "reltype",
+            "typarray",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            21,
+            19,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "3381",
+              "10031",
+              "10030",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "2",
+              "stxrelid",
+              "26",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "3",
+              "stxname",
+              "19",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "4",
+              "stxnamespace",
+              "26",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "5",
+              "stxowner",
+              "26",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "6",
+              "stxkeys",
+              "22",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "7",
+              "stxstattarget",
+              "21",
+              "f"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "8",
+              "stxkind",
+              "1002",
+              "t"
+            ],
+            [
+              "3381",
+              "10031",
+              "10030",
+              "9",
+              "stxexprs",
+              "194",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relation"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proargtypes::text,provolatile,proparallel,proisstrict FROM pg_catalog.pg_proc WHERE proname IN ('pg_get_statisticsobjdef','pg_get_statisticsobjdef_columns','pg_get_statisticsobjdef_expressions','pg_statistics_obj_is_visible') ORDER BY oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proargtypes",
+            "provolatile",
+            "proparallel",
+            "proisstrict"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            25,
+            18,
+            18,
+            16
+          ],
+          "rows": [
+            [
+              "3403",
+              "pg_statistics_obj_is_visible",
+              "16",
+              "26",
+              "s",
+              "s",
+              "t"
+            ],
+            [
+              "3415",
+              "pg_get_statisticsobjdef",
+              "25",
+              "26",
+              "s",
+              "s",
+              "t"
+            ],
+            [
+              "6173",
+              "pg_get_statisticsobjdef_expressions",
+              "1009",
+              "26",
+              "s",
+              "s",
+              "t"
+            ],
+            [
+              "6174",
+              "pg_get_statisticsobjdef_columns",
+              "25",
+              "26",
+              "s",
+              "s",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "metadata"
+    },
+    {
+      "sql": "SELECT stxname, pg_catalog.pg_statistics_obj_is_visible(oid), pg_describe_object('pg_catalog.pg_statistic_ext'::regclass,oid,0) FROM pg_catalog.pg_statistic_ext WHERE stxname='pair'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "pg_statistics_obj_is_visible",
+            "pg_describe_object"
+          ],
+          "type_oids": [
+            19,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pair",
+              "f",
+              "statistics object sx.pair"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "hidden"
+    },
+    {
+      "sql": "SET search_path TO sx,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema_path"
+    },
+    {
+      "sql": "SELECT stxname,pg_statistics_obj_is_visible(oid),pg_get_statisticsobjdef(oid),pg_describe_object('pg_statistic_ext'::regclass,oid,0) FROM pg_statistic_ext ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "pg_statistics_obj_is_visible",
+            "pg_get_statisticsobjdef",
+            "pg_describe_object"
+          ],
+          "type_oids": [
+            19,
+            16,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "pair",
+              "t",
+              "CREATE STATISTICS sx.pair ON a, b FROM events",
+              "statistics object pair"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "visible"
+    },
+    {
+      "sql": "SELECT pg_statistics_obj_is_visible(0),pg_get_statisticsobjdef(NULL::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_statistics_obj_is_visible",
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            16,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unknown"
+    },
+    {
+      "sql": "CREATE FUNCTION sx.pg_get_statisticsobjdef(oid) RETURNS text LANGUAGE SQL AS $$SELECT 'shadow'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION sx.pg_get_statisticsobjdef(integer) RETURNS text LANGUAGE SQL AS $$SELECT 'overload'::text$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "SELECT pg_get_statisticsobjdef(oid),pg_catalog.pg_get_statisticsobjdef(oid),pg_get_statisticsobjdef(1) FROM pg_catalog.pg_statistic_ext WHERE stxname='pair'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_statisticsobjdef",
+            "pg_get_statisticsobjdef",
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "shadow",
+              "CREATE STATISTICS sx.pair ON a, b FROM events",
+              "overload"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "resolve"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP FUNCTION sx.pg_get_statisticsobjdef(oid)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_shadow"
+    },
+    {
+      "sql": "DROP FUNCTION sx.pg_get_statisticsobjdef(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_overload"
+    },
+    {
+      "sql": "ALTER TABLE sx.events RENAME TO new_table",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_table"
+    },
+    {
+      "sql": "SELECT pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='pair'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE STATISTICS sx.pair ON a, b FROM sx.new_table"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check_name"
+    },
+    {
+      "sql": "DROP TABLE sx.new_table",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_statistic_ext WHERE stxname='pair'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "DROP SCHEMA sx",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    }
+  ]
+}

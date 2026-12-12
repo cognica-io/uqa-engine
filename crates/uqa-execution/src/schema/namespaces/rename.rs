@@ -82,6 +82,7 @@ pub trait SchemaRenamePersistence {
 pub struct SchemaRenameContext<'a> {
     pub tuples: locking::SchemaLockContext<'a>,
     pub text_search: crate::catalog::text_search::TextSearchContext<'a>,
+    pub statistics: crate::catalog::statistics::StatisticsContext<'a>,
     pub collations: crate::catalog::collations::CollationContext<'a>,
     pub writer: &'a dyn SchemaStatementWriter,
     pub refresh: &'a dyn NamespaceCatalogRefresh,
@@ -218,6 +219,7 @@ fn relocate_members(
             .relocate_type(&type_name, kind, new_name)?;
     }
     context.text_search.relocate_schema(name, new_name)?;
+    context.statistics.relocate_schema(name, new_name)?;
     context.collations.relocate_schema(name, new_name)
 }
 

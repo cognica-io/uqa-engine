@@ -20,6 +20,7 @@ use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
     collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     events::{CapturedEventTriggers, EventTriggers, RuleCatalog, StoredTrigger, TriggerCatalog},
+    statistics::{CapturedStatisticsObjects, StatisticsObjects},
     text_search::definitions::{CapturedTextSearchDefinitions, TextSearchDefinitions},
     transforms::{CapturedTransforms, Transforms},
     type_definitions::{CapturedTypeDefinitions, TypeDefinitions},
@@ -224,6 +225,7 @@ pub(super) struct DurableCatalogState {
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) event_triggers: CatalogCell<EventTriggers, CapturedEventTriggers>,
+    pub(super) statistics_objects: CatalogCell<StatisticsObjects, CapturedStatisticsObjects>,
     pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
     pub(super) large_object_pages: CatalogCell<MemoryLargeObjectPages, CapturedLargeObjectPages>,
     pub(super) text_search_definitions:
@@ -319,6 +321,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) event_triggers: CatalogGeneration<EventTriggers>,
+    pub(super) statistics_objects: CatalogGeneration<StatisticsObjects>,
     pub(super) large_objects: CatalogGeneration<LargeObjects>,
     pub(super) large_object_pages: CatalogGeneration<MemoryLargeObjectPages>,
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
@@ -375,6 +378,7 @@ impl DurableCatalogState {
             security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
             event_triggers: CatalogCell::new(EventTriggers::new()),
+            statistics_objects: CatalogCell::new(StatisticsObjects::new()),
             large_objects: CatalogCell::new(LargeObjects::new()),
             large_object_pages: CatalogCell::new(MemoryLargeObjectPages::default()),
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
@@ -453,6 +457,8 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
         self.event_triggers.track_view_revision(&self.view_revision);
+        self.statistics_objects
+            .track_view_revision(&self.view_revision);
         self.large_objects.track_view_revision(&self.view_revision);
         self.text_search_definitions
             .track_view_revision(&self.view_revision);
@@ -493,6 +499,7 @@ impl DurableCatalogState {
             security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
             event_triggers: self.event_triggers.snapshot(),
+            statistics_objects: self.statistics_objects.snapshot(),
             large_objects: self.large_objects.snapshot(),
             large_object_pages: self.large_object_pages.snapshot(),
             text_search_definitions: self.text_search_definitions.snapshot(),
@@ -539,6 +546,8 @@ impl DurableCatalogState {
         self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
         self.event_triggers.restore(&snapshot.event_triggers);
+        self.statistics_objects
+            .restore(&snapshot.statistics_objects);
         self.large_objects.restore(&snapshot.large_objects);
         self.large_object_pages
             .restore(&snapshot.large_object_pages);

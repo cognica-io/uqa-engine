@@ -9,15 +9,15 @@
 use super::{invalid, payload, Fields, ImageValue, Input};
 use crate::{
     ast::{
-        Expr, ForeignKey, PartitionBound, PartitionIdentityOverride, PartitionRangeDatum,
-        PartitionSpec, PartitionStrategy, TableHierarchy, TableKeyConstraint,
+        ForeignKey, PartitionBound, PartitionIdentityOverride, PartitionRangeDatum, PartitionSpec,
+        PartitionStrategy, TableHierarchy, TableKeyConstraint,
     },
     SQLError,
 };
 use std::io::Read;
 use uqa_core::{
     image_io::AsyncImageInput,
-    memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryReservation},
+    memory::{Budgeted, MemoryBudget, MemoryReservation},
     CancellationToken,
 };
 
@@ -185,22 +185,6 @@ impl Fields<'_> {
         let count = self.binary.count().await?;
         let keys = self.expressions(count, memory).await?;
         Ok(PartitionSpec { strategy, keys })
-    }
-
-    async fn expressions(
-        &mut self,
-        count: usize,
-        memory: &mut MemoryReservation,
-    ) -> Result<Vec<Expr>, SQLError> {
-        let mut values = BudgetedVec::new(self.binary.memory);
-        values.reserve(count)?;
-        for _ in 0..count {
-            self.binary.checkpoint().await?;
-            values.push(payload(self.expression().await?, memory))?;
-        }
-        let (values, reservation) = values.into_parts();
-        memory.absorb(reservation);
-        Ok(values)
     }
 
     async fn range_datum(

@@ -44,21 +44,7 @@ impl SequenceFunction {
     }
 
     pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
-        match binding {
-            Some(binding)
-                if !binding.builtin
-                    || binding.object_id.is_some()
-                    || binding.resolution_error.is_some() =>
-            {
-                None
-            }
-            Some(binding) => match binding.builtin_oid {
-                Some(oid) => Self::by_oid(i64::from(oid.get())),
-                None if binding.dispatch.is_none() => Self::lookup(&binding.name),
-                None => None,
-            },
-            None => Self::lookup(name),
-        }
+        super::identities::operation_for_call(name, binding, Self::by_oid, Self::lookup)
     }
 
     pub fn references_sequence(name: &str, binding: Option<&FunctionBinding>) -> bool {
@@ -157,7 +143,8 @@ pub(super) const SETVAL_CALLED: BuiltinRoutineCatalogEntry = BuiltinRoutineCatal
     source: "setval3_oid",
 };
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+catalog_routines! {
+    @SequenceParameters
     BuiltinRoutineCatalogEntry {
         oid: 3078,
         name: "pg_sequence_parameters",
@@ -182,6 +169,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_sequence_parameters",
     },
+    @SequenceLastValue
     BuiltinRoutineCatalogEntry {
         oid: 4032,
         name: "pg_sequence_last_value",
@@ -197,6 +185,7 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_sequence_last_value",
     },
+    @SequenceData
     BuiltinRoutineCatalogEntry {
         oid: 6427,
         name: "pg_get_sequence_data",
@@ -212,4 +201,4 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         argument_defaults: None,
         source: "pg_get_sequence_data",
     },
-];
+}

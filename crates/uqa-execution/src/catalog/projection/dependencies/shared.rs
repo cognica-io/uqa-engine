@@ -39,6 +39,14 @@ impl DependencyBuilder<'_> {
                 row.acl.iter().map(|entry| (entry.role, entry.grantor)),
             );
         }
+        for (name, row) in definitions.statistics_objects.iter() {
+            let address = ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS,
+                row.oid.get(),
+            );
+            self.record_namespace(address, &name.schema);
+            self.record_owned((database, address), row.owner, std::iter::empty());
+        }
         for (&oid, change) in definitions.collation_definitions.iter() {
             if let uqa_sql::catalog::collations::registry::CollationChange::Defined(entry) = change
             {

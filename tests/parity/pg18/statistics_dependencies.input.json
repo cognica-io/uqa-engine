@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA st_d"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE st_d.events (a integer, b integer, c text)"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION st_d.plusone(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1 + 1'"
+    },
+    {
+      "id": "stat",
+      "sql": "CREATE STATISTICS st_d.expressions ON a, st_d.plusone(b) FROM st_d.events"
+    },
+    {
+      "id": "deps",
+      "sql": "SELECT d.refclassid::regclass::text,d.refobjsubid,d.deptype FROM pg_depend AS d JOIN pg_statistic_ext AS s ON d.classid='pg_statistic_ext'::regclass AND d.objid=s.oid WHERE s.stxname='expressions' ORDER BY 1,2,3"
+    },
+    {
+      "id": "rename_func",
+      "sql": "ALTER FUNCTION st_d.plusone(integer) RENAME TO inc"
+    },
+    {
+      "id": "check_func",
+      "sql": "SELECT pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='expressions'"
+    },
+    {
+      "id": "drop_restrict",
+      "sql": "DROP FUNCTION st_d.inc(integer)"
+    },
+    {
+      "id": "drop_cascade",
+      "sql": "DROP FUNCTION st_d.inc(integer) CASCADE"
+    },
+    {
+      "id": "after_func",
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='st_d.events'::regclass"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW st_d.v AS SELECT * FROM st_d.events"
+    },
+    {
+      "id": "view_stat",
+      "sql": "CREATE STATISTICS st_d.vs ON a,b FROM st_d.v"
+    },
+    {
+      "id": "drop_view",
+      "sql": "DROP VIEW st_d.v"
+    },
+    {
+      "id": "sequence",
+      "sql": "CREATE SEQUENCE st_d.seq"
+    },
+    {
+      "id": "sequence_stat",
+      "sql": "CREATE STATISTICS st_d.seqs ON last_value, is_called FROM st_d.seq"
+    },
+    {
+      "id": "drop_seq",
+      "sql": "DROP SEQUENCE st_d.seq"
+    },
+    {
+      "id": "temporary",
+      "sql": "CREATE TEMPORARY TABLE stat_tmp (a integer, b integer)"
+    },
+    {
+      "id": "temp_stat",
+      "sql": "CREATE STATISTICS temporary_pair ON a,b FROM stat_tmp"
+    },
+    {
+      "id": "temp_auto",
+      "sql": "CREATE STATISTICS ON a,b FROM stat_tmp"
+    },
+    {
+      "id": "temp_named",
+      "sql": "CREATE STATISTICS st_d.namedpair ON a,b FROM stat_tmp"
+    },
+    {
+      "id": "in_temporary_namespace",
+      "sql": "CREATE STATISTICS pg_temp.st_session ON a,b FROM st_d.events"
+    },
+    {
+      "id": "inspect_session",
+      "sql": "SELECT stxnamespace=pg_my_temp_schema(),pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='st_session'"
+    },
+    {
+      "id": "remove_session",
+      "sql": "DROP STATISTICS pg_temp.st_session"
+    },
+    {
+      "id": "temp_query",
+      "sql": "SELECT stxname, stxnamespace=pg_my_temp_schema(), pg_statistics_obj_is_visible(oid) FROM pg_statistic_ext WHERE stxrelid='stat_tmp'::regclass ORDER BY stxname"
+    },
+    {
+      "id": "drop_temporary",
+      "sql": "DROP TABLE stat_tmp"
+    },
+    {
+      "id": "after_temporary",
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxname IN ('temporary_pair','stat_tmp_a_b_stat','namedpair') ORDER BY stxname"
+    },
+    {
+      "id": "stable",
+      "sql": "CREATE STATISTICS st_d.moved ON a,(b+2) FROM st_d.events"
+    },
+    {
+      "id": "rename_schema",
+      "sql": "ALTER SCHEMA st_d RENAME TO st_renamed"
+    },
+    {
+      "id": "renamed",
+      "sql": "SELECT pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='moved'"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE st_renamed.events"
+    },
+    {
+      "id": "finish",
+      "sql": "DROP SCHEMA st_renamed"
+    }
+  ]
+}

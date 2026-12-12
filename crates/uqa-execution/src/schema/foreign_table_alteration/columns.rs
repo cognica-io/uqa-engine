@@ -95,3 +95,57 @@ pub(super) fn drop_constraints(
     }
     Ok(())
 }
+
+pub(crate) fn rename(
+    context: &ForeignTableAlterContext<'_>,
+    relation: &RelationIdentity,
+    from: &str,
+    to: &str,
+) -> Result<(), SQLError> {
+    context.locks.prepare_definition_write()?;
+    let mut table = context
+        .catalog
+        .table(relation)
+        .ok_or_else(|| SQLError::UnknownTable(relation.qualified_name()))?;
+    let mut security =
+        super::foreign_table_security(context.catalog, relation, &relation.qualified_name())?;
+    uqa_sql::schema::columns::renamed_column_position(
+        &relation.name,
+        table.columns.iter().map(|col| col.name.as_str()),
+        from,
+        to,
+        true,
+    )?;
+    uqa_sql::schema::foreign_tables::dependencies::rename_foreign_column(
+        &mut table.columns,
+        &mut table.checks,
+        from,
+        to,
+    )?;
+    context.dependencies.column_rename_context().rename(
+        relation,
+        table.relation_oids(),
+        from,
+        to,
+        |_, location| {
+            security.rename_attribute(from, to, location);
+            let mut next = context.publication.foreign_catalog();
+            next.insert(relation.clone(), table.clone(), security.clone())?;
+            context
+                .publication
+                .persist_definition(relation, &table, &security)
+                .map_err(|error| {
+                    uqa_sql::catalog::errors::storage_error("rename foreign column", &error)
+                })?;
+            context.publication.publish_foreign_catalog(next);
+            if let Some(rows) = context.publication.memory_tables_write().get_mut(relation) {
+                for row in rows {
+                    if let Some(value) = row.remove(from) {
+                        row.insert(to.to_owned(), value);
+                    }
+                }
+            }
+            Ok(())
+        },
+    )
+}

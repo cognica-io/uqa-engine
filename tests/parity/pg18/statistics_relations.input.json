@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ns",
+      "sql": "CREATE SCHEMA st_k"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE st_k.t(a int, b int)"
+    },
+    {
+      "id": "idx",
+      "sql": "CREATE INDEX t_ix ON st_k.t(a,b)"
+    },
+    {
+      "id": "ix",
+      "sql": "CREATE STATISTICS st_k.ix ON a,b FROM st_k.t_ix"
+    },
+    {
+      "id": "ct",
+      "sql": "CREATE TYPE st_k.p AS (a int,b int)"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE STATISTICS st_k.ct ON a,b FROM st_k.p"
+    },
+    {
+      "id": "mv",
+      "sql": "CREATE MATERIALIZED VIEW st_k.mv AS SELECT a,b FROM st_k.t"
+    },
+    {
+      "id": "mat",
+      "sql": "CREATE STATISTICS st_k.mx ON a,b FROM st_k.mv"
+    },
+    {
+      "id": "v",
+      "sql": "CREATE VIEW st_k.v AS SELECT a,b FROM st_k.t"
+    },
+    {
+      "id": "bad",
+      "sql": "CREATE STATISTICS st_k.vx ON a,n FROM st_k.v"
+    },
+    {
+      "id": "notfound",
+      "sql": "CREATE STATISTICS st_k.nx ON a,b FROM st_k.missing"
+    },
+    {
+      "id": "pt",
+      "sql": "CREATE TABLE st_k.pt(a int, b int) PARTITION BY RANGE(a)"
+    },
+    {
+      "id": "part",
+      "sql": "CREATE STATISTICS st_k.px ON a,b FROM st_k.pt"
+    },
+    {
+      "id": "wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER stat_plain"
+    },
+    {
+      "id": "server",
+      "sql": "CREATE SERVER stat_server FOREIGN DATA WRAPPER stat_plain"
+    },
+    {
+      "id": "foreign_table",
+      "sql": "CREATE FOREIGN TABLE st_k.ft (a int, b int) SERVER stat_server"
+    },
+    {
+      "id": "foreign_stat",
+      "sql": "CREATE STATISTICS st_k.fx ON a, (b+1) FROM st_k.ft"
+    },
+    {
+      "id": "mat_expr",
+      "sql": "CREATE STATISTICS st_k.me ON (b+1) FROM st_k.mv"
+    },
+    {
+      "id": "rename_foreign",
+      "sql": "ALTER FOREIGN TABLE st_k.ft RENAME COLUMN b TO beta"
+    },
+    {
+      "id": "rename_mv",
+      "sql": "ALTER MATERIALIZED VIEW st_k.mv RENAME COLUMN b TO beta"
+    },
+    {
+      "id": "oids",
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxnamespace='st_k'::regnamespace ORDER BY stxname"
+    },
+    {
+      "id": "drop_ft",
+      "sql": "DROP FOREIGN TABLE st_k.ft"
+    },
+    {
+      "id": "remove_server",
+      "sql": "DROP SERVER stat_server"
+    },
+    {
+      "id": "remove_wrapper",
+      "sql": "DROP FOREIGN DATA WRAPPER stat_plain"
+    },
+    {
+      "id": "drop_pt",
+      "sql": "DROP TABLE st_k.pt"
+    },
+    {
+      "id": "drop_mv",
+      "sql": "DROP MATERIALIZED VIEW st_k.mv"
+    },
+    {
+      "id": "drop_view",
+      "sql": "DROP VIEW st_k.v"
+    },
+    {
+      "id": "drop_ct",
+      "sql": "DROP TYPE st_k.p"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE st_k.t"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA st_k"
+    }
+  ]
+}

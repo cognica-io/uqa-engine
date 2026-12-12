@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "make_schema",
+      "sql": "CREATE SCHEMA sx"
+    },
+    {
+      "id": "make_table",
+      "sql": "CREATE TABLE sx.events (id integer PRIMARY KEY, a integer, b integer, category text, flag boolean)"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE STATISTICS sx.pair ON b,a FROM sx.events"
+    },
+    {
+      "id": "expr",
+      "sql": "CREATE STATISTICS sx.sums ON (a+b) FROM sx.events"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE sx_reader"
+    },
+    {
+      "id": "grant_schema",
+      "sql": "GRANT USAGE ON SCHEMA sx TO sx_reader"
+    },
+    {
+      "id": "grant_table",
+      "sql": "GRANT ALL ON sx.events TO sx_reader"
+    },
+    {
+      "id": "analyze_input",
+      "sql": "INSERT INTO sx.events(id,a,b) SELECT i, i%3, i%2 FROM generate_series(1,30) i"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE sx.events"
+    },
+    {
+      "id": "role_set",
+      "sql": "SET ROLE sx_reader"
+    },
+    {
+      "id": "read_definitions",
+      "sql": "SELECT stxname, pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxnamespace='sx'::regnamespace ORDER BY 1"
+    },
+    {
+      "id": "no_create",
+      "sql": "CREATE STATISTICS sx.denied ON id, a FROM sx.events"
+    },
+    {
+      "id": "no_alter",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 1"
+    },
+    {
+      "id": "no_comment",
+      "sql": "COMMENT ON STATISTICS sx.pair IS 'not allowed'"
+    },
+    {
+      "id": "no_drop",
+      "sql": "DROP STATISTICS sx.pair"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_create",
+      "sql": "GRANT CREATE ON SCHEMA sx TO sx_reader"
+    },
+    {
+      "id": "transfer",
+      "sql": "ALTER STATISTICS sx.pair OWNER TO sx_reader"
+    },
+    {
+      "id": "second",
+      "sql": "SET ROLE sx_reader"
+    },
+    {
+      "id": "owner_alter",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 8"
+    },
+    {
+      "id": "owner_create",
+      "sql": "CREATE STATISTICS sx.denied ON id, a FROM sx.events"
+    },
+    {
+      "id": "owner_drop",
+      "sql": "DROP STATISTICS sx.pair"
+    },
+    {
+      "id": "reset2",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "cleanup_stats",
+      "sql": "DROP STATISTICS sx.sums"
+    },
+    {
+      "id": "cleanup_table",
+      "sql": "DROP TABLE sx.events"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA sx"
+    },
+    {
+      "id": "cleanup_role",
+      "sql": "DROP ROLE sx_reader"
+    }
+  ]
+}

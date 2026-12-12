@@ -29,6 +29,7 @@ mod nodes;
 mod parts;
 pub(super) mod plans;
 mod scalars;
+mod statistics;
 pub(super) use scalars::MAGIC as SCALAR_MAGIC;
 mod tables;
 pub use tables::{
@@ -46,6 +47,7 @@ enum Frame<'a> {
     Scalar(scalars::Part<'a>),
     Table(tables::Part<'a>),
     NextDomain,
+    NextStatisticsObject,
     NextView,
     NextRoutine,
     NextRuleRelation,
@@ -113,6 +115,13 @@ pub struct DefinitionImageReader<'a> {
             crate::catalog::domain::StoredDomain,
         >,
     >,
+    statistics: Option<
+        crate::catalog::named_definitions::CapturedDefinitionIter<
+            'a,
+            uqa_core::RelationIdentity,
+            crate::catalog::statistics::StatisticsObject,
+        >,
+    >,
     views: Option<
         crate::catalog::named_definitions::CapturedDefinitionIter<
             'a,
@@ -178,6 +187,7 @@ impl<'a> DefinitionImageReader<'a> {
             rule_entries: None,
             domains: None,
             views: None,
+            statistics: None,
             frames: BudgetedVec::new(memory),
             fields,
             field: Field::Bytes(&[]),
@@ -262,6 +272,7 @@ impl<'a> DefinitionImageReader<'a> {
         self.state = State::Failed;
         self.first = None;
         self.domains = None;
+        self.statistics = None;
         self.views = None;
         self.routines = None;
         self.rules = None;

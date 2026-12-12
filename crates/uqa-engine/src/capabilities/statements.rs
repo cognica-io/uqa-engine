@@ -42,6 +42,7 @@ impl Engine {
                 renames: self,
                 transforms: self,
                 event_triggers: self,
+                statistics_objects: self,
                 text_search: self,
                 collations: self,
                 inputs: self,

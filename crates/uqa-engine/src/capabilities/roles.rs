@@ -45,6 +45,7 @@ impl uqa_execution::catalog::security::role_lifecycle::owned::ReassignOwnedTrans
                 schemas: engine.schema_owner_context(),
                 routines: engine.routine_privilege_context(),
                 types: engine.type_lifecycle_context(),
+                statistics: engine.statistics_context(),
                 collations: engine.collation_context(),
                 text_search: engine.text_search_context(),
                 event_triggers: engine.database_event_trigger_context(),

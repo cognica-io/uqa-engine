@@ -8,6 +8,7 @@
 
 use super::{CatalogReadView, RelationNameResolution};
 mod input;
+pub(crate) mod ownership;
 mod production;
 pub use input::current_schema_names_from_input;
 pub use production::{

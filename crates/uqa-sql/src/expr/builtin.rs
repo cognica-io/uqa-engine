@@ -28,6 +28,11 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
     if let Some(sequence) = crate::catalog::builtin_routines::SequenceFunction::lookup(&folded) {
         return sequence.signature(argument_count).map(|entry| entry.strict);
     }
+    if let Some(entry) =
+        crate::catalog::builtin_routines::CatalogScalar::signature(&folded, None, argument_count)
+    {
+        return Some(entry.strict);
+    }
     if let Some(function) = crate::catalog::builtin_routines::BackendFunction::lookup(&folded) {
         let entry = function.entry();
         return (entry.argument_types.len() == argument_count).then_some(entry.strict);
@@ -71,39 +76,10 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_fill" if matches!(argument_count, 2 | 3) => Some(false),
         "array_to_string" if argument_count == 3 => Some(false),
         "string_to_array" | "string_to_table" if matches!(argument_count, 2 | 3) => Some(false),
-        "pg_has_role" if matches!(argument_count, 2 | 3) => Some(true),
-        "pg_get_userbyid" | "pg_char_to_encoding" | "pg_encoding_to_char"
-            if argument_count == 1 =>
-        {
-            Some(true)
-        }
+        "pg_char_to_encoding" | "pg_encoding_to_char" if argument_count == 1 => Some(true),
         "current_setting" if matches!(argument_count, 1 | 2) => Some(true),
         "set_config" if argument_count == 3 => Some(false),
         "pg_sleep" | "pg_sleep_for" | "pg_sleep_until" if argument_count == 1 => Some(true),
-        "has_table_privilege" if matches!(argument_count, 2 | 3) => Some(true),
-        "has_column_privilege" if matches!(argument_count, 3 | 4) => Some(true),
-        "has_database_privilege" if matches!(argument_count, 2 | 3) => Some(true),
-        "has_schema_privilege" if matches!(argument_count, 2 | 3) => Some(true),
-        "has_sequence_privilege" | "has_function_privilege" | "has_type_privilege"
-            if matches!(argument_count, 2 | 3) =>
-        {
-            Some(true)
-        }
-        "pg_get_constraintdef" if matches!(argument_count, 1 | 2) => Some(true),
-        "pg_get_function_arguments"
-        | "pg_get_function_identity_arguments"
-        | "pg_get_function_result"
-        | "pg_get_functiondef"
-        | "pg_get_function_sqlbody"
-            if argument_count == 1 =>
-        {
-            Some(true)
-        }
-        "pg_get_sequence_data" | "pg_sequence_last_value" | "pg_sequence_parameters"
-            if argument_count == 1 =>
-        {
-            Some(true)
-        }
         "overlaps" if argument_count == 4 => Some(false),
         "abs"
         | "acos"
@@ -257,6 +233,13 @@ pub fn bound_scalar_function_strictness(
         crate::catalog::builtin_routines::SequenceFunction::for_call(name, Some(binding))
     {
         return sequence.signature(argument_count).map(|entry| entry.strict);
+    }
+    if let Some(entry) = crate::catalog::builtin_routines::CatalogScalar::signature(
+        name,
+        Some(binding),
+        argument_count,
+    ) {
+        return Some(entry.strict);
     }
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {

@@ -1,0 +1,612 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA st_d",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE st_d.events (a integer, b integer, c text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE FUNCTION st_d.plusone(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1 + 1'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function"
+    },
+    {
+      "sql": "CREATE STATISTICS st_d.expressions ON a, st_d.plusone(b) FROM st_d.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stat"
+    },
+    {
+      "sql": "SELECT d.refclassid::regclass::text,d.refobjsubid,d.deptype FROM pg_depend AS d JOIN pg_statistic_ext AS s ON d.classid='pg_statistic_ext'::regclass AND d.objid=s.oid WHERE s.stxname='expressions' ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "refclassid",
+            "refobjsubid",
+            "deptype"
+          ],
+          "type_oids": [
+            25,
+            23,
+            18
+          ],
+          "rows": [
+            [
+              "pg_class",
+              "1",
+              "a"
+            ],
+            [
+              "pg_class",
+              "2",
+              "a"
+            ],
+            [
+              "pg_namespace",
+              "0",
+              "n"
+            ],
+            [
+              "pg_proc",
+              "0",
+              "n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "deps"
+    },
+    {
+      "sql": "ALTER FUNCTION st_d.plusone(integer) RENAME TO inc",
+      "command_tags": [
+        "ALTER FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_func"
+    },
+    {
+      "sql": "SELECT pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='expressions'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE STATISTICS st_d.expressions ON a, st_d.inc(b) FROM st_d.events"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check_func"
+    },
+    {
+      "sql": "DROP FUNCTION st_d.inc(integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop function st_d.inc(integer) because other objects depend on it",
+        "detail": "statistics object st_d.expressions depends on function st_d.inc(integer)",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "drop_restrict"
+    },
+    {
+      "sql": "DROP FUNCTION st_d.inc(integer) CASCADE",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to statistics object st_d.expressions",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "drop_cascade"
+    },
+    {
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='st_d.events'::regclass",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_func"
+    },
+    {
+      "sql": "CREATE VIEW st_d.v AS SELECT * FROM st_d.events",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE STATISTICS st_d.vs ON a,b FROM st_d.v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot define statistics for relation \"v\"",
+        "detail": "This operation is not supported for views.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "view_stat"
+    },
+    {
+      "sql": "DROP VIEW st_d.v",
+      "command_tags": [
+        "DROP VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_view"
+    },
+    {
+      "sql": "CREATE SEQUENCE st_d.seq",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence"
+    },
+    {
+      "sql": "CREATE STATISTICS st_d.seqs ON last_value, is_called FROM st_d.seq",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot define statistics for relation \"seq\"",
+        "detail": "This operation is not supported for sequences.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sequence_stat"
+    },
+    {
+      "sql": "DROP SEQUENCE st_d.seq",
+      "command_tags": [
+        "DROP SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_seq"
+    },
+    {
+      "sql": "CREATE TEMPORARY TABLE stat_tmp (a integer, b integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporary"
+    },
+    {
+      "sql": "CREATE STATISTICS temporary_pair ON a,b FROM stat_tmp",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temp_stat"
+    },
+    {
+      "sql": "CREATE STATISTICS ON a,b FROM stat_tmp",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temp_auto"
+    },
+    {
+      "sql": "CREATE STATISTICS st_d.namedpair ON a,b FROM stat_tmp",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temp_named"
+    },
+    {
+      "sql": "CREATE STATISTICS pg_temp.st_session ON a,b FROM st_d.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "in_temporary_namespace"
+    },
+    {
+      "sql": "SELECT stxnamespace=pg_my_temp_schema(),pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='st_session'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "t",
+              "CREATE STATISTICS pg_temp.st_session ON a, b FROM st_d.events"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inspect_session"
+    },
+    {
+      "sql": "DROP STATISTICS pg_temp.st_session",
+      "command_tags": [
+        "DROP STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_session"
+    },
+    {
+      "sql": "SELECT stxname, stxnamespace=pg_my_temp_schema(), pg_statistics_obj_is_visible(oid) FROM pg_statistic_ext WHERE stxrelid='stat_tmp'::regclass ORDER BY stxname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname",
+            "?column?",
+            "pg_statistics_obj_is_visible"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "namedpair",
+              "f",
+              "f"
+            ],
+            [
+              "stat_tmp_a_b_stat",
+              "t",
+              "f"
+            ],
+            [
+              "temporary_pair",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "temp_query"
+    },
+    {
+      "sql": "DROP TABLE stat_tmp",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_temporary"
+    },
+    {
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxname IN ('temporary_pair','stat_tmp_a_b_stat','namedpair') ORDER BY stxname",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_temporary"
+    },
+    {
+      "sql": "CREATE STATISTICS st_d.moved ON a,(b+2) FROM st_d.events",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stable"
+    },
+    {
+      "sql": "ALTER SCHEMA st_d RENAME TO st_renamed",
+      "command_tags": [
+        "ALTER SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_schema"
+    },
+    {
+      "sql": "SELECT pg_get_statisticsobjdef(oid) FROM pg_statistic_ext WHERE stxname='moved'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_statisticsobjdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE STATISTICS st_renamed.moved ON a, (b + 2) FROM st_renamed.events"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "renamed"
+    },
+    {
+      "sql": "DROP TABLE st_renamed.events",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "DROP SCHEMA st_renamed",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish"
+    }
+  ]
+}

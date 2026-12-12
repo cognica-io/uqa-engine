@@ -13,7 +13,10 @@ use uqa_sql::{
     ast::{ColumnDef, IndexKey},
     catalog::{
         catalog_descriptors,
-        index::{system::SystemKey, IndexDefinition},
+        index::{
+            system::{SystemKey, SystemKeyConstraint},
+            IndexDefinition,
+        },
     },
     SQLError,
 };
@@ -76,19 +79,29 @@ impl SystemIndex {
             }
             key_columns.push(column_ref);
         }
-        constraints.push(system_constraint(
-            key,
-            key.constraint_oid,
-            key.name,
-            if key.primary {
-                ConstraintCatalogKind::PrimaryKey
-            } else {
-                ConstraintCatalogKind::Unique {
-                    nulls_not_distinct: false,
-                }
-            },
-            key_columns,
-        ));
+        let constraint_kind = key.constraint.map(|constraint| {
+            use uqa_sql::ast::TableKeyConstraintKind;
+            let (kind, catalog_kind) = match constraint {
+                SystemKeyConstraint::Primary(_) => (
+                    TableKeyConstraintKind::PrimaryKey,
+                    ConstraintCatalogKind::PrimaryKey,
+                ),
+                SystemKeyConstraint::Unique(_) => (
+                    TableKeyConstraintKind::Unique,
+                    ConstraintCatalogKind::Unique {
+                        nulls_not_distinct: false,
+                    },
+                ),
+            };
+            constraints.push(system_constraint(
+                key,
+                constraint.oid(),
+                key.name,
+                catalog_kind,
+                key_columns,
+            ));
+            kind
+        });
         Self {
             key,
             table_columns,
@@ -104,12 +117,10 @@ impl SystemIndex {
                     .map(|column| IndexKey::Column(column.name.into()))
                     .collect(),
                 definition: IndexDefinition {
-                    unique: true,
+                    unique: key.constraint.is_some(),
                     ..IndexDefinition::default()
                 },
-                constraint_kind: key
-                    .primary
-                    .then_some(uqa_sql::ast::TableKeyConstraintKind::PrimaryKey),
+                constraint_kind,
                 exclusion: false,
                 relkind: CatalogRelationKind::Index,
                 is_partition: false,

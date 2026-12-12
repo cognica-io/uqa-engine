@@ -20,8 +20,8 @@ use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANG
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 14] = [
-    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3381, 3466, 6100, 6104, 6106, 6237,
+const EMPTY_CLASSES: [u32; 13] = [
+    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3466, 6100, 6104, 6106, 6237,
 ];
 
 pub(super) fn describe(
@@ -45,6 +45,23 @@ pub(super) fn describe(
             .map(|name| format!("function {name}")),
         TYPE_CLASS => {
             type_name(context, objects, object.object_id)?.map(|name| format!("type {name}"))
+        }
+        uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS => {
+            let Some(name) = objects.statistics.get(&object.object_id) else {
+                return Ok(None);
+            };
+            let visible = super::super::pg_catalog::extended_statistics::visible(
+                context,
+                name,
+                object.object_id,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?;
+            let display = if visible {
+                uqa_sql::expr::quote_ident(&name.name)
+            } else {
+                name.qualified_name()
+            };
+            Some(format!("statistics object {display}"))
         }
         COLLATION_CLASS => {
             collation_name_for_address(context, &objects.collations, object.object_id)?

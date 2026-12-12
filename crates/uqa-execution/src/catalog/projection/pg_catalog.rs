@@ -16,6 +16,7 @@ mod constraints;
 pub(super) mod conversions;
 pub(super) mod default_acl;
 pub(super) mod descriptors;
+pub(super) mod extended_statistics;
 mod extensions;
 pub(crate) mod foreign;
 mod indexes;

@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "make_schema",
+      "sql": "CREATE SCHEMA sx"
+    },
+    {
+      "id": "make_table",
+      "sql": "CREATE TABLE sx.events (id integer PRIMARY KEY, a integer, b integer, category text, flag boolean)"
+    },
+    {
+      "id": "make_empty",
+      "sql": "CREATE TABLE sx.empty (a integer, b integer)"
+    },
+    {
+      "id": "missing_name",
+      "sql": "CREATE STATISTICS sx.no_table ON a, b FROM sx.missing"
+    },
+    {
+      "id": "missing_column",
+      "sql": "CREATE STATISTICS sx.no_attr ON a, x FROM sx.events"
+    },
+    {
+      "id": "missing_kind",
+      "sql": "CREATE STATISTICS sx.bad_kind (distinct_count) ON a, b FROM sx.events"
+    },
+    {
+      "id": "duplicate_kind",
+      "sql": "CREATE STATISTICS sx.dup_kind (mcv, mcv) ON a, b FROM sx.events"
+    },
+    {
+      "id": "one_column",
+      "sql": "CREATE STATISTICS sx.single ON a FROM sx.events"
+    },
+    {
+      "id": "one_parenthesized",
+      "sql": "CREATE STATISTICS sx.single ON (a) FROM sx.events"
+    },
+    {
+      "id": "one_expression_kind",
+      "sql": "CREATE STATISTICS sx.single_kind (dependencies) ON (a + b) FROM sx.events"
+    },
+    {
+      "id": "repeated_column",
+      "sql": "CREATE STATISTICS sx.rep ON b, a, b FROM sx.events"
+    },
+    {
+      "id": "repeated_expression",
+      "sql": "CREATE STATISTICS sx.exprs ON (a + b), (a + b) FROM sx.events"
+    },
+    {
+      "id": "system_column",
+      "sql": "CREATE STATISTICS sx.sys ON a, xmin FROM sx.events"
+    },
+    {
+      "id": "system_expression",
+      "sql": "CREATE STATISTICS sx.sys_expr ON a, (ctid::text) FROM sx.events"
+    },
+    {
+      "id": "aggregate_expression",
+      "sql": "CREATE STATISTICS sx.agg ON (count(*)) FROM sx.events"
+    },
+    {
+      "id": "subquery_expression",
+      "sql": "CREATE STATISTICS sx.subq ON ((SELECT 1)) FROM sx.events"
+    },
+    {
+      "id": "window_expression",
+      "sql": "CREATE STATISTICS sx.win ON (row_number() OVER ()) FROM sx.events"
+    },
+    {
+      "id": "set_expression",
+      "sql": "CREATE STATISTICS sx.srf ON (generate_series(1, b)) FROM sx.events"
+    },
+    {
+      "id": "two_tables",
+      "sql": "CREATE STATISTICS sx.both ON a, b FROM sx.events, sx.empty"
+    },
+    {
+      "id": "many_columns",
+      "sql": "CREATE STATISTICS sx.wide ON a,b,id,category,flag,(a+b),(b+id),(a+id),(b*b) FROM sx.events"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE STATISTICS sx.pair ON b,a FROM sx.events"
+    },
+    {
+      "id": "empty",
+      "sql": "CREATE STATISTICS sx.unpopulated ON a,b FROM sx.empty"
+    },
+    {
+      "id": "expr",
+      "sql": "CREATE STATISTICS sx.sums ON (a+b) FROM sx.events"
+    },
+    {
+      "id": "mixed",
+      "sql": "CREATE STATISTICS sx.categories (mcv, ndistinct) ON lower(category), (b + a), a FROM sx.events"
+    },
+    {
+      "id": "implicit_name",
+      "sql": "CREATE STATISTICS ON id, (a + 1), b FROM sx.events"
+    },
+    {
+      "id": "implicit_name_collision",
+      "sql": "CREATE STATISTICS ON id, (a + 2), b FROM sx.events"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE STATISTICS sx.pair ON a,b FROM sx.events"
+    },
+    {
+      "id": "existing",
+      "sql": "CREATE STATISTICS IF NOT EXISTS sx.pair ON a,b FROM sx.events"
+    },
+    {
+      "id": "meta",
+      "sql": "SELECT stxname, stxkeys::text, stxkind::text, stxstattarget, stxexprs IS NOT NULL, pg_get_statisticsobjdef(oid), pg_get_statisticsobjdef_columns(oid), pg_get_statisticsobjdef_expressions(oid)::text FROM pg_catalog.pg_statistic_ext WHERE stxnamespace='sx'::regnamespace ORDER BY stxname"
+    },
+    {
+      "id": "bad_oid",
+      "sql": "SELECT pg_get_statisticsobjdef(0), pg_get_statisticsobjdef_columns(0), pg_get_statisticsobjdef_expressions(0)"
+    },
+    {
+      "id": "to_ten",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 10"
+    },
+    {
+      "id": "check_ten",
+      "sql": "SELECT stxstattarget FROM pg_statistic_ext WHERE stxname='pair'"
+    },
+    {
+      "id": "to_high",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS 10001"
+    },
+    {
+      "id": "to_neg",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS -2"
+    },
+    {
+      "id": "to_default",
+      "sql": "ALTER STATISTICS sx.pair SET STATISTICS DEFAULT"
+    },
+    {
+      "id": "comment",
+      "sql": "COMMENT ON STATISTICS sx.pair IS 'category pairs'"
+    },
+    {
+      "id": "change_name",
+      "sql": "ALTER STATISTICS sx.pair RENAME TO renamed"
+    },
+    {
+      "id": "move",
+      "sql": "ALTER STATISTICS sx.renamed SET SCHEMA public"
+    },
+    {
+      "id": "alter_column",
+      "sql": "ALTER TABLE sx.events RENAME COLUMN a TO alpha"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT stxname,pg_get_statisticsobjdef(oid),obj_description(oid,'pg_statistic_ext') FROM pg_statistic_ext WHERE stxrelid='sx.events'::regclass ORDER BY stxname"
+    },
+    {
+      "id": "drop_column",
+      "sql": "ALTER TABLE sx.events DROP COLUMN b"
+    },
+    {
+      "id": "remaining",
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='sx.events'::regclass ORDER BY 1"
+    },
+    {
+      "id": "missing_drop",
+      "sql": "DROP STATISTICS public.renamed"
+    },
+    {
+      "id": "drop_if",
+      "sql": "DROP STATISTICS IF EXISTS public.renamed"
+    },
+    {
+      "id": "drop_empty",
+      "sql": "DROP STATISTICS sx.unpopulated"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE sx.events, sx.empty"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA sx"
+    }
+  ]
+}

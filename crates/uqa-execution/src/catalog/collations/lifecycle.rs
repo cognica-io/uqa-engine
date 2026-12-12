@@ -10,10 +10,10 @@ mod creation;
 use super::{publish, CollationPublication};
 use crate::{
     catalog::{
-        context::CatalogContext, namespaces, notices::CatalogNotices, projection::NamespacedObject,
-        security::roles::locking::RoleLockContext,
+        context::CatalogContext, namespaces::ownership::SchemaObjectOwnership,
+        notices::CatalogNotices, projection::NamespacedObject,
     },
-    row_locks::{shared_objects::SharedCatalogLock, RelationLockMode},
+    row_locks::RelationLockMode,
     schema::{
         deletion::{perform_deletion, CatalogRemovalInputs},
         namespaces::{relations::RelationCreationContext, SchemaStatementWriter},
@@ -28,11 +28,6 @@ use uqa_sql::{
             DEFAULT_COLLATION_OID,
         },
         dependencies::{ObjectAddress, COLLATION_CLASS},
-        roles::{
-            memberships::role_inherits_with_control, require_set_role, resolve_role_specification,
-            RoleIdentity,
-        },
-        security::{ownership::require_relation_ownership, schema::SchemaACLPrivilege},
         temporary_namespace::is_temporary_schema_name,
     },
     SQLError, SQLNotice,
@@ -92,16 +87,7 @@ impl CollationContext<'_> {
     }
 
     fn lock_name(&self, qualified: &str) -> Result<(), SQLError> {
-        let guard = self.creation.locks.acquire_shared_catalog(
-            SharedCatalogLock::Name {
-                class_id: COLLATION_CLASS,
-                name: qualified,
-            },
-            RelationLockMode::AccessExclusive,
-        )?;
-        self.creation.locks.refresh_shared_catalog()?;
-        guard.retain();
-        Ok(())
+        NamespacedObject::Collation.lock_name(self.creation.locks, qualified)
     }
 
     fn lock_object(
@@ -113,30 +99,13 @@ impl CollationContext<'_> {
         NamespacedObject::Collation.lock(&self.catalog, self.creation.locks, name, mode, control)
     }
 
-    fn require_owner(
-        &self,
-        entry: CollationRef<'_>,
-        display: &str,
-        schema_owner_may_drop: bool,
-        control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
-        let view = self.catalog.catalog_read_view();
-        let definitions = &view.snapshot().definitions;
-        let current = self.catalog.current_role();
-        let owns = |owner: &RoleIdentity| {
-            role_inherits_with_control(&definitions.roles, definitions, &current, owner, control)
-        };
-        if owns(&entry.owner)? {
-            return Ok(());
+    fn ownership(row: CollationRef<'_>) -> SchemaObjectOwnership<'_> {
+        SchemaObjectOwnership {
+            kind: "collation",
+            schema: row.schema,
+            name: row.name,
+            owner: row.owner,
         }
-        if schema_owner_may_drop {
-            if let Some(schema) = self.catalog.schema_security_for_privilege(entry.schema) {
-                if owns(&schema.role_owner)? {
-                    return Ok(());
-                }
-            }
-        }
-        require_relation_ownership(display, "collation", false)
     }
 
     fn alter(
@@ -145,16 +114,9 @@ impl CollationContext<'_> {
         action: &AlterCollationAction,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        let role_locks = RoleLockContext {
-            roles: self.creation.roles,
-            session: self.creation.locks,
-        };
         let new_owner = match action {
             AlterCollationAction::OwnerTo(spec) => {
-                let bound =
-                    role_locks.bind(&resolve_role_specification(self.creation.names, spec))?;
-                role_locks.lock(&bound, RelationLockMode::AccessShare)?;
-                Some(bound)
+                Some(self.creation.bind_replacement_owner(spec)?)
             }
             _ => None,
         };
@@ -175,11 +137,16 @@ impl CollationContext<'_> {
                         ),
                     });
                 }
-                self.require_owner(row, &name.join("."), false, control)?;
+                Self::ownership(row).require_owner(
+                    &self.catalog,
+                    &name.join("."),
+                    false,
+                    control,
+                )?;
                 self.refresh_version(row, control)
             }
             AlterCollationAction::RenameTo(new_name) => {
-                self.require_owner(row, row.name, false, control)?;
+                Self::ownership(row).require_owner(&self.catalog, row.name, false, control)?;
                 self.creation.ensure_namespace_create(row.schema)?;
                 self.rename(row, row.schema, new_name, control)
             }
@@ -196,7 +163,7 @@ impl CollationContext<'_> {
                     false,
                     &self.creation.state.temporary_schema_name(),
                 )?;
-                self.require_owner(row, row.name, false, control)?;
+                Self::ownership(row).require_owner(&self.catalog, row.name, false, control)?;
                 self.rename(row, &destination.schema, row.name, control)
             }
             AlterCollationAction::OwnerTo(_) => {
@@ -232,26 +199,7 @@ impl CollationContext<'_> {
         if owner == row.owner {
             return Ok(());
         }
-        let view = self.catalog.catalog_read_view();
-        let definitions = &view.snapshot().definitions;
-        let current = self.catalog.current_role();
-        if !uqa_sql::catalog::roles::memberships::role_is_superuser(&definitions.roles, &current) {
-            self.require_owner(row, row.name, false, control)?;
-            require_set_role(
-                &definitions.roles,
-                definitions,
-                &current,
-                new_owner.require_name(&definitions.roles)?,
-            )?;
-            namespaces::require_schema_privilege_with_control(
-                &view,
-                &self.creation.state.temporary_schema_name(),
-                row.schema,
-                &owner,
-                SchemaACLPrivilege::Create,
-                control,
-            )?;
-        }
+        Self::ownership(row).require_transfer(&self.catalog, &self.creation, new_owner, control)?;
         self.publish_row(CollationRef { owner, ..row })
     }
 
@@ -290,14 +238,11 @@ impl CollationContext<'_> {
             {
                 continue;
             }
-            let lock = self.creation.locks.acquire_shared_catalog(
-                SharedCatalogLock::Object {
-                    class_id: COLLATION_CLASS,
-                    oid,
-                },
+            let lock = NamespacedObject::Collation.lock_oid(
+                self.creation.locks,
+                oid,
                 RelationLockMode::AccessExclusive,
             )?;
-            self.creation.locks.refresh_shared_catalog()?;
             let definitions = self.publication.collation_definitions();
             if let Some(row) = definitions.collation(oid).filter(|row| row.schema == old) {
                 lock.retain();
@@ -333,7 +278,7 @@ impl CollationContext<'_> {
             let row = registry
                 .collation(oid)
                 .ok_or_else(|| NamespacedObject::Collation.missing(name, control))?;
-            self.require_owner(row, &name.join("."), true, control)?;
+            Self::ownership(row).require_owner(&self.catalog, &name.join("."), true, control)?;
             originals.push(ObjectAddress::whole(COLLATION_CLASS, oid));
         }
         perform_deletion(

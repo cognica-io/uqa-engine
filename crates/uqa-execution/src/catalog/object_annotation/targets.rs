@@ -256,6 +256,29 @@ pub(super) fn object(
             )
         }
         Target::Schema(name) => schema(context.catalog, name),
+        Target::Statistics(name) if context.command == super::AnnotationCommand::Comment => {
+            let control = uqa_core::memory::ProductionControl::uncontrolled();
+            let kind = projection::NamespacedObject::Statistics;
+            let oid = kind.require_oid(context.catalog, name, &control)?;
+            let catalog = context.catalog.catalog_read_view();
+            let (_, row) = catalog
+                .snapshot()
+                .definitions
+                .statistics_objects
+                .by_oid(oid)
+                .ok_or_else(|| kind.missing(name, &control))?;
+            let mut object = AnnotatedObject::new(
+                uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS,
+                i64::from(oid),
+                "statistics object",
+                &name.join("."),
+                row.owner.oid,
+            )?;
+            if row.temporary {
+                object.persistence = RelationPersistence::Temporary;
+            }
+            Ok(object)
+        }
         Target::Collation(name) if context.command == super::AnnotationCommand::Comment => {
             collation(context.catalog, name)
         }

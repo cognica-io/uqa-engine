@@ -71,10 +71,7 @@ impl uqa_execution::catalog::event_triggers::EventTriggerPublication for Engine 
     }
 
     fn event_trigger_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
-        Some(uqa_storage::PersistentStorageSession::new(
-            self.storage.catalog.clone()?,
-            self.storage.backend.clone()?,
-        ))
+        self.persistent_catalog_session()
     }
 
     fn publish_event_triggers(&self, definitions: uqa_sql::catalog::events::EventTriggers) {

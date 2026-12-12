@@ -44,6 +44,7 @@ mod scalars;
 mod security;
 mod security_labels;
 mod sequences;
+mod statistics;
 mod structured_types;
 mod table_security;
 mod tables;

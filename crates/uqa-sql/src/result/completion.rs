@@ -174,6 +174,7 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
         CommandPlan::DropTransform(_) => CommandTag::DropTransform,
         CommandPlan::TextSearch(stmt) => stmt.resolved_tag(),
         CommandPlan::Collation(stmt) => stmt.resolved_tag(),
+        CommandPlan::Statistics(stmt) => stmt.command_tag(),
         CommandPlan::EventTrigger(stmt) => stmt.command_tag(),
         CommandPlan::SecurityLabel(_) => CommandTag::SecurityLabel,
         CommandPlan::CreateDomain(_) => CommandTag::CreateDomain,

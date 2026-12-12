@@ -260,6 +260,9 @@ fn select_relation_rows(
         }
         VirtualRelation::PgCursors => cursors::rows(projection.session),
         VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,
+        VirtualRelation::PgStatisticExt => {
+            pg_catalog::extended_statistics::rows(context, catalog, projection.request)?
+        }
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, projection.session)?,
@@ -455,6 +458,7 @@ mod output;
 pub use output::CatalogOutput;
 mod partitioning;
 mod pg_catalog;
+pub(crate) use pg_catalog::extended_statistics::statistics_value;
 pub(crate) use pg_catalog::visit_table_constraint_tuples;
 #[cfg(test)]
 pub(crate) use pg_catalog::TYPE_PROJECTION_BUILDS;
@@ -743,6 +747,7 @@ pub use partitioning::{
 pub use regtypes::relation_oid::lookup_regclass_oid;
 
 pub use helpers::views::view_columns_for;
+pub(crate) use helpers::views::view_schema_columns;
 
 pub(crate) use pg_catalog::legacy_index_relations;
 pub use pg_catalog::pg_get_constraintdef_value;

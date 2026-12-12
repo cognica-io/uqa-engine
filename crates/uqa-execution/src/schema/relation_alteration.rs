@@ -5,6 +5,7 @@
 //
 
 //! Shared relation rename publication and role-transfer authorization boundaries.
+mod columns;
 pub mod relocation;
 use crate::catalog::security::roles::{
     locking::{RoleBinding, RoleLockContext},
@@ -12,6 +13,7 @@ use crate::catalog::security::roles::{
 };
 use crate::catalog::security::table_inquiry::TablePrivilegeContext;
 use crate::row_locks::shared_objects::SharedObjectLockSession;
+pub use columns::ColumnRenameContext;
 use std::collections::BTreeMap;
 use uqa_core::RelationIdentity;
 use uqa_sql::catalog::resolution::RelationKind;
@@ -39,6 +41,7 @@ pub fn validate_relation_alter_authority(
 }
 
 pub trait RelationRenameDependencies {
+    fn column_rename_context(&self) -> ColumnRenameContext<'_>;
     fn rewrite_views(
         &self,
         renames: &BTreeMap<RelationIdentity, RelationIdentity>,
@@ -57,9 +60,15 @@ pub trait RelationRenameDependencies {
 
 pub fn rewrite_relation_rename_dependents(
     dependencies: &dyn RelationRenameDependencies,
+    oid: u32,
     from: &RelationIdentity,
     to: &RelationIdentity,
 ) -> StorageBackendResult<()> {
+    dependencies
+        .column_rename_context()
+        .statistics
+        .rename_relation(oid, from, &to.qualified_name())
+        .map_err(|error| StorageBackendError::backend("rename statistics relation", error))?;
     dependencies.rewrite_views(&BTreeMap::from([(from.clone(), to.clone())]))?;
     dependencies
         .rewrite_routines(from, to)

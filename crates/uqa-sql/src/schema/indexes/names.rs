@@ -196,16 +196,27 @@ pub fn allocate_derived_name(
     suffix: &str,
     available_in_batch: impl Fn(&str) -> bool,
 ) -> Result<String, SQLError> {
+    allocate_object_name(&table.name, component, suffix, |candidate| {
+        Ok(available_in_batch(candidate) && available(catalog, table, candidate)?)
+    })
+}
+
+pub(in crate::schema) fn allocate_object_name<E>(
+    table: &str,
+    component: &str,
+    suffix: &str,
+    mut available: impl FnMut(&str) -> Result<bool, E>,
+) -> Result<String, E> {
     for number in 0_u64.. {
         let label = if number == 0 {
             suffix.to_owned()
         } else {
             format!("{suffix}{number}")
         };
-        let candidate = object_name(&table.name, component, &label);
-        if available_in_batch(&candidate) && available(catalog, table, &candidate)? {
+        let candidate = object_name(table, component, &label);
+        if available(&candidate)? {
             return Ok(candidate);
         }
     }
-    unreachable!("u64 index-name suffix space is non-empty")
+    unreachable!("u64 object name suffix space is non-empty")
 }

@@ -25,12 +25,14 @@ pub mod identity;
 mod image_input_tests;
 pub mod image_validation;
 pub mod large_objects;
+mod named_tuples;
 pub mod object_annotation;
 pub mod range_type;
 pub mod security;
 pub mod security_labels;
 pub mod sequence;
 pub mod shell_type;
+pub mod statistics;
 pub mod table_capture;
 pub mod table_image;
 pub(crate) mod text_records;
@@ -203,6 +205,7 @@ pub struct CatalogDefinitionSnapshot {
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
+    pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,

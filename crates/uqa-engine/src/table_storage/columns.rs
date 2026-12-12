@@ -309,6 +309,9 @@ impl Engine {
             .table_field_analyzers
             .read()
             .with_renamed_field(&table_name, from, to)?;
+        self.statistics_context()
+            .rename_column(t.relation_oids().relation, from, to)
+            .map_err(|error| StorageBackendError::backend("rename statistics column", error))?;
         self.rewrite_column_rename_dependencies(&table_name, from, to)?;
         Self::value_indexes_clear(&t)?;
         let mut columns = t.columns.write();
@@ -480,13 +483,14 @@ impl Engine {
         let array_name = self.reserve_table_array_rename(from_relation, to_relation)?;
         let persist_catalog = {
             let tables = self.storage.tables.read();
-            if !tables.contains_key(from_relation) || tables.contains_key(to_relation) {
+            let Some(table) = tables.get(from_relation) else {
+                return Ok(false);
+            };
+            if tables.contains_key(to_relation) {
                 return Ok(false);
             }
             self.is_persistent()
-                && tables.get(from_relation).is_some_and(|table| {
-                    table.persistence != uqa_sql::ast::RelationPersistence::Temporary
-                })
+                && table.persistence != uqa_sql::ast::RelationPersistence::Temporary
         };
         let indexes = indexes.prepare_publication(self).map_err(|error| {
             StorageBackendError::backend("prepare table index publication", error)
@@ -511,7 +515,12 @@ impl Engine {
         drop(tables);
         state.security.write().tuple_locations.relation = Some(location);
         *state.row_type_array_name.write() = array_name;
-        self.rewrite_relation_rename_dependents(from_relation, to_relation)?;
+        uqa_execution::schema::relation_alteration::rewrite_relation_rename_dependents(
+            self,
+            state.relation_oids().relation,
+            from_relation,
+            to_relation,
+        )?;
         indexes.publish(self)?;
         *self.durable.table_field_analyzers.write() = analyzers;
         if persist_catalog {

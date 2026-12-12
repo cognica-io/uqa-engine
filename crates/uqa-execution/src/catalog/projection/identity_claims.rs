@@ -73,6 +73,12 @@ pub fn catalog_oid_in_use(
         CatalogOidClass::EnumLabel => Ok(catalog
             .enums()
             .any(|definition| definition.label_oids().any(|label| i64::from(label) == oid))),
+        CatalogOidClass::Statistics => Ok(catalog
+            .snapshot()
+            .definitions
+            .statistics_objects
+            .values()
+            .any(|row| i64::from(row.oid.get()) == oid)),
         CatalogOidClass::EventTrigger => Ok(catalog
             .snapshot()
             .definitions
@@ -181,6 +187,13 @@ pub fn largest_catalog_oid(
     oids.extend(row_oids(super::pg_catalog::build_pg_authid(catalog)));
     oids.extend(row_oids(super::pg_catalog::build_pg_auth_members(catalog)?));
     oids.extend(super::events::rewrite_catalog_oids(catalog));
+    oids.extend(
+        snapshot
+            .definitions
+            .statistics_objects
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
     oids.extend(
         snapshot
             .definitions
@@ -341,6 +354,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Procedure
         | CatalogOidClass::AttributeDefault
         | CatalogOidClass::Policy
+        | CatalogOidClass::Statistics
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Trigger => Err(SQLError::Internal(format!(
             "supplied {} catalog identities are not accepted",

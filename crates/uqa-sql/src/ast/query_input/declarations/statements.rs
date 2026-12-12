@@ -391,6 +391,7 @@ stored_enum!(Statement {
     SecurityLabel (value),
     CommentObject (value),
     ReassignOwned (value),
+    Statistics (value),
 });
 
 stored_struct!(TransactionCharacteristics {

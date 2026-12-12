@@ -524,6 +524,15 @@ impl ViewCatalogCapabilities for Engine {
 }
 
 impl Engine {
+    pub(crate) fn persistent_catalog_session(
+        &self,
+    ) -> Option<uqa_storage::PersistentStorageSession> {
+        Some(uqa_storage::PersistentStorageSession::new(
+            self.storage.catalog.clone()?,
+            self.storage.backend.clone()?,
+        ))
+    }
+
     pub(crate) fn publish_catalog_constraint_tuples(&self) -> Result<(), SQLError> {
         let (Some(catalog), Some(backend)) = (&self.storage.catalog, &self.storage.backend) else {
             return Ok(());

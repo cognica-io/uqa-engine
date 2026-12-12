@@ -248,6 +248,9 @@ impl Copying<'_> {
             Statement::EventTrigger(value) => CommandPlan::EventTrigger(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::Statistics(value) => {
+                CommandPlan::Statistics(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
             Statement::Collation(value) => {
                 CommandPlan::Collation(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

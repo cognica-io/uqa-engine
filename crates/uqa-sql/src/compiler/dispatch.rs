@@ -34,6 +34,7 @@ use super::{
     compile_create_index, compile_create_table, compile_insert, compile_values_lists, Node,
     NodeEnum, Result, SQLError, Statement,
 };
+use crate::ast::AlterStatisticsAction;
 use crate::ast::{AlterCollationAction, CollationStmt};
 use pg_query::protobuf::{ObjectType, SelectStmt};
 
@@ -163,6 +164,13 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
     if statement.rename_type() == ObjectType::ObjectEventTrigger {
         return super::event_triggers::rename(statement).map(Statement::EventTrigger);
     }
+    if statement.rename_type() == ObjectType::ObjectStatisticExt {
+        return super::statistics::alter(
+            statement.object.as_deref(),
+            AlterStatisticsAction::RenameTo(statement.newname.clone()),
+        )
+        .map(Statement::Statistics);
+    }
     if statement.rename_type() == ObjectType::ObjectCollation {
         return super::collations::alter(
             statement.object.as_deref(),
@@ -179,6 +187,13 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
 fn compile_alter_object_schema_statement(
     statement: &pg_query::protobuf::AlterObjectSchemaStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectStatisticExt {
+        return super::statistics::alter(
+            statement.object.as_deref(),
+            AlterStatisticsAction::SetSchema(statement.newschema.clone()),
+        )
+        .map(Statement::Statistics);
+    }
     if statement.object_type() == ObjectType::ObjectCollation {
         return super::collations::alter(
             statement.object.as_deref(),
@@ -195,6 +210,9 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectStatisticExt {
+        return super::statistics::owner(statement).map(Statement::Statistics);
+    }
     if statement.object_type() == ObjectType::ObjectEventTrigger {
         return super::event_triggers::owner(statement).map(Statement::EventTrigger);
     }
@@ -224,6 +242,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
     match inner {
         NodeEnum::CreateStmt(stmt) => compile_create_table_statement(stmt),
         NodeEnum::IndexStmt(stmt) => compile_create_index(stmt).map(Statement::CreateIndex),
+        NodeEnum::CreateStatsStmt(stmt) => {
+            super::statistics::create(stmt).map(Statement::Statistics)
+        }
+        NodeEnum::AlterStatsStmt(stmt) => {
+            super::statistics::target(stmt).map(Statement::Statistics)
+        }
         NodeEnum::InsertStmt(stmt) => compile_insert(stmt).map(Statement::Insert),
         NodeEnum::SelectStmt(stmt) => compile_select_statement(stmt),
         NodeEnum::UpdateStmt(stmt) => compile_update(stmt).map(Statement::Update),
@@ -293,6 +317,12 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
         }
+        other => compile_object_or_session_statement(other),
+    }
+}
+
+fn compile_object_or_session_statement(node: &NodeEnum) -> Result<Statement> {
+    match node {
         NodeEnum::CommentStmt(stmt) => match type_lifecycle::type_object_kind(stmt.objtype()) {
             Some(kind) => type_lifecycle::compile_type_comment(stmt, kind),
             None => super::security_labels::compile_comment(stmt).map(Statement::CommentObject),

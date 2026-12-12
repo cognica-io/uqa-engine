@@ -32,6 +32,8 @@ mod diagnostic_fields;
 mod drop_dependencies;
 #[path = "catalog/event_definitions.rs"]
 mod event_definitions;
+#[path = "catalog/extended_statistics.rs"]
+mod extended_statistics;
 #[path = "catalog/foreign_user_mappings.rs"]
 mod foreign_user_mappings;
 #[path = "catalog/function_sqlbody.rs"]

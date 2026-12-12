@@ -921,6 +921,7 @@ pub enum CommandPlan {
         targets: Vec<crate::ast::VacuumTarget>,
         skip_locked: bool,
     },
+    Statistics(crate::ast::StatisticsStmt),
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

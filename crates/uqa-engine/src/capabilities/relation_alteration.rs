@@ -53,6 +53,19 @@ impl RelationAlterNames for Engine {
     }
 }
 impl RelationRenameDependencies for Engine {
+    fn column_rename_context(
+        &self,
+    ) -> uqa_execution::schema::relation_alteration::ColumnRenameContext<'_> {
+        uqa_execution::schema::relation_alteration::ColumnRenameContext {
+            views: self.view_reference_context(),
+            routines: self.routine_rewrite_context(),
+            events: self.event_lifecycle_context(),
+            values: self.composite_value_context(),
+            statistics: self.statistics_context(),
+            changes: self,
+            tuples: self,
+        }
+    }
     fn rewrite_views(
         &self,
         renames: &BTreeMap<RelationIdentity, RelationIdentity>,
