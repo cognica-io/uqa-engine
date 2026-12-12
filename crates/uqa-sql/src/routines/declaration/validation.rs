@@ -11,6 +11,7 @@ use super::{
     ROUTINE_PARAMETER_PSEUDO_TYPES, ROUTINE_RESULT_PSEUDO_TYPES,
 };
 use crate::ast::{FunctionBody, FunctionParamMode};
+use crate::catalog::languages::RoutineLanguage;
 use std::future::Future;
 use uqa_core::{
     image_io::AsyncImageInput,
@@ -181,11 +182,11 @@ async fn inspect_parameter_types<'a, W: Work>(
             .find(|&name| name == type_name)
         {
             let supported = match type_name {
-                "record" => !is_input || def.language == "plpgsql",
+                "record" => !is_input || def.language == RoutineLanguage::PLpgSQL,
                 "refcursor" => true,
                 _ => false,
             };
-            if !supported && (is_input || def.language == "plpgsql") {
+            if !supported && (is_input || def.language == RoutineLanguage::PLpgSQL) {
                 // Preserve the first argument error until return-signature and return-type validation complete.
                 inputs.unsupported.get_or_insert(pseudo_type);
             }
@@ -229,8 +230,7 @@ async fn validate_routine_output_types<W: Work>(
         validate_result_signature(inputs, type_name)?;
         let trigger_handler = crate::ast::ExpressionPseudoType::from_name(type_name)
             .is_some_and(crate::ast::ExpressionPseudoType::is_trigger_handler)
-            && crate::catalog::languages::language_oid(&def.language)
-                == Some(crate::catalog::languages::PLPGSQL_LANGUAGE);
+            && def.language == RoutineLanguage::PLpgSQL;
         unsupported_result = ROUTINE_RESULT_PSEUDO_TYPES.iter().copied().find(|&name| {
             name == type_name
                 && polymorphic_family(name).is_none()
@@ -293,7 +293,7 @@ fn polymorphic_result_error(result: &str, inputs: &str) -> SQLError {
 
 /// A pseudo-type the routine's language rejects, reported as its validator reports it: `fmgr_sql_validator` as an invalid definition, and `plpgsql_validator` as an unsupported feature.
 fn pseudo_type_error(def: &CreateFunction, sql: String, plpgsql: String) -> SQLError {
-    if def.language == "plpgsql" {
+    if def.language == RoutineLanguage::PLpgSQL {
         SQLError::Routine {
             sqlstate: "0A000".into(),
             message: format!("PL/pgSQL functions {plpgsql}"),

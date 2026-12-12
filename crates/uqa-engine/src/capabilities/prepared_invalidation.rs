@@ -12,6 +12,9 @@ use uqa_execution::statement::prepared::invalidation::PreparedCatalogChange;
 impl MutationCoordinator<'_> {
     pub(crate) fn note_prepared_catalog_change(&self, change: PreparedCatalogChange) {
         self.runtime.invalidate_catalog_views();
+        if let PreparedCatalogChange::Routine(identity) = change {
+            self.session.cumulative.routine_changed(identity);
+        }
         if let Some(frame) = self.session.transactions.lock().last_mut() {
             frame.prepared_changes.record(change);
         }

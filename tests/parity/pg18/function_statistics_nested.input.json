@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA funcstat"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE FUNCTION funcstat.recurse(n integer) RETURNS integer LANGUAGE plpgsql AS $$BEGIN IF n<=1 THEN RETURN 1; END IF; RETURN n*funcstat.recurse(n-1); END$$"
+    },
+    {
+      "id": "create_table",
+      "sql": "CREATE TABLE funcstat.dst (n int)"
+    },
+    {
+      "id": "handler",
+      "sql": "CREATE FUNCTION funcstat.fill() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW.n=funcstat.recurse(NEW.n); RETURN NEW; END$$"
+    },
+    {
+      "id": "trigger",
+      "sql": "CREATE TRIGGER fill BEFORE INSERT ON funcstat.dst FOR EACH ROW EXECUTE FUNCTION funcstat.fill()"
+    },
+    {
+      "id": "proc",
+      "sql": "CREATE PROCEDURE funcstat.run(n integer) LANGUAGE plpgsql AS $$BEGIN INSERT INTO funcstat.dst VALUES(n); END$$"
+    },
+    {
+      "id": "inline",
+      "sql": "CREATE FUNCTION funcstat.inline_fn(i integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1+1'"
+    },
+    {
+      "id": "off",
+      "sql": "SET track_functions='none'"
+    },
+    {
+      "id": "call",
+      "sql": "CALL funcstat.run(3)"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "off_counts",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "all",
+      "sql": "SET track_functions='all'"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "more",
+      "sql": "CALL funcstat.run(4)"
+    },
+    {
+      "id": "select",
+      "sql": "SELECT n,funcstat.inline_fn(n) AS v FROM funcstat.dst ORDER BY 1"
+    },
+    {
+      "id": "pending",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "recursion",
+      "sql": "SELECT funcname,calls,total_time=self_time AS one_interval FROM pg_catalog.pg_stat_xact_user_functions WHERE schemaname='funcstat' AND funcname='recurse'"
+    },
+    {
+      "id": "request",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "final",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "all_tx",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "forget",
+      "sql": "DROP TABLE funcstat.dst"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP PROCEDURE funcstat.run(integer)"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP FUNCTION funcstat.recurse(integer),funcstat.fill(),funcstat.inline_fn(integer)"
+    },
+    {
+      "id": "remove",
+      "sql": "DROP SCHEMA funcstat"
+    }
+  ]
+}

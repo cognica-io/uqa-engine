@@ -42,10 +42,20 @@ pub struct BuiltinRoutineSecurity {
     pub execute_acl: Vec<RoutineACLEntry>,
 }
 
+pub(crate) const OWNER_EXECUTE: RoutineACLEntry = RoutineACLEntry {
+    role: Some(RoleIdentity::BOOTSTRAP),
+    grantor: RoleIdentity::BOOTSTRAP,
+    grant_option: false,
+};
+
 /// Explicit bootstrap privileges survive until a GRANT or REVOKE publishes an override.
 pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[RoutineACLEntry]> {
     if let Some(entry) = overrides.get(&oid) {
         return Some(&entry.execute_acl);
+    }
+    use crate::catalog::builtin_routines::BackendFunction;
+    if i64::from(oid) == BackendFunction::ResetFunctionCounters.entry().oid {
+        return Some(&[OWNER_EXECUTE]);
     }
     let declaration = crate::catalog::record_function::CatalogRecord::by_oid(i64::from(oid))?;
     declaration.bootstrap_execute_acl()

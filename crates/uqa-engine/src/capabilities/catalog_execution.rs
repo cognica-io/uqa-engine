@@ -111,6 +111,10 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
+        Some(self.session.statistics_view(&self.statistics.cumulative))
+    }
+
     fn configuration_records(
         &self,
         view: uqa_sql::catalog::server_configuration::ConfigurationView,
@@ -186,6 +190,10 @@ impl CatalogSession for Engine {
     }
 }
 impl CatalogSession for SessionExecutionView<'_> {
+    fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
+        Some(self.session.statistics_view(self.cumulative))
+    }
+
     fn configuration_records(
         &self,
         view: uqa_sql::catalog::server_configuration::ConfigurationView,

@@ -11,6 +11,7 @@ use crate::ast::{
     ColumnType, CreateFunction, FunctionBody, RoutineAttributeClause, RoutineAttributeClauses,
     RoutineBodyError,
 };
+use crate::catalog::languages::RoutineLanguage;
 use crate::SQLError;
 
 #[cfg(test)]
@@ -106,13 +107,16 @@ pub(super) async fn validate_routine_language_with_work(
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut (impl crate::catalog::work::Work + Send),
 ) -> Result<(), SQLError> {
-    if def.language.is_empty() {
+    if def.language.as_str().is_empty() {
         return Err(definition_error("no language specified"));
     }
-    if !matches!(def.language.as_str(), "plpgsql" | "sql") {
+    if !matches!(
+        def.language,
+        RoutineLanguage::PLpgSQL | RoutineLanguage::SQL
+    ) {
         let message = crate::catalog::work::text_parts(
             work,
-            &["language \"", &def.language, "\" does not exist"],
+            &["language \"", def.language.as_str(), "\" does not exist"],
             control,
         )
         .await?;
@@ -127,9 +131,7 @@ pub fn bind_transform_types(
     def: &CreateFunction,
     clauses: &RoutineAttributeClauses,
 ) -> Result<Vec<u32>, SQLError> {
-    use crate::catalog::{
-        languages::language_oid, transforms::TransformKey, type_metadata::pg_type_oid,
-    };
+    use crate::catalog::{transforms::TransformKey, type_metadata::pg_type_oid};
     clauses
         .transform_types
         .iter()
@@ -153,7 +155,9 @@ pub fn bind_transform_types(
             };
             let oid = u32::try_from(pg_type_oid(element))
                 .map_err(|_| SQLError::Internal("invalid transform type OID".into()))?;
-            if language_oid(&def.language)
+            if def
+                .language
+                .oid()
                 .and_then(|language| TransformKey::new(oid, language))
                 .and_then(|key| catalog.transform_oid(key))
                 .is_none()
@@ -195,7 +199,7 @@ pub fn validate_body_form(
         }
         Some(RoutineBodyError::ExtraAsItems) | None => {}
     }
-    if matches!(def.body, FunctionBody::Statements(_)) && def.language != "sql" {
+    if matches!(def.body, FunctionBody::Statements(_)) && def.language != RoutineLanguage::SQL {
         return Err(definition_error(
             "inline SQL function body only valid for language SQL",
         ));

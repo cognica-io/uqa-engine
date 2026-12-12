@@ -6,6 +6,7 @@
 
 //! Interpreter activation state, expression binding, and routine lifecycle.
 
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::plpgsql::{PLpgSQLDatum, PLpgSQLPromise};
 
 use super::{
@@ -22,7 +23,9 @@ impl<'a> Interpreter<'a> {
         parsed: &'a PLpgSQLFunction,
         bound: Vec<Value>,
     ) -> Result<Box<Self>, SQLError> {
-        services.statements.load_language_library("plpgsql");
+        services
+            .statements
+            .load_language_library(&RoutineLanguage::PLpgSQL);
         let datums = &parsed.datums;
         if datums.len() < def.params.len() {
             return Err(SQLError::Internal(

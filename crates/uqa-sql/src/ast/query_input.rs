@@ -111,6 +111,18 @@ impl<'a> Input<'a, '_> {
     }
 }
 
+impl Stored for crate::catalog::languages::RoutineLanguage {
+    fn read<'a>(
+        input: &mut Input<'a, '_>,
+        token: JsonToken<'a>,
+        _: &Values<'_>,
+    ) -> Result<Native<Self>, InputError> {
+        let mut parts = Parts::new(input.control);
+        let name: String = parts.take(input.text(token)?);
+        parts.finish(name.into())
+    }
+}
+
 impl Stored for String {
     fn read<'a>(
         input: &mut Input<'a, '_>,

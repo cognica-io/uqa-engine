@@ -6,6 +6,7 @@
 
 //! Trigger condition and rule pseudo-relation validation over SQL metadata.
 
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     ast::{
         ColumnType, CreateTrigger, Expr, FromClause, OnConflictAction, RuleEvent, SelectStmt,
@@ -44,9 +45,7 @@ pub(crate) async fn validate_trigger_function_with_work(
         .await?;
         return Err(SQLError::admit_routine_message("42P17", message, control)?);
     }
-    if crate::catalog::languages::language_oid(&function.language)
-        != Some(crate::catalog::languages::PLPGSQL_LANGUAGE)
-    {
+    if function.language != RoutineLanguage::PLpgSQL {
         return Err(SQLError::Routine {
             sqlstate: "0A000".into(),
             message: "only LANGUAGE plpgsql trigger functions are executable".into(),

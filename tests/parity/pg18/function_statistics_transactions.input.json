@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA callstats"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE callstats.visible(phase text, xid_calls bigint, visible_calls bigint)"
+    },
+    {
+      "id": "track",
+      "sql": "SET track_functions='pl'"
+    },
+    {
+      "id": "procedure",
+      "sql": "CREATE PROCEDURE callstats.measured(k int) LANGUAGE plpgsql AS $$ DECLARE xc bigint; vc bigint; BEGIN IF k=0 THEN PERFORM pg_sleep(0.003); RETURN; END IF; CALL callstats.measured(k-1); PERFORM pg_stat_force_next_flush(); COMMIT; SELECT pg_stat_get_xact_function_calls('callstats.measured(int)'::regprocedure),pg_stat_get_function_calls('callstats.measured(int)'::regprocedure) INTO xc,vc; PERFORM pg_stat_force_next_flush(); ROLLBACK; INSERT INTO callstats.visible VALUES ('commit',xc,vc); INSERT INTO callstats.visible SELECT 'rollback',pg_stat_get_xact_function_calls('callstats.measured(int)'::regprocedure),pg_stat_get_function_calls('callstats.measured(int)'::regprocedure); END $$"
+    },
+    {
+      "id": "call",
+      "sql": "CALL callstats.measured(1)"
+    },
+    {
+      "id": "inside",
+      "sql": "SELECT * FROM callstats.visible ORDER BY phase"
+    },
+    {
+      "id": "outside",
+      "sql": "SELECT funcname,calls,total_time>0 AS elapsed,total_time=self_time AS single FROM pg_stat_user_functions WHERE schemaname='callstats'"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT funcname,calls,total_time>0 AS elapsed,total_time=self_time AS single FROM pg_stat_user_functions WHERE schemaname='callstats'"
+    },
+    {
+      "id": "drop_procedure",
+      "sql": "DROP PROCEDURE callstats.measured(int)"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE callstats.visible"
+    },
+    {
+      "id": "drop_schema",
+      "sql": "DROP SCHEMA callstats"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET track_functions"
+    }
+  ]
+}

@@ -85,6 +85,11 @@ impl Engine {
     }
 
     pub(super) fn record_transaction_completion(&self, completion: ExecutionCompletion) {
+        self.session
+            .cumulative
+            .finish_transaction(&self.statistics.cumulative, || {
+                self.durable.sql_user_functions.read()
+            });
         let mut counters = self.session.completion_counters.lock();
         let counter = match completion {
             ExecutionCompletion::Committed => &mut counters.committed,

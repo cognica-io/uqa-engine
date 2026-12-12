@@ -7,6 +7,7 @@
 //! Collect table, graph and routine dependencies without evaluating cursor expressions.
 
 use super::{PortalBindingContext, SessionPortalTableDependencies};
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     plan::{PlanRef, QueryPlan, RelationalPlan, SourcePlan},
     registry::FunctionKind,
@@ -631,7 +632,7 @@ impl Collector<'_, '_> {
                 // Procedural fragments may be valid only under the settings in
                 // effect when execution reaches them. Unknown dependencies retain
                 // all tables without parsing or caching those fragments here.
-                None if function.def.language == "plpgsql" => {
+                None if function.def.language == RoutineLanguage::PLpgSQL => {
                     *self.dependencies = SessionPortalTableDependencies::all();
                 }
                 None => {}

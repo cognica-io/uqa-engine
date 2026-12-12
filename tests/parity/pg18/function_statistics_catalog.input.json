@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "settings",
+      "sql": "SELECT name,setting,context,category,short_desc,boot_val,enumvals FROM pg_settings WHERE name IN ('track_functions','stats_fetch_consistency','track_counts') ORDER BY name"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_user_functions','pg_stat_xact_user_functions') ORDER BY 1"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.atttypmod,a.attcollation,a.attnotnull FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON a.attrelid=c.oid WHERE a.attnum>0 AND c.relname IN ('pg_stat_user_functions','pg_stat_xact_user_functions') ORDER BY 1,2"
+    },
+    {
+      "id": "view",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_user_functions LIMIT 0"
+    },
+    {
+      "id": "view2",
+      "sql": "SELECT * FROM pg_stat_user_functions LIMIT 0"
+    },
+    {
+      "id": "pending",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_user_functions LIMIT 0"
+    },
+    {
+      "id": "pending2",
+      "sql": "SELECT * FROM pg_stat_xact_user_functions LIMIT 0"
+    },
+    {
+      "id": "functions",
+      "sql": "SELECT oid,proname,provolatile,proparallel,proisstrict,prorettype,proargtypes,prosrc FROM pg_catalog.pg_proc WHERE oid IN (2978,2979,2980,3046,3047,3048,3777,2137,3788) ORDER BY oid"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE stats_reader"
+    },
+    {
+      "id": "grants",
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_user_functions','pg_stat_xact_user_functions') ORDER BY 1"
+    },
+    {
+      "id": "access",
+      "sql": "SELECT proname,has_function_privilege('stats_reader',oid,'EXECUTE') FROM pg_proc WHERE oid IN (2978,2979,2980,3046,3047,3048,3777,2137,3788) ORDER BY oid"
+    },
+    {
+      "id": "run",
+      "sql": "SET ROLE stats_reader"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT pg_stat_reset_single_function_counters(0)"
+    },
+    {
+      "id": "denied2",
+      "sql": "SET track_functions='all'"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "clear",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_stat_reset_single_function_counters(oid) TO stats_reader"
+    },
+    {
+      "id": "grant_tracking",
+      "sql": "GRANT SET ON PARAMETER track_functions TO stats_reader"
+    },
+    {
+      "id": "again",
+      "sql": "SET ROLE stats_reader"
+    },
+    {
+      "id": "allowed",
+      "sql": "SELECT pg_stat_reset_single_function_counters(0)"
+    },
+    {
+      "id": "enable_tracking",
+      "sql": "SET track_functions='all'"
+    },
+    {
+      "id": "show_tracking",
+      "sql": "SHOW track_functions"
+    },
+    {
+      "id": "reset_tracking",
+      "sql": "RESET track_functions"
+    },
+    {
+      "id": "leave",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_stat_reset_single_function_counters(oid) FROM stats_reader"
+    },
+    {
+      "id": "revoke_tracking",
+      "sql": "REVOKE SET ON PARAMETER track_functions FROM stats_reader"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP ROLE stats_reader"
+    },
+    {
+      "id": "path",
+      "sql": "CREATE SCHEMA sh"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION sh.pg_stat_get_function_calls(arg text) RETURNS int LANGUAGE SQL AS 'SELECT length($1)'"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION sh.pg_stat_get_function_calls(arg oid) RETURNS bigint LANGUAGE SQL AS 'SELECT 73::bigint'"
+    },
+    {
+      "id": "search",
+      "sql": "SET search_path = sh,pg_catalog"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT pg_stat_get_function_calls('abcd'::text),pg_stat_get_function_calls(0::oid),pg_catalog.pg_stat_get_function_calls(0::oid),pg_catalog.pg_stat_get_xact_function_total_time(NULL::oid)"
+    },
+    {
+      "id": "restore",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP FUNCTION sh.pg_stat_get_function_calls(text),sh.pg_stat_get_function_calls(oid)"
+    },
+    {
+      "id": "remove",
+      "sql": "DROP SCHEMA sh"
+    }
+  ]
+}

@@ -140,7 +140,9 @@ impl Transforms {
         routine: &crate::ast::CreateFunction,
         type_oid: u32,
     ) -> Result<ObjectAddress, SQLError> {
-        super::languages::language_oid(&routine.language)
+        routine
+            .language
+            .oid()
             .and_then(|language| TransformKey::new(type_oid, language))
             .and_then(|key| self.get(&key))
             .map(|row| ObjectAddress::whole(TRANSFORM_CLASS, row.oid.get()))

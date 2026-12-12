@@ -7,6 +7,7 @@
 //! Bind routine definition analysis to current catalog data and compilation namespaces.
 
 use crate::Engine;
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     ast::{ColumnDef, ColumnType},
     binding::{snapshot::BindingSnapshot, stored_relations::StoredQueryNamespace},
@@ -309,7 +310,7 @@ impl RoutineConfigurationSession for Engine {
             .show_parameter(name)
             .map(|(name, _)| name)
     }
-    fn load_language_library(&self, language: &str) {
+    fn load_language_library(&self, language: &RoutineLanguage) {
         self.load_language(language);
     }
 }

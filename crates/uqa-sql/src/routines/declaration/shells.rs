@@ -6,6 +6,7 @@
 
 //! Undefined type notices precede language validation without creating a callable value type.
 
+use crate::catalog::languages::RoutineLanguage;
 use crate::{
     ast::{CreateFunction, FunctionParamMode, FunctionReturns, RoutineColumnTypeReference},
     routines::{
@@ -27,7 +28,7 @@ impl RoutineShellTypes {
     pub(super) fn argument(
         &mut self,
         context: &RoutineCompilationContext<'_>,
-        language: &str,
+        language: &RoutineLanguage,
         name: &str,
         reference: Option<&RoutineColumnTypeReference>,
         mode: FunctionParamMode,
@@ -56,7 +57,7 @@ impl RoutineShellTypes {
     pub(super) fn result(
         &mut self,
         context: &RoutineCompilationContext<'_>,
-        language: &str,
+        language: &RoutineLanguage,
         name: &str,
         reference: Option<&RoutineColumnTypeReference>,
     ) -> Result<bool, SQLError> {
@@ -114,7 +115,7 @@ impl RoutineShellTypes {
 fn resolve(
     types: &dyn RoutineTypeCatalog,
     parsers: &dyn RoutineParserCatalog,
-    language: &str,
+    language: &RoutineLanguage,
     name: &str,
     reference: Option<&RoutineColumnTypeReference>,
     result: bool,
@@ -129,7 +130,7 @@ fn resolve(
     let parsed = crate::parse_regtype_name(name)?
         .ok_or_else(|| SQLError::Internal("shell routine type has no name".into()))?;
     let written = parsed.names.join(".");
-    if language == "sql" {
+    if *language == RoutineLanguage::SQL {
         let operation = if result { "return" } else { "accept" };
         return Err(super::routine_definition_error(format!(
             "SQL function cannot {operation} shell type {written}"

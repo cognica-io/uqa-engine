@@ -6,6 +6,7 @@
 
 //! Normalize routine configuration inside a retained caller-state restoration guard.
 
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     ast::{CreateFunction, RoutineConfigAction},
     routines::configuration::validate_routine_config_action,
@@ -22,7 +23,7 @@ pub trait RoutineConfigurationSession {
     /// The canonical spelling of the parameter `name` refers to, which a routine's configuration stores.
     fn routine_variable_name(&self, name: &str) -> Result<String, SQLError>;
     /// Load the library of the routine's language into the session, as calling its validator does.
-    fn load_language_library(&self, language: &str);
+    fn load_language_library(&self, language: &RoutineLanguage);
 }
 
 pub fn apply_routine_config_actions(

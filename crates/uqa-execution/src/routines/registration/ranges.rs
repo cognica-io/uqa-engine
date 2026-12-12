@@ -7,6 +7,7 @@
 //! Generated internal constructor routines share the normal catalog, overloads, OID allocation and dependencies.
 
 use super::{register, BoundRoutine, RoutineBody, RoutineRegistrationContext};
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     ast::{
         CreateFunction, FunctionBody, FunctionParallel, FunctionParam, FunctionReturns,
@@ -64,7 +65,7 @@ pub(crate) fn register_range_constructors(
             },
             return_type_reference: None,
             return_written_type: None,
-            language: "internal".into(),
+            language: RoutineLanguage::Internal,
             body: FunctionBody::Source(constructor.symbol.into()),
             body_origin: None,
             sql_body_form: None,

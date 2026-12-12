@@ -1,0 +1,172 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA funcstat"
+    },
+    {
+      "id": "definition",
+      "sql": "CREATE FUNCTION funcstat.inner_fn(i integer) RETURNS integer LANGUAGE plpgsql STRICT AS $$BEGIN RETURN i*2; END$$"
+    },
+    {
+      "id": "track",
+      "sql": "SET track_functions = 'pl'"
+    },
+    {
+      "id": "pre",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_function_counters('funcstat.inner_fn(integer)'::regprocedure)"
+    },
+    {
+      "id": "after_reset",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "counts",
+      "sql": "SET track_counts = off"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT funcstat.inner_fn(2)"
+    },
+    {
+      "id": "live",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "forced",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "clear",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "cleared",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT before_call"
+    },
+    {
+      "id": "more",
+      "sql": "SELECT funcstat.inner_fn(1)"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK TO before_call"
+    },
+    {
+      "id": "rolled",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "total",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "counts2",
+      "sql": "RESET track_counts"
+    },
+    {
+      "id": "snapshot",
+      "sql": "SET stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "next",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pinned",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "reset2",
+      "sql": "SELECT pg_stat_reset_single_function_counters('funcstat.inner_fn(integer)'::regprocedure)"
+    },
+    {
+      "id": "saved",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "clear2",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "checked",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "original",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "replace",
+      "sql": "CREATE OR REPLACE FUNCTION funcstat.inner_fn(i integer) RETURNS integer LANGUAGE plpgsql STRICT AS $$BEGIN RETURN i*2; END$$"
+    },
+    {
+      "id": "replace_counts",
+      "sql": "SELECT pg_stat_get_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS total,pg_stat_get_xact_function_calls('funcstat.inner_fn(integer)'::regprocedure) AS pending,pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "fail",
+      "sql": "CREATE FUNCTION funcstat.fail_fn() RETURNS integer LANGUAGE plpgsql AS $$BEGIN PERFORM funcstat.inner_fn(1); RAISE EXCEPTION 'failure'; END$$"
+    },
+    {
+      "id": "error",
+      "sql": "SELECT funcstat.fail_fn()"
+    },
+    {
+      "id": "force2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "failed",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP FUNCTION funcstat.inner_fn(integer),funcstat.fail_fn()"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA funcstat"
+    },
+    {
+      "id": "restore",
+      "sql": "RESET track_functions"
+    }
+  ]
+}

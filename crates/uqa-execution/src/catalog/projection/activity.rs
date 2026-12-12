@@ -6,13 +6,14 @@
 
 //! `pg_stat_get_activity` and its session and transport views share one permission-filtered status record.
 
+use super::helpers::rows::timestamp;
 use crate::catalog::{
     activity::{BackendActivity, ClientConnection, ClientPeer},
     context::CatalogContext,
     CatalogReadView,
 };
 use std::collections::HashMap;
-use uqa_core::{catalog_role::PredefinedRole, TemporalValue, Value};
+use uqa_core::{catalog_role::PredefinedRole, Value};
 use uqa_sql::{
     catalog::{
         backend_activity::{ActivityView, Field, ViewColumn, ALL_FIELDS},
@@ -27,12 +28,6 @@ struct Status {
     backend: BackendActivity,
     details: bool,
     wait: Option<BackendWait>,
-}
-
-fn timestamp(micros: i64) -> Value {
-    Value::Temporal(TemporalValue::TimestampTz {
-        postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,
-    })
 }
 
 fn text(value: &str) -> Value {

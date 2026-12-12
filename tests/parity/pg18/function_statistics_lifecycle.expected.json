@@ -1,0 +1,1078 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA funcstat",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION funcstat.inner_fn(i integer) RETURNS integer LANGUAGE plpgsql STRICT AS $$BEGIN RETURN i*2; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    },
+    {
+      "sql": "SET track_functions = 'pl'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "track"
+    },
+    {
+      "sql": "CREATE TEMP TABLE saved AS SELECT 'funcstat.inner_fn(integer)'::regprocedure::oid AS id",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save"
+    },
+    {
+      "sql": "SELECT funcstat.inner_fn(2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "inner_fn"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "force"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "DROP FUNCTION funcstat.inner_fn(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "during"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "hidden"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "CREATE OR REPLACE FUNCTION funcstat.inner_fn(i integer) RETURNS integer LANGUAGE plpgsql STRICT AS $$BEGIN RETURN i*2; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replace"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "replaced"
+    },
+    {
+      "sql": "ALTER FUNCTION funcstat.inner_fn(integer) RENAME TO renamed",
+      "command_tags": [
+        "ALTER FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "renamed",
+              "1",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "renamed"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "b2"
+    },
+    {
+      "sql": "SELECT funcstat.renamed(11)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "renamed"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "22"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "next"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_calls"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "force2"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "committed"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "b3"
+    },
+    {
+      "sql": "DROP FUNCTION funcstat.renamed(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop2"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "during2"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit2"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "gone"
+    },
+    {
+      "sql": "CREATE FUNCTION funcstat.inner_fn(i integer) RETURNS integer LANGUAGE plpgsql STRICT AS $$BEGIN RETURN i*2; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recreate"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "b4"
+    },
+    {
+      "sql": "SELECT funcstat.inner_fn(2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "inner_fn"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_call"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "inner_fn",
+              "1",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_pending"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(id) AS prior, pg_stat_get_xact_function_calls(id) AS pending FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prior",
+            "pending"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "old"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_function_counters('funcstat.inner_fn(integer)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_function_counters"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "inner_fn",
+              "1",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_pending"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "force3"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "c4"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "inner_fn",
+              "1",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "published"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "b5"
+    },
+    {
+      "sql": "SET stats_fetch_consistency='snapshot'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "snap"
+    },
+    {
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pinned"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "none"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls(0::oid) IS NULL AS empty",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "empty"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pinned"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pinned"
+    },
+    {
+      "sql": "SET stats_fetch_consistency='cache'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cache"
+    },
+    {
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pinned"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleared"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "c5"
+    },
+    {
+      "sql": "DROP FUNCTION funcstat.inner_fn(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop3"
+    },
+    {
+      "sql": "DROP TABLE saved",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "forget"
+    },
+    {
+      "sql": "DROP SCHEMA funcstat",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean"
+    }
+  ]
+}

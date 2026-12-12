@@ -17,6 +17,7 @@ use uqa_execution::routines::{
     },
     TriggerRoutineContext,
 };
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
     ast::FunctionBinding,
@@ -29,6 +30,22 @@ impl RoutineInvocationState for crate::roles::RoutineSessionStateGuard<'_> {
     }
 }
 impl RoutineInvocationSession for Engine {
+    fn function_statistics(
+        &self,
+    ) -> Option<(
+        uqa_execution::cumulative::StatisticsView<'_>,
+        uqa_sql::semantics::parameters::statistics::FunctionTracking,
+    )> {
+        use uqa_sql::semantics::parameters::statistics::FunctionTracking;
+        let tracking = self.session.function_tracking();
+        (tracking != FunctionTracking::None).then(|| {
+            (
+                self.session.statistics_view(&self.statistics.cumulative),
+                tracking,
+            )
+        })
+    }
+
     fn plpgsql_body(
         &self,
         function: &SQLUserFunction,
@@ -73,7 +90,7 @@ impl RoutineInvocationSession for Engine {
         Engine::set_configured_parameter(self, name, value)
     }
     fn plpgsql_variable_conflict(&self) -> uqa_sql::plpgsql::VariableConflict {
-        self.load_language("plpgsql");
+        self.load_language(&RoutineLanguage::PLpgSQL);
         uqa_sql::plpgsql::VariableConflict::from_name(
             &self.session.setting("plpgsql.variable_conflict"),
         )

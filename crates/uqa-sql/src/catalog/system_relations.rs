@@ -293,8 +293,11 @@ impl SystemRelation {
 
     const fn statistics_view_sources(self) -> &'static [Self] {
         use SystemRelation::Projected as P;
-        use VirtualRelation::{PgAttribute, PgClass, PgNamespace};
+        use VirtualRelation::{PgAttribute, PgClass, PgNamespace, PgProc};
         match self {
+            P(VirtualRelation::PgStatUserFunctions | VirtualRelation::PgStatXactUserFunctions) => {
+                &[P(PgProc), P(PgNamespace)]
+            }
             P(VirtualRelation::PgStatsExt) => &[
                 P(VirtualRelation::PgStatisticExt),
                 P(PgClass),

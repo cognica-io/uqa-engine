@@ -15,6 +15,7 @@ use crate::catalog::{CatalogReadView, RelationNameResolution};
 use uqa_core::Value;
 use uqa_sql::ast::RoleAttribute;
 use uqa_sql::ast::RoutineACLEntry;
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::catalog::languages::SQL_LANGUAGE;
 use uqa_sql::catalog::roles::{identity::RoleSubject, RoleIdentity, RoleReference};
 use uqa_sql::registry::registered_names;
@@ -131,10 +132,10 @@ pub fn build_info_routines(
         }
         let (routine_schema, routine_name) = split_schema_name(&def.name)?;
         let catalog_oid = user_routine_catalog_oid(&function)?;
-        let (routine_body, external_language) = if def.language == "sql" {
+        let (routine_body, external_language) = if def.language == RoutineLanguage::SQL {
             ("SQL", "SQL".to_string())
         } else {
-            ("EXTERNAL", def.language.to_ascii_uppercase())
+            ("EXTERNAL", def.language.as_str().to_ascii_uppercase())
         };
         // `prosrc` of a SQL-standard body is empty; its parsed statements are `prosqlbody`.
         let definition = if owner_usage {

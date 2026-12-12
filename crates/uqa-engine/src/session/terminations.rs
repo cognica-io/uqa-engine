@@ -139,6 +139,9 @@ impl Engine {
                 CancellationReason::IdleInTransactionSessionTimeout,
             )
         } else {
+            self.session
+                .cumulative
+                .report_idle(&self.statistics.cumulative);
             *self.runtime.terminations.scheduled.transaction.lock() = None;
             (
                 "idle_session_timeout",

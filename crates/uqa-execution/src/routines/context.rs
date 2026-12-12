@@ -7,6 +7,7 @@
 use super::transaction::RoutineSessionId;
 use crate::query::runtime::QueryRuntimeView;
 use uqa_core::Value;
+use uqa_sql::catalog::languages::RoutineLanguage;
 use uqa_sql::{
     assignment::routines::RoutineValueContext,
     ast::{ColumnType, Expr, FetchCursorStmt, Statement},
@@ -147,7 +148,7 @@ pub trait RoutineStatements {
     }
     fn assertions_enabled(&self) -> bool;
     /// Load the library of a procedural language into the session, as its call handler does on first use.
-    fn load_language_library(&self, language: &str);
+    fn load_language_library(&self, language: &RoutineLanguage);
     /// Run `analyze` with the routines and the catalog, namespace and transition relations that a statement the routine runs now is analyzed with.
     fn with_statement_scope(&self, analyze: StatementScopeOperation<'_>) -> Result<(), SQLError>;
     fn with_statement_scope_with_control(

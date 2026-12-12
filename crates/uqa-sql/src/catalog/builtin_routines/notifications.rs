@@ -16,14 +16,32 @@ pub enum BackendFunction {
     CurrentPID,
     BlockingPIDs,
     ClearStatisticsSnapshot,
+    ForceStatisticsFlush,
+    StatisticsSnapshotTimestamp,
+    ResetFunctionCounters,
+    FunctionCalls,
+    FunctionTotalTime,
+    FunctionSelfTime,
+    TransactionFunctionCalls,
+    TransactionFunctionTotalTime,
+    TransactionFunctionSelfTime,
     NUMAAvailable,
 }
 
 impl BackendFunction {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 13] = [
         Self::CurrentPID,
         Self::BlockingPIDs,
         Self::ClearStatisticsSnapshot,
+        Self::ForceStatisticsFlush,
+        Self::StatisticsSnapshotTimestamp,
+        Self::ResetFunctionCounters,
+        Self::FunctionCalls,
+        Self::FunctionTotalTime,
+        Self::FunctionSelfTime,
+        Self::TransactionFunctionCalls,
+        Self::TransactionFunctionTotalTime,
+        Self::TransactionFunctionSelfTime,
         Self::NUMAAvailable,
     ];
 
@@ -32,6 +50,81 @@ impl BackendFunction {
             Self::CurrentPID => CURRENT_PID,
             Self::BlockingPIDs => BLOCKING_PIDS,
             Self::ClearStatisticsSnapshot => CLEAR_STATISTICS_SNAPSHOT,
+            Self::ForceStatisticsFlush => {
+                statistics_entry(2137, "pg_stat_force_next_flush", false, "v", "r", 2278, &[])
+            }
+            Self::StatisticsSnapshotTimestamp => statistics_entry(
+                3788,
+                "pg_stat_get_snapshot_timestamp",
+                true,
+                "s",
+                "r",
+                1184,
+                &[],
+            ),
+            Self::ResetFunctionCounters => statistics_entry(
+                3777,
+                "pg_stat_reset_single_function_counters",
+                true,
+                "v",
+                "s",
+                2278,
+                &[26],
+            ),
+            Self::FunctionCalls => statistics_entry(
+                2978,
+                "pg_stat_get_function_calls",
+                true,
+                "s",
+                "r",
+                20,
+                &[26],
+            ),
+            Self::FunctionTotalTime => statistics_entry(
+                2979,
+                "pg_stat_get_function_total_time",
+                true,
+                "s",
+                "r",
+                701,
+                &[26],
+            ),
+            Self::FunctionSelfTime => statistics_entry(
+                2980,
+                "pg_stat_get_function_self_time",
+                true,
+                "s",
+                "r",
+                701,
+                &[26],
+            ),
+            Self::TransactionFunctionCalls => statistics_entry(
+                3046,
+                "pg_stat_get_xact_function_calls",
+                true,
+                "v",
+                "r",
+                20,
+                &[26],
+            ),
+            Self::TransactionFunctionTotalTime => statistics_entry(
+                3047,
+                "pg_stat_get_xact_function_total_time",
+                true,
+                "v",
+                "r",
+                701,
+                &[26],
+            ),
+            Self::TransactionFunctionSelfTime => statistics_entry(
+                3048,
+                "pg_stat_get_xact_function_self_time",
+                true,
+                "v",
+                "r",
+                701,
+                &[26],
+            ),
             Self::NUMAAvailable => NUMA_AVAILABLE,
         }
     }
@@ -92,21 +185,34 @@ const NUMA_AVAILABLE: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
     argument_defaults: None,
     source: "pg_numa_available",
 };
-const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
-    oid: 2230,
-    name: "pg_stat_clear_snapshot",
-    kind: "f",
-    strict: false,
-    volatility: "v",
-    parallel: "r",
-    leakproof: false,
-    return_type: 2278,
-    argument_types: &[],
-    argument_names: &[],
-    default_arguments: 0,
-    argument_defaults: None,
-    source: "pg_stat_clear_snapshot",
-};
+const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry =
+    statistics_entry(2230, "pg_stat_clear_snapshot", false, "v", "r", 2278, &[]);
+
+const fn statistics_entry(
+    oid: i64,
+    name: &'static str,
+    strict: bool,
+    volatility: &'static str,
+    parallel: &'static str,
+    return_type: i64,
+    argument_types: &'static [i64],
+) -> BuiltinRoutineCatalogEntry {
+    BuiltinRoutineCatalogEntry {
+        oid,
+        name,
+        kind: "f",
+        strict,
+        volatility,
+        parallel,
+        leakproof: false,
+        return_type,
+        argument_types,
+        argument_names: &[],
+        default_arguments: 0,
+        argument_defaults: None,
+        source: name,
+    }
+}
 
 catalog_routines! {
     CatalogRecord::WaitEvents.entry(),
@@ -125,6 +231,15 @@ catalog_routines! {
     CURRENT_PID,
     BLOCKING_PIDS,
     CLEAR_STATISTICS_SNAPSHOT,
+    BackendFunction::ForceStatisticsFlush.entry(),
+    BackendFunction::StatisticsSnapshotTimestamp.entry(),
+    BackendFunction::ResetFunctionCounters.entry(),
+    BackendFunction::FunctionCalls.entry(),
+    BackendFunction::FunctionTotalTime.entry(),
+    BackendFunction::FunctionSelfTime.entry(),
+    BackendFunction::TransactionFunctionCalls.entry(),
+    BackendFunction::TransactionFunctionTotalTime.entry(),
+    BackendFunction::TransactionFunctionSelfTime.entry(),
     NUMA_AVAILABLE,
     BuiltinRoutineCatalogEntry {
         oid: 3035,

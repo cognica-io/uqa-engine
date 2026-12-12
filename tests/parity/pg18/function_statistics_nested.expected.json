@@ -1,0 +1,552 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA funcstat",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION funcstat.recurse(n integer) RETURNS integer LANGUAGE plpgsql AS $$BEGIN IF n<=1 THEN RETURN 1; END IF; RETURN n*funcstat.recurse(n-1); END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "CREATE TABLE funcstat.dst (n int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_table"
+    },
+    {
+      "sql": "CREATE FUNCTION funcstat.fill() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW.n=funcstat.recurse(NEW.n); RETURN NEW; END$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "handler"
+    },
+    {
+      "sql": "CREATE TRIGGER fill BEFORE INSERT ON funcstat.dst FOR EACH ROW EXECUTE FUNCTION funcstat.fill()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trigger"
+    },
+    {
+      "sql": "CREATE PROCEDURE funcstat.run(n integer) LANGUAGE plpgsql AS $$BEGIN INSERT INTO funcstat.dst VALUES(n); END$$",
+      "command_tags": [
+        "CREATE PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "proc"
+    },
+    {
+      "sql": "CREATE FUNCTION funcstat.inline_fn(i integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1+1'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inline"
+    },
+    {
+      "sql": "SET track_functions='none'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "off"
+    },
+    {
+      "sql": "CALL funcstat.run(3)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "off_counts"
+    },
+    {
+      "sql": "SET track_functions='all'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "all"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "CALL funcstat.run(4)",
+      "command_tags": [
+        "CALL"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "more"
+    },
+    {
+      "sql": "SELECT n,funcstat.inline_fn(n) AS v FROM funcstat.dst ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "6",
+              "7"
+            ],
+            [
+              "24",
+              "25"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "select"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "fill",
+              "1",
+              "t",
+              "t"
+            ],
+            [
+              "recurse",
+              "4",
+              "t",
+              "t"
+            ],
+            [
+              "run",
+              "1",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pending"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time=self_time AS one_interval FROM pg_catalog.pg_stat_xact_user_functions WHERE schemaname='funcstat' AND funcname='recurse'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "one_interval"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "recurse",
+              "4",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "recursion"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "request"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "final"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "fill",
+              "1",
+              "t",
+              "t"
+            ],
+            [
+              "recurse",
+              "4",
+              "t",
+              "t"
+            ],
+            [
+              "run",
+              "1",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcname",
+            "calls",
+            "inclusive",
+            "nonnegative"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "all_tx"
+    },
+    {
+      "sql": "DROP TABLE funcstat.dst",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "forget"
+    },
+    {
+      "sql": "DROP PROCEDURE funcstat.run(integer)",
+      "command_tags": [
+        "DROP PROCEDURE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP FUNCTION funcstat.recurse(integer),funcstat.fill(),funcstat.inline_fn(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "DROP SCHEMA funcstat",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove"
+    }
+  ]
+}

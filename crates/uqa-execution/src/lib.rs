@@ -178,6 +178,7 @@ pub mod routines;
 pub mod schema;
 
 pub mod copy;
+pub mod cumulative;
 
 pub mod maintenance;
 
