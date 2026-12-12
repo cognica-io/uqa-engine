@@ -419,6 +419,14 @@ Use `pg_catalog.pg_config` to inspect the build and installation. The `VERSION` 
 
 File contents can contain credentials. Access starts with the catalog owner. Granting `EXECUTE` on a function lets a role read its records directly, even without `SELECT` on the view. A query through a view requires both privileges. Membership in `pg_read_all_settings` alone grants neither privilege. Missing privileges produce `42501`.
 
+```sql execute
+SELECT name, setting FROM pg_catalog.pg_config ORDER BY name;
+SELECT sourcefile, sourceline, name, setting, applied, error
+FROM pg_catalog.pg_file_settings ORDER BY seqno;
+SELECT file_name, line_number, error
+FROM pg_catalog.pg_hba_file_rules WHERE error IS NOT NULL;
+SELECT map_name, sys_name, pg_username
+FROM pg_catalog.pg_ident_file_mappings ORDER BY map_number;
 ```
 
 ## SQL cursors

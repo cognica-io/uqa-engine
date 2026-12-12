@@ -516,5 +516,33 @@
       ],
       []
     ]
+  },
+  {
+    "files": {
+      "pg_hba.conf": "local all all trust\nhost all all all radius radiusservers=127.0.0.1 radiusports=0\nhost all all all radius radiusservers=127.0.0.1 radiusports=1\nhost all all all radius radiusports=0 unrecognized=1\nhost all all all radius unrecognized=1 radiusports=0\nhost all all all radius radiusports=0 radiusservers=127.0.0.1 radiusports=2 radiussecrets=s\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusports=\"1,2\"\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=\"x,y\" radiusports=\"1,2\"\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=\"x,y\" radiusidentifiers=\"a,b\"\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusidentifiers=\"a,b\" radiusports=\"1,2\"\nhost all all all radius radiusports=\"12,\"\nhost all all all radius radiussecrets=\"x,\"\nhost all all all radius radiusservers=\"127.0.0.1,\" radiussecrets=x\nhost all all all radius radiusidentifiers=\"id,\"\nhost all all all radius radiussecrets= radiusports=0\nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusports= \nhost all all all radius radiusservers=127.0.0.1 radiussecrets=x radiusports=\" \"\n"
+    },
+    "expected": [
+      [],
+      [
+        {"type":"local","error":null,"address":null,"netmask":null,"options":null,"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"trust","line_number":1,"rule_number":1},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":2,"rule_number":2},
+        {"type":null,"error":"authentication method \"radius\" requires argument \"radiussecrets\" to be set","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":3,"rule_number":null},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":4,"rule_number":3},
+        {"type":null,"error":"unrecognized authentication option name: \"unrecognized\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":5,"rule_number":null},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":6,"rule_number":4},
+        {"type":null,"error":"the number of RADIUS ports (2) must be 1 or the same as the number of RADIUS servers (1)","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":7,"rule_number":null},
+        {"type":null,"error":"the number of RADIUS secrets (2) must be 1 or the same as the number of RADIUS servers (1)","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":8,"rule_number":null},
+        {"type":null,"error":"the number of RADIUS secrets (2) must be 1 or the same as the number of RADIUS servers (1)","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":9,"rule_number":null},
+        {"type":null,"error":"the number of RADIUS ports (2) must be 1 or the same as the number of RADIUS servers (1)","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":10,"rule_number":null},
+        {"type":null,"error":"invalid RADIUS port number: \"12,\"","address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":11,"rule_number":null},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":12,"rule_number":5},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":13,"rule_number":6},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":14,"rule_number":7},
+        {"type":null,"error":null,"address":null,"netmask":null,"options":null,"database":null,"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":null,"auth_method":null,"line_number":15,"rule_number":8},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=x","radiusports="],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":16,"rule_number":9},
+        {"type":"host","error":null,"address":"all","netmask":null,"options":["radiusservers=127.0.0.1","radiussecrets=x","radiusports= "],"database":["all"],"file_name":"/tmp/uqa-config-fixture/data/pg_hba.conf","user_name":["all"],"auth_method":"radius","line_number":17,"rule_number":10}
+      ],
+      []
+    ]
   }
 ]

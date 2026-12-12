@@ -136,6 +136,7 @@ pub(super) fn parse(
     options: impl Iterator<Item = Token>,
 ) -> Result<Option<Vec<String>>, String> {
     let mut parsed = Options::new();
+    let mut radius = RADIUSLists::default();
     match method {
         Method::GSS | Method::SSPI => {
             parsed.insert(Key::IncludeRealm, true.to_string());
@@ -181,6 +182,12 @@ pub(super) fn parse(
                 }
                 parsed.insert(key, port.to_string());
             }
+            Key::RADIUSServers | Key::RADIUSSecrets | Key::RADIUSPorts | Key::RADIUSIdentifiers => {
+                if !radius.parse(key, value)? {
+                    return Ok(None);
+                }
+                parsed.insert(key, value.into());
+            }
             Key::LDAPURL => ldap::apply(&mut parsed, value)?,
             Key::LDAPScheme if !matches!(value, "ldap" | "ldaps") => {
                 return Err(format!("invalid ldapscheme value: \"{value}\""))
@@ -192,7 +199,7 @@ pub(super) fn parse(
     }
     match method {
         Method::LDAP => check_ldap(&parsed)?,
-        Method::RADIUS if !check_radius(&parsed)? => return Ok(None),
+        Method::RADIUS => radius.validate()?,
         Method::OAuth => {
             require(&parsed, method, Key::Scope)?;
             require(&parsed, method, Key::Issuer)?;
@@ -249,23 +256,14 @@ fn check_ldap(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-fn check_radius(options: &Options) -> Result<bool, String> {
-    use crate::semantics::parameters::identifier_list::split_identifier_list;
-    let mut servers = 0;
-    for (key, kind) in [
-        (Key::RADIUSServers, "servers"),
-        (Key::RADIUSSecrets, "secrets"),
-        (Key::RADIUSPorts, "ports"),
-        (Key::RADIUSIdentifiers, "identifiers"),
-    ] {
-        let required = matches!(key, Key::RADIUSServers | Key::RADIUSSecrets);
-        let value = if required {
-            require(options, Method::RADIUS, key)?
-        } else if let Some(value) = options.get(&key) {
-            value
-        } else {
-            continue;
-        };
+/// Token errors take precedence over missing arguments. Only the final
+/// value of each option participates in list cardinality checks.
+#[derive(Default)]
+struct RADIUSLists(BTreeMap<Key, usize>);
+
+impl RADIUSLists {
+    fn parse(&mut self, key: Key, value: &str) -> Result<bool, String> {
+        use crate::semantics::parameters::identifier_list::split_identifier_list;
         let Some(list) = split_identifier_list(value, b',') else {
             if key == Key::RADIUSPorts {
                 return Err(format!("invalid RADIUS port number: \"{value}\""));
@@ -275,21 +273,30 @@ fn check_radius(options: &Options) -> Result<bool, String> {
         if key == Key::RADIUSPorts && list.iter().any(|port| decimal_integer_prefix(port).0 == 0) {
             return Ok(false);
         }
-        let count = list.len();
-        if count == 0 {
-            if required {
+        self.0.insert(key, list.len());
+        Ok(true)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let count = |key| self.0.get(&key).copied().unwrap_or_default();
+        for key in [Key::RADIUSServers, Key::RADIUSSecrets] {
+            if count(key) == 0 {
                 return Err(required_option(Method::RADIUS, key));
             }
-            continue;
         }
-        if key == Key::RADIUSServers {
-            servers = count;
+        let servers = count(Key::RADIUSServers);
+        for (key, kind) in [
+            (Key::RADIUSSecrets, "secrets"),
+            (Key::RADIUSPorts, "ports"),
+            (Key::RADIUSIdentifiers, "identifiers"),
+        ] {
+            let entries = count(key);
+            if entries > 1 && entries != servers {
+                return Err(format!("the number of RADIUS {kind} ({entries}) must be 1 or the same as the number of RADIUS servers ({servers})"));
+            }
         }
-        if count != 1 && count != servers {
-            return Err(format!("the number of RADIUS {kind} ({count}) must be 1 or the same as the number of RADIUS servers ({servers})"));
-        }
+        Ok(())
     }
-    Ok(true)
 }
 
 enum LDAPScope {

@@ -64,12 +64,14 @@ pub(super) struct RoleSetting {
 }
 
 pub(super) fn rows(files: &ServerConfigurationFiles) -> std::io::Result<Settings> {
+    let sources = [
+        files.root(files.settings.as_deref())?,
+        files.root(files.overrides.as_deref())?,
+    ];
     let mut entries = Vec::new();
-    for path in [&files.settings, &files.overrides] {
-        if let Some(source) = files.root(path.as_deref())? {
-            if !read(files, &source, &mut entries) {
-                break;
-            }
+    for source in sources.into_iter().flatten() {
+        if !read(files, &source, &mut entries) {
+            break;
         }
     }
     let mut roles = Vec::new();

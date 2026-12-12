@@ -158,3 +158,26 @@ fn role_references_use_the_normalized_name_and_preserve_source_spelling() {
         assert_eq!(fields["error"], &Value::Null);
     }
 }
+
+#[test]
+fn a_syntax_error_in_the_settings_file_cannot_mask_a_missing_override() {
+    let mut files = ServerConfigurationFiles::default();
+    files.settings = Some("settings".into());
+    files.insert("settings", "work_mem = 'unterminated\n");
+    files.overrides = Some("overrides".into());
+    let installation = ServerInstallation::default();
+    let error = ServerConfiguration::from_files(&installation, &files)
+        .err()
+        .expect("missing overrides");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    assert!(error.to_string().contains("overrides"));
+    files.insert("overrides", "work_mem='1MB'");
+    let configuration = ServerConfiguration::from_files(&installation, &files).unwrap();
+    let records = configuration.rows(ConfigurationView::FileSettings, |_| true);
+    assert_eq!(records.indices().len(), 1);
+    assert!(records
+        .iter()
+        .next()
+        .unwrap()
+        .contains(&Value::Str("syntax error".into())));
+}
