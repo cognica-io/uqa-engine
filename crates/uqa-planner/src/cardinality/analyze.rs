@@ -15,6 +15,7 @@ use uqa_core::{
 use uqa_sql::SQLError;
 
 mod distribution;
+pub mod multivariate;
 use crate::scratch::Buffer;
 use distribution::{Distribution, ResidualHistogram};
 

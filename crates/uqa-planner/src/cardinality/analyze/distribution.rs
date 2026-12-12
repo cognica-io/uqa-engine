@@ -363,6 +363,21 @@ fn compute_avg_width(row_count: u64, counts: ColumnObservationCounts) -> Option<
     })
 }
 
+/// The finite population estimate shared by scalar and multivariate statistics.
+/// Each observed singleton contributes to the estimated unseen population.
+pub(super) fn estimate_distinct(
+    sample: f64,
+    distinct: f64,
+    singletons: f64,
+    population: f64,
+) -> f64 {
+    if population <= 0.0 {
+        return 0.0;
+    }
+    let estimate = (sample * distinct) / ((sample - singletons) + singletons * sample / population);
+    (estimate.max(distinct).min(population) + 0.5).floor()
+}
+
 fn estimate_pg_stadistinct(
     samplerows: u64,
     nulls: u64,
@@ -383,12 +398,7 @@ fn estimate_pg_stadistinct(
         let d = f1 + nmultiple as f64;
         let n = samplerows.saturating_sub(nulls) as f64;
         let cap_n = totalrows * (1.0 - stanullfrac);
-        let est = if cap_n > 0.0 {
-            (n * d) / ((n - f1) + f1 * n / cap_n)
-        } else {
-            0.0
-        };
-        (est.clamp(d, cap_n) + 0.5).floor()
+        estimate_distinct(n, d, f1, cap_n)
     };
     if stadistinct > 0.1 * totalrows {
         stadistinct = -(stadistinct / totalrows);
