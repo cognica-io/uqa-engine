@@ -44,10 +44,10 @@ fn null_groups_and_common_frequencies_use_the_full_sample() {
     assert_eq!(
         items,
         vec![
-            (&Int(1), 0.375, 0.140625),
+            (&Int(1), 0.375, 0.140_625),
             (&Int(2), 0.25, 0.0625),
             (&Null, 0.25, 0.0625),
-            (&Int(3), 0.125, 0.015625)
+            (&Int(3), 0.125, 0.015_625)
         ]
     );
 }
@@ -94,9 +94,9 @@ fn expression_attributes_follow_the_catalog_order_and_count_all_subsets() {
     );
     assert!(result.dependencies.is_empty());
     assert_eq!(result.common.len(), 3);
-    assert_eq!(result.common[0].base_frequency, 0.052734375);
+    assert_eq!(result.common[0].base_frequency, 0.052_734_375);
     assert_eq!(expressions[result.common[1].row], Value::Str("two".into()));
-    assert_eq!(result.common[2].base_frequency, 0.0078125);
+    assert_eq!(result.common[2].base_frequency, 0.007_812_5);
 }
 
 #[test]
