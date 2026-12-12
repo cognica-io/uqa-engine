@@ -143,10 +143,10 @@ impl SequenceValueContext<'_> {
             ValueAccess::Current => None,
         };
         Ok(NextvalTarget {
-            observation,
             name,
             relation,
             object_id,
+            observation,
             state,
             temporary,
         })
