@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA rowstat"
+    },
+    {
+      "id": "defs",
+      "sql": "CREATE TABLE rowstat.initial (id integer)"
+    },
+    {
+      "id": "keep",
+      "sql": "CREATE TABLE rowstat.previous (id oid)"
+    },
+    {
+      "id": "ids",
+      "sql": "INSERT INTO rowstat.previous SELECT 'rowstat.initial'::regclass"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO rowstat.initial VALUES (1),(2)"
+    },
+    {
+      "id": "publish",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "initial",
+      "sql": "SELECT pg_stat_get_tuples_inserted(id) FROM rowstat.previous"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE rowstat.initial RENAME TO renamed"
+    },
+    {
+      "id": "renamed",
+      "sql": "SELECT pg_stat_get_tuples_inserted('rowstat.renamed'::regclass)"
+    },
+    {
+      "id": "txn",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "write",
+      "sql": "INSERT INTO rowstat.renamed VALUES (3)"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE rowstat.renamed"
+    },
+    {
+      "id": "during",
+      "sql": "SELECT pg_stat_get_tuples_inserted(id),pg_stat_get_xact_tuples_inserted(id) FROM rowstat.previous"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "report",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_stat_get_tuples_inserted(id),pg_stat_get_dead_tuples(id) FROM rowstat.previous"
+    },
+    {
+      "id": "drop2",
+      "sql": "DROP TABLE rowstat.renamed"
+    },
+    {
+      "id": "dropped",
+      "sql": "SELECT pg_stat_get_tuples_inserted(id) FROM rowstat.previous"
+    },
+    {
+      "id": "recreate",
+      "sql": "CREATE TABLE rowstat.renamed (id integer)"
+    },
+    {
+      "id": "new",
+      "sql": "SELECT pg_stat_get_tuples_inserted('rowstat.renamed'::regclass)"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA rowstat CASCADE"
+    }
+  ]
+}

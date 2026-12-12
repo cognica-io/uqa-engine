@@ -54,6 +54,8 @@ mod predefined_roles;
 mod regcollation;
 #[path = "catalog/relation_creation_namespaces.rs"]
 mod relation_creation_namespaces;
+#[path = "catalog/relation_statistics.rs"]
+mod relation_statistics;
 #[path = "catalog/role_settings.rs"]
 mod role_settings;
 #[path = "catalog/schema_rename.rs"]

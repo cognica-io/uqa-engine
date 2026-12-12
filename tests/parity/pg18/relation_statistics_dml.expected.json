@@ -1,0 +1,862 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA rowstat",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE rowstat.sample (id integer, v text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "SHOW track_counts",
+      "command_tags": [
+        "SHOW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "track_counts"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "on"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "track"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_tuples_inserted",
+            "pg_stat_get_tuples_updated",
+            "pg_stat_get_tuples_deleted",
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "INSERT INTO rowstat.sample VALUES (1,'x'),(2,'y'),(3,'z')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "UPDATE rowstat.sample SET v='a' WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "update"
+    },
+    {
+      "sql": "DELETE FROM rowstat.sample WHERE id=2",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "del"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_xact_tuples_inserted",
+            "pg_stat_get_xact_tuples_updated",
+            "pg_stat_get_xact_tuples_deleted"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "local"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_tuples_inserted",
+            "pg_stat_get_tuples_updated",
+            "pg_stat_get_tuples_deleted",
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "during"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "publish"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_xact_tuples_inserted",
+            "pg_stat_get_xact_tuples_updated",
+            "pg_stat_get_xact_tuples_deleted"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_tuples_inserted",
+            "pg_stat_get_tuples_updated",
+            "pg_stat_get_tuples_deleted",
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "1",
+              "0",
+              "4",
+              "0",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rolled"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "txn"
+    },
+    {
+      "sql": "INSERT INTO rowstat.sample VALUES (4,'f'),(5,'g')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "SAVEPOINT s",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save"
+    },
+    {
+      "sql": "INSERT INTO rowstat.sample VALUES (6,'h')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_saved"
+    },
+    {
+      "sql": "UPDATE rowstat.sample SET v='m' WHERE id=6",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "update_saved"
+    },
+    {
+      "sql": "DELETE FROM rowstat.sample WHERE id=4",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delete_saved"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_xact_tuples_inserted",
+            "pg_stat_get_xact_tuples_updated",
+            "pg_stat_get_xact_tuples_deleted"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "while_saved"
+    },
+    {
+      "sql": "ROLLBACK TO s",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revert"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_xact_tuples_inserted",
+            "pg_stat_get_xact_tuples_updated",
+            "pg_stat_get_xact_tuples_deleted"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_revert"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_tuples_inserted",
+            "pg_stat_get_tuples_updated",
+            "pg_stat_get_tuples_deleted",
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "1",
+              "0",
+              "4",
+              "0",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before_commit"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT s",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "report"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_tuples_inserted",
+            "pg_stat_get_tuples_updated",
+            "pg_stat_get_tuples_deleted",
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "6",
+              "2",
+              "2",
+              "2",
+              "6",
+              "2",
+              "6"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "committed"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_xact_tuples_inserted",
+            "pg_stat_get_xact_tuples_updated",
+            "pg_stat_get_xact_tuples_deleted"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleared"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_table_counters"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_tuples_inserted",
+            "pg_stat_get_tuples_updated",
+            "pg_stat_get_tuples_deleted",
+            "pg_stat_get_live_tuples",
+            "pg_stat_get_dead_tuples",
+            "pg_stat_get_mod_since_analyze",
+            "pg_stat_get_ins_since_vacuum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_state"
+    },
+    {
+      "sql": "SELECT id, v FROM rowstat.sample ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "4",
+              "f"
+            ],
+            [
+              "5",
+              "g"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "final_rows"
+    },
+    {
+      "sql": "DROP SCHEMA rowstat CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to table rowstat.sample",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "end"
+    }
+  ]
+}
