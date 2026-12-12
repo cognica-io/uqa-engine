@@ -164,7 +164,7 @@ table_sources! {
     vector_indexes: uqa_storage::vector_index::CapturedVectorIndexes,
     value_indexes: uqa_execution::catalog::index::value::CapturedValueIndexes,
     security: CapturedMemoryValue<uqa_sql::catalog::security::table_binding::CapturedTableSecurity>,
-    storage_generation: CapturedMemoryValue<[u8; 16]>,
+    storage_generation: CapturedMemoryValue<crate::state::TableGeneration>,
     fts_fields: CapturedMemoryValue<uqa_sql::catalog::table_metadata::TableMetadata<Vec<String>>>,
     columns: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::ColumnDef>>>,
     columns_declared: CapturedMemoryValue<bool>,

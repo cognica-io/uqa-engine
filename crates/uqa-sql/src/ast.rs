@@ -477,6 +477,14 @@ impl CatalogObjectName {
     }
 }
 
+/// A named or database-wide heap rewrite. Resolve the requested index in the locked table's namespace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterStmt {
+    pub relation: Option<CatalogObjectName>,
+    pub index: Option<String>,
+    pub verbose: bool,
+}
+
 /// One parser-normalized `VACUUM` option. Execution validates options before rejecting transaction blocks, then resolves relation targets, matching `PostgreSQL`'s diagnostic order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VacuumOption {
@@ -664,6 +672,7 @@ pub enum Statement {
     },
     /// `VACUUM [options] [relations]`. Execution validates options, rejects transaction blocks, then resolves targets and dispatches storage maintenance in `PostgreSQL` order.
     Vacuum(VacuumStmt),
+    Cluster(ClusterStmt),
     /// `LOCK [TABLE] [ONLY] name [IN mode MODE] [NOWAIT]`.
     LockTable(LockTableStmt),
     /// `TRUNCATE TABLE t1, t2 ...`. Wipes the listed table hierarchies unless

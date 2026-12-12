@@ -413,11 +413,11 @@ impl FixedTransactionSnapshot {
         relation: &RelationIdentity,
         live: &TableState,
     ) -> Option<Arc<TableState>> {
-        let storage_generation = live.storage_generation();
+        let row_generation = live.row_generation();
         let exact = self.table(relation);
         if exact
             .as_ref()
-            .is_some_and(|table| table.storage_generation() == storage_generation)
+            .is_some_and(|table| table.row_generation() == row_generation)
         {
             return exact;
         }
@@ -427,11 +427,11 @@ impl FixedTransactionSnapshot {
                 .tables
                 .read()
                 .values()
-                .find(|table| table.storage_generation() == storage_generation)
+                .find(|table| table.row_generation() == row_generation)
                 .cloned(),
             Self::Detached(tables) => tables
                 .values()
-                .find(|table| table.storage_generation() == storage_generation)
+                .find(|table| table.row_generation() == row_generation)
                 .cloned(),
         }
     }
@@ -632,7 +632,7 @@ struct TableDataSnapshot {
         uqa_sql::catalog::table_metadata::TableMetadata<state::BoundTableSecurity>,
         uqa_sql::catalog::security::table_binding::CapturedTableSecurity,
     >,
-    storage_generation: state::CatalogSnapshot<[u8; 16]>,
+    storage_generation: state::CatalogSnapshot<state::TableGeneration>,
     document_store: uqa_storage::memory_capture::MemoryCaptureCell<
         uqa_storage::StorageHandle<dyn DocumentStore>,
     >,
@@ -709,8 +709,8 @@ pub(crate) struct TableState {
         state::BoundTableSecurity,
         uqa_sql::catalog::security::table_binding::CapturedTableSecurity,
     >,
-    /// Durable physical-storage generation shared by every session. Schema-only changes preserve it; CREATE and TRUNCATE replace it so a fixed transaction snapshot never aliases a different physical relation lifetime.
-    storage_generation: state::CatalogCell<[u8; 16]>,
+    /// The tuple address space and the row lifetime used by fixed snapshots change together on truncation. A rewrite changes only the address space.
+    storage_generation: state::CatalogCell<state::TableGeneration>,
     pub(crate) document_store: uqa_storage::memory_capture::MemoryCaptureCell<
         uqa_storage::StorageHandle<dyn DocumentStore>,
     >,
@@ -789,7 +789,11 @@ impl TableState {
     }
 
     fn storage_generation(&self) -> [u8; 16] {
-        *self.storage_generation.read()
+        self.storage_generation.read().physical
+    }
+
+    fn row_generation(&self) -> [u8; 16] {
+        self.storage_generation.read().rows
     }
 
     fn object_id(&self) -> [u8; 16] {

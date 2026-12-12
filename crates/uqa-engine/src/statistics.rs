@@ -19,7 +19,7 @@ use std::sync::{mpsc, Arc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
-use uqa_storage::StorageBackendResult;
+use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 use crate::{Engine, TableState};
 
@@ -106,6 +106,41 @@ pub(crate) fn now_ms() -> u64 {
 }
 
 impl Engine {
+    pub(crate) fn measured_relation_size(
+        &self,
+        table: &str,
+    ) -> Result<Option<MaintenanceState>, uqa_sql::SQLError> {
+        let failure =
+            |error| uqa_execution::storage_errors::storage_error("read relation sample", &error);
+        let Some(name) = self.try_resolve_query_table_name(table).map_err(failure)? else {
+            return Ok(None);
+        };
+        let Some(state) = self.try_query_table(&name).map_err(failure)? else {
+            return Ok(None);
+        };
+        if let Some(catalog) = self
+            .storage
+            .catalog
+            .as_deref()
+            .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
+        {
+            return MaintenanceState::load_for(catalog, &name, state.object_id())
+                .map(Some)
+                .map_err(failure);
+        }
+        let population = state.statistics_maintenance.read().clone();
+        Ok(Some(population))
+    }
+
+    pub(crate) fn heap_population_pages(
+        &self,
+        state: &TableState,
+        control: &uqa_storage::read_control::StorageReadControl,
+    ) -> StorageBackendResult<u32> {
+        u32::try_from(self.table_heap_blocks(state, control)?)
+            .map_err(|error| StorageBackendError::backend("heap relation pages", error))
+    }
+
     /// Publish a measured heap population independently of column statistics and the automatic analysis schedule.
     pub(crate) fn record_relation_population(
         &self,
@@ -114,6 +149,7 @@ impl Engine {
         rows: u64,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<()> {
+        let pages = self.heap_population_pages(state, control)?;
         let object = state.object_id();
         if let Some(catalog) = self
             .storage
@@ -122,14 +158,14 @@ impl Engine {
             .filter(|_| state.persistence != uqa_sql::ast::RelationPersistence::Temporary)
         {
             let mut maintenance = MaintenanceState::load_for(catalog, name, object)?;
-            maintenance.record_relation_rows(object, rows);
+            maintenance.record_relation_size(object, rows, pages);
             maintenance.save(catalog, name)?;
             *state.statistics_maintenance.write_with_control(control)? = maintenance;
         } else {
             state
                 .statistics_maintenance
                 .write_with_control(control)?
-                .record_relation_rows(object, rows);
+                .record_relation_size(object, rows, pages);
         }
         Ok(())
     }

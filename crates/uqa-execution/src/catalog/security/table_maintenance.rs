@@ -33,9 +33,10 @@ impl TableMaintenanceContext<'_> {
             let grants = self.authorization.roles.role_memberships();
             let security = bound.resolve(&roles).map_err(SQLError::Internal)?;
             // The engine table registry contains relations of the connected database.
-            grants
-                .current_database()
-                .is_some_and(|db| role_inherits(&roles, &grants, &current, &db.role_owner))
+            (!matches!(command, MaintenanceCommand::Cluster)
+                && grants
+                    .current_database()
+                    .is_some_and(|db| role_inherits(&roles, &grants, &current, &db.role_owner)))
                 || role_has_privilege(
                     &security,
                     &current,

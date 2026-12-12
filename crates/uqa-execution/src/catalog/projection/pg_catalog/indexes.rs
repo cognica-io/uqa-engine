@@ -34,6 +34,7 @@ pub struct CatalogIndexRelation {
     pub is_partition: bool,
     pub has_children: bool,
     pub parent_index_oid: Option<i64>,
+    pub btree_fill: Option<uqa_sql::schema::indexes::options::BTreeFillFactor>,
 }
 
 impl CatalogIndexRelation {
@@ -128,6 +129,20 @@ pub fn catalog_index_relations<'a>(
     cache::catalog_index_relations(catalog)
 }
 
+fn btree_fill(
+    row: &uqa_storage::CatalogIndexRow,
+) -> Result<Option<uqa_sql::schema::indexes::options::BTreeFillFactor>, SQLError> {
+    use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
+    stored_index_method(&row.index_type)
+        .filter(|method| method.oid == BTREE.oid)
+        .map(|_| {
+            uqa_sql::schema::indexes::options::BTreeFillFactor::from_parameters(
+                &row.parameters_json,
+            )
+        })
+        .transpose()
+}
+
 fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRelation>, SQLError> {
     let mut rows = Vec::new();
     let mut addresses = std::collections::BTreeMap::new();
@@ -204,6 +219,7 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 is_partition: parent_index_oid.is_some(),
                 has_children: parents.contains(&identity.identity.object_id),
                 parent_index_oid,
+                btree_fill: btree_fill(row)?,
                 definition,
             })
         })
@@ -284,7 +300,7 @@ pub fn build_pg_index(
             ("indisprimary", bool_value(index.primary)),
             ("indisexclusion", bool_value(false)),
             ("indimmediate", bool_value(true)),
-            ("indisclustered", bool_value(false)),
+            ("indisclustered", bool_value(index.definition.clustered)),
             ("indisvalid", bool_value(true)),
             ("indcheckxmin", bool_value(false)),
             ("indisready", bool_value(true)),

@@ -96,6 +96,7 @@ stored_enum!(AlterTableAction {
         to: required,
     },
     SetRowSecurity(value),
+    SetClusterIndex { index: optional, },
     SetPersistence {
         persistence: required,
     },

@@ -40,11 +40,12 @@ fn compile_vacuum_option_value(node: &NodeEnum) -> Result<crate::ast::VacuumOpti
     }
 }
 
-fn compile_maintenance(stmt: &pg_query::protobuf::VacuumStmt) -> Result<crate::ast::VacuumStmt> {
-    use crate::ast::{VacuumOption, VacuumStmt, VacuumTarget};
-
-    let mut options = Vec::with_capacity(stmt.options.len());
-    for node in &stmt.options {
+fn maintenance_options(
+    nodes: &[pg_query::protobuf::Node],
+) -> Result<Vec<crate::ast::VacuumOption>> {
+    use crate::ast::VacuumOption;
+    let mut options = Vec::with_capacity(nodes.len());
+    for node in nodes {
         let Some(NodeEnum::DefElem(option)) = node.node.as_ref() else {
             return Err(SQLError::Internal(
                 "VACUUM contains a malformed option".into(),
@@ -62,6 +63,21 @@ fn compile_maintenance(stmt: &pg_query::protobuf::VacuumStmt) -> Result<crate::a
         });
     }
 
+    Ok(options)
+}
+
+pub(super) fn compile_cluster(stmt: &pg_query::protobuf::ClusterStmt) -> Result<Statement> {
+    let options = maintenance_options(&stmt.params)?;
+    Ok(Statement::Cluster(crate::ast::ClusterStmt {
+        relation: stmt.relation.as_ref().map(Into::into),
+        index: (!stmt.indexname.is_empty()).then(|| stmt.indexname.clone()),
+        verbose: crate::maintenance::cluster_verbose(&options)?,
+    }))
+}
+
+fn compile_maintenance(stmt: &pg_query::protobuf::VacuumStmt) -> Result<crate::ast::VacuumStmt> {
+    use crate::ast::{VacuumStmt, VacuumTarget};
+    let options = maintenance_options(&stmt.options)?;
     let mut targets = Vec::with_capacity(stmt.rels.len());
     for node in &stmt.rels {
         let Some(NodeEnum::VacuumRelation(target)) = node.node.as_ref() else {

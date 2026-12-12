@@ -88,7 +88,7 @@ impl TableCursor {
         let key = MemoryImageKey::table(
             &self.name,
             self.table.object_id,
-            *self.table.storage_generation.get()?,
+            self.table.storage_generation.get()?.physical,
             component,
             control,
         )?;
@@ -237,7 +237,7 @@ impl TableCursor {
     fn tuple_mark(&mut self, control: &StorageReadControl) -> BackupResult<NativeImageStep> {
         let table = uqa_storage::document_store::identifiers::DocumentIdNamespace {
             object: self.table.object_id,
-            generation: *self.table.storage_generation.get()?,
+            generation: self.table.storage_generation.get()?.physical,
         };
         let Some((location, mark)) = self
             .table

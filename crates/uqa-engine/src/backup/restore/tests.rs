@@ -399,6 +399,7 @@ mod backend_memory;
 mod base_backup_progress;
 mod casts;
 mod catalog_tuple_positions;
+mod cluster_progress;
 mod collation_catalog;
 mod constraint_bindings;
 mod copy_progress;

@@ -6,6 +6,7 @@
 
 //! Clear table-owned storage state through the public Engine table API.
 
+use crate::state::HeapReplacement;
 use crate::table_storage::document_store_write_error;
 use crate::{DocId, Engine, SQLError};
 use uqa_sql::catalog::resolution::RelationKind;
@@ -77,28 +78,59 @@ impl Engine {
         self.publish_catalog_constraint_tuples()
     }
 
+    /// Publish a fresh heap address space without reusing an issued document identity.
+    pub(crate) fn replace_heap_generation(
+        &self,
+        name: &str,
+        table: &crate::TableState,
+        change: HeapReplacement,
+    ) -> uqa_storage::StorageBackendResult<()> {
+        let allocator = self.table_identifier_allocator(table)?;
+        let retain = allocator.is_durable()
+            && !matches!(
+                change,
+                HeapReplacement::Truncate {
+                    restart_identity: true
+                }
+            );
+        if retain {
+            allocator.synchronize(&mut table.next_id.write())?;
+        }
+        uqa_execution::schema::indexes::diskann::replace_table_storage(
+            &self.index_registry_context(),
+            name,
+            || {
+                self.clear_heap_retirements(table)?;
+                if let Some(catalog) = self.serialized_tuple_catalog(table) {
+                    table
+                        .document_id_namespace()
+                        .retire_serialized_tuple_end(catalog)?;
+                }
+                let catalog =
+                    self.storage.catalog.as_deref().filter(|_| {
+                        table.persistence != uqa_sql::ast::RelationPersistence::Temporary
+                    });
+                let replacement =
+                    table
+                        .storage_generation
+                        .read()
+                        .replace(catalog, table.object_id(), change)?;
+                *table.storage_generation.write() = replacement;
+                self.try_save_table_schema(name, table)
+            },
+        )?;
+        if retain {
+            self.persist_next_id(name)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn truncate_locked_table(
         &self,
         table_name: &str,
         restart_identity: bool,
     ) -> Result<(), SQLError> {
         let t = self.require_table(table_name)?;
-        let allocator = self.table_identifier_allocator(&t).map_err(|error| {
-            uqa_execution::mutation::errors::identifier_storage_error(
-                "bind TRUNCATE document allocator",
-                &error,
-            )
-        })?;
-        if allocator.is_durable() {
-            allocator
-                .synchronize(&mut t.next_id.write())
-                .map_err(|error| {
-                    uqa_execution::mutation::errors::identifier_storage_error(
-                        "retain TRUNCATE document watermark",
-                        &error,
-                    )
-                })?;
-        }
         // Snapshot the doc id set before grabbing any write locks so
         // we do not deadlock against the read guard inside the loop.
         let ids: Vec<DocId> = t
@@ -137,20 +169,10 @@ impl Engine {
             }
             self.note_row_deleted(table_name, doc_id)?;
         }
-        uqa_execution::schema::indexes::diskann::replace_table_storage(
-            &self.index_registry_context(),
+        self.replace_heap_generation(
             table_name,
-            || {
-                // Retire old rows under their original generation before selecting the new allocator namespace.
-                self.clear_heap_retirements(&t)?;
-                if let Some(catalog) = self.serialized_tuple_catalog(&t) {
-                    t.document_id_namespace()
-                        .retire_serialized_tuple_end(catalog)?;
-                }
-                let generation = crate::new_table_storage_generation()?;
-                *t.storage_generation.write() = generation;
-                self.try_save_table_schema(table_name, &t)
-            },
+            &t,
+            HeapReplacement::Truncate { restart_identity },
         )
         .map_err(|error| {
             uqa_execution::storage_errors::storage_error("replace TRUNCATE storage", &error)
@@ -171,13 +193,6 @@ impl Engine {
                     SQLError::Internal(format!("restart owned sequence `{sequence}`: {error}"))
                 })?;
             }
-        } else if allocator.is_durable() {
-            self.persist_next_id(table_name).map_err(|error| {
-                uqa_execution::mutation::errors::identifier_storage_error(
-                    "persist TRUNCATE document watermark",
-                    &error,
-                )
-            })?;
         }
         self.value_indexes_truncate(table_name, &t)?;
         self.mark_column_stats_dirty_by_count(table_name, &t, removed_count)

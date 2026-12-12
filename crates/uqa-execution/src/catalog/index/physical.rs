@@ -295,6 +295,42 @@ impl PhysicalIndexDefinitions {
             .map(|binding| binding.index.for_analysis())
     }
 
+    /// Rebuild each catalog index in relation OID order. Multiple indexes may share a physical accelerator.
+    pub fn rebuild_relation(
+        &self,
+        table: &str,
+        columns: &[ColumnDef],
+        fields: Vec<ValueIndexKey>,
+        mut rebuild: impl FnMut(&[ValueIndexKey]) -> StorageBackendResult<()>,
+        rebuilt: &mut dyn FnMut() -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
+        let mut remaining: BTreeSet<_> = fields.into_iter().collect();
+        let mut relations: Vec<_> = self.local_indexes(table).collect();
+        relations.sort_unstable_by_key(|binding| {
+            binding
+                .index
+                .definition
+                .catalog
+                .as_ref()
+                .expect("prepared index has a catalog identity")
+                .identity
+                .oid
+        });
+        for relation in relations {
+            let fields: Vec<_> = relation
+                .value_fields(columns)
+                .filter(|field| remaining.remove(field))
+                .collect();
+            rebuild(&fields)?;
+            rebuilt()?;
+        }
+        // A constraint can also require a column accelerator without a separate index relation.
+        if !remaining.is_empty() {
+            rebuild(&remaining.into_iter().collect::<Vec<_>>())?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn local_indexes<'a>(
         &'a self,
         table: &'a str,

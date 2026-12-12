@@ -597,7 +597,14 @@ fn vacuum_defers_committed_deletes_until_the_last_old_snapshot_is_released(
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn full_vacuum_keeps_rows_visible_to_a_snapshot_taken_on_another_table(#[case] provider: Provider) {
+fn heap_rewrite_keeps_rows_visible_to_a_snapshot_taken_on_another_table(
+    #[case] provider: Provider,
+    #[values(
+        "VACUUM FULL source_rows",
+        "CLUSTER source_rows USING source_rows_pkey"
+    )]
+    rewrite: &str,
+) {
     let dir = tempfile::tempdir().unwrap();
     let worker = provider.open(&dir.path().join("db"));
     worker.sql("CREATE TABLE source_rows(id int PRIMARY KEY); INSERT INTO source_rows VALUES (1),(2),(3); CREATE TABLE anchor(id int); INSERT INTO anchor VALUES (1)", &[]).unwrap();
@@ -611,7 +618,7 @@ fn full_vacuum_keeps_rows_visible_to_a_snapshot_taken_on_another_table(#[case] p
     worker
         .sql("DELETE FROM source_rows WHERE id <= 2", &[])
         .unwrap();
-    worker.sql("VACUUM FULL source_rows", &[]).unwrap();
+    worker.sql(rewrite, &[]).unwrap();
     let count = "SELECT count(*) FROM source_rows";
     assert_eq!(
         worker.sql(count, &[]).unwrap().value_at(0, 0),
@@ -622,9 +629,48 @@ fn full_vacuum_keeps_rows_visible_to_a_snapshot_taken_on_another_table(#[case] p
         Some(&Value::Int(3))
     );
     previous.sql("COMMIT", &[]).unwrap();
-    worker.sql("VACUUM FULL source_rows", &[]).unwrap();
+    worker.sql(rewrite, &[]).unwrap();
     assert_eq!(
         previous.sql(count, &[]).unwrap().value_at(0, 0),
         Some(&Value::Int(1))
+    );
+    let observer = worker.new_session().unwrap();
+    observer
+        .sql(
+            "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT id FROM anchor",
+            &[],
+        )
+        .unwrap();
+    worker.sql(rewrite, &[]).unwrap();
+    worker.sql(rewrite, &[]).unwrap();
+    assert_eq!(
+        observer.sql(count, &[]).unwrap().value_at(0, 0),
+        Some(&Value::Int(1))
+    );
+    observer.sql("COMMIT", &[]).unwrap();
+    previous
+        .sql(
+            "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT id FROM anchor",
+            &[],
+        )
+        .unwrap();
+    worker
+        .sql(
+            "TRUNCATE source_rows; INSERT INTO source_rows VALUES (4)",
+            &[],
+        )
+        .unwrap();
+    worker.sql(rewrite, &[]).unwrap();
+    assert_eq!(
+        previous.sql(count, &[]).unwrap().value_at(0, 0),
+        Some(&Value::Int(0))
+    );
+    previous.sql("COMMIT", &[]).unwrap();
+    assert_eq!(
+        previous
+            .sql("SELECT id FROM source_rows", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&Value::Int(4))
     );
 }

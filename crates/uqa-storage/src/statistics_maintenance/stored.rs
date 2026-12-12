@@ -18,7 +18,7 @@ use uqa_core::{
     memory::{Budgeted, ProductionControl},
 };
 
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 10] = [
     "object_id",
     "generation",
     "changes",
@@ -28,6 +28,7 @@ const FIELDS: [&str; 9] = [
     "analyzed_at",
     "analysis_generation",
     "relation_rows",
+    "relation_pages",
 ];
 
 impl StatisticsMaintenance {
@@ -126,6 +127,12 @@ async fn read(
             6 => state.analyzed_at = optional_number(value)?,
             7 => state.analysis_generation = optional_number(value)?,
             8 => state.relation_rows = optional_number(value)?,
+            9 => {
+                state.relation_pages = optional_number(value)?
+                    .map(u32::try_from)
+                    .transpose()
+                    .map_err(|_| JsonReadError::InvalidJson)?;
+            }
             _ => unreachable!(),
         }
     }

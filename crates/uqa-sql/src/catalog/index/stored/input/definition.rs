@@ -67,6 +67,7 @@ impl<'a> Input<'a, '_> {
                 "predicate",
                 "unique",
                 "nulls_not_distinct",
+                "clustered",
             ],
             [384, 384],
             |input, index, token| {
@@ -87,7 +88,8 @@ impl<'a> Input<'a, '_> {
                         })?);
                     }
                     7 => value.unique = boolean(token)?,
-                    _ => value.nulls_not_distinct = boolean(token)?,
+                    8 => value.nulls_not_distinct = boolean(token)?,
+                    _ => value.clustered = boolean(token)?,
                 }
                 Ok(())
             },

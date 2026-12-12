@@ -29,12 +29,24 @@ pub trait VacuumTable {
     fn statistics(&self) -> Box<dyn VacuumStatistics + '_>;
     fn documents(&self) -> VacuumDocuments<'_>;
     fn document_vectors(&self, document: &Document) -> Result<DocumentVectors, SQLError>;
-    fn clear_documents(&self) -> StorageBackendResult<()>;
+    fn replace_heap(&self, name: &str) -> StorageBackendResult<()>;
     fn clear_text_index(&self) -> StorageBackendResult<()>;
     fn vector_indexes(&self) -> VacuumVectorIndexes<'_>;
     fn clear_value_indexes(&self) -> StorageBackendResult<()>;
     fn persistence(&self) -> RelationPersistence;
-    fn mark_doc_count_dirty(&self);
+    fn restore_document(
+        &self,
+        name: &str,
+        id: DocId,
+        document: StoredDocument,
+        vectors: DocumentVectors,
+    ) -> Result<(), SQLError>;
+    fn rebuild_indexes(
+        &self,
+        name: &str,
+        rebuilt: &mut dyn FnMut() -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()>;
+    fn publish_rewrite(&self, name: &str, rows: u64) -> StorageBackendResult<()>;
 }
 pub trait VacuumRelations {
     fn require_table(&self, name: &str) -> Result<Box<dyn VacuumTable + '_>, SQLError>;
@@ -50,18 +62,12 @@ pub trait VacuumStorage {
     fn vacuum(&self) -> StorageBackendResult<()>;
     fn clear_btree_indexes(&self, table: &str) -> StorageBackendResult<()>;
 }
-pub trait VacuumRows {
-    fn restore_document(
-        &self,
-        table: &str,
-        id: DocId,
-        document: StoredDocument,
-        vectors: DocumentVectors,
-    ) -> Result<(), SQLError>;
-    fn refresh_indexes(&self, table: &str) -> StorageBackendResult<()>;
-    fn note_table_data_changed(&self);
-}
 pub trait RelationMaintenance {
+    fn cluster_target(
+        &self,
+        task: super::cluster::Task,
+        verbose: bool,
+    ) -> StorageBackendResult<Vec<super::cluster::Selection>>;
     fn vacuum_target(
         &self,
         target: &super::analyze::SelectedAnalyzeTarget,
@@ -86,7 +92,6 @@ pub trait VacuumTransactions {
 pub struct VacuumContext<'a> {
     pub relations: &'a dyn VacuumRelations,
     pub storage: &'a dyn VacuumStorage,
-    pub rows: &'a dyn VacuumRows,
     pub maintenance: &'a dyn RelationMaintenance,
     pub transactions: &'a dyn VacuumTransactions,
 }

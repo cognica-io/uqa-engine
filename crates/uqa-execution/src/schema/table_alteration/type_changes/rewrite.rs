@@ -108,7 +108,7 @@ impl TypeRewrites {
                                 error.as_ref(),
                             )
                         })?,
-                    generation: context.row_changes.storage_generation(name)?,
+                    generation: context.row_changes.row_generation(name)?,
                     rows: RewriteRows::new(&row_memory),
                 },
             });

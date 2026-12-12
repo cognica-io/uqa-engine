@@ -95,7 +95,7 @@ impl PreparedIndexRename {
             return Ok(());
         }
         for row in self.updates {
-            publication.persist_index(&row, IndexPublicationKind::Names)?;
+            publication.persist_index(&row, IndexPublicationKind::Metadata)?;
         }
         publication.publish_indexes(self.rows);
         Ok(())

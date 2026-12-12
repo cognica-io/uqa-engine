@@ -166,7 +166,7 @@ impl Engine {
             lifecycle_id: std::sync::atomic::AtomicU64::new(metadata.lifecycle_id()),
             object_id: metadata.object_id(),
             security: crate::state::TableMetadataCell::new(metadata.security()),
-            storage_generation: crate::state::CatalogCell::new(metadata.storage_generation()),
+            storage_generation: crate::state::CatalogCell::new(*metadata.storage_generation.read()),
             document_store: uqa_storage::memory_capture::MemoryCaptureCell::new(
                 document_store.into(),
             ),

@@ -18,6 +18,7 @@ fn fixture() -> StatisticsMaintenance {
         analyzed_at: Some(13),
         analysis_generation: Some(14),
         relation_rows: None,
+        relation_pages: None,
     }
 }
 
@@ -89,7 +90,7 @@ fn native_statistics_maintenance_images_match_independent_inline_bytes() {
 fn native_statistics_maintenance_images_preserve_absence_and_all_counter_bits() {
     let memory = MemoryBudget::new(0);
     let token = CancellationToken::new();
-    for mask in 0u8..32 {
+    for mask in 0u8..64 {
         let source = StatisticsMaintenance {
             object_id: (mask & 1 != 0).then_some([0; 16]),
             generation: u64::MAX,
@@ -100,6 +101,7 @@ fn native_statistics_maintenance_images_preserve_absence_and_all_counter_bits() 
             analyzed_at: (mask & 4 != 0).then_some(u64::MAX),
             analysis_generation: (mask & 8 != 0).then_some(0),
             relation_rows: (mask & 16 != 0).then_some(u64::MAX),
+            relation_pages: (mask & 32 != 0).then_some(u32::MAX),
         };
         let bytes = encode(&source, 7);
         assert_eq!(

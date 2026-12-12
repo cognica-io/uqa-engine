@@ -32,6 +32,7 @@ pub struct IndexMetadata<'a> {
     pub predicate: Option<&'a str>,
     pub unique: bool,
     pub nulls_not_distinct: bool,
+    pub clustered: bool,
 }
 
 pub fn metadata<'a>(
@@ -62,6 +63,7 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
         "predicate",
         "unique",
         "nulls_not_distinct",
+        "clustered",
     ]);
     let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
@@ -76,6 +78,7 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
             6 if value != "null" => result.predicate = Some(value),
             7 => result.unique = json::boolean(value)?,
             8 => result.nulls_not_distinct = json::boolean(value)?,
+            9 => result.clustered = json::boolean(value)?,
             _ => {}
         }
     }

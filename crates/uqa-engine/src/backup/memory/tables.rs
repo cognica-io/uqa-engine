@@ -42,7 +42,7 @@ impl ImageOwner for Properties {
         control: &'a StorageReadControl,
     ) -> StorageBackendResult<ImageReader<'a>> {
         let table = &self.0;
-        let generation = *table.storage_generation.get()?;
+        let generation = table.storage_generation.get()?.physical;
         let properties = MemoryTableProperties {
             object_id: table.object_id,
             storage_generation: generation,

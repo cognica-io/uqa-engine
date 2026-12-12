@@ -68,6 +68,10 @@ impl TableRemovalPublication for Engine {
                 Self::delete_table_stats_extensions(catalog.as_ref(), name)?;
                 if let Some(table) = &table {
                     self.clear_heap_retirements(table)?;
+                    table
+                        .storage_generation
+                        .read()
+                        .retire(Some(catalog.as_ref()), table.object_id())?;
                     if let Some(catalog) = self.serialized_tuple_catalog(table) {
                         table
                             .document_id_namespace()

@@ -81,6 +81,7 @@ impl CommandPlan {
             | Self::AnalyzeTargets(_)
             | Self::AnalyzeWithOptions { .. }
             | Self::Vacuum(_)
+            | Self::Cluster(_)
             | Self::LockTable(_)
             | Self::Truncate { .. }
             | Self::Transaction(_)

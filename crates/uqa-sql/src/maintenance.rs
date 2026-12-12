@@ -51,6 +51,7 @@ pub trait VacuumPrivileges {
 pub enum MaintenanceCommand {
     Analyze,
     Vacuum,
+    Cluster,
 }
 
 #[derive(Clone, Copy)]
@@ -77,6 +78,7 @@ impl MaintenanceCommand {
         match self {
             Self::Analyze => "analyze",
             Self::Vacuum => "vacuum",
+            Self::Cluster => "cluster",
         }
     }
 
@@ -214,6 +216,20 @@ pub(crate) fn analyze_skip_locked(options: &[VacuumOption]) -> Result<bool, SQLE
         }
     }
     Ok(skip_locked)
+}
+
+pub(crate) fn cluster_verbose(options: &[VacuumOption]) -> Result<bool, SQLError> {
+    let mut verbose = false;
+    for option in options {
+        if option.name != "verbose" {
+            return Err(vacuum_syntax_error(format!(
+                "unrecognized CLUSTER option \"{}\"",
+                option.name
+            )));
+        }
+        verbose = boolean_option(option)?;
+    }
+    Ok(verbose)
 }
 
 fn boolean_option(option: &VacuumOption) -> Result<bool, SQLError> {

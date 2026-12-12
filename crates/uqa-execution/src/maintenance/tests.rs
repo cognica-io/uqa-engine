@@ -7,7 +7,7 @@
 use super::*;
 use std::cell::{Cell, RefCell};
 use uqa_sql::ast::{VacuumOption, VacuumTarget};
-use uqa_storage::{StorageBackendResult, StoredDocument};
+use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 #[derive(Default)]
 struct Fixture {
@@ -22,7 +22,6 @@ impl Fixture {
         VacuumContext {
             relations: self,
             storage: self,
-            rows: self,
             maintenance: self,
             transactions: self,
         }
@@ -57,24 +56,14 @@ impl VacuumStorage for Fixture {
         panic!("ordinary VACUUM must not clear indexes")
     }
 }
-impl VacuumRows for Fixture {
-    fn restore_document(
-        &self,
-        _: &str,
-        _: uqa_core::DocId,
-        _: StoredDocument,
-        _: crate::mutation::publication::DocumentVectors,
-    ) -> Result<(), SQLError> {
-        panic!("ordinary VACUUM must not rewrite tuples")
-    }
-    fn refresh_indexes(&self, _: &str) -> StorageBackendResult<()> {
-        panic!("ordinary VACUUM must not rebuild indexes")
-    }
-    fn note_table_data_changed(&self) {
-        panic!("ordinary VACUUM must not publish data changes")
-    }
-}
 impl RelationMaintenance for Fixture {
+    fn cluster_target(
+        &self,
+        _: cluster::Task,
+        _: bool,
+    ) -> StorageBackendResult<Vec<cluster::Selection>> {
+        panic!("VACUUM must not cluster a relation")
+    }
     fn select_targets(
         &self,
         name: Option<&str>,

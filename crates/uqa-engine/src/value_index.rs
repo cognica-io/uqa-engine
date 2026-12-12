@@ -592,6 +592,22 @@ impl crate::Engine {
         self.refresh_value_indexes_for_build(table, None)
     }
 
+    pub(crate) fn rebuild_rewritten_indexes(
+        &self,
+        name: &str,
+        table: &TableState,
+        rebuilt: &mut dyn FnMut() -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
+        let backend = self.persistent_value_index_backend(table);
+        self.physical_index_definitions()?.rebuild_relation(
+            name,
+            &table.columns.snapshot(),
+            self.value_indexable_fields_in_state(name, table)?,
+            |fields| self.rebuild_value_indexes(name, table, fields, backend, None),
+            rebuilt,
+        )
+    }
+
     pub(crate) fn refresh_value_indexes_for_build(
         &self,
         table: &str,
@@ -661,11 +677,11 @@ impl crate::Engine {
                 .filter(|field| !persisted_fields.contains(*field))
                 .cloned()
                 .collect::<Vec<_>>();
-            self.rebuild_persistent_value_indexes(
+            self.rebuild_value_indexes(
                 &table_name,
                 &t,
                 &missing,
-                backend,
+                Some(backend),
                 selected.as_ref().map(|(key, progress)| (key, *progress)),
             )?;
             for field in desired

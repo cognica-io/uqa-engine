@@ -83,14 +83,6 @@ impl CatalogContext<'_> {
     ) -> Result<Vec<super::services::CatalogColumnStatistic>, SQLError> {
         self.counts.table_column_statistics(name)
     }
-    pub fn index_row_estimate(
-        &self,
-        table: &str,
-        identity: &[u8; 16],
-    ) -> Result<Option<u64>, SQLError> {
-        self.counts.index_row_estimate(table, identity)
-    }
-
     pub fn index_column_statistics(
         &self,
         table: &str,

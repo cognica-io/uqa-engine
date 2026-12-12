@@ -70,6 +70,8 @@ pub struct IndexDefinition {
     pub predicate: Option<Box<Expr>>,
     pub unique: bool,
     pub nulls_not_distinct: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clustered: bool,
 }
 
 impl IndexDefinition {

@@ -34,6 +34,7 @@ syntax_enum!(observe crate::ast::AlterTableAction {
     RenameConstraint { from, to },
     RenameRule { from, to },
     SetRowSecurity(value),
+    SetClusterIndex { index },
     SetPersistence { persistence },
     ChangeOwner { owner },
     SetSchema { schema },

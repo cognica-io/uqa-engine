@@ -114,6 +114,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         | Statement::AnalyzeTargets(_)
         | Statement::AnalyzeWithOptions { .. }
         | Statement::Vacuum(_)
+        | Statement::Cluster(_)
         | Statement::LockTable(_)
         | Statement::Truncate { .. }
         | Statement::Transaction(_)

@@ -85,7 +85,7 @@ fn assemble(
     let text = Budgeted::new(text, memory).into();
     let contents = TableContents {
         object_id: properties.object_id,
-        storage_generation: properties.storage_generation,
+        storage_generation: crate::state::TableGeneration::new(properties.storage_generation),
         security: metadata.security,
         documents,
         text,

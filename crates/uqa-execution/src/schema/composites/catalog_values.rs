@@ -241,7 +241,7 @@ fn indexes(
             .persist_index(
                 &row,
                 if change.rename.is_some() {
-                    crate::schema::indexes::registry::IndexPublicationKind::Names
+                    crate::schema::indexes::registry::IndexPublicationKind::Metadata
                 } else {
                     crate::schema::indexes::registry::IndexPublicationKind::Definition
                 },

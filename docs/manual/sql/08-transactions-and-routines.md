@@ -113,6 +113,14 @@ SELECT pid, relid, phase, heap_blks_total, heap_blks_scanned, heap_blks_vacuumed
 FROM pg_catalog.pg_stat_progress_vacuum;
 ```
 
+`pg_catalog.pg_stat_progress_cluster` shows the table being rewritten by `CLUSTER` or `VACUUM FULL`. The sequential scan reports heap blocks and tuples read. During a sort, `heap_tuples_written` advances as rows take their positions in the replacement heap. A sequential scan leaves `cluster_index_relid` at zero, including when the sort follows an index definition. During the rebuild, `index_rebuild_count` counts completed indexes. The row disappears when the rewrite finishes, fails or is cancelled. Other sessions see the same privilege restrictions as for COPY progress.
+
+```sql execute
+SELECT pid, relid, command, phase, heap_tuples_scanned, heap_tuples_written,
+       heap_blks_total, heap_blks_scanned, index_rebuild_count
+FROM pg_catalog.pg_stat_progress_cluster;
+```
+
 `pg_catalog.pg_stat_progress_create_index` shows the target table and current phase of an ordinary `CREATE INDEX`. During the heap scan, `blocks_total` and `blocks_done` refer to the table currently being scanned. During B-tree loading, `tuples_total` and `tuples_done` count keys admitted by the index predicate, including keys with SQL null attributes. `relid` remains the root table throughout a partitioned build. The partition total includes indirect descendants. Attaching an existing partitioned index advances the completed count once and reuses its subtree. Progress uses the observing transaction's statistics snapshot. Call `pg_stat_clear_snapshot()` to read current progress again within the same transaction.
 
 ```sql execute

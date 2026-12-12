@@ -493,9 +493,7 @@ impl Engine {
         let relation_names = sources
             .iter()
             .filter(|(_, data, metadata)| !std::sync::Arc::ptr_eq(data, metadata))
-            .map(|(relation, _, metadata)| {
-                (metadata.storage_generation(), relation.qualified_name())
-            })
+            .map(|(relation, _, metadata)| (metadata.row_generation(), relation.qualified_name()))
             .collect::<std::collections::BTreeMap<_, _>>();
         if relation_names.is_empty() {
             return Ok(std::collections::BTreeMap::new());

@@ -79,7 +79,7 @@ fn contents(control: &StorageReadControl, literal_bytes: usize) -> TableContents
         .unwrap();
     TableContents {
         object_id: [1; 16],
-        storage_generation: [2; 16],
+        storage_generation: crate::state::TableGeneration::new([2; 16]),
         security,
         documents,
         text,

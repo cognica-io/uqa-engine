@@ -85,13 +85,23 @@ pub enum IndexObservations {
 }
 
 impl AnalyzeIndex<'_> {
-    pub fn identity(&self) -> [u8; 16] {
+    fn binding(&self) -> &uqa_sql::catalog::index::IndexCatalogIdentity {
         self.definition
             .catalog
             .as_ref()
             .expect("prepared physical index identity")
-            .identity
-            .object_id
+    }
+
+    pub fn identity(&self) -> [u8; 16] {
+        self.binding().identity.object_id
+    }
+
+    /// A stored partial index can count its entries without evaluating its predicate again.
+    pub fn partial_key(&self) -> Option<&str> {
+        self.definition
+            .predicate
+            .as_ref()
+            .map(|_| self.binding().physical_key.as_str())
     }
 
     /// Count a partial index from its predicate when its access method has no stored tuple key.

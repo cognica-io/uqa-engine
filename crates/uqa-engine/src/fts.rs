@@ -328,7 +328,7 @@ impl Engine {
     }
 
     /// Replacement is one atomic inverted-index operation even when the new document has no indexed text. Skipping an empty field map would leave stale postings from the previous version; remove-then-add would expose a destructive failure window when analysis fails. Only a document known to be new has no previous version, and without indexed text it leaves the index alone.
-    fn publish_prepared_document_text(
+    pub(crate) fn publish_prepared_document_text(
         &self,
         table_name: &str,
         table: &TableState,

@@ -14,7 +14,7 @@ use uqa_execution::{
         AnalyzeTarget, SelectedAnalyzeTarget,
     },
     maintenance::{
-        RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations, VacuumRows,
+        cluster, RelationMaintenance, VacuumContext, VacuumDocuments, VacuumRelations,
         VacuumStatistics, VacuumStorage, VacuumTable, VacuumTransactions, VacuumVectorIndexes,
     },
     mutation::publication::DocumentVectors,
@@ -40,7 +40,6 @@ impl Engine {
         VacuumContext {
             relations: self,
             storage: self,
-            rows: self,
             maintenance: self,
             transactions: self,
         }
@@ -167,17 +166,11 @@ impl VacuumStatistics for SavedVacuumStatistics<'_> {
     }
     fn persist(&self, table: &str) -> StorageBackendResult<()> {
         if let Some(catalog) = self.engine.storage.catalog.as_ref() {
-            Engine::persist_column_stats(
+            Engine::persist_column_stats_rows(
                 catalog.as_ref(),
                 table,
-                &self.statistics,
                 self.table.object_id(),
-                self.statistics
-                    .values()
-                    .next()
-                    .map_or(0, |stats| stats.row_count),
-                // Statistics saved from before are no new sample.
-                None,
+                &self.statistics,
             )?;
         }
         Ok(())
@@ -212,9 +205,14 @@ impl VacuumTable for VacuumTableBinding<'_> {
     fn document_vectors(&self, document: &Document) -> Result<DocumentVectors, SQLError> {
         Engine::document_vector_values(&self.table, document)
     }
-    fn clear_documents(&self) -> StorageBackendResult<()> {
+    fn replace_heap(&self, name: &str) -> StorageBackendResult<()> {
         self.table.discard_document_count();
-        self.table.document_store.write().clear()
+        self.table.document_store.write().clear()?;
+        self.engine.replace_heap_generation(
+            name,
+            &self.table,
+            crate::state::HeapReplacement::Rewrite,
+        )
     }
     fn clear_text_index(&self) -> StorageBackendResult<()> {
         self.table.inverted_index.write().clear()
@@ -228,8 +226,47 @@ impl VacuumTable for VacuumTableBinding<'_> {
     fn persistence(&self) -> RelationPersistence {
         self.table.persistence
     }
-    fn mark_doc_count_dirty(&self) {
+    fn restore_document(
+        &self,
+        name: &str,
+        id: DocId,
+        document: StoredDocument,
+        vectors: DocumentVectors,
+    ) -> Result<(), SQLError> {
+        // The rewrite retains the logical row and its version. Value indexes are absent until the replacement heap is complete.
+        self.engine.validate_vector_values(name, &vectors)?;
+        let text = self
+            .engine
+            .prepared_document_text_fields(name, document.fields())?;
+        self.engine
+            .publish_prepared_document_text(name, &self.table, id, text, true)?;
+        let (fields, metadata) = document.into_parts();
+        let location = self.engine.allocate_tuple_location(name, &self.table)?;
+        let stored = StoredDocument::with_metadata(fields, metadata.with_tuple_location(location));
+        self.engine.put_document_version(
+            &self.table,
+            self.table.document_store.write().as_mut(),
+            id,
+            stored,
+            None,
+        )?;
+        self.engine.publish_document_vectors(name, id, vectors)?;
+        self.engine.note_row_changed(name, id)
+    }
+    fn rebuild_indexes(
+        &self,
+        name: &str,
+        rebuilt: &mut dyn FnMut() -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<()> {
+        self.engine
+            .rebuild_rewritten_indexes(name, &self.table, rebuilt)
+    }
+    fn publish_rewrite(&self, name: &str, rows: u64) -> StorageBackendResult<()> {
         self.table.discard_document_count();
+        self.engine
+            .record_rewritten_statistics(name, &self.table, rows)?;
+        self.engine.note_table_data_changed();
+        Ok(())
     }
 }
 impl VacuumStorage for Engine {
@@ -260,31 +297,34 @@ impl VacuumStorage for Engine {
         Ok(())
     }
 }
-impl VacuumRows for Engine {
-    fn restore_document(
-        &self,
-        table: &str,
-        id: DocId,
-        document: StoredDocument,
-        vectors: DocumentVectors,
-    ) -> Result<(), SQLError> {
-        self.add_prepared_stored_document_with_vector_values_inner(
-            table,
-            id,
-            document.into(),
-            vectors,
-            uqa_execution::mutation::publication::InsertedIdentity::Vacant,
-            true,
-        )
-    }
-    fn refresh_indexes(&self, table: &str) -> StorageBackendResult<()> {
-        self.refresh_value_indexes_for_table(table)
-    }
-    fn note_table_data_changed(&self) {
-        Engine::note_table_data_changed(self);
-    }
-}
 impl RelationMaintenance for Engine {
+    fn cluster_target(
+        &self,
+        task: cluster::Task,
+        verbose: bool,
+    ) -> StorageBackendResult<Vec<cluster::Selection>> {
+        let in_block = self.transaction_depth() != 0;
+        self.with_storage_maintenance_scope(|engine| {
+            let context = engine.index_registry_context();
+            let plan = cluster::prepare(
+                &context,
+                &engine.analyze_execution_context(true),
+                &engine.table_maintenance_context().authorization,
+                task,
+                in_block,
+            )
+            .map_err(|error| {
+                uqa_execution::storage_errors::catalog_read_error("select CLUSTER target", error)
+            })?;
+            match plan {
+                cluster::Plan::Batch(tasks) => Ok(tasks),
+                cluster::Plan::Rewrite(index) => {
+                    engine.cluster_heap(&index, verbose)?;
+                    Ok(Vec::new())
+                }
+            }
+        })
+    }
     fn vacuum_target(
         &self,
         target: &SelectedAnalyzeTarget,

@@ -402,6 +402,7 @@ pub fn prepare_index_definition(
         predicate: c.predicate.clone(),
         unique: c.unique,
         nulls_not_distinct: c.nulls_not_distinct,
+        clustered: false,
     })
 }
 

@@ -236,7 +236,12 @@ impl Engine {
         let maps_integer_keys = Self::restored_key_mapping(catalog, &columns, schema.object_id)?;
         let contents = crate::state::TableContents {
             object_id: schema.object_id,
-            storage_generation: schema.storage_generation,
+            storage_generation: crate::state::TableGeneration::from_catalog(
+                schema.storage_generation,
+                catalog
+                    .get_metadata(&crate::state::TableGeneration::key(schema.object_id))?
+                    .as_deref(),
+            )?,
             security: uqa_sql::catalog::table_metadata::TableMetadata::new(security),
             documents: docs.into(),
             text: inv.into(),

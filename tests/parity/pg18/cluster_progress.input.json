@@ -1,0 +1,452 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_progress_cluster LIMIT 0"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT * FROM pg_stat_progress_cluster LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_stat_progress_cluster'::regclass"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_stat_progress_cluster'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_cluster'::regclass,false) AS definition"
+    },
+    {
+      "id": "owner",
+      "sql": "SELECT c.relowner=(SELECT c2.relowner FROM pg_class c2 WHERE c2.oid='pg_catalog.pg_class'::regclass) AS owned_by_bootstrap,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_class c WHERE c.oid='pg_catalog.pg_stat_progress_cluster'::regclass"
+    },
+    {
+      "id": "idle",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_cluster WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "idle_record",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_get_progress_info('cLuStEr') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA cluster_shadow"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE VIEW cluster_shadow.pg_stat_progress_cluster AS SELECT 'shadow'::text AS source"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION cluster_shadow.pg_stat_get_progress_info(text) RETURNS text LANGUAGE sql AS $$SELECT 'shadow'::text$$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET LOCAL search_path=cluster_shadow,pg_catalog"
+    },
+    {
+      "id": "short_name",
+      "sql": "SELECT source FROM pg_stat_progress_cluster"
+    },
+    {
+      "id": "shadowed",
+      "sql": "SELECT count(*) AS found FROM pg_catalog.pg_stat_progress_cluster WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "resolved_view",
+      "sql": "SELECT pg_catalog.pg_get_viewdef('pg_catalog.pg_stat_progress_cluster'::regclass,false) AS definition"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "progress_classes",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.reltype,t.typarray,c.relnatts,has_table_privilege('pg_read_all_data',c.oid,'SELECT') AS reader,has_table_privilege('pg_read_all_data',c.oid,'UPDATE') AS writer FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_progress_analyze','pg_stat_progress_basebackup','pg_stat_progress_cluster','pg_stat_progress_copy','pg_stat_progress_create_index','pg_stat_progress_vacuum') AND c.relnamespace='pg_catalog'::regnamespace ORDER BY c.oid"
+    },
+    {
+      "id": "progress_columns",
+      "sql": "SELECT c.oid,a.attnum,a.attname,a.atttypid,a.attlen,a.atttypmod,a.attnotnull,a.attcollation FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid WHERE c.relname IN ('pg_stat_progress_analyze','pg_stat_progress_basebackup','pg_stat_progress_cluster','pg_stat_progress_copy','pg_stat_progress_create_index','pg_stat_progress_vacuum') AND c.relnamespace='pg_catalog'::regnamespace AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT 'pg_stat_progress_analyze'::regclass='pg_catalog.pg_stat_progress_analyze'::regclass AS pg_stat_progress_analyze, 'pg_stat_progress_basebackup'::regclass='pg_catalog.pg_stat_progress_basebackup'::regclass AS pg_stat_progress_basebackup, 'pg_stat_progress_cluster'::regclass='pg_catalog.pg_stat_progress_cluster'::regclass AS pg_stat_progress_cluster, 'pg_stat_progress_copy'::regclass='pg_catalog.pg_stat_progress_copy'::regclass AS pg_stat_progress_copy, 'pg_stat_progress_create_index'::regclass='pg_catalog.pg_stat_progress_create_index'::regclass AS pg_stat_progress_create_index, 'pg_stat_progress_vacuum'::regclass='pg_catalog.pg_stat_progress_vacuum'::regclass AS pg_stat_progress_vacuum"
+    },
+    {
+      "id": "create_table",
+      "sql": "CREATE TABLE rewritten(k integer PRIMARY KEY,v integer)"
+    },
+    {
+      "id": "data",
+      "sql": "INSERT INTO rewritten VALUES (3,33),(1,11),(2,22)"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION observe_rewrite(i integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ DECLARE r record; slots record; BEGIN PERFORM pg_catalog.pg_stat_clear_snapshot(); SELECT * INTO r FROM pg_catalog.pg_stat_progress_cluster WHERE pid=pg_backend_pid(); IF FOUND THEN SELECT * INTO slots FROM pg_catalog.pg_stat_get_progress_info('CLUSTER') WHERE pid=pg_backend_pid(); RAISE NOTICE '%|%|%|%|%|%|%|%|%',slots.relid=r.relid,slots.param1,slots.param2,slots.param3,slots.param4,slots.param5,slots.param6,slots.param7,slots.param8; RAISE NOTICE '%|%|%|%|%|%|%|%|%',r.command,r.phase,r.relid='public.rewritten'::regclass,r.cluster_index_relid,r.heap_tuples_scanned,r.heap_tuples_written,r.heap_blks_total,r.heap_blks_scanned,r.index_rebuild_count; END IF; RETURN i; END $$"
+    },
+    {
+      "id": "expression",
+      "sql": "CREATE INDEX second_key ON rewritten(observe_rewrite(v))"
+    },
+    {
+      "id": "no_previous",
+      "sql": "CLUSTER rewritten"
+    },
+    {
+      "id": "unknown_index",
+      "sql": "CLUSTER rewritten USING missing"
+    },
+    {
+      "id": "wrong_kind",
+      "sql": "CLUSTER rewritten USING rewritten"
+    },
+    {
+      "id": "partial",
+      "sql": "CREATE INDEX partial_key ON rewritten(k) WHERE v>11"
+    },
+    {
+      "id": "partial_rejected",
+      "sql": "CLUSTER rewritten USING partial_key"
+    },
+    {
+      "id": "drop_partial",
+      "sql": "DROP INDEX partial_key"
+    },
+    {
+      "id": "unknown_option",
+      "sql": "CLUSTER (unknown) rewritten"
+    },
+    {
+      "id": "limited_role",
+      "sql": "SET ROLE pg_read_all_data"
+    },
+    {
+      "id": "forbidden",
+      "sql": "CLUSTER rewritten USING rewritten_pkey"
+    },
+    {
+      "id": "restore_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "initial_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "before_mark",
+      "sql": "SELECT indexrelid='rewritten_pkey'::regclass AS primary_key,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY primary_key"
+    },
+    {
+      "id": "cluster",
+      "sql": "CLUSTER (verbose false) public.rewritten USING rewritten_pkey"
+    },
+    {
+      "id": "after_mark",
+      "sql": "SELECT indexrelid='rewritten_pkey'::regclass AS primary_key,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY primary_key"
+    },
+    {
+      "id": "clustered_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "transaction",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cluster_in_transaction",
+      "sql": "CLUSTER rewritten"
+    },
+    {
+      "id": "reject_global",
+      "sql": "CLUSTER"
+    },
+    {
+      "id": "rollback_cluster",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT indexrelid='rewritten_pkey'::regclass AS primary_key,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY primary_key"
+    },
+    {
+      "id": "vacuum_full",
+      "sql": "VACUUM FULL rewritten"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT count(*) AS active FROM pg_stat_progress_cluster WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "untracked",
+      "sql": "SET track_activities = off"
+    },
+    {
+      "id": "disabled",
+      "sql": "VACUUM FULL rewritten"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET track_activities"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT k,v FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "location_after_vacuum",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "clear",
+      "sql": "ALTER TABLE rewritten SET WITHOUT CLUSTER"
+    },
+    {
+      "id": "cleared",
+      "sql": "SELECT indexrelid='rewritten_pkey'::regclass AS primary_key,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY primary_key"
+    },
+    {
+      "id": "unset",
+      "sql": "CLUSTER rewritten"
+    },
+    {
+      "id": "mark",
+      "sql": "ALTER TABLE rewritten CLUSTER ON rewritten_pkey"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER INDEX rewritten_pkey RENAME TO renamed_key"
+    },
+    {
+      "id": "reuse",
+      "sql": "CLUSTER rewritten"
+    },
+    {
+      "id": "all",
+      "sql": "CLUSTER"
+    },
+    {
+      "id": "drop_expression",
+      "sql": "DROP INDEX second_key"
+    },
+    {
+      "id": "ordered",
+      "sql": "CREATE INDEX ordered_key ON rewritten(v DESC NULLS LAST,k)"
+    },
+    {
+      "id": "add_null",
+      "sql": "INSERT INTO rewritten VALUES(4,NULL)"
+    },
+    {
+      "id": "reorder",
+      "sql": "CLUSTER rewritten USING ordered_key"
+    },
+    {
+      "id": "order_desc_nulls_last",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "vacuum_again",
+      "sql": "VACUUM FULL rewritten"
+    },
+    {
+      "id": "preserve_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "check_preference",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "choose_other_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "choose_other",
+      "sql": "CLUSTER rewritten USING renamed_key"
+    },
+    {
+      "id": "pending_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "pending_mark",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "rollback_rewrite",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restored_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "restored_mark",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "index_function",
+      "sql": "CREATE FUNCTION sort_value(k int) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RETURN k; END $$"
+    },
+    {
+      "id": "index_function_key",
+      "sql": "CREATE INDEX failing_key ON rewritten(sort_value(k))"
+    },
+    {
+      "id": "fail_during_index",
+      "sql": "CREATE OR REPLACE FUNCTION sort_value(k int) RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RAISE EXCEPTION 'invalid sort value'; END $$"
+    },
+    {
+      "id": "fail_sort",
+      "sql": "CLUSTER rewritten USING failing_key"
+    },
+    {
+      "id": "fail_rebuild",
+      "sql": "CLUSTER rewritten USING renamed_key"
+    },
+    {
+      "id": "cleanup_after_error",
+      "sql": "SELECT count(*) AS active FROM pg_stat_progress_cluster WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "failed_order",
+      "sql": "SELECT k,ctid::text AS location FROM rewritten ORDER BY k"
+    },
+    {
+      "id": "failed_mark",
+      "sql": "SELECT indexrelid='ordered_key'::regclass AS chosen,indisclustered FROM pg_index WHERE indrelid='rewritten'::regclass ORDER BY chosen"
+    },
+    {
+      "id": "drop_failing",
+      "sql": "DROP INDEX failing_key"
+    },
+    {
+      "id": "drop_sort_function",
+      "sql": "DROP FUNCTION sort_value(integer)"
+    },
+    {
+      "id": "drop_selected",
+      "sql": "DROP INDEX ordered_key"
+    },
+    {
+      "id": "dropped",
+      "sql": "CLUSTER rewritten"
+    },
+    {
+      "id": "no_record",
+      "sql": "SELECT count(*) AS active FROM pg_stat_get_progress_info('CLUSTER') WHERE pid=pg_backend_pid()"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE rewritten"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP FUNCTION observe_rewrite(integer)"
+    },
+    {
+      "id": "partitioned",
+      "sql": "CREATE TABLE parts(k integer PRIMARY KEY) PARTITION BY RANGE(k)"
+    },
+    {
+      "id": "left_part",
+      "sql": "CREATE TABLE a_part PARTITION OF parts FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "right_part",
+      "sql": "CREATE TABLE b_part PARTITION OF parts FOR VALUES FROM (10) TO (20)"
+    },
+    {
+      "id": "partition_data",
+      "sql": "INSERT INTO parts VALUES (5),(3),(15),(14)"
+    },
+    {
+      "id": "wrong_table",
+      "sql": "CLUSTER a_part USING b_part_pkey"
+    },
+    {
+      "id": "partition_tx",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "in_block",
+      "sql": "CLUSTER parts USING parts_pkey"
+    },
+    {
+      "id": "recover",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "partition_cluster",
+      "sql": "CLUSTER parts USING parts_pkey"
+    },
+    {
+      "id": "only_leaves",
+      "sql": "SELECT c.relname,i.indisclustered FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid IN ('parts'::regclass,'a_part'::regclass,'b_part'::regclass) ORDER BY c.relname"
+    },
+    {
+      "id": "leaf_locations",
+      "sql": "SELECT k,ctid::text AS location FROM parts ORDER BY k"
+    },
+    {
+      "id": "parent_not_marked",
+      "sql": "CLUSTER parts"
+    },
+    {
+      "id": "partition_cleanup",
+      "sql": "DROP TABLE parts"
+    },
+    {
+      "id": "population_table",
+      "sql": "CREATE TABLE cluster_samples(k integer PRIMARY KEY, live boolean)"
+    },
+    {
+      "id": "population_input",
+      "sql": "INSERT INTO cluster_samples SELECT i,i%3=0 FROM generate_series(1,14) g(i)"
+    },
+    {
+      "id": "population_partial",
+      "sql": "CREATE INDEX sampled_partial ON cluster_samples(k) WHERE live"
+    },
+    {
+      "id": "population_delete",
+      "sql": "DELETE FROM cluster_samples WHERE k<4"
+    },
+    {
+      "id": "population_rewrite",
+      "sql": "CLUSTER cluster_samples USING cluster_samples_pkey"
+    },
+    {
+      "id": "population_cluster_counts",
+      "sql": "SELECT relname, reltuples,relpages FROM pg_class WHERE oid IN ('cluster_samples'::regclass,'cluster_samples_pkey'::regclass,'sampled_partial'::regclass) ORDER BY relname"
+    },
+    {
+      "id": "population_delete_again",
+      "sql": "DELETE FROM cluster_samples WHERE k<10"
+    },
+    {
+      "id": "population_full",
+      "sql": "VACUUM FULL cluster_samples"
+    },
+    {
+      "id": "population_full_counts",
+      "sql": "SELECT relname, reltuples,relpages FROM pg_class WHERE oid IN ('cluster_samples'::regclass,'cluster_samples_pkey'::regclass,'sampled_partial'::regclass) ORDER BY relname"
+    },
+    {
+      "id": "population_drop",
+      "sql": "DROP TABLE cluster_samples"
+    }
+  ]
+}

@@ -195,6 +195,9 @@ impl Copying<'_> {
             Statement::Vacuum(value) => {
                 CommandPlan::Vacuum(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::Cluster(value) => {
+                CommandPlan::Cluster(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
             Statement::LockTable(value) => {
                 CommandPlan::LockTable(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
